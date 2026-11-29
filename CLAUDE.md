@@ -221,6 +221,7 @@ ha-airlock/
 │   ├── probe/           — reachability probe (Supervisor proxy and its identity, Core directly)
 │   ├── provision/       — the App's own Core user: creation, credential, access to Core (provisiontest: stand-in Home Assistant)
 │   ├── redact/          — removes credentials and locations before anything leaves
+│   ├── rules/           — the owner's rules (ADR 0007): strictest effect wins, no match denies; pure, no I/O
 │   ├── supervisor/      — what the Supervisor tells the App (Core's address)
 │   └── repoguard/       — repository-wide guards (licence header)
 ├── docs/                — PUBLISHED documentation only

@@ -1,0 +1,470 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package rules_test
+
+import (
+	"errors"
+	"fmt"
+	"math/rand/v2"
+	"slices"
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+var (
+	local  = rules.Caller{Profile: rules.ProfileLocal, Client: "client-a"}
+	remote = rules.Caller{Profile: rules.ProfileRemote, Client: "client-b"}
+)
+
+func entity(id, area string) rules.Target {
+	return rules.Target{Kind: rules.TargetEntity, ID: id, InRegistry: true, Area: area}
+}
+
+// ownerExample is the owner's example of ADR 0007: read everything;
+// control the switches of the hallway; deny the lamp.
+func ownerExample() []rules.Rule {
+	return []rules.Rule{
+		{
+			ID: "read-everything", Name: "Read everything", Enabled: true,
+			Subject: rules.Selector{All: true},
+			Classes: []rules.Class{rules.Read, rules.Diagnose}, Effect: rules.Allow,
+		},
+		{
+			ID: "hallway-switches", Name: "Control the switches of the hallway", Enabled: true,
+			Subject: rules.Selector{Domains: []string{"switch"}, Areas: []string{"hallway"}},
+			Classes: []rules.Class{rules.Control}, Effect: rules.Allow,
+		},
+		{
+			ID: "not-the-lamp", Name: "Not the lamp", Enabled: true,
+			Subject: rules.Selector{Entities: []string{"switch.hallway_lamp"}},
+			Classes: []rules.Class{rules.Control}, Effect: rules.Deny,
+		},
+	}
+}
+
+func TestTheOwnersExampleDecidesEachEntityAsIntended(t *testing.T) {
+	t.Parallel()
+	set := ownerExample()
+	if err := rules.Validate(set); err != nil {
+		t.Fatalf("Validate: %v", err)
+	}
+	cases := []struct {
+		name     string
+		class    rules.Class
+		target   rules.Target
+		want     rules.Effect
+		deciding []string
+	}{
+		{"a hallway switch is controlled", rules.Control, entity("switch.hallway_ceiling", "hallway"), rules.Allow, []string{"hallway-switches"}},
+		{"the lamp is not controlled", rules.Control, entity("switch.hallway_lamp", "hallway"), rules.Deny, []string{"not-the-lamp"}},
+		{"the lamp is read", rules.Read, entity("switch.hallway_lamp", "hallway"), rules.Allow, []string{"read-everything"}},
+		{"a kitchen switch matches no control rule", rules.Control, entity("switch.kitchen", "kitchen"), rules.Deny, nil},
+		{"a hallway light is not a switch", rules.Control, entity("light.hallway", "hallway"), rules.Deny, nil},
+		{"the system log is diagnosed", rules.Diagnose, rules.Target{Kind: rules.TargetNone}, rules.Allow, []string{"read-everything"}},
+		{"no helper is configured", rules.Configure("helper"), rules.Target{Kind: rules.TargetNone, Creates: "input_boolean"}, rules.Deny, nil},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			got := rules.Decide(set, local, tc.class, []rules.Target{tc.target})
+			if got.Effect != tc.want {
+				t.Errorf("effect = %s, want %s", got.Effect, tc.want)
+			}
+			if !slices.Equal(got.Deciding, tc.deciding) {
+				t.Errorf("deciding = %v, want %v", got.Deciding, tc.deciding)
+			}
+			if got.NoMatch != (tc.deciding == nil) {
+				t.Errorf("no match = %v, want %v", got.NoMatch, tc.deciding == nil)
+			}
+		})
+	}
+}
+
+// randomSet draws a rule set over a small universe, so that rules overlap.
+func randomSet(r *rand.Rand, n int) []rules.Rule {
+	effects := []rules.Effect{rules.Allow, rules.Ask, rules.Deny}
+	set := make([]rules.Rule, 0, n)
+	for i := range n {
+		var s rules.Selector
+		switch r.IntN(5) {
+		case 0:
+			s.All = true
+		case 1:
+			s.Domains = []string{[]string{"switch", "light", "lock"}[r.IntN(3)]}
+		case 2:
+			s.Areas = []string{[]string{"hallway", "kitchen"}[r.IntN(2)]}
+		case 3:
+			s.Entities = []string{universe[r.IntN(len(universe))].ID}
+		default:
+			s.Domains = []string{"switch"}
+			s.Areas = []string{"hallway"}
+		}
+		var except rules.Selector
+		if r.IntN(4) == 0 {
+			except.Entities = []string{universe[r.IntN(len(universe))].ID}
+		}
+		set = append(set, rules.Rule{
+			ID: fmt.Sprintf("r%d", i), Name: "rule", Enabled: r.IntN(5) > 0,
+			Subject: s, Except: except,
+			Classes: []rules.Class{rules.Control}, Effect: effects[r.IntN(3)],
+		})
+	}
+	return set
+}
+
+var universe = []rules.Target{
+	entity("switch.hallway_ceiling", "hallway"),
+	entity("switch.hallway_lamp", "hallway"),
+	entity("switch.kitchen", "kitchen"),
+	entity("light.hallway", "hallway"),
+	entity("lock.front_door", "hallway"),
+}
+
+func TestTheOrderOfTheRulesDecidesNothing(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(7, 2026))
+	for range 200 {
+		set := randomSet(r, 1+r.IntN(6))
+		for _, target := range universe {
+			want := rules.Decide(set, local, rules.Control, []rules.Target{target})
+			for range 10 {
+				shuffled := slices.Clone(set)
+				r.Shuffle(len(shuffled), func(i, j int) { shuffled[i], shuffled[j] = shuffled[j], shuffled[i] })
+				got := rules.Decide(shuffled, local, rules.Control, []rules.Target{target})
+				if got.Effect != want.Effect || got.Raised != want.Raised || got.NoMatch != want.NoMatch {
+					t.Fatalf("%s: order changed the decision: %+v, then %+v\nrules: %+v", target.ID, want, got, set)
+				}
+				slices.Sort(got.Deciding)
+				wantDeciding := slices.Clone(want.Deciding)
+				slices.Sort(wantDeciding)
+				if !slices.Equal(got.Deciding, wantDeciding) {
+					t.Fatalf("%s: order changed the deciding rules: %v, then %v", target.ID, wantDeciding, got.Deciding)
+				}
+			}
+		}
+	}
+}
+
+func strictness(e rules.Effect) int {
+	return slices.Index([]rules.Effect{rules.Allow, rules.Ask, rules.Deny}, e)
+}
+
+func TestAnAddedAllowNeverLoosensADecision(t *testing.T) {
+	t.Parallel()
+	r := rand.New(rand.NewPCG(11, 2026))
+	for range 300 {
+		set := randomSet(r, r.IntN(6))
+		extra := randomSet(r, 1)[0]
+		extra.ID, extra.Enabled, extra.Effect = "added", true, rules.Allow
+		for _, target := range universe {
+			before := rules.Decide(set, local, rules.Control, []rules.Target{target})
+			after := rules.Decide(append(slices.Clone(set), extra), local, rules.Control, []rules.Target{target})
+			if before.Effect == rules.Deny && !before.NoMatch && after.Effect != rules.Deny {
+				t.Fatalf("%s: an added allow lifted a denial: %+v, then %+v", target.ID, before, after)
+			}
+			if !before.NoMatch && strictness(after.Effect) < strictness(before.Effect) {
+				t.Fatalf("%s: an added allow loosened %s to %s", target.ID, before.Effect, after.Effect)
+			}
+		}
+	}
+}
+
+func TestEachClassAcceptsItsEffectsOnly(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		class rules.Class
+		want  []rules.Effect
+	}{
+		{rules.Read, []rules.Effect{rules.Allow, rules.Deny}},
+		{rules.Diagnose, []rules.Effect{rules.Allow, rules.Deny}},
+		{rules.Control, []rules.Effect{rules.Allow, rules.Ask, rules.Deny}},
+		{rules.Configure("helper"), []rules.Effect{rules.Ask, rules.Deny}},
+		{rules.Configure("area"), []rules.Effect{rules.Ask, rules.Deny}},
+		{rules.Class("configure:"), nil},
+		{rules.Class("configure:Helper"), nil},
+		{rules.Class("write"), nil},
+	}
+	for _, tc := range cases {
+		for _, effect := range []rules.Effect{rules.Allow, rules.Ask, rules.Deny, "maybe"} {
+			want := slices.Contains(tc.want, effect)
+			if got := tc.class.Accepts(effect); got != want {
+				t.Errorf("%q accepts %q = %v, want %v", tc.class, effect, got, want)
+			}
+			set := []rules.Rule{{
+				ID: "r", Name: "r", Enabled: true, Subject: rules.Selector{All: true},
+				Classes: []rules.Class{tc.class}, Effect: effect,
+			}}
+			if err := rules.Validate(set); (err == nil) != want {
+				t.Errorf("Validate %q with %q: %v, want accepted = %v", tc.class, effect, err, want)
+			}
+		}
+	}
+}
+
+func TestARuleSetThatSkippedValidationStillCannotAllowConfigurationOrParkARead(t *testing.T) {
+	t.Parallel()
+	set := []rules.Rule{
+		{ID: "a", Name: "a", Enabled: true, Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Configure("helper")}, Effect: rules.Allow},
+		{ID: "b", Name: "b", Enabled: true, Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Read}, Effect: rules.Ask},
+		{ID: "c", Name: "c", Enabled: true, Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Control}, Effect: "maybe"},
+	}
+	none := []rules.Target{{Kind: rules.TargetNone}}
+	if got := rules.Decide(set, local, rules.Configure("helper"), none).Effect; got != rules.Ask {
+		t.Errorf("configure under an allow rule = %s, want ask", got)
+	}
+	if got := rules.Decide(set, local, rules.Read, none).Effect; got != rules.Deny {
+		t.Errorf("read under an ask rule = %s, want deny", got)
+	}
+	if got := rules.Decide(set, local, rules.Control, none).Effect; got != rules.Deny {
+		t.Errorf("control under an unknown effect = %s, want deny", got)
+	}
+}
+
+func TestLocksAlarmPanelsAndOpeningCoversAskAtLeast(t *testing.T) {
+	t.Parallel()
+	allowAll := []rules.Rule{{
+		ID: "all", Name: "Control everything", Enabled: true, Subject: rules.Selector{All: true},
+		Classes: []rules.Class{rules.Control, rules.Read}, Effect: rules.Allow,
+	}}
+	cover := func(class string) rules.Target {
+		t := entity("cover.x", "hallway")
+		t.DeviceClass = class
+		return t
+	}
+	unregisteredLock := rules.Target{Kind: rules.TargetEntity, ID: "lock.template"}
+	cases := []struct {
+		name   string
+		target rules.Target
+		raised bool
+	}{
+		{"lock", entity("lock.front_door", "hallway"), true},
+		{"lock without a registry entry", unregisteredLock, true},
+		{"alarm panel", entity("alarm_control_panel.house", ""), true},
+		{"garage cover", cover("garage"), true},
+		{"door cover", cover("door"), true},
+		{"gate cover", cover("gate"), true},
+		{"window cover", cover("window"), false},
+		{"cover without a class", cover(""), false},
+		{"switch", entity("switch.x", ""), false},
+	}
+	for _, tc := range cases {
+		got := rules.Decide(allowAll, local, rules.Control, []rules.Target{tc.target})
+		want := rules.Allow
+		if tc.raised {
+			want = rules.Ask
+		}
+		if got.Effect != want || got.Raised != tc.raised {
+			t.Errorf("%s: control = %+v, want %s raised %v", tc.name, got, want, tc.raised)
+		}
+		if read := rules.Decide(allowAll, local, rules.Read, []rules.Target{tc.target}); read.Effect != rules.Allow || read.Raised {
+			t.Errorf("%s: read = %+v, want allow, not raised", tc.name, read)
+		}
+	}
+	deny := []rules.Rule{{
+		ID: "no-locks", Name: "No locks", Enabled: true, Subject: rules.Selector{Domains: []string{"lock"}},
+		Classes: []rules.Class{rules.Control}, Effect: rules.Deny,
+	}}
+	if got := rules.Decide(slices.Concat(deny, allowAll), local, rules.Control, []rules.Target{entity("lock.front_door", "")}); got.Effect != rules.Deny || got.Raised {
+		t.Errorf("a denied lock = %+v, want deny, not raised", got)
+	}
+}
+
+func TestAnExceptionNarrowsItsOwnRuleAndIsNoAllowance(t *testing.T) {
+	t.Parallel()
+	set := []rules.Rule{
+		{
+			ID: "no-locks", Name: "No locks but the shed", Enabled: true,
+			Subject: rules.Selector{Domains: []string{"lock"}},
+			Except:  rules.Selector{Entities: []string{"lock.shed"}},
+			Classes: []rules.Class{rules.Control}, Effect: rules.Deny,
+		},
+	}
+	if got := rules.Decide(set, local, rules.Control, []rules.Target{entity("lock.front_door", "")}); got.Effect != rules.Deny || got.NoMatch {
+		t.Errorf("front door = %+v, want deny by the rule", got)
+	}
+	if got := rules.Decide(set, local, rules.Control, []rules.Target{entity("lock.shed", "")}); got.Effect != rules.Deny || !got.NoMatch {
+		t.Errorf("shed without another rule = %+v, want deny by no match", got)
+	}
+	set = slices.Concat(set, []rules.Rule{{
+		ID: "garden", Name: "Garden", Enabled: true, Subject: rules.Selector{All: true},
+		Classes: []rules.Class{rules.Control}, Effect: rules.Allow,
+	}})
+	if got := rules.Decide(set, local, rules.Control, []rules.Target{entity("lock.shed", "")}); got.Effect != rules.Ask || !got.Raised {
+		t.Errorf("shed under an allow = %+v, want ask raised", got)
+	}
+	if got := rules.Decide(set, local, rules.Control, []rules.Target{entity("lock.front_door", "")}); got.Effect != rules.Deny {
+		t.Errorf("front door under an allow = %+v, want deny", got)
+	}
+}
+
+func TestAWriteOverSeveralTargetsTakesTheStrictestEffect(t *testing.T) {
+	t.Parallel()
+	set := ownerExample()
+	got := rules.Decide(set, local, rules.Control, []rules.Target{
+		entity("switch.hallway_ceiling", "hallway"),
+		entity("switch.hallway_lamp", "hallway"),
+	})
+	if got.Effect != rules.Deny || !slices.Equal(got.Deciding, []string{"not-the-lamp"}) {
+		t.Errorf("ceiling and lamp = %+v, want deny by not-the-lamp", got)
+	}
+	got = rules.Decide(set, local, rules.Control, []rules.Target{
+		entity("switch.hallway_ceiling", "hallway"),
+		entity("switch.kitchen", "kitchen"),
+	})
+	if got.Effect != rules.Deny || !got.NoMatch {
+		t.Errorf("ceiling and kitchen = %+v, want deny by no match", got)
+	}
+	if got := rules.Decide(set, local, rules.Read, nil); got.Effect != rules.Deny {
+		t.Errorf("a call without targets = %+v, want deny", got)
+	}
+}
+
+func TestRulesApplyToTheirClientsAndOnlyWhenEnabled(t *testing.T) {
+	t.Parallel()
+	rule := func(c rules.Clients, enabled bool) []rules.Rule {
+		return []rules.Rule{{
+			ID: "r", Name: "r", Enabled: enabled, Clients: c, Subject: rules.Selector{All: true},
+			Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+		}}
+	}
+	cases := []struct {
+		name    string
+		clients rules.Clients
+		enabled bool
+		caller  rules.Caller
+		want    rules.Effect
+	}{
+		{"all clients", rules.Clients{}, true, remote, rules.Allow},
+		{"disabled", rules.Clients{}, false, local, rules.Deny},
+		{"its profile", rules.Clients{Profile: rules.ProfileLocal}, true, local, rules.Allow},
+		{"another profile", rules.Clients{Profile: rules.ProfileLocal}, true, remote, rules.Deny},
+		{"its client", rules.Clients{Client: "client-b"}, true, remote, rules.Allow},
+		{"another client", rules.Clients{Client: "client-b"}, true, local, rules.Deny},
+	}
+	for _, tc := range cases {
+		got := rules.Decide(rule(tc.clients, tc.enabled), tc.caller, rules.Read, []rules.Target{entity("switch.x", "")})
+		if got.Effect != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got.Effect, tc.want)
+		}
+	}
+}
+
+func TestSelectorsMatchEntitiesAsCoreExpandsATarget(t *testing.T) {
+	t.Parallel()
+	full := rules.Target{
+		Kind: rules.TargetEntity, ID: "sensor.door_battery", InRegistry: true,
+		Devices: []string{"dev-child", "dev-hub"}, Area: "hallway", Floor: "ground",
+		Labels: []string{"lbl-device"}, DeviceClass: "battery", Integration: "zha", EntityCategory: "diagnostic",
+	}
+	unregistered := full
+	unregistered.InRegistry = false
+	cases := []struct {
+		name     string
+		selector rules.Selector
+		want     bool
+		wantUnr  bool
+	}{
+		{"all", rules.Selector{All: true}, true, true},
+		{"entity", rules.Selector{Entities: []string{"sensor.door_battery"}}, true, true},
+		{"domain", rules.Selector{Domains: []string{"sensor"}}, true, true},
+		{"device class", rules.Selector{DeviceClasses: []string{"battery"}}, true, true},
+		{"the parent device", rules.Selector{Devices: []string{"dev-hub"}}, true, false},
+		{"area", rules.Selector{Areas: []string{"hallway"}}, true, false},
+		{"floor", rules.Selector{Floors: []string{"ground"}}, true, false},
+		{"label of the device", rules.Selector{Labels: []string{"lbl-device"}}, true, false},
+		{"integration", rules.Selector{Integrations: []string{"zha"}}, true, false},
+		{"diagnostic category", rules.Selector{EntityCategories: []string{"diagnostic"}}, true, false},
+		{"another area", rules.Selector{Areas: []string{"kitchen"}}, false, false},
+		{"domain and another area", rules.Selector{Domains: []string{"sensor"}, Areas: []string{"kitchen"}}, false, false},
+		{"one of two domains", rules.Selector{Domains: []string{"light", "sensor"}}, true, true},
+	}
+	for _, tc := range cases {
+		set := []rules.Rule{{
+			ID: "r", Name: "r", Enabled: true, Subject: tc.selector,
+			Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+		}}
+		if got := len(rules.Explain(set, local, rules.Read, full)) == 1; got != tc.want {
+			t.Errorf("%s: matches a registered entity = %v, want %v", tc.name, got, tc.want)
+		}
+		if got := len(rules.Explain(set, local, rules.Read, unregistered)) == 1; got != tc.wantUnr {
+			t.Errorf("%s: matches an entity without a registry entry = %v, want %v", tc.name, got, tc.wantUnr)
+		}
+	}
+}
+
+func TestSelectorsMatchRegistryObjectsOnlyByWhatTheyCarry(t *testing.T) {
+	t.Parallel()
+	area := rules.Target{Kind: rules.TargetArea, ID: "hallway", Floor: "ground", Labels: []string{"lbl"}}
+	floor := rules.Target{Kind: rules.TargetFloor, ID: "ground"}
+	label := rules.Target{Kind: rules.TargetLabel, ID: "lbl"}
+	creation := rules.Target{Kind: rules.TargetNone, Creates: "input_boolean"}
+	system := rules.Target{Kind: rules.TargetNone}
+	cases := []struct {
+		name     string
+		selector rules.Selector
+		want     map[string]bool
+	}{
+		{"all", rules.Selector{All: true}, map[string]bool{"area": true, "floor": true, "label": true, "creation": true, "system": true}},
+		{"area", rules.Selector{Areas: []string{"hallway"}}, map[string]bool{"area": true}},
+		{"floor", rules.Selector{Floors: []string{"ground"}}, map[string]bool{"area": true, "floor": true}},
+		{"label", rules.Selector{Labels: []string{"lbl"}}, map[string]bool{"area": true, "label": true}},
+		{"domain", rules.Selector{Domains: []string{"input_boolean"}}, map[string]bool{"creation": true}},
+		{"device", rules.Selector{Devices: []string{"hallway"}}, map[string]bool{}},
+		{"entity", rules.Selector{Entities: []string{"hallway"}}, map[string]bool{}},
+		{"device class", rules.Selector{DeviceClasses: []string{"hallway"}}, map[string]bool{}},
+		{"area and a domain", rules.Selector{Areas: []string{"hallway"}, Domains: []string{"light"}}, map[string]bool{}},
+	}
+	targets := map[string]rules.Target{"area": area, "floor": floor, "label": label, "creation": creation, "system": system}
+	for _, tc := range cases {
+		set := []rules.Rule{{
+			ID: "r", Name: "r", Enabled: true, Subject: tc.selector,
+			Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+		}}
+		for name, target := range targets {
+			if got := len(rules.Explain(set, local, rules.Read, target)) == 1; got != tc.want[name] {
+				t.Errorf("%s selector on %s: matches = %v, want %v", tc.name, name, got, tc.want[name])
+			}
+		}
+	}
+}
+
+func TestValidateRefusesARuleTheEngineMustNotRun(t *testing.T) {
+	t.Parallel()
+	good := func() rules.Rule {
+		return rules.Rule{
+			ID: "r", Name: "r", Enabled: true, Subject: rules.Selector{All: true},
+			Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+		}
+	}
+	if err := rules.Validate([]rules.Rule{good()}); err != nil {
+		t.Fatalf("a good rule: %v", err)
+	}
+	cases := map[string]func(*rules.Rule){
+		"no id":              func(r *rules.Rule) { r.ID = "" },
+		"id of another form": func(r *rules.Rule) { r.ID = "R 1" },
+		"no name":            func(r *rules.Rule) { r.Name = " " },
+		"no class":           func(r *rules.Rule) { r.Classes = nil },
+		"unknown class":      func(r *rules.Rule) { r.Classes = []rules.Class{"write"} },
+		"unknown effect":     func(r *rules.Rule) { r.Effect = "maybe" },
+		"empty subject":      func(r *rules.Rule) { r.Subject = rules.Selector{} },
+		"all with a list":    func(r *rules.Rule) { r.Subject.Domains = []string{"light"} },
+		"an empty id":        func(r *rules.Rule) { r.Subject = rules.Selector{Areas: []string{""}} },
+		"except everything":  func(r *rules.Rule) { r.Except = rules.Selector{All: true} },
+		"except an empty id": func(r *rules.Rule) { r.Except = rules.Selector{Labels: []string{""}} },
+		"profile and client": func(r *rules.Rule) { r.Clients = rules.Clients{Profile: rules.ProfileLocal, Client: "c"} },
+		"unknown profile":    func(r *rules.Rule) { r.Clients = rules.Clients{Profile: "guest"} },
+		"configure allowed":  func(r *rules.Rule) { r.Classes = []rules.Class{rules.Configure("helper")} },
+	}
+	for name, spoil := range cases {
+		r := good()
+		spoil(&r)
+		if err := rules.Validate([]rules.Rule{r}); !errors.Is(err, rules.ErrInvalid) {
+			t.Errorf("%s: Validate = %v, want ErrInvalid", name, err)
+		}
+	}
+	if err := rules.Validate([]rules.Rule{good(), good()}); !errors.Is(err, rules.ErrInvalid) {
+		t.Errorf("an id used twice: Validate = %v, want ErrInvalid", err)
+	}
+}
