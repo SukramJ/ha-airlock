@@ -346,12 +346,21 @@ Each step ships alone and is measured before the next.
 7. Registry subscription and the notice of a new match.
 8. More control tools, each kind under its own record.
 
+## Measured
+
+- The boundary of the App holds on the owner's instance (Core 2026.11.3,
+  ha-airlock 0.11.1-dev, 2026-11-29). `switch_turn_off` on
+  `switch.ha_airlock`, the App's own switch, is refused as `own_app`.
+  If its device did not carry `(hassio, <slug>)`, the rules would have
+  decided the call instead.
+- That measurement first failed because one device on that instance has
+  a number inside an identifier: Core types identifiers as pairs of
+  strings (`helpers/device_registry.py:638` @78677c03648) but does not
+  check it. Fixed in #53.
+
 ## Unverified
 
 - ha-mcp's access model; its source is not on this machine.
 - Everything about Home Assistant's frontend: its components, design
   tokens, theming of an Ingress panel; it is not on this machine.
-- That the App's entities carry the identifier `(hassio, <slug>)` on the
-  owner's instance, and what the slug is there; read from Core's source,
-  not measured.
 - How many entities on the owner's instance have no registry entry.
