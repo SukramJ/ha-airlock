@@ -3,7 +3,7 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-29 — App boundary measured; step 5 planned
+## 2026-11-29 — step 5 slice A merged
 
 **State.** Steps 1–4 of ADR 0007 merged (#48–#51). The App boundary was
 measured on the instance (Core 2026.11.3, 0.11.1-dev): `switch_turn_off`
@@ -11,15 +11,18 @@ on `switch.ha_airlock` is refused as `own_app` (ADR 0007, *Measured*).
 The first attempt failed as `unresolved`: one device on the instance has
 a number inside an identifier, and decoding the device list failed for
 every entity call. Fixed in #53. The owner has written rules (audit
-#81).
+#81). Step 5 slice A merged (#55): `Tool.Result` (`catalog.Shape`) on
+the fourteen listed reads, `Shape.Check`, three catalogue tests with
+bite proofs. Nothing calls `Check` in production yet.
 
 **Next steps, in order.**
 
 1. Step 5, reads filtered by the rules. The plan and the owner's seven
-   decisions are in `notes/adr0007-step5-plan.md`. Start with slice A
-   (`catalog.Shape`, declarations, catalogue tests, no behaviour
-   change), then B (`resolve.Snapshot`), then C (the filter in the
-   gate, ships as 0.12.0-dev).
+   decisions are in `notes/adr0007-step5-plan.md`. A is done; next B
+   (`resolve.Snapshot`), then C (the filter in the gate, ships as
+   0.12.0-dev). C uses `Shape.Check` for `shape_mismatch` and
+   `Shape.Limit` (arg, default, flag) for the cut after the filter;
+   the logbook's own limit stays in its handler, because it is `Whole`.
 2. Owner to judge: the reworded ADR 0007 bullet "For a write, the
    decision is not taken from a cache"; whether each tool_call record
    carries the rules hash.
