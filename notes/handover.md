@@ -3,7 +3,7 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-29 — step 5 slice A merged
+## 2026-11-29 — step 5 slice B merged
 
 **State.** Steps 1–4 of ADR 0007 merged (#48–#51). The App boundary was
 measured on the instance (Core 2026.11.3, 0.11.1-dev): `switch_turn_off`
@@ -13,14 +13,23 @@ a number inside an identifier, and decoding the device list failed for
 every entity call. Fixed in #53. The owner has written rules (audit
 #81). Step 5 slice A merged (#55): `Tool.Result` (`catalog.Shape`) on
 the fourteen listed reads, `Shape.Check`, three catalogue tests with
-bite proofs. Nothing calls `Check` in production yet.
+bite proofs. Slice B merged (#57): `resolve.ReadSnapshot` reads the
+registries, the entries of all of a result's entities in one
+`config/entity_registry/get_entries`, and `get_states` only where an
+entity has no entry; `Snapshot.Entity` resolves as `Registries.Entity`
+(`TestSnapshotResolvesLikeEntity`, bite proofs). Nothing calls `Check`
+or the snapshot in production yet.
 
 **Next steps, in order.**
 
 1. Step 5, reads filtered by the rules. The plan and the owner's seven
-   decisions are in `notes/adr0007-step5-plan.md`. A is done; next B
-   (`resolve.Snapshot`), then C (the filter in the gate, ships as
-   0.12.0-dev). C uses `Shape.Check` for `shape_mismatch` and
+   decisions are in `notes/adr0007-step5-plan.md`. A and B are done;
+   next C (the filter in the gate, ships as 0.12.0-dev). C builds on
+   `resolve.ReadSnapshot(ctx, core, app, ids)` → `Entity`, `Area`,
+   `OwnApp`. Open for C: an id not in lower case or not valid refuses
+   the whole snapshot (Core validates with `cv.entity_ids`,
+   `helpers/config_validation.py:343,382` @78677c03648; fail closed);
+   whether Core's own results can carry such ids is unverified. C uses `Shape.Check` for `shape_mismatch` and
    `Shape.Limit` (arg, default, flag) for the cut after the filter;
    the logbook's own limit stays in its handler, because it is `Whole`.
 2. Owner to judge: the reworded ADR 0007 bullet "For a write, the
