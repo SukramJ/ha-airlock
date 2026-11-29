@@ -136,6 +136,10 @@ func logbookEvents() Tool {
 			"and service calls, with the entity, the time and what caused them. Optionally for certain entities.",
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
+		// An entry is not about one entity each
+		// (components/logbook/processor.py:404-417, :508-509, :537-546 at
+		// core 78677c03648), so the list is decided whole.
+		Result:    Shape{Items: "events", Flags: []string{"truncated"}, Whole: true},
 		Endpoints: []string{"websocket: logbook/get_events"},
 		InputSchema: json.RawMessage(`{
   "type": "object",

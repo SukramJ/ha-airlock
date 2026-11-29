@@ -34,6 +34,10 @@ func entitiesList() Tool {
 			"The owner's rules can select entities by their labels.",
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
+		Result: Shape{
+			Items: "entities", ID: "entity_id", Flags: []string{"truncated"},
+			Limit: Limit{Arg: "limit", Default: entitiesDefaultLimit, Flag: "truncated"},
+		},
 		Endpoints: []string{"websocket: config/entity_registry/list"},
 		InputSchema: json.RawMessage(`{
   "type": "object",
@@ -150,6 +154,7 @@ func statesGet() Tool {
 			"change. Entities that have no state are listed as missing.",
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
+		Result:    Shape{Items: "states", ID: "entity_id", Absent: "missing"},
 		Endpoints: []string{"websocket: get_states"},
 		InputSchema: json.RawMessage(`{
   "type": "object",

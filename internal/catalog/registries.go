@@ -377,6 +377,7 @@ func (r registry) list() Tool {
 		Description: fmt.Sprintf("Returns the %s of Home Assistant, each with its id and what is stored for it.", r.plural),
 		Tier:        R0,
 		Class:       rules.Read, Subjects: Subjects{Source: SourceListed, Of: r.target},
+		Result:      Shape{Items: r.plural, ID: r.idKey},
 		Endpoints:   []string{"websocket: " + r.command + "/list"},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {},\n  \"additionalProperties\": false\n}"),
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
@@ -620,6 +621,7 @@ func floorList() Tool {
 		Description: "Returns the floors of Home Assistant, each with its id, name, level, icon and aliases.",
 		Tier:        R0,
 		Class:       rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetFloor},
+		Result:      Shape{Items: "floors", ID: "floor_id"},
 		Endpoints:   []string{"websocket: config/floor_registry/list"},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {},\n  \"additionalProperties\": false\n}"),
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {

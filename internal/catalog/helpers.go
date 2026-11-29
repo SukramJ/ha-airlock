@@ -677,6 +677,9 @@ func (d helperDomain) list() Tool {
 			"its stored configuration.", d.noun),
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
+		// A helper whose entity is not registered is listed with an empty
+		// entity_id.
+		Result:      Shape{Items: "helpers", ID: "entity_id", NoID: true},
 		Endpoints:   []string{"websocket: " + d.domain + "/list", "websocket: config/entity_registry/list"},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {},\n  \"additionalProperties\": false\n}"),
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {

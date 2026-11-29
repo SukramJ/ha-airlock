@@ -1,0 +1,213 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package catalog_test
+
+import (
+	"context"
+	"encoding/json"
+	"fmt"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
+	t.Parallel()
+	listed := 0
+	for _, tool := range catalog.All() {
+		r := tool.Result
+		if (r.Items != "") != (tool.Subjects.Source == catalog.SourceListed) {
+			t.Errorf("tool %q: a result shape exactly for listed subjects, got items %q for source %d", tool.Name, r.Items, tool.Subjects.Source)
+			continue
+		}
+		if r.Items == "" {
+			continue
+		}
+		listed++
+
+		// The logbook is the one list whose items are not one subject
+		// each; it is decided whole.
+		if r.Whole != (tool.Name == "logbook_events") {
+			t.Errorf("tool %q decided whole: %v; only logbook_events is", tool.Name, r.Whole)
+		}
+		if r.Whole {
+			if r.ID != "" || r.NoID || r.Absent != "" || r.Limit != (catalog.Limit{}) {
+				t.Errorf("tool %q is decided whole but declares an id, absent ids or a limit", tool.Name)
+			}
+		} else {
+			id := map[rules.TargetKind]string{
+				rules.TargetEntity: "entity_id", rules.TargetArea: "area_id",
+				rules.TargetLabel: "label_id", rules.TargetFloor: "floor_id",
+			}[tool.Subjects.Of]
+			if r.ID != id {
+				t.Errorf("tool %q lists subjects of kind %d by %q, want %q", tool.Name, tool.Subjects.Of, r.ID, id)
+			}
+		}
+		if r.NoID != strings.HasSuffix(tool.Result.Items, "helpers") {
+			t.Errorf("tool %q allows an item without id: %v; only the helper lists do", tool.Name, r.NoID)
+		}
+		if r.Absent != "" && tool.Subjects.Of != rules.TargetEntity {
+			t.Errorf("tool %q declares absent ids for subjects of kind %d", tool.Name, tool.Subjects.Of)
+		}
+
+		keys := append([]string{r.Items, r.Absent}, r.Flags...)
+		slices.Sort(keys)
+		if len(slices.Compact(keys)) != len(r.Flags)+2 || slices.Contains(r.Flags, "") {
+			t.Errorf("tool %q declares a result key twice or empty: %q %q %v", tool.Name, r.Items, r.Absent, r.Flags)
+		}
+
+		var schema struct {
+			Properties map[string]struct {
+				Type string `json:"type"`
+			} `json:"properties"`
+		}
+		if err := json.Unmarshal(tool.InputSchema, &schema); err != nil {
+			t.Fatalf("tool %q: input schema: %v", tool.Name, err)
+		}
+		if l := r.Limit; l != (catalog.Limit{}) {
+			if schema.Properties[l.Arg].Type != "integer" || l.Default < 1 || !slices.Contains(r.Flags, l.Flag) {
+				t.Errorf("tool %q: limit %+v names no integer argument, no default or no declared flag", tool.Name, l)
+			}
+		}
+	}
+	// entities_list, states_get, eight helper lists, the area, label and
+	// floor lists, and the logbook.
+	if listed != 14 {
+		t.Errorf("%d tools declare a result shape, want 14", listed)
+	}
+}
+
+// listedHome answers every command a listed read sends, so that each of
+// them returns items: more entities than entities_list returns by default,
+// one helper of each domain with an entity and one without.
+type listedHome struct{ entities int }
+
+func (h listedHome) Call(_ context.Context, command string, _, out any) error {
+	var answer any
+	switch command {
+	case "config/entity_registry/list":
+		domains := []string{"input_boolean", "input_number", "input_text", "input_select", "input_datetime", "input_button", "counter", "timer"}
+		entries := make([]map[string]any, 0, h.entities+len(domains))
+		for i := range h.entities {
+			entries = append(entries, map[string]any{"entity_id": fmt.Sprintf("light.l%d", i), "labels": []string{}, "platform": "hue"})
+		}
+		for _, domain := range domains {
+			entries = append(entries, map[string]any{"entity_id": domain + ".a", "platform": domain, "unique_id": "a", "labels": []string{}})
+		}
+		answer = entries
+	case "get_states":
+		answer = []map[string]any{{"entity_id": "light.l0", "state": "on", "attributes": map[string]any{}, "last_changed": "t", "last_updated": "t"}}
+	case "logbook/get_events":
+		answer = []map[string]any{{"entity_id": "light.l0", "state": "on", "when": 1.0}, {"name": "Home Assistant", "message": "started", "when": 2.0}}
+	case "config/area_registry/list":
+		answer = []map[string]any{{"area_id": "kitchen", "name": "Kitchen", "aliases": []string{}, "labels": []string{}}}
+	case "config/label_registry/list":
+		answer = []map[string]any{{"label_id": "garden", "name": "Garden"}}
+	case "config/floor_registry/list":
+		answer = []map[string]any{{"floor_id": "ground", "name": "Ground", "aliases": []string{}}}
+	default:
+		if !strings.HasSuffix(command, "/list") {
+			return fmt.Errorf("unexpected command %s", command)
+		}
+		answer = []map[string]any{{"id": "a", "name": "A"}, {"id": "b", "name": "B"}}
+	}
+	raw, err := json.Marshal(answer)
+	if err != nil {
+		return err
+	}
+	return json.Unmarshal(raw, out)
+}
+
+func TestListedResultsMatchTheirDeclaredShape(t *testing.T) {
+	t.Parallel()
+	args := map[string]string{
+		"states_get":     `{"entity_ids":["light.l0","light.gone"]}`,
+		"logbook_events": `{"start_time":"2026-11-12T08:00:00Z"}`,
+	}
+	for _, tool := range catalog.All() {
+		r := tool.Result
+		if r.Items == "" {
+			continue
+		}
+		a, ok := args[tool.Name]
+		if !ok {
+			a = `{}`
+		}
+		home := listedHome{entities: r.Limit.Default + 1}
+		out, err := tool.Handler(context.Background(), home, json.RawMessage(a))
+		if err != nil {
+			t.Errorf("tool %q: %v", tool.Name, err)
+			continue
+		}
+		if err := r.Check(out); err != nil {
+			t.Errorf("tool %q returns a result outside its declared shape: %v", tool.Name, err)
+			continue
+		}
+		var top map[string]json.RawMessage
+		var items []json.RawMessage
+		if json.Unmarshal(out, &top) != nil || json.Unmarshal(top[r.Items], &items) != nil || len(items) == 0 {
+			t.Errorf("tool %q returns no items, so its shape is not exercised: %s", tool.Name, out)
+		}
+		// Every declared key is there, so a key the gate sets is one the
+		// tool sets too.
+		for _, key := range append([]string{r.Absent}, r.Flags...) {
+			if _, ok := top[key]; key != "" && !ok {
+				t.Errorf("tool %q does not return its declared key %q", tool.Name, key)
+			}
+		}
+		// The declared default is the bound the tool applies.
+		if l := r.Limit; l != (catalog.Limit{}) {
+			var flag bool
+			if len(items) != l.Default || json.Unmarshal(top[l.Flag], &flag) != nil || !flag {
+				t.Errorf("tool %q returns %d items with %s=%s when more are there, want the declared default %d and the flag set",
+					tool.Name, len(items), l.Flag, top[l.Flag], l.Default)
+			}
+		}
+	}
+}
+
+func TestAResultOutsideItsShapeIsRefused(t *testing.T) {
+	t.Parallel()
+	entities := catalog.Shape{Items: "entities", ID: "entity_id", Flags: []string{"truncated"}}
+	states := catalog.Shape{Items: "states", ID: "entity_id", Absent: "missing"}
+	helpers := catalog.Shape{Items: "helpers", ID: "entity_id", NoID: true}
+	whole := catalog.Shape{Items: "events", Whole: true}
+	cases := []struct {
+		shape  catalog.Shape
+		result string
+		ok     bool
+	}{
+		{entities, `{"entities":[{"entity_id":"light.a"}],"truncated":false}`, true},
+		{entities, `{"entities":[],"truncated":true}`, true},
+		{entities, `null`, false},
+		{entities, `[]`, false},
+		{entities, `{"entities":[{"entity_id":"light.a"}]}`, false},
+		{entities, `{"entities":null,"truncated":false}`, false},
+		{entities, `{"entities":[null],"truncated":false}`, false},
+		{entities, `{"entities":["light.a"],"truncated":false}`, false},
+		{entities, `{"entities":[{"id":"light.a"}],"truncated":false}`, false},
+		{entities, `{"entities":[{"entity_id":""}],"truncated":false}`, false},
+		{entities, `{"entities":[{"entity_id":null}],"truncated":false}`, false},
+		{entities, `{"entities":[{"entity_id":7}],"truncated":false}`, false},
+		{entities, `{"entities":[],"truncated":null}`, false},
+		{entities, `{"entities":[],"truncated":false,"more":[{"entity_id":"light.b"}]}`, false},
+		{states, `{"states":[{"entity_id":"light.a"}],"missing":["light.b"]}`, true},
+		{states, `{"states":[]}`, false},
+		{states, `{"states":[],"missing":null}`, false},
+		{states, `{"states":[],"missing":[1]}`, false},
+		{helpers, `{"helpers":[{"entity_id":""}]}`, true},
+		{helpers, `{"helpers":[{"entity_id":null}]}`, false},
+		{helpers, `{"helpers":[{}]}`, false},
+		{whole, `{"events":[{},{"entity_id":"light.a"}]}`, true},
+		{whole, `{"events":[1]}`, false},
+	}
+	for _, tc := range cases {
+		if err := tc.shape.Check(json.RawMessage(tc.result)); (err == nil) != tc.ok {
+			t.Errorf("%s as %q: error %v, want accepted %v", tc.result, tc.shape.Items, err, tc.ok)
+		}
+	}
+}
