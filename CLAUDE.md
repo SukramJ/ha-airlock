@@ -88,6 +88,9 @@ Non-negotiable. Each is followed by its guard, or by "reviewed".
   A new direct dependency, and a direct-dependency version bump (dependabot's
   included), gets a `CHANGELOG.md` entry under `### Changed`. MIT /
   Apache-2.0 / BSD are fine; **GPL / LGPL / MPL / AGPL — stop and discuss.**
+  A dependency whose licence must travel with the binary or the bundle
+  (BSD, an Apache `NOTICE`) gets its text into `THIRD-PARTY-NOTICES.md` in
+  the same commit; the file is created with the first such dependency.
   Reviewed.
 - **No code loaded at run time.** No plugin loading, no self-update that
   fetches code, no `pip`/`npm`-style install on start. Reviewed.
@@ -135,6 +138,11 @@ inferred from a response.
 
 - **Cite `path:line` and the commit** for every Home Assistant fact that
   enters a comment, the concept, an ADR or a brief.
+- **A deliberate divergence from Core is stated where it is made**: the
+  comment or the ADR names the Core line it departs from and why (ADR
+  0007's selectors, which also match the entities Core's target expansion
+  hides, are the pattern). Going beyond Core where security needs it is
+  allowed and recorded; copying a limitation of Core is not required.
 - **Only documented APIs.** A tool built on an internal that Home Assistant
   may change silently needs an ADR.
 - **An existing caller is the specification.** Before composing a WebSocket
@@ -173,6 +181,9 @@ collaboration *can* happen, never that the running server *makes* it happen.
 - **Declared and enforced must be the same set.** Every tool in the
   catalogue has a policy tier, and every tier the policy knows is exercised
   by a test — an undeclared tool or an unexercised tier is a defect.
+- **A half-wired server fails closed.** A collaborator the composition
+  root does not attach refuses the call; it never defaults to a no-op that
+  lets the call pass. A skipped step that is silent is a defect. Reviewed.
 - **An event nobody consumes is a dead feature that looks identical to a
   live one.** A comment naming a consumer is a hypothesis; write the check.
 
@@ -220,7 +231,8 @@ ha-airlock/
 **`docs/` vs `notes/` is a hard boundary.** `docs/` is for whoever installs
 or evaluates the server, every behavioural claim checkable against the code;
 ADRs go under `docs/adr/`. Briefs, audits and test plans go under `notes/`.
-Repository documents are English.
+Repository documents are English. A change that alters behaviour a page
+under `docs/` describes updates the page in the same pull request.
 
 ---
 
@@ -303,10 +315,13 @@ herausragend"). Taken over here on 2026-11-12.
   A scope boundary that is a decision (no CGo, the Never list, Supervisor
   required) is kept unless the owner reopens it.
 - **Questions to the owner are a wizard, never a list.** Every open decision
-  is put one step at a time (`AskUserQuestion`, the independent ones in one
-  call): the options, the recommendation first and marked as such, and in
-  one or two sentences why. A report never ends with a bare list of
-  questions.
+  is put one step at a time (`AskUserQuestion`, one decision per step, the
+  independent ones in one call): the options, the recommendation first and
+  marked as such, and in one or two sentences why it is the best
+  architecture — or, when the best architecture is not an option the owner
+  would want, that too. A report never ends with a bare list of questions.
+  Agents' reports may list questions; the coordinator turns them into the
+  wizard before it ends its turn.
 
 ---
 
@@ -373,18 +388,21 @@ Token"), taken over from go-fabric.
 
 - **Read slices, not files.** `sed -n a,bp`, `grep -n` with a tight pattern;
   a whole file only when the task is the file. Never re-read what is already
-  in context.
+  in context; cite the earlier read.
 - **Delegate first reads.** A source tree's inventory (Core, the frontend,
   the Supervisor, ha-mcp) is a cheap read with `file:line` for every fact;
   every load-bearing fact is verified before it enters the repo — the
   agent's result is a map, never a citation.
-- **Logs by their summary.** Open a log only on failure, with `grep` for
-  `FAIL`, `DATA RACE`, `_test.go:` — never `cat`.
+- **Logs by their summary.** A long gate runs in the background with a
+  summary log (one exit line per step); open a log only on failure, with
+  `grep` for `FAIL`, `DATA RACE`, `_test.go:` and the error strings — never
+  `cat`. A CI job log is fetched once to a file and grepped.
 - **One turn, every independent call.**
 - **Short artefacts.** Status messages to the owner are short, outcome
   first, in German.
 - **Skip what cannot have changed** — and say what was skipped and why.
-- **Edit by script** when several replacements hit several files; a
+- **Edit by script** when several replacements hit several files, with
+  every anchor asserted to occur once; a
   generated file is regenerated, never patched.
 - **The strongest model for the part that needs it.** Set by the owner on
   2026-11-15. Fable reads references, judges and plans (the table above);
@@ -406,6 +424,9 @@ Token"), taken over from go-fabric.
   and the notes (never only into the chat), and with the exact way to go
   on: `/clear`, the model to switch to (`/model`), and the first message
   to send, which names the files to read.
+- **Agents read what the brief names.** An implementing agent gets the
+  file list and the source lines in the brief, reads those and reports in
+  the brief's shape; it does not survey the tree.
 - **The pipeline's guards before the pull request, not after.** The local
   guard set is `make ci`, which runs what CI's merge path runs
   (`.github/workflows/ci.yml`). A red pipeline costs a round of
