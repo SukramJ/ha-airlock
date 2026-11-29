@@ -12,6 +12,8 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // Areas, labels and the entity registry are registries of Home Assistant
@@ -61,6 +63,8 @@ type registryField struct {
 // registry declares the tools for the entries of one of Core's registries.
 type registry struct {
 	kind Kind
+	// target is what an entry is to the owner's rules.
+	target rules.TargetKind
 	// noun is what an entry is called in a sentence, article included.
 	noun, plural string
 	// command is the prefix of the registry's WebSocket commands, and
@@ -93,7 +97,7 @@ func registryTools() []Tool {
 // (components/config/area_registry.py:43-50, :112-120). Labels and the
 // sensors of an area are shown and never changed here.
 var areaRegistry = registry{
-	kind: KindArea, noun: "an area", plural: "areas", command: "config/area_registry", idKey: "area_id",
+	kind: KindArea, target: rules.TargetArea, noun: "an area", plural: "areas", command: "config/area_registry", idKey: "area_id",
 	fields: []registryField{
 		{name: "name", check: checkName, schema: `{"type": "string", "minLength": 1, "maxLength": 100, "description": "The area's name."}`},
 		{name: "icon", check: checkIcon, nullable: true, schema: `{"type": ["string", "null"], "pattern": "^[a-z0-9-]{1,32}:[a-z0-9-]{1,64}$", "description": "An icon, for example mdi:sofa; null clears it."}`},
@@ -137,7 +141,7 @@ var areaRegistry = registry{
 // (components/config/label_registry.py:73-78, :126-132). A label carries no
 // label; the gate keeps the control label out of reach.
 var labelRegistry = registry{
-	kind: KindLabel, noun: "a label", plural: "labels", command: "config/label_registry", idKey: "label_id",
+	kind: KindLabel, target: rules.TargetLabel, noun: "a label", plural: "labels", command: "config/label_registry", idKey: "label_id",
 	fields: []registryField{
 		{name: "name", check: checkName, schema: `{"type": "string", "minLength": 1, "maxLength": 100, "description": "The label's name."}`},
 		{name: "color", check: checkColor, nullable: true, schema: `{"type": ["string", "null"], "description": "A colour, as #RRGGBB or one of the theme colours such as red, indigo, light-grey; null clears it."}`},
@@ -380,6 +384,7 @@ func (r registry) list() Tool {
 		Title:       "List " + r.plural,
 		Description: fmt.Sprintf("Returns the %s of Home Assistant, each with its id and what is stored for it.", r.plural),
 		Tier:        R0,
+		Class:       rules.Read, Subjects: Subjects{Source: SourceListed, Of: r.target},
 		Endpoints:   []string{"websocket: " + r.command + "/list"},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {},\n  \"additionalProperties\": false\n}"),
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
@@ -427,8 +432,9 @@ func (r registry) create() Tool {
 		Title:       "Create " + r.noun,
 		Description: "Creates " + r.noun + "." + note + changeNote,
 		Tier:        R2,
-		Kind:        r.kind,
-		Endpoints:   endpoints,
+		Class:       rules.Configure(string(r.kind)), Subjects: Subjects{Source: SourceCreated},
+		Kind:      r.kind,
+		Endpoints: endpoints,
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n%s\n  },\n"+
 			"  \"required\": [\"name\"],\n  \"additionalProperties\": false\n}", r.properties())),
 		Plan: func(ctx context.Context, core Core, args json.RawMessage) (Change, error) {
@@ -494,6 +500,28 @@ func (r registry) create() Tool {
 	}
 }
 
+// subject is the entry an update names.
+func (r registry) subject(given map[string]json.RawMessage) (string, error) {
+	var id string
+	if err := json.Unmarshal(given[r.idKey], &id); err != nil || !registryIDShape.MatchString(id) {
+		return "", fmt.Errorf("%s must be an id such as living_room", r.idKey)
+	}
+	return id, nil
+}
+
+// named is the subject of an update, with the check its plan applies.
+func (r registry) named(args json.RawMessage) ([]string, error) {
+	given, err := decodeFields(args)
+	if err != nil {
+		return nil, err
+	}
+	id, err := r.subject(given)
+	if err != nil {
+		return nil, err
+	}
+	return []string{id}, nil
+}
+
 func (r registry) update() Tool {
 	name := strings.TrimSuffix(r.idKey, "_id")
 	endpoints := []string{"websocket: " + r.command + "/list", "websocket: " + r.command + "/update"}
@@ -510,7 +538,8 @@ func (r registry) update() Tool {
 		Title: "Change " + r.noun,
 		Description: "Changes the fields of one " + name + " that are named; the others stay as they are." + release +
 			changeNote,
-		Tier:      R2,
+		Tier:  R2,
+		Class: rules.Configure(string(r.kind)), Subjects: Subjects{Source: SourceNamed, Of: r.target, Named: r.named},
 		Kind:      r.kind,
 		Endpoints: endpoints,
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n    %s,\n%s\n  },\n"+
@@ -520,9 +549,9 @@ func (r registry) update() Tool {
 			if err != nil {
 				return Change{}, err
 			}
-			var id string
-			if err := json.Unmarshal(given[r.idKey], &id); err != nil || !registryIDShape.MatchString(id) {
-				return Change{}, fmt.Errorf("%s must be an id such as living_room", r.idKey)
+			id, err := r.subject(given)
+			if err != nil {
+				return Change{}, err
 			}
 			fields, err := r.given(given, false)
 			if err != nil {
@@ -596,6 +625,7 @@ func floorList() Tool {
 		Title:       "List floors",
 		Description: "Returns the floors of Home Assistant, each with its id, name, level, icon and aliases.",
 		Tier:        R0,
+		Class:       rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetFloor},
 		Endpoints:   []string{"websocket: config/floor_registry/list"},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {},\n  \"additionalProperties\": false\n}"),
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
@@ -662,6 +692,29 @@ func entityState(ctx context.Context, core Core, entity string) (state map[strin
 	return state, name, nil
 }
 
+// entitySubject is the entity entity_update names.
+func entitySubject(given map[string]json.RawMessage) (string, error) {
+	var entity string
+	if err := json.Unmarshal(given["entity_id"], &entity); err != nil || !entityIDShape.MatchString(entity) {
+		return "", errors.New("entity_id must be an entity id such as light.kitchen")
+	}
+	return entity, nil
+}
+
+// namedEntity is the subject of entity_update, with the check its plan
+// applies.
+func namedEntity(args json.RawMessage) ([]string, error) {
+	given, err := decodeFields(args)
+	if err != nil {
+		return nil, err
+	}
+	entity, err := entitySubject(given)
+	if err != nil {
+		return nil, err
+	}
+	return []string{entity}, nil
+}
+
 func entityUpdate() Tool {
 	properties := make([]string, 0, len(entityFields))
 	for _, f := range entityFields {
@@ -672,7 +725,8 @@ func entityUpdate() Tool {
 		Title: "Change an entity's name, icon or area",
 		Description: "Changes the name, the icon or the area of one entity in Home Assistant's entity registry; fields " +
 			"left out stay as they are. The entity must be released by the owner." + changeNote,
-		Tier: R2,
+		Tier:  R2,
+		Class: rules.Configure(string(KindEntity)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: namedEntity},
 		Kind: KindEntity,
 		Endpoints: []string{
 			"websocket: config/entity_registry/get", "websocket: config/area_registry/list", "websocket: config/entity_registry/update",
@@ -685,9 +739,9 @@ func entityUpdate() Tool {
 			if err != nil {
 				return Change{}, err
 			}
-			var entity string
-			if err := json.Unmarshal(given["entity_id"], &entity); err != nil || !entityIDShape.MatchString(entity) {
-				return Change{}, errors.New("entity_id must be an entity id such as light.kitchen")
+			entity, err := entitySubject(given)
+			if err != nil {
+				return Change{}, err
 			}
 			delete(given, "entity_id")
 			fields := map[string]json.RawMessage{}

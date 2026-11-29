@@ -15,6 +15,8 @@ import (
 	"strings"
 	"time"
 	"unicode"
+
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // A helper is an item of a storage collection in Home Assistant, and an
@@ -556,6 +558,20 @@ func (d helperDomain) entity(given map[string]json.RawMessage) (string, error) {
 	return id, nil
 }
 
+// named is the subject an update or a deletion names: the helper's entity,
+// with the check its plan applies.
+func (d helperDomain) named(args json.RawMessage) ([]string, error) {
+	given, err := decodeFields(args)
+	if err != nil {
+		return nil, err
+	}
+	entity, err := d.entity(given)
+	if err != nil {
+		return nil, err
+	}
+	return []string{entity}, nil
+}
+
 // helperItem is a helper as Home Assistant stores it.
 type helperItem struct {
 	id     string
@@ -659,7 +675,8 @@ func (d helperDomain) list() Tool {
 		Title: "List " + d.noun + "s",
 		Description: fmt.Sprintf("Returns the %ss created in Home Assistant's user interface, each with its entity and "+
 			"its stored configuration.", d.noun),
-		Tier:        R0,
+		Tier:  R0,
+		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
 		Endpoints:   []string{"websocket: " + d.domain + "/list", "websocket: config/entity_registry/list"},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {},\n  \"additionalProperties\": false\n}"),
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
@@ -719,7 +736,8 @@ func (d helperDomain) create() Tool {
 		Title:       "Create a " + d.noun,
 		Description: fmt.Sprintf("Creates a %s. ha-airlock releases what it created for later changes.", d.noun) + changeNote,
 		Tier:        R2,
-		Kind:        KindHelper,
+		Class:       rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceCreated, Creates: d.domain},
+		Kind: KindHelper,
 		Endpoints: []string{
 			"websocket: " + d.domain + "/create", "websocket: config/entity_registry/list",
 			"websocket: config/entity_registry/get", "websocket: config/entity_registry/update (labels of the new entity)",
@@ -858,7 +876,8 @@ func (d helperDomain) update() Tool {
 		Description: fmt.Sprintf("Replaces the stored configuration of one %s: every field that is left out is removed, or "+
 			"set to Home Assistant's default where it has one. "+
 			"The helper must be released by the owner.", d.noun) + changeNote,
-		Tier:      R2,
+		Tier:  R2,
+		Class: rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
 		Kind:      KindHelper,
 		Endpoints: []string{"websocket: config/entity_registry/get", "websocket: " + d.domain + "/list", "websocket: " + d.domain + "/update"},
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n    %s,\n%s\n  },\n"+
@@ -895,7 +914,8 @@ func (d helperDomain) remove() Tool {
 		Title: "Delete a " + d.noun,
 		Description: fmt.Sprintf("Deletes one %s and its entity. The helper must be released by the owner.", d.noun) +
 			changeNote,
-		Tier:      R2,
+		Tier:  R2,
+		Class: rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
 		Kind:      KindHelper,
 		Endpoints: []string{"websocket: config/entity_registry/get", "websocket: " + d.domain + "/list", "websocket: " + d.domain + "/delete"},
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n    %s\n  },\n"+

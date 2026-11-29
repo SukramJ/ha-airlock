@@ -10,6 +10,8 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // Tier is the risk tier of a tool.
@@ -102,6 +104,11 @@ type Tool struct {
 	Title       string
 	Description string
 	Tier        Tier
+	// Class is the action class the owner's rules govern the tool by, and
+	// Subjects what a call of it is about (ADR 0007, Deciding a call).
+	// Every tool declares both.
+	Class    rules.Class
+	Subjects Subjects
 	// Endpoints names what the tool touches in Home Assistant, for the
 	// owner to read: WebSocket command types and REST paths.
 	Endpoints []string
@@ -123,6 +130,43 @@ type Tool struct {
 	// has that as Before and the journal's state before as After. Every
 	// tool of R2 has it.
 	Revert func(ctx context.Context, core Core, object string, before, after json.RawMessage) (Change, error)
+}
+
+// Source says where the subjects of a call come from.
+type Source int
+
+// The sources. The zero value is no declaration, so that a tool that lacks
+// one is told apart from a tool about nothing.
+const (
+	// SourceUndeclared is a tool that does not say what it is about.
+	SourceUndeclared Source = iota
+	// SourceNone is a call about no subject, such as a list of the
+	// system's log. Only a rule for all matches it.
+	SourceNone
+	// SourceNamed is a call whose arguments name its subjects: the
+	// entity it controls, the object it changes.
+	SourceNamed
+	// SourceListed is a read whose subjects are the items of its result.
+	// A read is filtered by them, not refused.
+	SourceListed
+	// SourceCreated is a creation. A rule for all matches it, and a rule
+	// for the domain it creates.
+	SourceCreated
+)
+
+// Subjects declares what a call of a tool is about, so that a rule can
+// select it.
+type Subjects struct {
+	Source Source
+	// Of is what one subject is: an entity, an area, a floor or a label.
+	// For SourceNone and SourceCreated it is rules.TargetNone.
+	Of rules.TargetKind
+	// Named returns the subjects the arguments name, with the check the
+	// tool itself applies to them. Set exactly for SourceNamed.
+	Named func(args json.RawMessage) ([]string, error)
+	// Creates is the domain whose entity a creation makes; empty for a
+	// creation that makes no entity, such as an area.
+	Creates string
 }
 
 // Change is what one call of a tool of tier R2 would change, stated by the

@@ -5,23 +5,41 @@ appended to; the history is in git.
 
 ## 2026-11-29 — permissions re-cut: rules instead of labels (ADR 0007)
 
-**State.** ADR 0007 merged (#45); go-fabric's rules taken into
-`CLAUDE.md` (#47). Step 1 of ADR 0007 *Order of building* is built on
-`feature/rules-engine`: `internal/rules`, pure, not wired. `Decide`,
-`Explain`, `Validate`; `Target` is what the resolver will fill (devices
-include the ones an entity lies under; an entity without a registry entry
-matches only all, entity, domain and device class). `rules` imports no
-other package of this repo, so the catalogue can declare `rules.Class` in
-step 2 without a cycle; whether a `configure:<kind>` names a real kind is
-the store's check against the catalogue (step 3). Profiles `local` and
-`remote` are now also declared in `rules`; `policy`'s copy goes in step 4.
-Bite proofs (each red with its message, restored green): lock minimum, no
-match denies, strictest wins, except, configure never allow, unregistered
-entity.
+**State.** Step 1 (`internal/rules`) merged (#48). Step 2 built on
+`feature/catalog-classes`: every tool declares `Class rules.Class` and
+`Subjects` (`SourceNone` for the four diagnose tools, `SourceListed` for
+every read, `SourceNamed` with a `Named` func sharing the tool's own
+argument check for control and for R2 updates/deletions, `SourceCreated`
+with the created domain for helper creations). Guards in
+`internal/catalog/subjects_test.go`; bite proofs (each red with its
+message, restored green): no class, logbook as diagnose, creation without
+subjects, control naming another entity than it acts on, wrong created
+domain, area declared as label, floor_list listing areas. `docs/tools.md`
+has a class column. The gate does not read the declaration yet.
+Owner decisions (2026-11-29): `catalog.Carrier` goes in step 4, when the
+gate decides by the rules; all reads are `SourceListed`.
 
-**Next steps, in order.** Step 2: the catalogue declares class and
-subjects for every tool; a tool without them fails the catalogue test.
-D6 (declared endpoints enforced) moves behind ADR 0007.
+**Next steps, in order.** Step 3: the store, its audit records and hash,
+a minimal editor (ADR 0007 *Where the rules live*). D6 (declared
+endpoints enforced) moves behind ADR 0007.
+
+**Carried to later steps** (Fable's read of step 2, `../core` @ 78677c03648):
+
+- Step 5: logbook entries are not one entity each. Entries with no
+  `entity_id` carry free text (`logbook/processor.py:404-417`), and an
+  entry names a second entity in `context_entity_id`/`context_name`/
+  `context_message` (`:508-509`, `:537-546`). The result shape must name
+  both entity fields, and an entry without an entity is a subject of none
+  (only `all` matches). Also without an entity: helper list items with an
+  empty `entity_id` (`internal/catalog/helpers.go:707-711`) and
+  `states_get`'s `missing` (`entities.go:205-210`).
+- Step 4: the gate checks at run time that a plan's `Object` is the
+  subject `Named` gave, failing closed. The catalogue test compares
+  `Named` only with `Act`, not with `Plan`.
+- Step 4: `area_create` with a `floor_id` is `SourceCreated` with no
+  domain, so only `all` matches it; a floor rule never sees it. The
+  declaration needs a way to say that a creation or change sets what a
+  selector reads (with the moved-entity rule).
 
 **Decided without asking (recommendations taken):** rules apply to all
 clients, a profile or one client. The owner: the old policy file is not
