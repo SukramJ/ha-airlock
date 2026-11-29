@@ -23,7 +23,10 @@ minimum. D6 (declared endpoints enforced) moves behind ADR 0007.
 
 **Decided without asking (recommendations taken):** rules apply to all
 clients, a profile or one client. The owner: the old policy file is not
-migrated (2026-11-29). The owner will judge ADR 0007 against the
+migrated (2026-11-29). The sidebar page becomes a Lit application
+that fits into Home Assistant, German and English (owner, 2026-11-29;
+ADR 0007 *How the page is built*); `../frontend` must be checked out and
+read by Fable before that step. The owner will judge ADR 0007 against the
 implementation and may adjust it.
 
 **This machine.** The lint tools are in `$(go env GOPATH)/bin`, which is

@@ -1,7 +1,7 @@
 # ADR 0007 — Access is decided by rules over Home Assistant's own selectors; a denial cannot be lifted
 
 Status: accepted, 2026-11-29. The owner set the requirement and decided
-five points, named at the end of *Context*; the rest is accepted as
+seven points, named at the end of *Context*; the rest is accepted as
 proposed. Supersedes the release by label of ADR 0005 and the policy file
 of `CONCEPT.md` §5. Not built. The decision brief with every reference
 fact is `notes/adr0007-permission-rules-brief.md`; Home Assistant facts
@@ -34,6 +34,14 @@ The owner decided:
    least,** whatever a rule says.
 5. **The policy file is not migrated.** The rules start from the
    first-start rule.
+6. **The sidebar page is built with Lit web components, as Home
+   Assistant's frontend is,** and fits into Home Assistant seamlessly,
+   with an appealing look and excellent usability. The assistant
+   recommended server-rendered templates with a little embedded script,
+   for the smaller dependency set and the single toolchain; the owner
+   chose Lit for the closer fit. The reasons are on record here.
+7. **The page speaks German and English,** following the browser's
+   language, English otherwise.
 
 The Never list of `CONCEPT.md` §4 stands; the owner confirmed it. The
 owner added one boundary: the only App ha-airlock may not change or
@@ -229,6 +237,44 @@ any other label.
   (ask). Where `diagnose` is set the page says that a denial of reading
   an entity does not reach its name in free text.
 
+### How the page is built
+
+The whole sidebar page — approvals, the audit log, the changes with
+undo, the kill switch, the clients and the rules — becomes one
+application of Lit web components. The server-rendered pages of today
+stay until their part is replaced.
+
+- **Like Home Assistant.** The look, the components and the design
+  tokens (colours, card, spacing, typography, light and dark) follow
+  Home Assistant's frontend. Which of them, whether the page can follow
+  the theme the owner chose in Home Assistant, and how the frontend
+  frames an Ingress panel are read from the frontend's source before
+  this step is planned (not checked out on this machine; nothing here
+  rests on it yet).
+- **Usability is a requirement with a check.** It works with the
+  keyboard and a screen reader, on a phone in the companion app, and in
+  light and dark; every action answers visibly; a destructive action
+  (a deny removed, a rule set applied, an undo) shows what it will do
+  before it does it. The owner judges it on the instance.
+- **The browser is a client of the server, never an enforcement
+  point.** The page talks to a JSON interface on the Ingress listener
+  behind the same administrator check and a token the page sends in a
+  header; every decision, every check of a rule and every count is the
+  server's. Names from Home Assistant are rendered as text, never as
+  markup.
+- **No code loaded at run time, and no fetch at build time on the
+  owner's machine.** The Supervisor builds the image from the
+  repository, and the build fetches nothing today (`Dockerfile:13-14`).
+  The page's bundle is built from a committed lock file and committed
+  itself, embedded into the binary and served by it; the pipeline
+  rebuilds it and fails when the result differs. The Content Security
+  Policy allows scripts from the page's own origin only.
+- **Every JavaScript dependency is a decision**, as every Go one
+  (`CLAUDE.md`): its licence checked, a `CHANGELOG.md` entry, as few as
+  the page needs. Lit is BSD-3-Clause.
+- **Texts in German and English** live in the bundle; the server's
+  messages that the page shows are keys, not sentences.
+
 ## Consequences
 
 - ADR 0005's release by label and the policy file are superseded:
@@ -236,6 +282,10 @@ any other label.
   gate's `released`, `holds` and the labelling of created objects, and
   the `addon_config` mount. The approval of ADR 0005 and the difference
   and undo of ADR 0006 stay.
+- A second toolchain: Node and npm build the page's bundle on the
+  developer's machine and in the pipeline, never on the owner's. A
+  JavaScript dependency is a new kind of supply-chain risk, kept small
+  by the committed lock file and bundle.
 - The rule store is writable by the App, where the policy file was not.
   A defect in ha-airlock could change its own rules; the hash bound to
   the audit log makes such a change visible at the next start, and from
@@ -289,13 +339,18 @@ Each step ships alone and is measured before the next.
 4. The gate decides by the rules: the policy file no longer read, the
    boundary of ha-airlock's own App, and a moved entity asks.
 5. Reads filtered by the rules.
-6. The page: in force, explain, what if, draft and difference, presets.
+6. The page as a Lit application, after a read of the frontend's
+   source: the JSON interface, the bundle and its pipeline check, then
+   the rules (in force, explain, what if, draft and difference,
+   presets), then the pages of today moved over; German and English.
 7. Registry subscription and the notice of a new match.
 8. More control tools, each kind under its own record.
 
 ## Unverified
 
 - ha-mcp's access model; its source is not on this machine.
+- Everything about Home Assistant's frontend: its components, design
+  tokens, theming of an Ingress panel; it is not on this machine.
 - That the App's entities carry the identifier `(hassio, <slug>)` on the
   owner's instance, and what the slug is there; read from Core's source,
   not measured.
