@@ -442,7 +442,7 @@ func TestNoConfigurationIsChangedWithoutAJournal(t *testing.T) {
 	f, h := changing(t, changePolicy)
 	without := gate.New(gate.Config{
 		Policy: parsePolicy(t, changePolicy), Audit: unrecorded{}, Core: f.home, Tools: h.tools(f),
-		Timeout: 5 * time.Second, Approvals: f.approvals,
+		Timeout: 5 * time.Second, Approvals: f.approvals, Rules: soundRules{},
 	})
 
 	out, err := without.Call(context.Background(), localClient, "helper_set", json.RawMessage(setGuest))

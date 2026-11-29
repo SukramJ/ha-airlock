@@ -5,23 +5,21 @@ appended to; the history is in git.
 
 ## 2026-11-29 — permissions re-cut: rules instead of labels (ADR 0007)
 
-**State.** Step 1 (`internal/rules`) merged (#48). Step 2 built on
-`feature/catalog-classes`: every tool declares `Class rules.Class` and
-`Subjects` (`SourceNone` for the four diagnose tools, `SourceListed` for
-every read, `SourceNamed` with a `Named` func sharing the tool's own
-argument check for control and for R2 updates/deletions, `SourceCreated`
-with the created domain for helper creations). Guards in
-`internal/catalog/subjects_test.go`; bite proofs (each red with its
-message, restored green): no class, logbook as diagnose, creation without
-subjects, control naming another entity than it acts on, wrong created
-domain, area declared as label, floor_list listing areas. `docs/tools.md`
-has a class column. The gate does not read the declaration yet.
-Owner decisions (2026-11-29): `catalog.Carrier` goes in step 4, when the
-gate decides by the rules; all reads are `SourceListed`.
+**State.** Steps 1 and 2 merged (#48, #49). Step 3 (the rule store) is
+PR #50 on `feature/rule-store`, waiting for the owner's merge:
+`internal/rulestore`, `audit.Log.Last` and `rules_hash`, the gate's
+read-only seam `Rules` (checked after kill switch and call limit, nil
+fails closed), the JSON editor with accept/reset on the page, and the
+import guard. Owner decisions (2026-11-29): JSON textarea editor; a set
+that does not match its record is accepted (as shown, hash-bound) or
+reset. Twelve bite proofs, `make ci` green, `hunt` read done (four
+candidates fixed; two reported in the PR, not acted on).
 
-**Next steps, in order.** Step 3: the store, its audit records and hash,
-a minimal editor (ADR 0007 *Where the rules live*). D6 (declared
-endpoints enforced) moves behind ADR 0007.
+**Next steps, in order.** Step 4: the gate decides by `Rules.Current()`
+(the seam is in place), the policy file no longer read (and the page says
+so once), the boundary of ha-airlock's own App, a moved entity asks;
+`catalog.Carrier` goes. D6 (declared endpoints enforced) moves behind
+ADR 0007.
 
 **Carried to later steps** (Fable's read of step 2, `../core` @ 78677c03648):
 

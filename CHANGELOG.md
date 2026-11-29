@@ -148,6 +148,16 @@ All notable changes to ha-airlock are recorded here. The format follows
   entities or objects its arguments name, the items of its result, or a
   creation (ADR 0007, step 2). `docs/tools.md` shows the class. The gate
   does not decide by it yet.
+- The owner's rules are stored (ADR 0007, step 3): `rules.json` in the
+  App's data directory, changed only on the sidebar page, where an
+  administrator edits the rule set as JSON. Every change is recorded in
+  the audit log first, with the hash of the file after it (`rules_hash`).
+  The first start creates the rule "Read everything" and nothing else. A
+  file that does not hash to the value recorded last, or a record without
+  a file, refuses every tool call until an administrator accepts the
+  stored rules as shown or resets them to "Read everything". The rules do
+  not decide tool calls yet; the policy file still does. See
+  `docs/rules.md`.
 
 ### Fixed
 

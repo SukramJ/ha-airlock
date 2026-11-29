@@ -24,6 +24,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/mcpserver"
 	"github.com/SukramJ/ha-airlock/internal/policy"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 const (
@@ -104,6 +105,7 @@ func newFixture(t *testing.T) fixture {
 	approvals := approval.New(log, nil, time.Now)
 	g := gate.New(gate.Config{
 		Policy: policy.Default(), Audit: log, Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Approvals: approvals,
+		Rules: soundRules{},
 	})
 	server := mcpserver.New(g, catalog.All(), "test")
 	// The handler needs the host it is served under, which exists only once
@@ -360,3 +362,8 @@ func TestCallWaitingForApprovalIsReportedAsNotRunAndRunsAfterTheApproval(t *test
 		t.Fatalf("audit log:\n%s", audited)
 	}
 }
+
+// soundRules is a rule set in order.
+type soundRules struct{}
+
+func (soundRules) Current() ([]rules.Rule, error) { return nil, nil }

@@ -15,6 +15,7 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"sync"
@@ -26,6 +27,8 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/policy"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
 
 // fakeFetcher knows one client.
@@ -48,6 +51,7 @@ type web struct {
 	actions *approval.Store
 	states  *fakeStates
 	made    *fakeChanges
+	rules   *rulestore.Store
 	log     *logBuffer
 }
 
@@ -115,7 +119,17 @@ func (f *fakeSwitch) Set(_ context.Context, engage bool, by string) error {
 
 func newWeb(t *testing.T) *web {
 	t.Helper()
+	return newWebWith(t, nil)
+}
+
+// newWebWith is newWeb with a step on the data directory before the rule
+// store is opened from it.
+func newWebWith(t *testing.T, prepare func(dir string)) *web {
+	t.Helper()
 	w := &web{fixture: newFixture(t), log: &logBuffer{}}
+	if prepare != nil {
+		prepare(w.dir)
+	}
 	logger := slog.New(slog.NewTextHandler(w.log, nil))
 
 	publicMux := http.NewServeMux()
@@ -128,7 +142,12 @@ func newWeb(t *testing.T) *web {
 	w.actions = approval.New(w.auditLog, nil, time.Now)
 	w.states = &fakeStates{states: map[string]string{}}
 	w.made = &fakeChanges{}
-	consent, err := oauth.NewConsent(w.store, w.halt, w.auditLog, w.actions, w.states, w.made, logger)
+	ruleSet, err := rulestore.Open(context.Background(), filepath.Join(w.dir, "rules.json"), w.auditLog)
+	if err != nil {
+		t.Fatalf("rules: %v", err)
+	}
+	w.rules = ruleSet
+	consent, err := oauth.NewConsent(w.store, w.halt, w.auditLog, w.actions, w.states, w.made, w.rules, logger)
 	if err != nil {
 		t.Fatalf("consent: %v", err)
 	}
@@ -592,6 +611,101 @@ func TestKillSwitchIsOperatedFromTheConsentPageByAnAdministrator(t *testing.T) {
 	}
 }
 
+const hallwayRules = `{"version":1,"rules":[{"id":"hallway","name":"Hallway <switches>","enabled":true,"clients":{},` +
+	`"subject":{"areas":["hallway"]},"except":{},"classes":["control"],"effect":"ask"}]}`
+
+func TestRulesAreEditedOnTheConsentPageByAnAdministratorAndRecorded(t *testing.T) {
+	t.Parallel()
+	w := newWeb(t)
+	token := w.csrf(t)
+	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
+	base := w.rules.View().Hash
+	if !strings.Contains(body, `name="base" value="`+base+`"`) || !strings.Contains(body, "read-everything") {
+		t.Fatalf("the page does not show the rules in force with their hash:\n%s", body)
+	}
+
+	resp, body := w.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {token}, "base": {base}, "rules": {hallwayRules}})
+	if resp.status != http.StatusOK || !strings.Contains(body, "Applied") {
+		t.Fatalf("apply: status %d\n%s", resp.status, body)
+	}
+	if strings.Contains(body, "<switches>") {
+		t.Fatal("a rule's name reached the page unescaped")
+	}
+	set, err := w.rules.Current()
+	if err != nil || len(set) != 1 || set[0].ID != "hallway" {
+		t.Fatalf("rules after apply: %+v, %v", set, err)
+	}
+	page, err := w.auditLog.Read(context.Background(), 0, 1)
+	if err != nil || page.Records[0].Event != rulestore.Event || page.Records[0].Approver != admin || page.Records[0].RulesHash != w.rules.View().Hash {
+		t.Fatalf("newest audit record = %+v, %v", page.Records[0], err)
+	}
+
+	// The same edit again is made from a set that is no longer in force.
+	if _, body := w.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {token}, "base": {base}, "rules": {hallwayRules}}); !strings.Contains(body, "Nothing changed") {
+		t.Fatalf("a stale edit was not refused:\n%s", body)
+	}
+	allowConfigure := strings.Replace(strings.Replace(hallwayRules, `"control"`, `"configure:helper"`, 1), `"ask"`, `"allow"`, 1)
+	if _, body := w.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {token}, "base": {w.rules.View().Hash}, "rules": {allowConfigure}}); !strings.Contains(body, "does not accept the effect allow") {
+		t.Fatalf("a rule the engine refuses was not explained:\n%s", body)
+	}
+	if set, _ := w.rules.Current(); len(set) != 1 || set[0].Effect != rules.Ask {
+		t.Fatalf("a refused edit took effect: %+v", set)
+	}
+}
+
+func TestRulesAreNotChangedWithoutAnAdministratorOrThePagesToken(t *testing.T) {
+	t.Parallel()
+	w := newWeb(t)
+	token := w.csrf(t)
+	before := w.rules.View().Hash
+	form := func(csrf string) url.Values {
+		return url.Values{"csrf": {csrf}, "base": {before}, "rules": {hallwayRules}}
+	}
+
+	for name, c := range map[string][2]string{"no user": {"", ""}, "not admin": {"some-user", "system-users"}} {
+		if resp, _ := w.consentRequest(t, http.MethodPost, "/rules", form(token), c[0], c[1]); resp.status != http.StatusForbidden {
+			t.Errorf("%s: status %d, want 403", name, resp.status)
+		}
+	}
+	for _, path := range []string{"/rules", "/rules/reset", "/rules/accept"} {
+		if resp, _ := w.asAdmin(t, http.MethodPost, path, form("wrong")); resp.status != http.StatusForbidden {
+			t.Errorf("%s with a forged token: status %d, want 403", path, resp.status)
+		}
+	}
+	if w.rules.View().Hash != before {
+		t.Fatal("the rules were changed without authority")
+	}
+}
+
+func TestBrokenRulesAreShownWithAcceptAndReset(t *testing.T) {
+	t.Parallel()
+	// A file no change on the page wrote: the audit log records none.
+	w := newWebWith(t, func(dir string) {
+		if err := os.WriteFile(filepath.Join(dir, "rules.json"), []byte(hallwayRules), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	broken := w.rules
+	token := w.csrf(t)
+
+	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
+	shown := broken.View().Hash
+	if !strings.Contains(body, "Every tool call is refused") || !strings.Contains(body, `name="shown" value="`+shown+`"`) ||
+		!strings.Contains(body, "hallway") || strings.Contains(body, "<switches>") || strings.Contains(body, `action="rules"`) {
+		t.Fatalf("the page does not show the broken rules for a decision, or still offers the editor:\n%s", body)
+	}
+
+	if _, body := w.asAdmin(t, http.MethodPost, "/rules/accept", url.Values{"csrf": {token}, "shown": {shown}}); !strings.Contains(body, "Accepted") {
+		t.Fatalf("accept:\n%s", body)
+	}
+	if set, err := broken.Current(); err != nil || len(set) != 1 || set[0].ID != "hallway" {
+		t.Fatalf("rules after accept: %+v, %v", set, err)
+	}
+	if _, body := w.asAdmin(t, http.MethodPost, "/rules/reset", url.Values{"csrf": {token}}); !strings.Contains(body, "Nothing changed: the stored rules are in order") {
+		t.Fatalf("reset of rules in order:\n%s", body)
+	}
+}
+
 func TestAuditPageShowsTheLogToAdministratorsOnly(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
@@ -645,7 +759,8 @@ func TestAuditPageShowsRecordedTextAsTextNotAsMarkup(t *testing.T) {
 func TestAuditPageLeadsBackThroughOlderRecords(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	for range 130 {
+	// The first record is the rule set the store created.
+	for range 129 {
 		if _, err := w.auditLog.Append(context.Background(), audit.Entry{Event: "tool_call", Tool: "system_log_list"}); err != nil {
 			t.Fatalf("append: %v", err)
 		}

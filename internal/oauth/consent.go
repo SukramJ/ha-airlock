@@ -21,6 +21,8 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/policy"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
 
 // Headers the Supervisor sets on a request it passes through Ingress, after
@@ -43,6 +45,7 @@ type Consent struct {
 	action Actions
 	states States
 	change Changes
+	rules  Rules
 	csrf   string
 	logger *slog.Logger
 }
@@ -77,6 +80,15 @@ type Changes interface {
 	Undo(ctx context.Context, id, by string) error
 }
 
+// Rules is the owner's rule set as the page shows and edits it (ADR 0007,
+// "Where the rules live"). The page is the only place it is changed.
+type Rules interface {
+	View() rulestore.View
+	Apply(ctx context.Context, base string, text []byte, by rulestore.Administrator) error
+	Accept(ctx context.Context, shown string, by rulestore.Administrator) error
+	Reset(ctx context.Context, by rulestore.Administrator) error
+}
+
 // changesShown is how many of the newest changes the page lists.
 const changesShown = 20
 
@@ -86,15 +98,18 @@ const statesTimeout = 5 * time.Second
 
 // NewConsent returns the consent page over a store, the kill switch, the
 // audit log, the waiting actions and the states of the entities they act
-// on.
+// on, and the owner's rules.
 func NewConsent(
-	store *Store, killSwitch KillSwitch, journal Journal, actions Actions, states States, made Changes, logger *slog.Logger,
+	store *Store, killSwitch KillSwitch, journal Journal, actions Actions, states States, made Changes, ruleSet Rules, logger *slog.Logger,
 ) (*Consent, error) {
+	if ruleSet == nil {
+		return nil, errors.New("consent page: no rule set to show")
+	}
 	csrf, err := randomToken()
 	if err != nil {
 		return nil, err
 	}
-	return &Consent{store: store, halt: killSwitch, audit: journal, action: actions, states: states, change: made, csrf: csrf, logger: logger}, nil
+	return &Consent{store: store, halt: killSwitch, audit: journal, action: actions, states: states, change: made, rules: ruleSet, csrf: csrf, logger: logger}, nil
 }
 
 // Register adds the consent page to mux. The paths are relative to the
@@ -107,6 +122,9 @@ func (c *Consent) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /halt", c.setHalt)
 	mux.HandleFunc("POST /action", c.decideAction)
 	mux.HandleFunc("POST /undo", c.undo)
+	mux.HandleFunc("POST /rules", c.applyRules)
+	mux.HandleFunc("POST /rules/accept", c.acceptRules)
+	mux.HandleFunc("POST /rules/reset", c.resetRules)
 }
 
 // administrator returns the Home Assistant user behind a request, if the
@@ -154,12 +172,13 @@ func (c *Consent) render(w http.ResponseWriter, r *http.Request, message string)
 	view := struct {
 		CSRF, Message string
 		Halted        bool
+		Rules         rulestore.View
 		Actions       []actionView
 		Changes       []madeView
 		Pending       []pendingView
 		Grants        []grantView
 		Profiles      []string
-	}{CSRF: c.csrf, Message: message, Halted: c.halt.Engaged(), Profiles: []string{policy.ProfileLocal, policy.ProfileRemote}}
+	}{CSRF: c.csrf, Message: message, Halted: c.halt.Engaged(), Rules: c.rules.View(), Profiles: []string{policy.ProfileLocal, policy.ProfileRemote}}
 	now := time.Now()
 	names := map[string]string{}
 	approved := c.store.Grants()
@@ -411,13 +430,18 @@ func (c *Consent) auditPage(w http.ResponseWriter, r *http.Request) {
 // line a press that did nothing leaves no trace. The line names the path
 // and the user, never a form value.
 func (c *Consent) checked(w http.ResponseWriter, r *http.Request) (userID string, ok bool) {
+	return c.checkedWithin(w, r, 4<<10)
+}
+
+// checkedWithin is checked for a form of up to limit bytes.
+func (c *Consent) checkedWithin(w http.ResponseWriter, r *http.Request, limit int64) (userID string, ok bool) {
 	userID, ok = administrator(r)
 	if !ok {
 		c.refused(r, "not administrator", r.Header.Get(headerUserID))
 		http.Error(w, "Only a Home Assistant administrator can manage ha-airlock.", http.StatusForbidden)
 		return "", false
 	}
-	r.Body = http.MaxBytesReader(w, r.Body, 4<<10)
+	r.Body = http.MaxBytesReader(w, r.Body, limit)
 	if err := r.ParseForm(); err != nil {
 		c.refused(r, "unreadable form", userID)
 		http.Error(w, "The form could not be read.", http.StatusBadRequest)
@@ -515,6 +539,55 @@ func (c *Consent) setHalt(w http.ResponseWriter, r *http.Request) {
 	c.render(w, r, "Released. Tools run again.")
 }
 
+// rulesForm bounds the form that carries a rule set: the store's own bound,
+// with room for the form's encoding.
+const rulesForm = 1 << 20
+
+func (c *Consent) applyRules(w http.ResponseWriter, r *http.Request) {
+	userID, ok := c.checkedWithin(w, r, rulesForm)
+	if !ok {
+		return
+	}
+	err := c.rules.Apply(r.Context(), r.PostForm.Get("base"), []byte(r.PostForm.Get("rules")), rulestore.Administrator(userID))
+	c.renderRules(w, r, err, "Applied. The new rules are recorded in the audit log.")
+}
+
+func (c *Consent) acceptRules(w http.ResponseWriter, r *http.Request) {
+	userID, ok := c.checked(w, r)
+	if !ok {
+		return
+	}
+	err := c.rules.Accept(r.Context(), r.PostForm.Get("shown"), rulestore.Administrator(userID))
+	c.renderRules(w, r, err, "Accepted. The stored rules are in force again, and your acceptance is recorded.")
+}
+
+func (c *Consent) resetRules(w http.ResponseWriter, r *http.Request) {
+	userID, ok := c.checked(w, r)
+	if !ok {
+		return
+	}
+	err := c.rules.Reset(r.Context(), rulestore.Administrator(userID))
+	c.renderRules(w, r, err, "Reset. The only rule is \"Read everything\", and the reset is recorded.")
+}
+
+// renderRules draws the page after a change to the rules, with what came
+// of it.
+func (c *Consent) renderRules(w http.ResponseWriter, r *http.Request, err error, done string) {
+	switch {
+	case err == nil:
+		c.render(w, r, done)
+	case errors.Is(err, rulestore.ErrStale):
+		c.render(w, r, "Nothing changed: the rules are not the ones this page showed any more. Look at them again.")
+	case errors.Is(err, rulestore.ErrInOrder):
+		c.render(w, r, "Nothing changed: the stored rules are in order.")
+	case errors.Is(err, rules.ErrInvalid), errors.Is(err, rulestore.ErrBroken):
+		c.render(w, r, "Nothing changed: "+err.Error())
+	default:
+		c.logger.ErrorContext(r.Context(), "rules", slog.Any("error", err))
+		c.render(w, r, "The rules reported a problem: "+err.Error())
+	}
+}
+
 func (c *Consent) revoke(w http.ResponseWriter, r *http.Request) {
 	userID, ok := c.checked(w, r)
 	if !ok {
@@ -534,7 +607,7 @@ section{border:1px solid var(--line);border-radius:.5rem;padding:1rem;margin:1re
 .msg{background:var(--note);padding:.6rem 1rem;border-radius:.5rem}button{font-size:1rem;padding:.4rem .9rem;margin-right:.5rem}
 dt{font-weight:600}dd{margin:0 0 .4rem 0}table{border-collapse:collapse;width:100%;margin:.5rem 0}
 th,td{border:1px solid var(--line);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
-tr.changed td{background:var(--note)}</style></head><body>
+tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospace;overflow-wrap:anywhere;white-space:pre-wrap}</style></head><body>
 <h1>ha-airlock</h1>
 <p><a href="./">Reload</a> · <a href="audit">Audit log</a></p>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
@@ -543,6 +616,20 @@ tr.changed td{background:var(--note)}</style></head><body>
 <form method="post" action="halt"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="release">Release</button></form>
 {{else}}<p>Tools run for approved applications, as the policy allows.</p>
 <form method="post" action="halt"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="engage">Halt all tool calls</button></form>{{end}}
+</section>
+<section><h2>Rules</h2>
+{{with .Rules}}{{if .Broken}}<p class="warn"><strong>Every tool call is refused.</strong> {{.Broken}}</p>
+{{if .Acceptable}}<p>Below are the stored rules as they would be in force. Accept them only if you know who changed them, and why.</p>
+<pre>{{.Text}}</pre>
+<form method="post" action="rules/accept"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="shown" value="{{.Hash}}"><button>Accept these rules</button></form>
+{{else if .Text}}<p>The stored file cannot be used, so it cannot be accepted. It reads:</p>
+<pre>{{.Text}}</pre>{{end}}
+<form method="post" action="rules/reset"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Reset to "Read everything"</button></form>
+{{else}}<p>{{.Rules}} rules are stored and recorded. This version does not decide tool calls by them yet: the policy still does.</p>
+<form method="post" action="rules"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="base" value="{{.Hash}}">
+<textarea name="rules" rows="20" spellcheck="false">{{.Text}}</textarea>
+<p><button>Apply</button></p></form>
+<p><small>Hash of the rules in force: <code>{{.Hash}}</code>. Every change is recorded in the audit log with the hash after it; a file changed outside this page refuses every call at the next start.</small></p>{{end}}{{end}}
 </section>
 <h2>Actions waiting for your approval</h2>
 {{range .Actions}}<section>

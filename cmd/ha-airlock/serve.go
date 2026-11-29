@@ -31,6 +31,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/policy"
 	"github.com/SukramJ/ha-airlock/internal/provision"
+	"github.com/SukramJ/ha-airlock/internal/rulestore"
 	"github.com/SukramJ/ha-airlock/internal/supervisor"
 )
 
@@ -204,6 +205,49 @@ type app struct {
 
 func (a *app) close() { _ = a.audit.Close() }
 
+// state is what the server keeps in the App's data directory beside the
+// audit log.
+type state struct {
+	grants  *oauth.Store
+	halt    *halt.Switch
+	journal *changes.Journal
+	rules   *rulestore.Store
+}
+
+// openState opens the grants, the kill switch, the journal of changes and
+// the owner's rules.
+func openState(ctx context.Context, env environment, auditLog *audit.Log, logger *slog.Logger) (state, error) {
+	var st state
+	var err error
+	if st.grants, err = oauth.Open(filepath.Join(env.dataDir, "grants.json"), auditLog); err != nil {
+		return state{}, err
+	}
+	if st.halt, err = halt.Open(filepath.Join(env.dataDir, "halted"), auditLog); err != nil {
+		return state{}, err
+	}
+	if st.journal, err = changes.Open(filepath.Join(env.dataDir, "changes.json"), env.now); err != nil {
+		return state{}, err
+	}
+	if st.rules, err = openRules(ctx, env.dataDir, auditLog, logger); err != nil {
+		return state{}, err
+	}
+	return st, nil
+}
+
+// openRules opens the owner's rules. Rules that are not the ones last
+// recorded are not an error: the server starts, refuses every tool call,
+// and says so here and on the sidebar page.
+func openRules(ctx context.Context, dataDir string, log *audit.Log, logger *slog.Logger) (*rulestore.Store, error) {
+	ruleSet, err := rulestore.Open(ctx, filepath.Join(dataDir, "rules.json"), log)
+	if err != nil {
+		return nil, err
+	}
+	if _, err := ruleSet.Current(); err != nil {
+		logger.ErrorContext(ctx, "every tool call is refused until an administrator accepts or resets the rules", slog.Any("reason", err))
+	}
+	return ruleSet, nil
+}
+
 // newApp builds the server from its parts. This is the composition root:
 // the only place where the gate is given its policy and its audit log, and
 // the only place where a handler is given a listener's trust.
@@ -242,14 +286,11 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		return nil, err
 	}
 	logger.InfoContext(ctx, "policy is in force", slog.Bool("from_file", written))
-	store, err := oauth.Open(filepath.Join(env.dataDir, "grants.json"), auditLog)
+	st, err := openState(ctx, env, auditLog, logger)
 	if err != nil {
 		return nil, err
 	}
-	killSwitch, err := halt.Open(filepath.Join(env.dataDir, "halted"), auditLog)
-	if err != nil {
-		return nil, err
-	}
+	store, killSwitch, journal, ruleSet := st.grants, st.halt, st.journal, st.rules
 	core := provision.NewCore(coreURL, cred)
 	notice := approvalNotice(core, logger)
 	// Waiting requests are kept in memory only: after a restart none
@@ -257,16 +298,13 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	notice(ctx, false)
 	approvals := approval.New(auditLog, notice, env.now)
 	a.sweep = approvals.Sweep
-	journal, err := changes.Open(filepath.Join(env.dataDir, "changes.json"), env.now)
-	if err != nil {
-		return nil, err
-	}
 	tools := catalog.All()
 	g := gate.New(gate.Config{
 		Policy: pol, Audit: auditLog, Core: core, Tools: tools,
 		Timeout: toolTimeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
+		Rules: ruleSet,
 	})
-	consent, err := oauth.NewConsent(store, killSwitch, auditLog, approvals, entityStates{core}, changeLog{journal, g}, logger)
+	consent, err := oauth.NewConsent(store, killSwitch, auditLog, approvals, entityStates{core}, changeLog{journal, g}, ruleSet, logger)
 	if err != nil {
 		return nil, err
 	}
