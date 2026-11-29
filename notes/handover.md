@@ -3,39 +3,38 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-29 — step 5 slice B merged
+## 2026-11-29 — step 5 slice C merged (0.12.0-dev)
 
-**State.** Steps 1–4 of ADR 0007 merged (#48–#51). The App boundary was
-measured on the instance (Core 2026.11.3, 0.11.1-dev): `switch_turn_off`
-on `switch.ha_airlock` is refused as `own_app` (ADR 0007, *Measured*).
-The first attempt failed as `unresolved`: one device on the instance has
-a number inside an identifier, and decoding the device list failed for
-every entity call. Fixed in #53. The owner has written rules (audit
-#81). Step 5 slice A merged (#55): `Tool.Result` (`catalog.Shape`) on
-the fourteen listed reads, `Shape.Check`, three catalogue tests with
-bite proofs. Slice B merged (#57): `resolve.ReadSnapshot` reads the
-registries, the entries of all of a result's entities in one
-`config/entity_registry/get_entries`, and `get_states` only where an
-entity has no entry; `Snapshot.Entity` resolves as `Registries.Entity`
-(`TestSnapshotResolvesLikeEntity`, bite proofs). Nothing calls `Check`
-or the snapshot in production yet.
+**State.** Steps 1–5 of ADR 0007 are built. Slice C merged (#59): the gate
+filters every listed read (`internal/gate/filter.go`) between the tool
+and redaction; `states_get` lists a denied entity under `missing`; the
+gate cuts `entities_list` to its limit after the filter; helpers without
+a registered entity and `logbook_events` need `rules.Unfiltered`; an
+entity read from the registry that has no entry when decided is left out
+(`Shape.Registered`); the audit record carries `omitted` and the
+decision `filtered`. A Fable hunt found no bypass; its three findings are
+fixed in #59. The owner decided: references to a denied entity inside an
+allowed item stay (ADR 0007, *Deciding a call*).
 
 **Next steps, in order.**
 
-1. Step 5, reads filtered by the rules. The plan and the owner's seven
-   decisions are in `notes/adr0007-step5-plan.md`. A and B are done;
-   next C (the filter in the gate, ships as 0.12.0-dev). C builds on
-   `resolve.ReadSnapshot(ctx, core, app, ids)` → `Entity`, `Area`,
-   `OwnApp`. Open for C: an id not in lower case or not valid refuses
-   the whole snapshot (Core validates with `cv.entity_ids`,
-   `helpers/config_validation.py:343,382` @78677c03648; fail closed);
-   whether Core's own results can carry such ids is unverified. C uses `Shape.Check` for `shape_mismatch` and
-   `Shape.Limit` (arg, default, flag) for the cut after the filter;
-   the logbook's own limit stays in its handler, because it is `Whole`.
+1. Measure step 5 on the instance, once the App runs 0.12.0-dev (check
+   the tool list: the list descriptions end with "The owner's rules
+   decide what this list holds"). Plan, *Measure on the instance*: the
+   owner denies read for one named entity and one area; `entities_list`
+   and `area_list` lack them; `states_get` with that entity and an
+   invented id lists both in `missing`; `logbook_events` is refused; the
+   audit record carries `omitted`. Negative control: the rule disabled,
+   the entity is back and `omitted` absent. Compare `duration_ms` of
+   `entities_list` before and after; count the entities without a
+   registry entry (ADR *Unverified*). Record the result in ADR 0007
+   *Measured*.
 2. Owner to judge: the reworded ADR 0007 bullet "For a write, the
    decision is not taken from a cache"; whether each tool_call record
    carries the rules hash.
-3. Later: decide the members of groups / switch_as_x / template
+3. Step 6 of ADR 0007 (the page as a Lit application) needs the
+   frontend's source read first.
+4. Later: decide the members of groups / switch_as_x / template
    entities instead of refusing them (ADR 0007 amendment, Fable read of
    Core first).
 
@@ -80,6 +79,10 @@ repository.
 - Check `make ci`'s exit status directly; `gofumpt -w` before the gate.
 - A bite that removes a line can fail to compile; replace it with a
   compiling negation (`[:0]`, `&& false`) and read the test message.
+- A green guard written test-first can still have a hole the hunt
+  finds: Go decodes a JSON key into a struct field whatever its case, so
+  a gate that reads an argument by its exact key can disagree with the
+  tool that decoded it.
 - PRs go out with auto-merge (`gh pr merge --auto --squash`) and are
   watched until merged (owner, 2026-11-29).
 - Core's type hints are not checked when it runs: an integration can
