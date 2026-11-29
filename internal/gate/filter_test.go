@@ -1,0 +1,216 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package gate_test
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+// hiding adds to defaultRules a rule that denies the local profile to read
+// what the selector selects.
+func hiding(subject rules.Selector) []rules.Rule {
+	return append(defaultRules(), rules.Rule{
+		ID: "hide", Enabled: true, Clients: localOnly, Subject: subject,
+		Classes: []rules.Class{rules.Read}, Effect: rules.Deny,
+	})
+}
+
+// callList calls a listed read and returns the ids of its items, and the
+// output's data.
+func (f fixture) callList(t *testing.T, tool, args, items, id string) (ids []string, data map[string]json.RawMessage) {
+	t.Helper()
+	out := f.call(t, localClient, tool, args)
+	var wrapped struct {
+		Data map[string]json.RawMessage `json:"data"`
+	}
+	if err := json.Unmarshal(out.Output, &wrapped); err != nil || wrapped.Data == nil {
+		t.Fatalf("%s: no data in the output: %s (%s)", tool, out.Output, out.Message)
+	}
+	var list []map[string]any
+	if err := json.Unmarshal(wrapped.Data[items], &list); err != nil {
+		t.Fatalf("%s: %s is not a list: %s", tool, items, wrapped.Data[items])
+	}
+	ids = make([]string, 0, len(list))
+	for _, item := range list {
+		s, _ := item[id].(string)
+		ids = append(ids, s)
+	}
+	return ids, wrapped.Data
+}
+
+func TestDeniedSubjectIsAbsentFromEveryList(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		tool, items, id, denied string
+		subject                 rules.Selector
+	}{
+		{"entities_list", "entities", "entity_id", "light.cellar", rules.Selector{Areas: []string{"cellar"}}},
+		{"entities_list", "entities", "entity_id", "light.kitchen", rules.Selector{Entities: []string{"light.kitchen"}}},
+		{"area_list", "areas", "area_id", "cellar", rules.Selector{Areas: []string{"cellar"}}},
+		{"floor_list", "floors", "floor_id", "basement", rules.Selector{Floors: []string{"basement"}}},
+		{"label_list", "labels", "label_id", "other", rules.Selector{Labels: []string{"other"}}},
+		{"input_boolean_list", "helpers", "entity_id", "input_boolean.night", rules.Selector{Domains: []string{"input_boolean"}}},
+	}
+	for _, tc := range cases {
+		run := func(set []rules.Rule) []string {
+			f := newFixture(t, set)
+			f.home.labels["input_boolean.night"] = []string{}
+			f.home.toggles = map[string]string{"night": "night-1"}
+			ids, _ := f.callList(t, tc.tool, `{}`, tc.items, tc.id)
+			return ids
+		}
+		// The control: without the rule, the subject is listed.
+		if all := run(defaultRules()); !slices.Contains(all, tc.denied) {
+			t.Fatalf("%s without the rule = %v, want %s", tc.tool, all, tc.denied)
+		}
+		if got := run(hiding(tc.subject)); slices.Contains(got, tc.denied) {
+			t.Errorf("%s with %s denied = %v", tc.tool, tc.denied, got)
+		}
+	}
+}
+
+func TestDeniedStateReadsLikeAMissingOne(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, hiding(rules.Selector{Entities: []string{"light.cellar"}}))
+	ids, data := f.callList(t, "states_get", `{"entity_ids":["light.kitchen","light.cellar","light.gone"]}`, "states", "entity_id")
+	if !slices.Equal(ids, []string{"light.kitchen"}) {
+		t.Errorf("states = %v, want only light.kitchen", ids)
+	}
+	if got := string(data["missing"]); got != `["light.cellar","light.gone"]` {
+		t.Errorf("missing = %s, want the denied and the unknown entity alike", got)
+	}
+}
+
+func TestLimitIsAppliedAfterTheFilter(t *testing.T) {
+	t.Parallel()
+	// The registry lists light.cellar first; four entities are left once it
+	// is denied.
+	f := newFixture(t, hiding(rules.Selector{Entities: []string{"light.cellar"}}))
+	ids, data := f.callList(t, "entities_list", `{"limit":4}`, "entities", "entity_id")
+	if len(ids) != 4 || slices.Contains(ids, "light.cellar") || string(data["truncated"]) != "false" {
+		t.Errorf("limit 4 = %v, truncated %s; want the four allowed entities, not truncated", ids, data["truncated"])
+	}
+	ids, data = f.callList(t, "entities_list", `{"limit":3}`, "entities", "entity_id")
+	if len(ids) != 3 || string(data["truncated"]) != "true" {
+		t.Errorf("limit 3 = %v, truncated %s; want three, truncated", ids, data["truncated"])
+	}
+	ids, _ = f.callList(t, "entities_list", `{}`, "entities", "entity_id")
+	if len(ids) != 4 {
+		t.Errorf("no limit = %v, want the four allowed entities", ids)
+	}
+}
+
+// shaped is a listed read that returns what it is given.
+func shaped(result string) catalog.Tool {
+	return catalog.Tool{
+		Name: "shaped", Tier: catalog.R0, Class: rules.Read,
+		Subjects: catalog.Subjects{Source: catalog.SourceListed, Of: rules.TargetEntity},
+		Result:   catalog.Shape{Items: "entities", ID: "entity_id"},
+		Handler: func(context.Context, catalog.Core, json.RawMessage) (json.RawMessage, error) {
+			return json.RawMessage(result), nil
+		},
+	}
+}
+
+func TestResultOutsideItsShapeIsWithheld(t *testing.T) {
+	t.Parallel()
+	// The control: the same tool, in its shape, returns its list.
+	f := newFixture(t, defaultRules(), shaped(`{"entities":[{"entity_id":"light.kitchen"}]}`))
+	if ids, _ := f.callList(t, "shaped", `{}`, "entities", "entity_id"); !slices.Equal(ids, []string{"light.kitchen"}) {
+		t.Fatalf("a result in its shape = %v", ids)
+	}
+	f = newFixture(t, defaultRules(), shaped(`{"entities":[],"also":[{"entity_id":"light.cellar"}]}`))
+	out := f.call(t, localClient, "shaped", `{}`)
+	if out.Output != nil || !strings.Contains(out.Message, "shape") {
+		t.Errorf("a result outside its shape = %s (%s), want it withheld", out.Output, out.Message)
+	}
+	r := f.records(t)
+	if last := r[len(r)-1]; last["decision"] != "shape_mismatch" || strings.Contains(last["result"].(string), "light.cellar") {
+		t.Errorf("record = %v", last)
+	}
+}
+
+func TestOmissionsAreCountedInTheAuditRecord(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, hiding(rules.Selector{Areas: []string{"cellar"}}))
+	f.callList(t, "entities_list", `{}`, "entities", "entity_id")
+	r := f.records(t)
+	last := r[len(r)-1]
+	if last["omitted"] != float64(1) || last["decision"] != "filtered" {
+		t.Errorf("record = %v, want one omitted and the decision filtered", last)
+	}
+	if got, _ := json.Marshal(last["rules"]); string(got) != `["hide","read-everything"]` {
+		t.Errorf("deciding rules = %s", got)
+	}
+	if raw, _ := json.Marshal(last); strings.Contains(string(raw), "light.cellar") {
+		t.Errorf("the record names the omitted entity: %s", raw)
+	}
+
+	// The control: nothing denied, nothing counted.
+	f = newFixture(t, defaultRules())
+	f.callList(t, "entities_list", `{}`, "entities", "entity_id")
+	r = f.records(t)
+	if last := r[len(r)-1]; last["omitted"] != nil || last["decision"] != "allow" {
+		t.Errorf("record without a denial = %v", last)
+	}
+}
+
+func TestHelperWithoutEntityNeedsAnUnfilteredRead(t *testing.T) {
+	t.Parallel()
+	run := func(set []rules.Rule) []string {
+		f := newFixture(t, set)
+		f.home.labels["input_boolean.night"] = []string{}
+		f.home.toggles = map[string]string{"night": "night-1", "orphan": ""}
+		ids, _ := f.callList(t, "input_boolean_list", `{}`, "helpers", "entity_id")
+		return ids
+	}
+	if got := run(defaultRules()); !slices.Equal(got, []string{"input_boolean.night", ""}) {
+		t.Fatalf("with nothing denied = %q, want the helper with and the one without an entity", got)
+	}
+	// A denial of anything else leaves the helper without an entity out:
+	// no rule can tell whether it is denied.
+	if got := run(hiding(rules.Selector{Areas: []string{"cellar"}})); !slices.Equal(got, []string{"input_boolean.night"}) {
+		t.Errorf("with the cellar denied = %q, want only the helper with an entity", got)
+	}
+}
+
+func TestLogbookRunsOnlyWhereNothingIsLeftOut(t *testing.T) {
+	t.Parallel()
+	args := `{"start_time":"2026-11-12T08:00:00Z"}`
+	f := newFixture(t, defaultRules())
+	if out := f.call(t, localClient, "logbook_events", args); out.Output == nil {
+		t.Fatalf("logbook with nothing denied: %s", out.Message)
+	}
+	f = newFixture(t, hiding(rules.Selector{Areas: []string{"cellar"}}))
+	if out := f.call(t, localClient, "logbook_events", args); out.Output != nil {
+		t.Errorf("logbook with the cellar denied returned %s", out.Output)
+	}
+	if slices.Contains(f.home.commands, "logbook/get_events") {
+		t.Error("the logbook was read although its list could not be filtered")
+	}
+}
+
+func TestListIsWithheldWhenTheRegistriesCannotBeRead(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, defaultRules())
+	if ids, _ := f.callList(t, "entities_list", `{}`, "entities", "entity_id"); len(ids) == 0 {
+		t.Fatal("the control returned no entities")
+	}
+	f.home.failing["config/device_registry/list"] = true
+	out := f.call(t, localClient, "entities_list", `{}`)
+	if out.Output != nil {
+		t.Errorf("a list whose subjects could not be read was returned: %s", out.Output)
+	}
+	r := f.records(t)
+	if last := r[len(r)-1]; last["decision"] != "unresolved" {
+		t.Errorf("record = %v", last)
+	}
+}

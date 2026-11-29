@@ -86,10 +86,19 @@ is about while its `except` does not.
   area moves to another floor, its entities move with it; the approval
   says so, and they are not decided one by one.
 - A list (`entities_list`, `states_get`, the helper lists, `area_list`,
-  `floor_list`, `label_list` and the other reads of many items) is not
-  filtered yet. Until it is, a list runs only where nothing would have to
-  be left out: a rule allows its class for `all` with an empty `except`,
-  and no rule that applies to the client denies that class for anything.
+  `floor_list`, `label_list`) holds only what your rules allow the client
+  to read: each entity, area, floor or label in it is decided on its own,
+  and one that is not allowed is left out without notice. `states_get`
+  lists a denied entity under `missing`, as if it did not exist. An
+  allowed entity still shows the id of its area, even where a rule denies
+  reading that area. The audit record counts what was left out
+  (`omitted`), not which.
+- A list that cannot be decided item by item runs only where nothing
+  would have to be left out: a rule allows its class for `all` with an
+  empty `except`, and no rule that applies to the client denies that
+  class for anything. That is `logbook_events`, whose entries are not
+  one entity each, and, within a helper list, a helper whose entity is
+  not registered.
 - A tool about no particular object, such as the system log, is selected
   by a rule for `all` only. Creating a helper is selected by `all` and by
   the domain it creates.

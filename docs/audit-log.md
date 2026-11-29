@@ -22,7 +22,10 @@ App the file is `/data/audit.jsonl`.
   stand in the file.
 - The other fields of `entry` describe the event: `event`, `client`,
   `tool`, `arguments`, `decision`, `approver`, `diff`, `result`,
-  `duration_ms`, `rules_hash`. Empty ones are left out.
+  `duration_ms`, `omitted`, `rules_hash`. Empty ones are left out.
+- `omitted` counts the items the owner's rules left out of a list; the
+  `decision` of such a call is `filtered`. Which items were left out is
+  not recorded.
 - An entry with `event` `rules` records a change to the owner's rules:
   `decision` is `created`, `applied`, `accepted` or `reset`, `approver`
   the administrator (empty for the set the first start creates), and

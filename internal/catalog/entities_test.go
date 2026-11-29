@@ -90,16 +90,13 @@ func TestEntitiesListReturnsTheChosenFieldsOfTheChosenEntities(t *testing.T) {
 	}
 }
 
-func TestEntitiesListLimitsWhatItReturnsAndSaysSo(t *testing.T) {
+// The gate cuts the list after the owner's rules have filtered it; a cut
+// in the tool would come before the filter.
+func TestEntitiesListLeavesTheLimitToTheGate(t *testing.T) {
 	t.Parallel()
-	if got, _ := list(t, `{"limit":2}`); ids(got) != "light.kitchen,light.hall" || !got.Truncated {
-		t.Errorf("limit 2 = %s, truncated %t", ids(got), got.Truncated)
-	}
-	if got, _ := list(t, `{"limit":4}`); len(got.Entities) != 4 || got.Truncated {
-		t.Errorf("limit 4 = %d entities, truncated %t", len(got.Entities), got.Truncated)
-	}
-	if got, _ := list(t, `{"domain":"light","limit":2}`); got.Truncated {
-		t.Error("a limit that was exactly met is reported as truncated")
+	all, _ := list(t, `{}`)
+	if got, _ := list(t, `{"limit":2}`); ids(got) != ids(all) || got.Truncated {
+		t.Errorf("limit 2 = %s, truncated %t; want every entity %s, not cut", ids(got), got.Truncated, ids(all))
 	}
 }
 

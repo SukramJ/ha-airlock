@@ -38,7 +38,7 @@ Assistant App: one container beside Core.
   denies, ha-airlock's own App is opened by no rule. R1 waits for an
   approval in the sidebar page where a rule says `ask` (ADR 0005). R2
   never runs without an approval and is recorded in the journal of
-  changes first (ADR 0006). Reads are not filtered yet (ADR 0007, step 5). The sidebar page
+  changes first (ADR 0006). A list holds only what the rules allow (ADR 0007, step 5). The sidebar page
   shows the audit log and the changes, with undo. Not built: scenes,
   automations, scripts and dashboards in R2, any tier above R2. Other
   commands: `probe`, `provision`, `audit verify`.

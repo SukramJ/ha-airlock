@@ -80,7 +80,7 @@ table: every call needs approval, and the tools cover `light`, `switch`
 and `input_boolean` only (ADR 0005). ADR 0007 replaces the policy file
 and the release by label with the owner's rules over Home Assistant's
 selectors, edited in the sidebar page; the gate decides by them (step 4
-built; reads are not filtered yet, step 5). The **Never** row stays, and
+built; lists are filtered by them, step 5). The **Never** row stays, and
 so does ha-airlock's own App, which no rule opens to control or
 configuration.
 

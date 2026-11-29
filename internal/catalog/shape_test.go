@@ -159,11 +159,12 @@ func TestListedResultsMatchTheirDeclaredShape(t *testing.T) {
 				t.Errorf("tool %q does not return its declared key %q", tool.Name, key)
 			}
 		}
-		// The declared default is the bound the tool applies.
+		// A declared limit is the gate's to apply, after the filter: the
+		// tool returns every item, uncut.
 		if l := r.Limit; l != (catalog.Limit{}) {
 			var flag bool
-			if len(items) != l.Default || json.Unmarshal(top[l.Flag], &flag) != nil || !flag {
-				t.Errorf("tool %q returns %d items with %s=%s when more are there, want the declared default %d and the flag set",
+			if len(items) <= l.Default || json.Unmarshal(top[l.Flag], &flag) != nil || flag {
+				t.Errorf("tool %q returns %d items with %s=%s, want more than its default %d and the flag unset: the gate cuts after the filter",
 					tool.Name, len(items), l.Flag, top[l.Flag], l.Default)
 			}
 		}
@@ -208,6 +209,33 @@ func TestAResultOutsideItsShapeIsRefused(t *testing.T) {
 	for _, tc := range cases {
 		if err := tc.shape.Check(json.RawMessage(tc.result)); (err == nil) != tc.ok {
 			t.Errorf("%s as %q: error %v, want accepted %v", tc.result, tc.shape.Items, err, tc.ok)
+		}
+	}
+}
+
+// The client learns from the description that a list holds only what the
+// owner's rules allow; a result does not say what it lacks.
+func TestEveryListTellsTheClientHowTheRulesShapeIt(t *testing.T) {
+	t.Parallel()
+	for _, tool := range catalog.All() {
+		r := tool.Result
+		if r.Items == "" {
+			if strings.Contains(tool.Description, "owner's rules decide what this list") {
+				t.Errorf("tool %q is no list and says it is filtered", tool.Name)
+			}
+			continue
+		}
+		if !strings.HasSuffix(tool.Description, " "+catalog.ListNote(r)) {
+			t.Errorf("tool %q: description does not end with how the rules shape it: %q", tool.Name, tool.Description)
+		}
+	}
+	for shape, want := range map[string]catalog.Shape{
+		catalog.WholeNote: {Items: "events", Whole: true},
+		catalog.FilteredNote + " " + catalog.AbsentNote: {Items: "states", ID: "entity_id", Absent: "missing"},
+		catalog.FilteredNote:                            {Items: "areas", ID: "area_id"},
+	} {
+		if got := catalog.ListNote(want); got != shape {
+			t.Errorf("ListNote(%+v) = %q, want %q", want, got, shape)
 		}
 	}
 }

@@ -189,6 +189,17 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- **Lists hold only what the owner's rules allow** (ADR 0007, step 5).
+  `entities_list`, `states_get`, the helper lists, `area_list`,
+  `floor_list` and `label_list` run, and the gate leaves out every item
+  the rules do not allow the client to read, decided over the registries
+  as they are at that call. `states_get` lists a denied entity under
+  `missing`. The limit of `entities_list` is applied after the filter.
+  `logbook_events`, and a helper without a registered entity, still need
+  a rule that allows reading everything and no rule that denies a read.
+  The audit record counts what was left out (`omitted`, decision
+  `filtered`), never which. A result outside the shape its tool declares
+  is withheld. The descriptions of the lists say so.
 - **The owner's rules decide every tool call** (ADR 0007, step 4). The
   gate reads from Home Assistant's registries, at each decision, what a
   rule selects on — the entity, its device and the devices above it by

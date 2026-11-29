@@ -3,7 +3,7 @@
 Status: accepted, 2026-11-29. The owner set the requirement and decided
 seven points, named at the end of *Context*; the rest is accepted as
 proposed. Supersedes the release by label of ADR 0005 and the policy file
-of `CONCEPT.md` §5. Not built. The decision brief with every reference
+of `CONCEPT.md` §5. Built up to step 5 of *Order of building*. The decision brief with every reference
 fact is `notes/adr0007-permission-rules-brief.md`; Home Assistant facts
 below are cited at Core `78677c03648`, this repository at `d786fce`.
 
@@ -145,8 +145,34 @@ loosens a result; both are properties a test checks over permutations.
   creates.
 - **A read over many entities** is filtered, not refused: a denied entity
   or registry object is absent from the answer, and the audit record
-  counts what was left out. No read is filtered today; this is new. The gate filters on a result shape the
-  tool declares; a tool does not filter itself.
+  counts what was left out. The gate filters on a result shape the
+  tool declares; a tool does not filter itself. As built (step 5):
+  - Each item is decided over its own subject; anything that is not
+    `allow` is left out. The registries are read fresh for every call,
+    the entries of all of a result's entities in one
+    `config/entity_registry/get_entries`
+    (`components/config/entity_registry.py:151-175`); nothing is cached.
+  - `states_get` lists a denied entity under `missing`, with the ones
+    that do not exist: the client cannot tell the two apart.
+  - Where a list has a limit (`entities_list`), the gate applies it after
+    the filter; a cut before it would let `truncated` tell of a denied
+    entity.
+  - A helper whose entity is not registered is about no subject a rule
+    could select; it is listed only where nothing could be left out (the
+    rule for lists that cannot be filtered, below).
+  - `logbook_events` is not one entity per entry
+    (`components/logbook/processor.py:404-417`, `:508-509`, `:537-546`):
+    it runs only where a rule allows reading everything and no rule
+    denies a read.
+  - An allowed item can still name a denied area, label or floor, such
+    as the `area_id` of an entity whose own rule allows it. The filter
+    decides subjects, not the references inside them.
+  - The audit record counts the omitted items (`omitted`) and names the
+    rules that decided the items; it does not name what was left out.
+    The client is not told the count; each list's description says that
+    the owner's rules decide what it holds.
+  - A result outside its declared shape is withheld (`shape_mismatch`),
+    and so is a list whose subjects cannot be read (`unresolved`).
 - **Free text** cannot be filtered: a denied entity's name can appear in
   a log line. `diagnose` is its own class for that reason, and the page
   says so where it is set.
