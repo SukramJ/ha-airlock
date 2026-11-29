@@ -619,9 +619,11 @@ tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospa
 </section>
 <section><h2>Rules</h2>
 {{with .Rules}}{{if .Broken}}<p class="warn"><strong>Every tool call is refused.</strong> {{.Broken}}</p>
-{{if .Text}}<p>The stored rules are below as they are now in the file. Accept them only if you know who changed them, and why.</p>
+{{if .Acceptable}}<p>Below are the stored rules as they would be in force. Accept them only if you know who changed them, and why.</p>
 <pre>{{.Text}}</pre>
-<form method="post" action="rules/accept"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="shown" value="{{.Hash}}"><button>Accept these rules</button></form>{{end}}
+<form method="post" action="rules/accept"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="shown" value="{{.Hash}}"><button>Accept these rules</button></form>
+{{else if .Text}}<p>The stored file cannot be used, so it cannot be accepted. It reads:</p>
+<pre>{{.Text}}</pre>{{end}}
 <form method="post" action="rules/reset"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Reset to "Read everything"</button></form>
 {{else}}<p>{{.Rules}} rules are stored and recorded. This version does not decide tool calls by them yet: the policy still does.</p>
 <form method="post" action="rules"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="base" value="{{.Hash}}">

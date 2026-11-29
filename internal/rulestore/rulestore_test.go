@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -337,8 +338,8 @@ func TestAcceptTakesTheStoredSetThatWasShownAndRecordsIt(t *testing.T) {
 	t.Parallel()
 	p, s := brokenPlace(t)
 	shown := s.View()
-	if shown.Text != controlHallway || shown.Hash != hashOf(controlHallway) {
-		t.Fatalf("view = %+v; want the stored file to decide on", shown)
+	if !shown.Acceptable || !strings.Contains(shown.Text, `"id": "hallway"`) || shown.Hash != hashOf(controlHallway) {
+		t.Fatalf("view = %+v; want the stored set to decide on, bound to the file's hash", shown)
 	}
 
 	if err := s.Accept(context.Background(), shown.Hash, "admin-1"); err != nil {
@@ -371,8 +372,8 @@ func TestAcceptOfAFileChangedSinceItWasShownIsRefused(t *testing.T) {
 	if _, err := s.Current(); !errors.Is(err, rulestore.ErrBroken) {
 		t.Fatalf("current = %v, want still broken", err)
 	}
-	if v := s.View(); v.Text != changed {
-		t.Fatal("the page does not show the file as it is now")
+	if v := s.View(); v.Hash != hashOf(changed) || !strings.Contains(v.Text, `"effect": "allow"`) {
+		t.Fatalf("the page does not show the file as it is now: %+v", v)
 	}
 }
 
@@ -428,5 +429,71 @@ func TestPresetPassesTheEngine(t *testing.T) {
 	t.Parallel()
 	if err := rules.Validate(rulestore.Preset()); err != nil {
 		t.Fatal(err)
+	}
+}
+
+// The store writes its own layout, which is longer than a compact text: the
+// bound holds for what is written, or the next start could not read it.
+func TestEditWhoseStoredLayoutExceedsTheBoundIsRefused(t *testing.T) {
+	t.Parallel()
+	p := newPlace(t)
+	s := p.open(t)
+	var b strings.Builder
+	b.WriteString(`{"version":1,"rules":[`)
+	for i := range 2500 {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		fmt.Fprintf(&b, `{"id":"r%d","name":"N","enabled":true,"subject":{"all":true},"classes":["read"],"effect":"allow"}`, i)
+	}
+	b.WriteString(`]}`)
+	if b.Len() > 256<<10 {
+		t.Fatalf("the text is %d bytes, it must fit the bound to test the layout", b.Len())
+	}
+
+	if err := s.Apply(context.Background(), s.View().Hash, []byte(b.String()), "admin-1"); err == nil {
+		t.Fatal("a set too long to be read at the next start was stored")
+	}
+	if len(p.records(t)) != 1 {
+		t.Fatal("the refused set was recorded")
+	}
+	if _, err := p.restart(t).Current(); err != nil {
+		t.Fatalf("after restart: %v", err)
+	}
+}
+
+// JSON keys match fields without regard to case, and the last one wins: a
+// file can show one effect near the top and hold another. The page shows
+// what would be in force, not the file's text.
+func TestBrokenSetIsShownAsItWouldBeInForce(t *testing.T) {
+	t.Parallel()
+	p, _ := brokenPlace(t)
+	twoFaced := `{"version":1,"rules":[{"id":"locks","name":"Locks","effect":"deny","enabled":true,"clients":{},` +
+		`"subject":{"domains":["switch"]},"except":{},"classes":["control"],"EFFECT":"allow"}]}`
+	if err := os.WriteFile(p.rules, []byte(twoFaced), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := p.restart(t)
+
+	v := s.View()
+	if strings.Contains(v.Text, "deny") || !strings.Contains(v.Text, `"effect": "allow"`) || !v.Acceptable {
+		t.Fatalf("view = %+v; want the effect that would be in force", v)
+	}
+	if err := s.Accept(context.Background(), v.Hash, "admin-1"); err != nil {
+		t.Fatalf("accept of what was shown: %v", err)
+	}
+	if set, _ := s.Current(); set[0].Effect != rules.Allow {
+		t.Fatalf("in force: %+v", set[0])
+	}
+}
+
+func TestBrokenSetThatCannotBeUsedIsNotOfferedForAccept(t *testing.T) {
+	t.Parallel()
+	p, _ := brokenPlace(t)
+	if err := os.WriteFile(p.rules, []byte(`{"version":1,"rules":[{"id":"x"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if v := p.restart(t).View(); v.Acceptable || !strings.Contains(v.Text, `"id":"x"`) || v.Broken == "" {
+		t.Fatalf("view = %+v; want the raw text, not offered for accept", v)
 	}
 }

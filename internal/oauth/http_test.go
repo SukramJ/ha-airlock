@@ -691,7 +691,7 @@ func TestBrokenRulesAreShownWithAcceptAndReset(t *testing.T) {
 	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
 	shown := broken.View().Hash
 	if !strings.Contains(body, "Every tool call is refused") || !strings.Contains(body, `name="shown" value="`+shown+`"`) ||
-		!strings.Contains(body, "Hallway &lt;switches&gt;") || strings.Contains(body, `action="rules"`) {
+		!strings.Contains(body, "hallway") || strings.Contains(body, "<switches>") || strings.Contains(body, `action="rules"`) {
 		t.Fatalf("the page does not show the broken rules for a decision, or still offers the editor:\n%s", body)
 	}
 

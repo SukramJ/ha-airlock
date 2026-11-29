@@ -46,7 +46,8 @@ The section **Rules** of the page shows the rule set as JSON:
   `allow` or `deny`, `control` all three, `configure:<kind>` `ask` or
   `deny`), a subject that names nothing, an `except` of `all`, or clients
   that name both a profile and a client;
-- the rules changed since the page was drawn, for example on another page.
+- the rules changed since the page was drawn, for example on another page;
+- stored in ha-airlock's layout, the set would be longer than 256 KiB.
 
 ha-airlock stores the set in a fixed layout of its own; the text you
 applied is not kept as typed.
@@ -65,8 +66,11 @@ tool call is refused, the refusal is recorded with
 the decision `rules_broken`, and the page says why. An administrator then
 either
 
-- **accepts** the stored rules: the page shows the file as it is, and the
-  acceptance holds only for exactly that file; or
+- **accepts** the stored rules: the page shows them as they would be in
+  force, which can differ from the file's text (JSON field names match
+  regardless of case, and the last one wins), and the acceptance holds
+  only for exactly that file. A file that cannot be used is shown as it
+  is and cannot be accepted; or
 - **resets** them to "Read everything".
 
 Both are recorded like a change.

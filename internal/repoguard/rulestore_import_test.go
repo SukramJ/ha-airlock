@@ -13,24 +13,26 @@ import (
 	"testing"
 )
 
-const ruleStorePath = "github.com/SukramJ/ha-airlock/internal/rulestore"
+const module = "github.com/SukramJ/ha-airlock/"
 
-// ruleStoreImporters are the packages that may import the rule store:
-// the composition root, which opens it, and the sidebar page, which edits
-// it (ADR 0007, "Where the rules live"). The store's write methods take a
-// rulestore.Administrator, so a package outside this set cannot call them
-// at all; the gate reads the rules through an interface of its own that
-// has no write method.
-var ruleStoreImporters = map[string]bool{
-	"cmd/ha-airlock":     true,
-	"internal/oauth":     true,
-	"internal/rulestore": true,
+// writers are the packages through which the owner's rules can be changed,
+// each with the packages that may import it (ADR 0007, "Where the rules
+// live"). The rule store's write methods take a rulestore.Administrator, so
+// an interface that reaches them names the store or is the sidebar page's
+// Rules: a package outside these sets cannot call them at all. The gate
+// reads the rules through an interface of its own that has no write method.
+var writers = map[string]map[string]bool{
+	// The composition root opens the store, the sidebar page edits it.
+	"internal/rulestore": {"cmd/ha-airlock": true, "internal/oauth": true},
+	// The sidebar page exports its Rules; only the composition root builds
+	// the page.
+	"internal/oauth": {"cmd/ha-airlock": true},
 }
 
-// TestNoToolReachesTheRuleStore fails naming every non-test Go file outside
-// the composition root and the sidebar page that imports the rule store.
-// Tests are left out: they build what they test, they are not a path a
-// tool call takes.
+// TestNoToolReachesTheRuleStore fails naming every non-test Go file that
+// imports a package through which the rules can be changed, from outside
+// the packages allowed to. Tests are left out: they build what they test,
+// they are not a path a tool call takes.
 func TestNoToolReachesTheRuleStore(t *testing.T) {
 	t.Parallel()
 
@@ -58,12 +60,12 @@ func TestNoToolReachesTheRuleStore(t *testing.T) {
 		if rerr != nil {
 			return rerr
 		}
-		if ruleStoreImporters[filepath.ToSlash(filepath.Dir(rel))] {
-			return nil
-		}
+		dir := filepath.ToSlash(filepath.Dir(rel))
 		for _, spec := range file.Imports {
-			if p, _ := strconv.Unquote(spec.Path.Value); p == ruleStorePath {
-				found = append(found, rel)
+			p, _ := strconv.Unquote(spec.Path.Value)
+			allowed, guarded := writers[strings.TrimPrefix(p, module)]
+			if guarded && strings.HasPrefix(p, module) && !allowed[dir] {
+				found = append(found, rel+" imports "+p)
 			}
 		}
 		return nil
@@ -72,7 +74,7 @@ func TestNoToolReachesTheRuleStore(t *testing.T) {
 		t.Fatalf("walk %s: %v", root, err)
 	}
 	if len(found) > 0 {
-		t.Errorf("%d file(s) import the rule store outside the composition root and the sidebar page:\n  %s",
+		t.Errorf("%d import(s) of a package that changes the rules, outside the composition root and the sidebar page:\n  %s",
 			len(found), strings.Join(found, "\n  "))
 	}
 }

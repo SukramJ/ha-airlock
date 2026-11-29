@@ -611,6 +611,25 @@ func TestRuleSetThatIsNotTheOneRecordedRefusesEveryCallAndRecordsIt(t *testing.T
 	}
 }
 
+func TestRefusalsForBrokenRulesCountAgainstTheCallLimit(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"local":{"R0":"allow"}},"limits":{"local":{"calls_per_minute":3}}}`))
+	f.rules.broken.Store(true)
+
+	for range 5 {
+		f.call(t, localClient, "probe_R0", `{}`)
+	}
+	limited := 0
+	for _, r := range f.records(t) {
+		if r["decision"] == "rate_limited" {
+			limited++
+		}
+	}
+	if limited != 2 {
+		t.Fatalf("%d of 5 calls were limited, want 2: a client fills the audit log while the rules are broken", limited)
+	}
+}
+
 func TestGateWithoutARuleSetRefusesEveryCall(t *testing.T) {
 	t.Parallel()
 	var runs atomic.Int32

@@ -68,10 +68,11 @@ var (
 )
 
 // Administrator is the Home Assistant administrator a change is made for.
-// The write methods take it as its own type, so that no package can call
-// them, not even through a type assertion to an interface of its own,
-// without importing this package; a repository guard allows that import to
-// the composition root and the sidebar page only.
+// The write methods take it as its own type: an interface that declares
+// them names this package, so a package can reach them only by importing
+// this package or one that declares such an interface (the sidebar page's
+// Rules). A repository guard allows the first to the composition root and
+// the page, and the second to the composition root.
 type Administrator string
 
 // Log is the audit log as the store uses it: it records every change and
@@ -182,6 +183,8 @@ type View struct {
 	Rules int
 	// Broken says why every call is refused, or is empty.
 	Broken string
+	// Acceptable reports whether a broken set can be accepted.
+	Acceptable bool
 }
 
 // View returns what the page shows.
@@ -189,8 +192,21 @@ func (s *Store) View() View {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
 	v := View{Text: string(s.text), Hash: s.hash, Rules: len(s.set)}
-	if s.broken != nil {
-		v.Broken, v.Rules = s.broken.Error(), 0
+	if s.broken == nil {
+		return v
+	}
+	v.Broken, v.Rules = s.broken.Error(), 0
+	// A broken file is shown as it would be in force, not as it is
+	// written: JSON keys match fields without regard to case and the last
+	// one wins, so a file's text can show one effect and hold another.
+	// Hash stays the file's, which binds an accept to these bytes.
+	if s.text == nil {
+		return v
+	}
+	if set, err := decode(s.text); err == nil {
+		if shown, err := encode(set); err == nil {
+			v.Text, v.Acceptable = string(shown), true
+		}
 	}
 	return v
 }
@@ -229,7 +245,7 @@ func (s *Store) Apply(ctx context.Context, base string, text []byte, by Administ
 
 // Accept takes the stored file as the rule set in force, on behalf of the
 // administrator by, while the store is broken. shown is the hash of the
-// file the page showed: a file changed since is refused with ErrStale, so
+// file whose decoded set the page showed: a file changed since is refused with ErrStale, so
 // that what is accepted is what was seen. The file is read again and must
 // pass rules.Validate.
 func (s *Store) Accept(ctx context.Context, shown string, by Administrator) error {
@@ -327,6 +343,10 @@ func decode(data []byte) ([]rules.Rule, error) {
 
 // encode returns the file for set. The stored bytes are the ones hashed,
 // so the shape is fixed here and nowhere else.
+//
+// The bound is checked here, on what is written, not on the text an
+// administrator applied: the layout is longer than a compact text, and a
+// file over the bound could not be read at the next start.
 func encode(set []rules.Rule) ([]byte, error) {
 	if set == nil {
 		set = []rules.Rule{}
@@ -334,6 +354,9 @@ func encode(set []rules.Rule) ([]byte, error) {
 	data, err := json.MarshalIndent(file{Version: format, Rules: set}, "", "  ")
 	if err != nil {
 		return nil, fmt.Errorf("rules: encode the rule set: %w", err)
+	}
+	if len(data)+1 > maxFile {
+		return nil, fmt.Errorf("%w: stored, the rule set would be longer than %d bytes", rules.ErrInvalid, maxFile)
 	}
 	return append(data, '\n'), nil
 }

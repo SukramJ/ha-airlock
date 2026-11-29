@@ -227,18 +227,18 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		entry.Decision, entry.Result = "halted", "refused"
 		return Outcome{Message: "ha-airlock is halted by its kill switch; no tool runs until an administrator releases it"}
 	}
+	// Every call counts against the allowance, refused ones too: a client
+	// cannot fill the audit log faster than its limit.
+	if !g.take(principal) {
+		entry.Decision, entry.Result = "rate_limited", "refused"
+		return Outcome{Message: "too many calls; try again in a moment"}
+	}
 	// The rules decide nothing yet (ADR 0007, step 4), but a set that is not
 	// the one last recorded already refuses every call: the reason stays
 	// on the sidebar page, the client learns only that it must wait.
 	if _, err := g.rules.Current(); err != nil {
 		entry.Decision, entry.Result = "rules_broken", "refused"
 		return Outcome{Message: "ha-airlock refuses every call: its rules are not the ones last recorded; an administrator must accept or reset them on the ha-airlock page"}
-	}
-	// Every call counts against the allowance, refused ones too: a client
-	// cannot fill the audit log faster than its limit.
-	if !g.take(principal) {
-		entry.Decision, entry.Result = "rate_limited", "refused"
-		return Outcome{Message: "too many calls; try again in a moment"}
 	}
 
 	tool, ok := g.tools[toolName]
