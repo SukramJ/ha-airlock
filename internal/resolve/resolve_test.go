@@ -47,6 +47,7 @@ func house() *home {
 				{"id": "hub", "area_id": "cellar", "identifiers": [["zha", "x"]], "labels": ["infra"], "parent_device_id": null},
 				{"id": "plug", "area_id": "hallway", "identifiers": [["zha", "y"]], "labels": [], "parent_device_id": "hub", "via_device_id": "other"},
 				{"id": "other", "area_id": null, "identifiers": [], "labels": []},
+				{"id": "child", "area_id": null, "identifiers": [], "labels": [], "parent_device_id": "hub"},
 				{"id": "app", "area_id": null, "identifiers": [["hassio", "816cd011_ha_airlock"]], "labels": []},
 				{"id": "app-link", "area_id": null, "identifiers": [["mqtt", "z"], ["hassio", "816cd011_ha_airlock"]], "labels": []}
 			]`,
@@ -63,6 +64,7 @@ func house() *home {
 				"original_device_class": "outlet", "platform": "zha", "entity_category": null}`,
 			"switch.moved": `{"device_id": "plug", "area_id": "attic", "labels": [], "platform": "zha"}`,
 			"switch.app":   `{"device_id": "app-link", "area_id": null, "labels": [], "platform": "hassio"}`,
+			"sensor.child": `{"device_id": "child", "area_id": null, "labels": [], "platform": "zha"}`,
 		},
 	}
 }
@@ -82,16 +84,30 @@ func TestAnEntityIsResolvedAsCoreExpandsATarget(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	// The device's area, its floor; the labels of entity, device and area;
-	// the parent device and the composite the parent was split from, but
-	// not the via_device.
+	// The device's area, its floor; the labels of entity, device, the
+	// devices above it and area; the parent device and the composite the
+	// parent was split from, but not the via_device.
 	want := rules.Target{
 		Kind: rules.TargetEntity, ID: "switch.plug", InRegistry: true,
 		Devices: []string{"plug", "hub", "combo"}, Area: "hallway", Floor: "ground",
-		Labels: []string{"mine", "lit"}, DeviceClass: "outlet", Integration: "zha",
+		Labels: []string{"mine", "infra", "lit"}, DeviceClass: "outlet", Integration: "zha",
 	}
 	if !equal(got, want) {
 		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+// A child device without an area of its own lies in its parent's area, as
+// Core's target expansion has it (helpers/device_registry.py:5059-5080
+// @78677c03648), and a label on the parent reaches it (helpers/target.py:
+// 332-335).
+func TestAChildDeviceLiesInItsParentsAreaAndCarriesItsLabels(t *testing.T) {
+	got, err := read(t, house(), "").Entity(context.Background(), "sensor.child")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Area != "cellar" || got.Floor != "basement" || !slices.Contains(got.Labels, "infra") {
+		t.Fatalf("area %q floor %q labels %v, want the hub's cellar, basement and infra", got.Area, got.Floor, got.Labels)
 	}
 }
 

@@ -349,6 +349,18 @@ func TestTheOwnAppIsNeverControlledOrChanged(t *testing.T) {
 	if r := lastRecord(t, f); r["decision"] != "own_app_unknown" {
 		t.Fatalf("record = %v", r)
 	}
+	f.gate = gate.New(gate.Config{
+		Audit: openLog(t, f), Core: f.home, Timeout: 5 * time.Second, Rules: f.rules,
+		Tools: append(registryTools(states), catalog.All()...), Approvals: f.approvals, Journal: f.journal,
+	})
+	for tool, args := range map[string]string{"area_new": `{"name":"G"}`, "label_set": `{"id":"other","name":"O"}`} {
+		if out := f.call(t, localClient, tool, args); out.Allowed || out.Waiting {
+			t.Fatalf("%s without the App's slug: %+v", tool, out)
+		}
+		if r := lastRecord(t, f); r["decision"] != "own_app_unknown" {
+			t.Fatalf("%s: record = %v", tool, r)
+		}
+	}
 	if out := f.call(t, localClient, "system_log_list", `{}`); !out.Allowed {
 		t.Fatalf("a diagnosis without the App's slug: %+v", out)
 	}

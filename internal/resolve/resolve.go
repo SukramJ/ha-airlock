@@ -157,19 +157,32 @@ func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (
 	}
 	t.Labels = slices.Clone(e.Labels)
 
-	var dev device
+	// The device's area is its own, else that of the first device above it
+	// that has one: a child device without an area lies in its parent's
+	// (helpers/device_registry.py:5059-5080 @78677c03648). Core lets a
+	// child inherit from its parent only; going further up reaches at least
+	// what Core does. A label on a device above reaches the entity too, as
+	// a labelled device expands to its children (helpers/target.py:332-335).
+	deviceArea := ""
 	if id := deref(e.DeviceID); id != "" {
-		d, ok := r.devices[id]
-		if !ok {
+		if _, ok := r.devices[id]; !ok {
 			return rules.Target{}, fmt.Errorf("the device %s of %s is not in the device registry", id, t.ID)
 		}
-		dev = d
 		chain, err := r.chain(id)
 		if err != nil {
 			return rules.Target{}, err
 		}
 		t.Devices = chain
-		t.Labels = append(t.Labels, d.Labels...)
+		for _, d := range chain {
+			dev, ok := r.devices[d]
+			if !ok {
+				continue // a composite id: not a device of the registry
+			}
+			t.Labels = append(t.Labels, dev.Labels...)
+			if deviceArea == "" {
+				deviceArea = deref(dev.AreaID)
+			}
+		}
 	}
 
 	// The entity's own area, else its device's (helpers/target.py:382,
@@ -179,7 +192,7 @@ func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (
 		areaID = *p.Area
 	}
 	if areaID == "" {
-		areaID = deref(dev.AreaID)
+		areaID = deviceArea
 	}
 	if areaID != "" {
 		a, ok := r.areas[areaID]

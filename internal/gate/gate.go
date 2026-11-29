@@ -366,6 +366,12 @@ func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller
 	s := tool.Subjects
 	undeclared := stop("undeclared_subjects", "the tool does not declare what it is about", "the tool does not declare what it is about")
 	reads := tool.Class == rules.Read || tool.Class == rules.Diagnose
+	// Without the App's slug its own entities cannot be told apart, so
+	// nothing is controlled or configured at all.
+	if g.app == "" && !reads {
+		return stop("own_app_unknown", "the App's own entities cannot be told apart: "+resolve.ErrAppUnknown.Error(),
+			"ha-airlock cannot tell its own entities apart, so it controls and changes none")
+	}
 	var (
 		targets []rules.Target
 		named   []string
