@@ -9,6 +9,8 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // Bounds of the entity tools. Home Assistant answers both commands with
@@ -30,7 +32,8 @@ func entitiesList() Tool {
 		Description: "Returns entities from Home Assistant's entity registry: id, name, area, labels, integration, and " +
 			"whether the entity is disabled or hidden. Optionally only one domain, or only entities carrying one label. " +
 			"The owner releases an entity for control with a label; the labels show which entities that are.",
-		Tier:      R0,
+		Tier:  R0,
+		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
 		Endpoints: []string{"websocket: config/entity_registry/list"},
 		InputSchema: json.RawMessage(`{
   "type": "object",
@@ -145,7 +148,8 @@ func statesGet() Tool {
 		Title: "Read entity states",
 		Description: "Returns the current state and attributes of up to 50 named entities, with the time of the last " +
 			"change. Entities that have no state are listed as missing.",
-		Tier:      R0,
+		Tier:  R0,
+		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
 		Endpoints: []string{"websocket: get_states"},
 		InputSchema: json.RawMessage(`{
   "type": "object",

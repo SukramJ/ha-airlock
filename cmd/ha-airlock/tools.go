@@ -22,8 +22,10 @@ func writeToolsDoc(w io.Writer) error {
 	b.WriteString("Every tool belongs to one risk tier and touches only the Home Assistant\n")
 	b.WriteString("endpoints listed for it. There are no other tools, and none can be added\n")
 	b.WriteString("at run time.\n\n")
-	b.WriteString("| Tool | Tier | What it does | Home Assistant endpoints |\n")
-	b.WriteString("| --- | --- | --- | --- |\n")
+	b.WriteString("Each tool also declares its action class, by which the owner's rules\n")
+	b.WriteString("will govern it (ADR 0007). The gate does not decide by the class yet.\n\n")
+	b.WriteString("| Tool | Tier | Class | What it does | Home Assistant endpoints |\n")
+	b.WriteString("| --- | --- | --- | --- | --- |\n")
 	tools := catalog.All()
 	for i := range tools {
 		tool := &tools[i]
@@ -31,7 +33,7 @@ func writeToolsDoc(w io.Writer) error {
 		for _, e := range tool.Endpoints {
 			endpoints = append(endpoints, "`"+e+"`")
 		}
-		fmt.Fprintf(&b, "| `%s` | %s | %s | %s |\n", tool.Name, tool.Tier, tool.Description, strings.Join(endpoints, ", "))
+		fmt.Fprintf(&b, "| `%s` | %s | `%s` | %s | %s |\n", tool.Name, tool.Tier, tool.Class, tool.Description, strings.Join(endpoints, ", "))
 	}
 	if _, err := io.WriteString(w, b.String()); err != nil {
 		return fmt.Errorf("write tools list: %w", err)

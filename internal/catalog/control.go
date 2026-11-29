@@ -8,6 +8,8 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
+
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // Action is what one call of a tool above R0 would do, stated by the server
@@ -45,7 +47,15 @@ func entityService(domain, service, title, verb string) Tool {
 			"for control by the owner. Depending on the policy the call waits for the owner's approval: it then "+
 			"returns without having run, and runs when it is repeated with the same arguments after the approval.",
 			domain, service, domain),
-		Tier:      R1,
+		Tier:  R1,
+		Class: rules.Control,
+		Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: func(args json.RawMessage) ([]string, error) {
+			entity, err := check(args)
+			if err != nil {
+				return nil, err
+			}
+			return []string{entity}, nil
+		}},
 		Endpoints: []string{fmt.Sprintf("websocket: call_service (%s.%s)", domain, service)},
 		InputSchema: json.RawMessage(fmt.Sprintf(`{
   "type": "object",

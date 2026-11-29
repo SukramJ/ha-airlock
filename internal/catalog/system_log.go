@@ -9,6 +9,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 const (
@@ -23,7 +25,8 @@ func systemLogList() Tool {
 		Title: "List system log entries",
 		Description: "Returns the errors and warnings Home Assistant Core has collected since it started, " +
 			"newest first: logger name, message, level, source, count and timestamps.",
-		Tier:      R0,
+		Tier:  R0,
+		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints: []string{"websocket: system_log/list"},
 		InputSchema: json.RawMessage(`{
   "type": "object",

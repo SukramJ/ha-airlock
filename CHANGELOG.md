@@ -143,6 +143,11 @@ All notable changes to ha-airlock are recorded here. The format follows
   to it. A floor or an area a change names must exist, and an area's
   picture must be a path on this Home Assistant. ADR 0006 records the
   narrowing.
+- Every tool declares its action class (`read`, `diagnose`, `control`,
+  `configure:<kind>`) and what a call of it is about: nothing, the
+  entities or objects its arguments name, the items of its result, or a
+  creation (ADR 0007, step 2). `docs/tools.md` shows the class. The gate
+  does not decide by it yet.
 
 ### Fixed
 

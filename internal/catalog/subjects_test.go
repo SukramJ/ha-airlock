@@ -1,0 +1,165 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package catalog_test
+
+import (
+	"context"
+	"encoding/json"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+// diagnosing are the tools ADR 0007 puts in the class diagnose: they return
+// free text about the system, which no rule can filter by entity.
+var diagnosing = []string{"system_log_list", "repairs_list_issues", "config_entries_list", "trace_list"}
+
+func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
+	t.Parallel()
+	for _, tool := range catalog.All() {
+		s := tool.Subjects
+		if tool.Class == "" || s.Source == catalog.SourceUndeclared {
+			t.Errorf("tool %q declares no action class or no subjects", tool.Name)
+			continue
+		}
+		want := map[catalog.Tier][]rules.Class{
+			catalog.R0: {rules.Read, rules.Diagnose},
+			catalog.R1: {rules.Control},
+			catalog.R2: {rules.Configure(string(tool.Kind))},
+		}[tool.Tier]
+		if !slices.Contains(want, tool.Class) {
+			t.Errorf("tool %q (tier %s) has class %q; the tier allows %v", tool.Name, tool.Tier, tool.Class, want)
+		}
+		if (tool.Class == rules.Diagnose) != slices.Contains(diagnosing, tool.Name) {
+			t.Errorf("tool %q has class %q; diagnose is exactly %v", tool.Name, tool.Class, diagnosing)
+		}
+
+		// Where the subjects come from follows from the class: a diagnosis
+		// is about nothing, a read is filtered by its result, a control
+		// names what it acts on, a change names its object or creates one.
+		sources := map[rules.Class][]catalog.Source{
+			rules.Diagnose: {catalog.SourceNone},
+			rules.Read:     {catalog.SourceListed},
+			rules.Control:  {catalog.SourceNamed},
+		}[tool.Class]
+		if _, configures := tool.Class.Kind(); configures {
+			sources = []catalog.Source{catalog.SourceNamed, catalog.SourceCreated}
+		}
+		if !slices.Contains(sources, s.Source) {
+			t.Errorf("tool %q of class %q has subject source %d; the class allows %v", tool.Name, tool.Class, s.Source, sources)
+		}
+		about := s.Source == catalog.SourceNamed || s.Source == catalog.SourceListed
+		if (s.Of != rules.TargetNone) != about {
+			t.Errorf("tool %q: a subject kind exactly for named and listed subjects, got %d for source %d", tool.Name, s.Of, s.Source)
+		}
+		// A list of a registry's entries is about those entries; every
+		// other read is about entities.
+		if s.Source == catalog.SourceListed {
+			of := map[string]rules.TargetKind{
+				"area_list": rules.TargetArea, "floor_list": rules.TargetFloor, "label_list": rules.TargetLabel,
+			}[tool.Name]
+			if of == rules.TargetNone {
+				of = rules.TargetEntity
+			}
+			if s.Of != of {
+				t.Errorf("tool %q lists subjects of kind %d, want %d", tool.Name, s.Of, of)
+			}
+		}
+		if (s.Named != nil) != (s.Source == catalog.SourceNamed) {
+			t.Errorf("tool %q: a way to read the named subjects exactly for source named", tool.Name)
+		}
+		// A creation that makes an entity says of which domain, so that a
+		// rule for the domain can select it.
+		if s.Source == catalog.SourceCreated && tool.Kind == catalog.KindHelper {
+			if s.Creates == "" || s.Creates+"_create" != tool.Name {
+				t.Errorf("tool %q creates a helper but declares the domain %q", tool.Name, s.Creates)
+			}
+		} else if s.Creates != "" {
+			t.Errorf("tool %q declares a created domain %q but creates no entity", tool.Name, s.Creates)
+		}
+
+		// Until the gate decides by the rules, it finds the object of a
+		// change through the carrier of its kind; both must name the same
+		// thing.
+		if s.Source == catalog.SourceNamed && tool.Tier == catalog.R2 {
+			carrier := map[rules.TargetKind]catalog.Carrier{
+				rules.TargetEntity: catalog.CarrierEntity, rules.TargetArea: catalog.CarrierArea, rules.TargetLabel: catalog.CarrierNone,
+			}[s.Of]
+			if carrier != tool.Kind.Carrier() {
+				t.Errorf("tool %q names subjects of kind %d, but its kind %q has the carrier %q", tool.Name, s.Of, tool.Kind, tool.Kind.Carrier())
+			}
+		}
+	}
+}
+
+// namedCase is one call of a tool whose arguments name its subjects.
+func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
+	switch tool.Subjects.Of {
+	case rules.TargetArea:
+		return `{"area_id":"living_room","name":"Living room"}`, `{"area_id":"Living Room"}`, []string{"living_room"}
+	case rules.TargetLabel:
+		return `{"label_id":"garden","name":"Garden"}`, `{"label_id":"Garden!"}`, []string{"garden"}
+	default:
+	}
+	if tool.Name == "entity_update" {
+		return `{"entity_id":"lock.front_door","name":"Front"}`, `{"entity_id":"front_door"}`, []string{"lock.front_door"}
+	}
+	domain := tool.Name
+	for _, suffix := range []string{"_turn_on", "_turn_off", "_update", "_delete"} {
+		domain = strings.TrimSuffix(domain, suffix)
+	}
+	entity := domain + ".kitchen"
+	// A tool bound to one domain refuses an entity of another.
+	return `{"entity_id":"` + entity + `"}`, `{"entity_id":"lock.front_door"}`, []string{entity}
+}
+
+func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
+	t.Parallel()
+	named := 0
+	for _, tool := range catalog.All() {
+		if tool.Subjects.Source != catalog.SourceNamed {
+			continue
+		}
+		named++
+		valid, invalid, want := namedCase(tool)
+
+		got, err := tool.Subjects.Named(json.RawMessage(valid))
+		if err != nil || !slices.Equal(got, want) {
+			t.Errorf("tool %q: named subjects of %s are %v (%v), want %v", tool.Name, valid, got, err, want)
+		}
+		if tool.Act != nil {
+			action, err := tool.Act(json.RawMessage(valid))
+			if err != nil || !slices.Equal(action.Entities, got) {
+				t.Errorf("tool %q: it acts on %v (%v), but declares the subjects %v", tool.Name, action.Entities, err, got)
+			}
+		}
+
+		// What the declaration refuses, the tool refuses too, before it
+		// asks Home Assistant anything.
+		if got, err := tool.Subjects.Named(json.RawMessage(invalid)); err == nil {
+			t.Errorf("tool %q: named subjects of %s are %v, want a refusal", tool.Name, invalid, got)
+		}
+		core := &fakeCore{}
+		switch {
+		case tool.Act != nil:
+			if _, err := tool.Act(json.RawMessage(invalid)); err == nil {
+				t.Errorf("tool %q acts on %s", tool.Name, invalid)
+			}
+		case tool.Plan != nil:
+			if _, err := tool.Plan(context.Background(), core, json.RawMessage(invalid)); err == nil || len(core.commands) != 0 {
+				t.Errorf("tool %q plans %s (%v) or asks Home Assistant first: %v", tool.Name, invalid, err, core.commands)
+			}
+		default:
+			t.Errorf("tool %q names subjects but neither acts nor plans", tool.Name)
+		}
+	}
+	// The six control tools, sixteen helper updates and deletions, the
+	// area, label and entity updates.
+	if named != 25 {
+		t.Errorf("%d tools name their subjects, want 25", named)
+	}
+}

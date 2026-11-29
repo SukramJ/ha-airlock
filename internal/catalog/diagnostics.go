@@ -10,6 +10,8 @@ import (
 	"fmt"
 	"regexp"
 	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // Shapes of the identifiers tools accept. An argument is checked against
@@ -28,7 +30,8 @@ func repairsListIssues() Tool {
 		Title: "List repair issues",
 		Description: "Returns the issues Home Assistant's Repairs dashboard lists: the integration, severity, " +
 			"whether the issue is fixable or ignored, and the version in which it breaks.",
-		Tier:        R0,
+		Tier:  R0,
+		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints:   []string{"websocket: repairs/list_issues"},
 		InputSchema: json.RawMessage(`{"type": "object", "properties": {}, "additionalProperties": false}`),
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
@@ -47,7 +50,8 @@ func configEntriesList() Tool {
 		Title: "List integrations",
 		Description: "Returns the configured integrations (config entries) with their state, for example loaded, " +
 			"setup_error or setup_retry, and the reason of a failure. Optionally for one integration domain.",
-		Tier:      R0,
+		Tier:  R0,
+		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints: []string{"websocket: config_entries/get"},
 		InputSchema: json.RawMessage(`{
   "type": "object",
@@ -82,7 +86,8 @@ func traceList() Tool {
 		Title: "List automation and script traces",
 		Description: "Returns summaries of the stored runs of automations or scripts: when a run started and " +
 			"finished, how it ended, and its error if it failed. Optionally for one automation or script.",
-		Tier:      R0,
+		Tier:  R0,
+		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints: []string{"websocket: trace/list"},
 		InputSchema: json.RawMessage(`{
   "type": "object",
@@ -129,7 +134,8 @@ func logbookEvents() Tool {
 		Title: "Read the logbook",
 		Description: "Returns logbook entries of a period of time, oldest first: state changes, automation runs " +
 			"and service calls, with the entity, the time and what caused them. Optionally for certain entities.",
-		Tier:      R0,
+		Tier:  R0,
+		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
 		Endpoints: []string{"websocket: logbook/get_events"},
 		InputSchema: json.RawMessage(`{
   "type": "object",
