@@ -78,7 +78,9 @@ MCP client
 As built, the default for R1 in the local profile is stricter than this
 table: every call needs approval, and the tools cover `light`, `switch`
 and `input_boolean` only (ADR 0005). The policy file can set the table's
-value.
+value. ADR 0007 (decided, not built) replaces the policy file and the
+release by label with rules over Home Assistant's selectors, edited in
+the sidebar page; the **Never** row stays.
 
 For R2, ADR 0006 decides what "approval with diff" and the snapshot of
 section 5 mean, what of R2 no policy can enable, and that undo is given
@@ -102,7 +104,9 @@ leaves the house (section 6, redaction).
 
 - **Default-deny policy** in one readable file: per profile the tiers,
   domains, entities (for example through a Home Assistant label) and quantity
-  limits.
+  limits. Superseded by ADR 0007: rules over entities, devices, areas,
+  floors, labels, domains and device classes, kept by the App and edited
+  in the sidebar page; the strictest matching rule wins, no match denies.
 - **Approval outside the model's channel.** A risky action is parked; the
   owner confirms it in the Ingress UI, as the Home Assistant user the
   Supervisor names. A push notification announces the waiting approval and
