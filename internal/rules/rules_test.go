@@ -468,3 +468,51 @@ func TestValidateRefusesARuleTheEngineMustNotRun(t *testing.T) {
 		t.Errorf("an id used twice: Validate = %v, want ErrInvalid", err)
 	}
 }
+
+func TestAListThatCannotBeFilteredRunsOnlyWhereNothingIsLeftOut(t *testing.T) {
+	all := rules.Rule{
+		ID: "all", Enabled: true, Subject: rules.Selector{All: true},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	}
+	allBut := rules.Rule{
+		ID: "all-but-lamp", Enabled: true, Subject: rules.Selector{All: true},
+		Except:  rules.Selector{Entities: []string{"light.lamp"}},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	}
+	hallway := rules.Rule{
+		ID: "hallway", Enabled: true, Subject: rules.Selector{Areas: []string{"hallway"}},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	}
+	lamp := rules.Rule{
+		ID: "not-the-lamp", Enabled: true, Subject: rules.Selector{Entities: []string{"light.lamp"}},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Deny,
+	}
+	off := lamp
+	off.Enabled = false
+	remoteOnly := lamp
+	remoteOnly.Clients = rules.Clients{Profile: rules.ProfileRemote}
+	diagnose := lamp
+	diagnose.Classes = []rules.Class{rules.Diagnose}
+
+	cases := []struct {
+		name string
+		set  []rules.Rule
+		want rules.Effect
+	}{
+		{"all with no exception", []rules.Rule{all}, rules.Allow},
+		{"no rule", nil, rules.Deny},
+		{"all with an exception", []rules.Rule{allBut}, rules.Deny},
+		{"a narrower allow only", []rules.Rule{hallway}, rules.Deny},
+		{"all and a narrower deny", []rules.Rule{all, lamp}, rules.Deny},
+		{"all and a disabled deny", []rules.Rule{all, off}, rules.Allow},
+		{"all and a deny for another profile", []rules.Rule{all, remoteOnly}, rules.Allow},
+		{"all and a deny of another class", []rules.Rule{all, diagnose}, rules.Allow},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if got := rules.Unfiltered(tc.set, local, rules.Read).Effect; got != tc.want {
+				t.Fatalf("Unfiltered = %s, want %s", got, tc.want)
+			}
+		})
+	}
+}

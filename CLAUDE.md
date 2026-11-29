@@ -33,10 +33,12 @@ Assistant App: one container beside Core.
   tools (R0), six control tools (R1) and twenty-nine tools that change
   configuration (R2: the eight helper domains, areas, labels and the
   entity registry); `docs/tools.md` is generated
-  from it. R1 acts only on entities carrying the owner's label and, by
-  default, after an approval in the sidebar page (ADR 0005). R2 is off
-  until the policy file opens a kind, never runs without an approval, and
-  is recorded in the journal of changes first (ADR 0006). The sidebar page
+  from it. Every call is decided by the owner's rules over Home
+  Assistant's selectors (ADR 0007): the strictest effect wins, no match
+  denies, ha-airlock's own App is opened by no rule. R1 waits for an
+  approval in the sidebar page where a rule says `ask` (ADR 0005). R2
+  never runs without an approval and is recorded in the journal of
+  changes first (ADR 0006). Reads are not filtered yet (ADR 0007, step 5). The sidebar page
   shows the audit log and the changes, with undo. Not built: scenes,
   automations, scripts and dashboards in R2, any tier above R2. Other
   commands: `probe`, `provision`, `audit verify`.
@@ -44,7 +46,7 @@ Assistant App: one container beside Core.
 Every tool call passes one chain, in this order:
 
 ```
-Auth → Profile → Policy → (Approval) → Execution → Redaction → Audit
+Auth → Profile → Rules → (Approval) → Execution → Redaction → Audit
 ```
 
 ---
@@ -212,16 +214,17 @@ ha-airlock/
 │   ├── build/           — version
 │   ├── catalog/         — the static tool catalogue: every tool, its tier, its endpoints
 │   ├── changes/         — the journal of configuration changes: the state before and after, kept for undo (ADR 0006)
-│   ├── gate/            — the one enforcement point: identity, policy, tool, redaction, audit
+│   ├── gate/            — the one enforcement point: identity, rules, tool, redaction, audit
 │   ├── halt/            — the kill switch: one persistent flag the gate obeys
 │   ├── hacore/          — client for Core's WebSocket API (hacoretest: its stand-in for tests)
 │   ├── mcpserver/       — the catalogue over MCP; every call goes to the gate
 │   ├── oauth/           — the authorization server (ADR 0004) and the consent page
-│   ├── policy/          — default-deny decisions per profile and tier
 │   ├── probe/           — reachability probe (Supervisor proxy and its identity, Core directly)
 │   ├── provision/       — the App's own Core user: creation, credential, access to Core (provisiontest: stand-in Home Assistant)
 │   ├── redact/          — removes credentials and locations before anything leaves
+│   ├── resolve/         — reads from Core's registries what a rule selects on, per decision
 │   ├── rules/           — the owner's rules (ADR 0007): strictest effect wins, no match denies; pure, no I/O
+│   ├── rulestore/       — the owner's rule set: stored, recorded with its hash, edited on the page
 │   ├── supervisor/      — what the Supervisor tells the App (Core's address)
 │   └── repoguard/       — repository-wide guards (licence header)
 ├── docs/                — PUBLISHED documentation only

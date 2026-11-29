@@ -1,9 +1,14 @@
 # The rules
 
-The owner's rules decide what a client may do (ADR 0007). This version
-stores them, records every change and refuses every tool call when the
-stored rules are not the ones last recorded. **It does not decide tool calls
-by them yet:** the policy file still does.
+The owner's rules decide what a client may do (ADR 0007): every tool call
+is decided by them, and a call no rule allows is refused. They are stored,
+every change is recorded, and every tool call is refused while the stored
+rules are not the ones last recorded.
+
+The policy file `policy.json` of earlier versions is not read any more and
+not carried over. If one is still in the App's configuration folder or in
+its data directory, the page and the App's log say so until it is
+removed.
 
 ## Where they are kept
 
@@ -52,6 +57,64 @@ The section **Rules** of the page shows the rule set as JSON:
 ha-airlock stores the set in a fixed layout of its own; the text you
 applied is not kept as typed.
 
+## How a call is decided
+
+Every tool has an action class: `read`, `diagnose`, `control` or
+`configure:<kind>` (`docs/tools.md` lists them). A rule counts for a call
+when it is enabled, applies to the client (all clients, a profile, or one
+client), governs the tool's class, and its `subject` selects what the call
+is about while its `except` does not.
+
+- Of all rules that count, the strictest effect wins: `deny` over `ask`
+  over `allow`. The order of the rules does not matter. No rule that
+  counts means the call is refused.
+- `allow` runs the call. `ask` parks it for your approval on the page
+  (`docs/approving-actions.md`). `deny` refuses it. A change of
+  configuration is always approved by you, whatever the rule says.
+- A call about several entities takes the strictest effect over all of
+  them.
+- What the call is about is read from Home Assistant's registries when it
+  is decided, never from a cache: the entity, its device and the devices
+  that device lies under (`parent_device_id`, as Home Assistant's own
+  targets go), its area (its own, else its device's), that area's floor,
+  and the labels of the entity, its device and its area. A call repeated
+  after your approval is decided again: if an entity was moved or a rule
+  changed while it waited, the new state decides.
+- A call that moves something is decided where it is and where it would
+  be: changing an entity's area, or an area's floor, needs a rule that
+  allows both. A new area is decided on the floor it is given. When an
+  area moves to another floor, its entities move with it; the approval
+  says so, and they are not decided one by one.
+- A list (`entities_list`, `states_get`, the helper lists, `area_list`,
+  `floor_list`, `label_list` and the other reads of many items) is not
+  filtered yet. Until it is, a list runs only where nothing would have to
+  be left out: a rule allows its class for `all` with an empty `except`,
+  and no rule that applies to the client denies that class for anything.
+- A tool about no particular object, such as the system log, is selected
+  by a rule for `all` only. Creating a helper is selected by `all` and by
+  the domain it creates.
+
+## What no rule opens
+
+- ha-airlock's own App. No call controls or changes an entity that lies
+  on a device carrying the identifier of ha-airlock's App, whatever a rule
+  says; reading it is decided like anything else. ha-airlock asks the
+  Supervisor for its App's slug at start. If it cannot, it controls and
+  changes nothing at all, and the log says why.
+- Groups and other entities that act on further entities when they are
+  switched: the integrations `group`, `switch_as_x` and `template`, and an
+  entity without a registry entry whose state lists members. The entities
+  they would act on are not decided, so none of them is controlled, whatever
+  a rule says.
+- A label a rule names, in its `subject` or its `except`, enabled or not:
+  no tool changes it, and no label is created while such a label is
+  missing in Home Assistant, because Home Assistant gives a new label its
+  id from its name. An undo of a change to such a label is refused too.
+- Locks, alarm panels and covers of the classes garage, door and gate ask
+  at least, even where a rule allows; no tool controls them today.
+- What the catalogue does not have: "allow everything" allows the tools
+  in `docs/tools.md`, nothing more.
+
 ## The record
 
 Every change is written to the audit log before the file: an entry with
@@ -74,3 +137,9 @@ either
 - **resets** them to "Read everything".
 
 Both are recorded like a change.
+
+The audit record of every tool call names its `decision` — `allow`, `ask`,
+`deny`, or the check that refused it before the rules (`halted`,
+`rate_limited`, `rules_broken`, `own_app`, `own_app_unknown`,
+`rule_label`, …) — and under `rules` the ids of the rules that set the
+effect. Which rule set was in force is the last `rules` record before it.

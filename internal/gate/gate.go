@@ -2,14 +2,15 @@
 // Copyright (C) 2026 SukramJ.
 
 // Package gate is the one enforcement point. Every tool call passes Call,
-// in this order: the caller's identity, the policy, the owner's approval
-// where the policy asks for one, the tool, redaction, the audit log. Before
-// the policy come the kill switch and the client's call limit; before a tool
-// acts on an entity, the check that the owner released that entity. A call
-// that changes configuration is, beyond that, bound to the state it would
-// replace and recorded in the journal of changes before it is made. No tool
-// reaches Home Assistant around the policy, and no result leaves around
-// redaction and the audit record.
+// in this order: the caller's identity, the kill switch and the client's
+// call limit, the owner's rules (ADR 0007) over the subjects the call is
+// about, as Home Assistant's registries place them now, the owner's
+// approval where the rules ask for one, the tool, redaction, the audit
+// log. ha-airlock's own App is controlled and configured by no call,
+// whatever a rule says. A call that changes configuration is, beyond that,
+// bound to the state it would replace and recorded in the journal of
+// changes before it is made. No tool reaches Home Assistant around the
+// rules, and no result leaves around redaction and the audit record.
 package gate
 
 import (
@@ -19,7 +20,9 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
+	"strings"
 	"sync"
 	"time"
 
@@ -27,8 +30,8 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
-	"github.com/SukramJ/ha-airlock/internal/policy"
 	"github.com/SukramJ/ha-airlock/internal/redact"
+	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -89,17 +92,17 @@ var (
 	ErrNotMade = errors.New("the change was not made; there is nothing to undo")
 	// ErrNoUndo reports a change this server cannot take back.
 	ErrNoUndo = errors.New("this change cannot be undone by this server")
-	// ErrControlLabel reports a change of the label that releases objects
-	// for control. No tool and no undo changes it.
-	ErrControlLabel = errors.New("the object is the control label, which ha-airlock does not change")
+	// ErrRuleLabel reports a change of a label one of the owner's rules
+	// names. No tool and no undo changes it: renaming or removing it would
+	// change what the rule selects.
+	ErrRuleLabel = errors.New("the object is a label the owner's rules name, which ha-airlock does not change")
 )
 
 // Config is what a gate is built from.
 type Config struct {
-	Policy policy.Policy
-	Audit  Appender
-	Core   catalog.Core
-	Tools  []catalog.Tool
+	Audit Appender
+	Core  catalog.Core
+	Tools []catalog.Tool
 	// Timeout bounds one tool's work.
 	Timeout time.Duration
 	// Halted reports whether the kill switch is engaged. Nil means there is
@@ -114,7 +117,17 @@ type Config struct {
 	// Rules is the owner's rule set (ADR 0007). Nil, or a set that is not
 	// the one last recorded, refuses every call.
 	Rules Rules
+	// App is the slug of ha-airlock's own App, as the Supervisor reports
+	// it. Empty means it is not known: then no call controls or configures
+	// an entity, because the App's own could not be told apart.
+	App string
 }
+
+// callsPerMinute is how many tool calls a client of a profile may make per
+// minute. A profile not listed gets the stricter limit.
+var callsPerMinute = map[string]int{rules.ProfileLocal: 60, rules.ProfileRemote: 30}
+
+const strictestCallsPerMinute = 30
 
 // Rules is the owner's rule set as the gate reads it: it cannot change it.
 // Current returns an error while the stored set is not the one last
@@ -133,8 +146,9 @@ func (noRules) Current() ([]rules.Rule, error) {
 
 // Gate holds what a call is checked against.
 type Gate struct {
-	policy  policy.Policy
 	audit   Appender
+	app     string
+	limits  map[string]int
 	core    catalog.Core
 	tools   map[string]catalog.Tool
 	timeout time.Duration
@@ -170,7 +184,7 @@ func New(cfg Config) *Gate {
 		ruleSet = noRules{}
 	}
 	return &Gate{
-		policy: cfg.Policy, audit: cfg.Audit, core: cfg.Core, tools: byName, timeout: cfg.Timeout,
+		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: cfg.Core, tools: byName, timeout: cfg.Timeout,
 		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: time.Now, buckets: map[string]*bucket{},
 	}
 }
@@ -178,9 +192,13 @@ func New(cfg Config) *Gate {
 // take uses one call of the client's allowance and reports whether there
 // was one left.
 func (g *Gate) take(principal *Principal) bool {
-	perMinute := float64(g.policy.CallsPerMinute(principal.Profile))
 	g.mu.Lock()
 	defer g.mu.Unlock()
+	limit, ok := g.limits[principal.Profile]
+	if !ok {
+		limit = strictestCallsPerMinute
+	}
+	perMinute := float64(limit)
 	now := g.now()
 	b, ok := g.buckets[principal.Client]
 	if !ok {
@@ -233,12 +251,13 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		entry.Decision, entry.Result = "rate_limited", "refused"
 		return Outcome{Message: "too many calls; try again in a moment"}
 	}
-	// The rules decide nothing yet (ADR 0007, step 4), but a set that is not
-	// the one last recorded already refuses every call: the reason stays
-	// on the sidebar page, the client learns only that it must wait.
-	if _, err := g.rules.Current(); err != nil {
+	// A set that is not the one last recorded refuses every call: the
+	// reason stays on the sidebar page, the client learns only that it
+	// must wait.
+	set, err := g.rules.Current()
+	if err != nil {
 		entry.Decision, entry.Result = "rules_broken", "refused"
-		return Outcome{Message: "ha-airlock refuses every call: its rules are not the ones last recorded; an administrator must accept or reset them on the ha-airlock page"}
+		return Outcome{Message: rulesBroken}
 	}
 
 	tool, ok := g.tools[toolName]
@@ -247,23 +266,28 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		return Outcome{Message: "there is no such tool"}
 	}
 
-	decision := g.policy.Decide(principal.Profile, tool.Tier)
-	entry.Decision = string(decision)
-	if decision != policy.Allow && decision != policy.Approval {
-		entry.Result = "refused"
-		return Outcome{Message: fmt.Sprintf("the policy does not allow tier %s for profile %q", tool.Tier, principal.Profile)}
-	}
-
 	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
 
-	if tool.Tier == catalog.R2 {
-		return g.change(ctx, runCtx, principal, &tool, args, entry)
+	if tool.Tier == catalog.R2 && !changeDeclared(&tool) {
+		entry.Decision, entry.Result = "undeclared_change", "refused"
+		return Outcome{Message: "the tool does not declare what it changes"}
 	}
 
-	// What the call would do, and whether the owner released what it acts
-	// on. This runs before a call is parked and again before it runs: a
-	// release withdrawn after the approval stops the call.
+	// The rules decide every call as it comes, with Home Assistant's
+	// registries as they are then. A call repeated after its approval is
+	// decided afresh before the approval is used: a rule tightened or an
+	// entity moved while it waited stops it.
+	caller := rules.Caller{Profile: principal.Profile, Client: principal.Client}
+	v := g.decide(runCtx, set, caller, &tool, args)
+	if v.refused(entry) {
+		return Outcome{Message: v.message}
+	}
+
+	if tool.Tier == catalog.R2 {
+		return g.change(ctx, runCtx, caller, &tool, args, &v, entry)
+	}
+
 	request := approval.Request{Client: principal.Client, Tool: toolName, Summary: "Run " + toolName, Arguments: entry.Arguments}
 	switch {
 	case tool.Act != nil:
@@ -273,19 +297,18 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 			entry.Result = "error: " + message
 			return Outcome{Message: message}
 		}
-		entities, refusal := g.released(runCtx, action.Entities)
-		if refusal != "" {
-			entry.Decision, entry.Result = "not_released", "refused: "+refusal
-			return Outcome{Message: fmt.Sprintf("an entity of this call is not released for control; the owner releases an "+
-				"entity by giving it the label %q in Home Assistant", g.policy.ControlLabel())}
+		// What the tool acts on is what was decided, or nothing runs.
+		if !sameSet(action.Entities, v.named) {
+			entry.Decision, entry.Result = "undeclared_action", "refused: the tool acts on other entities than it declares"
+			return Outcome{Message: "the tool does not declare what it does"}
 		}
-		request.Summary, request.Entities = action.Summary, entities
+		request.Summary, request.Entities = action.Summary, g.names(runCtx, action.Entities)
 	case tool.Tier != catalog.R0:
 		entry.Decision, entry.Result = "undeclared_action", "refused"
 		return Outcome{Message: "the tool does not declare what it does"}
 	}
 
-	if decision == policy.Approval {
+	if v.effect == rules.Ask {
 		key, err := approval.Key(request.Client, request.Tool, args)
 		if err != nil {
 			entry.Result = "refused: the arguments are not JSON"
@@ -303,6 +326,193 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		return Outcome{Allowed: true, Message: message}
 	}
 	return finish(result, entry)
+}
+
+const rulesBroken = "ha-airlock refuses every call: its rules are not the ones last recorded; an administrator must accept or reset them on the ha-airlock page"
+
+// verdict is what the rules decided about one call.
+type verdict struct {
+	effect rules.Effect
+	// named are the subjects the arguments name, for a tool whose
+	// arguments name them.
+	named []string
+	// decision and deciding go into the audit record.
+	decision string
+	deciding []string
+	// refusal is the reason for the audit record; empty when the call may
+	// go on. message is what the client is told.
+	refusal, message string
+}
+
+// refused notes the verdict in the audit entry and reports whether the
+// call stops here.
+func (v *verdict) refused(entry *audit.Entry) bool {
+	entry.Decision, entry.Rules = v.decision, v.deciding
+	if v.refusal == "" {
+		return false
+	}
+	entry.Result = "refused: " + v.refusal
+	return true
+}
+
+func stop(decision, refusal, message string) verdict {
+	return verdict{effect: rules.Deny, decision: decision, refusal: refusal, message: message}
+}
+
+// decide decides a call by the owner's rules over the subjects the tool
+// declares, as Home Assistant's registries place them now. Nothing of it
+// is cached: a later call reads again.
+func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool, args json.RawMessage) verdict {
+	s := tool.Subjects
+	undeclared := stop("undeclared_subjects", "the tool does not declare what it is about", "the tool does not declare what it is about")
+	reads := tool.Class == rules.Read || tool.Class == rules.Diagnose
+	// Without the App's slug its own entities cannot be told apart, so
+	// nothing is controlled or configured at all.
+	if g.app == "" && !reads {
+		return stop("own_app_unknown", "the App's own entities cannot be told apart: "+resolve.ErrAppUnknown.Error(),
+			"ha-airlock cannot tell its own entities apart, so it controls and changes none")
+	}
+	var (
+		targets []rules.Target
+		named   []string
+	)
+	switch s.Source {
+	case catalog.SourceListed:
+		// A list is filtered by its items only from step 5 of ADR 0007 on.
+		// Until then it runs only where nothing would be left out.
+		if !reads {
+			return undeclared
+		}
+		return judged(rules.Unfiltered(set, caller, tool.Class), nil)
+	case catalog.SourceNone:
+		targets = []rules.Target{{Kind: rules.TargetNone}}
+	case catalog.SourceCreated:
+		target := rules.Target{Kind: rules.TargetNone, Creates: s.Creates}
+		if s.Places != nil {
+			if s.Of != rules.TargetArea {
+				return undeclared
+			}
+			place, err := s.Places(args)
+			if err != nil {
+				return refusedArguments(err)
+			}
+			target = resolve.NewArea(place)
+		}
+		targets = []rules.Target{target}
+	case catalog.SourceNamed:
+		ids, err := s.Named(args)
+		if err != nil {
+			return refusedArguments(err)
+		}
+		if len(ids) == 0 {
+			return undeclared
+		}
+		var place resolve.Placement
+		if s.Places != nil {
+			if place, err = s.Places(args); err != nil {
+				return refusedArguments(err)
+			}
+		}
+		reg, err := resolve.Read(ctx, g.core, g.app)
+		if err != nil {
+			return unreadable(err)
+		}
+		for _, id := range ids {
+			before, err := target(ctx, reg, s.Of, id, resolve.Placement{})
+			if err != nil {
+				return unreadable(err)
+			}
+			targets = append(targets, before)
+			// A call that moves its subject is decided where it leaves it
+			// as well (ADR 0007, Deciding a call).
+			if place.Area != nil || place.Floor != nil {
+				after, err := target(ctx, reg, s.Of, id, place)
+				if err != nil {
+					return unreadable(err)
+				}
+				targets = append(targets, after)
+			}
+			// An entity that passes control on to others, such as a
+			// group, would act on entities no rule was asked about.
+			if tool.Class == rules.Control && reg.Forwards(before) {
+				return stop("forwards", id+" acts on other entities when it is controlled",
+					"ha-airlock does not control groups or other entities that act on further entities")
+			}
+			// No rule opens ha-airlock's own App to control or
+			// configuration (ADR 0007, What no rule opens).
+			if s.Of == rules.TargetEntity && !reads {
+				own, err := reg.OwnApp(before)
+				switch {
+				case err != nil:
+					return stop("own_app_unknown", "the App's own entities cannot be told apart: "+err.Error(),
+						"ha-airlock cannot tell its own entities apart, so it controls and changes none")
+				case own:
+					return stop("own_app", id+" belongs to ha-airlock's own App",
+						"ha-airlock does not control or change its own App")
+				}
+			}
+		}
+		named = ids
+	default:
+		return undeclared
+	}
+	return judged(rules.Decide(set, caller, tool.Class, targets), named)
+}
+
+// judged turns the engine's decision into a verdict.
+func judged(d rules.Decision, named []string) verdict {
+	v := verdict{effect: d.Effect, named: named, decision: string(d.Effect), deciding: d.Deciding}
+	if d.Effect != rules.Deny {
+		return v
+	}
+	v.message = "the owner's rules do not allow this call"
+	if d.NoMatch {
+		v.refusal = "no rule allows it"
+	} else {
+		v.refusal = "denied by " + strings.Join(d.Deciding, ", ")
+	}
+	return v
+}
+
+func refusedArguments(err error) verdict {
+	message, _ := redact.String(err.Error())
+	return stop("invalid_arguments", message, message)
+}
+
+func unreadable(err error) verdict {
+	message, _ := redact.String(err.Error())
+	return stop("unresolved", "the subjects could not be read: "+message,
+		"what this call is about could not be read in Home Assistant, so it was not decided")
+}
+
+// target resolves one subject of the kind the tool declares.
+func target(ctx context.Context, reg *resolve.Registries, of rules.TargetKind, id string, place resolve.Placement) (rules.Target, error) {
+	switch of {
+	case rules.TargetEntity:
+		return reg.EntityPlaced(ctx, id, place)
+	case rules.TargetArea:
+		return reg.AreaPlaced(id, place)
+	case rules.TargetFloor:
+		return resolve.Floor(id), nil
+	case rules.TargetLabel:
+		return resolve.Label(id), nil
+	default:
+		return rules.Target{}, fmt.Errorf("subjects of kind %d cannot be named", of)
+	}
+}
+
+// changeDeclared says whether a tool that changes configuration does so
+// through its plan only, and can take it back.
+func changeDeclared(tool *catalog.Tool) bool {
+	return tool.Plan != nil && tool.Revert != nil && tool.Kind != "" && tool.Act == nil && tool.Handler == nil
+}
+
+// sameSet says whether two lists hold the same ids.
+func sameSet(a, b []string) bool {
+	a, b = slices.Clone(a), slices.Clone(b)
+	slices.Sort(a)
+	slices.Sort(b)
+	return slices.Equal(slices.Compact(a), slices.Compact(b))
 }
 
 // finish redacts a tool's result, wraps it for the client and notes it in
@@ -326,23 +536,12 @@ func finish(result json.RawMessage, entry *audit.Entry) Outcome {
 	return Outcome{Allowed: true, Output: output}
 }
 
-// change runs a call that changes configuration. In this order: the policy
-// for the kind; the tool's plan, which reads what is there now; the release
-// of an existing object; the approval, bound to the state that was read;
-// the journal; the change itself. A creation is given the control label
-// afterwards, here and nowhere else. Where the label sits is the kind's
-// Carrier; the rules for the control label itself are here as well, not in
-// a tool, because only the gate knows which label it is.
-func (g *Gate) change(ctx, runCtx context.Context, principal *Principal, tool *catalog.Tool, args json.RawMessage, entry *audit.Entry) Outcome {
-	if tool.Plan == nil || tool.Revert == nil || tool.Kind == "" || tool.Act != nil || tool.Handler != nil {
-		entry.Decision, entry.Result = "undeclared_change", "refused"
-		return Outcome{Message: "the tool does not declare what it changes"}
-	}
-	kind := g.policy.Configuration(principal.Profile, tool.Kind)
-	if kind.Change != policy.Approval {
-		entry.Decision, entry.Result = "kind_denied", "refused"
-		return Outcome{Message: fmt.Sprintf("the policy does not allow changing configuration of the kind %q for profile %q", tool.Kind, principal.Profile)}
-	}
+// change runs a call that changes configuration, once the rules let it
+// ask. In this order: the tool's plan, which reads what is there now; the
+// check that the plan changes the subject that was decided; the approval,
+// bound to the state that was read; the journal; the change itself. A change of configuration always waits for an approval
+// (ADR 0006), whatever effect a rule has.
+func (g *Gate) change(ctx, runCtx context.Context, caller rules.Caller, tool *catalog.Tool, args json.RawMessage, v *verdict, entry *audit.Entry) Outcome {
 	if g.journal == nil {
 		entry.Result = "refused: there is no journal of changes"
 		return Outcome{Message: "this server cannot record configuration changes, so it makes none"}
@@ -355,32 +554,35 @@ func (g *Gate) change(ctx, runCtx context.Context, principal *Principal, tool *c
 		return Outcome{Message: message}
 	}
 	creation := len(plan.Before) == 0
-	carrier := tool.Kind.Carrier()
-	switch {
-	case carrier == catalog.CarrierUndeclared, plan.Apply == nil, creation && len(plan.After) == 0,
-		!creation && (plan.Holder == "") != (carrier == catalog.CarrierNone):
+	switch source := tool.Subjects.Source; {
+	case plan.Apply == nil, creation && len(plan.After) == 0,
+		// The object changed is the subject that was decided, or nothing
+		// is changed.
+		source == catalog.SourceNamed && (creation || !slices.Contains(v.named, plan.Object)),
+		source == catalog.SourceCreated && !creation:
 		entry.Decision, entry.Result = "undeclared_change", "refused"
 		return Outcome{Message: "the tool does not declare what it changes"}
 	case len(plan.Before)+len(plan.After) > approval.MaxDifferenceBytes:
 		entry.Decision, entry.Result = "too_large", "refused"
 		return Outcome{Message: fmt.Sprintf("the change is larger than %d bytes and cannot be put before the owner", approval.MaxDifferenceBytes)}
 	}
-	if tool.Kind == catalog.KindLabel {
-		if refusal := g.controlLabelUntouched(runCtx, plan.Object, creation); refusal != "" {
-			entry.Decision, entry.Result = "control_label", "refused: "+refusal
-			return Outcome{Message: "this change is refused: " + refusal}
-		}
+	if refusal := g.ruleLabelUntouched(runCtx, tool, plan.Object, creation); refusal != "" {
+		entry.Decision, entry.Result = "rule_label", "refused: "+refusal
+		return Outcome{Message: "this change is refused: " + refusal}
 	}
 
 	request := approval.Request{
-		Client: principal.Client, Tool: tool.Name, Summary: plan.Summary, Arguments: entry.Arguments,
+		Client: caller.Client, Tool: tool.Name, Summary: plan.Summary, Arguments: entry.Arguments,
 		Change: &approval.Difference{Kind: string(tool.Kind), Object: plan.Object, Name: plan.Name, Before: plan.Before, After: plan.After},
 	}
-	labelled, refusal := g.release(runCtx, carrier, kind.Release, &plan, &request)
-	if refusal != "" {
-		entry.Decision, entry.Result = "not_released", "refused: "+refusal
-		return Outcome{Message: fmt.Sprintf("this object is not released for change; the owner releases it by giving it "+
-			"the label %q in Home Assistant", g.policy.ControlLabel())}
+	if tool.Subjects.Of == rules.TargetEntity && !creation {
+		request.Entities = g.names(runCtx, []string{plan.Object})
+	}
+	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {
+		if place, err := tool.Subjects.Places(args); err == nil && place.Floor != nil {
+			request.Change.Note = "The entities of this area move to the new floor with it. A rule over a floor " +
+				"reaches them there; they are not asked about one by one."
+		}
 	}
 
 	before, err := changes.Hash(plan.Before)
@@ -395,7 +597,7 @@ func (g *Gate) change(ctx, runCtx context.Context, principal *Principal, tool *c
 	}
 	// The key holds the state that was read just now. A repetition that
 	// finds another state has another key, and no approval.
-	key, err := approval.KeyBoundTo(principal.Client, tool.Name, args, before)
+	key, err := approval.KeyBoundTo(caller.Client, tool.Name, args, before)
 	if err != nil {
 		entry.Result = "refused: the arguments are not JSON"
 		return Outcome{Message: "the arguments are not valid JSON"}
@@ -403,51 +605,20 @@ func (g *Gate) change(ctx, runCtx context.Context, principal *Principal, tool *c
 	if outcome, approved := g.approval(ctx, &request, key, entry); !approved {
 		return outcome
 	}
-	outcome := g.write(ctx, runCtx, principal, tool, &plan, labelled, entry)
+	outcome := g.write(ctx, runCtx, caller, tool, &plan, entry)
 	if outcome.Output != nil {
 		entry.Result += fmt.Sprintf(", before %s, after %s", before, after)
 	}
 	return outcome
 }
 
-// release decides whether the object of a change may be changed, as the
-// kind's carrier and release say, and fills in what the owner is shown.
-// labelled reports whether the object carries the control label now; the
-// journal notes it, for an undo. refusal is the reason it may not be
-// changed, or "".
-func (g *Gate) release(ctx context.Context, carrier catalog.Carrier, release policy.Release, plan *catalog.Change, request *approval.Request) (labelled bool, refusal string) {
-	switch {
-	case len(plan.Before) == 0 && carrier != catalog.CarrierNone:
-		request.Change.Note = fmt.Sprintf("ha-airlock will put the label %q on the new object: the application can then "+
-			"ask to change it again, each time with your approval.", g.policy.ControlLabel())
-		return false, ""
-	case len(plan.Before) == 0:
-		return false, ""
-	case carrier == catalog.CarrierNone:
-		// Nothing carries a label, so nothing can be released by one.
-		if release == policy.ReleaseLabel {
-			return false, "objects of this kind carry no label"
-		}
-		return false, ""
-	}
-	// Whether the object carries the label is read in any case. It decides
-	// only where the kind is released by the label.
-	entities, missing := g.holds(ctx, carrier, plan.Holder)
-	if missing != "" && release == policy.ReleaseLabel {
-		return false, missing
-	}
-	request.Entities = entities
-	return missing == "", ""
-}
-
-// write makes an approved change: the journal first, then Home Assistant,
-// then the label for what was created.
-func (g *Gate) write(ctx, runCtx context.Context, principal *Principal, tool *catalog.Tool, plan *catalog.Change, released bool, entry *audit.Entry) Outcome {
+// write makes an approved change: the journal first, then Home Assistant.
+func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *catalog.Tool, plan *catalog.Change, entry *audit.Entry) Outcome {
 	// On record first: a change that cannot be undone from the journal is
 	// not made. The record is written even if the caller has gone away.
 	recorded, err := g.journal.Record(context.WithoutCancel(ctx), changes.Change{
-		Client: principal.Client, Tool: tool.Name, Kind: string(tool.Kind), Object: plan.Object,
-		Before: plan.Before, After: plan.After, Released: released,
+		Client: caller.Client, Tool: tool.Name, Kind: string(tool.Kind), Object: plan.Object,
+		Before: plan.Before, After: plan.After,
 	})
 	if err != nil {
 		entry.Result = "refused: the change could not be recorded in the journal"
@@ -460,31 +631,26 @@ func (g *Gate) write(ctx, runCtx context.Context, principal *Principal, tool *ca
 		entry.Result = "error: " + message
 		return Outcome{Allowed: true, Message: message}
 	}
-	labelled := ""
-	if carrier := tool.Kind.Carrier(); len(plan.Before) == 0 && carrier != catalog.CarrierNone {
-		if err := g.label(runCtx, carrier, object); err != nil {
-			labelled = "; the control label could not be set on the new object"
-		}
-	}
+	note := ""
 	// What Home Assistant now holds is what an undo compares against. If
 	// it cannot be read, the journal keeps the state that was asked for.
 	var left json.RawMessage
 	if plan.Left != nil {
 		if left, err = plan.Left(runCtx, g.core, object); err != nil {
 			left = nil
-			labelled += "; the state after the change could not be read back"
+			note += "; the state after the change could not be read back"
 		}
 	}
 	if err := g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, object, "", left); err != nil {
-		labelled += "; the journal could not note the object"
+		note += "; the journal could not note the object"
 	}
 	outcome := finish(result, entry)
-	entry.Result += labelled + "; change " + recorded.ID
+	entry.Result += note + "; change " + recorded.ID
 	return outcome
 }
 
 // Undo takes a recorded change back, for the administrator by. It is not a
-// tool call: no client can reach it, and it asks neither the policy nor for
+// tool call: no client can reach it, and it asks neither the rules nor for
 // an approval. It writes only if the object is still as the change left
 // it, and what it did is an audit record.
 func (g *Gate) Undo(ctx context.Context, id, by string) error {
@@ -515,10 +681,13 @@ func (g *Gate) Undo(ctx context.Context, id, by string) error {
 		}
 		return err
 	}
-	// The control label is read now: the owner may have pointed it at a
-	// label ha-airlock created or changed.
-	if tool.Kind == catalog.KindLabel && change.Object == g.policy.ControlLabel() {
-		return fail("not undone: change "+change.ID+": the object is the control label", ErrControlLabel)
+	// The rules are read now: the owner may have named the label in a
+	// rule since. While they are broken, no label is changed back.
+	if tool.Kind == catalog.KindLabel {
+		set, err := g.rules.Current()
+		if err != nil || slices.Contains(labelsNamed(set), change.Object) {
+			return fail("not undone: change "+change.ID+": the object is a label the owner's rules name", ErrRuleLabel)
+		}
 	}
 	plan, err := tool.Revert(runCtx, g.core, change.Object, change.Before, change.Held())
 	if err != nil {
@@ -539,12 +708,6 @@ func (g *Gate) Undo(ctx context.Context, id, by string) error {
 		return fail("error: "+message, errors.New(message))
 	}
 	note := ""
-	// A deleted object that carried the control label gets it back.
-	if carrier := tool.Kind.Carrier(); len(change.After) == 0 && change.Released && carrier != catalog.CarrierNone {
-		if err := g.label(runCtx, carrier, object); err != nil {
-			note = "; the control label could not be set on " + object
-		}
-	}
 	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, by); err != nil {
 		note += "; the journal could not note the undo"
 	}
@@ -555,127 +718,38 @@ func (g *Gate) Undo(ctx context.Context, id, by string) error {
 	return nil
 }
 
-// label puts the control label on an object ha-airlock created, beside the
-// labels it has, on what the carrier says carries it. No argument of a
-// client reaches this function. Home Assistant drops a label id it does not
-// know without an error, so the answer is read: a label that is not in it
-// was not set.
-func (g *Gate) label(ctx context.Context, carrier catalog.Carrier, id string) error {
-	if id == "" {
-		return errors.New("the new object has no identifier")
+// labelsNamed returns every label a rule names, in its subject or its
+// exception, enabled or not: renaming or removing one would change what
+// the rule selects once it is switched on.
+func labelsNamed(set []rules.Rule) []string {
+	var out []string
+	for i := range set {
+		out = append(out, set[i].Subject.Labels...)
+		out = append(out, set[i].Except.Labels...)
 	}
-	label := g.policy.ControlLabel()
-	var (
-		labels  []string
-		command string
-		update  map[string]any //nolint:revive // the WebSocket message: identifier key and labels
-		answer  func(json.RawMessage) ([]string, error)
-	)
-	switch carrier {
-	case catalog.CarrierEntity:
-		var reg struct {
-			Labels []string `json:"labels"`
-		}
-		if err := g.core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &reg); err != nil {
-			return fmt.Errorf("read the new object's registry entry: %w", err)
-		}
-		labels, command, update = reg.Labels, "config/entity_registry/update", map[string]any{"entity_id": id}
-		answer = func(raw json.RawMessage) ([]string, error) {
-			var out struct {
-				Entry struct {
-					Labels []string `json:"labels"`
-				} `json:"entity_entry"`
-			}
-			err := json.Unmarshal(raw, &out)
-			return out.Entry.Labels, err
-		}
-	case catalog.CarrierArea:
-		area, err := g.area(ctx, id)
-		if err != nil {
-			return fmt.Errorf("read the new area: %w", err)
-		}
-		labels, command, update = area.Labels, "config/area_registry/update", map[string]any{"area_id": id}
-		answer = func(raw json.RawMessage) ([]string, error) {
-			var out struct {
-				Labels []string `json:"labels"`
-			}
-			err := json.Unmarshal(raw, &out)
-			return out.Labels, err
-		}
-	default:
-		return fmt.Errorf("objects carried by %q carry no label", carrier)
-	}
-	if slices.Contains(labels, label) {
-		return nil
-	}
-	update["labels"] = append(slices.Clone(labels), label)
-	var raw json.RawMessage
-	if err := g.core.Call(ctx, command, update, &raw); err != nil {
-		return fmt.Errorf("label the new object: %w", err)
-	}
-	held, err := answer(raw)
-	if err != nil || !slices.Contains(held, label) {
-		return errors.New("label the new object: Home Assistant did not keep the label")
-	}
-	return nil
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
-// registryArea is an area as config/area_registry/list gives it, as far as
-// the gate reads it.
-type registryArea struct {
-	ID     string   `json:"area_id"`
-	Name   string   `json:"name"`
-	Labels []string `json:"labels"`
-}
-
-// area reads one area. The area registry has no command for one area, so
-// the list is read.
-func (g *Gate) area(ctx context.Context, id string) (registryArea, error) {
-	var areas []registryArea
-	if err := g.core.Call(ctx, "config/area_registry/list", nil, &areas); err != nil {
-		return registryArea{}, err
+// ruleLabelUntouched protects the labels the owner's rules name (ADR 0007,
+// Deciding a call, after ADR 0006's ban on writing labels): no such label
+// is changed, and no label is created while one of them is missing, because
+// Home Assistant gives a new label its id from its name
+// (helpers/label_registry.py:154 @78677c03648) and the new label could take
+// the id a rule waits for. It returns the refusal, or "".
+func (g *Gate) ruleLabelUntouched(ctx context.Context, tool *catalog.Tool, object string, creation bool) string {
+	if tool.Kind != catalog.KindLabel {
+		return ""
 	}
-	for _, a := range areas {
-		if a.ID == id {
-			return a, nil
-		}
+	set, err := g.rules.Current()
+	if err != nil {
+		return "the rules are not the ones last recorded"
 	}
-	return registryArea{}, errors.New("there is no area " + id)
-}
-
-// holds checks that the object that carries the label for a change, as the
-// carrier says, carries it. Entities come back for the approval page; an
-// area is shown there as the object itself.
-func (g *Gate) holds(ctx context.Context, carrier catalog.Carrier, id string) (entities []approval.Entity, refusal string) {
-	switch carrier {
-	case catalog.CarrierEntity:
-		return g.released(ctx, []string{id})
-	case catalog.CarrierArea:
-		area, err := g.area(ctx, id)
-		if err != nil {
-			message, _ := redact.String(err.Error())
-			return nil, id + ": " + message
-		}
-		if !slices.Contains(area.Labels, g.policy.ControlLabel()) {
-			return nil, id + " does not carry the label " + g.policy.ControlLabel()
-		}
-		return nil, ""
-	default:
-		return nil, "objects carried by " + string(carrier) + " carry no label"
+	named := labelsNamed(set)
+	if slices.Contains(named, object) {
+		return "the object is the label " + object + ", which the owner's rules name"
 	}
-}
-
-// controlLabelUntouched applies the rules for changes of the kind label:
-// the control label itself is not changed, and no label is created while
-// the control label does not exist, because Home Assistant would give the
-// new label the control label's id if its name led there. It returns the
-// refusal, or "".
-func (g *Gate) controlLabelUntouched(ctx context.Context, object string, creation bool) string {
-	label := g.policy.ControlLabel()
-	if object == label {
-		return "the object is the control label " + label
-	}
-	if !creation {
+	if !creation || len(named) == 0 {
 		return ""
 	}
 	var labels []struct {
@@ -684,15 +758,20 @@ func (g *Gate) controlLabelUntouched(ctx context.Context, object string, creatio
 	if err := g.core.Call(ctx, "config/label_registry/list", nil, &labels); err != nil {
 		return "the labels could not be read"
 	}
-	for _, l := range labels {
-		if l.ID == label {
-			return ""
+	for _, id := range named {
+		if !slices.ContainsFunc(labels, func(l struct {
+			ID string `json:"label_id"`
+		},
+		) bool {
+			return l.ID == id
+		}) {
+			return "the label " + id + " that the owner's rules name does not exist in Home Assistant; create it there first"
 		}
 	}
-	return "the control label " + label + " does not exist in Home Assistant; create it there first"
+	return ""
 }
 
-// approval takes a call the policy wants approved to the store, under the
+// approval takes a call the rules want approved to the store, under the
 // key that binds it. Only an approval an administrator gave for exactly
 // that key lets the call go on; it is used up by that.
 func (g *Gate) approval(ctx context.Context, request *approval.Request, key string, entry *audit.Entry) (Outcome, bool) {
@@ -724,39 +803,28 @@ func (g *Gate) approval(ctx context.Context, request *approval.Request, key stri
 	}
 }
 
-// released checks that every entity carries the label that releases it for
-// control, and returns the entities with the names Home Assistant shows.
-// Anything else — no label, no such entity, no answer — is a refusal, given
-// as text for the audit log.
-func (g *Gate) released(ctx context.Context, ids []string) (entities []approval.Entity, refusal string) {
-	label := g.policy.ControlLabel()
+// names returns the entities with the names Home Assistant shows, for the
+// approval page. A name that cannot be read is left out; it decides
+// nothing.
+func (g *Gate) names(ctx context.Context, ids []string) []approval.Entity {
+	entities := make([]approval.Entity, 0, len(ids))
 	for _, id := range ids {
-		var reg struct {
-			Labels       []string `json:"labels"`
-			Name         *string  `json:"name"`
-			OriginalName *string  `json:"original_name"`
-		}
-		if err := g.core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &reg); err != nil {
-			message, _ := redact.String(err.Error())
-			return nil, id + ": " + message
-		}
-		released := false
-		for _, l := range reg.Labels {
-			released = released || l == label
-		}
-		if !released {
-			return nil, id + " does not carry the label " + label
-		}
 		entity := approval.Entity{ID: id}
-		switch {
-		case reg.Name != nil && *reg.Name != "":
-			entity.Name = *reg.Name
-		case reg.OriginalName != nil:
-			entity.Name = *reg.OriginalName
+		var reg struct {
+			Name         *string `json:"name"`
+			OriginalName *string `json:"original_name"`
+		}
+		if err := g.core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &reg); err == nil {
+			switch {
+			case reg.Name != nil && *reg.Name != "":
+				entity.Name = *reg.Name
+			case reg.OriginalName != nil:
+				entity.Name = *reg.OriginalName
+			}
 		}
 		entities = append(entities, entity)
 	}
-	return entities, ""
+	return entities
 }
 
 // redactedArguments is what the audit log keeps of the arguments.

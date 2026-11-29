@@ -20,7 +20,6 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/changes"
-	"github.com/SukramJ/ha-airlock/internal/policy"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
@@ -46,8 +45,11 @@ type Consent struct {
 	states States
 	change Changes
 	rules  Rules
-	csrf   string
-	logger *slog.Logger
+	// notices are what the owner must know about the App's files, such as
+	// a file an earlier version read and this one does not.
+	notices []string
+	csrf    string
+	logger  *slog.Logger
 }
 
 // KillSwitch is the switch the page shows and operates.
@@ -100,7 +102,8 @@ const statesTimeout = 5 * time.Second
 // audit log, the waiting actions and the states of the entities they act
 // on, and the owner's rules.
 func NewConsent(
-	store *Store, killSwitch KillSwitch, journal Journal, actions Actions, states States, made Changes, ruleSet Rules, logger *slog.Logger,
+	store *Store, killSwitch KillSwitch, journal Journal, actions Actions, states States, made Changes, ruleSet Rules,
+	notices []string, logger *slog.Logger,
 ) (*Consent, error) {
 	if ruleSet == nil {
 		return nil, errors.New("consent page: no rule set to show")
@@ -109,7 +112,7 @@ func NewConsent(
 	if err != nil {
 		return nil, err
 	}
-	return &Consent{store: store, halt: killSwitch, audit: journal, action: actions, states: states, change: made, rules: ruleSet, csrf: csrf, logger: logger}, nil
+	return &Consent{store: store, halt: killSwitch, audit: journal, action: actions, states: states, change: made, rules: ruleSet, notices: notices, csrf: csrf, logger: logger}, nil
 }
 
 // Register adds the consent page to mux. The paths are relative to the
@@ -178,7 +181,11 @@ func (c *Consent) render(w http.ResponseWriter, r *http.Request, message string)
 		Pending       []pendingView
 		Grants        []grantView
 		Profiles      []string
-	}{CSRF: c.csrf, Message: message, Halted: c.halt.Engaged(), Rules: c.rules.View(), Profiles: []string{policy.ProfileLocal, policy.ProfileRemote}}
+		Notices       []string
+	}{
+		CSRF: c.csrf, Message: message, Halted: c.halt.Engaged(), Rules: c.rules.View(),
+		Profiles: []string{rules.ProfileLocal, rules.ProfileRemote}, Notices: c.notices,
+	}
 	now := time.Now()
 	names := map[string]string{}
 	approved := c.store.Grants()
@@ -611,6 +618,7 @@ tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospa
 <h1>ha-airlock</h1>
 <p><a href="./">Reload</a> · <a href="audit">Audit log</a></p>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
+{{range .Notices}}<p class="warn">{{.}}</p>{{end}}
 <section><h2>Kill switch</h2>
 {{if .Halted}}<p class="warn"><strong>ha-airlock is halted.</strong> Every tool call is refused.</p>
 <form method="post" action="halt"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="release">Release</button></form>

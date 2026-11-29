@@ -19,8 +19,8 @@ type Action struct {
 	// Summary is one sentence built from the tool's own words and from
 	// identifiers of a checked shape.
 	Summary string
-	// Entities are the entities the call acts on. The gate lets the call
-	// through only if the owner released every one of them.
+	// Entities are the entities the call acts on. The gate runs the call
+	// only if they are exactly the subjects the owner's rules decided.
 	Entities []string
 }
 
@@ -43,8 +43,8 @@ func entityService(domain, service, title, verb string) Tool {
 	return Tool{
 		Name:  domain + "_" + service,
 		Title: title,
-		Description: fmt.Sprintf("Calls the service %s.%s on one entity of the domain %s. The entity must be released "+
-			"for control by the owner. Depending on the policy the call waits for the owner's approval: it then "+
+		Description: fmt.Sprintf("Calls the service %s.%s on one entity of the domain %s. The owner's rules decide "+
+			"whether it may be controlled. Depending on them the call waits for the owner's approval: it then "+
 			"returns without having run, and runs when it is repeated with the same arguments after the approval.",
 			domain, service, domain),
 		Tier:  R1,

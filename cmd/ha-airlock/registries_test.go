@@ -12,25 +12,30 @@ import (
 	"testing"
 )
 
-// startRegistryServer starts the server as main builds it, with a policy
-// file that opens the given kinds of configuration for profile local, and
-// a Home Assistant that answers with the given results.
-func startRegistryServer(t *testing.T, kinds string, results map[string]string, then map[string]map[string]string) *running {
+// startRegistryServer starts the server as main builds it, with the
+// owner's rules set on the sidebar page, and a Home Assistant that answers
+// with the given results.
+func startRegistryServer(t *testing.T, set []string, results map[string]string, then map[string]map[string]string) *running {
 	t.Helper()
-	r := startServerIn(t, `{"public_url":"`+publicURL+`"}`, func(env *environment) {
-		policyFile := `{"version":1,"profiles":{"local":{"R0":"allow","R2":"approval"}},"configuration":{"local":` + kinds + `}}`
-		if err := os.WriteFile(filepath.Join(env.configDir, "policy.json"), []byte(policyFile), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	})
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
 	r.home.Mu.Lock()
 	for command, result := range results {
 		r.home.CoreResults[command] = result
 	}
 	r.home.CoreThen = then
 	r.home.Mu.Unlock()
+	r.setRules(t, append([]string{readEverything}, set...)...)
 	return r
 }
+
+// opens is a rule that lets profile local change the kind of
+// configuration, with approval, for the subject given as JSON.
+func opens(kind, subject string) string {
+	return `{"id":"open-` + kind + `","name":"Open ` + kind + `","enabled":true,"clients":{"profile":"local"},"subject":` +
+		subject + `,"except":{},"classes":["configure:` + kind + `"],"effect":"ask"}`
+}
+
+const everything = `{"all":true}`
 
 // sentCore returns the messages Core received of the given command type.
 func (r *running) sentCore(command string) []string {
@@ -70,10 +75,10 @@ const (
 func TestRegistryObjectsAreChangedOnlyAfterApprovalAndAreJournalledAndUndone(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name, kinds, tool string
-		args              map[string]string
-		results           map[string]string
-		then              map[string]map[string]string
+		name, kind, tool string
+		args             map[string]string
+		results          map[string]string
+		then             map[string]map[string]string
 		// shown is on the sidebar page while the call waits.
 		shown string
 		// write is the command of the change; message what it carries.
@@ -86,7 +91,7 @@ func TestRegistryObjectsAreChangedOnlyAfterApprovalAndAreJournalledAndUndone(t *
 		undoMessage []string
 	}{
 		{
-			name: "area", kinds: `{"area":{"change":"approval"}}`, tool: "area_update",
+			name: "area", kind: "area", tool: "area_update",
 			args: map[string]string{"area_id": "kitchen", "name": "Cook"},
 			results: map[string]string{
 				"config/area_registry/list": "[" + kitchenArea + "]", "config/floor_registry/list": `[]`,
@@ -98,7 +103,7 @@ func TestRegistryObjectsAreChangedOnlyAfterApprovalAndAreJournalledAndUndone(t *
 			undo: "config/area_registry/update", undoMessage: []string{`"area_id":"kitchen"`, `"name":"Kitchen"`},
 		},
 		{
-			name: "area created", kinds: `{"area":{"change":"approval"}}`, tool: "area_create",
+			name: "area created", kind: "area", tool: "area_create",
 			args: map[string]string{"name": "Den"},
 			results: map[string]string{
 				"config/area_registry/list": "[" + kitchenArea + "]", "config/floor_registry/list": `[]`,
@@ -114,7 +119,7 @@ func TestRegistryObjectsAreChangedOnlyAfterApprovalAndAreJournalledAndUndone(t *
 			undo: "config/area_registry/delete", undoMessage: []string{`"area_id":"den"`},
 		},
 		{
-			name: "label", kinds: `{"label":{"change":"approval"}}`, tool: "label_update",
+			name: "label", kind: "label", tool: "label_update",
 			args: map[string]string{"label_id": "spare", "name": "Reserve"},
 			results: map[string]string{
 				"config/label_registry/list": labels, "config/label_registry/update": `{"label_id":"spare","name":"Reserve"}`,
@@ -125,7 +130,7 @@ func TestRegistryObjectsAreChangedOnlyAfterApprovalAndAreJournalledAndUndone(t *
 			undo: "config/label_registry/update", undoMessage: []string{`"label_id":"spare"`, `"name":"Spare"`},
 		},
 		{
-			name: "entity", kinds: `{"entity":{"change":"approval"}}`, tool: "entity_update",
+			name: "entity", kind: "entity", tool: "entity_update",
 			args: map[string]string{"entity_id": "light.desk", "name": "Desk lamp"},
 			results: map[string]string{
 				"config/entity_registry/get": desk, "config/entity_registry/update": `{"entity_entry":` + deskRenamed + `}`,
@@ -140,7 +145,7 @@ func TestRegistryObjectsAreChangedOnlyAfterApprovalAndAreJournalledAndUndone(t *
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			r := startRegistryServer(t, c.kinds, c.results, c.then)
+			r := startRegistryServer(t, []string{opens(c.kind, everything)}, c.results, c.then)
 			accessToken := r.authorize(t, "local")
 
 			text, isError := r.callToolWith(t, accessToken, c.tool, c.args)
@@ -170,11 +175,9 @@ func TestRegistryObjectsAreChangedOnlyAfterApprovalAndAreJournalledAndUndone(t *
 				t.Errorf("the change carries labels: %s", written[0])
 			}
 			if c.tool == "area_create" {
-				// The gate labels the new area, and only that message
-				// carries labels.
-				labelled := r.sentCore("config/area_registry/update")
-				if len(labelled) != 1 || !strings.Contains(labelled[0], `"area_id":"den"`) || !strings.Contains(labelled[0], `"labels":["airlock"]`) {
-					t.Errorf("the new area was not labelled: %v", labelled)
+				// Nothing labels what was created: the rules decide.
+				if labelled := r.sentCore("config/area_registry/update"); len(labelled) != 0 {
+					t.Errorf("the new area was written to again: %v", labelled)
 				}
 			}
 			journal, err := os.ReadFile(filepath.Join(r.dataDir, "changes.json")) //nolint:gosec // test file below t.TempDir
@@ -208,8 +211,8 @@ func TestRegistryObjectsAreChangedOnlyAfterApprovalAndAreJournalledAndUndone(t *
 	}
 }
 
-// What the policy or the release rules refuse is refused by the running
-// server before anything is parked or written.
+// What the rules refuse is refused by the running server before anything
+// is parked or written.
 func TestRegistryChangesTheServerRefuses(t *testing.T) {
 	t.Parallel()
 	base := map[string]string{
@@ -217,24 +220,27 @@ func TestRegistryChangesTheServerRefuses(t *testing.T) {
 		"config/label_registry/list": labels, "config/entity_registry/get": deskUnmarked,
 		"get_states": `[{"entity_id":"light.desk","state":"off"}]`,
 	}
+	airlock := `{"labels":["airlock"]}`
 	cases := []struct {
-		name, kinds, tool string
-		args              map[string]string
-		results           map[string]string
+		name, tool string
+		set        []string
+		args       map[string]string
+		results    map[string]string
 		// refusal is in the answer, decision in the audit record.
 		refusal, decision string
 	}{
-		{"area not opened", `{"helper":{"change":"approval"}}`, "area_update", map[string]string{"area_id": "kitchen", "name": "Cook"}, nil, `of the kind "area"`, `"decision":"kind_denied"`},
-		{"label not opened", `{"helper":{"change":"approval"}}`, "label_update", map[string]string{"label_id": "spare", "name": "R"}, nil, `of the kind "label"`, `"decision":"kind_denied"`},
-		{"entity not opened", `{"helper":{"change":"approval"}}`, "entity_update", map[string]string{"entity_id": "light.desk", "name": "D"}, nil, `of the kind "entity"`, `"decision":"kind_denied"`},
-		{"area without the label", `{"area":{"change":"approval","release":"label"}}`, "area_update", map[string]string{"area_id": "kitchen", "name": "Cook"}, nil, "not released for change", ""},
-		{"entity without the label", `{"entity":{"change":"approval"}}`, "entity_update", map[string]string{"entity_id": "light.desk", "name": "D"}, nil, "not released for change", ""},
-		{"the control label", `{"label":{"change":"approval"}}`, "label_update", map[string]string{"label_id": "airlock", "name": "Open"}, nil, "control label", ""},
+		{"area not opened", "area_update", []string{opens("helper", everything)}, map[string]string{"area_id": "kitchen", "name": "Cook"}, nil, "rules do not allow", `"decision":"deny"`},
+		{"label not opened", "label_update", []string{opens("helper", everything)}, map[string]string{"label_id": "spare", "name": "R"}, nil, "rules do not allow", `"decision":"deny"`},
+		{"entity not opened", "entity_update", []string{opens("helper", everything)}, map[string]string{"entity_id": "light.desk", "name": "D"}, nil, "rules do not allow", `"decision":"deny"`},
+		{"area no rule selects", "area_update", []string{opens("area", airlock)}, map[string]string{"area_id": "kitchen", "name": "Cook"}, nil, "rules do not allow", `"result":"refused: no rule allows it"`},
+		{"entity no rule selects", "entity_update", []string{opens("entity", airlock)}, map[string]string{"entity_id": "light.desk", "name": "D"}, nil, "rules do not allow", `"result":"refused: no rule allows it"`},
+		{"a label a rule names", "label_update", []string{opens("label", everything), opens("area", airlock)}, map[string]string{"label_id": "airlock", "name": "Open"}, nil, "rules name", `"decision":"rule_label"`},
 		{
-			"a label while the control label is missing", `{"label":{"change":"approval"}}`, "label_create",
+			"a label while a label a rule names is missing", "label_create",
+			[]string{opens("label", everything), opens("area", airlock)},
 			map[string]string{"name": "Airlock"},
 			map[string]string{"config/label_registry/list": `[{"label_id":"spare","name":"Spare"}]`},
-			"does not exist", "",
+			"does not exist", `"decision":"rule_label"`,
 		},
 	}
 	for _, c := range cases {
@@ -247,13 +253,13 @@ func TestRegistryChangesTheServerRefuses(t *testing.T) {
 			for k, v := range c.results {
 				results[k] = v
 			}
-			r := startRegistryServer(t, c.kinds, results, nil)
+			r := startRegistryServer(t, c.set, results, nil)
 			accessToken := r.authorize(t, "local")
 			text, _ := r.callToolWith(t, accessToken, c.tool, c.args)
 			if strings.HasPrefix(text, "NOT RUN YET") || !strings.Contains(text, c.refusal) {
 				t.Errorf("answer %q, want a refusal with %q", text, c.refusal)
 			}
-			if c.decision != "" && !strings.Contains(r.auditText(t), c.decision) {
+			if !strings.Contains(r.auditText(t), c.decision) {
 				t.Errorf("the audit log lacks %s:\n%s", c.decision, r.auditText(t))
 			}
 			if actionIDRE.MatchString(r.asAdmin(t, http.MethodGet, "/", nil).body) {
@@ -270,10 +276,10 @@ func TestRegistryChangesTheServerRefuses(t *testing.T) {
 	}
 }
 
-// With release: all the owner opens every area, labelled or not.
-func TestAreaReleasedForAllWaitsForApprovalWithoutTheLabel(t *testing.T) {
+// A rule for all areas opens every area, labelled or not.
+func TestAreaOpenedForAllWaitsForApprovalWithoutALabel(t *testing.T) {
 	t.Parallel()
-	r := startRegistryServer(t, `{"area":{"change":"approval","release":"all"}}`,
+	r := startRegistryServer(t, []string{opens("area", everything)},
 		map[string]string{"config/area_registry/list": "[" + bareKitchen + "]", "config/floor_registry/list": `[]`}, nil)
 	accessToken := r.authorize(t, "local")
 	if text, isError := r.callToolWith(t, accessToken, "area_update", map[string]string{"area_id": "kitchen", "name": "Cook"}); isError || !strings.HasPrefix(text, "NOT RUN YET") {

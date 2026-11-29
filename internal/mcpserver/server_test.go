@@ -23,7 +23,6 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/mcpserver"
-	"github.com/SukramJ/ha-airlock/internal/policy"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -48,6 +47,10 @@ func (f *fakeCore) Call(_ context.Context, command string, _, out any) error {
 		return json.Unmarshal([]byte(`{"labels":["airlock"],"name":null,"original_name":"Lamp"}`), out)
 	case "call_service":
 		return json.Unmarshal([]byte(`{"context":{"id":"01J"}}`), out)
+	case "config/device_registry/list", "config/area_registry/list":
+		return json.Unmarshal([]byte(`[]`), out)
+	case "config/device_registry/list_composite_splits":
+		return json.Unmarshal([]byte(`{}`), out)
 	}
 	return json.Unmarshal([]byte(`[{"name":"homeassistant.components.mqtt","level":"ERROR",
 		"message":["cannot connect to mqtt://user:hunter2pass@broker:1883"],"count":2}]`), out)
@@ -76,9 +79,9 @@ func (f *fakeCore) countOf(command string) int {
 func verify(_ context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
 	switch token {
 	case localToken:
-		return mcpserver.TokenInfo("client-local", policy.ProfileLocal, time.Now().Add(time.Hour)), nil
+		return mcpserver.TokenInfo("client-local", rules.ProfileLocal, time.Now().Add(time.Hour)), nil
 	case remoteToken:
-		return mcpserver.TokenInfo("client-remote", policy.ProfileRemote, time.Now().Add(time.Hour)), nil
+		return mcpserver.TokenInfo("client-remote", rules.ProfileRemote, time.Now().Add(time.Hour)), nil
 	default:
 		return nil, auth.ErrInvalidToken
 	}
@@ -104,8 +107,8 @@ func newFixture(t *testing.T) fixture {
 	core := &fakeCore{}
 	approvals := approval.New(log, nil, time.Now)
 	g := gate.New(gate.Config{
-		Policy: policy.Default(), Audit: log, Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Approvals: approvals,
-		Rules: soundRules{},
+		Audit: log, Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Approvals: approvals,
+		Rules: soundRules{}, App: "local_ha_airlock",
 	})
 	server := mcpserver.New(g, catalog.All(), "test")
 	// The handler needs the host it is served under, which exists only once
@@ -268,18 +271,18 @@ func TestToolCallOfAnAllowedClientPassesTheWholeChain(t *testing.T) {
 	}
 }
 
-func TestToolCallOfAClientThePolicyDeniesRunsNothing(t *testing.T) {
+func TestToolCallOfAClientNoRuleOpensRunsNothing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	session := connect(t, f, remoteToken)
 
 	text, isError := call(t, session, "system_log_list", nil)
 
-	if !isError || !strings.Contains(text, "policy") {
+	if !isError || !strings.Contains(text, "rules do not allow") {
 		t.Fatalf("result = %q, isError = %t", text, isError)
 	}
 	if f.core.count() != 0 {
-		t.Fatal("Home Assistant was reached although the policy denies the call")
+		t.Fatal("Home Assistant was reached although no rule opens the call")
 	}
 	audited := f.auditText(t)
 	if !strings.Contains(audited, `"client":"client-remote"`) || !strings.Contains(audited, `"decision":"deny"`) {
@@ -363,7 +366,20 @@ func TestCallWaitingForApprovalIsReportedAsNotRunAndRunsAfterTheApproval(t *test
 	}
 }
 
-// soundRules is a rule set in order.
+// soundRules is a rule set in order: the local profile reads everything
+// and controls what carries the label airlock, after an approval.
 type soundRules struct{}
 
-func (soundRules) Current() ([]rules.Rule, error) { return nil, nil }
+func (soundRules) Current() ([]rules.Rule, error) {
+	local := rules.Clients{Profile: rules.ProfileLocal}
+	return []rules.Rule{
+		{
+			ID: "read", Enabled: true, Clients: local, Subject: rules.Selector{All: true},
+			Classes: []rules.Class{rules.Read, rules.Diagnose}, Effect: rules.Allow,
+		},
+		{
+			ID: "control", Enabled: true, Clients: local, Subject: rules.Selector{Labels: []string{"airlock"}},
+			Classes: []rules.Class{rules.Control}, Effect: rules.Ask,
+		},
+	}, nil
+}

@@ -29,7 +29,6 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/halt"
 	"github.com/SukramJ/ha-airlock/internal/mcpserver"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
-	"github.com/SukramJ/ha-airlock/internal/policy"
 	"github.com/SukramJ/ha-airlock/internal/provision"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 	"github.com/SukramJ/ha-airlock/internal/supervisor"
@@ -150,25 +149,19 @@ func publicHost(publicURL string) (string, error) {
 	return u.Host, nil
 }
 
-// loadPolicy reads the owner's policy from the App's configuration folder,
-// or returns the default one; written reports which. Earlier versions read
-// the file from the data directory, where the owner cannot reach it. A
-// file left there is not read and not ignored either: it may hold a
-// stricter rule than the default, so the server does not start with it.
-func loadPolicy(configDir, dataDir string) (pol policy.Policy, written bool, err error) {
-	if _, err := os.Stat(filepath.Join(dataDir, "policy.json")); err == nil {
-		return policy.Policy{}, false, errors.New("policy: policy.json in the data directory is no longer read; " +
-			"move it to the App's configuration folder, or remove it")
+// policyFiles returns a notice for each policy file an earlier version
+// read. The owner's rules decide now (ADR 0007); a policy file is not
+// migrated and not read, and the owner is told so rather than left to
+// think it still holds.
+func policyFiles(configDir, dataDir string) []string {
+	var notices []string
+	for _, path := range []string{filepath.Join(configDir, "policy.json"), filepath.Join(dataDir, "policy.json")} {
+		if _, err := os.Stat(path); err == nil {
+			notices = append(notices, "The policy file "+path+" is no longer read: the rules on this page decide "+
+				"what an application may do. Remove the file once your rules are set.")
+		}
 	}
-	data, err := os.ReadFile(filepath.Join(configDir, "policy.json")) //nolint:gosec // a fixed file in the App's configuration folder
-	if errors.Is(err, os.ErrNotExist) {
-		return policy.Default(), false, nil
-	}
-	if err != nil {
-		return policy.Policy{}, false, fmt.Errorf("read policy: %w", err)
-	}
-	pol, err = policy.Parse(data)
-	return pol, err == nil, err
+	return notices
 }
 
 // runServe is the server: it makes sure ha-airlock has its Home Assistant
@@ -249,7 +242,7 @@ func openRules(ctx context.Context, dataDir string, log *audit.Log, logger *slog
 }
 
 // newApp builds the server from its parts. This is the composition root:
-// the only place where the gate is given its policy and its audit log, and
+// the only place where the gate is given its rules and its audit log, and
 // the only place where a handler is given a listener's trust.
 func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, error) {
 	coreURL, err := supervisor.CoreURL(ctx, env.supervisorURL, env.supervisorToken, env.coreHost)
@@ -281,11 +274,16 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	}
 	logger.InfoContext(ctx, "home assistant user is ready", slog.String("user_id", cred.UserID), slog.Bool("created", created))
 
-	pol, written, err := loadPolicy(env.configDir, env.dataDir)
-	if err != nil {
-		return nil, err
+	notices := policyFiles(env.configDir, env.dataDir)
+	for _, notice := range notices {
+		logger.WarnContext(ctx, notice)
 	}
-	logger.InfoContext(ctx, "policy is in force", slog.Bool("from_file", written))
+	// Without the App's slug its own entities cannot be told apart; the
+	// gate then controls and configures nothing, and the server runs on.
+	slug, err := supervisor.AppSlug(ctx, env.supervisorURL, env.supervisorToken)
+	if err != nil {
+		logger.ErrorContext(ctx, "no entity is controlled or configured: the App's own cannot be told apart", slog.Any("reason", err))
+	}
 	st, err := openState(ctx, env, auditLog, logger)
 	if err != nil {
 		return nil, err
@@ -300,11 +298,11 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	a.sweep = approvals.Sweep
 	tools := catalog.All()
 	g := gate.New(gate.Config{
-		Policy: pol, Audit: auditLog, Core: core, Tools: tools,
+		Audit: auditLog, Core: core, Tools: tools,
 		Timeout: toolTimeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
-		Rules: ruleSet,
+		Rules: ruleSet, App: slug,
 	})
-	consent, err := oauth.NewConsent(store, killSwitch, auditLog, approvals, entityStates{core}, changeLog{journal, g}, ruleSet, logger)
+	consent, err := oauth.NewConsent(store, killSwitch, auditLog, approvals, entityStates{core}, changeLog{journal, g}, ruleSet, notices, logger)
 	if err != nil {
 		return nil, err
 	}

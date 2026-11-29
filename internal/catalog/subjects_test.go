@@ -52,7 +52,8 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 		if !slices.Contains(sources, s.Source) {
 			t.Errorf("tool %q of class %q has subject source %d; the class allows %v", tool.Name, tool.Class, s.Source, sources)
 		}
-		about := s.Source == catalog.SourceNamed || s.Source == catalog.SourceListed
+		about := s.Source == catalog.SourceNamed || s.Source == catalog.SourceListed ||
+			s.Source == catalog.SourceCreated && s.Places != nil
 		if (s.Of != rules.TargetNone) != about {
 			t.Errorf("tool %q: a subject kind exactly for named and listed subjects, got %d for source %d", tool.Name, s.Of, s.Source)
 		}
@@ -82,19 +83,56 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 			t.Errorf("tool %q declares a created domain %q but creates no entity", tool.Name, s.Creates)
 		}
 
-		// Until the gate decides by the rules, it finds the object of a
-		// change through the carrier of its kind; both must name the same
-		// thing.
-		if s.Source == catalog.SourceNamed && tool.Tier == catalog.R2 {
-			carrier := map[rules.TargetKind]catalog.Carrier{
-				rules.TargetEntity: catalog.CarrierEntity, rules.TargetArea: catalog.CarrierArea, rules.TargetLabel: catalog.CarrierNone,
-			}[s.Of]
-			if carrier != tool.Kind.Carrier() {
-				t.Errorf("tool %q names subjects of kind %d, but its kind %q has the carrier %q", tool.Name, s.Of, tool.Kind, tool.Kind.Carrier())
-			}
+		// A call that sets what a selector reads is decided as it would
+		// leave its subject, so it must say so. An entity's area and an
+		// area's floor are declared with Places; labels no tool may set.
+		var schema struct {
+			Properties map[string]json.RawMessage `json:"properties"`
+		}
+		if err := json.Unmarshal(tool.InputSchema, &schema); err != nil {
+			t.Fatalf("tool %q: input schema: %v", tool.Name, err)
+		}
+		_, area := schema.Properties["area_id"]
+		_, floor := schema.Properties["floor_id"]
+		places := floor || area && s.Of == rules.TargetEntity
+		if tool.Tier != catalog.R0 && places != (s.Places != nil) {
+			t.Errorf("tool %q sets an area or a floor %v, but declares a placement %v", tool.Name, places, s.Places != nil)
+		}
+		if _, labels := schema.Properties["labels"]; labels && tool.Tier != catalog.R0 {
+			t.Errorf("tool %q sets labels, which a rule selects on; no tool may", tool.Name)
 		}
 	}
 }
+
+func TestAPlacementIsWhatTheCallSets(t *testing.T) {
+	t.Parallel()
+	tools := map[string]catalog.Tool{}
+	for _, tool := range catalog.All() {
+		tools[tool.Name] = tool
+	}
+	cases := []struct {
+		tool, args  string
+		area, floor *string
+	}{
+		{"entity_update", `{"entity_id":"light.a","area_id":"hallway"}`, ptr("hallway"), nil},
+		{"entity_update", `{"entity_id":"light.a","area_id":null}`, ptr(""), nil},
+		{"entity_update", `{"entity_id":"light.a","name":"A"}`, nil, nil},
+		{"area_update", `{"area_id":"hallway","floor_id":"ground"}`, nil, ptr("ground")},
+		{"area_update", `{"area_id":"hallway","floor_id":null}`, nil, ptr("")},
+		{"area_update", `{"area_id":"hallway","name":"Hall"}`, nil, nil},
+		{"area_create", `{"name":"Hall","floor_id":"ground"}`, nil, ptr("ground")},
+	}
+	for _, tc := range cases {
+		p, err := tools[tc.tool].Subjects.Places(json.RawMessage(tc.args))
+		if err != nil || !same(p.Area, tc.area) || !same(p.Floor, tc.floor) {
+			t.Errorf("%s %s: placement %v %v (%v), want %v %v", tc.tool, tc.args, p.Area, p.Floor, err, tc.area, tc.floor)
+		}
+	}
+}
+
+func ptr(s string) *string { return &s }
+
+func same(a, b *string) bool { return a == nil && b == nil || a != nil && b != nil && *a == *b }
 
 // namedCase is one call of a tool whose arguments name its subjects.
 func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {

@@ -85,6 +85,13 @@ func NewHome(t *testing.T) *Home {
 		}
 		_, _ = io.WriteString(w, `{"result":"ok","data":{"port":`+corePort+`,"ssl":false}}`)
 	})
+	sup.HandleFunc("GET /addons/self/info", func(w http.ResponseWriter, r *http.Request) {
+		if r.Header.Get("Authorization") != "Bearer "+SupervisorToken {
+			w.WriteHeader(http.StatusUnauthorized)
+			return
+		}
+		_, _ = io.WriteString(w, `{"result":"ok","data":{"slug":"`+AppSlug+`","name":"ha-airlock"}}`)
+	})
 	sup.Handle("/core/websocket", hacoretest.HandlerFunc(SupervisorToken, h.proxyCommand))
 	h.Supervisor = httptest.NewServer(sup)
 	t.Cleanup(h.Supervisor.Close)
@@ -177,6 +184,9 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 			}
 			return canned, ""
 		}
+		if empty, ok := emptyRegistries[commandType]; ok {
+			return empty, ""
+		}
 		return "", "unknown_command"
 	}
 	var cmd struct {
@@ -188,6 +198,20 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 	h.Services = append(h.Services, cmd.Domain+"."+cmd.Service)
 	h.Mu.Unlock()
 	return `null`, ""
+}
+
+// AppSlug is the slug the stand-in Supervisor gives the App.
+const AppSlug = "local_ha_airlock"
+
+// emptyRegistries answer the registries a test does not fill: a Home
+// Assistant with no devices, areas, labels or states beside what a test
+// gives it.
+var emptyRegistries = map[string]string{
+	"config/device_registry/list":                  `[]`,
+	"config/device_registry/list_composite_splits": `{}`,
+	"config/area_registry/list":                    `[]`,
+	"config/label_registry/list":                   `[]`,
+	"get_states":                                   `[]`,
 }
 
 // ProxyURL is the WebSocket URL of the stand-in's proxy to Core.
