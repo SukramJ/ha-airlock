@@ -390,10 +390,34 @@ Each step ships alone and is measured before the next.
   a number inside an identifier: Core types identifiers as pairs of
   strings (`helpers/device_registry.py:638` @78677c03648) but does not
   check it. Fixed in #53.
+- Lists hold only what the rules allow (step 5) on the owner's instance
+  (Core 2026.11.3, ha-airlock 0.12.0-dev, 2026-11-29). With a rule
+  allowing every read and two denying read for
+  `input_boolean.ha_airlock_test` and the area *Schuppen*:
+  `entities_list` lacked the entity, `area_list` the area; `states_get`
+  listed the entity, an invented id and a sensor in that area under
+  `missing` and returned the allowed one; `logbook_events` was refused.
+  The audit records of the shortened lists carry the decision
+  `filtered`, which the gate sets only when it left an item out; an
+  unshortened list (`light`) stayed `allow`, byte for byte the result
+  from before the rules. Negative control: the two denying rules
+  disabled, the entity, the sensor and the area came back,
+  `logbook_events` ran, and the decisions were `allow` again. Not
+  measured: the count `omitted` itself, which the sidebar page does not
+  show.
+- The filter's time, one call each: `entities_list` (`light`, 108
+  entities) took 99 ms without denying rules and 109 ms with them,
+  `input_boolean` 116 and 133 ms, `area_list` 13 and 38 ms. Whether the
+  difference is the filter or the variation between calls is not
+  separated: unverified. No comparable call before 0.12.0-dev was
+  recorded.
+- 4 of the instance's 4,789 entities with a state have no registry
+  entry (one each of `conversation`, `group`, `sun`, `zone`), against
+  6,953 registry entries (Core's `get_states` and
+  `config/entity_registry/list`, read with an administrator's token).
 
 ## Unverified
 
 - ha-mcp's access model; its source is not on this machine.
 - Everything about Home Assistant's frontend: its components, design
   tokens, theming of an Ingress panel; it is not on this machine.
-- How many entities on the owner's instance have no registry entry.

@@ -3,32 +3,30 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-29 — step 5 slice C merged (0.12.0-dev)
+## 2026-11-29 — step 5 measured on the instance (0.12.0-dev)
 
-**State.** Steps 1–5 of ADR 0007 are built. Slice C merged (#59): the gate
-filters every listed read (`internal/gate/filter.go`) between the tool
-and redaction; `states_get` lists a denied entity under `missing`; the
-gate cuts `entities_list` to its limit after the filter; helpers without
-a registered entity and `logbook_events` need `rules.Unfiltered`; an
-entity read from the registry that has no entry when decided is left out
-(`Shape.Registered`); the audit record carries `omitted` and the
-decision `filtered`. A Fable hunt found no bypass; its three findings are
-fixed in #59. The owner decided: references to a denied entity inside an
-allowed item stay (ADR 0007, *Deciding a call*).
+**State.** Steps 1–5 of ADR 0007 are built and step 5 is measured on the
+instance (ADR 0007 *Measured*): lists lack a denied entity and area,
+`states_get` lists them under `missing`, `logbook_events` is refused,
+the records say `filtered`; the negative control (denying rules
+disabled) brings everything back. 4 entities with a state have no
+registry entry. The owner's rule set is now `allow-read-all` plus the
+two disabled `measure-*` rules: control, diagnose and configure are
+denied until the owner adds rules for them.
+
+**Found while measuring.**
+
+- The sidebar page still says "This version does not decide tool calls
+  by them yet: the policy still does" (`internal/oauth/consent.go:636`).
+  Stale since step 3.
+- The page does not show `omitted`; only the decision `filtered`.
+- With no rule allowing read, a list call is not refused: it returns an
+  empty list with the decision `filtered` (audit #89–92). Owner to
+  decide whether that stays.
 
 **Next steps, in order.**
 
-1. Measure step 5 on the instance, once the App runs 0.12.0-dev (check
-   the tool list: the list descriptions end with "The owner's rules
-   decide what this list holds"). Plan, *Measure on the instance*: the
-   owner denies read for one named entity and one area; `entities_list`
-   and `area_list` lack them; `states_get` with that entity and an
-   invented id lists both in `missing`; `logbook_events` is refused; the
-   audit record carries `omitted`. Negative control: the rule disabled,
-   the entity is back and `omitted` absent. Compare `duration_ms` of
-   `entities_list` before and after; count the entities without a
-   registry entry (ADR *Unverified*). Record the result in ADR 0007
-   *Measured*.
+1. Fix the stale page sentence; show `omitted` on the page (small slice).
 2. Owner to judge: the reworded ADR 0007 bullet "For a write, the
    decision is not taken from a cache"; whether each tool_call record
    carries the rules hash.
@@ -47,7 +45,8 @@ refused undo on a running system; the state of an
 state-reading tools. Not built: the sidebar page showing the rules in
 force; `remote` profile redaction; audit log rotation; repair of a torn
 audit line; moving the sidebar page out of `internal/oauth`. The owner:
-revoke the first token pasted in chat (not confirmed).
+revoke the two tokens pasted in chat (2026-11-15 and 2026-11-29; not
+confirmed).
 
 **How to work with the instance.** Writes need the owner's approval and a
 target the owner names (`CLAUDE.md`). A parked call waits five minutes; the
@@ -63,6 +62,11 @@ repository.
 
 **Lessons.**
 
+- The rules page replaces the whole set: give the owner the full file,
+  `{"version": 1, "rules": [...]}`, never a fragment. A rule's selector
+  lists must all match, so one denial per kind of subject.
+- Without an allowing rule every read comes back empty, not refused:
+  an empty list during a measurement means "check the rule set" first.
 - After a reconnect the MCP client knows a new catalogue only through
   `/mcp` → Reconnect; a server added mid-session needs a new session.
 - Read the tool list as the check that the App runs the merged code;
