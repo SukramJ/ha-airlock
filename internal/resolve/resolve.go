@@ -13,6 +13,7 @@ package resolve
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"slices"
@@ -29,11 +30,16 @@ type Core interface {
 // device is a device as config/device_registry/list gives it, as far as
 // the rules read it (helpers/device_registry.py:821-855 @78677c03648).
 type device struct {
-	ID          string     `json:"id"`
-	AreaID      *string    `json:"area_id"`
-	Identifiers [][]string `json:"identifiers"`
-	Labels      []string   `json:"labels"`
-	Parent      *string    `json:"parent_device_id"`
+	ID     string  `json:"id"`
+	AreaID *string `json:"area_id"`
+	// Each part is kept as it came: Core types an identifier as a pair
+	// of strings (helpers/device_registry.py:638 @78677c03648) but does
+	// not check it, and an integration's number reaches the list as a
+	// JSON number. Decoding the parts as strings would refuse the whole
+	// registry over one such device.
+	Identifiers [][]json.RawMessage `json:"identifiers"`
+	Labels      []string            `json:"labels"`
+	Parent      *string             `json:"parent_device_id"`
 }
 
 // area is an area as config/area_registry/list gives it.
@@ -321,12 +327,19 @@ func (r *Registries) OwnApp(t rules.Target) (bool, error) {
 	}
 	for _, id := range t.Devices {
 		for _, ident := range r.devices[id].Identifiers {
-			if len(ident) == 2 && ident[0] == "hassio" && ident[1] == r.app {
+			if len(ident) == 2 && isString(ident[0], "hassio") && isString(ident[1], r.app) {
 				return true, nil
 			}
 		}
 	}
 	return false, nil
+}
+
+// isString reports whether the JSON value is the string want; a value of
+// another type is not.
+func isString(raw json.RawMessage, want string) bool {
+	var s string
+	return json.Unmarshal(raw, &s) == nil && s == want
 }
 
 func deref(s *string) string {

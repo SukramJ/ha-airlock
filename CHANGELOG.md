@@ -160,6 +160,12 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- Every call the rules decide over entities was refused as `unresolved`
+  on an instance where a device carries an identifier that is not a pair
+  of strings, such as a number. Core types the identifier as a pair of
+  strings but does not check it, so an integration's number reaches the
+  device list as is. The registry is now read anyway, and such a part
+  never matches the App's own slug.
 - A form the sidebar page refuses — not from an administrator,
   unreadable, or from a page drawn before the last restart — is logged
   with its reason, and so is every request to the page that is not a
