@@ -3,38 +3,29 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-29 — ADR 0007 step 4 merged: the rules decide (#51)
+## 2026-11-29 — App boundary measured; step 5 planned
 
-**State.** Steps 1–4 merged (#48–#51). The gate decides every call by the
-owner's rules over Core's registries (`internal/resolve`), the policy file
-is gone, ha-airlock's own App is opened by no rule (slug from
-`/addons/self/info`), groups and other forwarding entities are not
-controlled. Plan, owner decisions and the hunt's outcome:
-`notes/adr0007-step4-plan.md`. Supervisor source is at `../supervisor`
-(@9fd4135).
+**State.** Steps 1–4 of ADR 0007 merged (#48–#51). The App boundary was
+measured on the instance (Core 2026.11.3, 0.11.1-dev): `switch_turn_off`
+on `switch.ha_airlock` is refused as `own_app` (ADR 0007, *Measured*).
+The first attempt failed as `unresolved`: one device on the instance has
+a number inside an identifier, and decoding the device list failed for
+every entity call. Fixed in #53. The owner has written rules (audit
+#81).
 
 **Next steps, in order.**
 
-1. Measure on the instance after the App update (the owner reloads the App
-   store and rebuilds, version 0.11.0-dev): the owner writes rules (control
-   is off until then); a `switch_turn_off` on the App's own switch must be
-   refused with `own_app` in the audit log (a refusal, nothing switches;
-   still ask before calling). Confirms ADR 0007 *Unverified* "(hassio,
-   slug)".
-2. Owner to judge: the reworded ADR 0007 bullet "For a write, the decision
-   is not taken from a cache" (a parked call is decided afresh when
-   repeated); whether each tool_call record should carry the rules hash.
-3. Step 5: reads filtered by the rules (carried items below).
-4. Later step: decide the members of groups / switch_as_x / template
-   entities (ADR 0007 amendment, Fable read of Core first) instead of
-   refusing them.
-
-**Carried to step 5** (Fable's read of step 2, `../core` @ 78677c03648):
-logbook entries are not one entity each (`logbook/processor.py:404-417`,
-`:508-509`, `:537-546`); helper list items with an empty `entity_id`
-(`internal/catalog/helpers.go`) and `states_get`'s `missing` are subjects
-of none (only `all` matches). Until step 5, `rules.Unfiltered` decides
-lists.
+1. Step 5, reads filtered by the rules. The plan and the owner's seven
+   decisions are in `notes/adr0007-step5-plan.md`. Start with slice A
+   (`catalog.Shape`, declarations, catalogue tests, no behaviour
+   change), then B (`resolve.Snapshot`), then C (the filter in the
+   gate, ships as 0.12.0-dev).
+2. Owner to judge: the reworded ADR 0007 bullet "For a write, the
+   decision is not taken from a cache"; whether each tool_call record
+   carries the rules hash.
+3. Later: decide the members of groups / switch_as_x / template
+   entities instead of refusing them (ADR 0007 amendment, Fable read of
+   Core first).
 
 **This machine.** The lint tools are in `$(go env GOPATH)/bin`, which is
 not on `PATH`; `export PATH="$(go env GOPATH)/bin:$PATH"` before `make ci`.
@@ -79,6 +70,12 @@ repository.
   compiling negation (`[:0]`, `&& false`) and read the test message.
 - PRs go out with auto-merge (`gh pr merge --auto --squash`) and are
   watched until merged (owner, 2026-11-29).
+- Core's type hints are not checked when it runs: an integration can
+  put a number where Core declares a string. Decode a whole registry list
+  tolerantly, because one odd entry must not refuse every call.
+- When a call is refused, the reason is in the audit record on the
+  sidebar page. Ask the owner for that line instead of guessing from the
+  code.
 - Home Assistant stores a validated configuration (defaults, coerced
   numbers, sets without order): compare against what was read back, never
   against what was sent.
