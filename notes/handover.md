@@ -5,21 +5,23 @@ appended to; the history is in git.
 
 ## 2026-11-29 — permissions re-cut: rules instead of labels (ADR 0007)
 
-**State.** `main` at #44; #43 (refused sidebar forms logged, 0.9.1-dev)
-merged. Whether the owner's instance runs 0.9.1-dev is not checked. The
-owner rejected the release by label as too fine-grained; ADR 0007
-(branch `docs/adr-0007-permission-rules`) decides rules over Home
-Assistant's selectors, strictest wins, a denial cannot be lifted, no
-match denies with a first-start "read everything" rule, configure only
-ask/deny, locks/alarms/garage-door-gate covers at least ask, no file,
-ha-airlock's own App never controlled or configured. Fable's brief:
-`notes/adr0007-permission-rules-brief.md`; Fable read the finished ADR
-and its findings were worked in.
+**State.** ADR 0007 merged (#45); go-fabric's rules taken into
+`CLAUDE.md` (#47). Step 1 of ADR 0007 *Order of building* is built on
+`feature/rules-engine`: `internal/rules`, pure, not wired. `Decide`,
+`Explain`, `Validate`; `Target` is what the resolver will fill (devices
+include the ones an entity lies under; an entity without a registry entry
+matches only all, entity, domain and device class). `rules` imports no
+other package of this repo, so the catalogue can declare `rules.Class` in
+step 2 without a cycle; whether a `configure:<kind>` names a real kind is
+the store's check against the catalogue (step 3). Profiles `local` and
+`remote` are now also declared in `rules`; `policy`'s copy goes in step 4.
+Bite proofs (each red with its message, restored green): lock minimum, no
+match denies, strictest wins, except, configure never allow, unregistered
+entity.
 
-**Next steps, in order.** ADR 0007 *Order of building*: step 1, the rule
-engine (`internal/rules`, pure, no I/O) with the owner's example, the
-permutation/added-allow properties, the effects per class and the lock
-minimum. D6 (declared endpoints enforced) moves behind ADR 0007.
+**Next steps, in order.** Step 2: the catalogue declares class and
+subjects for every tool; a tool without them fails the catalogue test.
+D6 (declared endpoints enforced) moves behind ADR 0007.
 
 **Decided without asking (recommendations taken):** rules apply to all
 clients, a profile or one client. The owner: the old policy file is not

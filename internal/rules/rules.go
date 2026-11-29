@@ -1,0 +1,571 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+// Package rules decides a tool call against the owner's rules (ADR 0007).
+//
+// A rule names the clients it applies to, a subject over Home Assistant's
+// own selectors, the action classes it governs and one effect. Every
+// enabled rule that applies to the caller, governs the class and matches a
+// target counts; the strictest effect wins, deny over ask over allow, and
+// no match denies. The result therefore does not depend on the order of
+// the rules, and adding an allow never loosens it.
+//
+// The package does no I/O. It decides against targets that a resolver has
+// already read from the registries; the gate is the only caller that
+// enforces, and the sidebar page calls the same functions to explain.
+package rules
+
+import (
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+)
+
+// Effect is what a rule, or a decision, says about a call.
+type Effect string
+
+const (
+	// Allow lets the call run.
+	Allow Effect = "allow"
+	// Ask lets the call run once an administrator approved exactly this
+	// call (ADR 0005, ADR 0006).
+	Ask Effect = "ask"
+	// Deny refuses the call. No other rule can lift it.
+	Deny Effect = "deny"
+)
+
+// strictness orders the effects; an unknown effect is the strictest.
+func (e Effect) strictness() int {
+	switch e {
+	case Allow:
+		return 0
+	case Ask:
+		return 1
+	case Deny:
+		return 2
+	}
+	return 2
+}
+
+// stricter returns the stricter of two effects.
+func stricter(a, b Effect) Effect {
+	if b.strictness() > a.strictness() {
+		return b
+	}
+	return a
+}
+
+func (e Effect) valid() bool { return e == Allow || e == Ask || e == Deny }
+
+// Class is the kind of action a tool performs.
+type Class string
+
+const (
+	// Read is reading entities, their history, and the areas, floors and
+	// labels. A read is filtered, never parked for approval.
+	Read Class = "read"
+	// Diagnose is reading about the system: logs, repairs, config entries,
+	// traces. Its results are free text that no rule can filter.
+	Diagnose Class = "diagnose"
+	// Control is acting on a device or helper.
+	Control Class = "control"
+)
+
+// configurePrefix starts the class of every kind of configuration.
+const configurePrefix = "configure:"
+
+// kindShape is the shape of a kind of configuration.
+var kindShape = regexp.MustCompile(`^[a-z][a-z_]{0,31}$`)
+
+// Configure is the class of changing one kind of configuration (ADR 0006).
+func Configure(kind string) Class { return Class(configurePrefix + kind) }
+
+// Kind returns the kind of configuration a configure class names.
+func (c Class) Kind() (string, bool) {
+	kind, ok := strings.CutPrefix(string(c), configurePrefix)
+	if !ok || !kindShape.MatchString(kind) {
+		return "", false
+	}
+	return kind, true
+}
+
+func (c Class) valid() bool {
+	if c == Read || c == Diagnose || c == Control {
+		return true
+	}
+	_, ok := c.Kind()
+	return ok
+}
+
+// Accepts says whether a rule governing the class may have the effect.
+// Reads take allow or deny, control takes all three, configuration takes
+// ask or deny: it is never changed without an approval (ADR 0006).
+func (c Class) Accepts(e Effect) bool {
+	switch {
+	case !e.valid():
+		return false
+	case c == Read || c == Diagnose:
+		return e != Ask
+	case c == Control:
+		return true
+	}
+	if _, ok := c.Kind(); ok {
+		return e != Allow
+	}
+	return false
+}
+
+// bound is the least strict effect the class accepts that is not looser
+// than e. Validate refuses a rule set that would need it; Decide applies
+// it anyway, so that a rule set that bypassed validation still cannot
+// allow a change of configuration or park a read.
+func (c Class) bound(e Effect) Effect {
+	for _, candidate := range []Effect{Allow, Ask, Deny} {
+		if candidate.strictness() >= e.strictness() && c.Accepts(candidate) {
+			return candidate
+		}
+	}
+	return Deny
+}
+
+// The profiles a client can be given (ADR 0004).
+const (
+	ProfileLocal  = "local"
+	ProfileRemote = "remote"
+)
+
+// Clients is whom a rule applies to: every client when both fields are
+// empty, the clients of one profile, or one approved client.
+type Clients struct {
+	Profile string `json:"profile,omitempty"`
+	Client  string `json:"client,omitempty"`
+}
+
+// Caller is the client a call comes from.
+type Caller struct {
+	Profile string
+	Client  string
+}
+
+func (c Clients) applies(to Caller) bool {
+	switch {
+	case c.Client != "":
+		return c.Client == to.Client
+	case c.Profile != "":
+		return c.Profile == to.Profile
+	}
+	return true
+}
+
+// Selector is a subject: a set of Home Assistant's selectors. Within one
+// list the ids are alternatives; the non-empty lists must all match. All
+// matches everything and stands alone. A selector holds ids, never names:
+// a name is mutable text from Home Assistant and untrusted.
+type Selector struct {
+	All              bool     `json:"all,omitempty"`
+	Entities         []string `json:"entities,omitempty"`
+	Domains          []string `json:"domains,omitempty"`
+	Devices          []string `json:"devices,omitempty"`
+	Areas            []string `json:"areas,omitempty"`
+	Floors           []string `json:"floors,omitempty"`
+	Labels           []string `json:"labels,omitempty"`
+	DeviceClasses    []string `json:"device_classes,omitempty"`
+	Integrations     []string `json:"integrations,omitempty"`
+	EntityCategories []string `json:"entity_categories,omitempty"`
+}
+
+// lists returns every list with its name, in a fixed order.
+func (s Selector) lists() []namedList {
+	return []namedList{
+		{"entities", s.Entities},
+		{"domains", s.Domains},
+		{"devices", s.Devices},
+		{"areas", s.Areas},
+		{"floors", s.Floors},
+		{"labels", s.Labels},
+		{"device_classes", s.DeviceClasses},
+		{"integrations", s.Integrations},
+		{"entity_categories", s.EntityCategories},
+	}
+}
+
+type namedList struct {
+	name string
+	ids  []string
+}
+
+// empty says whether the selector names nothing at all.
+func (s Selector) empty() bool {
+	if s.All {
+		return false
+	}
+	for _, l := range s.lists() {
+		if len(l.ids) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// TargetKind is what a target is.
+type TargetKind int
+
+const (
+	// TargetNone is a call about no subject: a list of the system's log,
+	// or the creation of a helper.
+	TargetNone TargetKind = iota
+	// TargetEntity is an entity.
+	TargetEntity
+	// TargetArea is an area of the area registry.
+	TargetArea
+	// TargetFloor is a floor of the floor registry.
+	TargetFloor
+	// TargetLabel is a label of the label registry.
+	TargetLabel
+)
+
+// Target is one subject of a call, resolved from the registries. The
+// engine reads nothing itself; what a field holds is the resolver's
+// responsibility, as noted per field.
+type Target struct {
+	Kind TargetKind
+	// ID is the entity id, or the id of the area, floor or label.
+	// Empty for TargetNone.
+	ID string
+	// InRegistry says whether an entity has an entry in the entity
+	// registry. An entity without one has no device, area, label,
+	// integration or category to select on, and those selectors never
+	// match it, whatever the other fields hold.
+	InRegistry bool
+	// Devices are the entity's device and every device it lies under
+	// (via_device), so that selecting a device reaches its child devices
+	// as Core's target expansion does.
+	Devices []string
+	// Area is an entity's own area, else its device's. For TargetArea it
+	// is unused; the area is ID.
+	Area string
+	// Floor is the floor of Area, or of the area that is the target.
+	Floor string
+	// Labels are, for an entity, the labels of the entity, its device and
+	// its area; for an area, the area's own labels.
+	Labels []string
+	// DeviceClass is the entity's device class, else its original device
+	// class; for an entity without a registry entry, its state attribute.
+	DeviceClass string
+	// Integration is the entity's platform.
+	Integration string
+	// EntityCategory is the entity's category, empty for none.
+	EntityCategory string
+	// Creates is, for TargetNone, the domain a creation creates.
+	Creates string
+}
+
+// Domain is the part of an entity's id before the dot.
+func (t Target) Domain() string {
+	if t.Kind != TargetEntity {
+		return ""
+	}
+	domain, _, _ := strings.Cut(t.ID, ".")
+	return domain
+}
+
+// matches says whether the selector matches the target. A list that
+// cannot apply to the kind of target makes the selector miss it: a rule
+// over a domain says nothing about an area.
+func (s Selector) matches(t Target) bool {
+	if s.All {
+		return true
+	}
+	if s.empty() {
+		return false
+	}
+	for _, l := range s.lists() {
+		if len(l.ids) == 0 {
+			continue
+		}
+		if !listMatches(l.name, l.ids, t) {
+			return false
+		}
+	}
+	return true
+}
+
+func listMatches(name string, ids []string, t Target) bool {
+	switch t.Kind {
+	case TargetEntity:
+		return entityListMatches(name, ids, t)
+	case TargetArea:
+		switch name {
+		case "areas":
+			return slices.Contains(ids, t.ID)
+		case "floors":
+			return t.Floor != "" && slices.Contains(ids, t.Floor)
+		case "labels":
+			return anyIn(ids, t.Labels)
+		}
+	case TargetFloor:
+		return name == "floors" && slices.Contains(ids, t.ID)
+	case TargetLabel:
+		return name == "labels" && slices.Contains(ids, t.ID)
+	case TargetNone:
+		return name == "domains" && t.Creates != "" && slices.Contains(ids, t.Creates)
+	}
+	return false
+}
+
+func entityListMatches(name string, ids []string, t Target) bool {
+	switch name {
+	case "entities":
+		return slices.Contains(ids, t.ID)
+	case "domains":
+		return slices.Contains(ids, t.Domain())
+	case "device_classes":
+		return t.DeviceClass != "" && slices.Contains(ids, t.DeviceClass)
+	}
+	if !t.InRegistry {
+		return false
+	}
+	switch name {
+	case "devices":
+		return anyIn(ids, t.Devices)
+	case "areas":
+		return t.Area != "" && slices.Contains(ids, t.Area)
+	case "floors":
+		return t.Floor != "" && slices.Contains(ids, t.Floor)
+	case "labels":
+		return anyIn(ids, t.Labels)
+	case "integrations":
+		return t.Integration != "" && slices.Contains(ids, t.Integration)
+	case "entity_categories":
+		return t.EntityCategory != "" && slices.Contains(ids, t.EntityCategory)
+	}
+	return false
+}
+
+func anyIn(ids, have []string) bool {
+	for _, h := range have {
+		if h != "" && slices.Contains(ids, h) {
+			return true
+		}
+	}
+	return false
+}
+
+// Rule is one of the owner's rules.
+type Rule struct {
+	ID      string   `json:"id"`
+	Name    string   `json:"name"`
+	Enabled bool     `json:"enabled"`
+	Clients Clients  `json:"clients"`
+	Subject Selector `json:"subject"`
+	// Except is taken out of Subject. It narrows this rule and nothing
+	// else: an exception in a denial is a narrower denial, not an
+	// allowance.
+	Except  Selector `json:"except"`
+	Classes []Class  `json:"classes"`
+	Effect  Effect   `json:"effect"`
+}
+
+// matches says whether the rule counts for this call and target.
+func (r *Rule) matches(c Caller, class Class, t Target) bool {
+	return r.Enabled &&
+		r.Clients.applies(c) &&
+		slices.Contains(r.Classes, class) &&
+		r.Subject.matches(t) &&
+		!r.Except.matches(t)
+}
+
+// Match is a rule that counts for a target, with the effect it has there.
+type Match struct {
+	Rule   string
+	Effect Effect
+}
+
+// Decision is the outcome of a call.
+type Decision struct {
+	// Effect is the strictest effect over every target.
+	Effect Effect
+	// Deciding are the ids of the rules that set Effect, in the order of
+	// the rule set; empty when no rule matched a target that decided.
+	Deciding []string
+	// NoMatch says that a target no rule matched decided the call.
+	NoMatch bool
+	// Raised says that the minimum for locks and the like raised Effect
+	// above what the rules gave.
+	Raised bool
+}
+
+// Explain returns every rule that counts for the target, with the effect
+// it has for the class, in the order of the rule set.
+func Explain(set []Rule, c Caller, class Class, t Target) []Match {
+	var out []Match
+	for i := range set {
+		if r := &set[i]; r.matches(c, class, t) {
+			out = append(out, Match{Rule: r.ID, Effect: class.bound(r.Effect)})
+		}
+	}
+	return out
+}
+
+// Decide decides a call of the class over its targets. A call has at
+// least one target; a call about no subject passes one TargetNone. A call
+// with no target at all is denied.
+func Decide(set []Rule, c Caller, class Class, targets []Target) Decision {
+	if len(targets) == 0 {
+		return Decision{Effect: Deny, NoMatch: true}
+	}
+	var out Decision
+	first := true
+	for i := range targets {
+		d := decideOne(set, c, class, targets[i])
+		switch {
+		case first || d.Effect.strictness() > out.Effect.strictness():
+			out = d
+			first = false
+		case d.Effect == out.Effect:
+			out.NoMatch = out.NoMatch || d.NoMatch
+			out.Raised = out.Raised || d.Raised
+			for _, id := range d.Deciding {
+				if !slices.Contains(out.Deciding, id) {
+					out.Deciding = append(out.Deciding, id)
+				}
+			}
+		}
+	}
+	return out
+}
+
+func decideOne(set []Rule, c Caller, class Class, t Target) Decision {
+	matches := Explain(set, c, class, t)
+	if len(matches) == 0 {
+		return Decision{Effect: Deny, NoMatch: true}
+	}
+	effect := Allow
+	for _, m := range matches {
+		effect = stricter(effect, m.Effect)
+	}
+	d := Decision{Effect: effect}
+	for _, m := range matches {
+		if m.Effect == effect {
+			d.Deciding = append(d.Deciding, m.Rule)
+		}
+	}
+	if class == Control && effect == Allow && guarded(t) {
+		d.Effect = Ask
+		d.Raised = true
+	}
+	return d
+}
+
+// guarded says whether the target is an entity that is never controlled
+// without an approval, whatever a rule says: locks, alarm panels, and
+// covers that open a garage, a door or a gate.
+func guarded(t Target) bool {
+	if t.Kind != TargetEntity {
+		return false
+	}
+	switch t.Domain() {
+	case "lock", "alarm_control_panel":
+		return true
+	case "cover":
+		switch t.DeviceClass {
+		case "garage", "door", "gate":
+			return true
+		}
+	}
+	return false
+}
+
+// ErrInvalid is wrapped by every error Validate returns.
+var ErrInvalid = errors.New("invalid rule set")
+
+// idShape is the shape of a rule's id.
+var idShape = regexp.MustCompile(`^[a-z0-9][a-z0-9_-]{0,63}$`)
+
+// maxName bounds a rule's name.
+const maxName = 200
+
+// Validate refuses a rule set the engine must not run: a rule without an
+// id or with one used twice, an effect a class it governs does not
+// accept, an unknown class, a subject that names nothing, an exception
+// that takes out everything, or clients that name both a profile and a
+// client.
+func Validate(set []Rule) error {
+	seen := make(map[string]bool, len(set))
+	for i := range set {
+		r := &set[i]
+		if err := validateRule(r); err != nil {
+			return fmt.Errorf("%w: rule %d (%q): %w", ErrInvalid, i, r.ID, err)
+		}
+		if seen[r.ID] {
+			return fmt.Errorf("%w: rule %d: id %q is used twice", ErrInvalid, i, r.ID)
+		}
+		seen[r.ID] = true
+	}
+	return nil
+}
+
+func validateRule(r *Rule) error {
+	if !idShape.MatchString(r.ID) {
+		return errors.New("id has not the shape of a rule id")
+	}
+	if strings.TrimSpace(r.Name) == "" || len(r.Name) > maxName {
+		return fmt.Errorf("name is empty or longer than %d bytes", maxName)
+	}
+	if !r.Effect.valid() {
+		return fmt.Errorf("unknown effect %q", r.Effect)
+	}
+	if len(r.Classes) == 0 {
+		return errors.New("governs no class")
+	}
+	for _, class := range r.Classes {
+		if !class.valid() {
+			return fmt.Errorf("unknown class %q", class)
+		}
+		if !class.Accepts(r.Effect) {
+			return fmt.Errorf("class %s does not accept the effect %s", class, r.Effect)
+		}
+	}
+	if err := validateClients(r.Clients); err != nil {
+		return err
+	}
+	if r.Subject.empty() {
+		return errors.New("subject names nothing")
+	}
+	if err := validateSelector(r.Subject); err != nil {
+		return fmt.Errorf("subject: %w", err)
+	}
+	if r.Except.All {
+		return errors.New("except takes out everything")
+	}
+	if err := validateSelector(r.Except); err != nil {
+		return fmt.Errorf("except: %w", err)
+	}
+	return nil
+}
+
+func validateClients(c Clients) error {
+	switch {
+	case c.Profile != "" && c.Client != "":
+		return errors.New("clients name both a profile and a client")
+	case c.Profile != "" && c.Profile != ProfileLocal && c.Profile != ProfileRemote:
+		return fmt.Errorf("unknown profile %q", c.Profile)
+	}
+	return nil
+}
+
+func validateSelector(s Selector) error {
+	for _, l := range s.lists() {
+		if s.All && len(l.ids) > 0 {
+			return fmt.Errorf("all stands alone, but %s is set too", l.name)
+		}
+		for _, id := range l.ids {
+			if id == "" {
+				return fmt.Errorf("%s holds an empty id", l.name)
+			}
+		}
+	}
+	return nil
+}
