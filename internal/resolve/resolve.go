@@ -139,7 +139,6 @@ func (r *Registries) Entity(ctx context.Context, id string) (rules.Target, error
 // EntityPlaced resolves an entity as it would be after a call that sets
 // what the placement holds.
 func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (rules.Target, error) {
-	t := rules.Target{Kind: rules.TargetEntity, ID: id}
 	var e entry
 	err := r.core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &e)
 	var command *hacore.CommandError
@@ -148,17 +147,28 @@ func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (
 		if p.Area != nil {
 			return rules.Target{}, fmt.Errorf("%s has no registry entry and cannot be placed in an area", id)
 		}
-		class, members, err := r.state(ctx, id)
+		states, err := r.states(ctx)
 		if err != nil {
-			return rules.Target{}, err
+			return rules.Target{}, fmt.Errorf("read the state of %s: %w", id, err)
 		}
-		t.DeviceClass = class
-		r.forwarding[id] = members
-		return t, nil
+		return r.unregistered(id, states[id]), nil
 	case err != nil:
 		return rules.Target{}, fmt.Errorf("read the registry entry of %s: %w", id, err)
 	}
-	t.InRegistry = true
+	return r.registered(id, e, p)
+}
+
+// unregistered resolves an entity without a registry entry from what its
+// state says; an entity without a state has nothing beyond its id.
+func (r *Registries) unregistered(id string, s state) rules.Target {
+	r.forwarding[id] = s.members
+	return rules.Target{Kind: rules.TargetEntity, ID: id, DeviceClass: s.class}
+}
+
+// registered resolves an entity from its registry entry, placed as a call
+// would leave it.
+func (r *Registries) registered(id string, e entry, p Placement) (rules.Target, error) {
+	t := rules.Target{Kind: rules.TargetEntity, ID: id, InRegistry: true}
 	t.Integration = e.Platform
 	t.EntityCategory = deref(e.EntityCategory)
 	t.DeviceClass = deref(e.DeviceClass)
@@ -239,12 +249,18 @@ func (r *Registries) chain(id string) ([]string, error) {
 	return unique(out), nil
 }
 
-// state reads what the state of an entity without a registry entry says:
+// state is what the state of an entity without a registry entry says:
 // its device class (helpers/entity.py:198-199 @78677c03648), and whether
 // it lists members, as a group entity does in its attribute entity_id
-// (components/group/switch.py:124-126, group/light.py:150-152). Core has
-// no command for one state, so all are read.
-func (r *Registries) state(ctx context.Context, id string) (class string, members bool, err error) {
+// (components/group/switch.py:124-126, group/light.py:150-152).
+type state struct {
+	class   string
+	members bool
+}
+
+// states reads every state, by entity id. Core has no command for one
+// state, so all are read.
+func (r *Registries) states(ctx context.Context) (map[string]state, error) {
 	var states []struct {
 		EntityID   string `json:"entity_id"`
 		Attributes struct {
@@ -253,14 +269,13 @@ func (r *Registries) state(ctx context.Context, id string) (class string, member
 		} `json:"attributes"`
 	}
 	if err := r.core.Call(ctx, "get_states", nil, &states); err != nil {
-		return "", false, fmt.Errorf("read the state of %s: %w", id, err)
+		return nil, err
 	}
+	out := make(map[string]state, len(states))
 	for _, s := range states {
-		if s.EntityID == id {
-			return s.Attributes.DeviceClass, len(s.Attributes.EntityID) > 0, nil
-		}
+		out[s.EntityID] = state{class: s.Attributes.DeviceClass, members: len(s.Attributes.EntityID) > 0}
 	}
-	return "", false, nil
+	return out, nil
 }
 
 // forwardingIntegrations act on other entities when theirs is controlled,
