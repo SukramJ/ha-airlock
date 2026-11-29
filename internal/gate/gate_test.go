@@ -21,6 +21,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/policy"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 const secretInResult = "hunter2pass"
@@ -188,7 +189,9 @@ type fixture struct {
 	auditPath string
 	runs      map[catalog.Tier]*atomic.Int32
 	// halted is the kill switch of the test.
-	halted    *atomic.Bool
+	halted *atomic.Bool
+	// rules is the rule store of the test; it can be made broken.
+	rules     *testRules
 	approvals *approval.Store
 	journal   *changes.Journal
 	// journalDir holds the journal's file.
@@ -205,7 +208,7 @@ func newFixture(t *testing.T, pol policy.Policy, extra ...catalog.Tool) fixture 
 	}
 	t.Cleanup(func() { _ = log.Close() })
 	f := fixture{
-		auditPath: path, runs: map[catalog.Tier]*atomic.Int32{}, halted: &atomic.Bool{}, approvals: approval.New(log, nil, time.Now),
+		auditPath: path, runs: map[catalog.Tier]*atomic.Int32{}, halted: &atomic.Bool{}, rules: &testRules{}, approvals: approval.New(log, nil, time.Now),
 		home: &home{
 			labels:   map[string][]string{"light.kitchen": {"other", "airlock"}, "light.hall": {"airlock"}, "light.cellar": {"other"}},
 			names:    map[string]string{"light.kitchen": "Kitchen ceiling"},
@@ -231,7 +234,7 @@ func newFixture(t *testing.T, pol policy.Policy, extra ...catalog.Tool) fixture 
 	}
 	f.gate = gate.New(gate.Config{
 		Policy: pol, Audit: log, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Halted: f.halted.Load, Approvals: f.approvals,
-		Journal: f.journal,
+		Journal: f.journal, Rules: f.rules,
 	})
 	return f
 }
@@ -482,6 +485,7 @@ func TestResultIsWithheldWhenTheCallCannotBeRecorded(t *testing.T) {
 	var runs atomic.Int32
 	g := gate.New(gate.Config{
 		Policy: policy.Default(), Audit: failingLog{}, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second,
+		Rules: soundRules{},
 	})
 
 	out, err := g.Call(context.Background(), localClient, "probe_R0", nil)
@@ -556,6 +560,71 @@ func TestEngagedKillSwitchRefusesEveryCallAndRecordsIt(t *testing.T) {
 	f.halted.Store(false)
 	if out, _ := f.gate.Call(context.Background(), localClient, "probe_R0", nil); !out.Allowed {
 		t.Fatal("the gate stayed closed after the kill switch was released")
+	}
+}
+
+// soundRules is a rule set in order.
+type soundRules struct{}
+
+func (soundRules) Current() ([]rules.Rule, error) { return nil, nil }
+
+// testRules is a rule store that can be made broken.
+type testRules struct{ broken atomic.Bool }
+
+func (r *testRules) Current() ([]rules.Rule, error) {
+	if r.broken.Load() {
+		return nil, errors.New("the file does not hash to the value recorded last")
+	}
+	return nil, nil
+}
+
+func TestRuleSetThatIsNotTheOneRecordedRefusesEveryCallAndRecordsIt(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"local":{"R0":"allow","R1":"allow","R2":"approval","R3":"allow","R4":"allow"}}}`))
+	f.rules.broken.Store(true)
+
+	for _, tier := range catalog.Tiers() {
+		out, err := f.gate.Call(context.Background(), localClient, "probe_"+string(tier), nil)
+		if err != nil {
+			t.Fatalf("%s: %v", tier, err)
+		}
+		if out.Allowed || out.Waiting || out.Output != nil || f.runs[tier].Load() != 0 || !strings.Contains(out.Message, "rules") {
+			t.Errorf("%s: %+v, although the rule set is broken", tier, out)
+		}
+		if strings.Contains(out.Message, "hash") {
+			t.Errorf("%s: the client is told the store's reason: %s", tier, out.Message)
+		}
+	}
+	records := f.records(t)
+	if len(records) != len(catalog.Tiers()) {
+		t.Fatalf("%d audit records, want %d", len(records), len(catalog.Tiers()))
+	}
+	for _, r := range records {
+		if r["decision"] != "rules_broken" || r["result"] != "refused" {
+			t.Errorf("audit record = %v", r)
+		}
+	}
+
+	f.rules.broken.Store(false)
+	if out, _ := f.gate.Call(context.Background(), localClient, "probe_R0", nil); !out.Allowed {
+		t.Fatal("the gate stayed closed after the rule set was in order again")
+	}
+}
+
+func TestGateWithoutARuleSetRefusesEveryCall(t *testing.T) {
+	t.Parallel()
+	var runs atomic.Int32
+	log, err := audit.Open(filepath.Join(t.TempDir(), "audit.jsonl"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	g := gate.New(gate.Config{Policy: policy.Default(), Audit: log, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second})
+
+	out, err := g.Call(context.Background(), localClient, "probe_R0", nil)
+
+	if err != nil || out.Allowed || runs.Load() != 0 || !strings.Contains(out.Message, "rules") {
+		t.Fatalf("call = %+v, %v, runs = %d; want a refusal", out, err, runs.Load())
 	}
 }
 
@@ -857,7 +926,7 @@ func TestCallThatNeedsApprovalIsRefusedWhereNoneCanBeGiven(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = log.Close() })
 	var runs atomic.Int32
-	g := gate.New(gate.Config{Policy: policy.Default(), Audit: log, Tools: []catalog.Tool{probeTool(catalog.R1, &runs)}, Timeout: time.Second})
+	g := gate.New(gate.Config{Policy: policy.Default(), Audit: log, Tools: []catalog.Tool{probeTool(catalog.R1, &runs)}, Timeout: time.Second, Rules: soundRules{}})
 
 	out, err := g.Call(context.Background(), localClient, "probe_R1", nil)
 

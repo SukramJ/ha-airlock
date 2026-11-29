@@ -136,7 +136,7 @@ func TestControlLabelHomeAssistantDidNotKeepIsReported(t *testing.T) {
 			f, h := changing(t, registryPolicy)
 			f.gate = gate.New(gate.Config{
 				Policy: parsePolicy(t, registryPolicy), Audit: openLog(t, f), Core: f.home, Timeout: 5 * time.Second,
-				Approvals: f.approvals, Journal: f.journal, Tools: append(h.tools(f), registryTools(map[string]string{})...),
+				Approvals: f.approvals, Journal: f.journal, Tools: append(h.tools(f), registryTools(map[string]string{})...), Rules: soundRules{},
 			})
 			f.home.areas["garden"] = []string{}
 			f.home.unknown["airlock"] = !known
@@ -223,7 +223,7 @@ func TestUndoOfAChangeToWhatIsNowTheControlLabelIsRefused(t *testing.T) {
 	moved := strings.Replace(registryPolicy, `{"version":1,`, `{"version":1,"control_label":"other",`, 1)
 	g := gate.New(gate.Config{
 		Policy: parsePolicy(t, moved), Audit: unrecorded{}, Core: f.home, Timeout: 5 * time.Second,
-		Journal: f.journal, Tools: registryTools(states),
+		Journal: f.journal, Tools: registryTools(states), Rules: soundRules{},
 	})
 	if err := g.Undo(context.Background(), change.ID, "admin-1"); !errors.Is(err, gate.ErrControlLabel) || states["other"] != `{"name":"Others"}` {
 		t.Fatalf("undo: %v, state %s", err, states["other"])

@@ -22,7 +22,12 @@ App the file is `/data/audit.jsonl`.
   stand in the file.
 - The other fields of `entry` describe the event: `event`, `client`,
   `tool`, `arguments`, `decision`, `approver`, `diff`, `result`,
-  `duration_ms`. Empty ones are left out.
+  `duration_ms`, `rules_hash`. Empty ones are left out.
+- An entry with `event` `rules` records a change to the owner's rules:
+  `decision` is `created`, `applied`, `accepted` or `reset`, `approver`
+  the administrator (empty for the set the first start creates), and
+  `rules_hash` the SHA-256 of the rule file after the change
+  (`docs/rules.md`).
 
 The file is created readable and writable by its owner only, and every line
 is flushed to stable storage before the append returns.

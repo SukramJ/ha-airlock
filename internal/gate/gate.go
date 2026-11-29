@@ -29,6 +29,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/policy"
 	"github.com/SukramJ/ha-airlock/internal/redact"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // Principal is the authenticated caller of a tool.
@@ -110,6 +111,24 @@ type Config struct {
 	// Journal records configuration changes before they are made. Nil
 	// means no configuration is changed.
 	Journal Journal
+	// Rules is the owner's rule set (ADR 0007). Nil, or a set that is not
+	// the one last recorded, refuses every call.
+	Rules Rules
+}
+
+// Rules is the owner's rule set as the gate reads it: it cannot change it.
+// Current returns an error while the stored set is not the one last
+// recorded.
+type Rules interface {
+	Current() ([]rules.Rule, error)
+}
+
+// noRules stands in for a rule set the composition root did not attach:
+// a half-wired gate refuses, it does not run without rules.
+type noRules struct{}
+
+func (noRules) Current() ([]rules.Rule, error) {
+	return nil, errors.New("no rule set is attached")
 }
 
 // Gate holds what a call is checked against.
@@ -122,6 +141,7 @@ type Gate struct {
 	halted  func() bool
 	approve Approvals
 	journal Journal
+	rules   Rules
 	now     func() time.Time
 
 	mu      sync.Mutex
@@ -145,9 +165,13 @@ func New(cfg Config) *Gate {
 	if halted == nil {
 		halted = func() bool { return false }
 	}
+	ruleSet := cfg.Rules
+	if ruleSet == nil {
+		ruleSet = noRules{}
+	}
 	return &Gate{
 		policy: cfg.Policy, audit: cfg.Audit, core: cfg.Core, tools: byName, timeout: cfg.Timeout,
-		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, now: time.Now, buckets: map[string]*bucket{},
+		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: time.Now, buckets: map[string]*bucket{},
 	}
 }
 
@@ -202,6 +226,13 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	if g.halted() {
 		entry.Decision, entry.Result = "halted", "refused"
 		return Outcome{Message: "ha-airlock is halted by its kill switch; no tool runs until an administrator releases it"}
+	}
+	// The rules decide nothing yet (ADR 0007, step 4), but a set that is not
+	// the one last recorded already refuses every call: the reason stays
+	// on the sidebar page, the client learns only that it must wait.
+	if _, err := g.rules.Current(); err != nil {
+		entry.Decision, entry.Result = "rules_broken", "refused"
+		return Outcome{Message: "ha-airlock refuses every call: its rules are not the ones last recorded; an administrator must accept or reset them on the ha-airlock page"}
 	}
 	// Every call counts against the allowance, refused ones too: a client
 	// cannot fill the audit log faster than its limit.

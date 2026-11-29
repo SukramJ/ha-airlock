@@ -443,3 +443,35 @@ func TestReadBoundsThePageSize(t *testing.T) {
 		t.Fatalf("records = %d, want 1 for a limit below one", len(page.Records))
 	}
 }
+
+func TestLastFindsTheNewestRecordOfAnEvent(t *testing.T) {
+	t.Parallel()
+	log, _ := openLog(t, 2)
+	ctx := context.Background()
+	if _, found, err := log.Last(ctx, "rules"); err != nil || found {
+		t.Fatalf("before any rules record: found %t, err %v", found, err)
+	}
+	for _, hash := range []string{"first", "second"} {
+		if _, err := log.Append(ctx, audit.Entry{Event: "rules", RulesHash: hash}); err != nil {
+			t.Fatalf("append: %v", err)
+		}
+		if _, err := log.Append(ctx, audit.Entry{Event: "tool_call"}); err != nil {
+			t.Fatalf("append: %v", err)
+		}
+	}
+
+	last, found, err := log.Last(ctx, "rules")
+	if err != nil || !found || last.RulesHash != "second" || last.Seq != 5 {
+		t.Fatalf("last = %+v, found %t, err %v; want the second rules record, line 5", last, found, err)
+	}
+}
+
+func TestLastDetectsAChangedLog(t *testing.T) {
+	t.Parallel()
+	log, path := openLog(t, 3)
+	writeLines(t, path, readLines(t, path)[:2])
+
+	if _, _, err := log.Last(context.Background(), "rules"); !errors.Is(err, audit.ErrBroken) {
+		t.Fatalf("last error = %v, want ErrBroken", err)
+	}
+}

@@ -1,0 +1,432 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package rulestore_test
+
+import (
+	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+	"github.com/SukramJ/ha-airlock/internal/rulestore"
+)
+
+// place is a data directory with an audit log, as the server has one.
+type place struct {
+	dir   string
+	log   *audit.Log
+	rules string
+}
+
+func newPlace(t *testing.T) *place {
+	t.Helper()
+	dir := t.TempDir()
+	return &place{dir: dir, log: openAudit(t, dir), rules: filepath.Join(dir, "rules.json")}
+}
+
+func openAudit(t *testing.T, dir string) *audit.Log {
+	t.Helper()
+	log, err := audit.Open(filepath.Join(dir, "audit.jsonl"))
+	if err != nil {
+		t.Fatalf("open audit log: %v", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	return log
+}
+
+// open opens the store as a start of the server does.
+func (p *place) open(t *testing.T) *rulestore.Store {
+	t.Helper()
+	s, err := rulestore.Open(context.Background(), p.rules, p.log)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	return s
+}
+
+// restart opens the audit log and the store again, as the next start does.
+func (p *place) restart(t *testing.T) *rulestore.Store {
+	t.Helper()
+	_ = p.log.Close()
+	p.log = openAudit(t, p.dir)
+	return p.open(t)
+}
+
+func (p *place) records(t *testing.T) []audit.Record {
+	t.Helper()
+	page, err := p.log.Read(context.Background(), 0, 100)
+	if err != nil {
+		t.Fatalf("read audit log: %v", err)
+	}
+	var out []audit.Record
+	for i := range page.Records {
+		if page.Records[i].Event == rulestore.Event {
+			out = append(out, page.Records[i])
+		}
+	}
+	return out
+}
+
+func (p *place) file(t *testing.T) string {
+	t.Helper()
+	data, err := os.ReadFile(p.rules)
+	if err != nil {
+		t.Fatalf("read rules file: %v", err)
+	}
+	return string(data)
+}
+
+func hashOf(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:])
+}
+
+const controlHallway = `{"version":1,"rules":[
+{"id":"read-everything","name":"Read everything","enabled":true,"clients":{},"subject":{"all":true},"except":{},"classes":["read","diagnose"],"effect":"allow"},
+{"id":"hallway","name":"Hallway switches","enabled":true,"clients":{"profile":"local"},"subject":{"areas":["hallway"],"domains":["switch"]},"except":{},"classes":["control"],"effect":"ask"}]}`
+
+func TestFirstStartCreatesReadEverythingAndRecordsItsHash(t *testing.T) {
+	t.Parallel()
+	p := newPlace(t)
+	s := p.open(t)
+
+	set, err := s.Current()
+	if err != nil || len(set) != 1 || set[0].ID != "read-everything" || !set[0].Subject.All || set[0].Effect != rules.Allow {
+		t.Fatalf("current = %+v, %v; want read everything", set, err)
+	}
+	recs := p.records(t)
+	if len(recs) != 1 || recs[0].Decision != rulestore.DecisionCreated || recs[0].RulesHash != hashOf(p.file(t)) {
+		t.Fatalf("records = %+v; want one creation with the file's hash %s", recs, hashOf(p.file(t)))
+	}
+	if again, err := p.restart(t).Current(); err != nil || len(again) != 1 {
+		t.Fatalf("after restart: %+v, %v", again, err)
+	}
+	if n := len(p.records(t)); n != 1 {
+		t.Fatalf("a restart recorded again: %d records", n)
+	}
+}
+
+func TestAppliedSetIsRecordedThenStoredAndHoldsAfterRestart(t *testing.T) {
+	t.Parallel()
+	p := newPlace(t)
+	s := p.open(t)
+
+	if err := s.Apply(context.Background(), s.View().Hash, []byte(controlHallway), "admin-1"); err != nil {
+		t.Fatalf("apply: %v", err)
+	}
+	recs := p.records(t)
+	if len(recs) != 2 || recs[0].Decision != rulestore.DecisionApplied || recs[0].Approver != "admin-1" || recs[0].RulesHash != hashOf(p.file(t)) {
+		t.Fatalf("newest record = %+v; want the apply by admin-1 with the file's hash", recs[0])
+	}
+	if v := s.View(); v.Hash != hashOf(p.file(t)) || v.Text != p.file(t) || v.Rules != 2 {
+		t.Fatalf("view = %+v", v)
+	}
+	set, err := p.restart(t).Current()
+	if err != nil || len(set) != 2 || set[1].Effect != rules.Ask {
+		t.Fatalf("after restart: %+v, %v", set, err)
+	}
+}
+
+func TestEditThatTheEngineRefusesChangesNothing(t *testing.T) {
+	t.Parallel()
+	for name, text := range map[string]string{
+		"allow for configure": `{"version":1,"rules":[{"id":"h","name":"Helpers","enabled":true,"clients":{},"subject":{"all":true},"except":{},"classes":["configure:helper"],"effect":"allow"}]}`,
+		"unknown field":       `{"version":1,"rules":[{"id":"h","name":"H","enabled":true,"clients":{},"subject":{"all":true},"except":{},"classes":["read"],"effect":"allow","priority":1}]}`,
+		"unknown version":     `{"version":2,"rules":[]}`,
+		"trailing data":       `{"version":1,"rules":[]} {}`,
+		"not JSON":            `rules: all`,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newPlace(t)
+			s := p.open(t)
+			before := p.file(t)
+
+			err := s.Apply(context.Background(), s.View().Hash, []byte(text), "admin-1")
+
+			if !errors.Is(err, rules.ErrInvalid) {
+				t.Fatalf("apply error = %v, want ErrInvalid", err)
+			}
+			if p.file(t) != before || len(p.records(t)) != 1 {
+				t.Fatal("a refused edit changed the file or was recorded")
+			}
+		})
+	}
+}
+
+func TestEditFromASetThatChangedSinceIsRefused(t *testing.T) {
+	t.Parallel()
+	p := newPlace(t)
+	s := p.open(t)
+	shown := s.View().Hash
+	if err := s.Apply(context.Background(), shown, []byte(controlHallway), "admin-1"); err != nil {
+		t.Fatalf("first apply: %v", err)
+	}
+
+	if err := s.Apply(context.Background(), shown, []byte(`{"version":1,"rules":[]}`), "admin-2"); !errors.Is(err, rulestore.ErrStale) {
+		t.Fatalf("apply from the old set: %v, want ErrStale", err)
+	}
+	if set, _ := s.Current(); len(set) != 2 {
+		t.Fatalf("the stale edit took effect: %+v", set)
+	}
+}
+
+func TestChangeWithoutAnAdministratorIsRefused(t *testing.T) {
+	t.Parallel()
+	p := newPlace(t)
+	s := p.open(t)
+	if err := s.Apply(context.Background(), s.View().Hash, []byte(controlHallway), ""); err == nil {
+		t.Fatal("apply without an administrator was taken")
+	}
+	if err := s.Reset(context.Background(), ""); err == nil {
+		t.Fatal("reset without an administrator was taken")
+	}
+	if err := s.Accept(context.Background(), s.View().Hash, ""); err == nil {
+		t.Fatal("accept without an administrator was taken")
+	}
+	if len(p.records(t)) != 1 {
+		t.Fatal("a refused change was recorded")
+	}
+}
+
+// failingLog records nothing.
+type failingLog struct{ *audit.Log }
+
+func (failingLog) Append(context.Context, audit.Entry) (audit.Receipt, error) {
+	return audit.Receipt{}, errors.New("disk full")
+}
+
+func TestSetThatCannotBeRecordedIsNotStored(t *testing.T) {
+	t.Parallel()
+	p := newPlace(t)
+	s := p.open(t)
+	before := p.file(t)
+	unrecorded, err := rulestore.Open(context.Background(), p.rules, failingLog{p.log})
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+
+	if err := unrecorded.Apply(context.Background(), s.View().Hash, []byte(controlHallway), "admin-1"); err == nil {
+		t.Fatal("an unrecorded apply was taken")
+	}
+	if p.file(t) != before {
+		t.Fatal("an unrecorded set was stored")
+	}
+	if set, err := unrecorded.Current(); err != nil || len(set) != 1 {
+		t.Fatalf("current after the refused apply: %+v, %v", set, err)
+	}
+}
+
+func TestFirstStartThatCannotRecordDoesNotStart(t *testing.T) {
+	t.Parallel()
+	p := newPlace(t)
+	if _, err := rulestore.Open(context.Background(), p.rules, failingLog{p.log}); err == nil {
+		t.Fatal("the first start ran without a record of its rules")
+	}
+	if _, err := os.Stat(p.rules); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("an unrecorded set was stored: %v", err)
+	}
+}
+
+func TestSetRecordedButNotWrittenLeavesTheStoreBroken(t *testing.T) {
+	t.Parallel()
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a read-only directory")
+	}
+	p := newPlace(t)
+	s := p.open(t)
+	ruleDir := filepath.Join(p.dir, "rules")
+	if err := os.Mkdir(ruleDir, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	p.rules = filepath.Join(ruleDir, "rules.json")
+	if err := os.WriteFile(p.rules, []byte(s.View().Text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s = p.restart(t)
+	if err := os.Chmod(ruleDir, 0o500); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(ruleDir, 0o700) })
+
+	if err := s.Apply(context.Background(), s.View().Hash, []byte(controlHallway), "admin-1"); err == nil {
+		t.Fatal("apply into a read-only directory reported success")
+	}
+	if _, err := s.Current(); !errors.Is(err, rulestore.ErrBroken) {
+		t.Fatalf("current = %v, want ErrBroken: the record and the file differ", err)
+	}
+}
+
+func TestStoredSetThatIsNotTheOneRecordedIsBroken(t *testing.T) {
+	t.Parallel()
+	for name, tamper := range map[string]func(t *testing.T, p *place){
+		"file changed": func(t *testing.T, p *place) {
+			t.Helper()
+			if err := os.WriteFile(p.rules, []byte(controlHallway), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"file removed": func(t *testing.T, p *place) {
+			t.Helper()
+			if err := os.Remove(p.rules); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"file without a record": func(t *testing.T, p *place) {
+			t.Helper()
+			if err := os.WriteFile(p.rules, []byte(controlHallway), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Remove(filepath.Join(p.dir, "audit.jsonl")); err != nil {
+				t.Fatal(err)
+			}
+		},
+		"recorded but refused by the engine": func(t *testing.T, p *place) {
+			t.Helper()
+			text := `{"version":1,"rules":[{"id":"h","name":"Helpers","enabled":true,"clients":{},"subject":{"all":true},"except":{},"classes":["configure:helper"],"effect":"allow"}]}`
+			if err := os.WriteFile(p.rules, []byte(text), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := p.log.Append(context.Background(), audit.Entry{Event: rulestore.Event, RulesHash: hashOf(text)}); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			p := newPlace(t)
+			p.open(t)
+			tamper(t, p)
+
+			s := p.restart(t)
+
+			if set, err := s.Current(); !errors.Is(err, rulestore.ErrBroken) || set != nil {
+				t.Fatalf("current = %+v, %v; want no rules and ErrBroken", set, err)
+			}
+			if v := s.View(); v.Broken == "" || v.Rules != 0 {
+				t.Fatalf("view = %+v; want the reason and no rules in force", v)
+			}
+			if err := s.Apply(context.Background(), s.View().Hash, []byte(controlHallway), "admin-1"); !errors.Is(err, rulestore.ErrBroken) {
+				t.Fatalf("apply while broken = %v, want ErrBroken", err)
+			}
+		})
+	}
+}
+
+// brokenPlace returns a store whose file was changed outside the page to
+// controlHallway.
+func brokenPlace(t *testing.T) (*place, *rulestore.Store) {
+	t.Helper()
+	p := newPlace(t)
+	p.open(t)
+	if err := os.WriteFile(p.rules, []byte(controlHallway), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	s := p.restart(t)
+	return p, s
+}
+
+func TestAcceptTakesTheStoredSetThatWasShownAndRecordsIt(t *testing.T) {
+	t.Parallel()
+	p, s := brokenPlace(t)
+	shown := s.View()
+	if shown.Text != controlHallway || shown.Hash != hashOf(controlHallway) {
+		t.Fatalf("view = %+v; want the stored file to decide on", shown)
+	}
+
+	if err := s.Accept(context.Background(), shown.Hash, "admin-1"); err != nil {
+		t.Fatalf("accept: %v", err)
+	}
+	if set, err := s.Current(); err != nil || len(set) != 2 {
+		t.Fatalf("current after accept: %+v, %v", set, err)
+	}
+	recs := p.records(t)
+	if recs[0].Decision != rulestore.DecisionAccepted || recs[0].Approver != "admin-1" || recs[0].RulesHash != shown.Hash {
+		t.Fatalf("newest record = %+v", recs[0])
+	}
+	if _, err := p.restart(t).Current(); err != nil {
+		t.Fatalf("after restart: %v", err)
+	}
+}
+
+func TestAcceptOfAFileChangedSinceItWasShownIsRefused(t *testing.T) {
+	t.Parallel()
+	p, s := brokenPlace(t)
+	shown := s.View().Hash
+	changed := strings.Replace(controlHallway, `"ask"`, `"allow"`, 1)
+	if err := os.WriteFile(p.rules, []byte(changed), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.Accept(context.Background(), shown, "admin-1"); !errors.Is(err, rulestore.ErrStale) {
+		t.Fatalf("accept = %v, want ErrStale", err)
+	}
+	if _, err := s.Current(); !errors.Is(err, rulestore.ErrBroken) {
+		t.Fatalf("current = %v, want still broken", err)
+	}
+	if v := s.View(); v.Text != changed {
+		t.Fatal("the page does not show the file as it is now")
+	}
+}
+
+func TestAcceptOfAFileTheEngineRefusesIsRefused(t *testing.T) {
+	t.Parallel()
+	p, s := brokenPlace(t)
+	text := `{"version":1,"rules":[{"id":"x","name":"X","enabled":true,"clients":{},"subject":{"all":true},"except":{},"classes":["configure:helper"],"effect":"allow"}]}`
+	if err := os.WriteFile(p.rules, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := s.Accept(context.Background(), hashOf(text), "admin-1"); !errors.Is(err, rules.ErrInvalid) {
+		t.Fatalf("accept = %v, want ErrInvalid", err)
+	}
+	if _, err := s.Current(); !errors.Is(err, rulestore.ErrBroken) {
+		t.Fatalf("current = %v, want still broken", err)
+	}
+}
+
+func TestResetRestoresReadEverythingAndRecordsIt(t *testing.T) {
+	t.Parallel()
+	p, s := brokenPlace(t)
+
+	if err := s.Reset(context.Background(), "admin-1"); err != nil {
+		t.Fatalf("reset: %v", err)
+	}
+	set, err := s.Current()
+	if err != nil || len(set) != 1 || set[0].ID != "read-everything" {
+		t.Fatalf("current after reset: %+v, %v", set, err)
+	}
+	recs := p.records(t)
+	if recs[0].Decision != rulestore.DecisionReset || recs[0].Approver != "admin-1" || recs[0].RulesHash != hashOf(p.file(t)) {
+		t.Fatalf("newest record = %+v", recs[0])
+	}
+	if _, err := p.restart(t).Current(); err != nil {
+		t.Fatalf("after restart: %v", err)
+	}
+}
+
+func TestAcceptAndResetOfASetInOrderAreRefused(t *testing.T) {
+	t.Parallel()
+	p := newPlace(t)
+	s := p.open(t)
+	if err := s.Accept(context.Background(), s.View().Hash, "admin-1"); !errors.Is(err, rulestore.ErrInOrder) {
+		t.Fatalf("accept = %v, want ErrInOrder", err)
+	}
+	if err := s.Reset(context.Background(), "admin-1"); !errors.Is(err, rulestore.ErrInOrder) {
+		t.Fatalf("reset = %v, want ErrInOrder", err)
+	}
+}
+
+func TestPresetPassesTheEngine(t *testing.T) {
+	t.Parallel()
+	if err := rules.Validate(rulestore.Preset()); err != nil {
+		t.Fatal(err)
+	}
+}

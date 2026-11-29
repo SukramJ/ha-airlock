@@ -943,3 +943,90 @@ func TestApprovalNoticeNamesNothingAndIsOneNotification(t *testing.T) {
 		t.Fatalf("log = %s", log.String())
 	}
 }
+
+var (
+	shownRulesRE = regexp.MustCompile(`name="shown" value="([0-9a-f]{64})"`)
+	baseRulesRE  = regexp.MustCompile(`name="base" value="([0-9a-f]{64})"`)
+)
+
+// A rule file that no change on the page wrote, found at start: the server
+// as main builds it refuses every call, reaches nothing in Home Assistant,
+// records the refusal, and runs again once an administrator accepts the
+// file on the page.
+func TestRulesChangedOutsideThePageRefuseEveryCallUntilAnAdministratorAccepts(t *testing.T) {
+	t.Parallel()
+	r := startServerIn(t, `{"public_url":"`+publicURL+`"}`, func(env *environment) {
+		text := `{"version":1,"rules":[{"id":"all","name":"All","enabled":true,"clients":{},"subject":{"all":true},"except":{},"classes":["read","diagnose"],"effect":"allow"}]}`
+		if err := os.WriteFile(filepath.Join(env.dataDir, "rules.json"), []byte(text), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	accessToken := r.authorize(t, "local")
+
+	text, isError := r.callTool(t, accessToken, "system_log_list")
+
+	if !isError || !strings.Contains(text, "rules") {
+		t.Fatalf("tool result with rules not recorded: isError = %t, %s", isError, text)
+	}
+	r.home.Mu.Lock()
+	reached := len(r.home.CoreCommands)
+	r.home.Mu.Unlock()
+	if reached != 0 {
+		t.Fatal("Home Assistant was reached with rules that are not the ones recorded")
+	}
+	if audited := r.auditText(t); !strings.Contains(audited, `"decision":"rules_broken"`) {
+		t.Fatalf("the refusal is not recorded:\n%s", audited)
+	}
+	page := r.asAdmin(t, http.MethodGet, "/", nil)
+	token, shown := formTokenRE.FindStringSubmatch(page.body), shownRulesRE.FindStringSubmatch(page.body)
+	if token == nil || shown == nil || !strings.Contains(page.body, "Every tool call is refused") {
+		t.Fatalf("the page does not offer the stored rules for a decision:\n%s", page.body)
+	}
+
+	if got := r.asAdmin(t, http.MethodPost, "/rules/accept", url.Values{"csrf": {token[1]}, "shown": {shown[1]}}); !strings.Contains(got.body, "Accepted") {
+		t.Fatalf("accept:\n%s", got.body)
+	}
+	if text, isError := r.callTool(t, accessToken, "system_log_list"); isError {
+		t.Fatalf("tool result after the accept: %s", text)
+	}
+	if audited := r.auditText(t); !strings.Contains(audited, `"event":"rules","decision":"accepted","approver":"admin-user-id","rules_hash":"`+shown[1]+`"`) {
+		t.Fatalf("the accept is not recorded with the hash shown:\n%s", audited)
+	}
+}
+
+// The first start of the server as main builds it creates "read
+// everything" and records it; an administrator changes it on the page, a
+// request without the page's token does not.
+func TestRulesAreCreatedAtFirstStartAndChangedOnlyOnThePage(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	stored := func() string {
+		data, err := os.ReadFile(filepath.Join(r.dataDir, "rules.json")) //nolint:gosec // test file below t.TempDir
+		if err != nil {
+			t.Fatalf("rules file: %v", err)
+		}
+		return string(data)
+	}
+	if !strings.Contains(stored(), `"read-everything"`) || !strings.Contains(r.auditText(t), `"event":"rules","decision":"created"`) {
+		t.Fatalf("first start: file\n%s\naudit\n%s", stored(), r.auditText(t))
+	}
+	page := r.asAdmin(t, http.MethodGet, "/", nil)
+	token, base := formTokenRE.FindStringSubmatch(page.body), baseRulesRE.FindStringSubmatch(page.body)
+	if token == nil || base == nil {
+		t.Fatalf("the page has no rule editor:\n%s", page.body)
+	}
+	edit := `{"version":1,"rules":[]}`
+
+	if got := r.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {"forged"}, "base": {base[1]}, "rules": {edit}}); got.status != http.StatusForbidden {
+		t.Fatalf("forged edit: status %d, want 403", got.status)
+	}
+	if !strings.Contains(stored(), `"read-everything"`) {
+		t.Fatal("a forged edit changed the rules")
+	}
+	if got := r.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {token[1]}, "base": {base[1]}, "rules": {edit}}); !strings.Contains(got.body, "Applied") {
+		t.Fatalf("edit:\n%s", got.body)
+	}
+	if strings.Contains(stored(), `"read-everything"`) || !strings.Contains(r.auditText(t), `"event":"rules","decision":"applied","approver":"admin-user-id"`) {
+		t.Fatalf("after the edit: file\n%s\naudit\n%s", stored(), r.auditText(t))
+	}
+}

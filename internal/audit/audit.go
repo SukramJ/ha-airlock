@@ -64,6 +64,9 @@ type Entry struct {
 	Diff       string `json:"diff,omitempty"`
 	Result     string `json:"result,omitempty"`
 	DurationMS int64  `json:"duration_ms,omitempty"`
+	// RulesHash is the hash of the owner's rule set after a change to it.
+	// The rule store compares its file with the last one at start.
+	RulesHash string `json:"rules_hash,omitempty"`
 }
 
 // stored is an Entry as it stands in the file.
@@ -291,6 +294,43 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int) (Page, error) 
 		return page, fmt.Errorf("%w: the file holds %d lines, this server wrote %d and its last line is not the file's", ErrBroken, summary.Records, seq)
 	}
 	return page, nil
+}
+
+// Last returns the newest record of the event, and false if the log holds
+// none. Like Read, it verifies the whole chain up to the last line this Log
+// wrote, and reports a file changed behind it with an error wrapped around
+// ErrBroken.
+func (l *Log) Last(ctx context.Context, event string) (Record, bool, error) {
+	l.mu.Lock()
+	seq, head := l.seq, l.head
+	info, err := l.file.Stat()
+	l.mu.Unlock()
+	if err != nil {
+		return Record{}, false, fmt.Errorf("read audit log: %w", err)
+	}
+	file, err := os.Open(l.path)
+	if err != nil {
+		return Record{}, false, fmt.Errorf("read audit log: %w", err)
+	}
+	defer func() { _ = file.Close() }()
+	var last Record
+	found := false
+	summary, err := walk(io.LimitReader(file, info.Size()), func(r Record) error {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("read audit log: %w", err)
+		}
+		if r.Event == event {
+			last, found = r, true
+		}
+		return nil
+	})
+	switch {
+	case err != nil:
+		return Record{}, false, err
+	case summary.Records != seq || summary.Head != head:
+		return Record{}, false, fmt.Errorf("%w: the file holds %d lines, this server wrote %d and its last line is not the file's", ErrBroken, summary.Records, seq)
+	}
+	return last, found, nil
 }
 
 // readLine returns the next line without its newline. A last line that does
