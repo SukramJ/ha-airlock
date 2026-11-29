@@ -1,0 +1,186 @@
+# ADR 0007 step 6 — the page as a Lit application: fact note and plan
+
+Fable's draft, 2026-11-29. Sources:
+
+- Frontend: `../frontend` @9dd88a24ced7b792daaa640842a65999561e65a5
+- Supervisor: `../supervisor` @9fd4135c9e7d8b84a90f749e88f94b302b9691fb
+- Core: `../core` @78677c03648
+
+The coordinator re-read the lines that carry the decisions: the iframe's attributes, the properties message, the comment on CSS variables, the cookie, and the Supervisor's response filter and user headers.
+
+## The owner's decisions (2026-11-29, each the recommended option)
+
+1. **Look.** The page uses its own small Lit components, built on Home Assistant's token names. The default values are copied from the frontend at the commit above. Lit is the only runtime dependency.
+2. **Theme.** The page follows `prefers-color-scheme` only. Reading the parent frontend's DOM is not done, because it is an internal of the frontend.
+3. **Build.** esbuild and TypeScript (`tsc --noEmit`), with no decorators. Node 24 is pinned exactly in `.nvmrc`.
+4. **Language.** The page takes `navigator.language`, falls back to English, and offers a switch whose setting the server stores.
+5. **Package.** A new package, `internal/panel`. This also closes the open point "move the sidebar page out of `internal/oauth`".
+6. **Version.** `config.yaml` is bumped in every slice.
+
+## Fact note
+
+### Framing
+
+One component, `ha-panel-app`, serves both the sidebar panel and the "Open web UI" button (`frontend/src/layouts/partial-panel-resolver.ts:26`).
+
+- The iframe has no `sandbox` and no `allow` attribute (`frontend/src/panels/app/ha-panel-app.ts:148-159`).
+- Its URL is `/api/hassio_ingress/<App ingress token>/` (`supervisor/supervisor/apps/app.py:850-854`).
+- **The page has the same origin as the frontend.** The frontend reads the iframe's `contentDocument` (`ha-panel-app.ts:404`). Core sends `X-Frame-Options: SAMEORIGIN` (`core/homeassistant/components/http/headers.py:30-31`).
+- **One session cookie serves every App.** The `ingress_session` cookie has path `/api/hassio_ingress/` and `SameSite=Strict` (`frontend/src/data/hassio/ingress.ts:6-9`).
+- **Header bar.** The frontend draws a 40 px header with the menu button and the App's name, but only when the screen is narrow and not in kiosk mode (`ha-panel-app.ts:133-146`, `:595-617`). So the page must not draw a second title bar on a narrow screen.
+- **Safe area.** The frontend pads the iframe by the safe-area insets (`:564-577`).
+- **Messages.** The page may post `home-assistant/navigate`, `toggle-menu` and `subscribe-properties` (`:471-499`). The answer carries only `narrow`, `route` and `safeAreaInsets` (`:517-535`).
+
+### Theme and language
+
+**Theme.**
+
+- No theme reaches the iframe: "CSS variables don't cross the iframe boundary" (`ha-panel-app.ts:559-560`).
+- The frontend's dark mode is the user's setting, otherwise `prefers-color-scheme` (`frontend/src/state/themes-mixin.ts:25`, `:115-116`).
+
+**Language.**
+
+- Core copies the request headers to the App, so the page receives `Accept-Language` (`core/homeassistant/components/hassio/ingress.py:263-267`).
+- Home Assistant's own language is visible only as the parent's `<html lang>` (`frontend/src/state/translations-mixin.ts:284`), which is an internal.
+
+### Tokens
+
+All token files are under `frontend/src/resources/theme/`.
+
+| Token | Light | Dark | Source |
+|---|---|---|---|
+| `--primary-color` | `#009ac7` (via `--ha-color-primary-40`) | not looked up | `color/color.globals.ts:15`, `color/core.globals.ts:22` |
+| `--primary-background-color` | `#fafafa` | `#111111` | `color/color.globals.ts:47`, `:343` |
+| `--card-background-color` | `#ffffff` | `#1c1c1c` | `color/color.globals.ts:46`, `:344` |
+| `--secondary-background-color` | `#e5e5e5` | `#282828` | `color/color.globals.ts:48`, `:345` |
+| `--primary-text-color` | `#141414` | `#e1e1e1` | `color/color.globals.ts:8`, `:347` |
+| `--secondary-text-color` | `#5e5e5e` | `#9b9b9b` | `color/color.globals.ts:9`, `:348` |
+| `--divider-color` | `rgba(0,0,0,.12)` | `rgba(225,225,225,.12)` | `color/color.globals.ts:20`, `:350` |
+| `--error-color` | `#db4437` | not looked up | `color/color.globals.ts:40` |
+| `--warning-color` | `#ffa600` | not looked up | `color/color.globals.ts:41` |
+| `--success-color` | `#43a047` | not looked up | `color/color.globals.ts:42` |
+| `--info-color` | `#039be5` | not looked up | `color/color.globals.ts:43` |
+
+- **Card.** Radius 12 px, a 1 px border in the divider colour, no shadow (`frontend/src/components/ha-card.ts:12-22`).
+- **Spacing.** `--ha-space-N` is N × 4 px (`core.globals.ts:26-40`).
+- **Font.** Roboto, Noto, sans-serif at 14 px, with sizes 10, 12, 14, 16, 20 and 24 and weights 400, 500 and 700 (`typography.globals.ts:6-25`).
+- **Unverified:** which of these names are a documented, stable theme surface. The frontend repository contains no theme documentation.
+
+### Components
+
+- The frontend uses Lit 3.3.3 (`frontend/package.json:109`) and Home Assistant's fork of Web Awesome (`:66`). It has no `@material/*` packages.
+- The `ha-*` components are not published as a package. `packages/components` (`hac-*`) has version 0.0.0; whether it is published is unverified.
+
+The styles to copy for a faithful look:
+
+| Component | Style | Source |
+|---|---|---|
+| Card | as above | `ha-card.ts:10-27` |
+| Button | pill shape, 40 px high, weight 500 | `ha-button.ts:~59-81` |
+| Switch | 48 px wide, 18 px thumb | `ha-switch.ts:~78-109` |
+| Alert | | `ha-alert.ts:95-160` |
+| Table | 52 px rows, 56 px header | `ha-data-table.ts:1647-1711` |
+| Dialog | 580 px wide, 24 px radius | `ha-dialog.ts:380-392` |
+
+### Ingress
+
+**Headers.**
+
+- Core sets `X-Ingress-Path`, `X-Forwarded-Prefix` and `X-Hass-Source` (`core/.../hassio/ingress.py:269-272`).
+- The Supervisor removes any `X-Remote-User-*` header the client sent (`supervisor/supervisor/api/ingress.py:47-64`) and sets its own (`:412-419`).
+- A non-administrator gets 403 when the App sets `panel_admin` (`:191-197`). Its default is true (`supervisor/apps/validate.py:492`).
+
+**Responses.**
+
+- The proxies drop only Transfer-Encoding, Content-Length, Content-Type and Content-Encoding from the App's response (`supervisor/.../ingress.py:65-73`). So the Content-Security-Policy and Cache-Control headers reach the browser.
+- WebSocket connections are passed through (`:211-232`).
+
+**Paths.** Relative URLs are enough for the page's own files and calls.
+
+### Inferred, not measured
+
+**The page's token protects against cross-site requests, not against code on the same origin.**
+
+1. The ADR's "scripts from the page's own origin only" (`0007:299-300`) allows any script that Home Assistant's origin serves. That origin serves the frontend and the Ingress pages of every other App.
+2. Code on that origin, for example another App's page in the administrator's browser, sends the shared cookie. It could load this page and read the token from it.
+
+This applies to the server-rendered forms of today as much as to the Lit application. It needs a Fable read and a sentence in the ADR stating it as a limit. Whether a defence exists, for example a check of `Sec-Fetch-Dest` or of the referrer, is open.
+
+## Slices
+
+Each slice ships alone, is measured on the instance, and bumps the version.
+
+**1. JSON interface, no JS.**
+
+- `internal/panel.Guard` takes over the administrator check and the token (`internal/oauth/consent.go:135-146`, `:439-468`). It is built in `serve.go` and shared with the consent page, so there is one token.
+- Every route, GET included, requires the administrator check and `X-Airlock-Token`. A POST also requires a JSON body and has a size limit.
+- Routes:
+  - `GET api/v1/status`: version, halt, rules hash, bundle hash
+  - `GET api/v1/rules`
+  - `GET api/v1/audit?before=`: includes `omitted`
+- This slice also replaces the stale sentence at `consent.go:636` and shows `omitted` in today's audit row ("filtered · N omitted").
+- **Guards**, through `cmd/ha-airlock`:
+  - Every route without the token, or without the administrator, gets 403. Bite: negate the comparison.
+  - A table test walks the router's routes, so a new route without the guard is caught.
+
+**2. Bundle and pipeline.**
+
+- Layout:
+  - `web/` holds `package.json`, `package-lock.json`, `.nvmrc` and `src/`.
+  - The built bundle goes to `internal/panel/dist/`, is embedded with `go:embed`, and is copied by the existing `Dockerfile:11`. The image build needs no Node.
+- The app shell is served at `GET /app`, starting with a status view.
+- The token is in `<meta>`, so no inline script is needed.
+- Content-Security-Policy: `default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'self'`.
+- Dependency notices: Lit (BSD-3-Clause) goes into `THIRD-PARTY-NOTICES.md`, and the dependency gets a CHANGELOG entry.
+- **Pipeline.**
+  - A new CI job `web` and a `make web-check` target run `npm ci --ignore-scripts`, `tsc --noEmit` and the build, then `git diff --exit-code internal/panel/dist`.
+  - Bite: change `web/src` without rebuilding.
+- **Guards.**
+  - The CSP has no `unsafe-inline`.
+  - `dist` holds exactly the embedded files.
+  - A repoguard checks the dependencies in `web/package.json` against an allow-list.
+- **Measured:**
+  - desktop, companion app and dark mode
+  - no CSP errors in the console (unverified so far: whether Lit's constructable stylesheets pass `style-src 'self'`)
+  - the bundle hash in the status equals the commit's
+- **Unverified:** that esbuild builds with `--ignore-scripts`.
+
+**3a. In force and explain.**
+
+- Routes: `GET api/v1/in-force?area=&domain=&client=` and `GET api/v1/explain?entity=&client=`.
+- The server decides everything with the rules package and `resolve`. The browser only filters what is displayed.
+- Guard: the endpoint's decision equals the gate's decision for a real call, through the composition root. Bite: a constant allow.
+
+**3b. What if.**
+
+- Route: `POST api/v1/what-if {client, tool, target}`.
+- It uses the gate's own decision function. Nothing is executed and no call record is written.
+- Guards: the endpoint equals the gate, and no call reaches Core.
+
+**3c. Draft, difference, presets.**
+
+- Routes: `POST api/v1/rules/check`, `POST api/v1/rules {base, rules}`, `accept`, `reset`, `GET api/v1/presets`.
+- A stale base hash gets 409. When a draft removes a deny, the difference shows that before **Apply**.
+- The textarea form is retired in this slice.
+
+**4. Today's pages, one PR each.**
+
+- Order: audit, changes and undo, approvals, clients, halt.
+- The approval text is still rendered by the server.
+- Each PR removes its form route and template. The last one removes `'unsafe-inline'` and `form-action`, and `/` then serves the app.
+- Guard: the old route answers 404.
+
+**5. German and English.**
+
+- `web/src/i18n/{en,de}.ts`. The server's messages are keys.
+- Guards:
+  - the key sets are equal, enforced by the TypeScript type
+  - a Go test checks that every key the server sends exists in `en`
+
+## ADR 0007 text that the facts change
+
+- "not checked out on this machine" (`:281-283`, `:421-423`): replace with this fact note.
+- "the components" of Home Assistant (`:278-280`): the page uses its own components on copied tokens (decision 1).
+- "whether the page can follow the theme": it cannot through any sanctioned path, so it follows `prefers-color-scheme` (decision 2).
+- The same-origin limit, described under *Inferred, not measured*.
+- On a phone, the frontend draws the header bar, not the page.

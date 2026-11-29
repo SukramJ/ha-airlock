@@ -29,11 +29,13 @@ denied until the owner adds rules for them.
 
 **Next steps, in order.**
 
-1. Step 6 of ADR 0007 (the page as a Lit application; the owner chose
-   it before a separate page slice). It takes along: remove the stale
-   sentence, show `omitted`. The frontend's source is read first
-   (Fable). The refusal of a list call without an allowing read rule is
-   a gate change: its own slice, test-first, before or beside step 6.
+1. The gate slice "a list call without an allowing read rule is
+   refused": planned, the owner's decisions taken
+   (`notes/adr0007-list-refusal-plan.md`). Test-first, before step 6.
+   Then step 6, planned with the frontend read and the owner's decisions
+   (`notes/adr0007-step6-plan.md`), slice 1 (JSON interface; the stale
+   sentence and `omitted` go with it). Before slice 2: a Fable read of
+   the same-origin limit the plan records under *Inferred*.
 2. Owner to judge: the reworded ADR 0007 bullet "For a write, the
    decision is not taken from a cache"; whether each tool_call record
    carries the rules hash.
