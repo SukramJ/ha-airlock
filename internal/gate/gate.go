@@ -352,6 +352,10 @@ func (g *Gate) filterList(ctx context.Context, set []rules.Rule, caller rules.Ca
 		entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "withheld"
 		return nil, &Outcome{Allowed: true, Message: "the result could not be filtered and was withheld"}
 	}
+	// A whole list keeps the rules that allowed it before it ran.
+	if tool.Result.Whole {
+		return f.result, nil
+	}
 	// The record counts what was left out, never which: the ids of denied
 	// subjects are not written down for anyone to read.
 	entry.Rules, entry.Omitted = f.deciding, f.omitted

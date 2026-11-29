@@ -35,7 +35,7 @@ func entitiesList() Tool {
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
 		Result: Shape{
-			Items: "entities", ID: "entity_id", Flags: []string{"truncated"},
+			Items: "entities", ID: "entity_id", Flags: []string{"truncated"}, Registered: true,
 			Limit: Limit{Arg: "limit", Default: entitiesDefaultLimit, Flag: "truncated"},
 		},
 		Endpoints: []string{"websocket: config/entity_registry/list"},

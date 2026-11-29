@@ -6,6 +6,7 @@ package gate_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
@@ -189,6 +190,9 @@ func TestLogbookRunsOnlyWhereNothingIsLeftOut(t *testing.T) {
 	if out := f.call(t, localClient, "logbook_events", args); out.Output == nil {
 		t.Fatalf("logbook with nothing denied: %s", out.Message)
 	}
+	if r := f.records(t); fmt.Sprint(r[len(r)-1]["rules"]) != "[read-everything]" {
+		t.Errorf("the allowed logbook read does not name the rule that allowed it: %v", r[len(r)-1])
+	}
 	f = newFixture(t, hiding(rules.Selector{Areas: []string{"cellar"}}))
 	if out := f.call(t, localClient, "logbook_events", args); out.Output != nil {
 		t.Errorf("logbook with the cellar denied returned %s", out.Output)
@@ -212,5 +216,38 @@ func TestListIsWithheldWhenTheRegistriesCannotBeRead(t *testing.T) {
 	r := f.records(t)
 	if last := r[len(r)-1]; last["decision"] != "unresolved" {
 		t.Errorf("record = %v", last)
+	}
+}
+
+// The tool and the gate read the limit from the same arguments: Go decodes
+// a key into a field whatever its case, so a second spelling would let the
+// tool check one bound and the gate cut at another.
+func TestLimitSpelledTwiceIsRefused(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, defaultRules())
+	if ids, _ := f.callList(t, "entities_list", `{"limit":3}`, "entities", "entity_id"); len(ids) != 3 {
+		t.Fatalf("the control returned %v", ids)
+	}
+	for _, args := range []string{`{"limit":5000,"Limit":2}`, `{"LIMIT":5000}`} {
+		if out := f.call(t, localClient, "entities_list", args); out.Output != nil {
+			t.Errorf("%s returned %s", args, out.Output)
+		}
+	}
+}
+
+// An entity the registry listed and no longer answers for was removed in
+// between. Decided as an entity without an entry, it would escape every
+// rule over its labels, device or area; it is left out instead.
+func TestListedRegistryEntityThatVanishedIsLeftOut(t *testing.T) {
+	t.Parallel()
+	set := hiding(rules.Selector{Labels: []string{"other"}})
+	f := newFixture(t, set)
+	if ids, _ := f.callList(t, "entities_list", `{}`, "entities", "entity_id"); slices.Contains(ids, "light.cellar") {
+		t.Fatalf("the control lists light.cellar: %v", ids)
+	}
+	f = newFixture(t, set)
+	f.home.vanished = map[string]bool{"light.cellar": true}
+	if ids, _ := f.callList(t, "entities_list", `{}`, "entities", "entity_id"); slices.Contains(ids, "light.cellar") {
+		t.Errorf("a vanished entity carrying a denied label is listed: %v", ids)
 	}
 }

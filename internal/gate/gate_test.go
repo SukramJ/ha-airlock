@@ -116,6 +116,9 @@ type home struct {
 	// failing are the commands that fail; commands, every command sent.
 	failing  map[string]bool
 	commands []string
+	// vanished are entities the entity registry still lists but no longer
+	// answers for one by one: removed in between.
+	vanished map[string]bool
 }
 
 // entry is an entity's registry entry, as Home Assistant gives it.
@@ -188,7 +191,7 @@ func (h *home) Call(_ context.Context, command string, params, out any) error {
 		entries := map[string]any{}
 		for _, id := range p.EntityIDs {
 			entries[id] = nil
-			if _, ok := h.labels[id]; ok {
+			if _, ok := h.labels[id]; ok && !h.vanished[id] {
 				entries[id] = h.entry(id)
 			}
 		}

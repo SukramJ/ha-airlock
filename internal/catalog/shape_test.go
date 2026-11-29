@@ -47,6 +47,12 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 				t.Errorf("tool %q lists subjects of kind %d by %q, want %q", tool.Name, tool.Subjects.Of, r.ID, id)
 			}
 		}
+		// entities_list and the helper lists take their entities from the
+		// entity registry; states_get from the states, where an entity need
+		// not be registered.
+		if r.Registered != (tool.Name == "entities_list" || r.Items == "helpers") {
+			t.Errorf("tool %q declares its items registered: %v", tool.Name, r.Registered)
+		}
 		if r.NoID != strings.HasSuffix(tool.Result.Items, "helpers") {
 			t.Errorf("tool %q allows an item without id: %v; only the helper lists do", tool.Name, r.NoID)
 		}

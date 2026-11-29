@@ -176,6 +176,10 @@ type Shape struct {
 	// Whole says the items are not one subject each, so the list is not
 	// filtered item by item: it is returned whole or not at all.
 	Whole bool
+	// Registered says every item with an ID was read from the entity
+	// registry. One that has no entry by the time it is decided was
+	// removed in between, and is left out.
+	Registered bool
 }
 
 // Limit is an argument that bounds how many items a list holds.

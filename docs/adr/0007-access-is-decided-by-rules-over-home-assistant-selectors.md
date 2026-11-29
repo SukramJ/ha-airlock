@@ -157,6 +157,10 @@ loosens a result; both are properties a test checks over permutations.
   - Where a list has a limit (`entities_list`), the gate applies it after
     the filter; a cut before it would let `truncated` tell of a denied
     entity.
+  - An entity that `entities_list` or a helper list read from the entity
+    registry and that has no entry by the time it is decided was removed
+    in between; it is left out, because without its entry no rule over
+    its labels, device or area could reach it.
   - A helper whose entity is not registered is about no subject a rule
     could select; it is listed only where nothing could be left out (the
     rule for lists that cannot be filtered, below).

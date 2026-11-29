@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/redact"
@@ -98,6 +99,12 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 				return filtered{}, unresolvedItems(err)
 			}
 			d = rules.Decide(set, caller, tool.Class, []rules.Target{target})
+			// An item read from the entity registry that has no entry now
+			// was removed in between. Decided without its entry, it would
+			// escape every rule over its labels, device or area.
+			if shape.Registered && target.Kind == rules.TargetEntity && !target.InRegistry {
+				d = rules.Decision{Effect: rules.Deny}
+			}
 		}
 		for _, id := range d.Deciding {
 			if !slices.Contains(out.deciding, id) {
@@ -220,6 +227,14 @@ func limitOf(l catalog.Limit, args json.RawMessage) (int, error) {
 	if len(args) > 0 {
 		if err := json.Unmarshal(args, &in); err != nil {
 			return 0, errors.New("the arguments are not a JSON object")
+		}
+	}
+	// The tool decodes its arguments into a struct, which takes a key in
+	// any case; another spelling would let it check one bound while the
+	// gate cuts at another.
+	for key := range in {
+		if key != l.Arg && strings.EqualFold(key, l.Arg) {
+			return 0, fmt.Errorf("%s must be spelled %s", key, l.Arg)
 		}
 	}
 	raw, ok := in[l.Arg]
