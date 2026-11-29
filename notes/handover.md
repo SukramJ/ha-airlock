@@ -22,7 +22,9 @@ permutation/added-allow properties, the effects per class and the lock
 minimum. D6 (declared endpoints enforced) moves behind ADR 0007.
 
 **Decided without asking (recommendations taken):** rules apply to all
-clients, a profile or one client; the old policy file is converted once.
+clients, a profile or one client. The owner: the old policy file is not
+migrated (2026-11-29). The owner will judge ADR 0007 against the
+implementation and may adjust it.
 
 **This machine.** The lint tools are in `$(go env GOPATH)/bin`, which is
 not on `PATH`; `export PATH="$(go env GOPATH)/bin:$PATH"` before `make ci`.

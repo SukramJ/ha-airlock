@@ -114,7 +114,7 @@ change its own policy (M `config.yaml:29-34`); the store is writable by
 the process. The hash binding compensates; ADR 0006:420-422 records the
 same weakness for the journal.
 
-Migration: `policy.json` converted once at start (M
+Migration (overruled by the owner on 2026-11-29: no migration): `policy.json` converted once at start (M
 `internal/policy/policy.go:86-92`), the control label into a rule
 "label = airlock", recorded in the audit log, then ignored (precedent
 `serve.go:158-159`).

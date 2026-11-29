@@ -1,7 +1,7 @@
 # ADR 0007 — Access is decided by rules over Home Assistant's own selectors; a denial cannot be lifted
 
 Status: accepted, 2026-11-29. The owner set the requirement and decided
-four points, named at the end of *Context*; the rest is accepted as
+five points, named at the end of *Context*; the rest is accepted as
 proposed. Supersedes the release by label of ADR 0005 and the policy file
 of `CONCEPT.md` §5. Not built. The decision brief with every reference
 fact is `notes/adr0007-permission-rules-brief.md`; Home Assistant facts
@@ -32,6 +32,8 @@ The owner decided:
    difference and undo stay the protection.
 4. **Locks, alarm panels and garage, door and gate covers ask at
    least,** whatever a rule says.
+5. **The policy file is not migrated.** The rules start from the
+   first-start rule.
 
 The Never list of `CONCEPT.md` §4 stands; the owner confirmed it. The
 owner added one boundary: the only App ha-airlock may not change or
@@ -201,10 +203,12 @@ why. An edit is made in a draft; the page shows what it changes in
 effect ("14 entities become controllable, among them …") and **Apply**
 is the recorded act.
 
-The policy file of today is read once at the first start of this
-version, turned into rules (its tiers and kinds; the control label into
-a rule "label `airlock`: allow control"), recorded in the audit log, and
-not read again.
+The policy file of today is not migrated (the owner, 2026-11-29). This
+version does not read it; the first start creates the rule "read
+everything" and nothing else, and the page says once that a policy file
+found in the App's configuration folder is no longer read. The label
+`airlock` has no meaning of its own any more; a rule can name it like
+any other label.
 
 ### The page
 
@@ -282,7 +286,7 @@ Each step ships alone and is measured before the next.
 3. The store, its audit records and hash, and a minimal editor; no tool
    reaches the store; an edit without administrator or token is refused;
    a hash that does not match denies everything.
-4. The gate decides by the rules: the conversion of the policy file, the
+4. The gate decides by the rules: the policy file no longer read, the
    boundary of ha-airlock's own App, and a moved entity asks.
 5. Reads filtered by the rules.
 6. The page: in force, explain, what if, draft and difference, presets.
