@@ -61,6 +61,9 @@ type Registries struct {
 	// (helpers/target.py:184-198 @78677c03648); a rule naming the
 	// composite must reach the same devices.
 	composites map[string][]string
+	// forwarding are the entities without a registry entry whose state
+	// lists members, as a group's does.
+	forwarding map[string]bool
 }
 
 // Read reads the registries for one decision. app is the slug of
@@ -81,7 +84,7 @@ func Read(ctx context.Context, core Core, app string) (*Registries, error) {
 	}
 	r := &Registries{
 		core: core, app: app, devices: make(map[string]device, len(devices)),
-		areas: make(map[string]area, len(areas)), composites: map[string][]string{},
+		areas: make(map[string]area, len(areas)), composites: map[string][]string{}, forwarding: map[string]bool{},
 	}
 	for _, d := range devices {
 		r.devices[d.ID] = d
@@ -139,11 +142,12 @@ func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (
 		if p.Area != nil {
 			return rules.Target{}, fmt.Errorf("%s has no registry entry and cannot be placed in an area", id)
 		}
-		class, err := r.stateDeviceClass(ctx, id)
+		class, members, err := r.state(ctx, id)
 		if err != nil {
 			return rules.Target{}, err
 		}
 		t.DeviceClass = class
+		r.forwarding[id] = members
 		return t, nil
 	case err != nil:
 		return rules.Target{}, fmt.Errorf("read the registry entry of %s: %w", id, err)
@@ -229,25 +233,49 @@ func (r *Registries) chain(id string) ([]string, error) {
 	return unique(out), nil
 }
 
-// stateDeviceClass reads the device class an entity without a registry
-// entry carries as a state attribute (helpers/entity.py:198-199
-// @78677c03648). Core has no command for one state, so all are read.
-func (r *Registries) stateDeviceClass(ctx context.Context, id string) (string, error) {
+// state reads what the state of an entity without a registry entry says:
+// its device class (helpers/entity.py:198-199 @78677c03648), and whether
+// it lists members, as a group entity does in its attribute entity_id
+// (components/group/switch.py:124-126, group/light.py:150-152). Core has
+// no command for one state, so all are read.
+func (r *Registries) state(ctx context.Context, id string) (class string, members bool, err error) {
 	var states []struct {
 		EntityID   string `json:"entity_id"`
 		Attributes struct {
-			DeviceClass string `json:"device_class"`
+			DeviceClass string   `json:"device_class"`
+			EntityID    []string `json:"entity_id"`
 		} `json:"attributes"`
 	}
 	if err := r.core.Call(ctx, "get_states", nil, &states); err != nil {
-		return "", fmt.Errorf("read the state of %s: %w", id, err)
+		return "", false, fmt.Errorf("read the state of %s: %w", id, err)
 	}
 	for _, s := range states {
 		if s.EntityID == id {
-			return s.Attributes.DeviceClass, nil
+			return s.Attributes.DeviceClass, len(s.Attributes.EntityID) > 0, nil
 		}
 	}
-	return "", nil
+	return "", false, nil
+}
+
+// forwardingIntegrations act on other entities when theirs is controlled,
+// under the caller's context: a group forwards to its members
+// (components/group/switch.py:145-156 @78677c03648), switch_as_x to the
+// switch it wraps (switch_as_x/entity.py:141-160), a template entity runs
+// the actions the owner gave it (template/light.py:88, :649).
+var forwardingIntegrations = []string{"group", "switch_as_x", "template"}
+
+// Forwards reports whether controlling the entity acts on other entities
+// that were not decided: those of the integrations above, and an entity
+// without a registry entry whose state lists members. Until a record
+// decides the members as well, the gate controls none of them.
+func (r *Registries) Forwards(t rules.Target) bool {
+	if t.Kind != rules.TargetEntity {
+		return false
+	}
+	if !t.InRegistry {
+		return r.forwarding[t.ID]
+	}
+	return slices.Contains(forwardingIntegrations, t.Integration)
 }
 
 // Area resolves an area of the registry.

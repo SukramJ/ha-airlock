@@ -57,14 +57,17 @@ func house() *home {
 				{"area_id": "attic", "floor_id": null, "labels": []}
 			]`,
 			"config/device_registry/list_composite_splits": `{"combo": {"split_ids": ["hub", "elsewhere"], "primary_id": "hub"}}`,
-			"get_states": `[{"entity_id": "sensor.loose", "attributes": {"device_class": "temperature"}}]`,
+			"get_states": `[{"entity_id": "sensor.loose", "attributes": {"device_class": "temperature"}},
+				{"entity_id": "switch.yaml_group", "attributes": {"entity_id": ["switch.app", "switch.plug"]}}]`,
 		},
 		entities: map[string]string{
 			"switch.plug": `{"device_id": "plug", "area_id": null, "labels": ["mine"], "device_class": null,
 				"original_device_class": "outlet", "platform": "zha", "entity_category": null}`,
-			"switch.moved": `{"device_id": "plug", "area_id": "attic", "labels": [], "platform": "zha"}`,
-			"switch.app":   `{"device_id": "app-link", "area_id": null, "labels": [], "platform": "hassio"}`,
-			"sensor.child": `{"device_id": "child", "area_id": null, "labels": [], "platform": "zha"}`,
+			"switch.moved":  `{"device_id": "plug", "area_id": "attic", "labels": [], "platform": "zha"}`,
+			"switch.app":    `{"device_id": "app-link", "area_id": null, "labels": [], "platform": "hassio"}`,
+			"sensor.child":  `{"device_id": "child", "area_id": null, "labels": [], "platform": "zha"}`,
+			"switch.group":  `{"device_id": null, "area_id": null, "labels": [], "platform": "group"}`,
+			"light.wrapped": `{"device_id": null, "area_id": null, "labels": [], "platform": "switch_as_x"}`,
 		},
 	}
 }
@@ -205,4 +208,20 @@ func equal(a, b rules.Target) bool {
 		slices.Equal(a.Devices, b.Devices) && a.Area == b.Area && a.Floor == b.Floor &&
 		slices.Equal(a.Labels, b.Labels) && a.DeviceClass == b.DeviceClass &&
 		a.Integration == b.Integration && a.EntityCategory == b.EntityCategory && a.Creates == b.Creates
+}
+
+func TestAnEntityThatActsOnOthersIsToldApart(t *testing.T) {
+	r := read(t, house(), "")
+	for id, want := range map[string]bool{
+		"switch.group": true, "light.wrapped": true, "switch.yaml_group": true,
+		"switch.plug": false, "sensor.loose": false,
+	} {
+		target, err := r.Entity(context.Background(), id)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := r.Forwards(target); got != want {
+			t.Errorf("%s forwards %t, want %t", id, got, want)
+		}
+	}
 }

@@ -210,6 +210,10 @@ All notable changes to ha-airlock are recorded here. The format follows
   configured.
 - **A label a rule names is changed by no tool**, and no label is created
   while one is missing; this replaces the protection of the control label.
+- **Groups are not controlled**: an entity of the integrations `group`,
+  `switch_as_x` or `template`, or one whose state lists members, would act
+  on entities no rule was asked about, the App's own switch among them.
+  Deciding the members as well comes with a later step.
 
 - **`github.com/gorilla/websocket` v1.5.3 → v1.5.4-0.20240701034025-d67f41855da4**
   (BSD-2-Clause), for GO-2026-6278: the mask key of a client's frames came

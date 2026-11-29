@@ -51,3 +51,18 @@ Branch `feature/rules-decide` from `main` after #50. Plan judged by Fable
 10. Bite proofs, docs, CHANGELOG, `config.yaml` minor bump; fix stale ADR
     0007 citations (registries.go:635→:665, :101→:105; gate.go:700-716 →
     :731-760) and the false via-chain comment at `rules.go:242-245`.
+
+## After the hunt (2026-11-29)
+
+- Fixed: a child device without an area lies in its parent's area and
+  carries the labels of the devices above it (Core
+  `helpers/device_registry.py:5059-5080`, `helpers/target.py:332-335`).
+- Fixed: without the App's slug no call controls or configures anything.
+- Owner (2026-11-29): groups and other forwarding entities (`group`,
+  `switch_as_x`, `template`, unregistered with an `entity_id` attribute)
+  are refused for control now; **deciding their members is a later step
+  with an ADR 0007 amendment**, after a Fable read of Core's group,
+  switch_as_x and template integrations.
+- Not done: the rules hash in each tool_call record (plan item 2); the
+  set in force is the last `rules` record before the call. Open for the
+  owner.

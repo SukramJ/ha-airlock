@@ -101,6 +101,11 @@ is about while its `except` does not.
   says; reading it is decided like anything else. ha-airlock asks the
   Supervisor for its App's slug at start. If it cannot, it controls and
   changes nothing at all, and the log says why.
+- Groups and other entities that act on further entities when they are
+  switched: the integrations `group`, `switch_as_x` and `template`, and an
+  entity without a registry entry whose state lists members. The entities
+  they would act on are not decided, so none of them is controlled, whatever
+  a rule says.
 - A label a rule names, in its `subject` or its `except`, enabled or not:
   no tool changes it, and no label is created while such a label is
   missing in Home Assistant, because Home Assistant gives a new label its

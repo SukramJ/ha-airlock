@@ -365,3 +365,22 @@ func TestTheOwnAppIsNeverControlledOrChanged(t *testing.T) {
 		t.Fatalf("a diagnosis without the App's slug: %+v", out)
 	}
 }
+
+// A group passes control on to its members, which no rule was asked
+// about; the App's own switch could be one of them. No group is
+// controlled, whatever a rule says.
+func TestAGroupIsNotControlled(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, with(defaultRules(), rules.Allow, rules.Control))
+	out := f.call(t, localClient, "switch_turn_off", `{"entity_id":"switch.all_lights"}`)
+	if out.Allowed || out.Waiting || len(f.home.called()) != 0 {
+		t.Fatalf("a group was controlled: %+v", out)
+	}
+	if r := lastRecord(t, &f); r["decision"] != "forwards" {
+		t.Fatalf("record = %v", r)
+	}
+	// The same rule lets a switch that is no group run.
+	if out := f.call(t, localClient, "switch_turn_off", `{"entity_id":"switch.ha_airlock_test"}`); !out.Allowed {
+		t.Fatalf("a switch that is no group: %+v", out)
+	}
+}

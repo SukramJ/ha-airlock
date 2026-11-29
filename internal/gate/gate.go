@@ -432,6 +432,12 @@ func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller
 				}
 				targets = append(targets, after)
 			}
+			// An entity that passes control on to others, such as a
+			// group, would act on entities no rule was asked about.
+			if tool.Class == rules.Control && reg.Forwards(before) {
+				return stop("forwards", id+" acts on other entities when it is controlled",
+					"ha-airlock does not control groups or other entities that act on further entities")
+			}
 			// No rule opens ha-airlock's own App to control or
 			// configuration (ADR 0007, What no rule opens).
 			if s.Of == rules.TargetEntity && !reads {

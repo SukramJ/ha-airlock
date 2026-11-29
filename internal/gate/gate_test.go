@@ -89,9 +89,11 @@ type home struct {
 	labels   map[string][]string
 	names    map[string]string
 	services []string
-	// place is an entity's own area, device its device.
-	place  map[string]string
-	device map[string]string
+	// place is an entity's own area, device its device, platform its
+	// integration where it is not "test".
+	place    map[string]string
+	platform map[string]string
+	device   map[string]string
 	// devices is the device registry, as config/device_registry/list
 	// gives it.
 	devices []map[string]any
@@ -135,7 +137,11 @@ func (h *home) Call(_ context.Context, command string, params, out any) error {
 		if !ok {
 			return &hacore.CommandError{Code: "not_found", Message: "Entity not found"}
 		}
-		entry := map[string]any{"labels": labels, "name": nil, "original_name": h.names[p.EntityID], "platform": "test"}
+		platform := h.platform[p.EntityID]
+		if platform == "" {
+			platform = "test"
+		}
+		entry := map[string]any{"labels": labels, "name": nil, "original_name": h.names[p.EntityID], "platform": platform}
 		if area := h.place[p.EntityID]; area != "" {
 			entry["area_id"] = area
 		}
@@ -260,11 +266,12 @@ func newFixture(t *testing.T, set []rules.Rule, extra ...catalog.Tool) fixture {
 		home: &home{
 			labels: map[string][]string{
 				"light.kitchen": {"other", "airlock"}, "light.hall": {"airlock"}, "light.cellar": {"other"},
-				"switch.ha_airlock": {"airlock"},
+				"switch.ha_airlock": {"airlock"}, "switch.all_lights": {"airlock"},
 			},
-			names:  map[string]string{"light.kitchen": "Kitchen ceiling"},
-			place:  map[string]string{"light.kitchen": "kitchen", "light.cellar": "cellar"},
-			device: map[string]string{"switch.ha_airlock": "app-device"},
+			platform: map[string]string{"switch.all_lights": "group"},
+			names:    map[string]string{"light.kitchen": "Kitchen ceiling"},
+			place:    map[string]string{"light.kitchen": "kitchen", "light.cellar": "cellar"},
+			device:   map[string]string{"switch.ha_airlock": "app-device"},
 			devices: []map[string]any{
 				{"id": "app-device", "identifiers": [][]string{{"hassio", testSlug}}, "labels": []string{}},
 			},
