@@ -12,7 +12,9 @@ state before, and whether the cut is right.
 - [0002 — Approval is given in the Ingress UI only](0002-approval-in-the-ingress-ui-only.md)
 - [0003 — A dedicated Core user, reached directly](0003-a-dedicated-core-user-reached-directly.md)
 - [0004 — The authorization server lives in the App; consent is given in the Ingress UI](0004-the-authorization-server-lives-in-the-app.md)
-- [0005 — An action waits for approval and is repeated; entities are released by a label](0005-actions-wait-for-approval-and-entities-are-released-by-label.md)
+- [0005 — An action waits for approval and is repeated; entities are released by a label](0005-actions-wait-for-approval-and-entities-are-released-by-label.md) — the release by label is superseded by 0007
+- [0006 — A configuration change is shown as a difference, bound to the state it was shown against, and can be undone](0006-configuration-changes-are-shown-as-a-difference-and-can-be-undone.md)
+- [0007 — Access is decided by rules over Home Assistant's own selectors; a denial cannot be lifted](0007-access-is-decided-by-rules-over-home-assistant-selectors.md)
 
 Decisions without an ADR yet are recorded in
 [`CONCEPT.md`](https://github.com/SukramJ/ha-airlock/blob/main/CONCEPT.md) §3.

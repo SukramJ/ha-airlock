@@ -3,33 +3,26 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-15, evening — registry tools measured on the instance
+## 2026-11-29 — permissions re-cut: rules instead of labels (ADR 0007)
 
-**State.** `main` at #40. The App on the owner's instance runs 0.8.0-dev
-rebuilt from #40 (53 tools), policy file in
-`/addon_configs/816cd011_ha_airlock`: local R0 allow, R1 approval, R2
-approval; `helper`, `area`, `label`, `entity` with `change: approval`.
-The measurement of ADR 0006 step 2 is done and recorded in ADR 0006
-*Measured* (branch `docs/registry-measured`): entity rename, area
-create/rename, label create/recolour, each undone; nothing of the test
-objects is left on the instance.
+**State.** `main` at #44; #43 (refused sidebar forms logged, 0.9.1-dev)
+merged. Whether the owner's instance runs 0.9.1-dev is not checked. The
+owner rejected the release by label as too fine-grained; ADR 0007
+(branch `docs/adr-0007-permission-rules`) decides rules over Home
+Assistant's selectors, strictest wins, a denial cannot be lifted, no
+match denies with a first-start "read everything" rule, configure only
+ask/deny, locks/alarms/garage-door-gate covers at least ask, no file,
+ha-airlock's own App never controlled or configured. Fable's brief:
+`notes/adr0007-permission-rules-brief.md`; Fable read the finished ADR
+and its findings were worked in.
 
-**Next steps, in order.**
+**Next steps, in order.** ADR 0007 *Order of building*: step 1, the rule
+engine (`internal/rules`, pure, no I/O) with the owner's example, the
+permutation/added-allow properties, the effects per class and the lock
+minimum. D6 (declared endpoints enforced) moves behind ADR 0007.
 
-1. Done: `config.yaml` at `0.9.0-dev`; the bump per PR is now a rule in
-   `CLAUDE.md` (Git Workflow). With `0.8.0-dev` unchanged, "Rebuild" had
-   built the old checkout until the owner reloaded the App store.
-2. Log a refused form on the sidebar page (`internal/oauth/consent.go`
-   `checked`): two undo presses so far had no effect and left no log
-   line; the cause is not established (ADR 0006 *Unverified*).
-3. D6: declared endpoints enforced by the gate (own slice).
-
-**From Fable's security read (LOW, recorded, not fixed).** The undo of
-an `entity_update` can be refused by Core (device entity with an own area
-and no own name, name set then undone to `null`); the undo does not
-re-check an entity's release (now a *Known weakness* in ADR 0006).
-Unverified: the control label deleted between the gate's existence check
-and the creation (a race; needs a stand-in test).
+**Decided without asking (recommendations taken):** rules apply to all
+clients, a profile or one client; the old policy file is converted once.
 
 **This machine.** The lint tools are in `$(go env GOPATH)/bin`, which is
 not on `PATH`; `export PATH="$(go env GOPATH)/bin:$PATH"` before `make ci`.

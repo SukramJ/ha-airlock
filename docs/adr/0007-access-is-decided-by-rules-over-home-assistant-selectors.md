@@ -1,0 +1,298 @@
+# ADR 0007 — Access is decided by rules over Home Assistant's own selectors; a denial cannot be lifted
+
+Status: accepted, 2026-11-29. The owner set the requirement and decided
+four points, named at the end of *Context*; the rest is accepted as
+proposed. Supersedes the release by label of ADR 0005 and the policy file
+of `CONCEPT.md` §5. Not built. The decision brief with every reference
+fact is `notes/adr0007-permission-rules-brief.md`; Home Assistant facts
+below are cited at Core `78677c03648`, this repository at `d786fce`.
+
+## Context
+
+ADR 0005 releases an entity for control by a label: the owner puts
+`airlock` on every entity a client may switch. The policy file
+(`internal/policy/policy.go`) opens tiers and kinds of configuration per
+profile and lives on a read-only mount (`config.yaml:29-35`). Both are
+correct and both are the wrong unit for a person: a house has hundreds
+of entities, and the owner thinks in areas, devices and kinds of thing
+("the switches in the hallway", "not the lamp", "never the locks"). The
+owner, on 2026-11-29: release entity by entity will not be accepted; the
+interface reaches every Home Assistant element in principle, everything
+it does is logged, and the owner allows and forbids with several rules
+over entities, devices, areas, domains, device classes and everything,
+sees the rule set in force across all rules, and needs no file.
+
+The owner decided:
+
+1. **The strictest matching rule wins; a denial cannot be lifted
+   anywhere.** No order among rules decides.
+2. **Nothing matches: denied.** "Read everything" is a rule the first
+   start creates, visible and switchable, not a built-in default.
+3. **Configuration is `ask` or `deny`, never `allow`.** ADR 0006's
+   difference and undo stay the protection.
+4. **Locks, alarm panels and garage, door and gate covers ask at
+   least,** whatever a rule says.
+
+The Never list of `CONCEPT.md` §4 stands; the owner confirmed it. The
+owner added one boundary: the only App ha-airlock may not change or
+configure is ha-airlock itself.
+
+## Decision
+
+### A rule
+
+A rule has a name, an on/off switch, the clients it applies to, a
+subject, an optional `except`, the action classes it governs and one
+effect: `allow`, `ask` or `deny`.
+
+**Clients.** All clients, a profile (`local`, `remote`), or one approved
+client. The profiles of ADR 0004 stay as a value a rule names, not as a
+second rule set.
+
+**Subject.** A set of selectors. Within one selector a list is OR; the
+selectors of a subject are AND. A rule stores ids, never names: a name is
+mutable text from Home Assistant and untrusted.
+
+| Selector | Matches an entity when | Source |
+| --- | --- | --- |
+| all | always | — |
+| entity | its id is listed | — |
+| domain | the part of its id before the dot | `homeassistant/helpers/entity_registry.py:314-317` |
+| device | its `device_id` is listed | `entity_registry.py:279` |
+| area | its own `area_id`, else its device's, is listed | `homeassistant/helpers/target.py:382`, `:392`; `device_registry.py:633` |
+| floor | that area lies on a listed floor | `target.py:341-346`; `area_registry.py:78` |
+| label | the entity, its device or its area carries the label | `target.py:329-338` |
+| device class | `device_class`, else `original_device_class` | `entity_registry.py:507` |
+| integration | its `platform` | `entity_registry.py:269` |
+| entity category | its `entity_category` | `entity_registry.py:282` |
+
+A selector matches at least what Core's expansion of the same target
+reaches, the child devices of a selected device included
+(`target.py:168-176`, `:334-335`), and in addition the hidden and the
+configuration/diagnostic entities that Core leaves out of an area,
+floor or device expansion (`target.py:353-357`). A rule that keeps a
+client away must not miss what the UI hides.
+
+**`except`** is a second subject taken out of the first, as Core's
+target has an exclude block (`target.py:101-107`). It narrows the rule it
+stands in and nothing else: "deny control of locks, except the shed lock"
+is a narrower denial, not a later allowance. No other rule can reach
+into a denial.
+
+**Entities without a registry entry** (no `unique_id`:
+`helpers/entity_platform.py:1171-1173`) have no device, area or label to
+select on; inferred from Core's source, not measured, they can be matched
+by `all`, entity, domain and device class (the state attribute,
+`helpers/entity.py:198-199`) only. The page marks them "not in the
+registry", so the owner sees that an area rule cannot reach them.
+
+**A registry object as subject.** A tool that reads or changes an area,
+a floor or a label has that object as its subject, not entities. An
+area is matched by `all`, the area selector (its id), the floor
+selector (its floor) and the label selector (its labels); a floor by
+`all` and the floor selector; a label by `all` and the label selector.
+Domain, device, device class, integration and entity category never
+match a registry object. A change to the entity registry has the entity
+as its subject. This declaration replaces `catalog.Carrier`.
+
+**Action classes.**
+
+| Class | Tools |
+| --- | --- |
+| `read` | the tier R0 tools about entities, their history, and the areas, floors and labels |
+| `diagnose` | the tier R0 tools about the system: `system_log_list`, `repairs_list_issues`, `config_entries_list`, `trace_list` |
+| `control` | the tier R1 tools |
+| `configure:<kind>` | the tier R2 tools, one class per kind of ADR 0006 (helper, area, label, entity, …) |
+
+Later tiers get classes with their tools. A rule may govern several
+classes and has one effect. The effects a class accepts are part of the
+engine, not of the editor: `read` and `diagnose` take `allow` or `deny`
+(a read is filtered, not parked for approval); `control` takes all
+three; a `configure` class takes `ask` or `deny`. A rule whose effect a
+class it governs does not accept is refused when it is saved, and a
+stored rule set holding one is refused when it is loaded, as ADR 0006
+refuses a policy file that allows a configuration kind (ADR 0006,
+*Decision*).
+
+### Deciding a call
+
+Every tool declares its action class and how its subjects follow from its
+arguments: the entities it acts on, the registry objects (area, label,
+floor) it changes, or none. This generalises what the catalogue declares
+today (`internal/catalog/control.go:16-23`, `catalog.go:140-144`). A tool
+without the declaration is a defect the catalogue test refuses.
+
+The gate collects every enabled rule that applies to the client, governs
+the class and matches a subject, and takes the strictest effect:
+**`deny` over `ask` over `allow`**. No match is `deny`. The result does
+not depend on the order of the rules, and adding an `allow` never
+loosens a result; both are properties a test checks over permutations.
+
+- **A write over several subjects** takes the strictest effect over all
+  of them: one denied subject refuses the call.
+- **A subject that is none** (a list of the system's log, the creation of
+  a helper) is matched by `all`, and a creation also by the domain it
+  creates.
+- **A read over many entities** is filtered, not refused: a denied entity
+  or registry object is absent from the answer, and the audit record
+  counts what was left out. No read is filtered today; this is new. The gate filters on a result shape the
+  tool declares; a tool does not filter itself.
+- **Free text** cannot be filtered: a denied entity's name can appear in
+  a log line. `diagnose` is its own class for that reason, and the page
+  says so where it is set.
+- **The minimum for locks and the like.** After the rules, an entity of
+  domain `lock` or `alarm_control_panel`, or a `cover` of class
+  `garage`, `door` or `gate`, is raised to `ask` for `control` if a rule
+  allowed it. No rule lowers this. Core's default exposure to voice
+  assistants also leaves locks and alarm panels out
+  (`homeassistant/components/homeassistant/exposed_entities.py:54-66`);
+  it exposes covers, which this record does not follow for these three
+  classes. No tool controls these domains yet (ADR 0005); the minimum
+  is part of the engine from step 1 and tested there, and every control
+  tool for them that a later record adds is tested against it.
+- **A change of what a selector reads** — an entity moved to another
+  area, an area to another floor (`internal/catalog/registries.go:635`,
+  `:101`) — is decided against the state before and after, and asks at
+  least. A client cannot move an entity into an area it may control
+  without the owner's approval. A change of an area's floor is decided
+  over the area before and after.
+  ADR 0006's ban on writing labels stays and now protects every label a
+  rule names.
+- **For a write, the decision is not taken from a cache.** The gate
+  reads the subject's entity, device and area entries when it decides and
+  again before it runs, as it does today for the control label
+  (ADR 0005; `internal/gate/gate.go:700-716`). A snapshot serves lists
+  and the page.
+
+`ask` is ADR 0005's approval for `control`: out of band, bound to
+client, tool and arguments, single use, expiring. For a `configure`
+class it is ADR 0006's approval with the difference, bound in addition
+to the state it was shown against.
+
+### What no rule opens
+
+- The Never list (`CONCEPT.md` §4).
+- **ha-airlock itself.** Its entities belong to the device Home
+  Assistant registers for the App, with the identifier
+  `(hassio, <the App's slug>)`
+  (`homeassistant/components/hassio/entity.py:101-102`); `control` and
+  every `configure` class are refused for it under every rule, reading is
+  not. Its own Core user, its rule store and its kill switch are reached
+  by no tool.
+- The kill switch, checked before the rules
+  (`internal/gate/gate.go:202`), and rate limit, redaction and audit.
+- The catalogue. "Allow everything" allows what the catalogue has; there
+  is no generic service call. Control today is lights, switches and
+  `input_boolean`; a rule for climate has an effect when its tools exist.
+
+### Where the rules live
+
+The rules are kept in the App's data directory beside the grants, the
+kill switch and the journal (`cmd/ha-airlock/serve.go:245-260`), written
+atomically, and edited only on the sidebar page, behind the
+administrator check and the page's token
+(`internal/oauth/consent.go:114-125`, `:413-435`). No file is needed and
+none is read.
+
+Every change is an audit record: the administrator, and the hash of the
+rule set after it. At start the stored set must hash to the last
+recorded value; if it does not, every call is denied and the page says
+why. An edit is made in a draft; the page shows what it changes in
+effect ("14 entities become controllable, among them …") and **Apply**
+is the recorded act.
+
+The policy file of today is read once at the first start of this
+version, turned into rules (its tiers and kinds; the control label into
+a rule "label `airlock`: allow control"), recorded in the audit log, and
+not read again.
+
+### The page
+
+- **Rules**, grouped Deny / Ask / Allow, each with its switch, its
+  clients and a count of what it matches; no dragging, since order
+  decides nothing.
+- **The editor** reads as a sentence: *for* clients, *these* subjects,
+  *except* these, *may* these classes, *effect*. Pickers show the name
+  and the id and store the id; names are escaped text.
+- **In force**: one row per entity, filtered by area, domain and client,
+  with what `read`, `control` and `configure` resolve to and the rule
+  that decided; **Explain** lists every matching rule. A rule naming an
+  object that no longer exists is marked.
+- **What if**: a client, a tool and a target give the decision and its
+  explanation, from the same function the gate calls.
+- **Presets**: read everything — `read` and `diagnose` for all, created
+  at the first start; control lights and switches; configure helpers
+  (ask). Where `diagnose` is set the page says that a denial of reading
+  an entity does not reach its name in free text.
+
+## Consequences
+
+- ADR 0005's release by label and the policy file are superseded:
+  `policy.go`'s tiers, kinds and control label, `catalog.Carrier`, the
+  gate's `released`, `holds` and the labelling of created objects, and
+  the `addon_config` mount. The approval of ADR 0005 and the difference
+  and undo of ADR 0006 stay.
+- The rule store is writable by the App, where the policy file was not.
+  A defect in ha-airlock could change its own rules; the hash bound to
+  the audit log makes such a change visible at the next start, and from
+  then on every call is denied. ADR
+  0006 records the same for the journal.
+- The gate needs the entity, device and area registries for every
+  decision about a write, and a snapshot for reads and the page.
+- `hacore.Conn` answers one request at a time and keeps no subscription
+  (`internal/hacore/conn.go:153-159`). A notice that an applied rule now
+  matches a new entity (Core announces registry changes with their
+  action and changes, `helpers/entity_registry.py:197-208`, and lets a
+  non-administrator subscribe to them,
+  `homeassistant/auth/permissions/events.py:30-50`) needs one; it is the
+  last step of building.
+
+## Better than others, better than before, the right cut
+
+**Better than the comparison targets.** Home Assistant's exposure to
+voice assistants is one switch per entity and assistant with defaults by
+domain (`exposed_entities.py:370-393`, `:452-483`): no action classes, no
+denial, no explanation. ha-mcp switches tools on and off, not subjects
+(`CONCEPT.md` §9; its source was not read for this record). Rules over
+subject, action and effect, with the deciding rule shown for every
+entity, are in neither.
+
+**Better than before.** The owner names areas, devices and kinds instead
+of labelling entities; denials exist; the page shows the result instead
+of leaving it to be worked out from a file and labels. One respect is
+weaker: the read-only mount (*Consequences*).
+
+**The right cut.** The rules are a pure package with no I/O that
+evaluates a call against a resolved subject; a resolver reads the
+registries; the gate is the only caller that enforces, and the page calls
+the same evaluation to explain. Order was the owner's first wording; it
+is not in the decision because an order lets a moved rule open what a
+denial closed — the owner chose that a denial cannot be lifted.
+
+## Order of building
+
+Each step ships alone and is measured before the next.
+
+1. The rule engine: the owner's example (read everything; control the
+   switches of the hallway; deny the lamp) as a table test, the
+   permutation and added-allow properties, the effects each class
+   accepts, and the minimum for locks.
+2. The catalogue declares class and subjects for every tool; a tool
+   without them fails the catalogue test.
+3. The store, its audit records and hash, and a minimal editor; no tool
+   reaches the store; an edit without administrator or token is refused;
+   a hash that does not match denies everything.
+4. The gate decides by the rules: the conversion of the policy file, the
+   boundary of ha-airlock's own App, and a moved entity asks.
+5. Reads filtered by the rules.
+6. The page: in force, explain, what if, draft and difference, presets.
+7. Registry subscription and the notice of a new match.
+8. More control tools, each kind under its own record.
+
+## Unverified
+
+- ha-mcp's access model; its source is not on this machine.
+- That the App's entities carry the identifier `(hassio, <slug>)` on the
+  owner's instance, and what the slug is there; read from Core's source,
+  not measured.
+- How many entities on the owner's instance have no registry entry.
