@@ -21,18 +21,23 @@ denied until the owner adds rules for them.
   Stale since step 3.
 - The page does not show `omitted`; only the decision `filtered`.
 - With no rule allowing read, a list call is not refused: it returns an
-  empty list with the decision `filtered` (audit #89–92). Owner to
-  decide whether that stays.
+  empty list with the decision `filtered` (audit #89–92). The owner
+  decided (2026-11-29, recommended option): a list call is refused
+  (`deny`) when no enabled rule allows read for the caller; with such
+  a rule it is filtered as now. The test is over the rules only, never
+  over data, so it reveals nothing.
 
 **Next steps, in order.**
 
-1. Fix the stale page sentence; show `omitted` on the page (small slice).
+1. Step 6 of ADR 0007 (the page as a Lit application; the owner chose
+   it before a separate page slice). It takes along: remove the stale
+   sentence, show `omitted`. The frontend's source is read first
+   (Fable). The refusal of a list call without an allowing read rule is
+   a gate change: its own slice, test-first, before or beside step 6.
 2. Owner to judge: the reworded ADR 0007 bullet "For a write, the
    decision is not taken from a cache"; whether each tool_call record
    carries the rules hash.
-3. Step 6 of ADR 0007 (the page as a Lit application) needs the
-   frontend's source read first.
-4. Later: decide the members of groups / switch_as_x / template
+3. Later: decide the members of groups / switch_as_x / template
    entities instead of refusing them (ADR 0007 amendment, Fable read of
    Core first).
 
