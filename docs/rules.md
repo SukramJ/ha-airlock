@@ -90,8 +90,9 @@ is about while its `except` does not.
   to read: each entity, area, floor or label in it is decided on its own,
   and one that is not allowed is left out without notice. `states_get`
   lists a denied entity under `missing`, as if it did not exist. An
-  allowed entity still shows the id of its area, even where a rule denies
-  reading that area. The audit record counts what was left out
+  allowed item still shows the ids it refers to, even where a rule denies
+  reading them: an entity its area, an area its temperature sensor, a
+  group its members. The audit record counts what was left out
   (`omitted`), not which.
 - A list that cannot be decided item by item runs only where nothing
   would have to be left out: a rule allows its class for `all` with an

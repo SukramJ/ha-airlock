@@ -169,8 +169,11 @@ loosens a result; both are properties a test checks over permutations.
     it runs only where a rule allows reading everything and no rule
     denies a read.
   - An allowed item can still name a denied area, label or floor, such
-    as the `area_id` of an entity whose own rule allows it. The filter
-    decides subjects, not the references inside them.
+    as the `area_id` of an entity whose own rule allows it, and a denied
+    entity: an area's `temperature_entity_id` or `humidity_entity_id`,
+    a group's members in `attributes.entity_id` (owner, 2026-11-29). The
+    filter decides subjects, not the references inside them; what a
+    denied entity is, `states_get` does not tell, it lists it as missing.
   - The audit record counts the omitted items (`omitted`) and names the
     rules that decided the items; it does not name what was left out.
     The client is not told the count; each list's description says that
