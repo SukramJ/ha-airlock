@@ -49,7 +49,8 @@ func house() *home {
 				{"id": "other", "area_id": null, "identifiers": [], "labels": []},
 				{"id": "child", "area_id": null, "identifiers": [], "labels": [], "parent_device_id": "hub"},
 				{"id": "app", "area_id": null, "identifiers": [["hassio", "816cd011_ha_airlock"]], "labels": []},
-				{"id": "app-link", "area_id": null, "identifiers": [["mqtt", "z"], ["hassio", "816cd011_ha_airlock"]], "labels": []}
+				{"id": "app-link", "area_id": null, "identifiers": [["mqtt", "z"], ["hassio", "816cd011_ha_airlock"]], "labels": []},
+				{"id": "numbered", "area_id": null, "identifiers": [["hassio", 816], ["vendor", 7, "extra"], ["solo"]], "labels": []}
 			]`,
 			"config/area_registry/list": `[
 				{"area_id": "hallway", "floor_id": "ground", "labels": ["lit"]},
@@ -63,11 +64,12 @@ func house() *home {
 		entities: map[string]string{
 			"switch.plug": `{"device_id": "plug", "area_id": null, "labels": ["mine"], "device_class": null,
 				"original_device_class": "outlet", "platform": "zha", "entity_category": null}`,
-			"switch.moved":  `{"device_id": "plug", "area_id": "attic", "labels": [], "platform": "zha"}`,
-			"switch.app":    `{"device_id": "app-link", "area_id": null, "labels": [], "platform": "hassio"}`,
-			"sensor.child":  `{"device_id": "child", "area_id": null, "labels": [], "platform": "zha"}`,
-			"switch.group":  `{"device_id": null, "area_id": null, "labels": [], "platform": "group"}`,
-			"light.wrapped": `{"device_id": null, "area_id": null, "labels": [], "platform": "switch_as_x"}`,
+			"switch.moved":   `{"device_id": "plug", "area_id": "attic", "labels": [], "platform": "zha"}`,
+			"switch.app":     `{"device_id": "app-link", "area_id": null, "labels": [], "platform": "hassio"}`,
+			"sensor.child":   `{"device_id": "child", "area_id": null, "labels": [], "platform": "zha"}`,
+			"sensor.counted": `{"device_id": "numbered", "area_id": null, "labels": [], "platform": "vendor"}`,
+			"switch.group":   `{"device_id": null, "area_id": null, "labels": [], "platform": "group"}`,
+			"light.wrapped":  `{"device_id": null, "area_id": null, "labels": [], "platform": "switch_as_x"}`,
 		},
 	}
 }
@@ -200,6 +202,25 @@ func TestTheOwnAppIsEveryDeviceThatCarriesItsIdentifier(t *testing.T) {
 	}
 	if _, err := read(t, house(), "").OwnApp(plug); !errors.Is(err, resolve.ErrAppUnknown) {
 		t.Fatalf("an unknown slug: %v, want ErrAppUnknown", err)
+	}
+}
+
+// Core types an identifier as a pair of strings
+// (helpers/device_registry.py:638 @78677c03648) but does not check it, so
+// an integration's number reaches the device list as a JSON number; the
+// owner's instance has one. Such a device is read, and a number never
+// matches the App's slug.
+func TestADeviceWhoseIdentifierIsNotAPairOfStringsIsStillRead(t *testing.T) {
+	r := read(t, house(), "816")
+	got, err := r.Entity(context.Background(), "sensor.counted")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(got.Devices, []string{"numbered"}) {
+		t.Fatalf("devices %v, want [numbered]", got.Devices)
+	}
+	if own, err := r.OwnApp(got); err != nil || own {
+		t.Fatalf("a number that reads like the slug: own %v, %v", own, err)
 	}
 }
 
