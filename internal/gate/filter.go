@@ -1,0 +1,267 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package gate
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/redact"
+	"github.com/SukramJ/ha-airlock/internal/resolve"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+// filtered is what the filter made of a listed read's result.
+type filtered struct {
+	result json.RawMessage
+	// omitted counts the items left out; deciding are the rules that
+	// decided the items, kept and omitted.
+	omitted  int
+	deciding []string
+}
+
+// refusal is why the filter withheld a result.
+type refusal struct {
+	decision, reason, message string
+}
+
+func (r *refusal) Error() string { return r.reason }
+
+// filter leaves out of a listed read's result every item the owner's
+// rules do not allow the caller to read (ADR 0007, Deciding a read). It
+// runs after the tool and before redaction: what it leaves out is never
+// redacted, recorded or returned. Each item is decided over its own
+// subject, as Home Assistant's registries place it now, read once for the
+// call. An item without a subject is kept only where nothing could be
+// left out. Then the list is cut to the call's limit: a cut before the
+// filter would let the flag that says items were cut tell of a denied one.
+//
+// A result outside the shape the tool declares is withheld, as is one
+// whose subjects cannot be read: what cannot be decided is not returned.
+func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool, args, result json.RawMessage) (filtered, error) {
+	shape := tool.Result
+	if err := shape.Check(result); err != nil {
+		message, _ := redact.String(err.Error())
+		return filtered{}, &refusal{
+			decision: "shape_mismatch", reason: "the result does not have the declared shape: " + message,
+			message: "the result does not have the shape the tool declares and was withheld",
+		}
+	}
+	// The logbook's entries are not one subject each: the rules decided the
+	// whole list before it ran.
+	if shape.Whole {
+		return filtered{result: result}, nil
+	}
+	limit, err := limitOf(shape.Limit, args)
+	if err != nil {
+		message, _ := redact.String(err.Error())
+		return filtered{}, &refusal{decision: "invalid_arguments", reason: message, message: message}
+	}
+
+	top, items, ids, err := split(shape, result)
+	if err != nil {
+		return filtered{}, withheld(err)
+	}
+	subjects, err := g.subjects(ctx, tool.Subjects.Of, ids)
+	if err != nil {
+		return filtered{}, err
+	}
+
+	var (
+		out    filtered
+		kept   = []json.RawMessage{}
+		denied []string
+		// nothingLeftOut is the decision for an item about no subject,
+		// taken once when the first such item comes.
+		nothingLeftOut *rules.Decision
+	)
+	for i, item := range items {
+		var d rules.Decision
+		if ids[i] == "" {
+			// Check admits an empty id only where the shape allows one: a
+			// helper whose entity is not registered is about no entity a
+			// rule could select, so it is shown only where no rule could
+			// leave anything out.
+			if nothingLeftOut == nil {
+				u := rules.Unfiltered(set, caller, tool.Class)
+				nothingLeftOut = &u
+			}
+			d = *nothingLeftOut
+		} else {
+			target, err := subjects(ids[i])
+			if err != nil {
+				return filtered{}, unresolvedItems(err)
+			}
+			d = rules.Decide(set, caller, tool.Class, []rules.Target{target})
+			// An item read from the entity registry that has no entry now
+			// was removed in between. Decided without its entry, it would
+			// escape every rule over its labels, device or area.
+			if shape.Registered && target.Kind == rules.TargetEntity && !target.InRegistry {
+				d = rules.Decision{Effect: rules.Deny}
+			}
+		}
+		for _, id := range d.Deciding {
+			if !slices.Contains(out.deciding, id) {
+				out.deciding = append(out.deciding, id)
+			}
+		}
+		if d.Effect != rules.Allow {
+			out.omitted++
+			if ids[i] != "" {
+				denied = append(denied, ids[i])
+			}
+			continue
+		}
+		kept = append(kept, item)
+	}
+	slices.Sort(out.deciding)
+	if out.result, err = join(shape, top, kept, denied, limit); err != nil {
+		return filtered{}, withheld(err)
+	}
+	return out, nil
+}
+
+// split takes apart a result Check has accepted: an object, its items
+// objects, each with a string id.
+func split(shape catalog.Shape, result json.RawMessage) (top map[string]json.RawMessage, items []json.RawMessage, ids []string, err error) {
+	if err := json.Unmarshal(result, &top); err != nil {
+		return nil, nil, nil, err
+	}
+	if err := json.Unmarshal(top[shape.Items], &items); err != nil {
+		return nil, nil, nil, err
+	}
+	ids = make([]string, len(items))
+	for i, item := range items {
+		var fields map[string]json.RawMessage
+		if err := json.Unmarshal(item, &fields); err != nil {
+			return nil, nil, nil, err
+		}
+		if err := json.Unmarshal(fields[shape.ID], &ids[i]); err != nil {
+			return nil, nil, nil, err
+		}
+	}
+	return top, items, ids, nil
+}
+
+// join puts the result together again from the items kept, cut to the
+// limit, with the denied ids among the absent ones.
+func join(shape catalog.Shape, top map[string]json.RawMessage, kept []json.RawMessage, denied []string, limit int) (json.RawMessage, error) {
+	var err error
+	if shape.Limit.Arg != "" {
+		cut := len(kept) > limit
+		if cut {
+			kept = kept[:limit]
+		}
+		// The flag is the gate's: a tool that cut its list itself would
+		// have cut before the filter.
+		if top[shape.Limit.Flag], err = json.Marshal(cut); err != nil {
+			return nil, err
+		}
+	}
+	if top[shape.Items], err = json.Marshal(kept); err != nil {
+		return nil, err
+	}
+	// An id asked for and denied is listed with the ones that do not
+	// exist: the client cannot tell the two apart.
+	if shape.Absent != "" {
+		var given []string
+		if err := json.Unmarshal(top[shape.Absent], &given); err != nil {
+			return nil, err
+		}
+		absent := slices.Concat(given, denied)
+		slices.Sort(absent)
+		if top[shape.Absent], err = json.Marshal(slices.Compact(absent)); err != nil {
+			return nil, err
+		}
+	}
+	return json.Marshal(top)
+}
+
+// subjects returns how the items' subjects resolve, read once for the
+// call. Labels and floors are selected by their id alone, and need no
+// read.
+func (g *Gate) subjects(ctx context.Context, of rules.TargetKind, ids []string) (func(string) (rules.Target, error), error) {
+	switch of {
+	case rules.TargetLabel:
+		return func(id string) (rules.Target, error) { return resolve.Label(id), nil }, nil
+	case rules.TargetFloor:
+		return func(id string) (rules.Target, error) { return resolve.Floor(id), nil }, nil
+	case rules.TargetEntity, rules.TargetArea:
+	default:
+		return nil, &refusal{
+			decision: "undeclared_subjects", reason: fmt.Sprintf("the items are subjects of kind %d, which cannot be listed", of),
+			message: "the tool does not declare what it is about",
+		}
+	}
+	var entities []string
+	if of == rules.TargetEntity {
+		for _, id := range ids {
+			if id != "" {
+				entities = append(entities, id)
+			}
+		}
+	}
+	snapshot, err := resolve.ReadSnapshot(ctx, g.core, g.app, entities)
+	if err != nil {
+		return nil, unresolvedItems(err)
+	}
+	if of == rules.TargetArea {
+		return snapshot.Area, nil
+	}
+	return snapshot.Entity, nil
+}
+
+// limitOf returns the bound of a list: its argument, or the default when
+// it is left out. A list without a bound has none.
+func limitOf(l catalog.Limit, args json.RawMessage) (int, error) {
+	if l.Arg == "" {
+		return 0, nil
+	}
+	var in map[string]json.RawMessage
+	if len(args) > 0 {
+		if err := json.Unmarshal(args, &in); err != nil {
+			return 0, errors.New("the arguments are not a JSON object")
+		}
+	}
+	// The tool decodes its arguments into a struct, which takes a key in
+	// any case; another spelling would let it check one bound while the
+	// gate cuts at another.
+	for key := range in {
+		if key != l.Arg && strings.EqualFold(key, l.Arg) {
+			return 0, fmt.Errorf("%s must be spelled %s", key, l.Arg)
+		}
+	}
+	raw, ok := in[l.Arg]
+	if !ok {
+		return l.Default, nil
+	}
+	var n int
+	if err := json.Unmarshal(raw, &n); err != nil || n < 1 {
+		return 0, fmt.Errorf("%s must be a positive whole number", l.Arg)
+	}
+	return n, nil
+}
+
+func unresolvedItems(err error) *refusal {
+	message, _ := redact.String(err.Error())
+	return &refusal{
+		decision: "unresolved", reason: "the items could not be read: " + message,
+		message: "what the items of this list are could not be read in Home Assistant, so the list was withheld",
+	}
+}
+
+// withheld reports a result Check accepted and the filter still could
+// not take apart.
+func withheld(err error) *refusal {
+	message, _ := redact.String(err.Error())
+	return &refusal{
+		decision: "shape_mismatch", reason: "the result could not be taken apart: " + message,
+		message: "the result does not have the shape the tool declares and was withheld",
+	}
+}

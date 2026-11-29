@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -107,6 +108,38 @@ type home struct {
 	unknown  map[string]bool
 	// updates are the registry updates written, as sent.
 	updates []string
+	// states are the entities' states, as get_states gives them.
+	states map[string]string
+	// toggles are the input_boolean helpers, by id, with the unique id of
+	// their entity in the registry; an id without one has no entity.
+	toggles map[string]string
+	// failing are the commands that fail; commands, every command sent.
+	failing  map[string]bool
+	commands []string
+	// vanished are entities the entity registry still lists but no longer
+	// answers for one by one: removed in between.
+	vanished map[string]bool
+}
+
+// entry is an entity's registry entry, as Home Assistant gives it.
+func (h *home) entry(id string) map[string]any {
+	platform := h.platform[id]
+	if platform == "" {
+		platform = "test"
+	}
+	e := map[string]any{"entity_id": id, "labels": h.labels[id], "name": nil, "original_name": h.names[id], "platform": platform}
+	if area := h.place[id]; area != "" {
+		e["area_id"] = area
+	}
+	if device := h.device[id]; device != "" {
+		e["device_id"] = device
+	}
+	for helper, unique := range h.toggles {
+		if unique != "" && "input_boolean."+helper == id {
+			e["platform"], e["unique_id"] = "input_boolean", unique
+		}
+	}
+	return e
 }
 
 // kept is what Home Assistant keeps of a label set it was sent.
@@ -127,36 +160,77 @@ func (h *home) Call(_ context.Context, command string, params, out any) error {
 	if err != nil {
 		return err
 	}
+	h.commands = append(h.commands, command)
+	if h.failing[command] {
+		return errors.New("home assistant command failed: " + command)
+	}
 	switch command {
 	case "config/entity_registry/get":
 		var p struct {
 			EntityID string `json:"entity_id"`
 		}
 		_ = json.Unmarshal(raw, &p)
-		labels, ok := h.labels[p.EntityID]
-		if !ok {
+		if _, ok := h.labels[p.EntityID]; !ok {
 			return &hacore.CommandError{Code: "not_found", Message: "Entity not found"}
 		}
-		platform := h.platform[p.EntityID]
-		if platform == "" {
-			platform = "test"
-		}
-		entry := map[string]any{"labels": labels, "name": nil, "original_name": h.names[p.EntityID], "platform": platform}
-		if area := h.place[p.EntityID]; area != "" {
-			entry["area_id"] = area
-		}
-		if device := h.device[p.EntityID]; device != "" {
-			entry["device_id"] = device
-		}
-		answer, _ := json.Marshal(entry)
+		answer, _ := json.Marshal(h.entry(p.EntityID))
 		return json.Unmarshal(answer, out)
+	case "config/entity_registry/list":
+		ids := slices.Sorted(maps.Keys(h.labels))
+		list := make([]map[string]any, 0, len(ids))
+		for _, id := range ids {
+			list = append(list, h.entry(id))
+		}
+		answer, _ := json.Marshal(list)
+		return json.Unmarshal(answer, out)
+	case "config/entity_registry/get_entries":
+		var p struct {
+			EntityIDs []string `json:"entity_ids"`
+		}
+		_ = json.Unmarshal(raw, &p)
+		entries := map[string]any{}
+		for _, id := range p.EntityIDs {
+			entries[id] = nil
+			if _, ok := h.labels[id]; ok && !h.vanished[id] {
+				entries[id] = h.entry(id)
+			}
+		}
+		answer, _ := json.Marshal(entries)
+		return json.Unmarshal(answer, out)
+	case "input_boolean/list":
+		list := []map[string]any{}
+		for _, id := range slices.Sorted(maps.Keys(h.toggles)) {
+			unique := h.toggles[id]
+			if unique == "" {
+				unique = id
+			}
+			list = append(list, map[string]any{"id": unique, "name": id})
+		}
+		answer, _ := json.Marshal(list)
+		return json.Unmarshal(answer, out)
+	case "config/floor_registry/list":
+		list := []map[string]any{}
+		for _, id := range slices.Sorted(maps.Values(h.floors)) {
+			list = append(list, map[string]any{"floor_id": id, "name": id})
+		}
+		answer, _ := json.Marshal(slices.CompactFunc(list, func(a, b map[string]any) bool { return a["floor_id"] == b["floor_id"] }))
+		return json.Unmarshal(answer, out)
+	case "logbook/get_events":
+		return json.Unmarshal([]byte(`[{"entity_id":"light.cellar","state":"on","when":1.0}]`), out)
 	case "config/device_registry/list":
 		answer, _ := json.Marshal(h.devices)
 		return json.Unmarshal(answer, out)
 	case "config/device_registry/list_composite_splits":
 		return json.Unmarshal([]byte(`{}`), out)
 	case "get_states":
-		return json.Unmarshal([]byte(`[]`), out)
+		list := []map[string]any{}
+		for _, id := range slices.Sorted(maps.Keys(h.states)) {
+			list = append(list, map[string]any{
+				"entity_id": id, "state": h.states[id], "attributes": map[string]any{}, "last_changed": "t", "last_updated": "t",
+			})
+		}
+		answer, _ := json.Marshal(list)
+		return json.Unmarshal(answer, out)
 	case "call_service":
 		h.services = append(h.services, string(raw))
 		return json.Unmarshal([]byte(`{"context":{"id":"01J"}}`), out)
@@ -279,6 +353,8 @@ func newFixture(t *testing.T, set []rules.Rule, extra ...catalog.Tool) fixture {
 			floors:   map[string]string{"kitchen": "ground", "cellar": "basement"},
 			registry: []string{"airlock", "other", "kitchen"},
 			unknown:  map[string]bool{},
+			states:   map[string]string{"light.kitchen": "on", "light.cellar": "off", "light.hall": "on"},
+			failing:  map[string]bool{},
 		},
 	}
 	f.journalDir = filepath.Join(t.TempDir(), "journal")

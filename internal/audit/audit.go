@@ -67,6 +67,9 @@ type Entry struct {
 	Diff       string `json:"diff,omitempty"`
 	Result     string `json:"result,omitempty"`
 	DurationMS int64  `json:"duration_ms,omitempty"`
+	// Omitted counts the items the owner's rules left out of a list. Which
+	// ones is not recorded.
+	Omitted int `json:"omitted,omitempty"`
 	// RulesHash is the hash of the owner's rule set after a change to it.
 	// The rule store compares its file with the last one at start.
 	RulesHash string `json:"rules_hash,omitempty"`

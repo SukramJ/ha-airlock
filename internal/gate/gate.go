@@ -5,7 +5,8 @@
 // in this order: the caller's identity, the kill switch and the client's
 // call limit, the owner's rules (ADR 0007) over the subjects the call is
 // about, as Home Assistant's registries place them now, the owner's
-// approval where the rules ask for one, the tool, redaction, the audit
+// approval where the rules ask for one, the tool, the filter that leaves
+// out of a list every item the rules do not allow, redaction, the audit
 // log. ha-airlock's own App is controlled and configured by no call,
 // whatever a rule says. A call that changes configuration is, beyond that,
 // bound to the state it would replace and recorded in the journal of
@@ -325,7 +326,43 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		entry.Result = "error: " + message
 		return Outcome{Allowed: true, Message: message}
 	}
+	result, withheld := g.filterList(runCtx, set, caller, &tool, args, result, entry)
+	if withheld != nil {
+		return *withheld
+	}
 	return finish(result, entry)
+}
+
+// filterList runs the filter over a listed read's result and notes it in
+// the audit entry. It returns the filtered result, or the outcome of a
+// result that is withheld. The result of any other tool passes unchanged.
+func (g *Gate) filterList(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool, args, result json.RawMessage,
+	entry *audit.Entry,
+) (json.RawMessage, *Outcome) {
+	if tool.Subjects.Source != catalog.SourceListed {
+		return result, nil
+	}
+	f, err := g.filter(ctx, set, caller, tool, args, result)
+	var r *refusal
+	switch {
+	case errors.As(err, &r):
+		entry.Decision, entry.Rules, entry.Result = r.decision, nil, "withheld: "+r.reason
+		return nil, &Outcome{Allowed: true, Message: r.message}
+	case err != nil:
+		entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "withheld"
+		return nil, &Outcome{Allowed: true, Message: "the result could not be filtered and was withheld"}
+	}
+	// A whole list keeps the rules that allowed it before it ran.
+	if tool.Result.Whole {
+		return f.result, nil
+	}
+	// The record counts what was left out, never which: the ids of denied
+	// subjects are not written down for anyone to read.
+	entry.Rules, entry.Omitted = f.deciding, f.omitted
+	if f.omitted > 0 {
+		entry.Decision = "filtered"
+	}
+	return f.result, nil
 }
 
 const rulesBroken = "ha-airlock refuses every call: its rules are not the ones last recorded; an administrator must accept or reset them on the ha-airlock page"
@@ -378,12 +415,10 @@ func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller
 	)
 	switch s.Source {
 	case catalog.SourceListed:
-		// A list is filtered by its items only from step 5 of ADR 0007 on.
-		// Until then it runs only where nothing would be left out.
 		if !reads {
 			return undeclared
 		}
-		return judged(rules.Unfiltered(set, caller, tool.Class), nil)
+		return listVerdict(set, caller, tool)
 	case catalog.SourceNone:
 		targets = []rules.Target{{Kind: rules.TargetNone}}
 	case catalog.SourceCreated:
@@ -457,6 +492,17 @@ func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller
 		return undeclared
 	}
 	return judged(rules.Decide(set, caller, tool.Class, targets), named)
+}
+
+// listVerdict decides a listed read before it runs. A list runs, and the
+// filter decides its items one by one. A list whose items are not one
+// subject each runs only where nothing would be left out (ADR 0007,
+// Deciding a call).
+func listVerdict(set []rules.Rule, caller rules.Caller, tool *catalog.Tool) verdict {
+	if tool.Result.Whole {
+		return judged(rules.Unfiltered(set, caller, tool.Class), nil)
+	}
+	return verdict{effect: rules.Allow, decision: string(rules.Allow)}
 }
 
 // judged turns the engine's decision into a verdict.

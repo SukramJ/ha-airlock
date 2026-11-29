@@ -176,6 +176,10 @@ type Shape struct {
 	// Whole says the items are not one subject each, so the list is not
 	// filtered item by item: it is returned whole or not at all.
 	Whole bool
+	// Registered says every item with an ID was read from the entity
+	// registry. One that has no entry by the time it is decided was
+	// removed in between, and is left out.
+	Registered bool
 }
 
 // Limit is an argument that bounds how many items a list holds.
@@ -278,7 +282,38 @@ func All() []Tool {
 	}
 	tools = append(tools, controlTools()...)
 	tools = append(tools, helperTools()...)
-	return append(tools, registryTools()...)
+	return withListNotes(append(tools, registryTools()...))
+}
+
+// withListNotes ends the description of every list with how the owner's
+// rules shape it: the client learns it once, from the description, because
+// a result does not say what it lacks.
+func withListNotes(tools []Tool) []Tool {
+	for i := range tools {
+		if r := tools[i].Result; r.Items != "" {
+			tools[i].Description += " " + ListNote(r)
+		}
+	}
+	return tools
+}
+
+// The sentences that tell a client how the owner's rules shape a list.
+const (
+	FilteredNote = "The owner's rules decide what this list holds: an item they do not allow is left out without notice."
+	AbsentNote   = "An entity they do not allow is listed as missing, like one that does not exist."
+	WholeNote    = "It runs only where the owner's rules allow reading every entity, because its entries cannot be " +
+		"told apart by entity."
+)
+
+// ListNote is the sentence a listed read's description ends with.
+func ListNote(r Shape) string {
+	switch {
+	case r.Whole:
+		return WholeNote
+	case r.Absent != "":
+		return FilteredNote + " " + AbsentNote
+	}
+	return FilteredNote
 }
 
 // Lookup returns the tool with the given name.

@@ -35,7 +35,7 @@ func entitiesList() Tool {
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
 		Result: Shape{
-			Items: "entities", ID: "entity_id", Flags: []string{"truncated"},
+			Items: "entities", ID: "entity_id", Flags: []string{"truncated"}, Registered: true,
 			Limit: Limit{Arg: "limit", Default: entitiesDefaultLimit, Flag: "truncated"},
 		},
 		Endpoints: []string{"websocket: config/entity_registry/list"},
@@ -97,8 +97,10 @@ func runEntitiesList(ctx context.Context, core Core, args json.RawMessage) (json
 		Disabled bool     `json:"disabled,omitempty"`
 		Hidden   bool     `json:"hidden,omitempty"`
 	}
+	// The list is returned whole: the gate cuts it to the limit after the
+	// owner's rules have left out what they deny, so that truncated says
+	// nothing about a denied entity.
 	entities := []entity{}
-	truncated := false
 	for i := range registry {
 		r := &registry[i]
 		if in.Domain != nil && !strings.HasPrefix(r.EntityID, *in.Domain+".") {
@@ -106,10 +108,6 @@ func runEntitiesList(ctx context.Context, core Core, args json.RawMessage) (json
 		}
 		if in.Label != nil && !contains(r.Labels, *in.Label) {
 			continue
-		}
-		if len(entities) == limit {
-			truncated = true
-			break
 		}
 		e := entity{EntityID: r.EntityID, Labels: r.Labels, Platform: r.Platform, Disabled: r.DisabledBy != nil, Hidden: r.HiddenBy != nil}
 		if e.Labels == nil {
@@ -129,7 +127,7 @@ func runEntitiesList(ctx context.Context, core Core, args json.RawMessage) (json
 	out, err := json.Marshal(struct {
 		Entities  []entity `json:"entities"`
 		Truncated bool     `json:"truncated"`
-	}{Entities: entities, Truncated: truncated})
+	}{Entities: entities})
 	if err != nil {
 		return nil, fmt.Errorf("encode result: %w", err)
 	}
