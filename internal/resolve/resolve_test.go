@@ -20,11 +20,37 @@ type home struct {
 	lists    map[string]string
 	entities map[string]string
 	fail     map[string]error
+	// calls counts the commands sent, by command.
+	calls map[string]int
+	// unanswered are ids that config/entity_registry/get_entries leaves
+	// out of its answer.
+	unanswered []string
 }
 
 func (h *home) Call(_ context.Context, command string, params, out any) error {
+	if h.calls == nil {
+		h.calls = map[string]int{}
+	}
+	h.calls[command]++
 	if err := h.fail[command]; err != nil {
 		return err
+	}
+	if command == "config/entity_registry/get_entries" {
+		answer := map[string]json.RawMessage{}
+		for _, id := range params.(map[string][]string)["entity_ids"] {
+			if slices.Contains(h.unanswered, id) {
+				continue
+			}
+			answer[id] = json.RawMessage("null")
+			if raw, ok := h.entities[id]; ok {
+				answer[id] = json.RawMessage(raw)
+			}
+		}
+		raw, err := json.Marshal(answer)
+		if err != nil {
+			return err
+		}
+		return json.Unmarshal(raw, out)
 	}
 	raw, ok := h.lists[command]
 	if command == "config/entity_registry/get" {
