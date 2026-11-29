@@ -17,7 +17,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
-	"github.com/SukramJ/ha-airlock/internal/policy"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 const (
@@ -133,13 +133,13 @@ func TestApprovedRequestYieldsTokensForTheChosenProfile(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 
-	tokens := f.tokens(t, policy.ProfileRemote)
+	tokens := f.tokens(t, rules.ProfileRemote)
 
 	identity, err := f.store.Verify(tokens.AccessToken)
 	if err != nil {
 		t.Fatalf("verify: %v", err)
 	}
-	if identity.ClientID != clientID || identity.Profile != policy.ProfileRemote {
+	if identity.ClientID != clientID || identity.Profile != rules.ProfileRemote {
 		t.Fatalf("identity = %+v", identity)
 	}
 	if tokens.ExpiresIn != oauth.AccessLifetime || tokens.RefreshToken == "" {
@@ -159,7 +159,7 @@ func TestApprovedRequestYieldsTokensForTheChosenProfile(t *testing.T) {
 func TestNothingAClientPresentsIsStoredInTheClear(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	code := f.approvedCode(t, policy.ProfileLocal)
+	code := f.approvedCode(t, rules.ProfileLocal)
 	tokens, err := f.store.Exchange(context.Background(), code, clientID, redirectURI, resource, verifier)
 	if err != nil {
 		t.Fatalf("exchange: %v", err)
@@ -203,7 +203,7 @@ func TestCodeIsHandedOutOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	p, _ := f.store.Park(request())
-	if err := f.store.Decide(context.Background(), p.UserCode, true, policy.ProfileLocal, admin); err != nil {
+	if err := f.store.Decide(context.Background(), p.UserCode, true, rules.ProfileLocal, admin); err != nil {
 		t.Fatalf("decide: %v", err)
 	}
 	if _, code, err := f.store.Collect(p.ID); err != nil || code == "" {
@@ -241,10 +241,10 @@ func TestDecisionNeedsAKnownProfileAndAnApprover(t *testing.T) {
 	if err := f.store.Decide(ctx, p.UserCode, true, "admin", admin); err == nil {
 		t.Error("an unknown profile was accepted")
 	}
-	if err := f.store.Decide(ctx, p.UserCode, true, policy.ProfileLocal, ""); err == nil {
+	if err := f.store.Decide(ctx, p.UserCode, true, rules.ProfileLocal, ""); err == nil {
 		t.Error("a decision without an approver was accepted")
 	}
-	if err := f.store.Decide(ctx, "AAAA-AAAA", true, policy.ProfileLocal, admin); !errors.Is(err, oauth.ErrUnknownRequest) {
+	if err := f.store.Decide(ctx, "AAAA-AAAA", true, rules.ProfileLocal, admin); !errors.Is(err, oauth.ErrUnknownRequest) {
 		t.Errorf("a wrong user code: %v", err)
 	}
 	if _, code, _ := f.store.Collect(p.ID); code != "" {
@@ -267,7 +267,7 @@ func TestApprovalThatCannotBeRecordedDoesNotTakeEffect(t *testing.T) {
 	}
 	p, _ := store.Park(request())
 
-	if err := store.Decide(context.Background(), p.UserCode, true, policy.ProfileLocal, admin); err == nil {
+	if err := store.Decide(context.Background(), p.UserCode, true, rules.ProfileLocal, admin); err == nil {
 		t.Fatal("an unrecorded approval was accepted")
 	}
 	if got, code, _ := store.Collect(p.ID); code != "" || got.Status != oauth.StatusPending {
@@ -287,7 +287,7 @@ func TestExchangeRefusesWhatDoesNotMatchTheRequest(t *testing.T) {
 	}
 	for name, c := range cases {
 		f := newFixture(t)
-		code := f.approvedCode(t, policy.ProfileLocal)
+		code := f.approvedCode(t, rules.ProfileLocal)
 		if _, err := f.store.Exchange(context.Background(), code, c[0], c[1], c[2], c[3]); !errors.Is(err, oauth.ErrInvalidGrant) {
 			t.Errorf("%s: %v, want invalid_grant", name, err)
 		}
@@ -304,7 +304,7 @@ func TestExchangeRefusesWhatDoesNotMatchTheRequest(t *testing.T) {
 func TestCodePresentedTwiceEndsTheGrantItProduced(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	code := f.approvedCode(t, policy.ProfileLocal)
+	code := f.approvedCode(t, rules.ProfileLocal)
 	tokens, err := f.store.Exchange(context.Background(), code, clientID, redirectURI, resource, verifier)
 	if err != nil {
 		t.Fatalf("first exchange: %v", err)
@@ -328,7 +328,7 @@ func TestCodePresentedTwiceEndsTheGrantItProduced(t *testing.T) {
 func TestCodeAndParkedRequestExpire(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	code := f.approvedCode(t, policy.ProfileLocal)
+	code := f.approvedCode(t, rules.ProfileLocal)
 	f.clock.Advance(oauth.CodeLifetime + time.Second)
 	if _, err := f.store.Exchange(context.Background(), code, clientID, redirectURI, resource, verifier); !errors.Is(err, oauth.ErrInvalidGrant) {
 		t.Fatalf("exchange of an expired code: %v", err)
@@ -339,7 +339,7 @@ func TestCodeAndParkedRequestExpire(t *testing.T) {
 	if _, _, err := f.store.Collect(p.ID); !errors.Is(err, oauth.ErrUnknownRequest) {
 		t.Fatalf("collect of an expired request: %v", err)
 	}
-	if err := f.store.Decide(context.Background(), p.UserCode, true, policy.ProfileLocal, admin); !errors.Is(err, oauth.ErrUnknownRequest) {
+	if err := f.store.Decide(context.Background(), p.UserCode, true, rules.ProfileLocal, admin); !errors.Is(err, oauth.ErrUnknownRequest) {
 		t.Fatalf("decision on an expired request: %v", err)
 	}
 }
@@ -347,7 +347,7 @@ func TestCodeAndParkedRequestExpire(t *testing.T) {
 func TestAccessTokenExpiresAndTheRefreshTokenRenewsIt(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	tokens := f.tokens(t, policy.ProfileLocal)
+	tokens := f.tokens(t, rules.ProfileLocal)
 	f.clock.Advance(oauth.AccessLifetime + time.Second)
 	if _, err := f.store.Verify(tokens.AccessToken); !errors.Is(err, oauth.ErrInvalidToken) {
 		t.Fatalf("expired access token: %v", err)
@@ -361,7 +361,7 @@ func TestAccessTokenExpiresAndTheRefreshTokenRenewsIt(t *testing.T) {
 	if renewed.RefreshToken == tokens.RefreshToken || renewed.AccessToken == tokens.AccessToken {
 		t.Fatal("refresh returned a token it had issued before")
 	}
-	if identity, err := f.store.Verify(renewed.AccessToken); err != nil || identity.Profile != policy.ProfileLocal {
+	if identity, err := f.store.Verify(renewed.AccessToken); err != nil || identity.Profile != rules.ProfileLocal {
 		t.Fatalf("renewed access token: %+v, %v", identity, err)
 	}
 }
@@ -369,7 +369,7 @@ func TestAccessTokenExpiresAndTheRefreshTokenRenewsIt(t *testing.T) {
 func TestReplacedRefreshTokenPresentedAgainEndsTheGrant(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	tokens := f.tokens(t, policy.ProfileLocal)
+	tokens := f.tokens(t, rules.ProfileLocal)
 	renewed, err := f.store.Refresh(context.Background(), tokens.RefreshToken, clientID)
 	if err != nil {
 		t.Fatalf("refresh: %v", err)
@@ -393,7 +393,7 @@ func TestReplacedRefreshTokenPresentedAgainEndsTheGrant(t *testing.T) {
 func TestRefreshTokenIsBoundToItsClient(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	tokens := f.tokens(t, policy.ProfileLocal)
+	tokens := f.tokens(t, rules.ProfileLocal)
 
 	if _, err := f.store.Refresh(context.Background(), tokens.RefreshToken, "https://evil.example/metadata.json"); !errors.Is(err, oauth.ErrInvalidGrant) {
 		t.Fatalf("refresh by another client: %v", err)
@@ -406,7 +406,7 @@ func TestRefreshTokenIsBoundToItsClient(t *testing.T) {
 func TestRevokedGrantStopsWorkingAtOnce(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	tokens := f.tokens(t, policy.ProfileLocal)
+	tokens := f.tokens(t, rules.ProfileLocal)
 	grant := f.store.Grants()[0]
 
 	if err := f.store.Revoke(context.Background(), grant.ID, admin); err != nil {
@@ -427,7 +427,7 @@ func TestRevokedGrantStopsWorkingAtOnce(t *testing.T) {
 func TestGrantSurvivesARestartAndAnUnusedOneRunsOut(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	tokens := f.tokens(t, policy.ProfileRemote)
+	tokens := f.tokens(t, rules.ProfileRemote)
 
 	f.open(t)
 
@@ -438,7 +438,7 @@ func TestGrantSurvivesARestartAndAnUnusedOneRunsOut(t *testing.T) {
 	if err != nil {
 		t.Fatalf("refresh after a restart: %v", err)
 	}
-	if identity, err := f.store.Verify(renewed.AccessToken); err != nil || identity.Profile != policy.ProfileRemote {
+	if identity, err := f.store.Verify(renewed.AccessToken); err != nil || identity.Profile != rules.ProfileRemote {
 		t.Fatalf("identity after a restart: %+v, %v", identity, err)
 	}
 

@@ -6,7 +6,7 @@ the installed Apps — available to an AI assistant, and treats that assistant
 as untrusted: every tool call passes one chain.
 
 ```
-Auth → Profile → Policy → (Approval) → Execution → Redaction → Audit
+Auth → Profile → Rules → (Approval) → Execution → Redaction → Audit
 ```
 
 > **Status: concept.** Nothing is implemented yet. The repository holds the
@@ -17,7 +17,7 @@ Auth → Profile → Policy → (Approval) → Execution → Redaction → Audit
 - **Diagnose** Home Assistant comprehensively: states, logs, traces,
   repairs, integration diagnostics — redacted before they leave the house.
 - **Control** released entities, **configure** automations and dashboards,
-  **operate** Apps, backups and updates — each tier switchable per policy.
+  **operate** Apps, backups and updates — each opened by the owner's rules.
 - **Ask first.** Risky actions are approved out-of-band inside Home
   Assistant, never through the model's own channel.
 - **Show everything.** An append-only, hash-chained audit log and a UI in

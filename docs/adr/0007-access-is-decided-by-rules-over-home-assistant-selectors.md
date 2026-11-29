@@ -161,18 +161,18 @@ loosens a result; both are properties a test checks over permutations.
   is part of the engine from step 1 and tested there, and every control
   tool for them that a later record adds is tested against it.
 - **A change of what a selector reads** — an entity moved to another
-  area, an area to another floor (`internal/catalog/registries.go:635`,
-  `:101`) — is decided against the state before and after, and asks at
+  area, an area to another floor (`internal/catalog/registries.go:659`,
+  `:106`) — is decided against the state before and after, and asks at
   least. A client cannot move an entity into an area it may control
   without the owner's approval. A change of an area's floor is decided
   over the area before and after.
   ADR 0006's ban on writing labels stays and now protects every label a
   rule names.
 - **For a write, the decision is not taken from a cache.** The gate
-  reads the subject's entity, device and area entries when it decides and
-  again before it runs, as it does today for the control label
-  (ADR 0005; `internal/gate/gate.go:700-716`). A snapshot serves lists
-  and the page.
+  reads the subject's entity, device and area entries when it decides
+  (`internal/resolve`); a call parked for approval is decided again, from
+  fresh reads and the rules then in force, when it is repeated, before the
+  approval is used. A snapshot serves lists and the page.
 
 `ask` is ADR 0005's approval for `control`: out of band, bound to
 client, tool and arguments, single use, expiring. For a `configure`
@@ -190,7 +190,7 @@ to the state it was shown against.
   not. Its own Core user, its rule store and its kill switch are reached
   by no tool.
 - The kill switch, checked before the rules
-  (`internal/gate/gate.go:202`), and rate limit, redaction and audit.
+  (`internal/gate/gate.go:244`), and rate limit, redaction and audit.
 - The catalogue. "Allow everything" allows what the catalogue has; there
   is no generic service call. Control today is lights, switches and
   `input_boolean`; a rule for climate has an effect when its tools exist.

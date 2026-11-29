@@ -18,6 +18,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // helpers is the configuration two test tools change: helper_set replaces
@@ -104,11 +105,16 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 				return object, json.RawMessage(`{}`), nil
 			}
 		}
-		return catalog.Change{Summary: "Take back", Object: object, Holder: object, Before: json.RawMessage(present), After: state, Apply: apply}, nil
+		return catalog.Change{Summary: "Take back", Object: object, Before: json.RawMessage(present), After: state, Apply: apply}, nil
 	}
+	named := catalog.Subjects{Source: catalog.SourceNamed, Of: rules.TargetEntity, Named: func(args json.RawMessage) ([]string, error) {
+		entity, _, err := decode(args)
+		return []string{entity}, err
+	}}
+	class := rules.Configure(string(catalog.KindHelper))
 	return []catalog.Tool{
 		{
-			Name: "helper_drop", Tier: catalog.R2, Kind: catalog.KindHelper,
+			Name: "helper_drop", Tier: catalog.R2, Kind: catalog.KindHelper, Class: class, Subjects: named,
 			Plan: func(_ context.Context, _ catalog.Core, args json.RawMessage) (catalog.Change, error) {
 				entity, _, err := decode(args)
 				if err != nil {
@@ -134,7 +140,7 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 			},
 		},
 		{
-			Name: "helper_set", Tier: catalog.R2, Kind: catalog.KindHelper,
+			Name: "helper_set", Tier: catalog.R2, Kind: catalog.KindHelper, Class: class, Subjects: named,
 			Revert: func(_ context.Context, _ catalog.Core, object string, before, _ json.RawMessage) (catalog.Change, error) {
 				return replace(object, before)
 			},
@@ -151,13 +157,14 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 					return catalog.Change{}, errors.New("there is no such helper")
 				}
 				return catalog.Change{
-					Summary: "Change helper " + entity, Object: entity, Name: "Guests", Holder: entity,
+					Summary: "Change helper " + entity, Object: entity, Name: "Guests",
 					Before: json.RawMessage(before), After: json.RawMessage(after), Apply: write(entity, after), Left: h.left,
 				}, nil
 			},
 		},
 		{
-			Name: "helper_new", Tier: catalog.R2, Kind: catalog.KindHelper,
+			Name: "helper_new", Tier: catalog.R2, Kind: catalog.KindHelper, Class: class,
+			Subjects: catalog.Subjects{Source: catalog.SourceCreated, Creates: "input_boolean"},
 			Revert: func(_ context.Context, _ catalog.Core, object string, _, _ json.RawMessage) (catalog.Change, error) {
 				return replace(object, nil)
 			},
@@ -180,16 +187,17 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 	}
 }
 
-// changing returns a fixture whose Home Assistant holds one released
-// helper, input_boolean.guest, and one that is not, input_boolean.private.
-func changing(t *testing.T, policyText string) (*fixture, *helpers) {
+// changing returns a fixture whose Home Assistant holds one helper the
+// rules of changeRules open, input_boolean.guest, and one they do not,
+// input_boolean.private.
+func changing(t *testing.T, set []rules.Rule) (*fixture, *helpers) {
 	t.Helper()
 	h := &helpers{states: map[string]string{
 		"input_boolean.guest":   `{"name":"Guests"}`,
 		"input_boolean.private": `{"name":"Private"}`,
 	}}
 	var f fixture
-	f = newFixture(t, parsePolicy(t, policyText), h.tools(&f)...)
+	f = newFixture(t, set, h.tools(&f)...)
 	f.home.setLabels("input_boolean.guest", "airlock")
 	f.home.setLabels("input_boolean.private", "kitchen")
 	return &f, h
@@ -199,7 +207,7 @@ const setGuest = `{"entity_id":"input_boolean.guest","name":"Visitors"}`
 
 func TestChangeWaitsWithItsDifferenceAndIsMadeAfterApproval(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 
 	if out := f.call(t, localClient, "helper_set", setGuest); !out.Waiting || out.Allowed || h.state("input_boolean.guest") != `{"name":"Guests"}` {
 		t.Fatalf("first call = %+v, state %s", out, h.state("input_boolean.guest"))
@@ -257,7 +265,7 @@ func TestChangeWaitsWithItsDifferenceAndIsMadeAfterApproval(t *testing.T) {
 // the owner is shown the new difference.
 func TestApprovalDoesNotApplyOnceTheObjectHasChanged(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	f.call(t, localClient, "helper_set", setGuest)
 	f.decide(t, true)
 	h.set("input_boolean.guest", `{"name":"Renamed by hand"}`)
@@ -276,41 +284,46 @@ func TestApprovalDoesNotApplyOnceTheObjectHasChanged(t *testing.T) {
 	}
 }
 
-func TestKindThePolicyDoesNotOpenIsRefusedBeforeHomeAssistantIsRead(t *testing.T) {
+func TestKindNoRuleOpensIsRefusedBeforeHomeAssistantIsRead(t *testing.T) {
 	t.Parallel()
-	for name, text := range map[string]string{
-		"kind not mentioned": `{"version":1,"profiles":{"local":{"R2":"approval"}}}`,
-		"kind denied":        `{"version":1,"profiles":{"local":{"R2":"approval"}},"configuration":{"local":{"helper":{"change":"deny"}}}}`,
-		"another kind open":  `{"version":1,"profiles":{"local":{"R2":"approval"}},"configuration":{"local":{"scene":{"change":"approval"}}}}`,
+	denied := append(changeRules(), rules.Rule{
+		ID: "no-helpers", Enabled: true, Subject: rules.Selector{All: true},
+		Classes: []rules.Class{rules.Configure(string(catalog.KindHelper))}, Effect: rules.Deny,
+	})
+	for name, set := range map[string][]rules.Rule{
+		"no rule for the kind":  defaultRules(),
+		"kind denied":           denied,
+		"another kind open":     with(defaultRules(), rules.Ask, rules.Configure(string(catalog.KindScene))),
+		"for the other profile": {{ID: "remote", Enabled: true, Clients: rules.Clients{Profile: rules.ProfileRemote}, Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Configure(string(catalog.KindHelper))}, Effect: rules.Ask}},
 	} {
-		f, h := changing(t, text)
+		f, h := changing(t, set)
 		out := f.call(t, localClient, "helper_set", setGuest)
 		if out.Allowed || out.Waiting || h.plans != 0 || len(f.approvals.Pending()) != 0 {
 			t.Errorf("%s: call = %+v, plans = %d", name, out, h.plans)
 		}
-		if r := f.records(t)[0]; r["decision"] != "kind_denied" || r["result"] != "refused" {
+		if r := f.records(t)[0]; r["decision"] != "deny" || !strings.HasPrefix(r["result"].(string), "refused: ") {
 			t.Errorf("%s: record = %v", name, r)
 		}
 	}
 }
 
-func TestObjectWithoutTheLabelIsChangedOnlyIfItsKindIsReleasedAsAWhole(t *testing.T) {
+func TestObjectNoRuleSelectsIsNotChanged(t *testing.T) {
 	t.Parallel()
 	const setPrivate = `{"entity_id":"input_boolean.private","name":"Open"}`
-	f, _ := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	out := f.call(t, localClient, "helper_set", setPrivate)
-	if out.Allowed || out.Waiting || len(f.approvals.Pending()) != 0 || !strings.Contains(out.Message, "not released") {
-		t.Fatalf("call for an object without the label = %+v", out)
+	if out.Allowed || out.Waiting || len(f.approvals.Pending()) != 0 || h.plans != 0 {
+		t.Fatalf("call for an object no rule selects = %+v", out)
 	}
-	if r := f.records(t)[0]; r["decision"] != "not_released" {
+	if r := f.records(t)[0]; r["decision"] != "deny" {
 		t.Fatalf("record = %v", r)
 	}
 
-	f, h := changing(t, `{"version":1,"profiles":{"local":{"R2":"approval"}},"configuration":{"local":{"helper":{"change":"approval","release":"all"}}}}`)
+	f, h = changing(t, with(defaultRules(), rules.Allow, rules.Configure(string(catalog.KindHelper))))
 	if out := f.call(t, localClient, "helper_set", setPrivate); !out.Waiting {
-		t.Fatalf("with the kind released as a whole: %+v", out)
+		t.Fatalf("with every helper open: %+v", out)
 	}
-	// Released is not approved.
+	// Allowed is not approved: a change always waits for the owner.
 	if h.state("input_boolean.private") != `{"name":"Private"}` {
 		t.Fatal("the object was changed without an approval")
 	}
@@ -318,7 +331,7 @@ func TestObjectWithoutTheLabelIsChangedOnlyIfItsKindIsReleasedAsAWhole(t *testin
 
 func TestChangeIsNotMadeWhenTheJournalCannotRecordIt(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	f.call(t, localClient, "helper_set", setGuest)
 	f.decide(t, true)
 	if err := os.RemoveAll(f.journalDir); err != nil {
@@ -338,7 +351,7 @@ func TestChangeIsNotMadeWhenTheJournalCannotRecordIt(t *testing.T) {
 
 func TestWriteThatFailsIsNotedInTheJournal(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	h.fail = errors.New("home assistant refused: token abcdefgh12345678abcdefgh12345678 is not valid")
 	f.call(t, localClient, "helper_set", setGuest)
 	f.decide(t, true)
@@ -354,18 +367,18 @@ func TestWriteThatFailsIsNotedInTheJournal(t *testing.T) {
 	}
 }
 
-// What ha-airlock created carries the control label afterwards, beside the
-// labels Home Assistant gave it, and the owner was told so before approving.
-func TestCreatedObjectIsGivenTheControlLabel(t *testing.T) {
+// A creation is decided by the domain it creates, shown to the owner, and
+// made; nothing is labelled afterwards.
+func TestCreatedObjectIsMadeAndNotLabelled(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	const create = `{"name":"Party"}`
 
 	if out := f.call(t, localClient, "helper_new", create); !out.Waiting {
 		t.Fatalf("first call = %+v", out)
 	}
 	shown := f.approvals.Pending()[0].Change
-	if len(shown.Before) != 0 || string(shown.After) != `{"name":"Party"}` || shown.Object != "" || !strings.Contains(shown.Note, `the label "airlock"`) {
+	if len(shown.Before) != 0 || string(shown.After) != `{"name":"Party"}` || shown.Object != "" || shown.Note != "" {
 		t.Fatalf("the owner is shown %+v", shown)
 	}
 	f.decide(t, true)
@@ -373,8 +386,8 @@ func TestCreatedObjectIsGivenTheControlLabel(t *testing.T) {
 	if out := f.call(t, localClient, "helper_new", create); !out.Allowed || h.state("input_boolean.new") != `{"name":"Party"}` {
 		t.Fatalf("call after approval = %+v", out)
 	}
-	if got := f.home.labelsOf("input_boolean.new"); len(got) != 2 || got[0] != "kitchen" || got[1] != "airlock" {
-		t.Fatalf("labels of the new object = %v, want kitchen and airlock", got)
+	if got := f.home.labelsOf("input_boolean.new"); len(got) != 1 || got[0] != "kitchen" || len(f.home.updates) != 0 {
+		t.Fatalf("labels of the new object = %v, registry writes %v; want only what Home Assistant gave it", got, f.home.updates)
 	}
 	if journal := f.journal.List(); len(journal) != 1 || journal[0].Object != "input_boolean.new" || len(journal[0].Before) != 0 {
 		t.Fatalf("journal = %+v", journal)
@@ -383,7 +396,7 @@ func TestCreatedObjectIsGivenTheControlLabel(t *testing.T) {
 
 func TestChangeAboveTheBoundIsRefusedNotCut(t *testing.T) {
 	t.Parallel()
-	f, _ := changing(t, changePolicy)
+	f, _ := changing(t, changeRules())
 	args := `{"entity_id":"input_boolean.guest","name":"` + strings.Repeat("x", approval.MaxDifferenceBytes) + `"}`
 
 	out := f.call(t, localClient, "helper_set", args)
@@ -425,8 +438,9 @@ func TestToolOfR2ThatDoesNotDeclareItsChangeIsRefused(t *testing.T) {
 		}},
 	}
 	for name, tool := range cases {
-		tool.Name = "odd"
-		f := newFixture(t, parsePolicy(t, changePolicy), tool)
+		tool.Name, tool.Class = "odd", rules.Configure(string(catalog.KindHelper))
+		tool.Subjects = catalog.Subjects{Source: catalog.SourceCreated, Creates: "input_boolean"}
+		f := newFixture(t, changeRules(), tool)
 		out := f.call(t, localClient, "odd", `{}`)
 		if out.Allowed || out.Waiting || ran {
 			t.Errorf("%s: call = %+v, ran = %t", name, out, ran)
@@ -439,10 +453,10 @@ func TestToolOfR2ThatDoesNotDeclareItsChangeIsRefused(t *testing.T) {
 
 func TestNoConfigurationIsChangedWithoutAJournal(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	without := gate.New(gate.Config{
-		Policy: parsePolicy(t, changePolicy), Audit: unrecorded{}, Core: f.home, Tools: h.tools(f),
-		Timeout: 5 * time.Second, Approvals: f.approvals, Rules: soundRules{},
+		Audit: unrecorded{}, Core: f.home, Tools: h.tools(f),
+		Timeout: 5 * time.Second, Approvals: f.approvals, Rules: f.rules, App: testSlug,
 	})
 
 	out, err := without.Call(context.Background(), localClient, "helper_set", json.RawMessage(setGuest))
@@ -478,7 +492,7 @@ func lastRecord(t *testing.T, f *fixture) map[string]any {
 
 func TestUndoWritesTheStateBeforeBackOnceAndIsRecorded(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	change := made(t, f, "helper_set", setGuest)
 
 	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil {
@@ -510,7 +524,7 @@ func TestUndoWritesTheStateBeforeBackOnceAndIsRecorded(t *testing.T) {
 // it since, writing the earlier state back would undo their work too.
 func TestUndoWritesNothingIfTheObjectHasChangedSince(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	change := made(t, f, "helper_set", setGuest)
 	h.set("input_boolean.guest", `{"name":"Renamed by hand"}`)
 
@@ -533,7 +547,7 @@ func TestUndoWritesNothingIfTheObjectHasChangedSince(t *testing.T) {
 // the undo compares against that one.
 func TestUndoComparesAgainstTheStateHomeAssistantHeldAfterTheChange(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	const held = `{"name":"Visitors","step":1}`
 	h.holds = held
 	change := made(t, f, "helper_set", setGuest)
@@ -556,7 +570,7 @@ func TestUndoComparesAgainstTheStateHomeAssistantHeldAfterTheChange(t *testing.T
 // says so, and the journal keeps the state that was asked for.
 func TestChangeWhoseStateCannotBeReadBackIsStillRecorded(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	h.unreadable = true
 	change := made(t, f, "helper_set", setGuest)
 
@@ -570,7 +584,7 @@ func TestChangeWhoseStateCannotBeReadBackIsStillRecorded(t *testing.T) {
 
 func TestUndoOfACreationDeletesWhatWasCreated(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	change := made(t, f, "helper_new", `{"name":"Party"}`)
 
 	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil {
@@ -585,34 +599,26 @@ func TestUndoOfACreationDeletesWhatWasCreated(t *testing.T) {
 	}
 }
 
-// A deleted object comes back with the control label exactly if it carried
-// it when it was deleted.
-func TestUndoOfADeletionCreatesTheObjectAgainWithTheLabelItCarried(t *testing.T) {
+// A deleted object comes back as it was; nothing labels it.
+func TestUndoOfADeletionCreatesTheObjectAgain(t *testing.T) {
 	t.Parallel()
-	all := `{"version":1,"profiles":{"local":{"R2":"approval"}},"configuration":{"local":{"helper":{"change":"approval","release":"all"}}}}`
-	for entity, want := range map[string]string{"input_boolean.guest": "airlock", "input_boolean.private": ""} {
-		f, h := changing(t, all)
-		change := made(t, f, "helper_drop", `{"entity_id":"`+entity+`"}`)
-		if change.Released != (want != "") {
-			t.Fatalf("%s: journal says released = %t", entity, change.Released)
-		}
+	f, h := changing(t, changeRules())
+	change := made(t, f, "helper_drop", `{"entity_id":"input_boolean.guest"}`)
 
-		if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil {
-			t.Fatalf("%s: undo: %v", entity, err)
-		}
-
-		if h.state(entity) == "" {
-			t.Fatalf("%s was not created again", entity)
-		}
-		if got := strings.Join(f.home.labelsOf(entity), ","); got != want {
-			t.Errorf("%s: labels after the undo = %q, want %q", entity, got, want)
-		}
+	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil {
+		t.Fatalf("undo: %v", err)
+	}
+	if h.state("input_boolean.guest") != `{"name":"Guests"}` {
+		t.Fatal("the helper was not created again")
+	}
+	if got := f.home.labelsOf("input_boolean.guest"); len(got) != 0 || len(f.home.updates) != 0 {
+		t.Errorf("labels after the undo = %v, registry writes %v", got, f.home.updates)
 	}
 }
 
 func TestThereIsNothingToUndoForAChangeThatWasNotMade(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	h.fail = errors.New("home assistant refused")
 	f.call(t, localClient, "helper_set", setGuest)
 	f.decide(t, true)
@@ -637,7 +643,7 @@ func TestThereIsNothingToUndoForAChangeThatWasNotMade(t *testing.T) {
 // kill switch is engaged.
 func TestUndoWorksWhileTheServerIsHalted(t *testing.T) {
 	t.Parallel()
-	f, h := changing(t, changePolicy)
+	f, h := changing(t, changeRules())
 	change := made(t, f, "helper_set", setGuest)
 	f.halted.Store(true)
 

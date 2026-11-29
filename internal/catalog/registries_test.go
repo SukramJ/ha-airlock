@@ -170,7 +170,7 @@ func TestRegistryCreationIsPlannedFromTheArgumentsAndWritesOnlyWhenApplied(t *te
 	for _, c := range cases {
 		home := newRegistryHome()
 		change, err := registryPlan(t, home, c.tool, c.args)
-		if err != nil || string(change.After) != c.after || len(change.Before) != 0 || change.Object != "" || change.Holder != "" {
+		if err != nil || string(change.After) != c.after || len(change.Before) != 0 || change.Object != "" {
 			t.Errorf("%s: plan = %+v, %v", c.tool, change, err)
 			continue
 		}
@@ -216,8 +216,8 @@ func TestRegistryUpdateIsPlannedAgainstTheStoredEntryAndSendsOnlyTheNamedFields(
 			t.Errorf("%s: %v", c.tool, err)
 			continue
 		}
-		if change.Object != c.object || change.Holder != c.holder || string(change.Before) != c.before || string(change.After) != c.after {
-			t.Errorf("%s: object %q holder %q\nbefore %s\nafter  %s", c.tool, change.Object, change.Holder, change.Before, change.After)
+		if change.Object != c.object || string(change.Before) != c.before || string(change.After) != c.after {
+			t.Errorf("%s: object %q\nbefore %s\nafter  %s", c.tool, change.Object, change.Before, change.After)
 		}
 		if len(home.writes()) != 0 {
 			t.Errorf("%s wrote while planning: %v", c.tool, home.writes())
@@ -279,7 +279,7 @@ func TestRegistryToolsPlanTheWayBack(t *testing.T) {
 	t.Parallel()
 	home := newRegistryHome()
 	change, err := registryRevert(t, home, "area_create", "attic", "", `{"name":"Attic"}`)
-	if err != nil || change.Object != "attic" || change.Holder != "attic" || len(change.Before) == 0 || len(change.After) != 0 {
+	if err != nil || change.Object != "attic" || len(change.Before) == 0 || len(change.After) != 0 {
 		t.Fatalf("back from an area's creation: %+v, %v", change, err)
 	}
 	if _, _, err := change.Apply(context.Background(), home); err != nil || len(home.writes()) != 1 ||
@@ -289,7 +289,7 @@ func TestRegistryToolsPlanTheWayBack(t *testing.T) {
 
 	home = newRegistryHome()
 	change, err = registryRevert(t, home, "label_create", "spare", "", `{"name":"Spare"}`)
-	if err != nil || change.Object != "spare" || change.Holder != "" {
+	if err != nil || change.Object != "spare" {
 		t.Fatalf("back from a label's creation: %+v, %v", change, err)
 	}
 	if _, _, err := change.Apply(context.Background(), home); err != nil || len(home.writes()) != 1 ||

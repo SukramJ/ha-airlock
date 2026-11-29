@@ -11,6 +11,7 @@ import (
 	"context"
 	"encoding/json"
 
+	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -53,39 +54,6 @@ const (
 // Kinds returns every kind of configuration.
 func Kinds() []Kind {
 	return []Kind{KindHelper, KindArea, KindLabel, KindEntity, KindScene, KindScript, KindAutomation, KindDashboard}
-}
-
-// Carrier is what carries the label that releases an object of a kind for
-// change, and what ha-airlock labels when it creates one.
-type Carrier string
-
-// The carriers.
-const (
-	// CarrierUndeclared is a kind no tool may change yet.
-	CarrierUndeclared Carrier = ""
-	// CarrierEntity: the object's entity carries the label, in the entity
-	// registry.
-	CarrierEntity Carrier = "entity"
-	// CarrierArea: the area carries the label itself, in the area registry.
-	CarrierArea Carrier = "area"
-	// CarrierNone: the object carries no label. A label cannot carry one.
-	CarrierNone Carrier = "none"
-)
-
-// Carrier returns what carries the label for objects of the kind. A kind
-// gets its carrier with its first tool; until then it has none declared
-// and the gate changes nothing of it.
-func (k Kind) Carrier() Carrier {
-	switch k {
-	case KindHelper, KindEntity:
-		return CarrierEntity
-	case KindArea:
-		return CarrierArea
-	case KindLabel:
-		return CarrierNone
-	default:
-		return CarrierUndeclared
-	}
 }
 
 // Core is the connection to Home Assistant Core a tool works with.
@@ -159,7 +127,9 @@ const (
 type Subjects struct {
 	Source Source
 	// Of is what one subject is: an entity, an area, a floor or a label.
-	// For SourceNone and SourceCreated it is rules.TargetNone.
+	// For SourceNone it is rules.TargetNone. For SourceCreated it is
+	// rules.TargetNone, or rules.TargetArea for a creation that places
+	// the new area with Places.
 	Of rules.TargetKind
 	// Named returns the subjects the arguments name, with the check the
 	// tool itself applies to them. Set exactly for SourceNamed.
@@ -167,6 +137,12 @@ type Subjects struct {
 	// Creates is the domain whose entity a creation makes; empty for a
 	// creation that makes no entity, such as an area.
 	Creates string
+	// Places returns what a call sets that a selector reads: an entity's
+	// area, an area's floor. The gate decides the call over its subject
+	// as it is and as the call would leave it (ADR 0007, Deciding a call).
+	// Nil for a tool that sets none of it; a tool that sends such a field
+	// without it fails the catalogue test.
+	Places func(args json.RawMessage) (resolve.Placement, error)
 }
 
 // Change is what one call of a tool of tier R2 would change, stated by the
@@ -181,11 +157,6 @@ type Change struct {
 	// calls it now. Both are empty for a creation.
 	Object string
 	Name   string
-	// Holder is what carries the label that releases the object for
-	// change: an entity id or an area id, as the kind's Carrier says.
-	// Empty for a creation, which has nothing to release, and for a kind
-	// whose objects carry no label.
-	Holder string
 	// Before is the object as Home Assistant holds it; absent for a
 	// creation. After is the object as the call would leave it; absent for
 	// a deletion.

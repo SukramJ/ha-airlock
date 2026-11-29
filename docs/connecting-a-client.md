@@ -54,42 +54,13 @@ the page.
 
 ## Profiles
 
-A profile decides what a client may do. You assign it when you approve.
+A profile is a name the owner's rules can apply to (`docs/rules.md`). You
+assign it when you approve: `local` or `remote`. The rules a first start
+creates let every client read and diagnose, and nothing else.
 
-| Profile | Without a policy file |
-| --- | --- |
-| `local` | may read and diagnose |
-| `remote` | may do nothing yet |
-
-To change this, put a file `policy.json` into the App's configuration
-folder. Home Assistant keeps one such folder per App, beside its own
-configuration and outside the App's private data; the Supervisor creates
-it when ha-airlock starts and includes it in backups. Apps that edit
-files — the file editor, Samba, the SSH App — show it as
-`/addon_configs/<id>_ha_airlock`, where the id belongs to the App
-repository; installed from this repository's address it is
-`/addon_configs/816cd011_ha_airlock`. ha-airlock itself
-can only read it. The file is read when ha-airlock starts, so restart the
-App after changing it.
-
-A `policy.json` in the App's private data directory, where earlier
-versions read it, stops ha-airlock from starting: move or remove it.
-
-```json
-{
-  "version": 1,
-  "profiles": {
-    "local":  { "R0": "allow" },
-    "remote": { "R0": "deny" }
-  }
-}
-```
-
-`R0` to `R4` are the risk tiers; `R0` is reading and diagnosing, and no
-tool of a higher tier exists yet. Whatever the file does not allow is
-denied. A file with a key, profile, tier or decision ha-airlock does not
-know is rejected as a whole, and the App does not start — a misspelt rule
-is not silently ignored.
+The policy file `policy.json` of earlier versions is not read any more; if
+one is left in the App's configuration folder or data directory, the page
+says so until you remove it.
 
 ## Revoking
 
@@ -136,15 +107,7 @@ written to the audit log; releasing does not.
 
 Each approved application may make a number of tool calls per minute: 60
 with the `local` profile, 30 with `remote`. Calls that are refused count
-too. To change the numbers, add `limits` to `policy.json`:
-
-```json
-{
-  "version": 1,
-  "profiles": { "local": { "R0": "allow" } },
-  "limits": { "local": { "calls_per_minute": 20 } }
-}
-```
+too. The numbers cannot be changed in this version.
 
 ## Clients this was tried with
 
@@ -159,6 +122,6 @@ No other client has been tried.
 ## Not there yet
 
 - Tools that change the system or files, and most kinds of
-  configuration: only toggle helpers can be changed, see
-  `docs/changing-configuration.md`. What exists today is in
+  configuration: helpers, areas, labels and the entity registry can be
+  changed, see `docs/changing-configuration.md`. What exists today is in
   `docs/tools.md`.

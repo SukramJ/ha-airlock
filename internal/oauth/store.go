@@ -28,7 +28,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
-	"github.com/SukramJ/ha-airlock/internal/policy"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // Lifetimes. An authorization code is redeemed within seconds by a working
@@ -227,7 +227,7 @@ func (s *Store) PendingRequests() []Pending {
 // Decide records an administrator's decision on the request with the given
 // user code. approver is the Home Assistant user the Supervisor named.
 func (s *Store) Decide(ctx context.Context, userCode string, approve bool, profile, approver string) error {
-	if approve && profile != policy.ProfileLocal && profile != policy.ProfileRemote {
+	if approve && profile != rules.ProfileLocal && profile != rules.ProfileRemote {
 		return fmt.Errorf("oauth: unknown profile %q", profile)
 	}
 	if approver == "" {

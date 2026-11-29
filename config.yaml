@@ -5,7 +5,7 @@
 # with (supervisor/apps/app.py:1199 at 98a2322). Raise the version with
 # every change to ingress, ports, options or permissions.
 name: ha-airlock
-version: "0.10.0-dev"
+version: "0.11.0-dev"
 slug: ha_airlock
 description: MCP gateway for Home Assistant with client approval, redaction and an audit log. Read-only diagnostic tools so far.
 url: https://github.com/SukramJ/ha-airlock
@@ -13,8 +13,8 @@ arch:
   - aarch64
   - amd64
 
-# hassio_api lets ha-airlock ask the Supervisor where Core listens; the
-# default role covers that. homeassistant_api opens the Supervisor's proxy
+# hassio_api lets ha-airlock ask the Supervisor where Core listens and
+# what its own slug is (/addons/self/info); the default role covers both. homeassistant_api opens the Supervisor's proxy
 # to Core, which is used once, to create ha-airlock's own user.
 hassio_api: true
 homeassistant_api: true

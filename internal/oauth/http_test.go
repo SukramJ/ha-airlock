@@ -26,7 +26,6 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
-	"github.com/SukramJ/ha-airlock/internal/policy"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
@@ -147,7 +146,7 @@ func newWebWith(t *testing.T, prepare func(dir string)) *web {
 		t.Fatalf("rules: %v", err)
 	}
 	w.rules = ruleSet
-	consent, err := oauth.NewConsent(w.store, w.halt, w.auditLog, w.actions, w.states, w.made, w.rules, logger)
+	consent, err := oauth.NewConsent(w.store, w.halt, w.auditLog, w.actions, w.states, w.made, w.rules, nil, logger)
 	if err != nil {
 		t.Fatalf("consent: %v", err)
 	}
@@ -326,7 +325,7 @@ func TestApprovalInTheConsentPageLetsTheWaitingBrowserFinish(t *testing.T) {
 		t.Fatal("the client's name is not escaped on the consent page")
 	}
 	resp, _ := w.asAdmin(t, http.MethodPost, "/decide", url.Values{
-		"csrf": {w.csrf(t)}, "code": {userCode}, "action": {"approve"}, "profile": {policy.ProfileLocal},
+		"csrf": {w.csrf(t)}, "code": {userCode}, "action": {"approve"}, "profile": {rules.ProfileLocal},
 	})
 	if resp.status != http.StatusOK {
 		t.Fatalf("decide: status %d", resp.status)
@@ -472,7 +471,7 @@ func TestConsentPageServesAdministratorsOnly(t *testing.T) {
 	w := newWeb(t)
 	_, userCode := w.start(t)
 	token := w.csrf(t)
-	approve := url.Values{"csrf": {token}, "code": {userCode}, "action": {"approve"}, "profile": {policy.ProfileLocal}}
+	approve := url.Values{"csrf": {token}, "code": {userCode}, "action": {"approve"}, "profile": {rules.ProfileLocal}}
 
 	callers := map[string][2]string{
 		"no user":          {"", ""},
@@ -501,7 +500,7 @@ func TestConsentFormsNeedThePagesOwnToken(t *testing.T) {
 
 	for name, token := range map[string]string{"missing": "", "wrong": "not-the-token"} {
 		resp, _ := w.asAdmin(t, http.MethodPost, "/decide", url.Values{
-			"csrf": {token}, "code": {userCode}, "action": {"approve"}, "profile": {policy.ProfileLocal},
+			"csrf": {token}, "code": {userCode}, "action": {"approve"}, "profile": {rules.ProfileLocal},
 		})
 		if resp.status != http.StatusForbidden {
 			t.Errorf("%s token: status %d, want 403", name, resp.status)
@@ -569,7 +568,7 @@ func TestAcceptedFormIsNotLoggedAsRefused(t *testing.T) {
 func TestRevokingOnTheConsentPageEndsAccess(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	tokens := w.tokens(t, policy.ProfileLocal)
+	tokens := w.tokens(t, rules.ProfileLocal)
 	grant := w.store.Grants()[0]
 
 	resp, body := w.asAdmin(t, http.MethodPost, "/revoke", url.Values{"csrf": {w.csrf(t)}, "grant": {grant.ID}})
@@ -709,7 +708,7 @@ func TestBrokenRulesAreShownWithAcceptAndReset(t *testing.T) {
 func TestAuditPageShowsTheLogToAdministratorsOnly(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	w.tokens(t, policy.ProfileLocal)
+	w.tokens(t, rules.ProfileLocal)
 
 	resp, body := w.asAdmin(t, http.MethodGet, "/audit", nil)
 	if resp.status != http.StatusOK || !strings.Contains(body, "client_approved") || !strings.Contains(body, "by "+admin) {
@@ -795,7 +794,7 @@ func TestAuditPageShortensLongArguments(t *testing.T) {
 func TestAuditPageSaysWhenTheLogIsNotIntact(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	w.tokens(t, policy.ProfileLocal)
+	w.tokens(t, rules.ProfileLocal)
 	if _, err := w.auditLog.Append(context.Background(), audit.Entry{Event: "tool_call", Tool: "last_tool"}); err != nil {
 		t.Fatalf("append: %v", err)
 	}
@@ -855,7 +854,7 @@ func (w *web) status(t *testing.T, r approval.Request) approval.Status {
 func TestWaitingActionIsShownAndApprovedOnThePageByAnAdministrator(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	w.tokens(t, policy.ProfileLocal)
+	w.tokens(t, rules.ProfileLocal)
 	parked := w.park(t, clientID, `Kitchen <b>ceiling</b>`)
 
 	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
@@ -889,7 +888,7 @@ func TestWaitingActionIsShownAndApprovedOnThePageByAnAdministrator(t *testing.T)
 func TestWaitingActionShowsTheEntitysPresentState(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	w.tokens(t, policy.ProfileLocal)
+	w.tokens(t, rules.ProfileLocal)
 
 	if _, body := w.asAdmin(t, http.MethodGet, "/", nil); len(w.states.asked) != 0 || strings.Contains(body, "State now") {
 		t.Fatalf("states were read with nothing waiting: %v", w.states.asked)
@@ -935,7 +934,7 @@ func (w *web) parkChange(t *testing.T, key string, change approval.Difference) {
 func TestWaitingChangeIsShownFieldByField(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	w.tokens(t, policy.ProfileLocal)
+	w.tokens(t, rules.ProfileLocal)
 	w.parkChange(t, "update", approval.Difference{
 		Kind: "helper", Object: "input_boolean.guest", Name: "Guests <i>",
 		Before: json.RawMessage(`{"name":"Guests","icon":"mdi:account","initial":false}`),
@@ -964,7 +963,7 @@ func TestWaitingChangeIsShownFieldByField(t *testing.T) {
 func TestCreationAndDeletionAreShownAsSuch(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	w.tokens(t, policy.ProfileLocal)
+	w.tokens(t, rules.ProfileLocal)
 	w.parkChange(t, "create", approval.Difference{Kind: "helper", After: json.RawMessage(`{"name":"Guests"}`)})
 	w.parkChange(t, "delete", approval.Difference{Kind: "helper", Object: "input_boolean.old", Before: json.RawMessage(`{"name":"Old"}`)})
 	w.parkChange(t, "odd", approval.Difference{Kind: "dashboard", Object: "test", Before: json.RawMessage(`[1]`), After: json.RawMessage(`[2]`)})
@@ -990,7 +989,7 @@ func TestCreationAndDeletionAreShownAsSuch(t *testing.T) {
 func TestMadeChangesAreListedAndUndoneByAnAdministratorOnly(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	w.tokens(t, policy.ProfileLocal)
+	w.tokens(t, rules.ProfileLocal)
 	if _, body := w.asAdmin(t, http.MethodGet, "/", nil); !strings.Contains(body, "No configuration was changed through ha-airlock.") {
 		t.Fatal("an empty journal is not shown as such")
 	}

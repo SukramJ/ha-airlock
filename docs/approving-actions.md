@@ -1,33 +1,42 @@
 # Letting an application switch something
 
 ha-airlock can turn lights, switches and toggle helpers on and off for an
-application you approved. Two things must be true for every single call:
-you released the entity, and — unless you changed the policy — you approve
-the call.
+application you approved. Nothing is switched until one of your rules
+(`docs/rules.md`) allows the class `control` for the entity; with the
+effect `ask`, you approve every single call.
 
-## Release an entity
+## Open entities with a rule
 
-Give the entity the label **airlock** in Home Assistant (Settings →
-Devices & services → Entities → the entity → Labels). ha-airlock compares
-the label's id. A label created with the name `airlock` got the id
-`airlock` on Home Assistant 2026.11.1; if yours differs, the audit log
-shows it: a refused call is recorded with "does not carry the label".
-
-An entity without the label cannot be switched, whatever the policy says.
-The application is told that the entity is not released; it is not told
-whether the entity exists.
-
-Another label id can be set in `policy.json` (where the file lives is in
-`docs/connecting-a-client.md`):
+A rule names the entities by Home Assistant's own means: a label, an area,
+a floor, a device, a domain, the entities themselves. For example, to let
+the `local` profile switch everything that carries the label `airlock`,
+each time after your approval, add to the rules on the page:
 
 ```json
-{"version": 1, "profiles": {"local": {"R0": "allow", "R1": "approval"}}, "control_label": "ai_may_switch"}
+{
+  "id": "control-airlock",
+  "name": "Switch what carries the label airlock",
+  "enabled": true,
+  "clients": { "profile": "local" },
+  "subject": { "labels": ["airlock"] },
+  "except": {},
+  "classes": ["control"],
+  "effect": "ask"
+}
 ```
+
+A rule stores ids: the label's id, not its name. A label counts on the
+entity, on its device and on its area. An entity no rule selects cannot be
+switched. The application is told that the rules do not allow the call;
+it is not told whether the entity exists.
+
+ha-airlock's own App, the switch that stops it included, is never
+switched, whatever a rule says.
 
 ## Approve a call
 
-When an application asks to switch a released entity, the call does not
-run. The application is told to ask you, and to repeat the call after you
+When an application asks to switch an entity a rule opens with `ask`,
+the call does not run. The application is told to ask you, and to repeat the call after you
 approved.
 
 Open ha-airlock in Home Assistant. Under **Actions waiting for your
@@ -55,10 +64,9 @@ locks, alarm panels or covers. The full list is in `docs/tools.md`.
 
 ## Without asking each time
 
-In `policy.json`, `"R1": "allow"` for the `local` profile lets an
-approved application switch released entities without asking. The label
-is still required. `"R1": "deny"`, or leaving `R1` out, switches
-controlling off.
+A rule with the effect `allow` lets the application switch what it
+selects without asking. A rule with `deny` keeps an entity dark even where
+another rule allows it: the strictest effect wins.
 
 ## What is recorded
 

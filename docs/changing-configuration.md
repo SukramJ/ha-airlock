@@ -15,41 +15,36 @@ This is off until you switch it on.
 
 ## Switch it on
 
-In `policy.json` (where the file lives is in
-`docs/connecting-a-client.md`), the `local` profile needs tier `R2` set to
-`approval`, and the kind `helper` opened:
+A rule with the class `configure:<kind>` opens a kind of configuration
+(`docs/rules.md`): `configure:helper` for the helpers, `configure:area`,
+`configure:label` and `configure:entity` for the registries. Its effect is
+`ask` or `deny`; `allow` is refused when the rules are applied, because
+configuration is never changed without your approval. For example, to let
+the `local` profile change and create toggle helpers:
 
 ```json
 {
-  "version": 1,
-  "profiles": { "local": { "R0": "allow", "R1": "approval", "R2": "approval" } },
-  "configuration": { "local": { "helper": { "change": "approval" } } }
+  "id": "toggles",
+  "name": "Change toggle helpers",
+  "enabled": true,
+  "clients": { "profile": "local" },
+  "subject": { "domains": ["input_boolean"] },
+  "except": {},
+  "classes": ["configure:helper"],
+  "effect": "ask"
 }
 ```
 
-- `"R2": "allow"` is refused when the file is read: configuration is not
-  changed without an approval, whatever the file says.
-- A kind that is not named under `configuration` is denied.
-  `"change": "deny"` says the same in so many words.
-- The file is read when ha-airlock starts.
-
 ## Which helpers can be changed
 
-An existing helper can be changed or deleted only if its entity carries
-the label that releases entities for control (`airlock`, unless the policy
-names another; see `docs/approving-actions.md`). With
+An existing helper can be changed or deleted if a rule selects its entity,
+as for switching. A creation is selected by a rule for `all` or for the
+domain it creates. Nothing is labelled by ha-airlock: what an application
+may change later is what your rules select, nothing else.
 
-```json
-"helper": { "change": "approval", "release": "all" }
-```
-
-every helper created in Home Assistant's user interface can be changed,
-labelled or not. Each change still needs your approval.
-
-A helper that ha-airlock created is given the label by ha-airlock, so the
-application can ask to correct it. The approval page says so before you
-approve the creation. Because the label is also what releases an entity
-for switching, an application can then ask to switch that helper as well.
+Moving an entity to another area, or an area to another floor, is decided
+where it is and where it would be (`docs/rules.md`, *How a call is
+decided*).
 
 Helpers written in YAML cannot be changed.
 
@@ -97,9 +92,8 @@ changes**, newest first, each with what was there before and after.
 - a created helper is deleted;
 - a changed helper gets its earlier configuration;
 - a deleted helper is created again. Home Assistant gives it an entity
-  anew. It gets the label back if it carried it when it was deleted; a
-  name or an area you had given the entity in Home Assistant is not
-  restored.
+  anew; a name, an area or labels you had given the entity in Home
+  Assistant are not restored.
 
 Undo works only if the helper is still as "After" shows it. "After" in
 this list is what Home Assistant held once the change was made, read

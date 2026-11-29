@@ -789,7 +789,7 @@ func (d helperDomain) planUpdate(ctx context.Context, core Core, entity string, 
 	}
 	return Change{
 		Summary: fmt.Sprintf("Change the %s %s", d.noun, entity),
-		Object:  entity, Name: name, Holder: entity, Before: before, After: after, Left: d.left,
+		Object:  entity, Name: name, Before: before, After: after, Left: d.left,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 			message := map[string]json.RawMessage{}
 			for key, value := range state {
@@ -834,7 +834,7 @@ func (d helperDomain) planDelete(ctx context.Context, core Core, entity string) 
 	}
 	return Change{
 		Summary: fmt.Sprintf("Delete the %s %s", d.noun, entity),
-		Object:  entity, Name: name, Holder: entity, Before: before,
+		Object:  entity, Name: name, Before: before,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 			if err := core.Call(ctx, d.domain+"/delete", map[string]string{d.domain + "_id": item.id}, nil); err != nil {
 				return "", nil, fmt.Errorf("%s/delete: %w", d.domain, err)
@@ -875,7 +875,7 @@ func (d helperDomain) update() Tool {
 		Title: "Change a " + d.noun,
 		Description: fmt.Sprintf("Replaces the stored configuration of one %s: every field that is left out is removed, or "+
 			"set to Home Assistant's default where it has one. "+
-			"The helper must be released by the owner.", d.noun) + changeNote,
+			"The owner's rules decide which helpers may be changed.", d.noun) + changeNote,
 		Tier:  R2,
 		Class: rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
 		Kind:      KindHelper,
@@ -912,7 +912,7 @@ func (d helperDomain) remove() Tool {
 	return Tool{
 		Name:  d.domain + "_delete",
 		Title: "Delete a " + d.noun,
-		Description: fmt.Sprintf("Deletes one %s and its entity. The helper must be released by the owner.", d.noun) +
+		Description: fmt.Sprintf("Deletes one %s and its entity. The owner's rules decide which helpers may be changed.", d.noun) +
 			changeNote,
 		Tier:  R2,
 		Class: rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},

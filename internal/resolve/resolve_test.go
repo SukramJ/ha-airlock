@@ -1,0 +1,192 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package resolve_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"slices"
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/hacore"
+	"github.com/SukramJ/ha-airlock/internal/resolve"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+// home answers the commands the resolver sends, from JSON as Core gives it.
+type home struct {
+	lists    map[string]string
+	entities map[string]string
+	fail     map[string]error
+}
+
+func (h *home) Call(_ context.Context, command string, params, out any) error {
+	if err := h.fail[command]; err != nil {
+		return err
+	}
+	raw, ok := h.lists[command]
+	if command == "config/entity_registry/get" {
+		id := params.(map[string]string)["entity_id"]
+		raw, ok = h.entities[id]
+		if !ok {
+			return &hacore.CommandError{Code: "not_found", Message: "Entity not found"}
+		}
+	}
+	if !ok {
+		return errors.New("unexpected command " + command)
+	}
+	return json.Unmarshal([]byte(raw), out)
+}
+
+func house() *home {
+	return &home{
+		lists: map[string]string{
+			"config/device_registry/list": `[
+				{"id": "hub", "area_id": "cellar", "identifiers": [["zha", "x"]], "labels": ["infra"], "parent_device_id": null},
+				{"id": "plug", "area_id": "hallway", "identifiers": [["zha", "y"]], "labels": [], "parent_device_id": "hub", "via_device_id": "other"},
+				{"id": "other", "area_id": null, "identifiers": [], "labels": []},
+				{"id": "app", "area_id": null, "identifiers": [["hassio", "816cd011_ha_airlock"]], "labels": []},
+				{"id": "app-link", "area_id": null, "identifiers": [["mqtt", "z"], ["hassio", "816cd011_ha_airlock"]], "labels": []}
+			]`,
+			"config/area_registry/list": `[
+				{"area_id": "hallway", "floor_id": "ground", "labels": ["lit"]},
+				{"area_id": "cellar", "floor_id": "basement", "labels": []},
+				{"area_id": "attic", "floor_id": null, "labels": []}
+			]`,
+			"config/device_registry/list_composite_splits": `{"combo": {"split_ids": ["hub", "elsewhere"], "primary_id": "hub"}}`,
+			"get_states": `[{"entity_id": "sensor.loose", "attributes": {"device_class": "temperature"}}]`,
+		},
+		entities: map[string]string{
+			"switch.plug": `{"device_id": "plug", "area_id": null, "labels": ["mine"], "device_class": null,
+				"original_device_class": "outlet", "platform": "zha", "entity_category": null}`,
+			"switch.moved": `{"device_id": "plug", "area_id": "attic", "labels": [], "platform": "zha"}`,
+			"switch.app":   `{"device_id": "app-link", "area_id": null, "labels": [], "platform": "hassio"}`,
+		},
+	}
+}
+
+func read(t *testing.T, h *home, app string) *resolve.Registries {
+	t.Helper()
+	r, err := resolve.Read(context.Background(), h, app)
+	if err != nil {
+		t.Fatalf("Read: %v", err)
+	}
+	return r
+}
+
+func TestAnEntityIsResolvedAsCoreExpandsATarget(t *testing.T) {
+	r := read(t, house(), "")
+	got, err := r.Entity(context.Background(), "switch.plug")
+	if err != nil {
+		t.Fatal(err)
+	}
+	// The device's area, its floor; the labels of entity, device and area;
+	// the parent device and the composite the parent was split from, but
+	// not the via_device.
+	want := rules.Target{
+		Kind: rules.TargetEntity, ID: "switch.plug", InRegistry: true,
+		Devices: []string{"plug", "hub", "combo"}, Area: "hallway", Floor: "ground",
+		Labels: []string{"mine", "lit"}, DeviceClass: "outlet", Integration: "zha",
+	}
+	if !equal(got, want) {
+		t.Fatalf("got %+v\nwant %+v", got, want)
+	}
+}
+
+func TestAnEntitysOwnAreaComesBeforeItsDevicesArea(t *testing.T) {
+	got, err := read(t, house(), "").Entity(context.Background(), "switch.moved")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.Area != "attic" || got.Floor != "" {
+		t.Fatalf("area %q floor %q, want attic and none", got.Area, got.Floor)
+	}
+}
+
+func TestAPlacementResolvesTheEntityWhereTheCallWouldLeaveIt(t *testing.T) {
+	r := read(t, house(), "")
+	cellar, none := "cellar", ""
+	got, err := r.EntityPlaced(context.Background(), "switch.moved", resolve.Placement{Area: &cellar})
+	if err != nil || got.Area != "cellar" || got.Floor != "basement" {
+		t.Fatalf("moved to the cellar: %+v, %v", got, err)
+	}
+	// Cleared: the entity follows its device into the hallway.
+	got, err = r.EntityPlaced(context.Background(), "switch.moved", resolve.Placement{Area: &none})
+	if err != nil || got.Area != "hallway" || !slices.Contains(got.Labels, "lit") {
+		t.Fatalf("area cleared: %+v, %v", got, err)
+	}
+}
+
+func TestAnEntityWithoutARegistryEntryHasItsStatesDeviceClassOnly(t *testing.T) {
+	got, err := read(t, house(), "").Entity(context.Background(), "sensor.loose")
+	if err != nil {
+		t.Fatal(err)
+	}
+	want := rules.Target{Kind: rules.TargetEntity, ID: "sensor.loose", DeviceClass: "temperature"}
+	if !equal(got, want) {
+		t.Fatalf("got %+v, want %+v", got, want)
+	}
+}
+
+func TestAReadThatFailsRefusesInsteadOfResolvingLess(t *testing.T) {
+	h := house()
+	h.fail = map[string]error{"config/entity_registry/get": &hacore.CommandError{Code: "unknown_error", Message: "boom"}}
+	if _, err := read(t, h, "").Entity(context.Background(), "switch.plug"); err == nil {
+		t.Fatal("a failed registry read resolved")
+	}
+	for _, command := range []string{"config/device_registry/list", "config/area_registry/list", "config/device_registry/list_composite_splits"} {
+		h := house()
+		h.fail = map[string]error{command: errors.New("down")}
+		if _, err := resolve.Read(context.Background(), h, ""); err == nil {
+			t.Fatalf("Read without %s succeeded", command)
+		}
+	}
+	h = house()
+	h.fail = map[string]error{"get_states": errors.New("down")}
+	if _, err := read(t, h, "").Entity(context.Background(), "sensor.loose"); err == nil {
+		t.Fatal("an entity without a registry entry resolved without its state")
+	}
+}
+
+func TestAnAreaIsResolvedWithItsFloorAndLabels(t *testing.T) {
+	r := read(t, house(), "")
+	got, err := r.Area("hallway")
+	if err != nil || got.Floor != "ground" || !slices.Equal(got.Labels, []string{"lit"}) {
+		t.Fatalf("hallway: %+v, %v", got, err)
+	}
+	basement := "basement"
+	got, err = r.AreaPlaced("", resolve.Placement{Floor: &basement})
+	if err != nil || got.ID != "" || got.Floor != "basement" {
+		t.Fatalf("a new area on the basement: %+v, %v", got, err)
+	}
+	if _, err := r.Area("nowhere"); err == nil {
+		t.Fatal("an unknown area resolved")
+	}
+}
+
+func TestTheOwnAppIsEveryDeviceThatCarriesItsIdentifier(t *testing.T) {
+	r := read(t, house(), "816cd011_ha_airlock")
+	app, err := r.Entity(context.Background(), "switch.app")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if own, err := r.OwnApp(app); err != nil || !own {
+		t.Fatalf("the App's switch on a linked device: own %v, %v", own, err)
+	}
+	plug, _ := r.Entity(context.Background(), "switch.plug")
+	if own, err := r.OwnApp(plug); err != nil || own {
+		t.Fatalf("a plug: own %v, %v", own, err)
+	}
+	if _, err := read(t, house(), "").OwnApp(plug); !errors.Is(err, resolve.ErrAppUnknown) {
+		t.Fatalf("an unknown slug: %v, want ErrAppUnknown", err)
+	}
+}
+
+func equal(a, b rules.Target) bool {
+	return a.Kind == b.Kind && a.ID == b.ID && a.InRegistry == b.InRegistry &&
+		slices.Equal(a.Devices, b.Devices) && a.Area == b.Area && a.Floor == b.Floor &&
+		slices.Equal(a.Labels, b.Labels) && a.DeviceClass == b.DeviceClass &&
+		a.Integration == b.Integration && a.EntityCategory == b.EntityCategory && a.Creates == b.Creates
+}

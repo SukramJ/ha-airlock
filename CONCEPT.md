@@ -23,7 +23,7 @@ The server is a gateway with exactly one enforcement point. Every tool call
 passes the same chain, in this order:
 
 ```
-Auth → Profile → Policy → (Approval) → Execution → Redaction → Audit
+Auth → Profile → Rules → (Approval) → Execution → Redaction → Audit
 ```
 
 **The MCP client is untrusted.** The model behind it can be manipulated by
@@ -77,10 +77,12 @@ MCP client
 
 As built, the default for R1 in the local profile is stricter than this
 table: every call needs approval, and the tools cover `light`, `switch`
-and `input_boolean` only (ADR 0005). The policy file can set the table's
-value. ADR 0007 (decided, not built) replaces the policy file and the
-release by label with rules over Home Assistant's selectors, edited in
-the sidebar page; the **Never** row stays.
+and `input_boolean` only (ADR 0005). ADR 0007 replaces the policy file
+and the release by label with the owner's rules over Home Assistant's
+selectors, edited in the sidebar page; the gate decides by them (step 4
+built; reads are not filtered yet, step 5). The **Never** row stays, and
+so does ha-airlock's own App, which no rule opens to control or
+configuration.
 
 For R2, ADR 0006 decides what "approval with diff" and the snapshot of
 section 5 mean, what of R2 no policy can enable, and that undo is given
@@ -88,8 +90,8 @@ by an administrator in the sidebar page. None of it is built.
 
 A profile is assigned to a client when the owner approves it; the server
 does not derive it from where a request comes from. The two profile columns
-are starting values. Everything can be narrowed in
-the policy file; nothing in the **Never** row can be enabled by policy.
+are starting values. A rule can name a profile; nothing in the **Never**
+row can be opened by a rule.
 
 The **Never** row governs what a client can reach: no tool creates, changes
 or deletes a user or a token. The App provisioning its own user on first

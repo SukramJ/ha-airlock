@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -139,7 +140,7 @@ var areaRegistry = registry{
 
 // labelRegistry has the fields of the label create and update schemas
 // (components/config/label_registry.py:73-78, :126-132). A label carries no
-// label; the gate keeps the control label out of reach.
+// label; the gate keeps every label the owner's rules name out of reach.
 var labelRegistry = registry{
 	kind: KindLabel, target: rules.TargetLabel, noun: "a label", plural: "labels", command: "config/label_registry", idKey: "label_id",
 	fields: []registryField{
@@ -356,15 +357,6 @@ func (r registry) given(args map[string]json.RawMessage, creation bool) (map[str
 	return fields, nil
 }
 
-// holder is what carries the label that releases an entry: the area
-// itself, or nothing for a label.
-func (r registry) holder(id string) string {
-	if r.kind.Carrier() == CarrierArea {
-		return id
-	}
-	return ""
-}
-
 func (r registry) properties() string {
 	parts := make([]string, 0, len(r.fields))
 	for _, f := range r.fields {
@@ -413,12 +405,13 @@ func (r registry) list() Tool {
 func (r registry) create() Tool {
 	name := strings.TrimSuffix(r.idKey, "_id")
 	endpoints := []string{"websocket: " + r.command + "/create", "websocket: " + r.command + "/list"}
-	note := " ha-airlock releases what it created for later changes."
-	switch r.kind.Carrier() {
-	case CarrierArea:
-		endpoints = append(endpoints, "websocket: config/floor_registry/list", "websocket: config/area_registry/update (labels of the new area)")
-	case CarrierNone:
-		note = " Home Assistant gives the label its id from the name."
+	note, subjects := "", Subjects{Source: SourceCreated}
+	switch r.kind {
+	case KindArea:
+		endpoints = append(endpoints, "websocket: config/floor_registry/list")
+		subjects = Subjects{Source: SourceCreated, Of: rules.TargetArea, Places: placeFloor}
+	case KindLabel:
+		note = " Home Assistant gives the label its id from the name; no label is created while a label one of the owner's rules names is missing."
 		// The undo of a label's creation also reads which areas carry it.
 		endpoints = append(endpoints, "websocket: config/area_registry/list (undo only)")
 	default:
@@ -432,7 +425,7 @@ func (r registry) create() Tool {
 		Title:       "Create " + r.noun,
 		Description: "Creates " + r.noun + "." + note + changeNote,
 		Tier:        R2,
-		Class:       rules.Configure(string(r.kind)), Subjects: Subjects{Source: SourceCreated},
+		Class:       rules.Configure(string(r.kind)), Subjects: subjects,
 		Kind:      r.kind,
 		Endpoints: endpoints,
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n%s\n  },\n"+
@@ -488,7 +481,7 @@ func (r registry) create() Tool {
 				return Change{}, fmt.Errorf("encode the present state: %w", err)
 			}
 			return Change{
-				Summary: "Delete " + r.noun + " " + object, Object: object, Name: name, Holder: r.holder(object), Before: before,
+				Summary: "Delete " + r.noun + " " + object, Object: object, Name: name, Before: before,
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 					if err := core.Call(ctx, r.command+"/delete", map[string]string{r.idKey: object}, nil); err != nil {
 						return "", nil, fmt.Errorf("%s/delete: %w", r.command, err)
@@ -525,12 +518,13 @@ func (r registry) named(args json.RawMessage) ([]string, error) {
 func (r registry) update() Tool {
 	name := strings.TrimSuffix(r.idKey, "_id")
 	endpoints := []string{"websocket: " + r.command + "/list", "websocket: " + r.command + "/update"}
-	release := " The " + name + " must be released by the owner."
-	switch r.kind.Carrier() {
-	case CarrierArea:
+	release, subjects := " The owner's rules decide which "+name+"s may be changed.", Subjects{Source: SourceNamed, Of: r.target, Named: r.named}
+	switch r.kind {
+	case KindArea:
 		endpoints = append(endpoints, "websocket: config/floor_registry/list")
-	case CarrierNone:
-		release = " The label that releases objects for ha-airlock is not changed."
+		subjects.Places = placeFloor
+	case KindLabel:
+		release = " A label that one of the owner's rules names is not changed."
 	default:
 	}
 	return Tool{
@@ -539,7 +533,7 @@ func (r registry) update() Tool {
 		Description: "Changes the fields of one " + name + " that are named; the others stay as they are." + release +
 			changeNote,
 		Tier:  R2,
-		Class: rules.Configure(string(r.kind)), Subjects: Subjects{Source: SourceNamed, Of: r.target, Named: r.named},
+		Class: rules.Configure(string(r.kind)), Subjects: subjects,
 		Kind:      r.kind,
 		Endpoints: endpoints,
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n    %s,\n%s\n  },\n"+
@@ -605,7 +599,7 @@ func (r registry) planUpdate(ctx context.Context, core Core, id string, fields m
 		return Change{}, fmt.Errorf("encode the requested state: %w", err)
 	}
 	return Change{
-		Summary: "Change " + r.noun + " " + id, Object: id, Name: name, Holder: r.holder(id),
+		Summary: "Change " + r.noun + " " + id, Object: id, Name: name,
 		Before: before, After: after, Left: r.left,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 			message := maps.Clone(fields)
@@ -715,6 +709,48 @@ func namedEntity(args json.RawMessage) ([]string, error) {
 	return []string{entity}, nil
 }
 
+// placeArea is what entity_update sets that a selector reads: the
+// entity's own area. null clears it, and the entity follows its device's
+// area again.
+func placeArea(args json.RawMessage) (resolve.Placement, error) {
+	value, set, err := placed(args, "area_id")
+	if err != nil || !set {
+		return resolve.Placement{}, err
+	}
+	return resolve.Placement{Area: &value}, nil
+}
+
+// placeFloor is what area_create and area_update set that a selector
+// reads: the area's floor.
+func placeFloor(args json.RawMessage) (resolve.Placement, error) {
+	value, set, err := placed(args, "floor_id")
+	if err != nil || !set {
+		return resolve.Placement{}, err
+	}
+	return resolve.Placement{Floor: &value}, nil
+}
+
+// placed reads one field a call sets: set is false when the call leaves
+// it as it is, and a null is the empty string.
+func placed(args json.RawMessage, key string) (value string, set bool, err error) {
+	given, err := decodeFields(args)
+	if err != nil {
+		return "", false, err
+	}
+	raw, ok := given[key]
+	if !ok {
+		return "", false, nil
+	}
+	var v *string
+	if err := json.Unmarshal(raw, &v); err != nil {
+		return "", false, fmt.Errorf("%s: %w", key, err)
+	}
+	if v == nil {
+		return "", true, nil
+	}
+	return *v, true, nil
+}
+
 func entityUpdate() Tool {
 	properties := make([]string, 0, len(entityFields))
 	for _, f := range entityFields {
@@ -724,9 +760,9 @@ func entityUpdate() Tool {
 		Name:  "entity_update",
 		Title: "Change an entity's name, icon or area",
 		Description: "Changes the name, the icon or the area of one entity in Home Assistant's entity registry; fields " +
-			"left out stay as they are. The entity must be released by the owner." + changeNote,
+			"left out stay as they are. The owner's rules decide which entities may be changed, and where to." + changeNote,
 		Tier:  R2,
-		Class: rules.Configure(string(KindEntity)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: namedEntity},
+		Class: rules.Configure(string(KindEntity)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: namedEntity, Places: placeArea},
 		Kind: KindEntity,
 		Endpoints: []string{
 			"websocket: config/entity_registry/get", "websocket: config/area_registry/list", "websocket: config/entity_registry/update",
@@ -819,7 +855,7 @@ func planEntityUpdate(ctx context.Context, core Core, entity string, fields map[
 		return Change{}, fmt.Errorf("encode the requested state: %w", err)
 	}
 	return Change{
-		Summary: "Change the entity " + entity, Object: entity, Name: name, Holder: entity, Before: before, After: after,
+		Summary: "Change the entity " + entity, Object: entity, Name: name, Before: before, After: after,
 		Left: func(ctx context.Context, core Core, entity string) (json.RawMessage, error) {
 			state, _, err := entityState(ctx, core, entity)
 			if err != nil {

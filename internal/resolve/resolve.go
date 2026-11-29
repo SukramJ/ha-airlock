@@ -1,0 +1,315 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+// Package resolve reads from Home Assistant's registries what the owner's
+// rules select on, and turns the subject of a call into a rules.Target
+// (ADR 0007, Deciding a call).
+//
+// Every decision reads afresh: a write is never decided from a cache. A
+// read that fails refuses, it does not resolve to a target with less in
+// it, because a target that lacks its device or area would slip past a
+// rule that denies that device or area.
+package resolve
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"slices"
+
+	"github.com/SukramJ/ha-airlock/internal/hacore"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+// Core is the WebSocket API of Home Assistant Core.
+type Core interface {
+	Call(ctx context.Context, command string, params, out any) error //nolint:revive // command-specific JSON: any is the encoding/json contract
+}
+
+// device is a device as config/device_registry/list gives it, as far as
+// the rules read it (helpers/device_registry.py:821-855 @78677c03648).
+type device struct {
+	ID          string     `json:"id"`
+	AreaID      *string    `json:"area_id"`
+	Identifiers [][]string `json:"identifiers"`
+	Labels      []string   `json:"labels"`
+	Parent      *string    `json:"parent_device_id"`
+}
+
+// area is an area as config/area_registry/list gives it.
+type area struct {
+	ID      string   `json:"area_id"`
+	FloorID *string  `json:"floor_id"`
+	Labels  []string `json:"labels"`
+}
+
+// composite is one entry of config/device_registry/list_composite_splits
+// (components/config/device_registry.py:56-70 @78677c03648).
+type composite struct {
+	Splits []string `json:"split_ids"`
+}
+
+// Registries is what one decision reads of the device and area registries.
+// It is read once per decision and dropped with it.
+type Registries struct {
+	core    Core
+	app     string
+	devices map[string]device
+	areas   map[string]area
+	// composites maps a split device to the composite ids it was split
+	// from. Core expands a composite id in a target to its splits
+	// (helpers/target.py:184-198 @78677c03648); a rule naming the
+	// composite must reach the same devices.
+	composites map[string][]string
+}
+
+// Read reads the registries for one decision. app is the slug of
+// ha-airlock's own App, as the Supervisor reports it; empty when it is not
+// known.
+func Read(ctx context.Context, core Core, app string) (*Registries, error) {
+	var devices []device
+	if err := core.Call(ctx, "config/device_registry/list", nil, &devices); err != nil {
+		return nil, fmt.Errorf("read the device registry: %w", err)
+	}
+	var areas []area
+	if err := core.Call(ctx, "config/area_registry/list", nil, &areas); err != nil {
+		return nil, fmt.Errorf("read the area registry: %w", err)
+	}
+	var splits map[string]composite
+	if err := core.Call(ctx, "config/device_registry/list_composite_splits", nil, &splits); err != nil {
+		return nil, fmt.Errorf("read the composite devices: %w", err)
+	}
+	r := &Registries{
+		core: core, app: app, devices: make(map[string]device, len(devices)),
+		areas: make(map[string]area, len(areas)), composites: map[string][]string{},
+	}
+	for _, d := range devices {
+		r.devices[d.ID] = d
+	}
+	for _, a := range areas {
+		r.areas[a.ID] = a
+	}
+	for id, c := range splits {
+		for _, split := range c.Splits {
+			r.composites[split] = append(r.composites[split], id)
+		}
+	}
+	for split := range r.composites {
+		slices.Sort(r.composites[split])
+	}
+	return r, nil
+}
+
+// entry is an entity's registry entry as config/entity_registry/get gives
+// it, as far as the rules read it.
+type entry struct {
+	DeviceID            *string  `json:"device_id"`
+	AreaID              *string  `json:"area_id"`
+	Labels              []string `json:"labels"`
+	DeviceClass         *string  `json:"device_class"`
+	OriginalDeviceClass *string  `json:"original_device_class"`
+	Platform            string   `json:"platform"`
+	EntityCategory      *string  `json:"entity_category"`
+}
+
+// Placement is what a call sets that a selector reads. A nil field is not
+// set by the call. An empty string clears it: for an entity's area that
+// means the entity follows its device's area again.
+type Placement struct {
+	Area  *string
+	Floor *string
+}
+
+// Entity resolves an entity. An entity without a registry entry (Core's
+// answer is not_found, components/config/entity_registry.py:140-143
+// @78677c03648) has only its id and the device class its state carries.
+func (r *Registries) Entity(ctx context.Context, id string) (rules.Target, error) {
+	return r.EntityPlaced(ctx, id, Placement{})
+}
+
+// EntityPlaced resolves an entity as it would be after a call that sets
+// what the placement holds.
+func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (rules.Target, error) {
+	t := rules.Target{Kind: rules.TargetEntity, ID: id}
+	var e entry
+	err := r.core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &e)
+	var command *hacore.CommandError
+	switch {
+	case errors.As(err, &command) && command.Code == "not_found":
+		if p.Area != nil {
+			return rules.Target{}, fmt.Errorf("%s has no registry entry and cannot be placed in an area", id)
+		}
+		class, err := r.stateDeviceClass(ctx, id)
+		if err != nil {
+			return rules.Target{}, err
+		}
+		t.DeviceClass = class
+		return t, nil
+	case err != nil:
+		return rules.Target{}, fmt.Errorf("read the registry entry of %s: %w", id, err)
+	}
+	t.InRegistry = true
+	t.Integration = e.Platform
+	t.EntityCategory = deref(e.EntityCategory)
+	t.DeviceClass = deref(e.DeviceClass)
+	if t.DeviceClass == "" {
+		t.DeviceClass = deref(e.OriginalDeviceClass)
+	}
+	t.Labels = slices.Clone(e.Labels)
+
+	var dev device
+	if id := deref(e.DeviceID); id != "" {
+		d, ok := r.devices[id]
+		if !ok {
+			return rules.Target{}, fmt.Errorf("the device %s of %s is not in the device registry", id, t.ID)
+		}
+		dev = d
+		chain, err := r.chain(id)
+		if err != nil {
+			return rules.Target{}, err
+		}
+		t.Devices = chain
+		t.Labels = append(t.Labels, d.Labels...)
+	}
+
+	// The entity's own area, else its device's (helpers/target.py:382,
+	// :392 @78677c03648).
+	areaID := deref(e.AreaID)
+	if p.Area != nil {
+		areaID = *p.Area
+	}
+	if areaID == "" {
+		areaID = deref(dev.AreaID)
+	}
+	if areaID != "" {
+		a, ok := r.areas[areaID]
+		if !ok {
+			return rules.Target{}, fmt.Errorf("the area %s of %s is not in the area registry", areaID, t.ID)
+		}
+		t.Area, t.Floor = a.ID, deref(a.FloorID)
+		t.Labels = append(t.Labels, a.Labels...)
+	}
+	t.Labels = unique(t.Labels)
+	return t, nil
+}
+
+// chain returns the device, every device above it by parent_device_id,
+// and the composite ids any of them was split from. Core reaches a child
+// device from its parent this way (helpers/target.py:167-176
+// @78677c03648); via_device_id is not followed, as Core does not.
+func (r *Registries) chain(id string) ([]string, error) {
+	var out []string
+	for id != "" {
+		if slices.Contains(out, id) {
+			return nil, fmt.Errorf("the device %s lies under itself", id)
+		}
+		d, ok := r.devices[id]
+		if !ok {
+			return nil, fmt.Errorf("the device %s is not in the device registry", id)
+		}
+		out = append(out, id)
+		id = deref(d.Parent)
+	}
+	for _, d := range slices.Clone(out) {
+		out = append(out, r.composites[d]...)
+	}
+	return unique(out), nil
+}
+
+// stateDeviceClass reads the device class an entity without a registry
+// entry carries as a state attribute (helpers/entity.py:198-199
+// @78677c03648). Core has no command for one state, so all are read.
+func (r *Registries) stateDeviceClass(ctx context.Context, id string) (string, error) {
+	var states []struct {
+		EntityID   string `json:"entity_id"`
+		Attributes struct {
+			DeviceClass string `json:"device_class"`
+		} `json:"attributes"`
+	}
+	if err := r.core.Call(ctx, "get_states", nil, &states); err != nil {
+		return "", fmt.Errorf("read the state of %s: %w", id, err)
+	}
+	for _, s := range states {
+		if s.EntityID == id {
+			return s.Attributes.DeviceClass, nil
+		}
+	}
+	return "", nil
+}
+
+// Area resolves an area of the registry.
+func (r *Registries) Area(id string) (rules.Target, error) {
+	return r.AreaPlaced(id, Placement{})
+}
+
+// AreaPlaced resolves an area as it would be after a call that sets what
+// the placement holds. An empty id is an area that a call creates.
+func (r *Registries) AreaPlaced(id string, p Placement) (rules.Target, error) {
+	t := rules.Target{Kind: rules.TargetArea, ID: id}
+	if id != "" {
+		a, ok := r.areas[id]
+		if !ok {
+			return rules.Target{}, fmt.Errorf("there is no area %s", id)
+		}
+		t.Floor, t.Labels = deref(a.FloorID), slices.Clone(a.Labels)
+	}
+	if p.Floor != nil {
+		t.Floor = *p.Floor
+	}
+	return t, nil
+}
+
+// Floor resolves a floor; a rule selects it by its id alone.
+func Floor(id string) rules.Target { return rules.Target{Kind: rules.TargetFloor, ID: id} }
+
+// Label resolves a label; a rule selects it by its id alone.
+func Label(id string) rules.Target { return rules.Target{Kind: rules.TargetLabel, ID: id} }
+
+// ErrAppUnknown reports that the slug of ha-airlock's own App is not
+// known, so its boundary cannot be drawn.
+var ErrAppUnknown = errors.New("the slug of ha-airlock's own App is not known")
+
+// OwnApp reports whether the entity lies on a device of ha-airlock's own
+// App: a device, or a device above it, that carries the identifier
+// ("hassio", slug) (components/hassio/entity.py:100-102 @78677c03648).
+// Every device that carries it counts, not the first: linked devices share
+// identifiers (components/config/device_registry.py:113-141).
+func (r *Registries) OwnApp(t rules.Target) (bool, error) {
+	if r.app == "" {
+		return false, ErrAppUnknown
+	}
+	for _, id := range t.Devices {
+		for _, ident := range r.devices[id].Identifiers {
+			if len(ident) == 2 && ident[0] == "hassio" && ident[1] == r.app {
+				return true, nil
+			}
+		}
+	}
+	return false, nil
+}
+
+func deref(s *string) string {
+	if s == nil {
+		return ""
+	}
+	return *s
+}
+
+func unique(ids []string) []string {
+	var out []string
+	for _, id := range ids {
+		if !slices.Contains(out, id) {
+			out = append(out, id)
+		}
+	}
+	return out
+}
+
+// NewArea resolves an area a call creates, placed as the call places it.
+func NewArea(p Placement) rules.Target {
+	t := rules.Target{Kind: rules.TargetArea}
+	if p.Floor != nil {
+		t.Floor = *p.Floor
+	}
+	return t
+}

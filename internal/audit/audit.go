@@ -57,8 +57,11 @@ type Entry struct {
 	Tool   string `json:"tool,omitempty"`
 	// Arguments are the tool's arguments as JSON.
 	Arguments json.RawMessage `json:"arguments,omitempty"`
-	// Decision is what the policy decided.
+	// Decision is what the gate decided: the effect of the owner's rules,
+	// or the check that refused the call before them.
 	Decision string `json:"decision,omitempty"`
+	// Rules are the ids of the owner's rules that set the effect.
+	Rules []string `json:"rules,omitempty"`
 	// Approver is the Home Assistant user who approved, if anyone had to.
 	Approver   string `json:"approver,omitempty"`
 	Diff       string `json:"diff,omitempty"`

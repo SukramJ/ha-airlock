@@ -7,8 +7,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -20,7 +22,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
-	"github.com/SukramJ/ha-airlock/internal/policy"
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -32,6 +34,7 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 	tool := catalog.Tool{
 		Name: "probe_" + string(tier),
 		Tier: tier,
+		// The tiers above R2 have no class: no rule can open them.
 		Handler: func(context.Context, catalog.Core, json.RawMessage) (json.RawMessage, error) {
 			runs.Add(1)
 			return json.RawMessage(`{"password":"` + secretInResult + `","state":"on"}`), nil
@@ -39,10 +42,13 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 	}
 	switch tier {
 	case catalog.R0:
+		tool.Class, tool.Subjects = rules.Diagnose, catalog.Subjects{Source: catalog.SourceNone}
 	case catalog.R2:
 		// A tool that changes configuration has a plan and nothing else.
 		run := tool.Handler
 		tool.Handler, tool.Kind = nil, catalog.KindHelper
+		tool.Class = rules.Configure(string(catalog.KindHelper))
+		tool.Subjects = catalog.Subjects{Source: catalog.SourceCreated, Creates: "input_boolean"}
 		tool.Revert = func(context.Context, catalog.Core, string, json.RawMessage, json.RawMessage) (catalog.Change, error) {
 			return catalog.Change{}, errors.New("the probe has no way back")
 		}
@@ -55,6 +61,15 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 				},
 			}, nil
 		}
+	case catalog.R1:
+		// The probe controls the kitchen light, whatever it is given.
+		tool.Class = rules.Control
+		tool.Subjects = catalog.Subjects{Source: catalog.SourceNamed, Of: rules.TargetEntity, Named: func(json.RawMessage) ([]string, error) {
+			return []string{"light.kitchen"}, nil
+		}}
+		tool.Act = func(json.RawMessage) (catalog.Action, error) {
+			return catalog.Action{Summary: "Probe tier " + string(tier), Entities: []string{"light.kitchen"}}, nil
+		}
 	default:
 		tool.Act = func(json.RawMessage) (catalog.Action, error) {
 			return catalog.Action{Summary: "Probe tier " + string(tier)}, nil
@@ -63,15 +78,27 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 	return tool
 }
 
+// testSlug is the slug of ha-airlock's own App in the tests.
+const testSlug = "816cd011_ha_airlock"
+
 // home is a Home Assistant that knows entities and their labels, and
 // records the services called on it.
 type home struct {
-	mu       sync.Mutex
+	mu sync.Mutex
+	// labels are the entities of the entity registry, with their labels.
 	labels   map[string][]string
 	names    map[string]string
 	services []string
-	// areas are the labels of each area in the area registry.
-	areas map[string][]string
+	// place is an entity's own area, device its device.
+	place  map[string]string
+	device map[string]string
+	// devices is the device registry, as config/device_registry/list
+	// gives it.
+	devices []map[string]any
+	// areas are the labels of each area in the area registry, floors the
+	// floor of each area.
+	areas  map[string][]string
+	floors map[string]string
 	// registry is the label registry; unknown, labels Home Assistant drops
 	// from a write without an error, as it does an id it does not know.
 	registry []string
@@ -106,10 +133,24 @@ func (h *home) Call(_ context.Context, command string, params, out any) error {
 		_ = json.Unmarshal(raw, &p)
 		labels, ok := h.labels[p.EntityID]
 		if !ok {
-			return errors.New("home assistant command failed: not_found: Entity not found")
+			return &hacore.CommandError{Code: "not_found", Message: "Entity not found"}
 		}
-		answer, _ := json.Marshal(map[string]any{"labels": labels, "name": nil, "original_name": h.names[p.EntityID]})
+		entry := map[string]any{"labels": labels, "name": nil, "original_name": h.names[p.EntityID], "platform": "test"}
+		if area := h.place[p.EntityID]; area != "" {
+			entry["area_id"] = area
+		}
+		if device := h.device[p.EntityID]; device != "" {
+			entry["device_id"] = device
+		}
+		answer, _ := json.Marshal(entry)
 		return json.Unmarshal(answer, out)
+	case "config/device_registry/list":
+		answer, _ := json.Marshal(h.devices)
+		return json.Unmarshal(answer, out)
+	case "config/device_registry/list_composite_splits":
+		return json.Unmarshal([]byte(`{}`), out)
+	case "get_states":
+		return json.Unmarshal([]byte(`[]`), out)
 	case "call_service":
 		h.services = append(h.services, string(raw))
 		return json.Unmarshal([]byte(`{"context":{"id":"01J"}}`), out)
@@ -129,7 +170,7 @@ func (h *home) Call(_ context.Context, command string, params, out any) error {
 	case "config/area_registry/list":
 		list := []map[string]any{}
 		for id, labels := range h.areas {
-			list = append(list, map[string]any{"area_id": id, "name": id, "labels": labels})
+			list = append(list, map[string]any{"area_id": id, "name": id, "labels": labels, "floor_id": h.floors[id]})
 		}
 		answer, _ := json.Marshal(list)
 		return json.Unmarshal(answer, out)
@@ -178,6 +219,13 @@ func (h *home) setLabels(entity string, labels ...string) {
 	h.labels[entity] = labels
 }
 
+// moveTo puts an entity into an area of its own.
+func (h *home) moveTo(entity, area string) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.place[entity] = area
+}
+
 func (h *home) called() []string {
 	h.mu.Lock()
 	defer h.mu.Unlock()
@@ -199,7 +247,7 @@ type fixture struct {
 	home       *home
 }
 
-func newFixture(t *testing.T, pol policy.Policy, extra ...catalog.Tool) fixture {
+func newFixture(t *testing.T, set []rules.Rule, extra ...catalog.Tool) fixture {
 	t.Helper()
 	path := filepath.Join(t.TempDir(), "audit.jsonl")
 	log, err := audit.Open(path)
@@ -208,11 +256,20 @@ func newFixture(t *testing.T, pol policy.Policy, extra ...catalog.Tool) fixture 
 	}
 	t.Cleanup(func() { _ = log.Close() })
 	f := fixture{
-		auditPath: path, runs: map[catalog.Tier]*atomic.Int32{}, halted: &atomic.Bool{}, rules: &testRules{}, approvals: approval.New(log, nil, time.Now),
+		auditPath: path, runs: map[catalog.Tier]*atomic.Int32{}, halted: &atomic.Bool{}, rules: &testRules{set: set}, approvals: approval.New(log, nil, time.Now),
 		home: &home{
-			labels:   map[string][]string{"light.kitchen": {"other", "airlock"}, "light.hall": {"airlock"}, "light.cellar": {"other"}},
-			names:    map[string]string{"light.kitchen": "Kitchen ceiling"},
+			labels: map[string][]string{
+				"light.kitchen": {"other", "airlock"}, "light.hall": {"airlock"}, "light.cellar": {"other"},
+				"switch.ha_airlock": {"airlock"},
+			},
+			names:  map[string]string{"light.kitchen": "Kitchen ceiling"},
+			place:  map[string]string{"light.kitchen": "kitchen", "light.cellar": "cellar"},
+			device: map[string]string{"switch.ha_airlock": "app-device"},
+			devices: []map[string]any{
+				{"id": "app-device", "identifiers": [][]string{{"hassio", testSlug}}, "labels": []string{}},
+			},
 			areas:    map[string][]string{"kitchen": {"other", "airlock"}, "cellar": {"other"}},
+			floors:   map[string]string{"kitchen": "ground", "cellar": "basement"},
 			registry: []string{"airlock", "other", "kitchen"},
 			unknown:  map[string]bool{},
 		},
@@ -233,8 +290,8 @@ func newFixture(t *testing.T, pol policy.Policy, extra ...catalog.Tool) fixture 
 		tools = append(tools, probeTool(tier, f.runs[tier]))
 	}
 	f.gate = gate.New(gate.Config{
-		Policy: pol, Audit: log, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Halted: f.halted.Load, Approvals: f.approvals,
-		Journal: f.journal, Rules: f.rules,
+		Audit: log, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Halted: f.halted.Load, Approvals: f.approvals,
+		Journal: f.journal, Rules: f.rules, App: testSlug,
 	})
 	return f
 }
@@ -265,23 +322,55 @@ func (f fixture) records(t *testing.T) []map[string]any {
 	return out
 }
 
-func parsePolicy(t *testing.T, text string) policy.Policy {
-	t.Helper()
-	p, err := policy.Parse([]byte(text))
-	if err != nil {
-		t.Fatalf("policy: %v", err)
+// localOnly is whom the rules of the tests apply to.
+var localOnly = rules.Clients{Profile: rules.ProfileLocal}
+
+// defaultRules is what the tests start from: the local profile reads and
+// diagnoses everything, and controls what carries the label airlock after
+// an approval. Nothing else is allowed; the remote profile nothing at all.
+func defaultRules() []rules.Rule {
+	return []rules.Rule{
+		{
+			ID: "read-everything", Enabled: true, Clients: localOnly, Subject: rules.Selector{All: true},
+			Classes: []rules.Class{rules.Read, rules.Diagnose}, Effect: rules.Allow,
+		},
+		{
+			ID: "control-airlock", Enabled: true, Clients: localOnly, Subject: rules.Selector{Labels: []string{"airlock"}},
+			Classes: []rules.Class{rules.Control}, Effect: rules.Ask,
+		},
 	}
-	return p
 }
 
-// changePolicy lets the local profile change helpers, with approval.
-const changePolicy = `{"version":1,"profiles":{"local":{"R2":"approval"}},"configuration":{"local":{"helper":{"change":"approval"}}}}`
+// changeRules adds to defaultRules that the local profile changes the
+// helpers carrying the label airlock and creates toggle helpers, with
+// approval.
+func changeRules() []rules.Rule {
+	helper := rules.Configure(string(catalog.KindHelper))
+	return append(defaultRules(),
+		rules.Rule{
+			ID: "change-airlock", Enabled: true, Clients: localOnly, Subject: rules.Selector{Labels: []string{"airlock"}},
+			Classes: []rules.Class{helper}, Effect: rules.Ask,
+		},
+		rules.Rule{
+			ID: "create-toggles", Enabled: true, Clients: localOnly, Subject: rules.Selector{Domains: []string{"input_boolean"}},
+			Except: rules.Selector{Labels: []string{"kitchen"}}, Classes: []rules.Class{helper}, Effect: rules.Ask,
+		},
+	)
+}
 
-var localClient = &gate.Principal{Client: "client-a", Profile: policy.ProfileLocal}
+// with returns the rules with a rule set to the effect for the classes,
+// for every client and every subject.
+func with(set []rules.Rule, effect rules.Effect, classes ...rules.Class) []rules.Rule {
+	return append(slices.Clone(set), rules.Rule{
+		ID: "all-" + string(effect), Enabled: true, Subject: rules.Selector{All: true}, Classes: classes, Effect: effect,
+	})
+}
+
+var localClient = &gate.Principal{Client: "client-a", Profile: rules.ProfileLocal}
 
 func TestAllowedCallReturnsRedactedDataWithTheNoticeAndIsRecorded(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, policy.Default())
+	f := newFixture(t, defaultRules())
 
 	out, err := f.gate.Call(context.Background(), localClient, "probe_R0", json.RawMessage(`{"api_key":"abcd1234efgh","limit":5}`))
 	if err != nil {
@@ -325,15 +414,16 @@ func TestAllowedCallReturnsRedactedDataWithTheNoticeAndIsRecorded(t *testing.T) 
 	}
 }
 
-// Every tier, under the default policy and for both profiles: only the
-// local profile's R0 runs, its R1 waits for an approval; every refusal is
-// recorded and runs nothing.
-func TestPolicyDecidesEveryTierForEveryProfile(t *testing.T) {
+// Every tier, under the default rules and for both profiles: only the
+// local profile's diagnosis runs, its control of a labelled entity waits
+// for an approval; every refusal is recorded and runs nothing. The tiers
+// above R2 have no class, so no rule reaches them.
+func TestRulesDecideEveryTierForEveryProfile(t *testing.T) {
 	t.Parallel()
-	for _, profile := range []string{policy.ProfileLocal, policy.ProfileRemote, "unknown"} {
+	for _, profile := range []string{rules.ProfileLocal, rules.ProfileRemote, "unknown"} {
 		for _, tier := range catalog.Tiers() {
-			f := newFixture(t, policy.Default())
-			wantRun := profile == policy.ProfileLocal && tier == catalog.R0
+			f := newFixture(t, defaultRules())
+			wantRun := profile == rules.ProfileLocal && tier == catalog.R0
 
 			out, err := f.gate.Call(context.Background(), &gate.Principal{Client: "c", Profile: profile}, "probe_"+string(tier), nil)
 			if err != nil {
@@ -345,12 +435,14 @@ func TestPolicyDecidesEveryTierForEveryProfile(t *testing.T) {
 				t.Errorf("%s/%s: ran = %t, allowed = %t, want %t", profile, tier, ran, out.Allowed, wantRun)
 			}
 			records := f.records(t)
-			wantDecision, wantResult := "deny", "refused"
+			wantDecision, wantResult := "deny", "refused: no rule allows it"
 			switch {
 			case wantRun:
 				wantDecision = "allow"
-			case profile == policy.ProfileLocal && tier == catalog.R1:
-				wantDecision, wantResult = "approval", "waiting for approval"
+			case profile == rules.ProfileLocal && tier == catalog.R1:
+				wantDecision, wantResult = "ask", "waiting for approval"
+			case tier == catalog.R3 || tier == catalog.R4:
+				wantDecision, wantResult = "undeclared_subjects", "refused: the tool does not declare what it is about"
 			}
 			if len(records) != 1 || records[0]["decision"] != wantDecision {
 				t.Errorf("%s/%s: audit records = %v", profile, tier, records)
@@ -358,43 +450,59 @@ func TestPolicyDecidesEveryTierForEveryProfile(t *testing.T) {
 			if !wantRun && (out.Output != nil || records[0]["result"] != wantResult) {
 				t.Errorf("%s/%s: a call that did not run produced output or was recorded as %v", profile, tier, records[0]["result"])
 			}
-			if out.Waiting != (wantDecision == "approval") {
+			if out.Waiting != (wantDecision == "ask") {
 				t.Errorf("%s/%s: waiting = %t", profile, tier, out.Waiting)
 			}
 		}
 	}
 }
 
-// A tier the owner opens in the policy runs; this is the allow decision for
-// the tiers the default policy denies. Configuration, R2, cannot be opened
-// this way: the most a policy can say is approval, and then the call waits.
-func TestATierOpenedInThePolicyRuns(t *testing.T) {
+// Every effect for every class, end to end through the gate: allow runs,
+// ask waits, deny refuses. A configuration change cannot be allowed: the
+// engine bounds allow to ask, and the call waits. A read cannot be asked
+// for: the engine bounds ask to deny.
+func TestEveryEffectOfARuleDecidesEveryClass(t *testing.T) {
 	t.Parallel()
-	for _, tier := range catalog.Tiers() {
-		if tier == catalog.R2 {
-			f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"remote":{"R2":"approval"}},`+
-				`"configuration":{"remote":{"helper":{"change":"approval"}}}}`))
-			out, err := f.gate.Call(context.Background(), &gate.Principal{Client: "c", Profile: policy.ProfileRemote}, "probe_R2", nil)
-			if err != nil || !out.Waiting || out.Allowed || f.runs[tier].Load() != 0 {
-				t.Errorf("R2 with approval: %v, outcome %+v, runs = %d", err, out, f.runs[tier].Load())
-			}
-			continue
+	helper := rules.Configure(string(catalog.KindHelper))
+	cases := []struct {
+		tier   catalog.Tier
+		class  rules.Class
+		effect rules.Effect
+		want   string
+	}{
+		{catalog.R0, rules.Diagnose, rules.Allow, "ran"},
+		{catalog.R0, rules.Diagnose, rules.Ask, "refused"},
+		{catalog.R0, rules.Diagnose, rules.Deny, "refused"},
+		{catalog.R1, rules.Control, rules.Allow, "ran"},
+		{catalog.R1, rules.Control, rules.Ask, "waits"},
+		{catalog.R1, rules.Control, rules.Deny, "refused"},
+		{catalog.R2, helper, rules.Allow, "waits"},
+		{catalog.R2, helper, rules.Ask, "waits"},
+		{catalog.R2, helper, rules.Deny, "refused"},
+	}
+	remote := &gate.Principal{Client: "c", Profile: rules.ProfileRemote}
+	for _, c := range cases {
+		f := newFixture(t, with(nil, c.effect, c.class))
+		out := f.call(t, remote, "probe_"+string(c.tier), `{}`)
+		got := "refused"
+		switch {
+		case out.Allowed && f.runs[c.tier].Load() == 1:
+			got = "ran"
+		case out.Waiting && f.runs[c.tier].Load() == 0:
+			got = "waits"
 		}
-		f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"remote":{"`+string(tier)+`":"allow"}}}`))
-
-		out, err := f.gate.Call(context.Background(), &gate.Principal{Client: "c", Profile: policy.ProfileRemote}, "probe_"+string(tier), nil)
-		if err != nil {
-			t.Fatalf("%s: %v", tier, err)
+		if got != c.want {
+			t.Errorf("%s under %s: %s (%+v), want %s", c.class, c.effect, got, out, c.want)
 		}
-		if !out.Allowed || f.runs[tier].Load() != 1 {
-			t.Errorf("%s: allowed = %t, runs = %d", tier, out.Allowed, f.runs[tier].Load())
+		if r := f.records(t)[0]; c.want != "refused" && fmt.Sprint(r["rules"]) != "[all-"+string(c.effect)+"]" {
+			t.Errorf("%s under %s: the record names the rules %v", c.class, c.effect, r["rules"])
 		}
 	}
 }
 
 func TestUnknownToolIsRefusedAndRecorded(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, policy.Default())
+	f := newFixture(t, defaultRules())
 
 	out, err := f.gate.Call(context.Background(), localClient, "call_any_service", json.RawMessage(`{"password":"x12345"}`))
 	if err != nil {
@@ -412,8 +520,8 @@ func TestUnknownToolIsRefusedAndRecorded(t *testing.T) {
 
 func TestCallerWithoutIdentityIsRefusedAndRecorded(t *testing.T) {
 	t.Parallel()
-	for name, principal := range map[string]*gate.Principal{"nil": nil, "empty client": {Profile: policy.ProfileLocal}} {
-		f := newFixture(t, policy.Default())
+	for name, principal := range map[string]*gate.Principal{"nil": nil, "empty client": {Profile: rules.ProfileLocal}} {
+		f := newFixture(t, defaultRules())
 
 		out, err := f.gate.Call(context.Background(), principal, "probe_R0", nil)
 		if err != nil {
@@ -432,12 +540,12 @@ func TestCallerWithoutIdentityIsRefusedAndRecorded(t *testing.T) {
 func TestToolErrorIsRedactedReturnedAndRecorded(t *testing.T) {
 	t.Parallel()
 	failing := catalog.Tool{
-		Name: "failing", Tier: catalog.R0,
+		Name: "failing", Tier: catalog.R0, Class: rules.Diagnose, Subjects: catalog.Subjects{Source: catalog.SourceNone},
 		Handler: func(context.Context, catalog.Core, json.RawMessage) (json.RawMessage, error) {
 			return nil, errors.New("connect to mqtt://user:" + secretInResult + "@broker failed")
 		},
 	}
-	f := newFixture(t, policy.Default(), failing)
+	f := newFixture(t, defaultRules(), failing)
 
 	out, err := f.gate.Call(context.Background(), localClient, "failing", nil)
 	if err != nil {
@@ -462,7 +570,7 @@ func TestResultThatCannotBeRedactedIsWithheld(t *testing.T) {
 			return json.RawMessage(`{"password":"` + secretInResult + `"`), nil
 		},
 	}
-	f := newFixture(t, policy.Default(), broken)
+	f := newFixture(t, defaultRules(), broken)
 
 	out, err := f.gate.Call(context.Background(), localClient, "broken", nil)
 	if err != nil {
@@ -484,7 +592,7 @@ func TestResultIsWithheldWhenTheCallCannotBeRecorded(t *testing.T) {
 	t.Parallel()
 	var runs atomic.Int32
 	g := gate.New(gate.Config{
-		Policy: policy.Default(), Audit: failingLog{}, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second,
+		Audit: failingLog{}, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second,
 		Rules: soundRules{},
 	})
 
@@ -500,7 +608,7 @@ func TestResultIsWithheldWhenTheCallCannotBeRecorded(t *testing.T) {
 
 func TestCallIsRecordedEvenWhenTheCallerHasGone(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, policy.Default())
+	f := newFixture(t, defaultRules())
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
 
@@ -512,30 +620,31 @@ func TestCallIsRecordedEvenWhenTheCallerHasGone(t *testing.T) {
 	}
 }
 
-// Every tool of the real catalogue has a tier the policy decides: under the
-// default policy the local profile may use the R0 tools, and the R1 tools
-// after an approval.
-func TestEveryCatalogueToolIsDecidedByThePolicy(t *testing.T) {
+// Every tool of the real catalogue is decided by the rules: under the
+// default rules the local profile reads and diagnoses, and is asked about
+// nothing else it has no rule for.
+func TestEveryCatalogueToolIsDecidedByTheRules(t *testing.T) {
 	t.Parallel()
+	f := newFixture(t, defaultRules())
 	for _, tool := range catalog.All() {
-		got := policy.Default().Decide(policy.ProfileLocal, tool.Tier)
-		want := policy.Deny
-		switch tool.Tier {
-		case catalog.R0:
-			want = policy.Allow
-		case catalog.R1:
-			want = policy.Approval
-		case catalog.R2, catalog.R3, catalog.R4:
+		if tool.Tier != catalog.R0 {
+			continue
 		}
-		if got != want {
-			t.Errorf("tool %s (tier %s): decision %s, want %s", tool.Name, tool.Tier, got, want)
+		if out := f.call(t, localClient, tool.Name, `{}`); out.Message == "the tool does not declare what it is about" ||
+			strings.HasPrefix(out.Message, "the owner's rules") {
+			t.Errorf("tool %s: %+v", tool.Name, out)
+		}
+	}
+	for _, r := range f.records(t) {
+		if r["decision"] != "allow" {
+			t.Errorf("tool %s was decided %v: %v", r["tool"], r["decision"], r["result"])
 		}
 	}
 }
 
 func TestEngagedKillSwitchRefusesEveryCallAndRecordsIt(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"local":{"R0":"allow","R1":"allow","R2":"approval","R3":"allow","R4":"allow"}}}`))
+	f := newFixture(t, with(defaultRules(), rules.Allow, rules.Control, rules.Configure(string(catalog.KindHelper))))
 	f.halted.Store(true)
 
 	for _, tier := range catalog.Tiers() {
@@ -568,19 +677,32 @@ type soundRules struct{}
 
 func (soundRules) Current() ([]rules.Rule, error) { return nil, nil }
 
-// testRules is a rule store that can be made broken.
-type testRules struct{ broken atomic.Bool }
+// testRules is a rule store that can be changed and made broken.
+type testRules struct {
+	mu     sync.Mutex
+	set    []rules.Rule
+	broken atomic.Bool
+}
 
 func (r *testRules) Current() ([]rules.Rule, error) {
 	if r.broken.Load() {
 		return nil, errors.New("the file does not hash to the value recorded last")
 	}
-	return nil, nil
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.set, nil
+}
+
+// put puts a rule set in force.
+func (r *testRules) put(set []rules.Rule) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.set = set
 }
 
 func TestRuleSetThatIsNotTheOneRecordedRefusesEveryCallAndRecordsIt(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"local":{"R0":"allow","R1":"allow","R2":"approval","R3":"allow","R4":"allow"}}}`))
+	f := newFixture(t, with(defaultRules(), rules.Allow, rules.Control, rules.Configure(string(catalog.KindHelper))))
 	f.rules.broken.Store(true)
 
 	for _, tier := range catalog.Tiers() {
@@ -613,7 +735,8 @@ func TestRuleSetThatIsNotTheOneRecordedRefusesEveryCallAndRecordsIt(t *testing.T
 
 func TestRefusalsForBrokenRulesCountAgainstTheCallLimit(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"local":{"R0":"allow"}},"limits":{"local":{"calls_per_minute":3}}}`))
+	f := newFixture(t, defaultRules())
+	f.gate.SetLimit(rules.ProfileLocal, 3)
 	f.rules.broken.Store(true)
 
 	for range 5 {
@@ -638,7 +761,7 @@ func TestGateWithoutARuleSetRefusesEveryCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = log.Close() })
-	g := gate.New(gate.Config{Policy: policy.Default(), Audit: log, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second})
+	g := gate.New(gate.Config{Audit: log, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second})
 
 	out, err := g.Call(context.Background(), localClient, "probe_R0", nil)
 
@@ -649,10 +772,11 @@ func TestGateWithoutARuleSetRefusesEveryCall(t *testing.T) {
 
 func TestClientIsLimitedToItsCallsPerMinuteAndRecovers(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"local":{"R0":"allow"}},"limits":{"local":{"calls_per_minute":3}}}`))
+	f := newFixture(t, defaultRules())
+	f.gate.SetLimit(rules.ProfileLocal, 3)
 	now := time.Unix(1_800_000_000, 0)
 	f.gate.SetClock(func() time.Time { return now })
-	other := &gate.Principal{Client: "client-b", Profile: policy.ProfileLocal}
+	other := &gate.Principal{Client: "client-b", Profile: rules.ProfileLocal}
 
 	for i := range 3 {
 		if out, _ := f.gate.Call(context.Background(), localClient, "probe_R0", nil); !out.Allowed {
@@ -690,7 +814,8 @@ func TestClientIsLimitedToItsCallsPerMinuteAndRecovers(t *testing.T) {
 // than its limit allows.
 func TestRefusedCallsCountAgainstTheLimit(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"local":{"R0":"allow"}},"limits":{"local":{"calls_per_minute":2}}}`))
+	f := newFixture(t, defaultRules())
+	f.gate.SetLimit(rules.ProfileLocal, 2)
 	now := time.Unix(1_800_000_000, 0)
 	f.gate.SetClock(func() time.Time { return now })
 
@@ -732,7 +857,7 @@ func (f fixture) decide(t *testing.T, approve bool) approval.Request {
 // without running, runs once after the approval, and waits again after.
 func TestCallThatNeedsApprovalRunsOnceAfterAnAdministratorApprovedIt(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, policy.Default())
+	f := newFixture(t, defaultRules())
 
 	first := f.call(t, localClient, "light_turn_on", kitchenOn)
 	if !first.Waiting || first.Allowed || first.Output != nil || !strings.HasPrefix(first.Message, "NOT RUN YET") {
@@ -767,24 +892,24 @@ func TestCallThatNeedsApprovalRunsOnceAfterAnAdministratorApprovedIt(t *testing.
 	if len(records) != 4 {
 		t.Fatalf("%d audit records, want 4: %v", len(records), records)
 	}
-	if r := records[0]; r["decision"] != "approval" || r["result"] != "waiting for approval" || r["approver"] != nil {
+	if r := records[0]; r["decision"] != "ask" || r["result"] != "waiting for approval" || r["approver"] != nil {
 		t.Errorf("record of the waiting call = %v", r)
 	}
 	if r := records[1]; r["event"] != "action_approved" || r["approver"] != "admin-1" || r["tool"] != "light_turn_on" {
 		t.Errorf("record of the approval = %v", r)
 	}
-	if r := records[2]; r["decision"] != "approval" || r["approver"] != "admin-1" || !strings.HasPrefix(r["result"].(string), "ok: ") {
+	if r := records[2]; r["decision"] != "ask" || r["approver"] != "admin-1" || !strings.HasPrefix(r["result"].(string), "ok: ") {
 		t.Errorf("record of the run = %v", r)
 	}
 }
 
 func TestApprovalDoesNotCarryOverToAnotherClientToolOrEntity(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, policy.Default())
+	f := newFixture(t, defaultRules())
 	f.call(t, localClient, "light_turn_on", kitchenOn)
 	f.decide(t, true)
 
-	otherClient := &gate.Principal{Client: "client-b", Profile: policy.ProfileLocal}
+	otherClient := &gate.Principal{Client: "client-b", Profile: rules.ProfileLocal}
 	if out := f.call(t, otherClient, "light_turn_on", kitchenOn); !out.Waiting {
 		t.Errorf("another client used the approval: %+v", out)
 	}
@@ -804,7 +929,7 @@ func TestApprovalDoesNotCarryOverToAnotherClientToolOrEntity(t *testing.T) {
 
 func TestDeniedCallDoesNotRunAndIsRecorded(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, policy.Default())
+	f := newFixture(t, defaultRules())
 	f.call(t, localClient, "light_turn_on", kitchenOn)
 	f.decide(t, false)
 
@@ -819,28 +944,29 @@ func TestDeniedCallDoesNotRunAndIsRecorded(t *testing.T) {
 	}
 }
 
-// An entity is controlled only if the owner released it with the label —
-// whether the policy asks for an approval or not. Nothing else is even put
-// before the owner.
-func TestOnlyEntitiesTheOwnerReleasedAreControlled(t *testing.T) {
+// An entity is controlled only if a rule selects it — whether the rule
+// asks for an approval or allows. Nothing else is even put before the
+// owner, and the refusal does not tell the client whether it exists.
+func TestOnlyEntitiesARuleSelectsAreControlled(t *testing.T) {
 	t.Parallel()
-	policies := map[string]policy.Policy{
-		"approval": policy.Default(),
-		"allow":    parsePolicy(t, `{"version":1,"profiles":{"local":{"R1":"allow"}}}`),
-	}
-	for name, pol := range policies {
-		f := newFixture(t, pol)
+	allow := defaultRules()
+	allow[1].Effect = rules.Allow
+	sets := map[string][]rules.Rule{"ask": defaultRules(), "allow": allow}
+	for name, set := range sets {
+		f := newFixture(t, set)
+		messages := make([]string, 0, 2)
 		for entity, why := range map[string]string{
 			"light.cellar":  "carries another label",
 			"light.unknown": "does not exist",
 		} {
 			out := f.call(t, localClient, "light_turn_on", `{"entity_id":"`+entity+`"}`)
-			if out.Allowed || out.Waiting || !strings.Contains(out.Message, `"airlock"`) {
+			if out.Allowed || out.Waiting {
 				t.Errorf("%s: %s (%s) = %+v, want a refusal", name, entity, why, out)
 			}
-			if strings.Contains(out.Message, "exist") || strings.Contains(out.Message, "not_found") {
-				t.Errorf("%s: the refusal tells the client whether %s exists: %s", name, entity, out.Message)
-			}
+			messages = append(messages, out.Message)
+		}
+		if messages[0] != messages[1] {
+			t.Errorf("%s: the refusals tell the client which entity exists: %q", name, messages)
 		}
 		if out := f.call(t, localClient, "light_turn_on", `{"entity_id":"lock.front_door"}`); out.Allowed || out.Waiting {
 			t.Errorf("%s: an entity of another domain = %+v", name, out)
@@ -850,46 +976,76 @@ func TestOnlyEntitiesTheOwnerReleasedAreControlled(t *testing.T) {
 		}
 		records := f.records(t)
 		for _, i := range []int{0, 1} {
-			if records[i]["decision"] != "not_released" || !strings.HasPrefix(records[i]["result"].(string), "refused: light.") {
+			if records[i]["decision"] != "deny" || records[i]["result"] != "refused: no rule allows it" {
 				t.Errorf("%s: record %d = %v", name, i, records[i])
 			}
 		}
 	}
 
-	f := newFixture(t, policies["allow"])
+	f := newFixture(t, allow)
 	if out := f.call(t, localClient, "light_turn_on", kitchenOn); !out.Allowed || len(f.home.called()) != 1 {
-		t.Fatalf("a released entity under allow = %+v", out)
+		t.Fatalf("a selected entity under allow = %+v", out)
+	}
+	if r := f.records(t)[0]; r["decision"] != "allow" || fmt.Sprint(r["rules"]) != "[control-airlock]" {
+		t.Fatalf("record = %v", r)
 	}
 }
 
-func TestTheControlLabelIsTheOneThePolicyNames(t *testing.T) {
+// A denial is not lifted by an allow, whatever their order: the lamp a
+// rule denies stays dark under a rule that allows every light.
+func TestADenialIsNotLiftedByAnAllow(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"local":{"R1":"allow"}},"control_label":"other"}`))
+	set := with(defaultRules(), rules.Allow, rules.Control)
+	set = append(set, rules.Rule{
+		ID: "not-the-kitchen", Enabled: true, Subject: rules.Selector{Entities: []string{"light.kitchen"}},
+		Classes: []rules.Class{rules.Control}, Effect: rules.Deny,
+	})
+	f := newFixture(t, set)
+	if out := f.call(t, localClient, "light_turn_on", kitchenOn); out.Allowed || out.Waiting {
+		t.Errorf("the denied lamp = %+v", out)
+	}
+	if r := f.records(t)[0]; r["result"] != "refused: denied by not-the-kitchen" {
+		t.Errorf("record = %v", r)
+	}
 	if out := f.call(t, localClient, "light_turn_on", `{"entity_id":"light.cellar"}`); !out.Allowed {
-		t.Errorf("the entity with the policy's label = %+v", out)
-	}
-	if out := f.call(t, localClient, "light_turn_on", `{"entity_id":"light.hall"}`); out.Allowed {
-		t.Errorf("an entity with the default label ran under another label: %+v", out)
+		t.Errorf("another lamp = %+v", out)
 	}
 }
 
-func TestReleaseWithdrawnAfterTheApprovalStopsTheCall(t *testing.T) {
+// A call repeated after its approval is decided afresh, with the
+// registries and the rules as they are then: a label taken away or a rule tightened while
+// the call waited stops it.
+func TestADenialAfterTheApprovalStopsTheCall(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, policy.Default())
-	f.call(t, localClient, "light_turn_on", kitchenOn)
-	f.decide(t, true)
-	f.home.setLabels("light.kitchen")
+	for name, change := range map[string]func(f *fixture){
+		// The kitchen area carries the label too; the cellar does not.
+		"moved out of the label": func(f *fixture) {
+			f.home.setLabels("light.kitchen")
+			f.home.moveTo("light.kitchen", "cellar")
+		},
+		"rule tightened": func(f *fixture) {
+			f.rules.put(append(defaultRules(), rules.Rule{
+				ID: "dark", Enabled: true, Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Control}, Effect: rules.Deny,
+			}))
+		},
+		"rules broken": func(f *fixture) { f.rules.broken.Store(true) },
+	} {
+		f := newFixture(t, defaultRules())
+		f.call(t, localClient, "light_turn_on", kitchenOn)
+		f.decide(t, true)
+		change(&f)
 
-	out := f.call(t, localClient, "light_turn_on", kitchenOn)
+		out := f.call(t, localClient, "light_turn_on", kitchenOn)
 
-	if out.Allowed || out.Waiting || len(f.home.called()) != 0 {
-		t.Fatalf("call = %+v, %d service calls; want a refusal", out, len(f.home.called()))
+		if out.Allowed || out.Waiting || len(f.home.called()) != 0 {
+			t.Fatalf("%s: call = %+v, %d service calls; want a refusal", name, out, len(f.home.called()))
+		}
 	}
 }
 
 func TestApprovedCallDoesNotRunWhileTheKillSwitchIsEngaged(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, policy.Default())
+	f := newFixture(t, defaultRules())
 	f.call(t, localClient, "light_turn_on", kitchenOn)
 	f.decide(t, true)
 	f.halted.Store(true)
@@ -901,22 +1057,19 @@ func TestApprovedCallDoesNotRunWhileTheKillSwitchIsEngaged(t *testing.T) {
 	}
 }
 
-// The approval decision applies to any tier: a read the policy wants
-// approved waits like an action.
-func TestApprovalWorksForATierWithoutEntities(t *testing.T) {
+// A change about no existing object waits like an action, and runs after
+// the approval.
+func TestApprovalWorksForACallWithoutEntities(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"local":{"R0":"approval","R2":"approval"}},`+
-		`"configuration":{"local":{"helper":{"change":"approval"}}}}`))
-	for tier, summary := range map[catalog.Tier]string{catalog.R0: "Run probe_R0", catalog.R2: "Probe tier R2"} {
-		if out := f.call(t, localClient, "probe_"+string(tier), `{}`); !out.Waiting || f.runs[tier].Load() != 0 {
-			t.Fatalf("%s: %+v", tier, out)
-		}
-		if shown := f.decide(t, true); shown.Summary != summary {
-			t.Fatalf("%s: the owner was shown %q, want %q", tier, shown.Summary, summary)
-		}
-		if out := f.call(t, localClient, "probe_"+string(tier), `{}`); !out.Allowed || f.runs[tier].Load() != 1 {
-			t.Fatalf("%s after approval: %+v", tier, out)
-		}
+	f := newFixture(t, changeRules())
+	if out := f.call(t, localClient, "probe_R2", `{}`); !out.Waiting || f.runs[catalog.R2].Load() != 0 {
+		t.Fatalf("%+v", out)
+	}
+	if shown := f.decide(t, true); shown.Summary != "Probe tier R2" {
+		t.Fatalf("the owner was shown %q", shown.Summary)
+	}
+	if out := f.call(t, localClient, "probe_R2", `{}`); !out.Allowed || f.runs[catalog.R2].Load() != 1 {
+		t.Fatalf("after approval: %+v", out)
 	}
 }
 
@@ -925,27 +1078,37 @@ func TestToolAboveR0ThatDoesNotStateItsActionIsRefused(t *testing.T) {
 	var runs atomic.Int32
 	silent := probeTool(catalog.R1, &runs)
 	silent.Name, silent.Act = "silent", nil
-	f := newFixture(t, parsePolicy(t, `{"version":1,"profiles":{"local":{"R1":"allow"}}}`), silent)
-
-	out := f.call(t, localClient, "silent", `{}`)
-
-	if out.Allowed || runs.Load() != 0 {
-		t.Fatalf("call = %+v, runs = %d", out, runs.Load())
+	other := probeTool(catalog.R1, &runs)
+	other.Name = "other"
+	other.Act = func(json.RawMessage) (catalog.Action, error) {
+		return catalog.Action{Summary: "Acts elsewhere", Entities: []string{"light.hall"}}, nil
 	}
-	if r := f.records(t)[0]; r["decision"] != "undeclared_action" {
-		t.Fatalf("record = %v", r)
+	f := newFixture(t, with(defaultRules(), rules.Allow, rules.Control), silent, other)
+
+	for _, name := range []string{"silent", "other"} {
+		out := f.call(t, localClient, name, `{}`)
+		if out.Allowed || runs.Load() != 0 {
+			t.Fatalf("%s: call = %+v, runs = %d", name, out, runs.Load())
+		}
+		if r := lastRecord(t, &f); r["decision"] != "undeclared_action" {
+			t.Fatalf("%s: record = %v", name, r)
+		}
 	}
 }
 
 func TestCallThatNeedsApprovalIsRefusedWhereNoneCanBeGiven(t *testing.T) {
 	t.Parallel()
+	f := newFixture(t, defaultRules())
 	log, err := audit.Open(filepath.Join(t.TempDir(), "audit.jsonl"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = log.Close() })
 	var runs atomic.Int32
-	g := gate.New(gate.Config{Policy: policy.Default(), Audit: log, Tools: []catalog.Tool{probeTool(catalog.R1, &runs)}, Timeout: time.Second, Rules: soundRules{}})
+	g := gate.New(gate.Config{
+		Audit: log, Core: f.home, Tools: []catalog.Tool{probeTool(catalog.R1, &runs)}, Timeout: time.Second,
+		Rules: f.rules, App: testSlug,
+	})
 
 	out, err := g.Call(context.Background(), localClient, "probe_R1", nil)
 
@@ -956,7 +1119,7 @@ func TestCallThatNeedsApprovalIsRefusedWhereNoneCanBeGiven(t *testing.T) {
 
 func TestClientWithTooManyWaitingCallsIsToldSo(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, parsePolicy(t, changePolicy))
+	f := newFixture(t, changeRules())
 	var last gate.Outcome
 	for i := range 6 {
 		last = f.call(t, localClient, "probe_R2", `{"n":`+string(rune('0'+i))+`}`)

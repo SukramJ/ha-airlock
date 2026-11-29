@@ -1,0 +1,355 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package gate_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/resolve"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+// registryRules adds to defaultRules that areas and labels are changed
+// with approval, and the entities of the kitchen too.
+func registryRules() []rules.Rule {
+	return append(defaultRules(),
+		rules.Rule{
+			ID: "change-registries", Enabled: true, Clients: localOnly, Subject: rules.Selector{All: true},
+			Classes: []rules.Class{rules.Configure(string(catalog.KindArea)), rules.Configure(string(catalog.KindLabel))},
+			Effect:  rules.Ask,
+		},
+		rules.Rule{
+			ID: "change-kitchen", Enabled: true, Clients: localOnly, Subject: rules.Selector{Areas: []string{"kitchen"}},
+			Classes: []rules.Class{rules.Configure(string(catalog.KindEntity))}, Effect: rules.Ask,
+		},
+	)
+}
+
+// placeFrom reads a placement from the test tools' arguments.
+func placeFrom(key string) func(json.RawMessage) (resolve.Placement, error) {
+	return func(args json.RawMessage) (resolve.Placement, error) {
+		var in map[string]*string
+		if err := json.Unmarshal(args, &in); err != nil {
+			return resolve.Placement{}, err
+		}
+		v, ok := in[key]
+		if !ok {
+			return resolve.Placement{}, nil
+		}
+		if v == nil {
+			v = new(string)
+		}
+		if key == "area" {
+			return resolve.Placement{Area: v}, nil
+		}
+		return resolve.Placement{Floor: v}, nil
+	}
+}
+
+// registryTools are tools of the kinds area, label and entity whose
+// objects live in the test's own map, not in Home Assistant: what the gate
+// does around them is under test, not the tools. The plan of a tool
+// changes the object `object` names, which is the one `id` names unless a
+// test makes them differ.
+func registryTools(states map[string]string) []catalog.Tool {
+	set := func(_ context.Context, _ catalog.Core, args json.RawMessage) (catalog.Change, error) {
+		var in struct {
+			ID     string `json:"id"`
+			Object string `json:"object"`
+			Name   string `json:"name"`
+		}
+		if err := json.Unmarshal(args, &in); err != nil {
+			return catalog.Change{}, err
+		}
+		if in.Object == "" {
+			in.Object = in.ID
+		}
+		after := `{"name":"` + in.Name + `"}`
+		return catalog.Change{
+			Summary: "Change " + in.Object, Object: in.Object, Before: json.RawMessage(states[in.Object]), After: json.RawMessage(after),
+			Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
+				states[in.Object] = after
+				return in.Object, json.RawMessage(`{}`), nil
+			},
+		}, nil
+	}
+	create := func(id string) func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {
+		return func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {
+			return catalog.Change{
+				Summary: "Create " + id, After: json.RawMessage(`{"name":"New"}`),
+				Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
+					states[id] = `{"name":"New"}`
+					return id, json.RawMessage(`{}`), nil
+				},
+			}, nil
+		}
+	}
+	back := func(_ context.Context, _ catalog.Core, object string, before, _ json.RawMessage) (catalog.Change, error) {
+		return catalog.Change{
+			Summary: "Take back", Object: object, Before: json.RawMessage(states[object]), After: before,
+			Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
+				states[object] = string(before)
+				return object, json.RawMessage(`{}`), nil
+			},
+		}, nil
+	}
+	named := func(args json.RawMessage) ([]string, error) {
+		var in struct {
+			ID string `json:"id"`
+		}
+		err := json.Unmarshal(args, &in)
+		return []string{in.ID}, err
+	}
+	configure := func(kind catalog.Kind) rules.Class { return rules.Configure(string(kind)) }
+	return []catalog.Tool{
+		{
+			Name: "area_set", Tier: catalog.R2, Kind: catalog.KindArea, Plan: set, Revert: back, Class: configure(catalog.KindArea),
+			Subjects: catalog.Subjects{Source: catalog.SourceNamed, Of: rules.TargetArea, Named: named, Places: placeFrom("floor")},
+		},
+		{
+			Name: "area_new", Tier: catalog.R2, Kind: catalog.KindArea, Plan: create("garden"), Revert: back, Class: configure(catalog.KindArea),
+			Subjects: catalog.Subjects{Source: catalog.SourceCreated, Of: rules.TargetArea, Places: placeFrom("floor")},
+		},
+		{
+			Name: "label_set", Tier: catalog.R2, Kind: catalog.KindLabel, Plan: set, Revert: back, Class: configure(catalog.KindLabel),
+			Subjects: catalog.Subjects{Source: catalog.SourceNamed, Of: rules.TargetLabel, Named: named},
+		},
+		{
+			Name: "label_new", Tier: catalog.R2, Kind: catalog.KindLabel, Plan: create("party"), Revert: back, Class: configure(catalog.KindLabel),
+			Subjects: catalog.Subjects{Source: catalog.SourceCreated},
+		},
+		{
+			Name: "entity_set", Tier: catalog.R2, Kind: catalog.KindEntity, Plan: set, Revert: back, Class: configure(catalog.KindEntity),
+			Subjects: catalog.Subjects{Source: catalog.SourceNamed, Of: rules.TargetEntity, Named: named, Places: placeFrom("area")},
+		},
+	}
+}
+
+func registries(t *testing.T, set []rules.Rule) (f *fixture, states map[string]string) {
+	t.Helper()
+	states = map[string]string{
+		"kitchen": `{"name":"Kitchen"}`, "cellar": `{"name":"Cellar"}`,
+		"airlock": `{"name":"airlock"}`, "other": `{"name":"Other"}`,
+		"light.kitchen": `{"name":"Kitchen ceiling"}`, "light.cellar": `{"name":"Cellar"}`,
+		"switch.ha_airlock": `{"name":"ha-airlock"}`,
+	}
+	built := newFixture(t, set, registryTools(states)...)
+	return &built, states
+}
+
+func openLog(t *testing.T, f *fixture) *audit.Log {
+	t.Helper()
+	f.auditPath = filepath.Join(t.TempDir(), "audit.jsonl")
+	log, err := audit.Open(f.auditPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	return log
+}
+
+// A label a rule names is changed by no tool, whatever the rules open:
+// renaming it would change what the rule selects. A disabled rule and an
+// exception count, for they select once the rule is on.
+func TestALabelARuleNamesIsNotChanged(t *testing.T) {
+	t.Parallel()
+	disabled := registryRules()
+	disabled[1].Enabled = false
+	except := append(registryRules(), rules.Rule{
+		ID: "not-other", Enabled: true, Subject: rules.Selector{All: true}, Except: rules.Selector{Labels: []string{"other"}},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	})
+	for name, c := range map[string]struct {
+		set   []rules.Rule
+		label string
+	}{"in a subject": {registryRules(), "airlock"}, "in a disabled rule": {disabled, "airlock"}, "in an exception": {except, "other"}} {
+		f, states := registries(t, c.set)
+		out := f.call(t, localClient, "label_set", `{"id":"`+c.label+`","name":"anything"}`)
+		if out.Waiting || out.Allowed || len(f.approvals.Pending()) != 0 || states[c.label] == `{"name":"anything"}` {
+			t.Fatalf("%s: a change of the label %s: %+v", name, c.label, out)
+		}
+		if r := lastRecord(t, f); r["decision"] != "rule_label" {
+			t.Fatalf("%s: record = %v", name, r)
+		}
+	}
+	f, _ := registries(t, registryRules())
+	if out := f.call(t, localClient, "label_set", `{"id":"other","name":"Others"}`); !out.Waiting {
+		t.Fatalf("a change of a label no rule names: %+v", out)
+	}
+}
+
+// A rule may name a label that does not exist yet. A new label could be
+// given its id by Home Assistant, so none is created then.
+func TestNoLabelIsCreatedWhileALabelARuleNamesIsMissing(t *testing.T) {
+	t.Parallel()
+	f, _ := registries(t, registryRules())
+	f.home.registry = []string{"other"}
+	out := f.call(t, localClient, "label_new", `{}`)
+	if out.Waiting || out.Allowed || !strings.Contains(out.Message, "does not exist") {
+		t.Fatalf("a creation while airlock is missing: %+v", out)
+	}
+	if r := lastRecord(t, f); r["decision"] != "rule_label" {
+		t.Fatalf("record = %v", r)
+	}
+
+	f, _ = registries(t, registryRules())
+	made(t, f, "label_new", `{}`)
+	if len(f.home.updates) != 0 {
+		t.Fatalf("registry writes after a label creation = %v: nothing is labelled any more", f.home.updates)
+	}
+}
+
+// The owner may name a label in a rule after ha-airlock changed it. An undo
+// would then change it, so it is refused; the rules are read when the undo
+// is asked for.
+func TestUndoOfAChangeToALabelARuleNowNamesIsRefused(t *testing.T) {
+	t.Parallel()
+	f, states := registries(t, registryRules())
+	change := made(t, f, "label_set", `{"id":"other","name":"Others"}`)
+
+	f.rules.put(append(registryRules(), rules.Rule{
+		ID: "others", Enabled: false, Subject: rules.Selector{Labels: []string{"other"}}, Classes: []rules.Class{rules.Control}, Effect: rules.Deny,
+	}))
+	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); !errors.Is(err, gate.ErrRuleLabel) || states["other"] != `{"name":"Others"}` {
+		t.Fatalf("undo: %v, state %s", err, states["other"])
+	}
+	f.rules.broken.Store(true)
+	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); !errors.Is(err, gate.ErrRuleLabel) {
+		t.Fatalf("undo while the rules are broken: %v", err)
+	}
+	f.rules.broken.Store(false)
+	f.rules.put(registryRules())
+	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil || states["other"] != `{"name":"Other"}` {
+		t.Fatalf("undo once no rule names it: %v, state %s", err, states["other"])
+	}
+}
+
+// A call that moves an entity is decided where it leaves it too: the
+// entities of the kitchen may be changed, but not moved out of it.
+func TestAnEntityMovedWhereNoRuleAllowsItIsRefused(t *testing.T) {
+	t.Parallel()
+	f, states := registries(t, registryRules())
+	for args, want := range map[string]bool{
+		`{"id":"light.kitchen","name":"K"}`:                       true,
+		`{"id":"light.kitchen","name":"K","area":"kitchen"}`:      true,
+		`{"id":"light.kitchen","name":"K","area":"cellar"}`:       false,
+		`{"id":"light.cellar","name":"C","area":"kitchen"}`:       false,
+		`{"id":"light.kitchen","name":"K","area":null}`:           false,
+		`{"id":"light.kitchen","name":"K","area":"no_such_area"}`: false,
+	} {
+		out := f.call(t, localClient, "entity_set", args)
+		if out.Waiting != want || out.Allowed {
+			t.Errorf("%s: %+v, want waiting %t", args, out, want)
+		}
+	}
+	if states["light.kitchen"] != `{"name":"Kitchen ceiling"}` {
+		t.Fatalf("an entity was changed without an approval: %s", states["light.kitchen"])
+	}
+	// Moved out of the kitchen while the approval waited, the entity is
+	// not changed.
+	f, states = registries(t, registryRules())
+	args := `{"id":"light.kitchen","name":"K"}`
+	f.call(t, localClient, "entity_set", args)
+	f.decide(t, true)
+	f.home.moveTo("light.kitchen", "cellar")
+	if out := f.call(t, localClient, "entity_set", args); out.Allowed || states["light.kitchen"] != `{"name":"Kitchen ceiling"}` {
+		t.Fatalf("an entity moved out of the kitchen after the approval was changed: %+v", out)
+	}
+	if r := lastRecord(t, f); r["result"] != "refused: no rule allows it" || len(f.approvals.Pending()) != 0 {
+		t.Fatalf("record = %v", r)
+	}
+}
+
+// An area is decided on its floor before and after, and a creation on the
+// floor it is given. The owner is told that the entities move along.
+func TestAnAreaIsDecidedOnItsFloorBeforeAndAfter(t *testing.T) {
+	t.Parallel()
+	ground := append(defaultRules(), rules.Rule{
+		ID: "ground-floor", Enabled: true, Clients: localOnly, Subject: rules.Selector{Floors: []string{"ground"}},
+		Classes: []rules.Class{rules.Configure(string(catalog.KindArea))}, Effect: rules.Ask,
+	})
+	f, _ := registries(t, ground)
+	for _, c := range []struct {
+		tool, args string
+		want       bool
+	}{
+		{"area_set", `{"id":"kitchen","name":"K"}`, true},
+		{"area_set", `{"id":"cellar","name":"C"}`, false},
+		{"area_set", `{"id":"kitchen","name":"K","floor":"basement"}`, false},
+		{"area_set", `{"id":"cellar","name":"C","floor":"ground"}`, false},
+		{"area_new", `{"name":"G","floor":"ground"}`, true},
+		{"area_new", `{"name":"G"}`, false},
+	} {
+		if out := f.call(t, localClient, c.tool, c.args); out.Waiting != c.want || out.Allowed {
+			t.Errorf("%s %s: %+v, want waiting %t", c.tool, c.args, out, c.want)
+		}
+	}
+
+	f, _ = registries(t, registryRules())
+	f.call(t, localClient, "area_set", `{"id":"kitchen","name":"K","floor":"basement"}`)
+	if note := f.approvals.Pending()[0].Change.Note; !strings.Contains(note, "move to the new floor") {
+		t.Fatalf("the owner is not told that the entities move along: %q", note)
+	}
+}
+
+// A plan that changes another object than the arguments name, the one the
+// rules decided, is refused before anything is parked.
+func TestAPlanThatChangesAnotherObjectThanWasDecidedIsRefused(t *testing.T) {
+	t.Parallel()
+	f, states := registries(t, registryRules())
+	out := f.call(t, localClient, "entity_set", `{"id":"light.kitchen","object":"light.cellar","name":"C"}`)
+	if out.Waiting || out.Allowed || len(f.approvals.Pending()) != 0 || states["light.cellar"] != `{"name":"Cellar"}` {
+		t.Fatalf("call = %+v", out)
+	}
+	if r := lastRecord(t, f); r["decision"] != "undeclared_change" {
+		t.Fatalf("record = %v", r)
+	}
+}
+
+// ha-airlock's own App is changed and controlled by no call, whatever a
+// rule says; a read of it is not refused by that. Where its slug is not
+// known, no entity is changed or controlled at all.
+func TestTheOwnAppIsNeverControlledOrChanged(t *testing.T) {
+	t.Parallel()
+	open := with(registryRules(), rules.Allow, rules.Control, rules.Configure(string(catalog.KindEntity)))
+	f, states := registries(t, open)
+	for tool, args := range map[string]string{
+		"switch_turn_off": `{"entity_id":"switch.ha_airlock"}`,
+		"entity_set":      `{"id":"switch.ha_airlock","name":"x"}`,
+	} {
+		out := f.call(t, localClient, tool, args)
+		if out.Allowed || out.Waiting || len(f.home.called()) != 0 || states["switch.ha_airlock"] != `{"name":"ha-airlock"}` {
+			t.Fatalf("%s on the App's own entity: %+v", tool, out)
+		}
+		if r := lastRecord(t, f); r["decision"] != "own_app" {
+			t.Fatalf("%s: record = %v", tool, r)
+		}
+	}
+	if out := f.call(t, localClient, "switch_turn_off", `{"entity_id":"light.kitchen"}`); out.Allowed {
+		t.Fatalf("a light through the switch tool: %+v", out)
+	}
+
+	g := gate.New(gate.Config{
+		Audit: openLog(t, f), Core: f.home, Timeout: 5 * time.Second, Tools: catalog.All(), Rules: f.rules,
+	})
+	f.gate = g
+	if out := f.call(t, localClient, "light_turn_on", kitchenOn); out.Allowed || out.Waiting {
+		t.Fatalf("control without the App's slug: %+v", out)
+	}
+	if r := lastRecord(t, f); r["decision"] != "own_app_unknown" {
+		t.Fatalf("record = %v", r)
+	}
+	if out := f.call(t, localClient, "system_log_list", `{}`); !out.Allowed {
+		t.Fatalf("a diagnosis without the App's slug: %+v", out)
+	}
+}

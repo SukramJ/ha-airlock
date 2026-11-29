@@ -42,7 +42,8 @@ It does not use the proxy and creates nothing.
 ## What to know
 
 - The user is an administrator. What an MCP client may do is limited by
-  ha-airlock's policy, not by Home Assistant's permissions.
+  the owner's rules in ha-airlock (`docs/rules.md`), not by Home
+  Assistant's permissions.
 - The refresh token is in the App's data directory and therefore in
   backups of the App.
 - You can revoke the token at any time in Home Assistant, in the user's

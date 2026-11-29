@@ -155,8 +155,7 @@ All notable changes to ha-airlock are recorded here. The format follows
   The first start creates the rule "Read everything" and nothing else. A
   file that does not hash to the value recorded last, or a record without
   a file, refuses every tool call until an administrator accepts the
-  stored rules as shown or resets them to "Read everything". The rules do
-  not decide tool calls yet; the policy file still does. See
+  stored rules as shown or resets them to "Read everything". See
   `docs/rules.md`.
 
 ### Fixed
@@ -183,6 +182,34 @@ All notable changes to ha-airlock are recorded here. The format follows
   no default and were not affected.
 
 ### Changed
+
+- **The owner's rules decide every tool call** (ADR 0007, step 4). The
+  gate reads from Home Assistant's registries, at each decision, what a
+  rule selects on — the entity, its device and the devices above it by
+  `parent_device_id`, composite devices, its area and floor, the labels of
+  entity, device and area — and takes the strictest effect: `deny` over
+  `ask` over `allow`, no match denies. `ask` is the approval of ADR 0005
+  and 0006; a call repeated after its approval is decided afresh. A move
+  of an entity to another area, or of an area to another floor, is decided
+  where it is and where it would be. Lists run only where a rule allows
+  the class for all and no rule denies it, until reads are filtered. The
+  audit record names the effect and the rules that set it. See
+  `docs/rules.md`.
+- **The policy file is no longer read**, and not carried over; the
+  release by the label `airlock` and the labelling of what ha-airlock
+  created are gone. A `policy.json` left in the configuration folder or
+  the data directory no longer stops the start: the page and the log say
+  it is not read. The call limits are fixed at 60 and 30 calls per minute.
+  After the update, control and configuration are off until the owner
+  writes rules for them.
+- **ha-airlock's own App is controlled and configured by no call**,
+  whatever a rule says: its entities lie on the device Home Assistant
+  registers with the App's slug, which ha-airlock asks the Supervisor for
+  (`/addons/self/info`). Until this version a client could switch off the
+  switch that stops the App. Without the slug nothing is controlled or
+  configured.
+- **A label a rule names is changed by no tool**, and no label is created
+  while one is missing; this replaces the protection of the control label.
 
 - **`github.com/gorilla/websocket` v1.5.3 → v1.5.4-0.20240701034025-d67f41855da4**
   (BSD-2-Clause), for GO-2026-6278: the mask key of a client's frames came

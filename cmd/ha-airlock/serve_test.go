@@ -19,6 +19,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -380,21 +381,22 @@ func TestServedToolCallPassesAuthorizationPolicyRedactionAndAudit(t *testing.T) 
 
 // The same server, a client approved for the remote profile: the default
 // policy denies it, the tool does not run, and the refusal is recorded.
-func TestServedToolCallIsRefusedForAProfileThePolicyDenies(t *testing.T) {
+func TestServedToolCallIsRefusedForAProfileNoRuleOpens(t *testing.T) {
 	t.Parallel()
 	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	r.setRules(t, strings.Replace(readEverything, `"clients":{}`, `"clients":{"profile":"local"}`, 1))
 	accessToken := r.authorize(t, "remote")
 
 	text, isError := r.callTool(t, accessToken, "system_log_list")
 
-	if !isError || !strings.Contains(text, "policy") {
+	if !isError || !strings.Contains(text, "rules do not allow") {
 		t.Fatalf("tool result: isError = %t, %s", isError, text)
 	}
 	r.home.Mu.Lock()
 	reached := len(r.home.CoreCommands)
 	r.home.Mu.Unlock()
 	if reached != 0 {
-		t.Fatal("Home Assistant was reached although the policy denies the call")
+		t.Fatal("Home Assistant was reached although no rule opens the call")
 	}
 	if audited := r.auditText(t); !strings.Contains(audited, `"decision":"deny"`) {
 		t.Fatalf("the refusal is not recorded:\n%s", audited)
@@ -610,6 +612,7 @@ func TestActionRunsOnlyAfterApprovalInTheSidebar(t *testing.T) {
 	r.home.CoreResults["config/entity_registry/get"] = `{"labels":["airlock"],"name":"Desk <lamp>","original_name":null}`
 	r.home.CoreResults["get_states"] = `[{"entity_id":"light.other","state":"on"},{"entity_id":"light.desk","state":"off"}]`
 	r.home.Mu.Unlock()
+	r.setRules(t, readEverything, controlAirlock)
 	accessToken := r.authorize(t, "local")
 	args := map[string]string{"entity_id": "light.desk"}
 	services := func() []string {
@@ -683,7 +686,7 @@ func TestActionRunsOnlyAfterApprovalInTheSidebar(t *testing.T) {
 
 	audited := r.auditText(t)
 	for _, want := range []string{
-		`"decision":"approval"`, `"result":"waiting for approval"`, `"event":"action_approved"`, `"approver":"admin-user-id"`,
+		`"decision":"ask","rules":["control-airlock"]`, `"result":"waiting for approval"`, `"event":"action_approved"`, `"approver":"admin-user-id"`,
 	} {
 		if !strings.Contains(audited, want) {
 			t.Errorf("audit log lacks %s:\n%s", want, audited)
@@ -693,17 +696,18 @@ func TestActionRunsOnlyAfterApprovalInTheSidebar(t *testing.T) {
 
 // An entity without the owner's label is not controlled and not even put
 // before the owner, on the server as main builds it.
-func TestEntityWithoutTheOwnersLabelIsNotControlled(t *testing.T) {
+func TestEntityNoRuleSelectsIsNotControlled(t *testing.T) {
 	t.Parallel()
 	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
 	r.home.Mu.Lock()
 	r.home.CoreResults["config/entity_registry/get"] = `{"labels":["kitchen"],"name":null,"original_name":"Desk"}`
 	r.home.Mu.Unlock()
+	r.setRules(t, readEverything, controlAirlock)
 	accessToken := r.authorize(t, "local")
 
 	text, isError := r.callToolWith(t, accessToken, "switch_turn_off", map[string]string{"entity_id": "switch.heating"})
 
-	if !isError || !strings.Contains(text, "not released") {
+	if !isError || !strings.Contains(text, "rules do not allow") {
 		t.Fatalf("isError = %t, %s", isError, text)
 	}
 	if shown := r.asAdmin(t, http.MethodGet, "/", nil).body; !strings.Contains(shown, "No action is waiting") {
@@ -716,7 +720,7 @@ func TestEntityWithoutTheOwnersLabelIsNotControlled(t *testing.T) {
 			t.Fatalf("a service was called: %v", r.home.Services)
 		}
 	}
-	if !strings.Contains(r.auditText(t), `"decision":"not_released"`) {
+	if !strings.Contains(r.auditText(t), `"result":"refused: no rule allows it"`) {
 		t.Fatal("the refusal is not recorded")
 	}
 }
@@ -734,6 +738,7 @@ func TestWaitingActionExpiresOnTheRunningServerWithoutAFurtherCall(t *testing.T)
 	r.home.Mu.Lock()
 	r.home.CoreResults["config/entity_registry/get"] = `{"labels":["airlock"],"name":"Desk","original_name":null}`
 	r.home.Mu.Unlock()
+	r.setRules(t, readEverything, controlAirlock)
 	accessToken := r.authorize(t, "local")
 	// One dismissal is the start's own.
 	dismissed := func() bool { return r.dismissals() > 1 }
@@ -758,18 +763,14 @@ func TestWaitingActionExpiresOnTheRunningServerWithoutAFurtherCall(t *testing.T)
 	}
 }
 
-// A helper is changed through the server as main builds it: the policy
-// file opens the kind, the call waits with its difference on the sidebar
+// A helper is changed through the server as main builds it: a rule opens
+// the helpers carrying the label airlock, the call waits with its difference on the sidebar
 // page, and after the approval the change is in the journal and was sent
 // to Home Assistant.
 func TestHelperIsChangedOnlyAfterApprovalAndIsJournalled(t *testing.T) {
 	t.Parallel()
-	r := startServerIn(t, `{"public_url":"`+publicURL+`"}`, func(env *environment) {
-		policyFile := `{"version":1,"profiles":{"local":{"R0":"allow","R2":"approval"}},"configuration":{"local":{"helper":{"change":"approval"}}}}`
-		if err := os.WriteFile(filepath.Join(env.configDir, "policy.json"), []byte(policyFile), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	})
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	r.setRules(t, readEverything, strings.NewReplacer("control-airlock", "change-airlock", `["control"]`, `["configure:helper"]`).Replace(controlAirlock))
 	r.home.Mu.Lock()
 	r.home.CoreResults["config/entity_registry/get"] = `{"labels":["airlock"],"platform":"input_boolean","unique_id":"guest_mode","name":"Guests <here>","original_name":null}`
 	r.home.CoreResults["input_boolean/list"] = `[{"id":"guest_mode","name":"Guest mode","icon":"mdi:account"}]`
@@ -859,31 +860,32 @@ func TestHelperIsChangedOnlyAfterApprovalAndIsJournalled(t *testing.T) {
 
 var undoIDRE = regexp.MustCompile(`action="undo"><input type="hidden" name="csrf" value="[^"]+"><input type="hidden" name="id" value="([0-9a-f]+)"`)
 
-// A policy file where earlier versions read it is neither read nor passed
-// over: it may be stricter than the default, so the server does not start.
-func TestServerDoesNotStartWithAPolicyFileLeftInTheDataDirectory(t *testing.T) {
+// A policy file an earlier version read is not read: the rules decide. The
+// server starts, and the log and the sidebar page say so, where the file
+// lies, until the owner removes it.
+func TestAPolicyFileIsNotReadAndThePageSaysSo(t *testing.T) {
 	t.Parallel()
-	home := provisiontest.NewHome(t)
-	dataDir, configDir := t.TempDir(), t.TempDir()
-	if err := os.WriteFile(filepath.Join(dataDir, "policy.json"), []byte(`{"version":1,"profiles":{}}`), 0o600); err != nil {
-		t.Fatal(err)
+	var configDir, dataDir string
+	r := startServerIn(t, `{"public_url":"`+publicURL+`"}`, func(env *environment) {
+		configDir, dataDir = env.configDir, env.dataDir
+		for _, dir := range []string{env.configDir, env.dataDir} {
+			if err := os.WriteFile(filepath.Join(dir, "policy.json"), []byte(`{"version":1,"profiles":{"remote":{}}}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	})
+	page := r.asAdmin(t, http.MethodGet, "/", nil).body
+	for _, dir := range []string{configDir, dataDir} {
+		want := "The policy file " + filepath.Join(dir, "policy.json") + " is no longer read"
+		if !strings.Contains(page, want) || !strings.Contains(r.log.String(), want) {
+			t.Errorf("neither the page nor the log says %q:\n%s", want, page)
+		}
 	}
-	env := environment{
-		supervisorURL: home.Supervisor.URL, supervisorToken: provisiontest.SupervisorToken, coreHost: "127.0.0.1",
-		dataDir: dataDir, configDir: configDir, ingressAddr: "127.0.0.1:0", publicAddr: "127.0.0.1:0",
-		supervisorPeers: func(context.Context) ([]netip.Addr, error) {
-			return []netip.Addr{netip.MustParseAddr("127.0.0.1")}, nil
-		},
-		clientMetadata: oneClient{}, now: time.Now, sweepEvery: sweepEvery,
-	}
-	var log safeBuffer
-	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
-	defer cancel()
-
-	code := run(ctx, []string{"serve"}, env, &log)
-
-	if code != exitFailed || !strings.Contains(log.String(), "policy.json in the data directory is no longer read") {
-		t.Fatalf("exit code %d, log:\n%s", code, log.String())
+	// The files deny the remote profile everything; the preset lets every
+	// client read, and it decides.
+	accessToken := r.authorize(t, "remote")
+	if _, isError := r.callTool(t, accessToken, "system_log_list"); isError {
+		t.Fatal("the preset's rule for every client was not in force")
 	}
 }
 
@@ -941,6 +943,30 @@ func TestApprovalNoticeNamesNothingAndIsOneNotification(t *testing.T) {
 	notify(context.Background(), true)
 	if !strings.Contains(log.String(), "approval notice could not be updated") {
 		t.Fatalf("log = %s", log.String())
+	}
+}
+
+// readEverything is the preset's rule; controlAirlock lets profile local
+// control what carries the label airlock, after an approval.
+const (
+	readEverything = `{"id":"read-everything","name":"Read everything","enabled":true,"clients":{},"subject":{"all":true},` +
+		`"except":{},"classes":["read","diagnose"],"effect":"allow"}`
+	controlAirlock = `{"id":"control-airlock","name":"Control airlock","enabled":true,"clients":{"profile":"local"},` +
+		`"subject":{"labels":["airlock"]},"except":{},"classes":["control"],"effect":"ask"}`
+)
+
+// setRules puts the rules in force as an administrator does, on the
+// sidebar page.
+func (r *running) setRules(t *testing.T, set ...string) {
+	t.Helper()
+	page := r.asAdmin(t, http.MethodGet, "/", nil)
+	token, base := formTokenRE.FindStringSubmatch(page.body), baseRulesRE.FindStringSubmatch(page.body)
+	if token == nil || base == nil {
+		t.Fatalf("the page has no rule editor:\n%s", page.body)
+	}
+	text := `{"version":1,"rules":[` + strings.Join(set, ",") + `]}`
+	if got := r.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {token[1]}, "base": {base[1]}, "rules": {text}}); !strings.Contains(got.body, "Applied") {
+		t.Fatalf("the rules were not applied:\n%s", got.body)
 	}
 }
 
@@ -1028,5 +1054,45 @@ func TestRulesAreCreatedAtFirstStartAndChangedOnlyOnThePage(t *testing.T) {
 	}
 	if strings.Contains(stored(), `"read-everything"`) || !strings.Contains(r.auditText(t), `"event":"rules","decision":"applied","approver":"admin-user-id"`) {
 		t.Fatalf("after the edit: file\n%s\naudit\n%s", stored(), r.auditText(t))
+	}
+}
+
+// The App's own slug reaches the gate as main builds it: the switch that
+// stops ha-airlock lies on the App's device, and no rule lets a client
+// switch it, while a rule that opens every switch does open others.
+func TestTheAppsOwnSwitchIsNotControlledWhateverTheRules(t *testing.T) {
+	t.Parallel()
+	allSwitches := `{"id":"all-switches","name":"All switches","enabled":true,"clients":{},"subject":{"domains":["switch"]},` +
+		`"except":{},"classes":["control"],"effect":"allow"}`
+	for name, c := range map[string]struct {
+		device, decision string
+		runs             bool
+	}{
+		"the App's switch": {`"app"`, `"decision":"own_app"`, false},
+		"another switch":   {`null`, `"decision":"allow"`, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+			r.home.Mu.Lock()
+			r.home.CoreResults["config/device_registry/list"] = `[{"id":"app","area_id":null,"labels":[],"parent_device_id":null,` +
+				`"identifiers":[["hassio","` + provisiontest.AppSlug + `"]]}]`
+			r.home.CoreResults["config/entity_registry/get"] = `{"labels":[],"name":null,"original_name":"Running","device_id":` + c.device + `,"platform":"hassio"}`
+			r.home.Mu.Unlock()
+			r.setRules(t, readEverything, allSwitches)
+			accessToken := r.authorize(t, "local")
+
+			text, isError := r.callToolWith(t, accessToken, "switch_turn_off", map[string]string{"entity_id": "switch.ha_airlock_running"})
+
+			r.home.Mu.Lock()
+			ran := slices.Contains(r.home.Services, "switch.turn_off")
+			r.home.Mu.Unlock()
+			if ran != c.runs || isError == c.runs {
+				t.Fatalf("ran = %t, isError = %t, %s", ran, isError, text)
+			}
+			if audited := r.auditText(t); !strings.Contains(audited, c.decision) {
+				t.Fatalf("the audit log lacks %s:\n%s", c.decision, audited)
+			}
+		})
 	}
 }

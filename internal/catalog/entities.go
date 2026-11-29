@@ -31,7 +31,7 @@ func entitiesList() Tool {
 		Title: "List entities",
 		Description: "Returns entities from Home Assistant's entity registry: id, name, area, labels, integration, and " +
 			"whether the entity is disabled or hidden. Optionally only one domain, or only entities carrying one label. " +
-			"The owner releases an entity for control with a label; the labels show which entities that are.",
+			"The owner's rules can select entities by their labels.",
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
 		Endpoints: []string{"websocket: config/entity_registry/list"},

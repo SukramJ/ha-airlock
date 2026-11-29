@@ -11,3 +11,10 @@ func (g *Gate) SetClock(now func() time.Time) {
 	defer g.mu.Unlock()
 	g.now = now
 }
+
+// SetLimit replaces the calls per minute a profile's clients may make.
+func (g *Gate) SetLimit(profile string, perMinute int) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	g.limits[profile] = perMinute
+}

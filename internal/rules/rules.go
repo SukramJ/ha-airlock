@@ -239,9 +239,11 @@ type Target struct {
 	// integration or category to select on, and those selectors never
 	// match it, whatever the other fields hold.
 	InRegistry bool
-	// Devices are the entity's device and every device it lies under
-	// (via_device), so that selecting a device reaches its child devices
-	// as Core's target expansion does.
+	// Devices are the entity's device and every device above it by
+	// parent_device_id, so that selecting a device reaches its child
+	// devices as Core's target expansion does (helpers/target.py:167-176
+	// @78677c03648). Core does not follow via_device_id there, and neither
+	// does a selector.
 	Devices []string
 	// Area is an entity's own area, else its device's. For TargetArea it
 	// is unused; the area is ID.
@@ -457,6 +459,37 @@ func decideOne(set []Rule, c Caller, class Class, t Target) Decision {
 		d.Raised = true
 	}
 	return d
+}
+
+// Unfiltered decides a read of the class over a list that cannot be
+// filtered by its items. It is allowed only where nothing could be left
+// out: a rule that applies to the caller allows the class for all with no
+// exception, and no rule that applies to the caller denies the class for
+// any subject. Anything else is denied, so that a denied entity never
+// appears in a list the gate could not filter.
+func Unfiltered(set []Rule, c Caller, class Class) Decision {
+	var whole, denying []string
+	for i := range set {
+		r := &set[i]
+		if !r.Enabled || !r.Clients.applies(c) || !slices.Contains(r.Classes, class) {
+			continue
+		}
+		switch class.bound(r.Effect) {
+		case Allow:
+			if r.Subject.All && r.Except.empty() {
+				whole = append(whole, r.ID)
+			}
+		default:
+			denying = append(denying, r.ID)
+		}
+	}
+	switch {
+	case len(denying) > 0:
+		return Decision{Effect: Deny, Deciding: denying}
+	case len(whole) == 0:
+		return Decision{Effect: Deny, NoMatch: true}
+	}
+	return Decision{Effect: Allow, Deciding: whole}
 }
 
 // guarded says whether the target is an entity that is never controlled
