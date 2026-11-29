@@ -10,6 +10,9 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
+	"slices"
 
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -77,6 +80,10 @@ type Tool struct {
 	// Every tool declares both.
 	Class    rules.Class
 	Subjects Subjects
+	// Result is the shape of what a read with listed subjects returns, so
+	// that its items can be told apart (ADR 0007, Deciding a read). Every
+	// tool with SourceListed declares it, and no other.
+	Result Shape
 	// Endpoints names what the tool touches in Home Assistant, for the
 	// owner to read: WebSocket command types and REST paths.
 	Endpoints []string
@@ -143,6 +150,91 @@ type Subjects struct {
 	// Nil for a tool that sets none of it; a tool that sends such a field
 	// without it fails the catalogue test.
 	Places func(args json.RawMessage) (resolve.Placement, error)
+}
+
+// Shape declares the result of a read whose subjects are the items it
+// lists: a JSON object holding one list of items and nothing the
+// declaration does not name.
+type Shape struct {
+	// Items is the key of the list of items.
+	Items string
+	// ID is the key of the subject in each item: the id of an entity, an
+	// area, a label or a floor, as Subjects.Of says. Empty only for Whole.
+	ID string
+	// Flags are the result's other keys, each a boolean, such as
+	// truncated.
+	Flags []string
+	// Limit is the argument that bounds how many items the result holds.
+	// Zero for a list without one.
+	Limit Limit
+	// Absent is the key of the list of ids that were asked for and are
+	// not there. Empty for a list that is not asked for by id.
+	Absent string
+	// NoID says an item may carry an empty ID: a helper whose entity is
+	// not registered. Such an item is about no subject.
+	NoID bool
+	// Whole says the items are not one subject each, so the list is not
+	// filtered item by item: it is returned whole or not at all.
+	Whole bool
+}
+
+// Limit is an argument that bounds how many items a list holds.
+type Limit struct {
+	// Arg is the argument's name, and Default the bound when it is left
+	// out.
+	Arg     string
+	Default int
+	// Flag is the key of the flag that says the bound left items out; one
+	// of the shape's Flags.
+	Flag string
+}
+
+// Check reports whether a result has the declared shape: an object with
+// exactly the declared keys, every item an object, every item's ID a
+// string, empty only where NoID allows it.
+func (s Shape) Check(result json.RawMessage) error {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(result, &top); err != nil || top == nil {
+		return errors.New("the result is not a JSON object")
+	}
+	keys := append([]string{s.Items}, s.Flags...)
+	if s.Absent != "" {
+		keys = append(keys, s.Absent)
+	}
+	for key := range top {
+		if !slices.Contains(keys, key) {
+			return fmt.Errorf("the result has the undeclared key %q", key)
+		}
+	}
+	var items []map[string]json.RawMessage
+	if err := json.Unmarshal(top[s.Items], &items); err != nil || items == nil {
+		return fmt.Errorf("%s is not a list of objects", s.Items)
+	}
+	for i, item := range items {
+		if item == nil {
+			return fmt.Errorf("%s[%d] is not an object", s.Items, i)
+		}
+		if s.Whole {
+			continue
+		}
+		var id *string
+		if err := json.Unmarshal(item[s.ID], &id); err != nil || id == nil || *id == "" && !s.NoID {
+			return fmt.Errorf("%s[%d] has no %s", s.Items, i, s.ID)
+		}
+	}
+	if s.Absent != "" {
+		var absent []string
+		if err := json.Unmarshal(top[s.Absent], &absent); err != nil || absent == nil {
+			return fmt.Errorf("%s is not a list of strings", s.Absent)
+		}
+	}
+	for _, flag := range s.Flags {
+		var b *bool
+		if err := json.Unmarshal(top[flag], &b); err != nil || b == nil {
+			return fmt.Errorf("%s is not a boolean", flag)
+		}
+	}
+	return nil
 }
 
 // Change is what one call of a tool of tier R2 would change, stated by the
