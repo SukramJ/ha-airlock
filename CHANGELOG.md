@@ -169,6 +169,13 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- **`github.com/gorilla/websocket` v1.5.3 → v1.5.4-0.20240701034025-d67f41855da4**
+  (BSD-2-Clause), for GO-2026-6278: the mask key of a client's frames came
+  from a weak random source, and ha-airlock is a WebSocket client of Core.
+  No tagged release carries the fix; the version is the commit govulncheck
+  names. The fix takes `golang.org/x/net` (BSD-3-Clause) in as an indirect
+  dependency, at v0.63.0 rather than the v0.26.0 it asks for, which carries
+  known vulnerabilities; `golang.org/x/sys` v0.41.0 → v0.50.0 with it.
 - **The policy file moved.** ha-airlock reads `policy.json` from the App's
   own configuration folder, which the owner can reach with a file editor
   and which is in backups, instead of the App's private data directory,
