@@ -3,7 +3,34 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — rules_hash per record merged (#85, 0.18.0-dev)
+## 2026-11-30 — step 6, slice 4-1 merged (audit view, #88, 0.19.0-dev)
+
+- The new page has a card "Audit log" (`web/src/components/airlock-audit.ts`)
+  over the existing `GET api/v1/audit`: newest first, 100 per page,
+  Older/Newest, chain state or break, rules per decision, omitted,
+  approver, ms. Arguments cut at 400 code points (the doc now says
+  characters, not bytes).
+- Removed from `internal/oauth`: `GET /audit`, `auditPage`, its template,
+  and `Journal` (`NewConsent` lost the parameter). The form page links
+  to the new page for the audit log.
+- The form page's audit tests in `internal/oauth` are gone; the API's
+  tests in `internal/panel` cover paging and the broken chain.
+  `TestAuditViewInTheSidebarShowsTheServedToolCall` reads the API on the
+  served server, asserts 404 at `/audit` (bitten: re-registered route →
+  "status 200, want 404") and the peer check for another peer.
+- Not done: Fable read (no security path changed: a read-only view of an
+  existing route, and a route removed). Not measured on the instance:
+  the card after the owner updates to 0.19.0-dev; 0.18.0-dev's
+  `rules_hash` per record is not measured either.
+- Small leftover: the `NewConsent` doc comment's line wrapping is ragged
+  (`internal/oauth/consent.go:87-89`); it goes with `consent.go` in 4-6.
+
+**Next:** slice 4-2 (changes: `GET api/v1/changes`, `POST
+api/v1/changes/undo {id}`, removes `/undo`), per "Slice 4 — fact note and
+plan" in `notes/adr0007-step6-plan.md`. It touches the undo path (gate):
+coordinating session, Fable read before merge.
+
+## Before: 2026-11-30 — rules_hash per record merged (#85, 0.18.0-dev)
 
 - Every `tool_call` record decided under the rules carries `rules_hash`
   (the gate reads set and hash together through `InForce`); so does a
@@ -21,9 +48,7 @@ appended to; the history is in git.
   0.18.0-dev, one real call's record should carry the hash the page's
   what-if names.
 
-**Next:** step 6, slice 4-1 (audit view; removes `GET /audit`), per
-"Slice 4 — fact note and plan" in `notes/adr0007-step6-plan.md` (planned
-and decided 2026-11-30). 4-1 to 4-5 go before 3c; the closing 4-6 after it.
+**Next (then):** slice 4-1 — done, see above.
 
 ## Before: 2026-11-30 — step 6, slice 3b-2 merged (what-if on the page)
 
