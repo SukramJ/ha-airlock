@@ -3,7 +3,41 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 4-1 merged (audit view, #88, 0.19.0-dev)
+## 2026-11-30 — step 6, slice 4-2 merged (changes and undo, #90, 0.20.0-dev)
+
+- `GET api/v1/changes` (every change the journal holds, newest first,
+  rows laid out by `panel.ViewOf`, `undoable`, client name) and `POST
+  api/v1/changes/undo {id}` → `gate.Undo` for the guard's user; strict
+  body; 404 unknown, 409 for `ErrUndone`/`ErrNotMade`/`ErrNoUndo`/
+  `ErrChangedSince`/`ErrRuleLabel`, 500 otherwise
+  (`internal/panel/changes.go`). Card "Configuration changes"
+  (`web/src/components/airlock-changes.ts`).
+- `viewOf`/`fieldsOf` moved to `internal/panel` as `ViewOf` (exported
+  because `consent.go` still draws waiting approvals with it until 4-3;
+  4-3 can make it unexported again). `POST /undo`, the form list and
+  `oauth.Changes` are gone; `NewConsent` lost a parameter.
+- Guards in `cmd/ha-airlock` (serve_test helper undo, registries undo,
+  route walk 404 for an unknown id), each bitten: Undo line removed,
+  user passed empty (the `change_undone` line itself is read; the approval
+  before names the same user), `/undo` re-registered.
+- Fable read: no high; the medium (approver unpinned) and three lows were
+  fixed. Left as known, in the gate (pre-existing): a Core error inside
+  `Revert` answers 409 "changed since"; an undo whose audit append fails
+  answers 500 although it was made. Unknown/not made/undone-already
+  undos leave no audit record (doc now says so; the log line names change
+  and user).
+- Not measured on the instance: 0.19.0-dev's audit card and 0.20.0-dev's
+  undo on `input_boolean.ha_airlock_test` (needs the owner to update the
+  App, and an approved write first).
+
+**Next:** slice 4-3 (approvals: `GET api/v1/approvals`, `POST
+api/v1/approvals/decide {id, approve}`, removes `/action`), per the plan.
+Security path (approval): coordinating session, Fable read before merge.
+The `/action` form tests in `internal/oauth/http_test.go` and
+`serve_test.go:~829` (approve by form) port to JSON; the refusal-log tests
+in `internal/oauth` now use `/halt`.
+
+## Before: 2026-11-30 — step 6, slice 4-1 merged (audit view, #88, 0.19.0-dev)
 
 - The new page has a card "Audit log" (`web/src/components/airlock-audit.ts`)
   over the existing `GET api/v1/audit`: newest first, 100 per page,
@@ -25,10 +59,7 @@ appended to; the history is in git.
 - Small leftover: the `NewConsent` doc comment's line wrapping is ragged
   (`internal/oauth/consent.go:87-89`); it goes with `consent.go` in 4-6.
 
-**Next:** slice 4-2 (changes: `GET api/v1/changes`, `POST
-api/v1/changes/undo {id}`, removes `/undo`), per "Slice 4 — fact note and
-plan" in `notes/adr0007-step6-plan.md`. It touches the undo path (gate):
-coordinating session, Fable read before merge.
+**Next (then):** slice 4-2 — done, see above.
 
 ## Before: 2026-11-30 — rules_hash per record merged (#85, 0.18.0-dev)
 
