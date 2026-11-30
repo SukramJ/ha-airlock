@@ -516,3 +516,52 @@ func TestAListThatCannotBeFilteredRunsOnlyWhereNothingIsLeftOut(t *testing.T) {
 		})
 	}
 }
+
+func TestReadableNeedsAnEnabledAllowForTheCallerAndClass(t *testing.T) {
+	all := rules.Rule{
+		ID: "all", Enabled: true, Subject: rules.Selector{All: true},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	}
+	hallway := rules.Rule{
+		ID: "hallway", Enabled: true, Subject: rules.Selector{Areas: []string{"hallway"}},
+		Except:  rules.Selector{Entities: []string{"light.lamp"}},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	}
+	off := all
+	off.Enabled = false
+	otherClient := all
+	otherClient.Clients = rules.Clients{Client: "client-b"}
+	otherProfile := all
+	otherProfile.Clients = rules.Clients{Profile: rules.ProfileRemote}
+	diagnose := all
+	diagnose.Classes = []rules.Class{rules.Diagnose}
+	closed := rules.Rule{
+		ID: "closed", Enabled: true, Subject: rules.Selector{All: true},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Deny,
+	}
+
+	cases := []struct {
+		name     string
+		set      []rules.Rule
+		want     rules.Effect
+		deciding []string
+	}{
+		{"an empty set", nil, rules.Deny, nil},
+		{"allow all", []rules.Rule{all}, rules.Allow, []string{"all"}},
+		{"allow one area with an exception", []rules.Rule{hallway}, rules.Allow, []string{"hallway"}},
+		{"a disabled allow", []rules.Rule{off}, rules.Deny, nil},
+		{"an allow for another client", []rules.Rule{otherClient}, rules.Deny, nil},
+		{"an allow for another profile", []rules.Rule{otherProfile}, rules.Deny, nil},
+		{"an allow of another class", []rules.Rule{diagnose}, rules.Deny, nil},
+		{"a deny only", []rules.Rule{closed}, rules.Deny, nil},
+		{"an allow and a deny for all", []rules.Rule{all, closed}, rules.Allow, []string{"all"}},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			d := rules.Readable(tc.set, local, rules.Read)
+			if d.Effect != tc.want || !slices.Equal(d.Deciding, tc.deciding) || d.NoMatch != (tc.want == rules.Deny) {
+				t.Fatalf("Readable = %+v, want %s by %v", d, tc.want, tc.deciding)
+			}
+		})
+	}
+}

@@ -86,8 +86,11 @@ is about while its `except` does not.
   area moves to another floor, its entities move with it; the approval
   says so, and they are not decided one by one.
 - A list (`entities_list`, `states_get`, the helper lists, `area_list`,
-  `floor_list`, `label_list`) holds only what your rules allow the client
-  to read: each entity, area, floor or label in it is decided on its own,
+  `floor_list`, `label_list`) is refused when no enabled rule that
+  applies to the client allows `read`, whatever its subject; with such a
+  rule it runs. A refused list therefore means "no rule allows reading",
+  and an empty list means "everything is denied, or nothing is there". It
+  holds only what your rules allow the client to read: each entity, area, floor or label in it is decided on its own,
   and one that is not allowed is left out without notice. `states_get`
   lists a denied entity under `missing`, as if it did not exist. An
   allowed item still shows the ids it refers to, even where a rule denies

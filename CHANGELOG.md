@@ -189,6 +189,13 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- **A list without a rule allowing read is refused** (ADR 0007).
+  `entities_list`, `states_get`, the helper lists, `area_list`,
+  `floor_list` and `label_list` are refused, with the decision `deny` and
+  nothing read from Home Assistant, when no enabled rule that applies to
+  the client allows `read`. Before, such a call returned an empty list
+  recorded as `filtered`. With such a rule a list is filtered as before;
+  beside a rule that denies everything it comes back empty.
 - **Lists hold only what the owner's rules allow** (ADR 0007, step 5).
   `entities_list`, `states_get`, the helper lists, `area_list`,
   `floor_list` and `label_list` run, and the gate leaves out every item

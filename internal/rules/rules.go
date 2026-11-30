@@ -492,6 +492,28 @@ func Unfiltered(set []Rule, c Caller, class Class) Decision {
 	return Decision{Effect: Allow, Deciding: whole}
 }
 
+// Readable decides whether a read of the class over a filtered list runs
+// at all. It runs where a rule that applies to the caller allows the class
+// for some subject; the filter then decides the items. Only the rules are
+// looked at, never a subject or an exception: whether a rule matches
+// anything is a question about Home Assistant's data, and the answer to
+// it must not show in whether the call is refused. A denial for all does
+// not refuse the call either: the list runs and comes back empty, and the
+// record names the rule that denies.
+func Readable(set []Rule, c Caller, class Class) Decision {
+	var allowing []string
+	for i := range set {
+		r := &set[i]
+		if r.Enabled && r.Clients.applies(c) && slices.Contains(r.Classes, class) && class.bound(r.Effect) == Allow {
+			allowing = append(allowing, r.ID)
+		}
+	}
+	if len(allowing) == 0 {
+		return Decision{Effect: Deny, NoMatch: true}
+	}
+	return Decision{Effect: Allow, Deciding: allowing}
+}
+
 // guarded says whether the target is an entity that is never controlled
 // without an approval, whatever a rule says: locks, alarm panels, and
 // covers that open a garage, a door or a gate.
