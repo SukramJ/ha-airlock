@@ -516,6 +516,31 @@ func TestRefusedFormIsLoggedWithItsReason(t *testing.T) {
 	}
 }
 
+// The forms other than the rule set's are bounded at 4 KiB: a larger one
+// is refused before it is read.
+func TestSmallFormsAreBounded(t *testing.T) {
+	t.Parallel()
+	w := newWeb(t)
+	for _, path := range []string{"/rules/reset", "/rules/accept"} {
+		form := url.Values{"csrf": {w.csrf(t)}, "shown": {w.rules.View().Hash}, "pad": {strings.Repeat("x", 5<<10)}}
+		if resp, _ := w.asAdmin(t, http.MethodPost, path, form); resp.status != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400", path, resp.status)
+		}
+	}
+	if !strings.Contains(w.log.String(), `reason="unreadable form" path=/rules/reset`) {
+		t.Fatalf("no refusal line:\n%s", w.log)
+	}
+}
+
+// The page is not built without a kill switch to show.
+func TestConsentNeedsAKillSwitch(t *testing.T) {
+	t.Parallel()
+	w := newWeb(t)
+	if _, err := oauth.NewConsent(w.store, nil, w.actions, w.rules, w.guard, nil, slog.New(slog.DiscardHandler)); err == nil {
+		t.Fatal("built without a kill switch")
+	}
+}
+
 func TestAcceptedFormIsNotLoggedAsRefused(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)

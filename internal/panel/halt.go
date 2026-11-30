@@ -53,5 +53,6 @@ func (a *API) setHalt(w http.ResponseWriter, r *http.Request, userID string) {
 			"Still halted: the release could not be recorded or stored. Check the App's log, then release again.")
 		return
 	}
-	writeError(w, http.StatusInternalServerError, "The kill switch reported a problem. Check the App's log.")
+	writeError(w, http.StatusInternalServerError,
+		"Not halted, but the press could not be recorded or stored. Check the App's log.")
 }

@@ -65,11 +65,13 @@ func TestKillSwitchProblemSaysWhichWayTheSwitchStands(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		body, want string
+		halted     bool
 	}{
-		{`{"engage":true}`, "Halted now"},
-		{`{"engage":false}`, "Still halted"},
+		{`{"engage":true}`, "Halted now", true},
+		{`{"engage":false}`, "Still halted", true},
+		{`{"engage":false}`, "Not halted", false},
 	} {
-		f := newFixture(t, rulestore.View{}, true)
+		f := newFixture(t, rulestore.View{}, c.halted)
 		f.halt.err = errors.New("kill switch: disk full")
 
 		status, data := f.post(t, "/api/v1/halt", c.body)
@@ -77,8 +79,8 @@ func TestKillSwitchProblemSaysWhichWayTheSwitchStands(t *testing.T) {
 		if status != http.StatusInternalServerError || !strings.Contains(data, c.want) || strings.Contains(data, "disk full") {
 			t.Errorf("%s: status %d: %s", c.body, status, data)
 		}
-		if !f.halt.engaged {
-			t.Errorf("%s: the switch was released", c.body)
+		if f.halt.engaged != c.halted {
+			t.Errorf("%s: engaged %t, want %t", c.body, f.halt.engaged, c.halted)
 		}
 		if !strings.Contains(f.log.String(), `msg="kill switch"`) || !strings.Contains(f.log.String(), "user=admin-id") ||
 			!strings.Contains(f.log.String(), "disk full") {
