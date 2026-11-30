@@ -49,7 +49,9 @@ what the draft would change:
   loosening unless it provably opens nothing: a rule that allows or asks
   added or switched on, a rule that denies or asks removed or switched off,
   an effect made less strict, and every change to whom or what a rule that
-  allows, asks or denies matches;
+  allows, asks or denies matches. A label that no rule of the draft names
+  any more loosens as well: ha-airlock refuses to change a label a rule
+  names, switched on or not, and the draft takes that away;
 - for every approved client, the entities whose decision moves from one
   effect to another, per class of call, counted, with up to ten of them
   named. This is decided as the page's "Rules in force" decides, over one
@@ -59,7 +61,8 @@ what the draft would change:
 
 **Apply** is offered only for the text that was checked, unchanged. A
 draft that loosens the rules takes a second press, and the server applies
-it only with the hash its check answered for exactly that text.
+it only with what its check answered for exactly that text against exactly
+the rules in force: a check made before the rules changed does not count.
 
 **Presets** add rules to the draft, which is then checked and applied like
 any other: "Read everything" (`read` and `diagnose` for every client),
@@ -77,8 +80,8 @@ Apply is refused, and nothing changes, when
   `deny`), a subject that names nothing, an `except` of `all`, or clients
   that name both a profile and a client;
 - the rules changed since the page read them, for example on another page;
-- the draft loosens the rules and does not carry the hash its check
-  answered, or carries another;
+- the draft loosens the rules and does not carry what its check answered
+  against the rules in force, or carries another value;
 - the text is longer than 256 KiB, or, stored in ha-airlock's layout, the
   set would be.
 

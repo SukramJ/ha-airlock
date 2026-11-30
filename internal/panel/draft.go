@@ -5,6 +5,8 @@ package panel
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -63,7 +65,9 @@ type effectShown struct {
 }
 
 // checkShown is what a draft would change. Hash is the hash the set would
-// be recorded with; an apply of a loosening draft names it as shown.
+// be recorded with. Shown binds that draft to the set in force it was
+// compared against; an apply of a loosening draft names it, so that a
+// difference shown against one set does not apply over another.
 // InForce is the hash of the set the difference is taken against: the
 // set in force, which Apply replaces. Stale says the draft was made from
 // another one. Unread says why the difference in effect could not be
@@ -72,6 +76,7 @@ type checkShown struct {
 	Valid   bool          `json:"valid"`
 	Error   string        `json:"error,omitempty"`
 	Hash    string        `json:"hash,omitempty"`
+	Shown   string        `json:"shown,omitempty"`
 	InForce string        `json:"in_force"`
 	Stale   bool          `json:"stale"`
 	Count   int           `json:"count"`
@@ -108,22 +113,24 @@ func (a *API) checkRules(w http.ResponseWriter, r *http.Request, _ string) {
 		writeJSON(w, out)
 		return
 	}
-	out.Valid, out.Hash, out.Count = true, draftHash, len(draft)
+	out.Valid, out.Hash, out.Shown, out.Count = true, draftHash, shownHash(hash, draftHash), len(draft)
 	out.Rules, out.Loosens = diffRules(set, draft)
 	effects, unread := a.diffEffects(r.Context(), set, draft)
 	if unread != nil {
 		out.Unread = a.unreadText(r, unread)
+	} else {
+		out.Effects = effects
 	}
-	out.Effects = effects
 	for i := range effects {
 		out.Loosens = out.Loosens || effects[i].Loosens
 	}
 	writeJSON(w, out)
 }
 
-// applyAsked is an apply: a draft, and the hash check answered for it
-// when it was shown. A draft that loosens the rules is applied only with
-// the hash of exactly that draft: the administrator saw what it opens.
+// applyAsked is an apply: a draft, and the shown value check answered for
+// it. A draft that loosens the rules is applied only with the value for
+// exactly that draft against exactly the set in force: the administrator
+// saw what it opens over the set it replaces.
 type applyAsked struct {
 	Base  string `json:"base"`
 	Rules string `json:"rules"`
@@ -161,8 +168,8 @@ func (a *API) applyRules(w http.ResponseWriter, r *http.Request, userID string) 
 	// Home Assistant that could fail here.
 	_, loosens := diffRules(set, draft)
 	switch {
-	case asked.Shown != "" && asked.Shown != draftHash:
-		writeError(w, http.StatusConflict, "Nothing changed: the draft is not the one that was checked. Check it again.")
+	case asked.Shown != "" && asked.Shown != shownHash(hash, draftHash):
+		writeError(w, http.StatusConflict, "Nothing changed: the draft was not checked against the rules in force. Check it again.")
 		return
 	case loosens && asked.Shown == "":
 		writeError(w, http.StatusConflict, "Nothing changed: the draft loosens the rules. Check it and look at what it opens first.")
@@ -263,6 +270,13 @@ func (a *API) presetList(w http.ResponseWriter, _ *http.Request, _ string) {
 	}{out})
 }
 
+// shownHash binds a draft's hash to the hash of the set in force it was
+// compared against.
+func shownHash(inForce, draft string) string {
+	sum := sha256.Sum256([]byte(inForce + "\n" + draft))
+	return hex.EncodeToString(sum[:])
+}
+
 func emptyDiff() ruleDiff {
 	return ruleDiff{Added: []ruleShown{}, Removed: []ruleShown{}, Changed: []changedShown{}}
 }
@@ -297,7 +311,39 @@ func diffRules(base, draft []rules.Rule) (ruleDiff, bool) {
 			d.Removed, loosens = append(d.Removed, ruleShown{before, l}), loosens || l
 		}
 	}
-	return d, loosens
+	// The gate refuses a change of every label a rule names, enabled or
+	// not, whatever its effect (internal/gate, ruleLabelUntouched). A
+	// label no rule of the draft names any more loses that guard: the
+	// rules that named it loosen.
+	freed := slices.DeleteFunc(labelsNamed(base), func(l string) bool { return slices.Contains(labelsNamed(draft), l) })
+	names := func(r rules.Rule) bool {
+		return slices.ContainsFunc(freed, func(l string) bool {
+			return slices.Contains(r.Subject.Labels, l) || slices.Contains(r.Except.Labels, l)
+		})
+	}
+	for i := range d.Removed {
+		if names(d.Removed[i].Rule) {
+			d.Removed[i].Loosens, loosens = true, true
+		}
+	}
+	for i := range d.Changed {
+		if names(d.Changed[i].Before) {
+			d.Changed[i].Loosens, loosens = true, true
+		}
+	}
+	return d, loosens || len(freed) > 0
+}
+
+// labelsNamed is every label a rule of the set names, as the gate reads
+// them for its label guard.
+func labelsNamed(set []rules.Rule) []string {
+	var out []string
+	for i := range set {
+		out = append(out, set[i].Subject.Labels...)
+		out = append(out, set[i].Except.Labels...)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // normal is a rule with its empty lists as nil, so that a list written
@@ -404,6 +450,9 @@ func (a *API) diffEffects(ctx context.Context, base, draft []rules.Rule) ([]effe
 	}
 	index := map[key]int{}
 	for _, c := range clients {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		caller := rules.Caller{Profile: c.Profile, Client: c.ID}
 		for _, id := range ids {
 			t, err := snap.Entity(id)

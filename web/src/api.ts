@@ -420,6 +420,7 @@ export interface Checked {
   valid: boolean;
   error?: string;
   hash?: string;
+  shown?: string;
   in_force: string;
   stale: boolean;
   count: number;
@@ -434,8 +435,8 @@ export function postCheck(base: string, rules: string): Promise<Checked> {
   return postJSON<Checked>("api/v1/rules/check", { base, rules });
 }
 
-// postApply puts the checked draft in force; shown is the hash the check
-// answered for exactly this text.
+// postApply puts the checked draft in force; shown is what the check
+// answered for exactly this text against the set in force.
 export function postApply(base: string, rules: string, shown: string): Promise<{ hash: string; count: number }> {
   return postJSON<{ hash: string; count: number }>("api/v1/rules", { base, rules, shown });
 }

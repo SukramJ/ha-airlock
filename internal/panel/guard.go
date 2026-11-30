@@ -41,8 +41,9 @@ const RulesBodyLimit = 1 << 20
 //
 // It trusts the user headers, and so must be mounted only on the listener
 // that accepts no peer but the Supervisor. The token is made once per
-// process and shared by the forms and the API: a browser page that did not
-// get it from this process cannot send it.
+// process; the application's shell hands it to the page, which sends it with
+// every API request: a browser page that did not get it from this process
+// cannot send it.
 type Guard struct {
 	token  string
 	logger *slog.Logger
@@ -57,7 +58,7 @@ func NewGuard(logger *slog.Logger) (*Guard, error) {
 	return &Guard{token: base64.RawURLEncoding.EncodeToString(raw), logger: logger}, nil
 }
 
-// Token is what the page sends back with every form and API request.
+// Token is what the page sends back with every API request.
 func (g *Guard) Token() string { return g.token }
 
 // Matches reports whether sent is the token. A guard not made by NewGuard

@@ -248,7 +248,7 @@ export class AirlockRules extends LitElement {
 
   private async apply(): Promise<void> {
     const c = this.checked;
-    if (this.busy || !this.set || !c || !c.hash || !this.applicable()) {
+    if (this.busy || !this.set || !c || !c.shown || !this.applicable()) {
       return;
     }
     if (c.loosens && this.confirm !== "apply") {
@@ -258,12 +258,15 @@ export class AirlockRules extends LitElement {
     this.busy = true;
     this.confirm = "";
     try {
-      const done = await postApply(this.set.hash, this.checkedText, c.hash);
+      const done = await postApply(this.set.hash, this.checkedText, c.shown);
       this.message = `Applied: ${done.count} rules are in force, recorded in the audit log.`;
       this.failure = "";
       this.changed();
       await this.load(true);
     } catch (err) {
+      // The check no longer holds: Apply waits for a new one.
+      this.checked = undefined;
+      this.checkedText = "";
       this.failure = message(err);
       await this.load(false);
     } finally {

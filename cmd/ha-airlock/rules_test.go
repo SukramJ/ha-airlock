@@ -52,6 +52,7 @@ type shownCheck struct {
 	Valid   bool   `json:"valid"`
 	Error   string `json:"error"`
 	Hash    string `json:"hash"`
+	Shown   string `json:"shown"`
 	InForce string `json:"in_force"`
 	Stale   bool   `json:"stale"`
 	Count   int    `json:"count"`
@@ -124,7 +125,7 @@ func (r *running) setRules(t *testing.T, set ...string) {
 	if !checked.Valid {
 		t.Fatalf("the draft is not valid: %s", checked.Error)
 	}
-	if got := r.applyRules(t, base, text, checked.Hash); got.status != http.StatusOK {
+	if got := r.applyRules(t, base, text, checked.Shown); got.status != http.StatusOK {
 		t.Fatalf("the rules were not applied: status %d, %s", got.status, got.body)
 	}
 }
@@ -278,9 +279,9 @@ func TestRulesThatLoosenAreAppliedOnlyAsChecked(t *testing.T) {
 	if !checked.Loosens {
 		t.Fatalf("taking the deny away is no loosening: %+v", checked)
 	}
-	other := r.checkRules(t, base, ruleText()).Hash
+	other := r.checkRules(t, base, ruleText()).Shown
 
-	for name, shown := range map[string]string{"no hash": "", "another draft's hash": other} {
+	for name, shown := range map[string]string{"nothing": "", "another draft's": other, "the draft's hash alone": checked.Hash} {
 		if got := r.applyRules(t, base, loosened, shown); got.status != http.StatusConflict {
 			t.Errorf("%s: status %d, want 409: %s", name, got.status, got.body)
 		}
@@ -288,7 +289,34 @@ func TestRulesThatLoosenAreAppliedOnlyAsChecked(t *testing.T) {
 	if r.ruleSet(t).Hash != base || r.auditText(t) != audited {
 		t.Fatal("a loosening apply without its check changed the rules")
 	}
-	if got := r.applyRules(t, base, loosened, checked.Hash); got.status != http.StatusOK {
+	if got := r.applyRules(t, base, loosened, checked.Shown); got.status != http.StatusOK {
+		t.Fatalf("apply as checked: status %d, %s", got.status, got.body)
+	}
+}
+
+// A loosening draft checked against one set is not applied over another:
+// the difference the administrator saw was taken against the first. The
+// page that reads the new set and sends the old check is refused.
+func TestRulesCheckedAgainstAnotherSetAreNotApplied(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	first := r.ruleSet(t).Hash
+	draft := ruleText(readEverything)
+	checked := r.checkRules(t, first, draft)
+	if checked.Loosens {
+		t.Fatalf("an unchanged set loosens: %+v", checked)
+	}
+	r.setRules(t, readEverything, denyLights)
+	second, audited := r.ruleSet(t).Hash, r.auditText(t)
+
+	if got := r.applyRules(t, second, draft, checked.Shown); got.status != http.StatusConflict {
+		t.Fatalf("apply over another set: status %d, want 409: %s", got.status, got.body)
+	}
+	if r.ruleSet(t).Hash != second || r.auditText(t) != audited {
+		t.Fatal("a check against another set applied")
+	}
+	// The control: checked again against the set in force, it applies.
+	if got := r.applyRules(t, second, draft, r.checkRules(t, second, draft).Shown); got.status != http.StatusOK {
 		t.Fatalf("apply as checked: status %d, %s", got.status, got.body)
 	}
 }
@@ -447,7 +475,7 @@ func TestRulesCheckForetellsTheCellInForce(t *testing.T) {
 		len(e.Examples) != 1 || e.Examples[0] != "light.desk" || !e.Loosens || !checked.Loosens {
 		t.Fatalf("effect: %+v", e)
 	}
-	if got := r.applyRules(t, base, draft, checked.Hash); got.status != http.StatusOK {
+	if got := r.applyRules(t, base, draft, checked.Shown); got.status != http.StatusOK {
 		t.Fatalf("apply: status %d, %s", got.status, got.body)
 	}
 	_, shown, body := r.inForce(t, "")

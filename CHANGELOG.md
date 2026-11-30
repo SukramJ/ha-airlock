@@ -263,10 +263,13 @@ All notable changes to ha-airlock are recorded here. The format follows
   loosens, and for every approved client the entities whose decision moves
   from one effect to another — and **Apply**, offered only for the text
   that was checked. A draft that loosens the rules needs a second press,
-  and the server applies it only with the hash its check answered
-  (`POST api/v1/rules/check {base, rules}` writes nothing; `POST
-  api/v1/rules {base, rules, shown}` answers 409 for a stale base or a
-  loosening draft without the checked hash). Broken rules are accepted or
+  and the server applies it only with the `shown` value its check answered
+  for that text against the set in force (`POST api/v1/rules/check {base,
+  rules}` writes nothing; `POST api/v1/rules {base, rules, shown}` answers
+  409 for a stale base, or for a loosening draft without that value or
+  with one from another check). A label that no rule names any more
+  counts as a loosening, since the gate's guard on labels the rules name
+  goes with it. Broken rules are accepted or
   reset on the page, each on a second press (`POST api/v1/rules/accept
   {shown}`, `POST api/v1/rules/reset {}`). Three presets — read
   everything, control lights and switches, configure helpers (ask) — are

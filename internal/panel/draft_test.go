@@ -74,6 +74,12 @@ func TestDiffLoosens(t *testing.T) {
 	t.Parallel()
 	deny, allow := lightRule(rules.Deny), lightRule(rules.Allow)
 	allow.ID = "allow-lights"
+	// A switched-off allow that names a label: it decides nothing, but
+	// the gate's label guard protects the label it names.
+	labelled := lightRule(rules.Allow)
+	labelled.ID, labelled.Enabled, labelled.Subject = "private", false, rules.Selector{Labels: []string{"private"}}
+	other := deny
+	other.ID, other.Except = "keeps-private", rules.Selector{Labels: []string{"private"}}
 	for name, c := range map[string]struct {
 		base, draft []rules.Rule
 		want        bool
@@ -83,6 +89,8 @@ func TestDiffLoosens(t *testing.T) {
 		"deny removed":  {[]rules.Rule{deny}, nil, true},
 		"allow removed": {[]rules.Rule{allow}, nil, false},
 		"unchanged":     {[]rules.Rule{deny, allow}, []rules.Rule{allow, deny}, false},
+		"label freed":   {[]rules.Rule{labelled}, nil, true},
+		"label moved":   {[]rules.Rule{labelled, other}, []rules.Rule{other}, false},
 	} {
 		if got := panel.DiffLoosens(c.base, c.draft); got != c.want {
 			t.Errorf("%s: loosens = %t, want %t", name, got, c.want)
