@@ -186,3 +186,47 @@ Each slice ships alone, is measured on the instance, and bumps the version.
 - "whether the page can follow the theme": it cannot through any sanctioned path, so it follows `prefers-color-scheme` (decision 2).
 - The same-origin limit: done (2026-11-30).
 - On a phone, the frontend draws the header bar, not the page.
+
+## Slice 3a — fact note and plan (Fable, 2026-11-30)
+
+Read at origin/main 12c64f3; the coordinator re-read gate.go:402-410, :462-491, rules.go:145-161 and cmd/ha-airlock/panel_test.go:66-80.
+
+**The decision has no shared seam yet.**
+- The gate decides in `(*Gate).decide` (`internal/gate/gate.go:402`), which is unexported and takes a tool and its arguments.
+- It stops before `rules.Decide` (`internal/rules/rules.go:417`) in three cases: the App slug is unknown for a non-read (`gate.go:408`), the target forwards to other entities (`:468`), or the target is ha-airlock's own App (`:475-484`).
+- A page that called `rules.Decide` directly would therefore show "allow" where the gate refuses.
+
+**Extraction (3a-1, no change in behaviour).**
+- `gate.go:465-484` and the final `judged(rules.Decide(...))` (`:491`) become one exported function in `internal/gate`. `decide` and the panel both call it.
+- `resolve.Snapshot` gets `Forwards`, passed through to `Registries.Forwards` (`internal/resolve/resolve.go:292`). It already has `OwnApp` (`snapshot.go:91`).
+
+**Routes (3a-2).**
+- The server reads `ReadSnapshot` once per request (`snapshot.go:37`), with no cache.
+- The caller is `rules.Caller{Profile, Client}` (`rules.go:147`). The server takes the profile from the grant (`internal/oauth/store.go:400`), never from the browser.
+- `in-force`: `{rules_hash, client{id,profile}, rows[{entity_id, area, domain, classes{read, control, configure:entity, configure:helper: {effect, rules[ids], no_match, raised, stop}}}]}`.
+- `explain`: the same row, plus `matches` per class from `rules.Explain` (`rules.go:404`), plus `target`.
+- The rows carry ids only. Error text passes `redact.String`. Rows are not logged.
+- A failed Core read or rule read answers with an error and no rows, so the page fails closed.
+
+**Guards** (`cmd/ha-airlock`, through `startServer`).
+- `TestServedInForceDecidesAsTheGateDoes` covers allow, ask, deny, no match, raised and the own App. For each case, the endpoint's cell equals the gate's audit record (`decision`, `rules`).
+- Bite: in the extracted function, put `rules.Decision{Effect: rules.Allow}` in place of the `rules.Decide` result.
+- `TestServedInForceFailsClosedWhenCoreDoesNotAnswer`.
+- `TestServedPanelRoutesNeedTheAdministratorAndTheToken` (`panel_test.go:66`) walks `panel.Routes()` automatically. Its control case expects 200 without a query (`:76`), so it needs a query and canned Core results per route.
+
+**Files.**
+1. `resolve/snapshot.go`
+2. `gate/gate.go` and its tests
+3. `panel/api.go`: Config gains Core, App and Clients
+4. `cmd/ha-airlock/serve.go:341-357`
+5. the cmd tests
+6. `web/src` and `dist`
+7. `config.yaml` and `CHANGELOG`
+
+Roughly 450-600 lines of Go (unverified). Split into 3a-1 (the extraction) and 3a-2 (the routes and the view).
+
+**The owner's decisions (2026-11-30, each the recommended option).**
+1. The shared decision function is exported from `internal/gate`, and `panel` imports `gate`.
+2. `client` is required. Without it the route answers 400. The profile is taken from the grant.
+3. The rows carry ids only in 3a. Names come in a later slice.
+4. For list tools, the read cell shows the filter's per-item decision, including the deny for unregistered entities (`filter.go:107-109`). A top-level `list_runs` field from `rules.Readable` (`rules.go:503`) says whether the list runs at all.
