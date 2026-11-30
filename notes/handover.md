@@ -20,8 +20,8 @@ denied until the owner adds rules for them.
   by them yet: the policy still does" (`internal/oauth/consent.go:636`).
   Stale since step 3.
 - The page does not show `omitted`; only the decision `filtered`.
-- With no rule allowing read, a list call is not refused: it returns an
-  empty list with the decision `filtered` (audit #89–92). The owner
+- With no rule allowing read, a list call was not refused (fixed in
+  0.13.0-dev, below): it returned an empty list with the decision `filtered` (audit #89–92). The owner
   decided (2026-11-29, recommended option): a list call is refused
   (`deny`) when no enabled rule allows read for the caller; with such
   a rule it is filtered as now. The test is over the rules only, never

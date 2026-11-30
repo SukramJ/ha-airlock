@@ -539,6 +539,8 @@ func TestReadableNeedsAnEnabledAllowForTheCallerAndClass(t *testing.T) {
 		ID: "closed", Enabled: true, Subject: rules.Selector{All: true},
 		Classes: []rules.Class{rules.Read}, Effect: rules.Deny,
 	}
+	asking := all
+	asking.Effect = rules.Ask
 
 	cases := []struct {
 		name     string
@@ -554,6 +556,7 @@ func TestReadableNeedsAnEnabledAllowForTheCallerAndClass(t *testing.T) {
 		{"an allow for another profile", []rules.Rule{otherProfile}, rules.Deny, nil},
 		{"an allow of another class", []rules.Rule{diagnose}, rules.Deny, nil},
 		{"a deny only", []rules.Rule{closed}, rules.Deny, nil},
+		{"an ask, which a read takes as deny", []rules.Rule{asking}, rules.Deny, nil},
 		{"an allow and a deny for all", []rules.Rule{all, closed}, rules.Allow, []string{"all"}},
 	}
 	for _, tc := range cases {

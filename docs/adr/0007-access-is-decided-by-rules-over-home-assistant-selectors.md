@@ -156,8 +156,8 @@ empty one: the filter still leaves out every item another rule denies.
     rules are looked at, never a subject or an exception, so the refusal
     tells nothing about Home Assistant's data. A rule that denies `all`
     beside such an `allow` does not refuse the call: the list runs and
-    comes back empty, recorded as `filtered` by the denying rule (owner,
-    2026-11-29). `states_get` follows the same rule.
+    comes back empty, recorded as `filtered` by the denying rule where it
+    left something out (owner, 2026-11-29). `states_get` follows the same rule.
   - Each item is decided over its own subject; anything that is not
     `allow` is left out. The registries are read fresh for every call,
     the entries of all of a result's entities in one

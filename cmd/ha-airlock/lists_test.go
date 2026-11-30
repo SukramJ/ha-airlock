@@ -74,7 +74,7 @@ func TestServedListIsRefusedWithoutARuleAllowingRead(t *testing.T) {
 
 			text, isError := r.callTool(t, accessToken, "entities_list")
 
-			if isError != c.refused {
+			if isError != c.refused || strings.Contains(text, "the owner's rules do not allow this call") != c.refused {
 				t.Fatalf("isError = %t, want %t: %s", isError, c.refused, text)
 			}
 			if audited := r.auditText(t); strings.Contains(audited, `"decision":"deny"`) != c.refused {

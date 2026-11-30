@@ -286,8 +286,8 @@ func argsOf(tool string) string {
 // rule allows it, and that nothing was read from Home Assistant.
 func assertRefusedUnread(t *testing.T, f fixture, tool string, out gate.Outcome) {
 	t.Helper()
-	if out.Output != nil {
-		t.Errorf("%s: output %s, want none", tool, out.Output)
+	if out.Output != nil || out.Message != "the owner's rules do not allow this call" {
+		t.Errorf("%s: output %s (%q), want none and the usual sentence", tool, out.Output, out.Message)
 	}
 	r := f.records(t)
 	last := r[len(r)-1]
