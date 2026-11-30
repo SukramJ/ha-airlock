@@ -19,12 +19,50 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/panel"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
 
 type fakeRules struct{ view rulestore.View }
 
 func (f fakeRules) View() rulestore.View { return f.view }
+
+func (f fakeRules) InForce() ([]rules.Rule, string, error) { return nil, f.view.Hash, nil }
+
+// noCore is a Home Assistant that answers nothing.
+type noCore struct{}
+
+func (noCore) Call(context.Context, string, any, any) error {
+	return errors.New("no Home Assistant here")
+}
+
+// cannedCore answers each command with its canned JSON result.
+type cannedCore map[string]string
+
+func (c cannedCore) Call(_ context.Context, command string, _, out any) error {
+	result, ok := c[command]
+	if !ok {
+		return fmt.Errorf("no answer for %s", command)
+	}
+	return json.Unmarshal([]byte(result), out)
+}
+
+// oneLight is a Home Assistant with one light that has only a state.
+var oneLight = cannedCore{
+	"config/device_registry/list": `[]`, "config/area_registry/list": `[]`,
+	"config/device_registry/list_composite_splits": `{}`, "config/entity_registry/list": `[]`,
+	"get_states": `[{"entity_id":"light.desk","attributes":{}}]`, "config/entity_registry/get_entries": `{"light.desk":null}`,
+}
+
+func noClients() []panel.Client { return nil }
+
+func oneClient() []panel.Client { return []panel.Client{{ID: "c", Name: "Client", Profile: "local"}} }
+
+// routeQuery is the query each route needs to answer an administrator.
+var routeQuery = map[string]string{
+	"/api/v1/in-force": "?client=c",
+	"/api/v1/explain":  "?client=c&entity=light.desk",
+}
 
 type fakeAudit struct {
 	page   audit.Page
@@ -57,7 +95,7 @@ func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 	f.guard = guard
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: "1.2.3-test", Halted: func() bool { return halted },
-		Rules: fakeRules{view}, Audit: f.audit, Logger: logger,
+		Rules: fakeRules{view}, Audit: f.audit, Core: oneLight, Clients: oneClient, Logger: logger,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -142,7 +180,7 @@ func TestEveryRouteNeedsTheAdministratorAndTheToken(t *testing.T) {
 			if route.Method != http.MethodGet {
 				body, contentType = strings.NewReader(`{}`), "application/json"
 			}
-			got, header, data := f.do(t, c.who, route.Method, route.Path, contentType, body)
+			got, header, data := f.do(t, c.who, route.Method, route.Path+routeQuery[route.Path], contentType, body)
 			if got != c.want {
 				t.Errorf("%s %s, %s: status %d, want %d: %s", route.Method, route.Path, name, got, c.want, data)
 			}
@@ -324,13 +362,18 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	full := panel.Config{Guard: guard, Version: "v", Halted: func() bool { return false }, Rules: fakeRules{}, Audit: &fakeAudit{}, Logger: logger}
+	full := panel.Config{
+		Guard: guard, Version: "v", Halted: func() bool { return false }, Rules: fakeRules{}, Audit: &fakeAudit{},
+		Core: noCore{}, Clients: noClients, Logger: logger,
+	}
 	for name, change := range map[string]func(*panel.Config){
-		"guard":  func(c *panel.Config) { c.Guard = nil },
-		"halted": func(c *panel.Config) { c.Halted = nil },
-		"rules":  func(c *panel.Config) { c.Rules = nil },
-		"audit":  func(c *panel.Config) { c.Audit = nil },
-		"logger": func(c *panel.Config) { c.Logger = nil },
+		"guard":   func(c *panel.Config) { c.Guard = nil },
+		"halted":  func(c *panel.Config) { c.Halted = nil },
+		"rules":   func(c *panel.Config) { c.Rules = nil },
+		"audit":   func(c *panel.Config) { c.Audit = nil },
+		"core":    func(c *panel.Config) { c.Core = nil },
+		"clients": func(c *panel.Config) { c.Clients = nil },
+		"logger":  func(c *panel.Config) { c.Logger = nil },
 	} {
 		cfg := full
 		change(&cfg)

@@ -5,6 +5,7 @@ import { LitElement, css, html } from "lit";
 
 import { getStatus, type Status } from "./api.js";
 import "./components/airlock-card.js";
+import "./components/airlock-in-force.js";
 import { tokens } from "./theme.js";
 
 // The application. It draws no title bar: on a narrow screen the frontend
@@ -91,6 +92,7 @@ export class AirlockApp extends LitElement {
     return html`<main>
       ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : null}
       ${this.status ? this.renderStatus(this.status) : null}
+      <airlock-card header="Rules in force"><airlock-in-force></airlock-in-force></airlock-card>
     </main>`;
   }
 

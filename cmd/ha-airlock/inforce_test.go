@@ -1,0 +1,283 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package main
+
+import (
+	"encoding/json"
+	"net/http"
+	"net/url"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
+)
+
+// shownCell is one cell of the page's in-force view.
+type shownCell struct {
+	Effect  string   `json:"effect"`
+	Rules   []string `json:"rules"`
+	NoMatch bool     `json:"no_match"`
+	Raised  bool     `json:"raised"`
+	Stop    string   `json:"stop"`
+}
+
+type shownInForce struct {
+	RulesHash string `json:"rules_hash"`
+	Client    struct {
+		ID      string `json:"id"`
+		Profile string `json:"profile"`
+	} `json:"client"`
+	ListRuns shownCell `json:"list_runs"`
+	Rows     []struct {
+		EntityID string               `json:"entity_id"`
+		Classes  map[string]shownCell `json:"classes"`
+	} `json:"rows"`
+}
+
+// inForce asks the running server's page what is in force for the test
+// client.
+func (r *running) inForce(t *testing.T, query string) (status int, shown shownInForce, body string) {
+	t.Helper()
+	got := r.apiRequest(t, http.MethodGet, "/api/v1/in-force?client="+url.QueryEscape(testClientID)+query,
+		"admin-user-id", "system-admin", r.pageToken(t))
+	var out shownInForce
+	if got.status == http.StatusOK {
+		if err := json.Unmarshal([]byte(got.body), &out); err != nil {
+			t.Fatalf("in-force: %v: %s", err, got.body)
+		}
+	}
+	return got.status, out, got.body
+}
+
+// lastCall returns the decision and the rules of the last record of a
+// call of the tool in the running server's audit log.
+func (r *running) lastCall(t *testing.T, tool string) (decision string, rules []string) {
+	t.Helper()
+	found := false
+	for line := range strings.Lines(r.auditText(t)) {
+		var rec struct {
+			Entry struct {
+				Event, Tool, Decision string
+				Rules                 []string
+			}
+		}
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatal(err)
+		}
+		if rec := rec.Entry; rec.Event == "tool_call" && rec.Tool == tool {
+			decision, rules, found = rec.Decision, rec.Rules, true
+		}
+	}
+	if !found {
+		t.Fatalf("no call of %s is recorded", tool)
+	}
+	return decision, rules
+}
+
+// sameAsRecord reports whether the page's cell says what the gate's record
+// says: the reason the call stopped before the rules, or the effect, and
+// the rules that decided.
+func sameAsRecord(c shownCell, decision string, rules []string) bool {
+	said := c.Effect
+	if c.Stop != "" {
+		said = c.Stop
+	}
+	if len(c.Rules) == 0 && len(rules) == 0 {
+		return said == decision
+	}
+	// A list records its rules sorted; the order carries nothing.
+	return said == decision && slices.Equal(slices.Sorted(slices.Values(c.Rules)), slices.Sorted(slices.Values(rules)))
+}
+
+// rule is one rule of the owner's set, as JSON.
+func rule(id, clients, subject, class, effect string) string {
+	return `{"id":"` + id + `","name":"` + id + `","enabled":true,"clients":` + clients + `,"subject":` + subject +
+		`,"except":{},"classes":["` + class + `"],"effect":"` + effect + `"}`
+}
+
+// The page shows, for each entity, what the gate decides for a call that
+// names it: on the server as main builds it, the cell the in-force view
+// shows for an entity is, case by case, what the gate records for a real
+// call of a tool on that entity, the stops before the rules included.
+func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
+	t.Parallel()
+	entry := func(platform, device string) string {
+		return `{"entity_id":"switch.x","labels":["airlock"],"device_id":` + device + `,"area_id":null,"platform":"` + platform +
+			`","name":null,"original_name":"X","device_class":null,"original_device_class":null,"entity_category":null}`
+	}
+	const (
+		all      = `{}`
+		local    = `{"profile":"local"}`
+		switches = `{"domains":["switch"]}`
+		labelled = `{"labels":["airlock"]}`
+		appOwns  = `[{"id":"app","area_id":null,"labels":[],"parent_device_id":null,"identifiers":[["hassio","` +
+			provisiontest.AppSlug + `"]]}]`
+	)
+	readAll := rule("read-all", all, everything, "read", "allow")
+	turnOn := map[string]string{"entity_id": "switch.x"}
+	read := map[string][]string{"entity_ids": {"switch.x"}}
+	rename := map[string]string{"entity_id": "switch.x", "name": "Y"}
+	for name, c := range map[string]struct {
+		rules            []string
+		platform, device string
+		devices          string
+		class, tool      string
+		args             any // the tool's JSON arguments
+		want             shownCell
+	}{
+		"control allowed": {
+			rules: []string{readAll, rule("on", local, switches, "control", "allow")}, class: "control", tool: "switch_turn_on",
+			args: turnOn, want: shownCell{Effect: "allow", Rules: []string{"on"}},
+		},
+		"control asked": {
+			rules: []string{readAll, rule("ask", local, switches, "control", "ask")}, class: "control", tool: "switch_turn_on",
+			args: turnOn, want: shownCell{Effect: "ask", Rules: []string{"ask"}},
+		},
+		"control denied": {
+			rules: []string{
+				readAll, rule("on", local, switches, "control", "allow"), rule("not-airlock", all, labelled, "control", "deny"),
+			},
+			class: "control", tool: "switch_turn_on", args: turnOn, want: shownCell{Effect: "deny", Rules: []string{"not-airlock"}},
+		},
+		"control no rule": {
+			rules: []string{readAll}, class: "control", tool: "switch_turn_on", args: turnOn,
+			want: shownCell{Effect: "deny", NoMatch: true},
+		},
+		"control of a group": {
+			rules: []string{readAll, rule("on", local, switches, "control", "allow")}, platform: "group",
+			class: "control", tool: "switch_turn_on", args: turnOn, want: shownCell{Effect: "deny", Stop: "forwards"},
+		},
+		"control of the App's own": {
+			rules: []string{readAll, rule("on", local, switches, "control", "allow")}, device: `"app"`, devices: appOwns,
+			class: "control", tool: "switch_turn_on", args: turnOn, want: shownCell{Effect: "deny", Stop: "own_app"},
+		},
+		"read allowed": {
+			rules: []string{readAll}, class: "read", tool: "states_get", args: read,
+			want: shownCell{Effect: "allow", Rules: []string{"read-everything", "read-all"}},
+		},
+		"read denied": {
+			rules: []string{readAll, rule("hide", all, labelled, "read", "deny")}, class: "read", tool: "states_get", args: read,
+			want: shownCell{Effect: "deny", Rules: []string{"hide"}},
+		},
+		"configuration asked": {
+			rules: []string{readAll, opens("entity", switches)}, class: "configure:entity", tool: "entity_update", args: rename,
+			want: shownCell{Effect: "ask", Rules: []string{"open-entity"}},
+		},
+		"configuration no rule": {
+			rules: []string{readAll}, class: "configure:entity", tool: "entity_update", args: rename,
+			want: shownCell{Effect: "deny", NoMatch: true},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			platform, device, devices := cmpOr(c.platform, "demo"), cmpOr(c.device, "null"), cmpOr(c.devices, "[]")
+			e := entry(platform, device)
+			r := startRegistryServer(t, c.rules, map[string]string{
+				"config/device_registry/list":        devices,
+				"config/entity_registry/get":         e,
+				"config/entity_registry/get_entries": `{"switch.x":` + e + `}`,
+				"config/entity_registry/list":        `[` + e + `]`,
+				"get_states":                         `[{"entity_id":"switch.x","state":"off","attributes":{}}]`,
+			}, nil)
+			accessToken := r.authorize(t, "local")
+
+			text, _ := r.callToolWith(t, accessToken, c.tool, c.args)
+			decision, ruleIDs := r.lastCall(t, c.tool)
+			// A list records "filtered" where it left the item out.
+			if decision == "filtered" {
+				decision = "deny"
+			}
+
+			status, shown, body := r.inForce(t, "")
+			if status != http.StatusOK || len(shown.Rows) != 1 || shown.Rows[0].EntityID != "switch.x" {
+				t.Fatalf("in-force: status %d: %s", status, body)
+			}
+			cell := shown.Rows[0].Classes[c.class]
+			if !sameAsRecord(cell, decision, ruleIDs) {
+				t.Fatalf("the page shows %+v, the gate recorded %s by %v (%s)", cell, decision, ruleIDs, text)
+			}
+			if cell.Effect != c.want.Effect || cell.Stop != c.want.Stop || cell.NoMatch != c.want.NoMatch ||
+				!slices.Equal(cell.Rules, append([]string{}, c.want.Rules...)) {
+				t.Fatalf("the page shows %+v, want %+v", cell, c.want)
+			}
+			if shown.Client.ID != testClientID || shown.Client.Profile != "local" || shown.RulesHash == "" {
+				t.Fatalf("the view is not the client's: %+v", shown.Client)
+			}
+		})
+	}
+}
+
+func cmpOr(s, fallback string) string {
+	if s == "" {
+		return fallback
+	}
+	return s
+}
+
+// A lock is never controlled without an approval, whatever a rule says.
+// No tool of the catalogue controls a lock, so no call of the gate can be
+// compared; the page shows the engine's raise, through the same decision
+// the gate takes for a tool that names an entity.
+func TestServedInForceShowsALockRaisedToAsk(t *testing.T) {
+	t.Parallel()
+	lock := `{"entity_id":"lock.door","labels":[],"device_id":null,"area_id":null,"platform":"demo","name":null,` +
+		`"original_name":"Door","device_class":null,"original_device_class":null,"entity_category":null}`
+	r := startRegistryServer(t, []string{rule("locks", `{}`, `{"domains":["lock"]}`, "control", "allow")}, map[string]string{
+		"config/entity_registry/get_entries": `{"lock.door":` + lock + `}`,
+		"config/entity_registry/list":        `[` + lock + `]`,
+	}, nil)
+	r.authorize(t, "local")
+
+	status, shown, body := r.inForce(t, "")
+	if status != http.StatusOK || len(shown.Rows) != 1 {
+		t.Fatalf("in-force: status %d: %s", status, body)
+	}
+	if c := shown.Rows[0].Classes["control"]; c.Effect != "ask" || !c.Raised || !slices.Equal(c.Rules, []string{"locks"}) {
+		t.Fatalf("the lock's control cell is %+v", c)
+	}
+}
+
+// When Home Assistant cannot be read, the page shows no rows: it fails
+// closed, with an error, rather than a view with less in it. The control
+// is the same server with the entity registry answering.
+func TestServedInForceFailsClosedWhenCoreDoesNotAnswer(t *testing.T) {
+	t.Parallel()
+	for name, answers := range map[string]bool{"registry answers": true, "registry does not answer": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			results := map[string]string{"config/entity_registry/get_entries": `{}`}
+			if answers {
+				results["config/entity_registry/list"] = `[]`
+			}
+			r := startRegistryServer(t, nil, results, nil)
+			r.authorize(t, "local")
+
+			status, shown, body := r.inForce(t, "")
+			switch {
+			case answers && (status != http.StatusOK || shown.Rows == nil):
+				t.Fatalf("status %d: %s", status, body)
+			case !answers && (status != http.StatusBadGateway || strings.Contains(body, `"rows"`)):
+				t.Fatalf("a failed read answered %d: %s", status, body)
+			}
+		})
+	}
+}
+
+// The page decides for the client the browser names, with the profile of
+// that client's grant: a client without a grant, or no client, is refused.
+func TestServedInForceNeedsAnApprovedClient(t *testing.T) {
+	t.Parallel()
+	r := startRegistryServer(t, nil, map[string]string{"config/entity_registry/list": `[]`}, nil)
+	for query, want := range map[string]int{
+		"/api/v1/in-force":                        http.StatusBadRequest,
+		"/api/v1/in-force?client=unknown":         http.StatusNotFound,
+		"/api/v1/explain?entity=light.x":          http.StatusBadRequest,
+		"/api/v1/explain?client=a&entity=Light.X": http.StatusBadRequest,
+	} {
+		if got := r.apiRequest(t, http.MethodGet, query, "admin-user-id", "system-admin", r.pageToken(t)); got.status != want {
+			t.Errorf("%s: status %d, want %d: %s", query, got.status, want, got.body)
+		}
+	}
+}

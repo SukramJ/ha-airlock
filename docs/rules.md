@@ -156,3 +156,32 @@ The audit record of every tool call names its `decision` — `allow`, `ask`,
 `rate_limited`, `rules_broken`, `own_app`, `own_app_unknown`,
 `rule_label`, …) — and under `rules` the ids of the rules that set the
 effect. Which rule set was in force is the last `rules` record before it.
+
+## Seeing what is in force
+
+The new page (`app`, "Rules in force") shows, for one approved client,
+what the gate decides for every entity Home Assistant knows: those with a
+registry entry, disabled ones included, and those that have only a state.
+The client's profile is the one its grant was approved with; a client
+whose grants differ in profile is not shown. Each entity has one cell per
+class of call that can name it: `read`, `control`, `configure:entity`, and
+`configure:helper` for the entities of the helper domains. A cell gives
+the effect, the rules that set it, whether no rule matched, whether the
+minimum for locks raised it, and the check that stops the call before the
+rules (`own_app`, `forwards`, `own_app_unknown`, `unresolved`). Above the
+table, `list_runs` says whether a list runs for the client at all.
+
+The cells are decided by the gate's own decision for a call that names
+the entity, from the rules in force and Home Assistant's registries read
+for the request; nothing is cached. The `read` cell is the decision for
+an item of `states_get`. What a cell cannot show: a call refused for its
+other arguments, a client over its rate limit, and the kill switch, which
+the status shows. A change of configuration that a cell shows as `ask`
+still needs your approval. Clicking an entity shows every rule that
+counts for it per class, and what the rules select on: its devices, area,
+floor, labels, device class, integration and category.
+
+The page reads it as JSON from `api/v1/clients`,
+`api/v1/in-force?client=&area=&domain=` and
+`api/v1/explain?client=&entity=`. When Home Assistant or the rules cannot
+be read, the answer is an error and no rows.

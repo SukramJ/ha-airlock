@@ -173,6 +173,18 @@ func (s *Store) Current() ([]rules.Rule, error) {
 	return s.set, nil
 }
 
+// InForce returns the rule set in force and the hash of the file it was
+// read from, under one lock, so that a page names the hash of exactly the
+// set it shows. It fails as Current does.
+func (s *Store) InForce() ([]rules.Rule, string, error) {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+	if s.broken != nil {
+		return nil, "", s.broken
+	}
+	return s.set, s.hash, nil
+}
+
 // View is what the page shows of the store.
 type View struct {
 	// Text is the stored file, or empty when there is none to show.

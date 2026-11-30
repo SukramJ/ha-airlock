@@ -408,11 +408,8 @@ func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller
 	s := tool.Subjects
 	undeclared := stop("undeclared_subjects", "the tool does not declare what it is about", "the tool does not declare what it is about")
 	reads := tool.Class == rules.Read || tool.Class == rules.Diagnose
-	// Without the App's slug its own entities cannot be told apart, so
-	// nothing is controlled or configured at all.
-	if g.app == "" && !reads {
-		return stop("own_app_unknown", "the App's own entities cannot be told apart: "+resolve.ErrAppUnknown.Error(),
-			"ha-airlock cannot tell its own entities apart, so it controls and changes none")
+	if v, unknown := appUnknown(g.app, tool.Class); unknown {
+		return v
 	}
 	var targets []rules.Target
 	switch s.Source {
@@ -466,6 +463,48 @@ func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller
 		return undeclared
 	}
 	return judged(rules.Decide(set, caller, tool.Class, targets), nil)
+}
+
+// appUnknown stops a call other than a read while the App's slug is
+// unknown: without it its own entities cannot be told apart, so nothing
+// is controlled or configured at all.
+func appUnknown(app string, class rules.Class) (Verdict, bool) {
+	if app != "" || class == rules.Read || class == rules.Diagnose {
+		return Verdict{}, false
+	}
+	return stop("own_app_unknown", "the App's own entities cannot be told apart: "+resolve.ErrAppUnknown.Error(),
+		"ha-airlock cannot tell its own entities apart, so it controls and changes none"), true
+}
+
+// DecideEntity decides a call of the class that names the one entity id,
+// as the gate decides a tool that names it: stopped while app, the slug of
+// ha-airlock's own App, is unknown and the call is not a read, else by
+// Decide. A page that shows what such a call would meet asks it, so that
+// it shows what the gate does.
+func DecideEntity(set []rules.Rule, caller rules.Caller, class rules.Class, app string, reg Registry, id string, locate Resolver) Verdict {
+	if v, unknown := appUnknown(app, class); unknown {
+		return v
+	}
+	return Decide(set, caller, class, rules.TargetEntity, reg, []string{id}, locate)
+}
+
+// DecideItem decides one item of a filtered list about the target, as the
+// filter decides it. registered says the list was read from the entity
+// registry (catalog.Shape.Registered). A page that shows whether an entity
+// would be listed asks it, so that it shows what the filter does.
+func DecideItem(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered bool) Verdict {
+	return judged(itemDecision(set, caller, class, t, registered), nil)
+}
+
+// itemDecision decides one item of a filtered list. An item read from the
+// entity registry that has no entry now was removed in between: decided
+// without its entry, it would escape every rule over its labels, device
+// or area.
+func itemDecision(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered bool) rules.Decision {
+	if registered && t.Kind == rules.TargetEntity && !t.InRegistry {
+		return rules.Decision{Effect: rules.Deny}
+	}
+	return rules.Decide(set, caller, class, []rules.Target{t})
 }
 
 // Registry is what deciding a named subject reads besides the rules:
@@ -538,7 +577,15 @@ func listVerdict(set []rules.Rule, caller rules.Caller, tool *catalog.Tool) Verd
 	if tool.Result.Whole {
 		return judged(rules.Unfiltered(set, caller, tool.Class), nil)
 	}
-	if d := rules.Readable(set, caller, tool.Class); d.Effect == rules.Deny {
+	return DecideList(set, caller, tool.Class)
+}
+
+// DecideList decides whether a filtered list of the class runs at all for
+// the caller, as the gate decides it before the filter decides the items.
+// A page that shows whether lists run asks it, so that it shows what the
+// gate does.
+func DecideList(set []rules.Rule, caller rules.Caller, class rules.Class) Verdict {
+	if d := rules.Readable(set, caller, class); d.Effect == rules.Deny {
 		return judged(d, nil)
 	}
 	return Verdict{Effect: rules.Allow, Decision: string(rules.Allow)}

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"regexp"
@@ -60,8 +61,19 @@ func (r *running) pageToken(t *testing.T) string {
 // the page hands out. The control is the same route with both.
 func TestServedPanelRoutesNeedTheAdministratorAndTheToken(t *testing.T) {
 	t.Parallel()
-	r := startServer(t, "")
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	r.authorize(t, "local")
 	token := r.pageToken(t)
+	// The routes that decide for a client need one, and an entity.
+	query := map[string]string{
+		"/api/v1/in-force": "?client=" + url.QueryEscape(testClientID),
+		"/api/v1/explain":  "?client=" + url.QueryEscape(testClientID) + "&entity=light.desk",
+	}
+	r.home.Mu.Lock()
+	r.home.CoreResults["config/entity_registry/list"] = `[]`
+	r.home.CoreResults["get_states"] = `[{"entity_id":"light.desk","attributes":{}}]`
+	r.home.CoreResults["config/entity_registry/get_entries"] = `{"light.desk":null}`
+	r.home.Mu.Unlock()
 	for _, route := range panel.Routes() {
 		for name, c := range map[string]struct {
 			user, groups, token string
@@ -73,7 +85,7 @@ func TestServedPanelRoutesNeedTheAdministratorAndTheToken(t *testing.T) {
 			"user with the token":          {"some-user", "system-users", token, http.StatusForbidden},
 			"administrator with the token": {"admin-user-id", "system-admin", token, http.StatusOK},
 		} {
-			if got := r.apiRequest(t, route.Method, route.Path, c.user, c.groups, c.token); got.status != c.want {
+			if got := r.apiRequest(t, route.Method, route.Path+query[route.Path], c.user, c.groups, c.token); got.status != c.want {
 				t.Errorf("%s %s, %s: status %d, want %d: %s", route.Method, route.Path, name, got.status, c.want, got.body)
 			}
 		}
