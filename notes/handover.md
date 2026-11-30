@@ -3,39 +3,52 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 2 merged, not yet measured (0.15.0-dev)
+## 2026-11-30 — step 6, slice 2 measured without a browser; slice 3a planned
 
-**State.** Step 6 slice 2 of ADR 0007 (`notes/adr0007-step6-plan.md`)
-is merged (#68). `GET app` serves the Lit application's shell (token in
-`<meta name="airlock-token">`, `no-store`), `GET app/{file}` the bundle
-embedded from `internal/panel/dist` (ETag, `no-cache`), both behind
-`Guard.Page` (administrator only, no token) with the plan's CSP on every
-answer, 403 included. The first view is the status; the forms link to it
-as "New page (preview)". `api/v1/status` reports `bundle_hash`;
-`make web-hash` prints it for a checkout (`6780d05a…` at #68).
-`web/`: Lit 3.3.3, esbuild 0.28.2, TypeScript 7.0.2 (exact),
-`npm ci --ignore-scripts`, Node 24.22.3 in `.nvmrc`. `make web-check` is
-part of `make ci`; the CI job `web` is a required check since
-2026-11-30 (owner). Measured in CI: Node 24 builds the bundle
-byte-identical to Node 22 locally (the `web` job passed on #68).
+**State.** Slice 2 of step 6 (#68, 0.15.0-dev) was measured through an
+ingress session on 2026-11-30:
+- The App runs 0.15.0-dev.
+- `GET app` returns 200 with `no-store` and the plan's CSP. Its HTML has
+  no inline script and no `<style>`.
+- `GET app/app.js` returns 200 with `no-cache` and the same CSP. Its ETag
+  is the file's sha256.
+- The served `app.js` is byte-identical to `internal/panel/dist/app.js`.
+- `bundle_hash` in the status is `6780d05a…`, the same as `make web-hash`.
+- `api/v1/status` without the token returns 403.
+
+Slice 3a is planned (#70): the fact note, the plan and the owner's four
+decisions are under "Slice 3a" in `notes/adr0007-step6-plan.md`.
 
 **Next steps, in order.**
 
-1. Measure slice 2 on the instance (App 0.15.0-dev, after "Rebuild"):
-   desktop, companion app, dark mode; the browser console without CSP
-   errors — the open question is whether Lit's constructable stylesheets
-   pass `style-src 'self'` (Lit's fallback `<style>` would be blocked);
-   `bundle_hash` from the status against `make web-hash`. Without a
-   browser: the shell and `app/app.js` through an ingress session (see
-   Lessons) give status, headers and the hash; the console needs the
-   owner's browser.
-2. Slice 3a (in force and explain), per the plan.
-3. Owner to judge: the reworded ADR 0007 bullet "For a write, the
-   decision is not taken from a cache"; whether each tool_call record
-   carries the rules hash.
-4. Later: decide the members of groups / switch_as_x / template
-   entities instead of refusing them (ADR 0007 amendment, Fable read of
-   Core first).
+1. The owner measures slice 2 in the browser, on desktop (light and dark)
+   and in the companion app. The open question is CSP errors in the
+   console. Lit uses `adoptedStyleSheets`. Its `<style>` fallback is in the
+   bundle and would be blocked, so whether the fallback runs is inferred,
+   not measured. If there are errors, fix slice 2 before 3a-2.
+2. Slice 3a-1: export the decision from `internal/gate` without changing
+   behaviour. This means `gate.go:465-484` together with
+   `judged(rules.Decide(...))` at `:491`, plus `Snapshot.Forwards`. It is a
+   security path, so the coordinating session implements it, and Fable
+   reads it before it merges.
+3. Slice 3a-2: the `in-force` and `explain` routes, the guards with their
+   bite proofs, and the view.
+4. The owner judges two points: the reworded ADR 0007 bullet "For a write,
+   the decision is not taken from a cache", and whether each tool_call
+   record carries the rules hash.
+5. Later: decide the members of groups, switch_as_x and template entities
+   instead of refusing them. This needs an ADR 0007 amendment, with a
+   Fable read of Core first.
+
+**Measuring the panel without a browser.** Use a throwaway `main` under
+`cmd/` (deleted afterwards) that dials Core with `hacore.Dial`:
+- `supervisor/api` with `/addons/816cd011_ha_airlock/info` (GET) gives
+  `version` and `ingress_entry`.
+- `supervisor/api` with `/ingress/session` (POST) gives the cookie value.
+
+Then `curl -b ingress_session=…` the `<entry>/app` URL; the page's
+`airlock-token` meta is the `X-Airlock-Token`. Python has no WebSocket
+module on this machine.
 
 **Open from slice 2.** `THIRD-PARTY-NOTICES.md` lists only Lit; the Go
 dependencies under BSD (`golang.org/x/net`, see CHANGELOG) are not in it
@@ -55,7 +68,7 @@ state-reading tools. Not built: the sidebar page showing the rules in
 force; `remote` profile redaction; audit log rotation; repair of a torn
 audit line; moving the forms out of `internal/oauth` (step 6, slice 4). The owner:
 revoke the three tokens pasted in chat (2026-11-15, 2026-11-29 and
-2026-11-30; not confirmed).
+2026-11-30, twice that day; not confirmed).
 
 **How to work with the instance.** Writes need the owner's approval and a
 target the owner names (`CLAUDE.md`). A parked call waits five minutes; the
