@@ -39,6 +39,12 @@ var forecastCases = []struct {
 		set: with(changeRules(), rules.Ask, rules.Configure(string(catalog.KindHelper))),
 	},
 	{name: "creation", tool: "helper_new", args: `{"name":"New"}`},
+	// A plan of the catalogue: it reads the label registry through the
+	// forecast's Core.
+	{
+		name: "catalogue plan", tool: "label_create", args: `{"name":"Fresh"}`,
+		set: with(changeRules(), rules.Ask, rules.Configure(string(catalog.KindLabel))),
+	},
 }
 
 // The forecast is compared with the record of the call itself, made right
@@ -59,7 +65,7 @@ func TestWhatIfForeseesWhatTheCallRecords(t *testing.T) {
 			caller := rules.Caller{Client: principal.Client, Profile: principal.Profile}
 
 			forecast := f.gate.WhatIf(context.Background(), set, caller, tc.tool, json.RawMessage(tc.args))
-			f.call(t, principal, tc.tool, tc.args)
+			out := f.call(t, principal, tc.tool, tc.args)
 			records := f.records(t)
 			record := records[len(records)-1]
 
@@ -72,8 +78,8 @@ func TestWhatIfForeseesWhatTheCallRecords(t *testing.T) {
 			result, _ := record["result"].(string)
 			switch {
 			case forecast.Stopped:
-				if forecast.Result != result {
-					t.Errorf("refusal: forecast %q, call %q", forecast.Result, result)
+				if forecast.Result != result || forecast.Message != out.Message {
+					t.Errorf("refusal: forecast %q / %q, call %q / %q", forecast.Result, forecast.Message, result, out.Message)
 				}
 			case forecast.NeedsApproval:
 				if result != "waiting for approval" {
@@ -122,6 +128,12 @@ func TestWhatIfReportsEachPath(t *testing.T) {
 	}
 	if got := foresee("helper_set", setGuest); got.Stopped || !got.NeedsApproval || got.Object != "input_boolean.guest" {
 		t.Errorf("change: %+v", got)
+	}
+	// The forecast decides by the set it is given, not by the stored one.
+	denied := with(changeRules(), rules.Deny, rules.Control)
+	if got := f.gate.WhatIf(context.Background(), denied, caller, "light_turn_on", json.RawMessage(kitchenOn)); !got.Stopped ||
+		got.Decision != "deny" {
+		t.Errorf("control under a set that denies it: %+v", got)
 	}
 	if got := foresee("no_such_tool", `{}`); !got.Stopped || got.Decision != "unknown_tool" || got.Verdict.Effect != "" {
 		t.Errorf("unknown tool: %+v", got)
