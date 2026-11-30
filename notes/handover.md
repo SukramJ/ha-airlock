@@ -3,7 +3,7 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 2 measured without a browser; slice 3a planned
+## 2026-11-30 — step 6, slice 2 measured without a browser; slice 3a-1 merged
 
 **State.** Slice 2 of step 6 (#68, 0.15.0-dev) was measured through an
 ingress session on 2026-11-30:
@@ -19,6 +19,19 @@ ingress session on 2026-11-30:
 Slice 3a is planned (#70): the fact note, the plan and the owner's four
 decisions are under "Slice 3a" in `notes/adr0007-step6-plan.md`.
 
+Slice 3a-1 is merged (#72), with no change in behaviour:
+- `gate.Decide(set, caller, class, of, reg Registry, ids, locate Resolver)`
+  is the decision of a named call. `(*Gate).decide` calls it. It returns
+  the exported `Verdict`, which carries `NoMatch` and `Raised`; a stop
+  before the rules is `Decision` != `Effect`.
+- `resolve.Snapshot` gained `Forwards`, so it satisfies `gate.Registry`.
+- Fable read it before the merge and found no defect.
+- Not covered by `Decide`: an unknown slug for non-reads (`gate.go`
+  before the switch), a call that names no subject, and R2, which always
+  asks. The locator must resolve through the same `reg`; otherwise a
+  YAML group without a registry entry reads as an entity that does not
+  forward.
+
 **Next steps, in order.**
 
 1. The owner measures slice 2 in the browser, on desktop (light and dark)
@@ -26,11 +39,7 @@ decisions are under "Slice 3a" in `notes/adr0007-step6-plan.md`.
    console. Lit uses `adoptedStyleSheets`. Its `<style>` fallback is in the
    bundle and would be blocked, so whether the fallback runs is inferred,
    not measured. If there are errors, fix slice 2 before 3a-2.
-2. Slice 3a-1: export the decision from `internal/gate` without changing
-   behaviour. This means `gate.go:465-484` together with
-   `judged(rules.Decide(...))` at `:491`, plus `Snapshot.Forwards`. It is a
-   security path, so the coordinating session implements it, and Fable
-   reads it before it merges.
+2. (Done: slice 3a-1, #72.)
 3. Slice 3a-2: the `in-force` and `explain` routes, the guards with their
    bite proofs, and the view.
 4. The owner judges two points: the reworded ADR 0007 bullet "For a write,
