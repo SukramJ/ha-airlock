@@ -3,7 +3,50 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 4-2 merged (changes and undo, #90, 0.20.0-dev)
+## 2026-11-30 — step 6, slice 4-3 merged (approvals, #92, 0.21.0-dev)
+
+- `GET api/v1/approvals` (waiting calls oldest first: summary, entities
+  with present state, change rows, client name, tool, arguments as the
+  bound text, created/expires/`waiting_seconds`; key not shown) and
+  `POST api/v1/approvals/decide {id, approve}` → `approval.Store.Decide`
+  for the guard's user; both fields required (`approve` is `*bool`),
+  strict body, 404 `ErrUnknown`, 500 otherwise
+  (`internal/panel/approvals.go`). The panel reads `get_states` itself
+  through `Config.Core` (5 s bound); `oauth.States` and serve.go's
+  `entityStates` are gone; `viewOf` is unexported again.
+- Card "Waiting for your approval", first on the new page
+  (`web/src/components/airlock-approvals.ts`), re-reads every 10 s while
+  connected. Both cards (approvals, changes) keep a failed press's error
+  (`failure`) apart from a list error, so a reload does not erase it.
+- The form page only counts waiting calls and links to `app`; `POST
+  /action` answers 404. `NewConsent(store, halt, actions, rules, guard,
+  notices, logger)`; `Actions` has only `Pending`.
+- Guards in `cmd/ha-airlock`, each bitten: approve by JSON runs the call
+  (Decide neutralised), the `action_approved` line names the admin (empty
+  user — the first form of this check did NOT bite because other records
+  name the same user; it now reads that line), entity state shown,
+  `/action` 404, `Approvals` wired (server does not start), and
+  `TestServedPageMountsTheApprovalsCardThatDecides` (served `app.js`
+  mounts the card and posts `{id, approve}`; bite: mount removed).
+- Fable read: no high; two mediums and one low fixed in the PR. Left as
+  low: `statesTimeout` and `NewConsent`'s nil-`Actions` check unpinned;
+  every open tab reads `get_states` every 10 s while an entity call
+  waits; unverified misclick by layout shift when a call above vanishes
+  (unkeyed list).
+- Not measured on the instance: 0.19–0.21.0-dev's cards (audit, undo,
+  approvals). Needs the owner to update the App, then a parked call on
+  `input_boolean.ha_airlock_test` approved from the new card.
+
+**Next:** slice 4-4 (clients: `GET api/v1/clients/waiting`, `POST
+api/v1/clients/decide {code, approve, profile}`, `POST
+api/v1/clients/revoke {grant}`, `Client` gains grant id, created, last
+used; removes `/decide`, `/revoke`), per the plan. Security path (auth
+consent): coordinating session, Fable read before merge. `authorize`
+(`serve_test.go:~234`) and the oauth `/decide` tests port to JSON; a new
+revoke guard is needed (token stops working, `grant_revoked` names
+`user <id>`).
+
+## Before: 2026-11-30 — step 6, slice 4-2 merged (changes and undo, #90, 0.20.0-dev)
 
 - `GET api/v1/changes` (every change the journal holds, newest first,
   rows laid out by `panel.ViewOf`, `undoable`, client name) and `POST
@@ -30,12 +73,7 @@ appended to; the history is in git.
   undo on `input_boolean.ha_airlock_test` (needs the owner to update the
   App, and an approved write first).
 
-**Next:** slice 4-3 (approvals: `GET api/v1/approvals`, `POST
-api/v1/approvals/decide {id, approve}`, removes `/action`), per the plan.
-Security path (approval): coordinating session, Fable read before merge.
-The `/action` form tests in `internal/oauth/http_test.go` and
-`serve_test.go:~829` (approve by form) port to JSON; the refusal-log tests
-in `internal/oauth` now use `/halt`.
+**Next (then):** slice 4-3 — done, see above.
 
 ## Before: 2026-11-30 — step 6, slice 4-1 merged (audit view, #88, 0.19.0-dev)
 
