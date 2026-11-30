@@ -3,6 +3,44 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-11-30 — step 6, slice 4-6 merged (closing, #101, 0.25.0-dev)
+
+- Shell at `GET /{$}` (`panel.ShellPath`); files stay `GET /app/{file}`;
+  `GET /app` and `/app/` 404. Entry `app/app.js`, relative to `/`.
+- `internal/oauth/consent.go` deleted; `newSidebar` builds `panel` only;
+  repoguard writers map: `internal/rulestore` ← cmd, panel;
+  `internal/panel` ← cmd; no `internal/oauth` entry.
+- `panel.Config.Notices` → `GET api/v1/status` `notices` (never null),
+  alerts in the status card (`web/src/app.ts`).
+- CSP: `form-action 'none'` (plan said drop; 'none' because form-action
+  has no default-src fallback; both forms preventDefault first). Not asked
+  of the owner. No Ingress answer carries `'unsafe-inline'`; only the
+  public wait and error pages keep it (owner's decision 3).
+- Guards (`cmd/ha-airlock/panel_test.go`): `TestNoIngressAnswerAllowsInlineCode`,
+  `TestServedShellHasOneAddress`, `TestServedPageShowsTheNotices`, and the
+  ported `TestAPolicyFileIsNotReadAndThePageSaysSo`; 5 bites.
+- Fable read: no high; medium (ADR 0007:245/248 citation ranges) and lows
+  fixed. Left: ADR 0006:531 names 0.9.1-dev log lines (history); the
+  guard does not walk the mux's own redirects for unclean paths (`//`
+  → 307 text/html without policy; body escaped).
+- Fable read the Ingress resolution from source: `../supervisor` IS
+  checked out (9fd4135), contrary to CLAUDE.md's table — `ingress_url`
+  ends in `/` (`supervisor/apps/app.py:850-858`), iframe src
+  (`frontend/src/panels/app/ha-panel-app.ts:155`, 9dd88a2). Not measured.
+- Local gate: golangci-lint and gofumpt live in `~/go/bin`, which is not
+  on the non-interactive PATH; run `PATH=$HOME/go/bin:$PATH make ci`
+  (a bare `make fmt` fails silently).
+
+**Measure on the instance (owner updates the App to 0.25.0-dev):** the
+sidebar opens the app directly; no CSP error in the console; one real
+approval, an undo on `input_boolean.ha_airlock_test`, halt and release, a
+client approved from the wait page, a revoke; plus the open measurements
+of 0.19–0.24.0-dev below.
+
+**Next:** slice 4 is complete. Step 6 slice 5 (German and English,
+plan "Slices" 5) — plan it with Fable first. Open: CLAUDE.md's reference
+table says the Supervisor is not checked out; it is.
+
 ## 2026-11-30 — step 6, slice 3c merged (rules, #99, 0.24.0-dev)
 
 - Store: `rulestore.Check(text) (set, hash, err)` pure (Apply calls it);
