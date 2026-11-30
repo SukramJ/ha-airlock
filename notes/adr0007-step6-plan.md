@@ -548,3 +548,52 @@ import; `ErrBroken` on apply → 503 (form said "Nothing changed").
    (recommended; one write path).
 7. **Clients in the effect difference:** approved clients only
    (recommended; as In force).
+
+## Slice 5 — fact note and plan (Fable, 2026-11-30)
+
+Read at d914580; nothing run; the plan is inferred.
+
+### Facts (read)
+
+- ~145 literal page strings in `web/src/app.ts` and `web/src/components/*.ts` (regex count).
+- Server errors: `{"error": "<English>"}` (`internal/panel/api.go:289-296`), shown verbatim (`web/src/api.ts:53-62`). 51 `writeError`/`refuse` sites; ~12 append a wrapped error from `rules`, `rulestore`, `changes` or Core (`draft.go:109-248`, `changes.go:182-184`, `inforce.go:269`, `api.go:260`).
+- Plain-text refusals: `guard.go:135`, `bundle.go:168`.
+- Notices: English sentences built in `cmd/ha-airlock/serve.go:135-142`, `panel.Config.Notices []string` (`api.go:72`, `:213`), drawn at `app.ts:172`.
+- Approval sentence: English, built in the catalogue (`catalog/control.go:73`, `helpers.go:811/856/874`, `registries.go:453/485/603/860`, `gate.go:354`); written to the audit log as `Result` (`approval/approval.go:318`).
+- `stop` in what-if/in-force is the gate's closed decision token (`inforce.go:70`, `whatif.go:114`, `gate.go:241-402`).
+- Audit rows show `event`, `decision`, `result` as recorded (`airlock-audit.ts:212-229`).
+- Shell: fixed `<html lang="en">` (`bundle.go:137`), rendered per request.
+- Three `time()` helpers print UTC ISO (`airlock-audit.ts:24`, `airlock-changes.ts:9`, `airlock-clients.ts:23`).
+- Core forwards `Accept-Language` to the App (`core/homeassistant/components/hassio/ingress.py:28-37`, `:263-267`).
+- Frontend order: stored language, `navigator.languages`, `navigator.language`, `en`, base-tag fallback (`frontend/src/util/common-translation.ts:59`, `:102-130`).
+- Ingress user id: `X-Remote-User-Id` (`guard.go:22`, `:73`).
+- Stores are single files under `dataDir` (`serve.go:193-212`); smallest pattern `internal/halt/halt.go:59-74`.
+- OAuth wait/error pages: Go templates, `lang="en"` (`internal/oauth/http.go:312-323`), five English errors (`:110-163`); no Ingress, no user id, no script.
+
+### Plan (inferred)
+
+- `web/src/i18n/en.ts` (`as const`, flat dotted keys, `{name}` placeholders), `de.ts` typed `Record<keyof typeof en, string>`, `i18n/index.ts` with `t()`, language, one `formatTime`.
+- `internal/panel/messages.go`: `type Key string`, one constant per message; errors `{key, params, error: <English>, detail}`; `Notices` → `[]panel.Notice{Key, Params}`; page falls back to `error`.
+- Language: `internal/prefs` (`dataDir/preferences.json`), `GET`/`POST api/v1/preferences`; shell writes `<html lang>`.
+- Sub-PRs, each bumps `config.yaml`: 5-1 page strings + TS guard; 5-2 server keys + Go guards; 5-3 prefs, switch, resolution; 5-4 approval sentence; 5-5 OAuth pages.
+
+### Guards (bite in brackets)
+
+- `tsc` in `make web-check`: key sets equal [delete a key from `de.ts`].
+- repoguard: every `panel.Key` constant is in `en.ts` [delete it from `en.ts`].
+- repoguard: `writeError`/`Notice` take only `Key` constants [a literal at one site].
+- `cmd/ha-airlock` route walk: every error answer carries a known `key` [drop `key` in `writeError`].
+- `cmd/ha-airlock`: stored `de` for user A → `lang="de"` for A, `en` for B [remove the `Prefs` line in `newSidebar`; nil `Prefs` errors in `panel.New`].
+- `cmd/ha-airlock` (5-4): parked call under `de` shows German, audit `Result` stays English, argument text never changes the sentence [render the stored `Summary`].
+
+### Unverified
+
+- Companion app webview's `Accept-Language` / `navigator.language`; `Accept-Language` through the Supervisor hop; exact string count; German noun forms for `d.noun`/`r.noun`; UTC → local time (a behaviour change, undecided).
+
+### The owner's decisions (2026-11-30, each the recommended option)
+
+1. **Approval sentence.** The server renders it: the catalogue declares a form plus nouns; Go renders `en` (audit, MCP) and `de` (page).
+2. **Language.** The server resolves it per Home Assistant user: stored setting, then `Accept-Language`, then `en`. This replaces decision 4's `navigator.language`.
+3. **Errors.** ha-airlock's own sentences become keys; wrapped causes stay English as `detail`.
+4. **OAuth pages.** In scope as 5-5, by `Accept-Language` matched against `{de, en}` only, never reflected; rendered in Go from the catalogue of decision 1.
+5. **Times.** One `formatTime` via `Intl.DateTimeFormat` in the resolved language and the browser's time zone; UTC in the tooltip. A visible behaviour change, so it gets a CHANGELOG entry.
