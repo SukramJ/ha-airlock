@@ -3,6 +3,35 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-11-30 — step 6, slice 5-1 merged (page strings, #105, 0.26.0-dev)
+
+- Plan and the owner's five decisions: `notes/adr0007-step6-plan.md`,
+  "Slice 5" (#104). Sub-PRs 5-1..5-5.
+- `web/src/i18n/{en,de,index}.ts`: 180 keys; `de` typed
+  `Record<keyof typeof en, string>` (tsc is the guard). `t(key, params)`,
+  `lang` read from `<html lang>` (never `navigator`), `formatTime` (local,
+  `Intl`), `utcTitle` (tooltip). Server texts still English.
+- `internal/panel/lang.go` `pageLanguage(Accept-Language)` → `en`|`de`;
+  the shell writes `<html lang="{{.Lang}}">` (`bundle.go`). 5-3 puts the
+  stored per-user setting in front of it.
+- Guards (`cmd/ha-airlock/panel_test.go`):
+  `TestServedShellSpeaksTheBrowsersLanguage` (bites: constant "en"; raw
+  header reflected); `drawsText(bundle, key, english)` replaces the label
+  greps in the rules and halt tests (bite: drop the `t()` call). A new
+  label guard uses `drawsText`, not a literal English string.
+- Fable read: no high/medium; three lows fixed (Supervisor hop cited
+  `supervisor/api/ingress.py:47-58, :400-409` @9fd4135).
+- German choices for the owner to see: approve "Freigeben", so the halt
+  release is "Fortsetzen"; "Listen-Tools", "Erkannt an", "Registriert".
+
+**Measure on the instance (0.26.0-dev):** German browser → German page,
+English otherwise; times local, UTC on hover; companion app's
+`Accept-Language` (unverified); plus the open measurements below.
+
+**Next:** sub-PR 5-2 — server keys for errors, notices and `stop`
+(`internal/panel/messages.go`, `{key, params, error, detail}`, Notices as
+`[]panel.Notice`), with the Go guards of the plan.
+
 ## 2026-11-30 — step 6, slice 4-6 merged (closing, #101, 0.25.0-dev)
 
 - Shell at `GET /{$}` (`panel.ShellPath`); files stay `GET /app/{file}`;
