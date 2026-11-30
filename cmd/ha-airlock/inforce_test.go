@@ -55,25 +55,32 @@ func (r *running) inForce(t *testing.T, query string) (status int, shown shownIn
 // call of the tool in the running server's audit log.
 func (r *running) lastCall(t *testing.T, tool string) (decision string, rules []string) {
 	t.Helper()
+	decision, rules, _ = r.lastRecord(t, tool)
+	return decision, rules
+}
+
+// lastRecord is lastCall with the record's result.
+func (r *running) lastRecord(t *testing.T, tool string) (decision string, rules []string, result string) {
+	t.Helper()
 	found := false
 	for line := range strings.Lines(r.auditText(t)) {
 		var rec struct {
 			Entry struct {
-				Event, Tool, Decision string
-				Rules                 []string
+				Event, Tool, Decision, Result string
+				Rules                         []string
 			}
 		}
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
 			t.Fatal(err)
 		}
 		if rec := rec.Entry; rec.Event == "tool_call" && rec.Tool == tool {
-			decision, rules, found = rec.Decision, rec.Rules, true
+			decision, rules, result, found = rec.Decision, rec.Rules, rec.Result, true
 		}
 	}
 	if !found {
 		t.Fatalf("no call of %s is recorded", tool)
 	}
-	return decision, rules
+	return decision, rules, result
 }
 
 // sameAsRecord reports whether the page's cell says what the gate's record

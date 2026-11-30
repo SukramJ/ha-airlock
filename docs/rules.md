@@ -189,3 +189,35 @@ The page reads it as JSON from `api/v1/clients`,
 `api/v1/explain?client=&entity=`. When Home Assistant or the rules cannot
 be read, or one entity cannot be placed, the answer is an error and no
 rows.
+
+## Asking what if
+
+"What if" on the new page takes an approved client, a tool of the
+catalogue and its arguments as JSON, and says what the gate would do with
+that call now. The gate passes the call's own steps up to the approval:
+the tool, the rules over the subjects as Home Assistant's registries
+place them, the checks of the arguments, and for a change of
+configuration its plan, which reads what is there now, and the checks on
+the plan. So the answer covers what a cell of "Rules in force" cannot: an
+`area_id` that moves an entity into an area a rule denies, a tool of the
+wrong domain, a helper kept in YAML, a label a rule names.
+
+The answer gives the effect and the rules that set it, the check that
+stops the call (`stop`), the refusal its audit record would hold
+(`refusal`), whether it would wait for your approval
+(`needs_approval`; every change of configuration that is not refused
+does), and the object a change would change. For a list, `filtered`
+says that the filter decides its items after it runs: the effect then
+says only whether the list runs, and the record will name the rules that
+decided the items, or `filtered` where items were left out. Nothing runs: no service
+is called, Home Assistant is sent reading commands only, no approval is
+parked, the client's rate limit is not used and nothing is written to the
+audit log. Not foreseen: the client's rate limit and the number of its calls
+already waiting, whether you approve, whether the tool or the write then
+fails, and what a list's filter leaves out. While the kill
+switch is engaged, `halted` says so; the rest is what the call meets once
+it is released.
+
+The page reads the tools from `api/v1/tools` and sends
+`{"client", "tool", "arguments"}` to `POST api/v1/what-if`; the arguments
+must be a JSON object, and a field the page does not send is refused.
