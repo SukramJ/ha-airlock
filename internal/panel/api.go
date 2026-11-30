@@ -1,0 +1,201 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package panel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"log/slog"
+	"net/http"
+	"strconv"
+	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/rulestore"
+)
+
+// auditPageSize is the number of records one audit request returns.
+const auditPageSize = 100
+
+// Rules is the owner's rule set as the API shows it.
+type Rules interface {
+	View() rulestore.View
+}
+
+// Journal is the audit log the API shows.
+type Journal interface {
+	Read(ctx context.Context, before uint64, limit int) (audit.Page, error)
+}
+
+// Config is what the API is built from. Every field is required.
+type Config struct {
+	Guard   *Guard
+	Version string
+	Halted  func() bool
+	Rules   Rules
+	Audit   Journal
+	Logger  *slog.Logger
+}
+
+// API is the sidebar page's JSON interface under api/v1.
+type API struct {
+	guard   *Guard
+	version string
+	halted  func() bool
+	rules   Rules
+	audit   Journal
+	logger  *slog.Logger
+}
+
+// New returns the API. A missing collaborator is an error: a route never
+// answers without what it shows.
+func New(cfg Config) (*API, error) {
+	switch {
+	case cfg.Guard == nil:
+		return nil, errors.New("panel: no guard")
+	case cfg.Halted == nil:
+		return nil, errors.New("panel: no kill switch")
+	case cfg.Rules == nil:
+		return nil, errors.New("panel: no rule set")
+	case cfg.Audit == nil:
+		return nil, errors.New("panel: no audit log")
+	case cfg.Logger == nil:
+		return nil, errors.New("panel: no logger")
+	}
+	return &API{guard: cfg.Guard, version: cfg.Version, halted: cfg.Halted, rules: cfg.Rules, audit: cfg.Audit, logger: cfg.Logger}, nil
+}
+
+// Route is a method and a path the API answers. The paths are relative to
+// the address Ingress gives the App.
+type Route struct {
+	Method, Path string
+}
+
+type route struct {
+	Route
+	handle func(a *API, w http.ResponseWriter, r *http.Request, userID string)
+}
+
+// table is every route of the API. Register mounts exactly these, each
+// behind the guard, and Routes lists them, so a test that walks Routes
+// reaches every route there is.
+func table() []route {
+	return []route{
+		{Route{http.MethodGet, "/api/v1/status"}, (*API).status},
+		{Route{http.MethodGet, "/api/v1/rules"}, (*API).ruleSet},
+		{Route{http.MethodGet, "/api/v1/audit"}, (*API).auditLog},
+	}
+}
+
+// Routes lists the routes Register mounts.
+func Routes() []Route {
+	t := table()
+	out := make([]Route, len(t))
+	for i := range t {
+		out[i] = t[i].Route
+	}
+	return out
+}
+
+// Register mounts every route on mux, behind the guard.
+func (a *API) Register(mux *http.ServeMux) {
+	for _, rt := range table() {
+		handle := rt.handle
+		mux.Handle(rt.Method+" "+rt.Path, a.guard.Protect(func(w http.ResponseWriter, r *http.Request, userID string) {
+			handle(a, w, r, userID)
+		}))
+	}
+}
+
+func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
+	view := a.rules.View()
+	writeJSON(w, http.StatusOK, struct {
+		Version     string `json:"version"`
+		Halted      bool   `json:"halted"`
+		RulesHash   string `json:"rules_hash"`
+		RulesBroken string `json:"rules_broken,omitempty"`
+	}{a.version, a.halted(), view.Hash, view.Broken})
+}
+
+func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {
+	view := a.rules.View()
+	writeJSON(w, http.StatusOK, struct {
+		Text       string `json:"text"`
+		Hash       string `json:"hash"`
+		Count      int    `json:"count"`
+		Broken     string `json:"broken"`
+		Acceptable bool   `json:"acceptable"`
+	}{view.Text, view.Hash, view.Rules, view.Broken, view.Acceptable})
+}
+
+// record is an audit record in the form the log file holds it, with its
+// number, time and hash.
+type record struct {
+	Seq  uint64    `json:"seq"`
+	Time time.Time `json:"time"`
+	Hash string    `json:"hash"`
+	audit.Entry
+}
+
+// auditLog returns up to auditPageSize records older than before, newest
+// first. Older is the before of the next page, or 0 when there is none.
+// A log whose chain breaks returns the records before the break and says
+// where it broke.
+func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
+	var before uint64
+	if raw := r.URL.Query().Get("before"); raw != "" {
+		n, err := strconv.ParseUint(raw, 10, 64)
+		if err != nil {
+			writeError(w, http.StatusBadRequest, "That is not a record number.")
+			return
+		}
+		before = n
+	}
+	page, err := a.audit.Read(r.Context(), before, auditPageSize)
+	out := struct {
+		Records  []record `json:"records"`
+		Verified uint64   `json:"verified"`
+		Broken   string   `json:"broken,omitempty"`
+		Older    uint64   `json:"older"`
+	}{Records: make([]record, 0, len(page.Records)), Verified: page.Verified}
+	switch {
+	case errors.Is(err, audit.ErrBroken):
+		out.Broken = err.Error()
+	case err != nil:
+		a.logger.ErrorContext(r.Context(), "audit log could not be read", slog.Any("error", err))
+		writeError(w, http.StatusInternalServerError, "The audit log could not be read.")
+		return
+	}
+	for i := range page.Records {
+		rec := &page.Records[i]
+		out.Records = append(out.Records, record{Seq: rec.Seq, Time: rec.Time.UTC(), Hash: rec.Hash, Entry: rec.Entry})
+	}
+	if n := len(page.Records); n == auditPageSize && page.Records[n-1].Seq > 1 {
+		out.Older = page.Records[n-1].Seq
+	}
+	writeJSON(w, http.StatusOK, out)
+}
+
+// writeJSON writes v as the answer. v is one of this package's own
+// shapes; a value that cannot be encoded is a defect and answers 500.
+func writeJSON(w http.ResponseWriter, status int, v any) {
+	data, err := json.Marshal(v)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "The answer could not be encoded.")
+		return
+	}
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(append(data, '\n'))
+}
+
+func writeError(w http.ResponseWriter, status int, message string) {
+	data, _ := json.Marshal(struct {
+		Error string `json:"error"`
+	}{message})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(append(data, '\n'))
+}

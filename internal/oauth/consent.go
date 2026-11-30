@@ -6,7 +6,6 @@ package oauth
 import (
 	"bytes"
 	"context"
-	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"html/template"
@@ -20,23 +19,16 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/changes"
+	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
-)
-
-// Headers the Supervisor sets on a request it passes through Ingress, after
-// removing whatever the browser sent under these names.
-const (
-	headerUserID     = "X-Remote-User-Id"
-	headerUserGroups = "X-Remote-User-Groups"
-	adminGroup       = "system-admin"
 )
 
 // Consent is the page in Home Assistant's sidebar on which an administrator
 // approves, denies and revokes clients.
 //
-// It trusts the user headers, and so must be served only to the
-// Supervisor: the listener it is mounted on accepts no other peer.
+// It trusts the user headers through its guard, and so must be served only
+// to the Supervisor: the listener it is mounted on accepts no other peer.
 type Consent struct {
 	store  *Store
 	halt   KillSwitch
@@ -48,8 +40,10 @@ type Consent struct {
 	// notices are what the owner must know about the App's files, such as
 	// a file an earlier version read and this one does not.
 	notices []string
-	csrf    string
-	logger  *slog.Logger
+	// guard checks the administrator and holds the token the forms carry,
+	// the same one the page's API checks.
+	guard  *panel.Guard
+	logger *slog.Logger
 }
 
 // KillSwitch is the switch the page shows and operates.
@@ -100,19 +94,18 @@ const statesTimeout = 5 * time.Second
 
 // NewConsent returns the consent page over a store, the kill switch, the
 // audit log, the waiting actions and the states of the entities they act
-// on, and the owner's rules.
+// on, the owner's rules, and the guard every request to the page passes.
 func NewConsent(
 	store *Store, killSwitch KillSwitch, journal Journal, actions Actions, states States, made Changes, ruleSet Rules,
-	notices []string, logger *slog.Logger,
+	guard *panel.Guard, notices []string, logger *slog.Logger,
 ) (*Consent, error) {
 	if ruleSet == nil {
 		return nil, errors.New("consent page: no rule set to show")
 	}
-	csrf, err := randomToken()
-	if err != nil {
-		return nil, err
+	if guard == nil {
+		return nil, errors.New("consent page: no guard")
 	}
-	return &Consent{store: store, halt: killSwitch, audit: journal, action: actions, states: states, change: made, rules: ruleSet, notices: notices, csrf: csrf, logger: logger}, nil
+	return &Consent{store: store, halt: killSwitch, audit: journal, action: actions, states: states, change: made, rules: ruleSet, notices: notices, guard: guard, logger: logger}, nil
 }
 
 // Register adds the consent page to mux. The paths are relative to the
@@ -130,23 +123,8 @@ func (c *Consent) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /rules/reset", c.resetRules)
 }
 
-// administrator returns the Home Assistant user behind a request, if the
-// Supervisor named one and that user is an administrator.
-func administrator(r *http.Request) (id string, ok bool) {
-	id = r.Header.Get(headerUserID)
-	if id == "" {
-		return "", false
-	}
-	for _, group := range strings.Split(r.Header.Get(headerUserGroups), ",") {
-		if strings.TrimSpace(group) == adminGroup {
-			return id, true
-		}
-	}
-	return "", false
-}
-
 func (c *Consent) page(w http.ResponseWriter, r *http.Request) {
-	if _, ok := administrator(r); !ok {
+	if _, ok := c.guard.Administrator(r); !ok {
 		http.Error(w, "Only a Home Assistant administrator can manage ha-airlock.", http.StatusForbidden)
 		return
 	}
@@ -183,7 +161,7 @@ func (c *Consent) render(w http.ResponseWriter, r *http.Request, message string)
 		Profiles      []string
 		Notices       []string
 	}{
-		CSRF: c.csrf, Message: message, Halted: c.halt.Engaged(), Rules: c.rules.View(),
+		CSRF: c.guard.Token(), Message: message, Halted: c.halt.Engaged(), Rules: c.rules.View(),
 		Profiles: []string{rules.ProfileLocal, rules.ProfileRemote}, Notices: c.notices,
 	}
 	now := time.Now()
@@ -376,7 +354,7 @@ const (
 // clients sent and what Home Assistant answered; the template escapes all
 // of it.
 func (c *Consent) auditPage(w http.ResponseWriter, r *http.Request) {
-	if _, ok := administrator(r); !ok {
+	if _, ok := c.guard.Administrator(r); !ok {
 		http.Error(w, "Only a Home Assistant administrator can manage ha-airlock.", http.StatusForbidden)
 		return
 	}
@@ -392,6 +370,7 @@ func (c *Consent) auditPage(w http.ResponseWriter, r *http.Request) {
 	type recordView struct {
 		Seq                                                                  uint64
 		Time, Event, Client, Tool, Decision, Approver, Result, Arguments, MS string
+		Omitted                                                              int
 	}
 	view := struct {
 		Records  []recordView
@@ -418,7 +397,7 @@ func (c *Consent) auditPage(w http.ResponseWriter, r *http.Request) {
 		}
 		v := recordView{
 			Seq: rec.Seq, Time: rec.Time.UTC().Format("2006-01-02 15:04:05"), Event: rec.Event, Client: rec.Client, Tool: rec.Tool,
-			Decision: rec.Decision, Approver: rec.Approver, Result: rec.Result, Arguments: args,
+			Decision: rec.Decision, Approver: rec.Approver, Result: rec.Result, Arguments: args, Omitted: rec.Omitted,
 		}
 		if rec.DurationMS > 0 {
 			v.MS = strconv.FormatInt(rec.DurationMS, 10) + " ms"
@@ -442,9 +421,9 @@ func (c *Consent) checked(w http.ResponseWriter, r *http.Request) (userID string
 
 // checkedWithin is checked for a form of up to limit bytes.
 func (c *Consent) checkedWithin(w http.ResponseWriter, r *http.Request, limit int64) (userID string, ok bool) {
-	userID, ok = administrator(r)
+	userID, ok = c.guard.Administrator(r)
 	if !ok {
-		c.refused(r, "not administrator", r.Header.Get(headerUserID))
+		c.refused(r, "not administrator", r.Header.Get(panel.HeaderUserID))
 		http.Error(w, "Only a Home Assistant administrator can manage ha-airlock.", http.StatusForbidden)
 		return "", false
 	}
@@ -454,7 +433,7 @@ func (c *Consent) checkedWithin(w http.ResponseWriter, r *http.Request, limit in
 		http.Error(w, "The form could not be read.", http.StatusBadRequest)
 		return "", false
 	}
-	if subtle.ConstantTimeCompare([]byte(r.PostForm.Get("csrf")), []byte(c.csrf)) != 1 {
+	if !c.guard.Matches(r.PostForm.Get("csrf")) {
 		// The token is made once per process: a page drawn before a
 		// restart sends one that no longer matches. A missing or forged
 		// token is refused the same way.
@@ -622,7 +601,7 @@ tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospa
 <section><h2>Kill switch</h2>
 {{if .Halted}}<p class="warn"><strong>ha-airlock is halted.</strong> Every tool call is refused.</p>
 <form method="post" action="halt"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="release">Release</button></form>
-{{else}}<p>Tools run for approved applications, as the policy allows.</p>
+{{else}}<p>Tools run for approved applications, as the rules allow.</p>
 <form method="post" action="halt"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="engage">Halt all tool calls</button></form>{{end}}
 </section>
 <section><h2>Rules</h2>
@@ -633,7 +612,7 @@ tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospa
 {{else if .Text}}<p>The stored file cannot be used, so it cannot be accepted. It reads:</p>
 <pre>{{.Text}}</pre>{{end}}
 <form method="post" action="rules/reset"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Reset to "Read everything"</button></form>
-{{else}}<p>{{.Rules}} rules are stored and recorded. This version does not decide tool calls by them yet: the policy still does.</p>
+{{else}}<p>{{.Rules}} rules are in force. Every tool call is decided by them, with the strictest effect that matches; a call no rule matches is refused, and a list leaves out what no rule allows. A configuration change always waits for approval.</p>
 <form method="post" action="rules"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="base" value="{{.Hash}}">
 <textarea name="rules" rows="20" spellcheck="false">{{.Text}}</textarea>
 <p><button>Apply</button></p></form>
@@ -699,7 +678,7 @@ td{overflow-wrap:anywhere}code{font-size:.85rem}</style></head><body>
 <p><small>Times are UTC. Arguments are shown as recorded, after redaction, and shortened here; the file holds them in full.</small></p>
 <table><thead><tr><th>#</th><th>Time</th><th>Event</th><th>Application</th><th>Tool</th><th>Decision</th><th>Result</th></tr></thead><tbody>
 {{range .Records}}<tr><td>{{.Seq}}</td><td>{{.Time}}</td><td>{{.Event}}</td><td>{{.Client}}{{if .Approver}}<br><small>by {{.Approver}}</small>{{end}}</td>
-<td>{{.Tool}}{{if .Arguments}}<br><code>{{.Arguments}}</code>{{end}}</td><td>{{.Decision}}</td><td>{{.Result}}{{if .MS}}<br><small>{{.MS}}</small>{{end}}</td></tr>
+<td>{{.Tool}}{{if .Arguments}}<br><code>{{.Arguments}}</code>{{end}}</td><td>{{.Decision}}{{if .Omitted}} · {{.Omitted}} omitted{{end}}</td><td>{{.Result}}{{if .MS}}<br><small>{{.MS}}</small>{{end}}</td></tr>
 {{else}}<tr><td colspan="7">{{if .Paged}}No older record.{{else}}Nothing is recorded yet.{{end}}</td></tr>{{end}}
 </tbody></table>
 {{if .Older}}<p><a href="audit?before={{.Older}}">Older records</a></p>{{end}}

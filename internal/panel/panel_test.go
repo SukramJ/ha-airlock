@@ -1,0 +1,354 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package panel_test
+
+import (
+	"bytes"
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"net/http"
+	"net/http/httptest"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/panel"
+	"github.com/SukramJ/ha-airlock/internal/rulestore"
+)
+
+type fakeRules struct{ view rulestore.View }
+
+func (f fakeRules) View() rulestore.View { return f.view }
+
+type fakeAudit struct {
+	page   audit.Page
+	err    error
+	before uint64
+	limit  int
+}
+
+func (f *fakeAudit) Read(_ context.Context, before uint64, limit int) (audit.Page, error) {
+	f.before, f.limit = before, limit
+	return f.page, f.err
+}
+
+type fixture struct {
+	guard  *panel.Guard
+	api    *panel.API
+	audit  *fakeAudit
+	server *httptest.Server
+	log    *bytes.Buffer
+}
+
+func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
+	t.Helper()
+	f := &fixture{audit: &fakeAudit{}, log: &bytes.Buffer{}}
+	logger := slog.New(slog.NewTextHandler(f.log, nil))
+	guard, err := panel.NewGuard(logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.guard = guard
+	api, err := panel.New(panel.Config{
+		Guard: guard, Version: "1.2.3-test", Halted: func() bool { return halted },
+		Rules: fakeRules{view}, Audit: f.audit, Logger: logger,
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.api = api
+	mux := http.NewServeMux()
+	api.Register(mux)
+	f.server = httptest.NewServer(mux)
+	t.Cleanup(f.server.Close)
+	return f
+}
+
+type caller struct {
+	admin bool
+	user  string
+	token string
+}
+
+func (f *fixture) do(t *testing.T, c caller, method, path, contentType string, body io.Reader) (status int, header http.Header, data []byte) {
+	t.Helper()
+	if body == nil {
+		body = http.NoBody
+	}
+	req, err := http.NewRequestWithContext(context.Background(), method, f.server.URL+path, body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if contentType != "" {
+		req.Header.Set("Content-Type", contentType)
+	}
+	if c.user != "" {
+		req.Header.Set("X-Remote-User-Id", c.user)
+		if c.admin {
+			req.Header.Set("X-Remote-User-Groups", "system-users, system-admin")
+		} else {
+			req.Header.Set("X-Remote-User-Groups", "system-users")
+		}
+	}
+	if c.token != "" {
+		req.Header.Set("X-Airlock-Token", c.token)
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err = io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, resp.Header, data
+}
+
+func (f *fixture) admin() caller {
+	return caller{admin: true, user: "admin-id", token: f.guard.Token()}
+}
+
+// Every route refuses a caller who is not a Home Assistant administrator
+// or does not send the page's token, and answers the one who is and does.
+func TestEveryRouteNeedsTheAdministratorAndTheToken(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{Hash: "h"}, false)
+	if len(panel.Routes()) == 0 {
+		t.Fatal("the API has no routes")
+	}
+	for _, route := range panel.Routes() {
+		for name, c := range map[string]struct {
+			who  caller
+			want int
+		}{
+			"nobody":                  {caller{}, http.StatusForbidden},
+			"administrator, no token": {caller{admin: true, user: "admin-id"}, http.StatusForbidden},
+			"administrator, wrong token": {
+				caller{admin: true, user: "admin-id", token: f.guard.Token() + "x"}, http.StatusForbidden,
+			},
+			"user with the token":          {caller{user: "user-id", token: f.guard.Token()}, http.StatusForbidden},
+			"no user id, with the token":   {caller{token: f.guard.Token()}, http.StatusForbidden},
+			"administrator with the token": {f.admin(), http.StatusOK},
+		} {
+			var body io.Reader
+			contentType := ""
+			if route.Method != http.MethodGet {
+				body, contentType = strings.NewReader(`{}`), "application/json"
+			}
+			got, header, data := f.do(t, c.who, route.Method, route.Path, contentType, body)
+			if got != c.want {
+				t.Errorf("%s %s, %s: status %d, want %d: %s", route.Method, route.Path, name, got, c.want, data)
+			}
+			if ct := header.Get("Content-Type"); ct != "application/json" {
+				t.Errorf("%s %s, %s: Content-Type %q", route.Method, route.Path, name, ct)
+			}
+			if cc := header.Get("Cache-Control"); cc != "no-store" {
+				t.Errorf("%s %s, %s: Cache-Control %q", route.Method, route.Path, name, cc)
+			}
+		}
+	}
+	if !strings.Contains(f.log.String(), "api refused") {
+		t.Errorf("a refusal leaves no log line:\n%s", f.log)
+	}
+	if strings.Contains(f.log.String(), f.guard.Token()) {
+		t.Errorf("the token is in the log:\n%s", f.log)
+	}
+}
+
+// Two guards never share a token: a page drawn before a restart is not
+// answered by the next process.
+func TestEachGuardHasItsOwnToken(t *testing.T) {
+	t.Parallel()
+	a, err := panel.NewGuard(slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	b, err := panel.NewGuard(slog.New(slog.DiscardHandler))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if a.Token() == b.Token() || len(a.Token()) < 40 {
+		t.Fatalf("tokens %q and %q", a.Token(), b.Token())
+	}
+	if !a.Matches(a.Token()) || a.Matches(b.Token()) || a.Matches("") {
+		t.Fatal("Matches accepts another token or none")
+	}
+}
+
+// A request that changes something carries JSON of bounded size: a form a
+// foreign page can post without a preflight is refused before the
+// handler reads it.
+func TestAWriteNeedsAJSONBodyOfBoundedSize(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	var read []byte
+	mux := http.NewServeMux()
+	mux.Handle("POST /echo", f.guard.Protect(func(w http.ResponseWriter, r *http.Request, _ string) {
+		data, err := io.ReadAll(r.Body)
+		if err != nil {
+			http.Error(w, "too large", http.StatusRequestEntityTooLarge)
+			return
+		}
+		read = data
+		w.WriteHeader(http.StatusOK)
+	}))
+	srv := httptest.NewServer(mux)
+	t.Cleanup(srv.Close)
+	f.server = srv
+
+	for name, c := range map[string]struct {
+		contentType string
+		body        string
+		want        int
+	}{
+		"form":              {"application/x-www-form-urlencoded", "a=b", http.StatusUnsupportedMediaType},
+		"plain text":        {"text/plain", `{}`, http.StatusUnsupportedMediaType},
+		"no type":           {"", `{}`, http.StatusUnsupportedMediaType},
+		"json":              {"application/json", `{}`, http.StatusOK},
+		"json with charset": {"application/json; charset=utf-8", `{}`, http.StatusOK},
+		"json beyond limit": {"application/json", `"` + strings.Repeat("a", panel.BodyLimit) + `"`, http.StatusRequestEntityTooLarge},
+	} {
+		got, _, data := f.do(t, f.admin(), http.MethodPost, "/echo", c.contentType, strings.NewReader(c.body))
+		if got != c.want {
+			t.Errorf("%s: status %d, want %d: %s", name, got, c.want, data)
+		}
+	}
+	if string(read) != `{}` {
+		t.Errorf("the handler read %q", read)
+	}
+}
+
+func TestStatusNamesVersionHaltAndRules(t *testing.T) {
+	t.Parallel()
+	for _, halted := range []bool{false, true} {
+		f := newFixture(t, rulestore.View{Hash: "abc", Rules: 2, Broken: ""}, halted)
+		_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/status", "", nil)
+		var got map[string]any // wire-decoded JSON
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatalf("%s: %v", data, err)
+		}
+		if got["version"] != "1.2.3-test" || got["halted"] != halted || got["rules_hash"] != "abc" {
+			t.Errorf("halted %t: %s", halted, data)
+		}
+		if _, ok := got["rules_broken"]; ok {
+			t.Errorf("rules in force are reported broken: %s", data)
+		}
+	}
+	f := newFixture(t, rulestore.View{Hash: "abc", Broken: "changed outside the page"}, false)
+	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/status", "", nil)
+	if !strings.Contains(string(data), `"rules_broken":"changed outside the page"`) {
+		t.Errorf("broken rules: %s", data)
+	}
+}
+
+func TestRulesAreTheStoredSet(t *testing.T) {
+	t.Parallel()
+	view := rulestore.View{Text: `{"version":1,"rules":[]}`, Hash: "abc", Rules: 0, Broken: "b", Acceptable: true}
+	f := newFixture(t, view, false)
+	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/rules", "", nil)
+	want := `{"text":"{\"version\":1,\"rules\":[]}","hash":"abc","count":0,"broken":"b","acceptable":true}`
+	if strings.TrimSpace(string(data)) != want {
+		t.Errorf("rules:\n%s\nwant\n%s", data, want)
+	}
+}
+
+func TestAuditCarriesTheRecordsAsLogged(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	at := time.Date(2026, 11, 30, 8, 0, 0, 0, time.UTC)
+	f.audit.page = audit.Page{Verified: 250, Records: make([]audit.Record, 100)}
+	for i := range f.audit.page.Records {
+		f.audit.page.Records[i] = audit.Record{Seq: uint64(250 - i), Time: at, Entry: audit.Entry{Event: "tool_call"}}
+	}
+	f.audit.page.Records[0].Entry = audit.Entry{
+		Event: "tool_call", Client: "c", Tool: "entities_list", Decision: "filtered", Rules: []string{"r1"},
+		Arguments: json.RawMessage(`{"a":1}`), Result: "ok", DurationMS: 7, Omitted: 3,
+	}
+
+	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?before=251", "", nil)
+
+	if f.audit.before != 251 || f.audit.limit != 100 {
+		t.Errorf("read before %d, limit %d", f.audit.before, f.audit.limit)
+	}
+	var got struct {
+		Records  []map[string]any `json:"records"` // wire-decoded JSON
+		Verified uint64           `json:"verified"`
+		Older    uint64           `json:"older"`
+		Broken   string           `json:"broken"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("%s: %v", data, err)
+	}
+	first := got.Records[0]
+	if got.Verified != 250 || got.Older != 151 || len(got.Records) != 100 || got.Broken != "" {
+		t.Errorf("page: verified %d, older %d, %d records", got.Verified, got.Older, len(got.Records))
+	}
+	if first["seq"] != float64(250) || first["decision"] != "filtered" || first["omitted"] != float64(3) ||
+		first["time"] != "2026-11-30T08:00:00Z" || fmt.Sprint(first["arguments"]) != "map[a:1]" {
+		t.Errorf("first record: %v", first)
+	}
+}
+
+func TestAuditSaysWhenTheLogIsNotIntact(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	f.audit.page = audit.Page{Verified: 4, Records: []audit.Record{{Seq: 4, Entry: audit.Entry{Event: "tool_call"}}}}
+	f.audit.err = fmt.Errorf("line 5: %w", audit.ErrBroken)
+	status, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit", "", nil)
+	if status != http.StatusOK || !strings.Contains(string(data), `"broken":"line 5:`) || !strings.Contains(string(data), `"seq":4`) {
+		t.Errorf("status %d: %s", status, data)
+	}
+
+	f.audit.err = errors.New("disk")
+	if status, _, data = f.do(t, f.admin(), http.MethodGet, "/api/v1/audit", "", nil); status != http.StatusInternalServerError || strings.Contains(string(data), "disk") {
+		t.Errorf("unreadable log: status %d: %s", status, data)
+	}
+	if status, _, _ = f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?before=newest", "", nil); status != http.StatusBadRequest {
+		t.Errorf("bad before: status %d", status)
+	}
+}
+
+// A half-wired API is not built: a missing collaborator is an error, never
+// a route that answers without it.
+func TestNewRefusesAMissingCollaborator(t *testing.T) {
+	t.Parallel()
+	logger := slog.New(slog.DiscardHandler)
+	guard, err := panel.NewGuard(logger)
+	if err != nil {
+		t.Fatal(err)
+	}
+	full := panel.Config{Guard: guard, Version: "v", Halted: func() bool { return false }, Rules: fakeRules{}, Audit: &fakeAudit{}, Logger: logger}
+	for name, change := range map[string]func(*panel.Config){
+		"guard":  func(c *panel.Config) { c.Guard = nil },
+		"halted": func(c *panel.Config) { c.Halted = nil },
+		"rules":  func(c *panel.Config) { c.Rules = nil },
+		"audit":  func(c *panel.Config) { c.Audit = nil },
+		"logger": func(c *panel.Config) { c.Logger = nil },
+	} {
+		cfg := full
+		change(&cfg)
+		if _, err := panel.New(cfg); err == nil {
+			t.Errorf("without %s: built", name)
+		}
+	}
+	if _, err := panel.New(full); err != nil {
+		t.Fatal(err)
+	}
+}
+
+// A guard not made by NewGuard has no token, and accepts none: a request
+// without the header never matches an empty token.
+func TestAGuardWithoutATokenAcceptsNone(t *testing.T) {
+	t.Parallel()
+	var g panel.Guard
+	if g.Matches("") || g.Matches("x") {
+		t.Fatal("a guard without a token accepts a request")
+	}
+}

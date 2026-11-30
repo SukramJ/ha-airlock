@@ -29,6 +29,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/halt"
 	"github.com/SukramJ/ha-airlock/internal/mcpserver"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
+	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/provision"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 	"github.com/SukramJ/ha-airlock/internal/supervisor"
@@ -302,7 +303,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		Timeout: toolTimeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
 		Rules: ruleSet, App: slug,
 	})
-	consent, err := oauth.NewConsent(store, killSwitch, auditLog, approvals, entityStates{core}, changeLog{journal, g}, ruleSet, notices, logger)
+	sidebar, err := newSidebar(st, auditLog, approvals, entityStates{core}, changeLog{journal, g}, notices, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -310,11 +311,9 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if err != nil {
 		return nil, fmt.Errorf("learn the Supervisor's address: %w", err)
 	}
-	ingressMux := http.NewServeMux()
-	consent.Register(ingressMux)
-	// The consent page believes the user headers; only the Supervisor may
-	// reach it.
-	a.ingress = onlyFrom(peers, logged(ingressMux, logger), logger)
+	// The sidebar page and its API believe the user headers; only the
+	// Supervisor may reach them.
+	a.ingress = onlyFrom(peers, logged(sidebar, logger), logger)
 
 	opts, err := loadOptions(filepath.Join(env.dataDir, "options.json"))
 	if err != nil {
@@ -335,6 +334,32 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	a.public = onlyHost(host, publicMux)
 	built = true
 	return a, nil
+}
+
+// newSidebar builds the sidebar page: its forms and its JSON interface,
+// behind one guard, so there is one administrator check and one token.
+func newSidebar(
+	st state, auditLog *audit.Log, approvals *approval.Store, states oauth.States, made oauth.Changes,
+	notices []string, logger *slog.Logger,
+) (*http.ServeMux, error) {
+	guard, err := panel.NewGuard(logger)
+	if err != nil {
+		return nil, err
+	}
+	consent, err := oauth.NewConsent(st.grants, st.halt, auditLog, approvals, states, made, st.rules, guard, notices, logger)
+	if err != nil {
+		return nil, err
+	}
+	api, err := panel.New(panel.Config{
+		Guard: guard, Version: build.Version, Halted: st.halt.Engaged, Rules: st.rules, Audit: auditLog, Logger: logger,
+	})
+	if err != nil {
+		return nil, err
+	}
+	mux := http.NewServeMux()
+	consent.Register(mux)
+	api.Register(mux)
+	return mux, nil
 }
 
 // serve runs the listeners until ctx ends, then shuts them down. Each

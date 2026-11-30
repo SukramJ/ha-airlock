@@ -26,6 +26,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
+	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
@@ -51,6 +52,7 @@ type web struct {
 	states  *fakeStates
 	made    *fakeChanges
 	rules   *rulestore.Store
+	guard   *panel.Guard
 	log     *logBuffer
 }
 
@@ -146,7 +148,11 @@ func newWebWith(t *testing.T, prepare func(dir string)) *web {
 		t.Fatalf("rules: %v", err)
 	}
 	w.rules = ruleSet
-	consent, err := oauth.NewConsent(w.store, w.halt, w.auditLog, w.actions, w.states, w.made, w.rules, nil, logger)
+	w.guard, err = panel.NewGuard(logger)
+	if err != nil {
+		t.Fatalf("guard: %v", err)
+	}
+	consent, err := oauth.NewConsent(w.store, w.halt, w.auditLog, w.actions, w.states, w.made, w.rules, w.guard, nil, logger)
 	if err != nil {
 		t.Fatalf("consent: %v", err)
 	}
@@ -1118,5 +1124,46 @@ func TestEveryPageSetsItsColoursForLightAndDark(t *testing.T) {
 		if strings.Contains(page[len(style):], "style=") {
 			t.Errorf("%s: an element sets its own style", name)
 		}
+	}
+}
+
+// A list the owner's rules filtered shows how many items they left out.
+func TestAuditPageCountsWhatAListLeftOut(t *testing.T) {
+	t.Parallel()
+	w := newWeb(t)
+	for _, e := range []audit.Entry{
+		{Event: "tool_call", Tool: "entities_list", Decision: "filtered", Omitted: 3},
+		{Event: "tool_call", Tool: "states_get", Decision: "allow"},
+	} {
+		if _, err := w.auditLog.Append(context.Background(), e); err != nil {
+			t.Fatalf("append: %v", err)
+		}
+	}
+
+	_, body := w.asAdmin(t, http.MethodGet, "/audit", nil)
+
+	if !strings.Contains(body, "<td>filtered · 3 omitted</td>") || !strings.Contains(body, "<td>allow</td>") {
+		t.Fatalf("the omission is not shown:\n%s", body)
+	}
+}
+
+// The page says that the rules decide every tool call.
+func TestPageSaysTheRulesDecide(t *testing.T) {
+	t.Parallel()
+	w := newWeb(t)
+	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
+	if strings.Contains(body, "the policy still does") || !strings.Contains(body, "Every tool call is decided by them") {
+		t.Fatalf("the page does not say that the rules decide:\n%s", body)
+	}
+}
+
+// The forms carry the guard's token, the one the API checks: there is one
+// token for the page, not one per surface.
+func TestFormsCarryTheGuardsToken(t *testing.T) {
+	t.Parallel()
+	w := newWeb(t)
+	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
+	if !strings.Contains(body, `name="csrf" value="`+w.guard.Token()+`"`) {
+		t.Fatalf("the form token is not the guard's:\n%s", body)
 	}
 }

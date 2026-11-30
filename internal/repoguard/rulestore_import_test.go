@@ -22,8 +22,11 @@ const module = "github.com/SukramJ/ha-airlock/"
 // Rules: a package outside these sets cannot call them at all. The gate
 // reads the rules through an interface of its own that has no write method.
 var writers = map[string]map[string]bool{
-	// The composition root opens the store, the sidebar page edits it.
-	"internal/rulestore": {"cmd/ha-airlock": true, "internal/oauth": true},
+	// The composition root opens the store, the sidebar page edits it:
+	// its forms in internal/oauth, its JSON interface in internal/panel.
+	// Panel's own Rules has no write method yet; when it gets one, panel
+	// joins this map as a package only the composition root may import.
+	"internal/rulestore": {"cmd/ha-airlock": true, "internal/oauth": true, "internal/panel": true},
 	// The sidebar page exports its Rules; only the composition root builds
 	// the page.
 	"internal/oauth": {"cmd/ha-airlock": true},
