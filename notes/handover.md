@@ -37,8 +37,13 @@ appended to; the history is in git.
 
 **Next steps.**
 1. (Measured 2026-11-30, see above.)
-2. The owner judges the two points of the earlier list (ADR 0007 "not
-   taken from a cache" wording; rules hash on each tool_call record).
+2. Decided by the owner (2026-11-30): ADR 0007's "not taken from a
+   cache" wording stays as it is. Every `tool_call` record carries the
+   hash of the rule set it was decided under (`rules_hash`; today only
+   rule-change records carry it). A small slice on the gate and audit
+   path (security path: coordinating session, Fable read before merge),
+   with a guard that a record's hash equals the hash the what-if of the
+   same call reports. Do it before slice 4.
 3. Step 6, slice 4 (forms out of `internal/oauth`), per the plan.
 
 ## Before: step 6, slice 3a merged (rules in force, explain)
