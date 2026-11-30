@@ -5,8 +5,15 @@ package main
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"fmt"
 	"io"
 	"net/http"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
@@ -80,5 +87,76 @@ func TestServedPanelStatusIsTheServers(t *testing.T) {
 	got := r.apiRequest(t, http.MethodGet, "/api/v1/status", "admin-user-id", "system-admin", r.pageToken(t))
 	if got.status != http.StatusOK || !strings.Contains(got.body, `"halted":false`) || !strings.Contains(got.body, `"rules_hash":"`) {
 		t.Fatalf("status %d: %s", got.status, got.body)
+	}
+}
+
+var metaTokenRE = regexp.MustCompile(`<meta name="airlock-token" content="([^"]+)">`)
+
+// The server as main builds it serves the application's shell and files
+// to an administrator only, each with the page's policy, and the shell
+// carries the same token as the forms: there is one guard.
+func TestServedAppNeedsTheAdministratorAndCarriesThePolicy(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	pages := panel.Pages()
+	if len(pages) < 2 {
+		t.Fatalf("the application is served without files: %q", pages)
+	}
+	for _, path := range pages {
+		for name, c := range map[string]struct {
+			user, groups string
+			want         int
+		}{
+			"nobody":        {"", "", http.StatusForbidden},
+			"user":          {"some-user", "system-users", http.StatusForbidden},
+			"administrator": {"admin-user-id", "system-admin", http.StatusOK},
+		} {
+			got := r.apiRequest(t, http.MethodGet, path, c.user, c.groups, "")
+			if got.status != c.want {
+				t.Errorf("%s, %s: status %d, want %d", path, name, got.status, c.want)
+			}
+			if got.status == http.StatusOK && got.header.Get("Content-Security-Policy") != panel.ContentSecurityPolicy {
+				t.Errorf("%s: policy %q", path, got.header.Get("Content-Security-Policy"))
+			}
+		}
+	}
+	shell := r.apiRequest(t, http.MethodGet, panel.AppPath, "admin-user-id", "system-admin", "")
+	m := metaTokenRE.FindStringSubmatch(shell.body)
+	if len(m) < 2 || m[1] != r.pageToken(t) {
+		t.Fatalf("the shell's token is not the forms' token:\n%s", shell.body)
+	}
+}
+
+// The bundle hash the running server reports is the hash of the files in
+// the checkout, computed here as `sha256sum * | sha256sum` computes it in
+// internal/panel/dist.
+func TestServedStatusNamesTheCheckedOutBundle(t *testing.T) {
+	t.Parallel()
+	dir := filepath.Join("..", "..", "internal", "panel", "dist")
+	entries, err := os.ReadDir(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var listing strings.Builder
+	for _, e := range entries {
+		data, err := os.ReadFile(filepath.Join(dir, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fmt.Fprintf(&listing, "%x  %s\n", sha256.Sum256(data), e.Name())
+	}
+	sum := sha256.Sum256([]byte(listing.String()))
+	want := hex.EncodeToString(sum[:])
+
+	r := startServer(t, "")
+	got := r.apiRequest(t, http.MethodGet, "/api/v1/status", "admin-user-id", "system-admin", r.pageToken(t))
+	var status struct {
+		BundleHash string `json:"bundle_hash"`
+	}
+	if err := json.Unmarshal([]byte(got.body), &status); err != nil {
+		t.Fatalf("status %d: %v: %s", got.status, err, got.body)
+	}
+	if status.BundleHash != want {
+		t.Fatalf("bundle_hash %q, the checkout's %q", status.BundleHash, want)
 	}
 }

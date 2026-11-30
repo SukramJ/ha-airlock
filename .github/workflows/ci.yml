@@ -96,6 +96,23 @@ jobs:
       - name: lint
         run: make lint
 
+  # The sidebar page's application. The bundle in internal/panel/dist is
+  # committed and embedded, so the image is built without Node; this job
+  # proves it is what web/ builds from the locked packages, with no
+  # install script run.
+  web:
+    name: web
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: web/.nvmrc
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - name: type check, build, compare
+        run: make web-check
+
   vuln:
     name: security (vuln)
     runs-on: ubuntu-latest

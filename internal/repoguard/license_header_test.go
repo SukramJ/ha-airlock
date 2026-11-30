@@ -38,8 +38,9 @@ func TestLicenseHeaderOnEveryGoFile(t *testing.T) {
 		}
 		if d.IsDir() {
 			// .git holds no Go source; a vendor tree would hold
-			// third-party source carrying its own upstream notice.
-			if name := d.Name(); name == ".git" || name == "vendor" {
+			// third-party source carrying its own upstream notice, and so
+			// would web/node_modules, which npm writes.
+			if name := d.Name(); name == ".git" || name == "vendor" || path == filepath.Join(root, "web", "node_modules") {
 				return filepath.SkipDir
 			}
 			return nil
