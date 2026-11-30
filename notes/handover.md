@@ -3,7 +3,44 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 4-4 merged (clients, #94, 0.22.0-dev)
+## 2026-11-30 — step 6, slice 4-5 merged (halt, #96, 0.23.0-dev)
+
+- `POST api/v1/halt {engage}` (`internal/panel/halt.go`; `engage` is
+  `*bool`, strict body) → `halt.Switch.Set` for the guard's user; answers
+  `{"halted": <state after>}`. On a `Set` error: 500 with a message naming
+  the state read back from the switch ("Halted now, but…", "Still
+  halted…", "Not halted, but…"); the error itself only in the log
+  (`msg="kill switch"`). `panel.Config.Halted func() bool` is now `Halt
+  panel.KillSwitch` (`Engaged/Set`); `serve.go` passes `st.halt`.
+- Status card on the new page (`web/src/app.ts`): **Halt all tool calls**
+  one press, **Release** after a second press (with Cancel); status read
+  again after each press. Not asked of the owner: the second press on
+  release (chosen because releasing lets tools run again; halting must
+  never wait).
+- Form page: shows only whether the switch is engaged, links to `app`;
+  `POST /halt` 404. `oauth.KillSwitch` is `Engaged()` only; `NewConsent`
+  refuses a nil switch. The only forms left are the rules forms (`/rules`,
+  `/rules/accept`, `/rules/reset`) — 3c retires them.
+- Tests: served kill-switch test by JSON (refused call, Core not reached,
+  `engaged`/`released` records with `approver`, flag file stored and
+  removed, `/halt` 404); form-refusal tests in `internal/oauth` now on
+  `POST /rules` (rules hash unchanged), 4 KiB bound of the small forms
+  pinned; bundle guard `TestServedPageOperatesTheKillSwitch`. 8 bites.
+- Fable read: no high, no medium; lows 1–3 fixed. Known: the page reads
+  status once (a failed first read: error shown, no switch until reload);
+  JSON keys match case-insensitively (`{"ENGAGE":true}` accepted; no other
+  reader of the body); a typed-nil switch passes `NewConsent`.
+- Not measured on the instance: 0.19–0.23.0-dev's cards. Needs the owner
+  to update the App; then halt and release from the new page (one real
+  call refused while halted), plus the earlier open measurements.
+
+**Next:** slice 3c (draft, difference, presets: `POST api/v1/rules/check`,
+`POST api/v1/rules {base, rules}`, `accept`, `reset`, `GET
+api/v1/presets`; stale base 409; retires the rules forms), per the plan
+section "3c". It is a security path (rules) and has no detailed plan yet:
+a Fable plan first, the owner's decisions as a wizard. Then 4-6.
+
+## Before: 2026-11-30 — step 6, slice 4-4 merged (clients, #94, 0.22.0-dev)
 
 - `GET api/v1/clients/waiting` (code, client id, name, hosts, loopback,
   `waiting_seconds`, plus `profiles`; never `Pending.ID`), `POST
@@ -33,7 +70,7 @@ appended to; the history is in git.
 - Not measured on the instance: 0.19–0.22.0-dev's cards. Needs the owner
   to update the App; then approve a client from the new card and revoke.
 
-**Next:** slice 4-5 (halt: `POST api/v1/halt {engage}` → `Set`, removes
+**Next (then):** slice 4-5 — done, see above. (Was: halt: `POST api/v1/halt {engage}` → `Set`, removes
 `/halt`; port `serve_test.go` halt tests and the form-refusal log tests
 in `internal/oauth`, which use `/halt` as their example form), per the
 plan. Then 3c, then 4-6.
