@@ -3,7 +3,42 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 4-3 merged (approvals, #92, 0.21.0-dev)
+## 2026-11-30 — step 6, slice 4-4 merged (clients, #94, 0.22.0-dev)
+
+- `GET api/v1/clients/waiting` (code, client id, name, hosts, loopback,
+  `waiting_seconds`, plus `profiles`; never `Pending.ID`), `POST
+  api/v1/clients/decide {code, approve, profile}` (approve `*bool`;
+  approval needs local/remote, else 400; 404 `ErrNotWaiting`), `POST
+  api/v1/clients/revoke {grant}` (404 `ErrNotApproved`, 500 when the save
+  fails: grant ended in memory, may return after a restart before the
+  next save) in `internal/panel/clients.go`. `panel.Config.Clients` is
+  now an interface (`Approved/Waiting/Decide/Revoke`); the adapter
+  `clients` in `serve.go` maps `oauth.ErrUnknownRequest`/new
+  `oauth.ErrUnknownGrant` and prefixes `"user "` for `grant_revoked`.
+- `api/v1/clients` lists every grant (grant, created, last_used); the
+  views dedup server-side in `clientsOf`, the selectors via `getCallers`.
+- Card "Applications" (`web/src/components/airlock-clients.ts`): no
+  profile preselected (Approve disabled until chosen; the form preselected
+  `local` — owner not asked yet), revoke after a second press, lists keyed
+  with `repeat`. Form page: `/decide`, `/revoke` gone (404); it counts
+  waiting requests only. `authorize` (serve_test) is now
+  `startAuthorization` + `decideClient` by JSON.
+- Guards (`cmd/ha-airlock/clients_test.go`, bundle test in
+  `panel_test.go`), each bitten (10 bites).
+- Fable read: no high; medium (revoke-save message said "revoke again")
+  and four lows fixed. Left as known: a revoke whose audit append fails
+  still ends the grant and answers 200 (by design); `grant_revoked`
+  names the client, not the grant; `getClients` use in the card is not
+  pinned by the bundle guard.
+- Not measured on the instance: 0.19–0.22.0-dev's cards. Needs the owner
+  to update the App; then approve a client from the new card and revoke.
+
+**Next:** slice 4-5 (halt: `POST api/v1/halt {engage}` → `Set`, removes
+`/halt`; port `serve_test.go` halt tests and the form-refusal log tests
+in `internal/oauth`, which use `/halt` as their example form), per the
+plan. Then 3c, then 4-6.
+
+## Before: 2026-11-30 — step 6, slice 4-3 merged (approvals, #92, 0.21.0-dev)
 
 - `GET api/v1/approvals` (waiting calls oldest first: summary, entities
   with present state, change rows, client name, tool, arguments as the
@@ -37,7 +72,7 @@ appended to; the history is in git.
   approvals). Needs the owner to update the App, then a parked call on
   `input_boolean.ha_airlock_test` approved from the new card.
 
-**Next:** slice 4-4 (clients: `GET api/v1/clients/waiting`, `POST
+**Next (then):** slice 4-4 — done, see above. (Was: clients: `GET api/v1/clients/waiting`, `POST
 api/v1/clients/decide {code, approve, profile}`, `POST
 api/v1/clients/revoke {grant}`, `Client` gains grant id, created, last
 used; removes `/decide`, `/revoke`), per the plan. Security path (auth
