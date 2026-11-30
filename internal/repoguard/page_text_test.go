@@ -166,15 +166,27 @@ func TestErrorsAndNoticesNameAKeyConstant(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			// A function that takes the key passes its own parameter on: its
-			// callers are checked in its place.
-			forwarding := ""
+			// A function that takes the key passes its own parameter "key" of
+			// type Key on, inside its body: its callers are checked in its
+			// place.
+			var forwarding *ast.BlockStmt
+			// elided are the element literals of a []Notice, whose type the
+			// source leaves out.
+			elided := map[*ast.CompositeLit]bool{}
 			ast.Inspect(file, func(n ast.Node) bool {
 				switch n := n.(type) {
 				case *ast.FuncDecl:
-					forwarding = ""
-					if _, ok := keyTakers[n.Name.Name]; ok {
-						forwarding = "key"
+					forwarding = nil
+					if _, ok := keyTakers[n.Name.Name]; ok && takesKey(n.Type) {
+						forwarding = n.Body
+					}
+				case *ast.AssignStmt:
+					for i, lhs := range n.Lhs {
+						if sel, ok := lhs.(*ast.SelectorExpr); ok && sel.Sel.Name == "Key" && i < len(n.Rhs) && !isConst(n.Rhs[i]) {
+							if _, lit := n.Rhs[i].(*ast.BasicLit); lit {
+								t.Errorf("%s: a key is set to a literal", fset.Position(n.Pos()))
+							}
+						}
 					}
 				case *ast.CallExpr:
 					name := ""
@@ -186,7 +198,8 @@ func TestErrorsAndNoticesNameAKeyConstant(t *testing.T) {
 					}
 					if i, ok := keyTakers[name]; ok && len(n.Args) > i {
 						calls++
-						if id, ok := n.Args[i].(*ast.Ident); ok && forwarding != "" && id.Name == forwarding {
+						if id, ok := n.Args[i].(*ast.Ident); ok && id.Name == "key" && forwarding != nil &&
+							n.Pos() >= forwarding.Pos() && n.End() <= forwarding.End() {
 							return true
 						}
 						if !isConst(n.Args[i]) {
@@ -194,7 +207,14 @@ func TestErrorsAndNoticesNameAKeyConstant(t *testing.T) {
 						}
 					}
 				case *ast.CompositeLit:
-					if !isNoticeType(n.Type) {
+					if arr, ok := n.Type.(*ast.ArrayType); ok && isNoticeType(arr.Elt) {
+						for _, elt := range n.Elts {
+							if lit, ok := elt.(*ast.CompositeLit); ok && lit.Type == nil {
+								elided[lit] = true
+							}
+						}
+					}
+					if !isNoticeType(n.Type) && !elided[n] {
 						return true
 					}
 					notices++
@@ -215,6 +235,20 @@ func TestErrorsAndNoticesNameAKeyConstant(t *testing.T) {
 	if calls == 0 || notices == 0 {
 		t.Fatalf("read %d error answers and %d notices: the guard reads nothing", calls, notices)
 	}
+}
+
+// takesKey tells whether a function has a parameter "key" of type Key.
+func takesKey(f *ast.FuncType) bool {
+	for _, field := range f.Params.List {
+		if typ, ok := field.Type.(*ast.Ident); ok && typ.Name == "Key" {
+			for _, name := range field.Names {
+				if name.Name == "key" {
+					return true
+				}
+			}
+		}
+	}
+	return false
 }
 
 func isNoticeType(e ast.Expr) bool {
