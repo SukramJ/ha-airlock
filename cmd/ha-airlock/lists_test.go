@@ -4,6 +4,7 @@
 package main
 
 import (
+	"net/http"
 	"strings"
 	"testing"
 )
@@ -43,6 +44,10 @@ func TestServedListLeavesOutWhatARuleDenies(t *testing.T) {
 			}
 			if audited := r.auditText(t); strings.Contains(audited, `"omitted":1`) == c.listed {
 				t.Fatalf("the audit log counts the omission: want %t:\n%s", !c.listed, audited)
+			}
+			served := r.apiRequest(t, http.MethodGet, "/api/v1/audit", "admin-user-id", "system-admin", r.pageToken(t))
+			if strings.Contains(served.body, `"omitted":1`) == c.listed {
+				t.Fatalf("the page's API counts the omission: want %t:\n%s", !c.listed, served.body)
 			}
 		})
 	}

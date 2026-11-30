@@ -157,8 +157,22 @@ All notable changes to ha-airlock are recorded here. The format follows
   a file, refuses every tool call until an administrator accepts the
   stored rules as shown or resets them to "Read everything". See
   `docs/rules.md`.
+- The sidebar page's JSON interface (ADR 0007, step 6, slice 1), the
+  ground for the page as an application: `api/v1/status` (version, kill
+  switch, hash of the rules in force), `api/v1/rules` and
+  `api/v1/audit?before=` (the records as the log holds them, `omitted`
+  included). Every route answers only an administrator who sends the
+  page's token in `X-Airlock-Token`, the same token the forms carry; a
+  request that changes something must be JSON of at most 64 KiB. The
+  check lives in the new package `internal/panel`.
+- The audit page shows how many items a filtered list left out:
+  "filtered · 3 omitted".
 
 ### Fixed
+
+- The sidebar page said the rules did not decide tool calls yet, "the
+  policy still does". They have decided every call since step 4; the
+  page now says so.
 
 - Every call the rules decide over entities was refused as `unresolved`
   on an instance where a device carries an identifier that is not a pair

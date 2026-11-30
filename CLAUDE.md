@@ -219,6 +219,7 @@ ha-airlock/
 │   ├── hacore/          — client for Core's WebSocket API (hacoretest: its stand-in for tests)
 │   ├── mcpserver/       — the catalogue over MCP; every call goes to the gate
 │   ├── oauth/           — the authorization server (ADR 0004) and the consent page
+│   ├── panel/           — the sidebar page's guard (administrator, token) and its JSON interface
 │   ├── probe/           — reachability probe (Supervisor proxy and its identity, Core directly)
 │   ├── provision/       — the App's own Core user: creation, credential, access to Core (provisiontest: stand-in Home Assistant)
 │   ├── redact/          — removes credentials and locations before anything leaves

@@ -58,7 +58,15 @@ to a log that fails it.
 The ha-airlock page in Home Assistant has a link "Audit log". It shows the
 records newest first, a hundred at a time, to administrators only. Times
 are UTC. Arguments longer than 400 bytes are shortened on the page; the
-file holds them in full.
+file holds them in full. A list the rules filtered shows its count beside
+the decision: "filtered · 3 omitted".
+
+The page reads the same records as JSON from `api/v1/audit`, a hundred
+at a time, newest first; `?before=N` returns the ones older than record
+`N`, and `older` names the `N` of the next page (0 when there is none).
+Each record holds `seq`, `time`, `hash` and the fields of `entry` above,
+in full. The route answers only an administrator, through Ingress, with
+the token the page carries.
 
 Every time the page is opened the server checks the whole chain, and
 compares the end of the file with the last line it wrote itself. So while
