@@ -161,11 +161,11 @@ func (a *API) decideClient(w http.ResponseWriter, r *http.Request, userID string
 		return
 	}
 	if asked.Code == "" || asked.Approve == nil {
-		writeError(w, http.StatusBadRequest, "Name the request and the decision.")
+		writeError(w, http.StatusBadRequest, KeyClientDecisionUnnamed)
 		return
 	}
 	if *asked.Approve && !slices.Contains(profiles, asked.Profile) {
-		writeError(w, http.StatusBadRequest, "Choose the profile the application is approved with.")
+		writeError(w, http.StatusBadRequest, KeyClientProfile)
 		return
 	}
 	err := a.clients.Decide(r.Context(), asked.Code, *asked.Approve, asked.Profile, userID)
@@ -176,9 +176,9 @@ func (a *API) decideClient(w http.ResponseWriter, r *http.Request, userID string
 		}{*asked.Approve})
 		return
 	case errors.Is(err, ErrNotWaiting):
-		writeError(w, http.StatusNotFound, "That request has expired or was already decided.")
+		writeError(w, http.StatusNotFound, KeyClientRequestGone)
 	default:
-		writeError(w, http.StatusInternalServerError, "The decision could not be recorded and did not take effect.")
+		writeError(w, http.StatusInternalServerError, KeyDecisionUnrecorded)
 	}
 	// The code is not logged: it is what the waiting browser shows.
 	a.logger.WarnContext(r.Context(), "decision on a waiting client", slog.String("user", userID), slog.Any("error", err))
@@ -198,7 +198,7 @@ func (a *API) revoke(w http.ResponseWriter, r *http.Request, userID string) {
 		return
 	}
 	if asked.Grant == "" {
-		writeError(w, http.StatusBadRequest, "Name the grant to revoke.")
+		writeError(w, http.StatusBadRequest, KeyGrantUnnamed)
 		return
 	}
 	err := a.clients.Revoke(r.Context(), asked.Grant, userID)
@@ -210,10 +210,9 @@ func (a *API) revoke(w http.ResponseWriter, r *http.Request, userID string) {
 		}{asked.Grant, true})
 		return
 	case errors.Is(err, ErrNotApproved):
-		writeError(w, http.StatusNotFound, "That application is not approved any more.")
+		writeError(w, http.StatusNotFound, KeyGrantGone)
 	default:
-		writeError(w, http.StatusInternalServerError,
-			"Access ended now, but the change could not be saved. If ha-airlock restarts before it next saves its grants, the application may get its access back: check the App's log, and look at this list after a restart.")
+		writeError(w, http.StatusInternalServerError, KeyRevokeUnsaved)
 	}
 	a.logger.WarnContext(r.Context(), "revoke",
 		slog.String("grant", asked.Grant), slog.String("user", userID), slog.Any("error", err))

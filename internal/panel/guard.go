@@ -101,19 +101,18 @@ func (g *Guard) ProtectWithin(limit int64, handle func(w http.ResponseWriter, r 
 		h.Set("X-Content-Type-Options", "nosniff")
 		userID, ok := g.Administrator(r)
 		if !ok {
-			g.refuse(w, r, "not administrator", r.Header.Get(HeaderUserID), http.StatusForbidden,
-				"Only a Home Assistant administrator can manage ha-airlock.")
+			g.refuse(w, r, "not administrator", r.Header.Get(HeaderUserID), http.StatusForbidden, KeyNotAdministrator)
 			return
 		}
 		if !g.Matches(r.Header.Get(HeaderToken)) {
 			// A page drawn before a restart sends a token that no longer
 			// matches; a missing or forged one is refused the same way.
-			g.refuse(w, r, "token mismatch", userID, http.StatusForbidden, "The page is out of date. Open ha-airlock again.")
+			g.refuse(w, r, "token mismatch", userID, http.StatusForbidden, KeyPageOutOfDate)
 			return
 		}
 		if r.Method != http.MethodGet && r.Method != http.MethodHead {
 			if media, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || media != "application/json" {
-				g.refuse(w, r, "not json", userID, http.StatusUnsupportedMediaType, "The request must be JSON.")
+				g.refuse(w, r, "not json", userID, http.StatusUnsupportedMediaType, KeyRequestNotJSON)
 				return
 			}
 			r.Body = http.MaxBytesReader(w, r.Body, limit)
@@ -132,7 +131,7 @@ func (g *Guard) Page(handle http.HandlerFunc) http.Handler {
 				slog.String("reason", "not administrator"), slog.String("path", r.URL.Path),
 				slog.String("user", r.Header.Get(HeaderUserID)))
 			pageHeaders(w.Header())
-			http.Error(w, "Only a Home Assistant administrator can manage ha-airlock.", http.StatusForbidden)
+			http.Error(w, KeyNotAdministrator.English(nil), http.StatusForbidden)
 			return
 		}
 		handle(w, r)
@@ -141,8 +140,8 @@ func (g *Guard) Page(handle http.HandlerFunc) http.Handler {
 
 // refuse answers a refused request and logs why. The line names the path
 // and the user, never a header value or the body.
-func (g *Guard) refuse(w http.ResponseWriter, r *http.Request, reason, userID string, status int, message string) {
+func (g *Guard) refuse(w http.ResponseWriter, r *http.Request, reason, userID string, status int, key Key) {
 	g.logger.WarnContext(r.Context(), "api refused",
 		slog.String("reason", reason), slog.String("path", r.URL.Path), slog.String("user", userID))
-	writeError(w, status, message)
+	writeError(w, status, key)
 }

@@ -288,6 +288,21 @@ All notable changes to ha-airlock are recorded here. The format follows
   of the header is written into the page. Texts the server sends (error
   messages, notices, the approval sentence, the audit log's records) are
   still English (step 6, slice 5-1).
+- **The page's error messages, notices and stops in German.** Every
+  error answer of the page's API names ha-airlock's own sentence by a
+  key, `{"key", "params", "error", "detail"}`: the page draws the key in
+  its language; `error` is the whole answer in English, for a reader
+  without the page; `detail` is a cause that is not ha-airlock's own
+  sentence — what Home Assistant answered, why a rule is not valid — and
+  stays English. A notice in the status is `{"key", "params"}` instead of
+  an English sentence; the log keeps the English text. Where a call stops
+  before the rules, the in-force view and the what-if name the gate's
+  decision in the page's language. Guards: every key the server sends is
+  in the page's English catalogue with the same text, every error answer
+  and notice names a key constant, every decision the gate records has a
+  stop text, and every refusal of the page's API carries a key the page
+  knows. The approval sentence and the audit log's records are still
+  English (step 6, slice 5-2).
 
 ### Fixed
 

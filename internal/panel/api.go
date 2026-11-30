@@ -69,7 +69,7 @@ type Config struct {
 	// Notices are what the owner must know about the App's files, such as
 	// a policy file an earlier version read; the status carries them.
 	// None is the usual case.
-	Notices []string
+	Notices []Notice
 	Logger  *slog.Logger
 }
 
@@ -90,7 +90,7 @@ type API struct {
 	// forecaster and tools serve the what-if.
 	forecaster Forecaster
 	tools      []catalog.Tool
-	notices    []string
+	notices    []Notice
 	logger     *slog.Logger
 	bundle     *bundle
 }
@@ -129,7 +129,7 @@ func New(cfg Config) (*API, error) {
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halt: cfg.Halt, rules: cfg.Rules, audit: cfg.Audit,
 		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools,
-		notices: append([]string{}, cfg.Notices...), logger: cfg.Logger, bundle: b,
+		notices: append([]Notice{}, cfg.Notices...), logger: cfg.Logger, bundle: b,
 	}, nil
 }
 
@@ -210,7 +210,7 @@ func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 		RulesBroken string `json:"rules_broken,omitempty"`
 		BundleHash  string `json:"bundle_hash"`
 		// Notices is never null, so the page need not tell null from none.
-		Notices []string `json:"notices"`
+		Notices []Notice `json:"notices"`
 	}{a.version, a.halt.Engaged(), view.Hash, view.Broken, a.bundle.hash, a.notices})
 }
 
@@ -243,7 +243,7 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	if raw := r.URL.Query().Get("before"); raw != "" {
 		n, err := strconv.ParseUint(raw, 10, 64)
 		if err != nil {
-			writeError(w, http.StatusBadRequest, "That is not a record number.")
+			writeError(w, http.StatusBadRequest, KeyAuditRecordNumber)
 			return
 		}
 		before = n
@@ -260,7 +260,7 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 		out.Broken = err.Error()
 	case err != nil:
 		a.logger.ErrorContext(r.Context(), "audit log could not be read", slog.Any("error", err))
-		writeError(w, http.StatusInternalServerError, "The audit log could not be read.")
+		writeError(w, http.StatusInternalServerError, KeyAuditUnread)
 		return
 	}
 	for i := range page.Records {
@@ -278,19 +278,10 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 func writeJSON(w http.ResponseWriter, v any) {
 	data, err := json.Marshal(v)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "The answer could not be encoded.")
+		writeError(w, http.StatusInternalServerError, KeyAnswerNotEncoded)
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
 	w.WriteHeader(http.StatusOK)
-	_, _ = w.Write(append(data, '\n'))
-}
-
-func writeError(w http.ResponseWriter, status int, message string) {
-	data, _ := json.Marshal(struct {
-		Error string `json:"error"`
-	}{message})
-	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
 	_, _ = w.Write(append(data, '\n'))
 }

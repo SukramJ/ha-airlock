@@ -51,9 +51,9 @@ const (
 // format is the version of the file's shape.
 const format = 1
 
-// maxFile bounds the file and an applied text. A rule set is ids, not
+// MaxFile bounds the file and an applied text. A rule set is ids, not
 // data; a larger one is a mistake or an attack on the page.
-const maxFile = 256 << 10
+const MaxFile = 256 << 10
 
 var (
 	// ErrBroken is wrapped by the error of a store whose file is not the one
@@ -66,7 +66,7 @@ var (
 	// broken.
 	ErrInOrder = errors.New("the stored rules are in order")
 	// ErrTooLarge reports a text longer than a rule set may be.
-	ErrTooLarge = fmt.Errorf("the text is longer than %d bytes", maxFile)
+	ErrTooLarge = fmt.Errorf("the text is longer than %d bytes", MaxFile)
 )
 
 // Administrator is the Home Assistant administrator a change is made for.
@@ -274,7 +274,7 @@ func (s *Store) View() View {
 // Apply records. A text over the bound is ErrTooLarge; one Apply would
 // refuse is an error wrapped around rules.ErrInvalid.
 func Check(text []byte) ([]rules.Rule, string, error) {
-	if len(text) > maxFile {
+	if len(text) > MaxFile {
 		return nil, "", ErrTooLarge
 	}
 	set, err := decode(text)
@@ -429,13 +429,13 @@ func encode(set []rules.Rule) ([]byte, error) {
 	if err != nil {
 		return nil, fmt.Errorf("rules: encode the rule set: %w", err)
 	}
-	if len(data)+1 > maxFile {
-		return nil, fmt.Errorf("%w: stored, the rule set would be longer than %d bytes", rules.ErrInvalid, maxFile)
+	if len(data)+1 > MaxFile {
+		return nil, fmt.Errorf("%w: stored, the rule set would be longer than %d bytes", rules.ErrInvalid, MaxFile)
 	}
 	return append(data, '\n'), nil
 }
 
-// readFile reads the stored file, at most maxFile bytes of it.
+// readFile reads the stored file, at most MaxFile bytes of it.
 func readFile(path string) ([]byte, error) {
 	f, err := os.Open(path) //nolint:gosec // the path is the App's data directory, not client input
 	if err != nil {
@@ -445,12 +445,12 @@ func readFile(path string) ([]byte, error) {
 		return nil, fmt.Errorf("rules: read the file: %w", err)
 	}
 	defer func() { _ = f.Close() }()
-	data, err := io.ReadAll(io.LimitReader(f, maxFile+1))
+	data, err := io.ReadAll(io.LimitReader(f, MaxFile+1))
 	if err != nil {
 		return nil, fmt.Errorf("rules: read the file: %w", err)
 	}
-	if len(data) > maxFile {
-		return nil, fmt.Errorf("rules: the file is longer than %d bytes", maxFile)
+	if len(data) > MaxFile {
+		return nil, fmt.Errorf("rules: the file is longer than %d bytes", MaxFile)
 	}
 	return data, nil
 }

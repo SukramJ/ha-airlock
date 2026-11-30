@@ -3,7 +3,7 @@
 
 import { LitElement, css, html } from "lit";
 
-import { getStatus, postHalt, type Status } from "./api.js";
+import { getStatus, noticeText, postHalt, type Status } from "./api.js";
 import "./components/airlock-approvals.js";
 import "./components/airlock-audit.js";
 import "./components/airlock-card.js";
@@ -170,7 +170,7 @@ export class AirlockApp extends LitElement {
 
   private renderStatus(s: Status) {
     return html`<airlock-card header="ha-airlock">
-      ${s.notices.map((n) => html`<div class="alert" role="alert">${n}</div>`)}
+      ${s.notices.map((n) => html`<div class="alert" role="alert">${noticeText(n)}</div>`)}
       <dl>
         <dt>${t("app.label.state")}</dt>
         <dd>
