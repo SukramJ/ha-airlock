@@ -184,6 +184,12 @@ export function postClientDecision(code: string, approve: boolean, profile: stri
   return postJSON<{ approved: boolean }>("api/v1/clients/decide", { code, approve, profile });
 }
 
+// postHalt engages or releases the kill switch; the answer is the
+// switch's state after the press.
+export function postHalt(engage: boolean): Promise<{ halted: boolean }> {
+  return postJSON<{ halted: boolean }>("api/v1/halt", { engage });
+}
+
 export function postRevoke(grant: string): Promise<{ grant: string; revoked: boolean }> {
   return postJSON<{ grant: string; revoked: boolean }>("api/v1/clients/revoke", { grant });
 }

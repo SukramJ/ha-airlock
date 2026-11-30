@@ -68,19 +68,10 @@ func (b *logBuffer) String() string {
 	return b.buf.String()
 }
 
-// fakeSwitch is a kill switch that remembers who operated it.
-type fakeSwitch struct {
-	engaged bool
-	by      []string
-}
+// fakeSwitch is a kill switch the page shows.
+type fakeSwitch struct{ engaged bool }
 
 func (f *fakeSwitch) Engaged() bool { return f.engaged }
-
-func (f *fakeSwitch) Set(_ context.Context, engage bool, by string) error {
-	f.engaged = engage
-	f.by = append(f.by, by)
-	return nil
-}
 
 func newWeb(t *testing.T) *web {
 	t.Helper()
@@ -431,7 +422,8 @@ func TestTokenEndpointRefusesBadRequests(t *testing.T) {
 func TestConsentPageServesAdministratorsOnly(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	engage := url.Values{"csrf": {w.csrf(t)}, "action": {"engage"}}
+	before := w.rules.View().Hash
+	apply := w.applyForm(t, w.csrf(t))
 
 	callers := map[string][2]string{
 		"no user":          {"", ""},
@@ -444,62 +436,78 @@ func TestConsentPageServesAdministratorsOnly(t *testing.T) {
 		if resp, _ := w.consentRequest(t, http.MethodGet, "/", nil, c[0], c[1]); resp.status != http.StatusForbidden {
 			t.Errorf("%s: page status %d, want 403", name, resp.status)
 		}
-		if resp, _ := w.consentRequest(t, http.MethodPost, "/halt", engage, c[0], c[1]); resp.status != http.StatusForbidden {
-			t.Errorf("%s: halt status %d, want 403", name, resp.status)
+		if resp, _ := w.consentRequest(t, http.MethodPost, "/rules", apply, c[0], c[1]); resp.status != http.StatusForbidden {
+			t.Errorf("%s: rules status %d, want 403", name, resp.status)
 		}
 	}
-	if len(w.halt.by) != 0 {
-		t.Fatalf("the kill switch was operated by someone who is not an administrator: %v", w.halt.by)
+	if w.rules.View().Hash != before {
+		t.Fatal("the rules were changed by someone who is not an administrator")
 	}
+}
+
+// applyForm is the form that applies hallwayRules over the rules in force:
+// accepted, it changes the rules' hash.
+func (w *web) applyForm(t *testing.T, token string) url.Values {
+	t.Helper()
+	return url.Values{"csrf": {token}, "base": {w.rules.View().Hash}, "rules": {hallwayRules}}
 }
 
 func TestConsentFormsNeedThePagesOwnToken(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
+	before := w.rules.View().Hash
 
 	for name, token := range map[string]string{"missing": "", "wrong": "not-the-token"} {
-		resp, _ := w.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {token}, "action": {"engage"}})
+		resp, _ := w.asAdmin(t, http.MethodPost, "/rules", w.applyForm(t, token))
 		if resp.status != http.StatusForbidden {
 			t.Errorf("%s token: status %d, want 403", name, resp.status)
 		}
 	}
-	if len(w.halt.by) != 0 {
-		t.Fatalf("a forged form operated the kill switch: %v", w.halt.by)
+	if w.rules.View().Hash != before {
+		t.Fatal("a forged form changed the rules")
 	}
 }
 
 func TestRefusedFormIsLoggedWithItsReason(t *testing.T) {
 	t.Parallel()
-	const action, forged = "engage", "forged-token-91c2"
+	const forged = "forged-token-91c2"
+	form := func(w *web, pad int) url.Values {
+		f := w.applyForm(t, forged)
+		if pad > 0 {
+			f.Set("pad", strings.Repeat("x", pad))
+		}
+		return f
+	}
 	for _, tc := range []struct {
 		reason, user, groups string
-		form                 url.Values
+		pad                  int
 		status               int
 	}{
-		{"not administrator", "plain-user", "system-users", url.Values{"csrf": {forged}, "action": {action}}, http.StatusForbidden},
-		{"unreadable form", admin, "system-admin", url.Values{"csrf": {forged}, "action": {action}, "pad": {strings.Repeat("x", 5<<10)}}, http.StatusBadRequest},
-		{"csrf mismatch", admin, "system-admin", url.Values{"csrf": {forged}, "action": {action}}, http.StatusForbidden},
+		{"not administrator", "plain-user", "system-users", 0, http.StatusForbidden},
+		{"unreadable form", admin, "system-admin", 2 << 20, http.StatusBadRequest},
+		{"csrf mismatch", admin, "system-admin", 0, http.StatusForbidden},
 	} {
 		t.Run(tc.reason, func(t *testing.T) {
 			t.Parallel()
 			w := newWeb(t)
+			before := w.rules.View().Hash
 
-			resp, _ := w.consentRequest(t, http.MethodPost, "/halt", tc.form, tc.user, tc.groups)
+			resp, _ := w.consentRequest(t, http.MethodPost, "/rules", form(w, tc.pad), tc.user, tc.groups)
 
 			if resp.status != tc.status {
 				t.Fatalf("status %d, want %d", resp.status, tc.status)
 			}
-			if len(w.halt.by) != 0 {
-				t.Fatalf("a refused form operated the kill switch: %v", w.halt.by)
+			if w.rules.View().Hash != before {
+				t.Fatal("a refused form changed the rules")
 			}
 			got := w.log.String()
-			want := []string{"level=WARN", `msg="form refused"`, `reason="` + tc.reason + `"`, "path=/halt", "user=" + tc.user}
+			want := []string{"level=WARN", `msg="form refused"`, `reason="` + tc.reason + `"`, "path=/rules", "user=" + tc.user}
 			for _, part := range want {
 				if !strings.Contains(got, part) {
 					t.Fatalf("no log line for %s: %q missing from\n%s", tc.reason, part, got)
 				}
 			}
-			for _, secret := range []string{forged, action} {
+			for _, secret := range []string{forged, before, "hallway"} {
 				if strings.Contains(got, secret) {
 					t.Fatalf("the log carries a form value %q:\n%s", secret, got)
 				}
@@ -511,11 +519,12 @@ func TestRefusedFormIsLoggedWithItsReason(t *testing.T) {
 func TestAcceptedFormIsNotLoggedAsRefused(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
+	before := w.rules.View().Hash
 
-	resp, _ := w.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {w.csrf(t)}, "action": {"engage"}})
+	resp, _ := w.asAdmin(t, http.MethodPost, "/rules", w.applyForm(t, w.csrf(t)))
 
-	if resp.status != http.StatusOK || len(w.halt.by) != 1 {
-		t.Fatalf("status %d, operated by %v", resp.status, w.halt.by)
+	if resp.status != http.StatusOK || w.rules.View().Hash == before {
+		t.Fatalf("status %d, rules unchanged %t", resp.status, w.rules.View().Hash == before)
 	}
 	if got := w.log.String(); strings.Contains(got, "form refused") {
 		t.Fatalf("an accepted form was logged as refused:\n%s", got)
@@ -551,32 +560,30 @@ func TestClientsAreCountedAndLeftToTheNewPage(t *testing.T) {
 	}
 }
 
-func TestKillSwitchIsOperatedFromTheConsentPageByAnAdministrator(t *testing.T) {
+// The form page shows whether the kill switch is engaged and leaves it to
+// the new page; the form that operated it is gone.
+func TestKillSwitchIsShownAndLeftToTheNewPage(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	token := w.csrf(t)
 
-	resp, body := w.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {token}, "action": {"engage"}})
-	if resp.status != http.StatusOK || !w.halt.engaged || !strings.Contains(body, "ha-airlock is halted") {
-		t.Fatalf("engage: status %d, engaged %t", resp.status, w.halt.engaged)
+	if _, body := w.asAdmin(t, http.MethodGet, "/", nil); strings.Contains(body, "is halted") || !strings.Contains(body, `<a href="app">The new page</a> halts every tool call.`) {
+		t.Fatalf("the page does not say the switch is released:\n%s", body)
 	}
-	resp, body = w.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {token}, "action": {"release"}})
-	if resp.status != http.StatusOK || w.halt.engaged || strings.Contains(body, "ha-airlock is halted") {
-		t.Fatalf("release: status %d, engaged %t", resp.status, w.halt.engaged)
+	w.halt.engaged = true
+	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
+	if !strings.Contains(body, `<strong>ha-airlock is halted.</strong> Every tool call is refused. <a href="app">Open the new page</a> to release it.`) {
+		t.Fatalf("the page does not say the switch is engaged:\n%s", body)
 	}
-	if len(w.halt.by) != 2 || w.halt.by[0] != admin {
-		t.Fatalf("operated by %v", w.halt.by)
+	if strings.Contains(body, `action="halt"`) {
+		t.Fatalf("the page still carries the halt form:\n%s", body)
 	}
-
-	// Not an administrator, and an administrator without the page's token.
-	if resp, _ := w.consentRequest(t, http.MethodPost, "/halt", url.Values{"csrf": {token}, "action": {"engage"}}, "some-user", "system-users"); resp.status != http.StatusForbidden {
-		t.Errorf("non-administrator: status %d, want 403", resp.status)
+	for _, action := range []string{"engage", "release"} {
+		if resp, _ := w.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {w.csrf(t)}, "action": {action}}); resp.status != http.StatusNotFound {
+			t.Errorf("POST /halt %s: status %d, want 404", action, resp.status)
+		}
 	}
-	if resp, _ := w.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {"wrong"}, "action": {"engage"}}); resp.status != http.StatusForbidden {
-		t.Errorf("forged form: status %d, want 403", resp.status)
-	}
-	if w.halt.engaged {
-		t.Fatal("the kill switch was operated without authority")
+	if !w.halt.engaged {
+		t.Fatal("a removed form operated the kill switch")
 	}
 }
 

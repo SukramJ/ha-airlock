@@ -70,6 +70,7 @@ var (
 		"/api/v1/approvals/decide": `{"id":"a1","approve":false}`,
 		"/api/v1/clients/decide":   `{"code":"ABCD-EFGH","approve":false}`,
 		"/api/v1/clients/revoke":   `{"grant":"g1"}`,
+		"/api/v1/halt":             `{"engage":false}`,
 	}
 )
 
@@ -106,6 +107,7 @@ type fixture struct {
 	changes  *fakeChanges
 	waiting  *fakeApprovals
 	clients  *fakeClients
+	halt     *fakeSwitch
 	forecast *fakeForecaster
 	server   *httptest.Server
 	log      *bytes.Buffer
@@ -119,7 +121,7 @@ func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 // newFixtureOn is newFixture over the Home Assistant given.
 func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.Core) *fixture {
 	t.Helper()
-	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, waiting: &fakeApprovals{}, clients: oneClient(), forecast: &fakeForecaster{}, log: &bytes.Buffer{}}
+	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, waiting: &fakeApprovals{}, clients: oneClient(), halt: &fakeSwitch{engaged: halted}, forecast: &fakeForecaster{}, log: &bytes.Buffer{}}
 	logger := slog.New(slog.NewTextHandler(f.log, nil))
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
@@ -127,7 +129,7 @@ func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.C
 	}
 	f.guard = guard
 	api, err := panel.New(panel.Config{
-		Guard: guard, Version: "1.2.3-test", Halted: func() bool { return halted },
+		Guard: guard, Version: "1.2.3-test", Halt: f.halt,
 		Rules: fakeRules{view}, Audit: f.audit, Core: core, Clients: f.clients, Changes: f.changes,
 		Approvals: f.waiting, Forecaster: f.forecast, Tools: catalog.All(), Logger: logger,
 	})
@@ -397,12 +399,12 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		t.Fatal(err)
 	}
 	full := panel.Config{
-		Guard: guard, Version: "v", Halted: func() bool { return false }, Rules: fakeRules{}, Audit: &fakeAudit{},
+		Guard: guard, Version: "v", Halt: &fakeSwitch{}, Rules: fakeRules{}, Audit: &fakeAudit{},
 		Core: noCore{}, Clients: &fakeClients{}, Changes: &fakeChanges{}, Approvals: &fakeApprovals{}, Forecaster: &fakeForecaster{}, Tools: catalog.All(), Logger: logger,
 	}
 	for name, change := range map[string]func(*panel.Config){
 		"guard":      func(c *panel.Config) { c.Guard = nil },
-		"halted":     func(c *panel.Config) { c.Halted = nil },
+		"halt":       func(c *panel.Config) { c.Halt = nil },
 		"rules":      func(c *panel.Config) { c.Rules = nil },
 		"audit":      func(c *panel.Config) { c.Audit = nil },
 		"core":       func(c *panel.Config) { c.Core = nil },

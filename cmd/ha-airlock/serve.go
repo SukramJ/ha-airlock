@@ -328,7 +328,7 @@ func newSidebar(
 		return nil, err
 	}
 	api, err := panel.New(panel.Config{
-		Guard: guard, Version: build.Version, Halted: st.halt.Engaged, Rules: st.rules, Audit: auditLog,
+		Guard: guard, Version: build.Version, Halt: st.halt, Rules: st.rules, Audit: auditLog,
 		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools, Logger: logger,
 	})
 	if err != nil {
