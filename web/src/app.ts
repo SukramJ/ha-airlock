@@ -4,6 +4,7 @@
 import { LitElement, css, html } from "lit";
 
 import { getStatus, type Status } from "./api.js";
+import "./components/airlock-audit.js";
 import "./components/airlock-card.js";
 import "./components/airlock-in-force.js";
 import "./components/airlock-what-if.js";
@@ -95,6 +96,7 @@ export class AirlockApp extends LitElement {
       ${this.status ? this.renderStatus(this.status) : null}
       <airlock-card header="Rules in force"><airlock-in-force></airlock-in-force></airlock-card>
       <airlock-card header="What if"><airlock-what-if></airlock-what-if></airlock-card>
+      <airlock-card header="Audit log"><airlock-audit></airlock-audit></airlock-card>
     </main>`;
   }
 

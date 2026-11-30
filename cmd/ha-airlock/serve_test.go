@@ -571,8 +571,9 @@ func TestKillSwitchEngagedInTheSidebarStopsAnApprovedClient(t *testing.T) {
 	}
 }
 
-// The audit view on the server as main builds it: the page shows the log
-// the gate writes to, and only through the Supervisor.
+// The audit log on the server as main builds it: the page's API returns
+// the log the gate writes to, and only through the Supervisor. The form
+// page's own audit view is gone; its address answers 404.
 func TestAuditViewInTheSidebarShowsTheServedToolCall(t *testing.T) {
 	t.Parallel()
 	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
@@ -581,23 +582,30 @@ func TestAuditViewInTheSidebarShowsTheServedToolCall(t *testing.T) {
 		t.Fatal("the tool call failed")
 	}
 
-	got := r.asAdmin(t, http.MethodGet, "/audit", nil)
+	got := r.apiRequest(t, http.MethodGet, "/api/v1/audit", "admin-user-id", "system-admin", r.pageToken(t))
 
 	if got.status != http.StatusOK {
-		t.Fatalf("audit view: status %d", got.status)
+		t.Fatalf("audit: status %d: %s", got.status, got.body)
 	}
-	for _, want := range []string{"provisioning", "client_approved", "system_log_list", "allow", "The chain holds"} {
+	for _, want := range []string{`"event":"provisioning"`, `"event":"client_approved"`, `"tool":"system_log_list"`, `"decision":"allow"`} {
 		if !strings.Contains(got.body, want) {
-			t.Errorf("the audit view lacks %q:\n%s", want, got.body)
+			t.Errorf("the audit answer lacks %s:\n%s", want, got.body)
 		}
 	}
+	if strings.Contains(got.body, `"broken"`) {
+		t.Errorf("the audit answer reports a broken chain:\n%s", got.body)
+	}
 	if strings.Contains(got.body, accessToken) || strings.Contains(got.body, credentialInLog) {
-		t.Fatal("the audit view shows a credential")
+		t.Fatal("the audit answer shows a credential")
+	}
+	if old := r.asAdmin(t, http.MethodGet, "/audit", nil); old.status != http.StatusNotFound {
+		t.Errorf("the form page's audit view: status %d, want 404", old.status)
 	}
 
 	other := startServer(t, `{"public_url":"`+publicURL+`"}`, netip.MustParseAddr("172.30.32.2"))
-	if got := other.asAdmin(t, http.MethodGet, "/audit", nil); got.status != http.StatusForbidden {
-		t.Fatalf("audit view for a peer that is not the Supervisor: status %d, want 403", got.status)
+	if got := other.apiRequest(t, http.MethodGet, "/api/v1/audit", "admin-user-id", "system-admin", ""); got.status != http.StatusForbidden ||
+		strings.Contains(got.body, "client_approved") || !strings.Contains(other.log.String(), "sidebar request from a peer that is not the Supervisor") {
+		t.Fatalf("audit for a peer that is not the Supervisor: status %d, want 403 from the peer check: %s", got.status, got.body)
 	}
 }
 

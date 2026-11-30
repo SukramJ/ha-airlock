@@ -347,7 +347,7 @@ func newSidebar(
 	if err != nil {
 		return nil, err
 	}
-	consent, err := oauth.NewConsent(st.grants, st.halt, auditLog, approvals, states, made, st.rules, guard, notices, logger)
+	consent, err := oauth.NewConsent(st.grants, st.halt, approvals, states, made, st.rules, guard, notices, logger)
 	if err != nil {
 		return nil, err
 	}

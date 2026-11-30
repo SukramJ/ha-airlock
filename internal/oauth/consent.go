@@ -12,12 +12,10 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
-	"strconv"
 	"strings"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
-	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -32,7 +30,6 @@ import (
 type Consent struct {
 	store  *Store
 	halt   KillSwitch
-	audit  Journal
 	action Actions
 	states States
 	change Changes
@@ -50,11 +47,6 @@ type Consent struct {
 type KillSwitch interface {
 	Engaged() bool
 	Set(ctx context.Context, engage bool, by string) error
-}
-
-// Journal is the audit log the page shows.
-type Journal interface {
-	Read(ctx context.Context, before uint64, limit int) (audit.Page, error)
 }
 
 // Actions are the tool calls that wait for an administrator's decision.
@@ -93,10 +85,10 @@ const changesShown = 20
 const statesTimeout = 5 * time.Second
 
 // NewConsent returns the consent page over a store, the kill switch, the
-// audit log, the waiting actions and the states of the entities they act
+// waiting actions and the states of the entities they act
 // on, the owner's rules, and the guard every request to the page passes.
 func NewConsent(
-	store *Store, killSwitch KillSwitch, journal Journal, actions Actions, states States, made Changes, ruleSet Rules,
+	store *Store, killSwitch KillSwitch, actions Actions, states States, made Changes, ruleSet Rules,
 	guard *panel.Guard, notices []string, logger *slog.Logger,
 ) (*Consent, error) {
 	if ruleSet == nil {
@@ -105,14 +97,13 @@ func NewConsent(
 	if guard == nil {
 		return nil, errors.New("consent page: no guard")
 	}
-	return &Consent{store: store, halt: killSwitch, audit: journal, action: actions, states: states, change: made, rules: ruleSet, notices: notices, guard: guard, logger: logger}, nil
+	return &Consent{store: store, halt: killSwitch, action: actions, states: states, change: made, rules: ruleSet, notices: notices, guard: guard, logger: logger}, nil
 }
 
 // Register adds the consent page to mux. The paths are relative to the
 // address Ingress gives the App.
 func (c *Consent) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", c.page)
-	mux.HandleFunc("GET /audit", c.auditPage)
 	mux.HandleFunc("POST /decide", c.decide)
 	mux.HandleFunc("POST /revoke", c.revoke)
 	mux.HandleFunc("POST /halt", c.setHalt)
@@ -342,74 +333,6 @@ func (c *Consent) write(w http.ResponseWriter, r *http.Request, page *template.T
 	}
 }
 
-const (
-	// auditPageSize is the number of records one audit page shows.
-	auditPageSize = 100
-	// auditArgumentsShown bounds the arguments shown for one record; the
-	// file holds them in full.
-	auditArgumentsShown = 400
-)
-
-// auditPage shows the audit log, newest record first. The log holds what
-// clients sent and what Home Assistant answered; the template escapes all
-// of it.
-func (c *Consent) auditPage(w http.ResponseWriter, r *http.Request) {
-	if _, ok := c.guard.Administrator(r); !ok {
-		http.Error(w, "Only a Home Assistant administrator can manage ha-airlock.", http.StatusForbidden)
-		return
-	}
-	var before uint64
-	if raw := r.URL.Query().Get("before"); raw != "" {
-		n, err := strconv.ParseUint(raw, 10, 64)
-		if err != nil {
-			http.Error(w, "That is not a record number.", http.StatusBadRequest)
-			return
-		}
-		before = n
-	}
-	type recordView struct {
-		Seq                                                                  uint64
-		Time, Event, Client, Tool, Decision, Approver, Result, Arguments, MS string
-		Omitted                                                              int
-	}
-	view := struct {
-		Records  []recordView
-		Verified uint64
-		Broken   string
-		Older    uint64
-		Paged    bool
-	}{Paged: before != 0}
-	page, err := c.audit.Read(r.Context(), before, auditPageSize)
-	switch {
-	case errors.Is(err, audit.ErrBroken):
-		view.Broken = err.Error()
-	case err != nil:
-		c.logger.ErrorContext(r.Context(), "audit log could not be read", slog.Any("error", err))
-		http.Error(w, "The audit log could not be read.", http.StatusInternalServerError)
-		return
-	}
-	view.Verified = page.Verified
-	for i := range page.Records {
-		rec := &page.Records[i]
-		args := string(rec.Arguments)
-		if len(args) > auditArgumentsShown {
-			args = strings.ToValidUTF8(args[:auditArgumentsShown], "") + " …"
-		}
-		v := recordView{
-			Seq: rec.Seq, Time: rec.Time.UTC().Format("2006-01-02 15:04:05"), Event: rec.Event, Client: rec.Client, Tool: rec.Tool,
-			Decision: rec.Decision, Approver: rec.Approver, Result: rec.Result, Arguments: args, Omitted: rec.Omitted,
-		}
-		if rec.DurationMS > 0 {
-			v.MS = strconv.FormatInt(rec.DurationMS, 10) + " ms"
-		}
-		view.Records = append(view.Records, v)
-	}
-	if n := len(page.Records); n == auditPageSize && page.Records[n-1].Seq > 1 {
-		view.Older = page.Records[n-1].Seq
-	}
-	c.write(w, r, auditPage, view)
-}
-
 // checked reports whether a POST comes from an administrator and from the
 // consent page itself. A refused form is logged with its reason: the
 // answer is a plain error the administrator may not read, and without the
@@ -595,7 +518,7 @@ dt{font-weight:600}dd{margin:0 0 .4rem 0}table{border-collapse:collapse;width:10
 th,td{border:1px solid var(--line);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospace;overflow-wrap:anywhere;white-space:pre-wrap}</style></head><body>
 <h1>ha-airlock</h1>
-<p><a href="./">Reload</a> · <a href="audit">Audit log</a> · <a href="app">New page (preview)</a></p>
+<p><a href="./">Reload</a> · <a href="app">New page (preview)</a>: rules in force, what if, audit log</p>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
 {{range .Notices}}<p class="warn">{{.}}</p>{{end}}
 <section><h2>Kill switch</h2>
@@ -664,22 +587,4 @@ tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospa
 <dt>Profile</dt><dd>{{.Profile}}</dd><dt>Approved</dt><dd>{{.Created}}</dd><dt>Last used</dt><dd>{{.LastUsed}}</dd></dl>
 <form method="post" action="revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="grant" value="{{.ID}}">
 <button>Revoke access</button></form></section>{{else}}<p>No application is approved.</p>{{end}}
-</body></html>`))
-
-var auditPage = template.Must(template.New("audit").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>ha-airlock — audit log</title>
-<style>` + colours + `body{font-family:system-ui,sans-serif;margin:2rem auto;padding:0 1rem;line-height:1.4;max-width:80rem}
-table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:.3rem .6rem;border-bottom:1px solid var(--line)}
-td{overflow-wrap:anywhere}code{font-size:.85rem}</style></head><body>
-<h1>Audit log</h1>
-<p><a href="./">Back</a> · <a href="audit">Newest</a></p>
-{{if .Broken}}<p class="warn"><strong>The audit log is not intact.</strong> {{.Broken}}. The records below are the ones before the break.</p>
-{{else}}<p class="ok">The chain holds for all {{.Verified}} records, and the file ends with the last line this server wrote.</p>{{end}}
-<p><small>Times are UTC. Arguments are shown as recorded, after redaction, and shortened here; the file holds them in full.</small></p>
-<table><thead><tr><th>#</th><th>Time</th><th>Event</th><th>Application</th><th>Tool</th><th>Decision</th><th>Result</th></tr></thead><tbody>
-{{range .Records}}<tr><td>{{.Seq}}</td><td>{{.Time}}</td><td>{{.Event}}</td><td>{{.Client}}{{if .Approver}}<br><small>by {{.Approver}}</small>{{end}}</td>
-<td>{{.Tool}}{{if .Arguments}}<br><code>{{.Arguments}}</code>{{end}}</td><td>{{.Decision}}{{if .Omitted}} · {{.Omitted}} omitted{{end}}</td><td>{{.Result}}{{if .MS}}<br><small>{{.MS}}</small>{{end}}</td></tr>
-{{else}}<tr><td colspan="7">{{if .Paged}}No older record.{{else}}Nothing is recorded yet.{{end}}</td></tr>{{end}}
-</tbody></table>
-{{if .Older}}<p><a href="audit?before={{.Older}}">Older records</a></p>{{end}}
 </body></html>`))

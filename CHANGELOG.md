@@ -207,6 +207,12 @@ All notable changes to ha-airlock are recorded here. The format follows
   read carries none. The hash equals the one a what-if of the same call
   names. See `docs/audit-log.md`.
 
+- The new sidebar page shows the audit log: a card "Audit log" with the
+  records newest first, a hundred at a time, whether the chain holds or
+  where it breaks, and the rules that set each decision. It reads
+  `api/v1/audit`. The form page's own audit view (`GET /audit`) is
+  removed; its address answers 404 (step 6, slice 4-1).
+
 ### Fixed
 
 - The sidebar page said the rules did not decide tool calls yet, "the
