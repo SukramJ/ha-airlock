@@ -230,39 +230,16 @@ var (
 )
 
 // authorize plays a client and its owner through the whole OAuth flow and
-// returns an access token.
+// returns an access token. The owner approves on the sidebar page's API,
+// the only place a client is decided.
 func (r *running) authorize(t *testing.T, profile string) string {
 	t.Helper()
-	browser := r.browser()
-	sum := sha256.Sum256([]byte(testVerifier))
-	q := url.Values{
-		"response_type": {"code"}, "client_id": {testClientID}, "redirect_uri": {testRedirect}, "state": {"s1"},
-		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
-		"resource": {publicURL + oauth.PathMCP},
-	}
-	started := getPage(t, browser, publicURL+oauth.PathAuthorize+"?"+q.Encode())
-	if started.status != http.StatusSeeOther {
-		t.Fatalf("authorize: status %d\n%s", started.status, started.body)
-	}
-	waiting := getPage(t, browser, started.location)
-	userCode := userCodeRE.FindString(waiting.body)
-	if waiting.status != http.StatusOK || userCode == "" {
-		t.Fatalf("waiting page: status %d\n%s", waiting.status, waiting.body)
-	}
-
-	consent := r.asAdmin(t, http.MethodGet, "/", nil)
-	token := formTokenRE.FindStringSubmatch(consent.body)
-	if token == nil || !strings.Contains(consent.body, userCode) {
-		t.Fatalf("consent page:\n%s", consent.body)
-	}
-	decided := r.asAdmin(t, http.MethodPost, "/decide", url.Values{
-		"csrf": {token[1]}, "code": {userCode}, "action": {"approve"}, "profile": {profile},
-	})
-	if decided.status != http.StatusOK {
+	browser, waitURL, userCode := r.startAuthorization(t)
+	if decided := r.decideClient(t, userCode, true, profile); decided.status != http.StatusOK {
 		t.Fatalf("decide: status %d\n%s", decided.status, decided.body)
 	}
 
-	finished := getPage(t, browser, started.location)
+	finished := getPage(t, browser, waitURL)
 	target, err := url.Parse(finished.location)
 	if err != nil || finished.status != http.StatusFound || target.Query().Get("code") == "" {
 		t.Fatalf("after approval: status %d, location %q", finished.status, finished.location)
@@ -284,6 +261,30 @@ func (r *running) authorize(t *testing.T, profile string) string {
 		t.Fatalf("token response: %d %s", issued.status, issued.body)
 	}
 	return tokens.AccessToken
+}
+
+// startAuthorization starts the OAuth flow as a client's browser does and
+// returns the browser, the address it waits at, and the code the waiting
+// page shows.
+func (r *running) startAuthorization(t *testing.T) (browser *http.Client, waitURL, userCode string) {
+	t.Helper()
+	browser = r.browser()
+	sum := sha256.Sum256([]byte(testVerifier))
+	q := url.Values{
+		"response_type": {"code"}, "client_id": {testClientID}, "redirect_uri": {testRedirect}, "state": {"s1"},
+		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
+		"resource": {publicURL + oauth.PathMCP},
+	}
+	started := getPage(t, browser, publicURL+oauth.PathAuthorize+"?"+q.Encode())
+	if started.status != http.StatusSeeOther {
+		t.Fatalf("authorize: status %d\n%s", started.status, started.body)
+	}
+	waiting := getPage(t, browser, started.location)
+	userCode = userCodeRE.FindString(waiting.body)
+	if waiting.status != http.StatusOK || userCode == "" {
+		t.Fatalf("waiting page: status %d\n%s", waiting.status, waiting.body)
+	}
+	return browser, started.location, userCode
 }
 
 func (r *running) callTool(t *testing.T, accessToken, name string) (text string, isError bool) {

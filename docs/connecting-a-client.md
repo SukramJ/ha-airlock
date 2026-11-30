@@ -39,10 +39,13 @@ The address a client connects to is `public_url` followed by `/mcp`.
 1. Add the MCP address to your client. It opens a browser window.
 2. The window shows **Waiting for approval** and a code such as
    `K7QM-2XHD`.
-3. In Home Assistant, open **ha-airlock** in the sidebar. The request is
-   listed with the application's name, the host that identifies it, the
-   host its answer goes to, and the code.
-4. Compare the code. Choose a profile and approve, or deny.
+3. In Home Assistant, open **ha-airlock** in the sidebar and then the new
+   page (`app`). The card **Applications** lists the request under
+   "Waiting for your approval" with the code, the application's name, the
+   host that identifies it, the host its answer goes to, and how long it
+   has waited. It reads the list again every ten seconds.
+4. Compare the code. Choose a profile and approve, or deny. **Approve**
+   stays disabled until a profile is chosen.
 5. The waiting window continues on its own.
 
 Approve only a request you started yourself a moment ago. Someone else can
@@ -50,7 +53,12 @@ start a request and try to get you to approve it; the code and the hosts
 shown are how you tell.
 
 A request waits ten minutes. Only a Home Assistant administrator can open
-the page.
+the page. The card reads the requests from `api/v1/clients/waiting` and
+sends the code, the decision and the profile to `api/v1/clients/decide`;
+a request that no longer waits (decided already, or expired) is answered
+with an error, and nothing is decided. The decision is recorded in the
+audit log as `client_approved` or `client_denied`, with the
+administrator who took it.
 
 ## Profiles
 
@@ -64,8 +72,17 @@ says so until you remove it.
 
 ## Revoking
 
-The sidebar page lists the approved applications. **Revoke access** ends
-an application's access at once.
+The card **Applications** lists every grant under "Approved", newest
+first: the application, its profile, when it was approved and when it was
+last used. An application approved twice has two grants, each listed and
+revoked on its own. **Revoke access**, confirmed with **Revoke**, ends
+that grant's access at once: its tokens stop working. The audit log
+records `grant_revoked` with "revoked by user" and the administrator's
+Home Assistant user id; the record names the client, not which of its
+grants. The access ends even if that record cannot be written. If the
+grants cannot be saved, the page says so: the access has ended, but a
+restart before the next successful save can bring it back. The card reads the grants from `api/v1/clients`
+and revokes through `api/v1/clients/revoke`.
 
 Access also ends by itself when an application has not used it for thirty
 days.

@@ -329,7 +329,7 @@ func newSidebar(
 	}
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: build.Version, Halted: st.halt.Engaged, Rules: st.rules, Audit: auditLog,
-		Core: core, App: app, Clients: clientsOf(st.grants), Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools, Logger: logger,
+		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools, Logger: logger,
 	})
 	if err != nil {
 		return nil, err
@@ -501,17 +501,50 @@ func lookupSupervisor(ctx context.Context, name string) ([]netip.Addr, error) {
 	return addrs, nil
 }
 
-// clientsOf lists the approved clients for the sidebar page, with the
-// profile each grant was approved with: the page decides by it as the
-// gate decides by the token's.
-func clientsOf(store *oauth.Store) func() []panel.Client {
-	return func() []panel.Client {
-		grants := store.Grants()
-		out := make([]panel.Client, len(grants))
-		for i := range grants {
-			g := &grants[i]
-			out[i] = panel.Client{ID: g.ClientID, Name: g.ClientName, Profile: g.Profile}
+// clients are the grant store as the sidebar page shows and operates it.
+// Each grant is listed with the profile it was approved with: the page
+// decides by it as the gate decides by the token's.
+type clients struct{ store *oauth.Store }
+
+func (c clients) Approved() []panel.Client {
+	grants := c.store.Grants()
+	out := make([]panel.Client, len(grants))
+	for i := range grants {
+		g := &grants[i]
+		out[i] = panel.Client{
+			ID: g.ClientID, Name: g.ClientName, Profile: g.Profile, Grant: g.ID, Created: g.CreatedAt, LastUsed: g.LastUsed,
 		}
-		return out
 	}
+	return out
+}
+
+func (c clients) Waiting() []panel.WaitingClient {
+	pending := c.store.PendingRequests()
+	out := make([]panel.WaitingClient, len(pending))
+	for i := range pending {
+		p := &pending[i]
+		out[i] = panel.WaitingClient{
+			Code: p.UserCode, ClientID: p.Request.ClientID, Name: p.Request.ClientName,
+			RedirectURI: p.Request.RedirectURI, Created: p.CreatedAt,
+		}
+	}
+	return out
+}
+
+func (c clients) Decide(ctx context.Context, code string, approve bool, profile, userID string) error {
+	err := c.store.Decide(ctx, code, approve, profile, userID)
+	if errors.Is(err, oauth.ErrUnknownRequest) {
+		return fmt.Errorf("%w: %w", panel.ErrNotWaiting, err)
+	}
+	return err
+}
+
+// Revoke ends the grant; its grant_revoked record says "revoked by user
+// <id>", which tells it from a grant the store ends itself.
+func (c clients) Revoke(ctx context.Context, grant, userID string) error {
+	err := c.store.Revoke(ctx, grant, "user "+userID)
+	if errors.Is(err, oauth.ErrUnknownGrant) {
+		return fmt.Errorf("%w: %w", panel.ErrNotApproved, err)
+	}
+	return err
 }

@@ -280,26 +280,18 @@ func TestMetadataDescribesWhatTheServerDoes(t *testing.T) {
 	}
 }
 
-func TestApprovalInTheConsentPageLetsTheWaitingBrowserFinish(t *testing.T) {
+// An approval, made on the new page through the store, lets the waiting
+// browser finish the flow.
+func TestApprovalLetsTheWaitingBrowserFinish(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
 	waitURL, userCode := w.start(t)
 
-	_, page := w.asAdmin(t, http.MethodGet, "/", nil)
-	if !strings.Contains(page, userCode) || !strings.Contains(page, "client.example") || !strings.Contains(page, "127.0.0.1:33418") {
-		t.Fatalf("the consent page does not show the request:\n%s", page)
-	}
-	if strings.Contains(page, "Test <Client>") || !strings.Contains(page, "Test &lt;Client&gt;") {
-		t.Fatal("the client's name is not escaped on the consent page")
-	}
-	resp, _ := w.asAdmin(t, http.MethodPost, "/decide", url.Values{
-		"csrf": {w.csrf(t)}, "code": {userCode}, "action": {"approve"}, "profile": {rules.ProfileLocal},
-	})
-	if resp.status != http.StatusOK {
-		t.Fatalf("decide: status %d", resp.status)
+	if err := w.store.Decide(context.Background(), userCode, true, rules.ProfileLocal, admin); err != nil {
+		t.Fatalf("decide: %v", err)
 	}
 
-	resp, _ = w.get(t, waitURL)
+	resp, _ := w.get(t, waitURL)
 	if resp.status != http.StatusFound {
 		t.Fatalf("wait after approval: status %d", resp.status)
 	}
@@ -356,7 +348,9 @@ func TestDenialSendsTheClientAnError(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
 	waitURL, userCode := w.start(t)
-	w.asAdmin(t, http.MethodPost, "/decide", url.Values{"csrf": {w.csrf(t)}, "code": {userCode}, "action": {"deny"}})
+	if err := w.store.Decide(context.Background(), userCode, false, "", admin); err != nil {
+		t.Fatalf("decide: %v", err)
+	}
 
 	resp, _ := w.get(t, waitURL)
 
@@ -437,9 +431,7 @@ func TestTokenEndpointRefusesBadRequests(t *testing.T) {
 func TestConsentPageServesAdministratorsOnly(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	_, userCode := w.start(t)
-	token := w.csrf(t)
-	approve := url.Values{"csrf": {token}, "code": {userCode}, "action": {"approve"}, "profile": {rules.ProfileLocal}}
+	engage := url.Values{"csrf": {w.csrf(t)}, "action": {"engage"}}
 
 	callers := map[string][2]string{
 		"no user":          {"", ""},
@@ -452,30 +444,27 @@ func TestConsentPageServesAdministratorsOnly(t *testing.T) {
 		if resp, _ := w.consentRequest(t, http.MethodGet, "/", nil, c[0], c[1]); resp.status != http.StatusForbidden {
 			t.Errorf("%s: page status %d, want 403", name, resp.status)
 		}
-		if resp, _ := w.consentRequest(t, http.MethodPost, "/decide", approve, c[0], c[1]); resp.status != http.StatusForbidden {
-			t.Errorf("%s: decide status %d, want 403", name, resp.status)
+		if resp, _ := w.consentRequest(t, http.MethodPost, "/halt", engage, c[0], c[1]); resp.status != http.StatusForbidden {
+			t.Errorf("%s: halt status %d, want 403", name, resp.status)
 		}
 	}
-	if pending := w.store.PendingRequests(); len(pending) != 1 {
-		t.Fatalf("the request was decided by someone who is not an administrator: %+v", pending)
+	if len(w.halt.by) != 0 {
+		t.Fatalf("the kill switch was operated by someone who is not an administrator: %v", w.halt.by)
 	}
 }
 
 func TestConsentFormsNeedThePagesOwnToken(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	_, userCode := w.start(t)
 
 	for name, token := range map[string]string{"missing": "", "wrong": "not-the-token"} {
-		resp, _ := w.asAdmin(t, http.MethodPost, "/decide", url.Values{
-			"csrf": {token}, "code": {userCode}, "action": {"approve"}, "profile": {rules.ProfileLocal},
-		})
+		resp, _ := w.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {token}, "action": {"engage"}})
 		if resp.status != http.StatusForbidden {
 			t.Errorf("%s token: status %d, want 403", name, resp.status)
 		}
 	}
-	if len(w.store.PendingRequests()) != 1 {
-		t.Fatal("a forged form decided the request")
+	if len(w.halt.by) != 0 {
+		t.Fatalf("a forged form operated the kill switch: %v", w.halt.by)
 	}
 }
 
@@ -533,19 +522,32 @@ func TestAcceptedFormIsNotLoggedAsRefused(t *testing.T) {
 	}
 }
 
-func TestRevokingOnTheConsentPageEndsAccess(t *testing.T) {
+// The form page only counts the waiting clients and names no approved
+// one; both are decided on the new page. The forms that did are gone.
+func TestClientsAreCountedAndLeftToTheNewPage(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	tokens := w.tokens(t, rules.ProfileLocal)
+	w.tokens(t, rules.ProfileLocal)
 	grant := w.store.Grants()[0]
+	_, userCode := w.start(t)
 
-	resp, body := w.asAdmin(t, http.MethodPost, "/revoke", url.Values{"csrf": {w.csrf(t)}, "grant": {grant.ID}})
-
-	if resp.status != http.StatusOK || !strings.Contains(body, "Access revoked") {
-		t.Fatalf("revoke: %d\n%s", resp.status, body)
+	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
+	if !strings.Contains(body, "<strong>1 waiting.</strong> <a href=\"app\">Open the new page</a> to see and decide them.</p>\n<p><a href=\"app\">The new page</a> lists the approved applications") {
+		t.Fatalf("the page does not count the waiting client:\n%s", body)
 	}
-	if _, err := w.server.Verifier()(context.Background(), tokens.AccessToken, nil); err == nil {
-		t.Fatal("the access token works after revocation")
+	if strings.Contains(body, userCode) || strings.Contains(body, grant.ID) || strings.Contains(body, "client.example") {
+		t.Fatalf("the page shows a client itself:\n%s", body)
+	}
+	for path, form := range map[string]url.Values{
+		"/decide": {"csrf": {w.csrf(t)}, "code": {userCode}, "action": {"approve"}, "profile": {rules.ProfileLocal}},
+		"/revoke": {"csrf": {w.csrf(t)}, "grant": {grant.ID}},
+	} {
+		if resp, _ := w.asAdmin(t, http.MethodPost, path, form); resp.status != http.StatusNotFound {
+			t.Errorf("POST %s: status %d, want 404", path, resp.status)
+		}
+	}
+	if len(w.store.PendingRequests()) != 1 || len(w.store.Grants()) != 1 {
+		t.Fatal("a removed form decided or revoked")
 	}
 }
 

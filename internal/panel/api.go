@@ -47,8 +47,9 @@ type Config struct {
 	// the gate is given.
 	Core resolve.Core
 	App  string
-	// Clients lists the approved clients.
-	Clients func() []Client
+	// Clients are the approved and the waiting clients, with decide and
+	// revoke.
+	Clients Clients
 	// Changes is the journal of configuration changes, with undo.
 	Changes Changes
 	// Approvals are the calls that wait for an administrator's decision.
@@ -69,7 +70,7 @@ type API struct {
 	audit   Journal
 	core    resolve.Core
 	app     string
-	clients func() []Client
+	clients Clients
 	changes Changes
 	// approvals are the waiting calls; their entities' states are read
 	// from core.
@@ -139,6 +140,9 @@ func table() []route {
 		{Route{http.MethodGet, "/api/v1/rules"}, (*API).ruleSet},
 		{Route{http.MethodGet, "/api/v1/audit"}, (*API).auditLog},
 		{Route{http.MethodGet, "/api/v1/clients"}, (*API).clientList},
+		{Route{http.MethodGet, "/api/v1/clients/waiting"}, (*API).waitingClients},
+		{Route{http.MethodPost, "/api/v1/clients/decide"}, (*API).decideClient},
+		{Route{http.MethodPost, "/api/v1/clients/revoke"}, (*API).revoke},
 		{Route{http.MethodGet, "/api/v1/in-force"}, (*API).inForce},
 		{Route{http.MethodGet, "/api/v1/explain"}, (*API).explain},
 		{Route{http.MethodGet, "/api/v1/tools"}, (*API).toolList},

@@ -53,6 +53,8 @@ var (
 	// ErrUnknownRequest reports a parked request that does not exist or has
 	// expired.
 	ErrUnknownRequest = errors.New("unknown or expired authorization request")
+	// ErrUnknownGrant reports a grant that does not exist, or no longer.
+	ErrUnknownGrant = errors.New("oauth: no such grant")
 	// ErrTooManyPending reports that no further request can be parked.
 	ErrTooManyPending = errors.New("too many authorization requests are waiting")
 	// ErrInvalidToken reports an access token that is not valid.
@@ -85,12 +87,12 @@ const (
 	StatusDenied   Status = "denied"
 )
 
-// Pending is a parked authorization request as the consent screen shows it.
+// Pending is a parked authorization request as the sidebar page shows it.
 type Pending struct {
 	// ID identifies the request to the browser that started it. It is a
 	// secret of that browser: whoever holds it receives the code.
 	ID string
-	// UserCode is shown in the waiting browser and on the consent screen,
+	// UserCode is shown in the waiting browser and on the sidebar page,
 	// for the administrator to compare.
 	UserCode  string
 	Request   Request
@@ -414,7 +416,7 @@ func (s *Store) Revoke(ctx context.Context, grantID, revokedBy string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.grants[grantID]; !ok {
-		return errors.New("oauth: no such grant")
+		return ErrUnknownGrant
 	}
 	s.revokeLocked(ctx, grantID, "revoked by "+revokedBy)
 	return s.saveLocked()

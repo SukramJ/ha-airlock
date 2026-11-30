@@ -184,7 +184,8 @@ still needs your approval. Clicking an entity shows every rule that
 counts for it per class, and what the rules select on: its devices, area,
 floor, labels, device class, integration and category.
 
-The page reads it as JSON from `api/v1/clients`,
+The page reads it as JSON from `api/v1/clients` (every grant; the view
+offers each client and profile once),
 `api/v1/in-force?client=&area=&domain=` and
 `api/v1/explain?client=&entity=`. When Home Assistant or the rules cannot
 be read, or one entity cannot be placed, the answer is an error and no

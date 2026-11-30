@@ -422,6 +422,9 @@ func TestRevokedGrantStopsWorkingAtOnce(t *testing.T) {
 	if !strings.Contains(f.auditText(t), `"event":"grant_revoked"`) {
 		t.Fatal("the revocation is not in the audit log")
 	}
+	if err := f.store.Revoke(context.Background(), grant.ID, admin); !errors.Is(err, oauth.ErrUnknownGrant) {
+		t.Fatalf("second revoke: %v, want ErrUnknownGrant", err)
+	}
 }
 
 func TestGrantSurvivesARestartAndAnUnusedOneRunsOut(t *testing.T) {

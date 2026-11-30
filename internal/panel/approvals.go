@@ -65,7 +65,7 @@ type waitingCall struct {
 // possible.
 func (a *API) approvalList(w http.ResponseWriter, r *http.Request, _ string) {
 	names := map[string]string{}
-	for _, c := range a.clients() {
+	for _, c := range a.clients.Approved() {
 		names[c.ID] = c.Name
 	}
 	waiting := a.approvals.Pending()
