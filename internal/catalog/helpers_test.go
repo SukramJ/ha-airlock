@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 )
 
 // changeCases are the tools of tier R2.
@@ -189,7 +190,7 @@ func TestCreationIsPlannedFromTheArgumentsAndWritesOnlyWhenApplied(t *testing.T)
 		t.Fatalf("plan: %v", err)
 	}
 	if len(change.Before) != 0 || string(change.After) != `{"initial":false,"name":"Movie night"}` || change.Object != "" ||
-		change.Name != "" || change.Summary != "Create a toggle helper" || len(home.sent) != 0 {
+		change.Name != "" || change.Sentence.In(phrase.English) != "Create a toggle helper" || len(home.sent) != 0 {
 		t.Fatalf("change = %+v, sent %v", change, home.sent)
 	}
 
@@ -212,7 +213,7 @@ func TestUpdateIsPlannedAgainstTheStoredItemAndReplacesIt(t *testing.T) {
 	}
 	if string(change.Before) != `{"icon":"mdi:account","name":"Guest mode"}` || string(change.After) != `{"name":"Visitors"}` ||
 		change.Object != "input_boolean.guests" || change.Name != "Guests here" ||
-		change.Summary != "Change the toggle helper input_boolean.guests" {
+		change.Sentence.In(phrase.English) != "Change the toggle helper input_boolean.guests" {
 		t.Fatalf("change = %+v", change)
 	}
 	if got := home.writes(); len(got) != 0 {
@@ -239,7 +240,7 @@ func TestDeletionIsPlannedWithWhatWillBeGone(t *testing.T) {
 		t.Fatalf("plan: %v", err)
 	}
 	if string(change.Before) != `{"name":"Party"}` || len(change.After) != 0 || change.Object != "input_boolean.party" ||
-		change.Name != "Party" || change.Summary != "Delete the toggle helper input_boolean.party" {
+		change.Name != "Party" || change.Sentence.In(phrase.English) != "Delete the toggle helper input_boolean.party" {
 		t.Fatalf("change = %+v", change)
 	}
 

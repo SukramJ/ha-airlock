@@ -18,6 +18,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -105,7 +106,7 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 				return object, json.RawMessage(`{}`), nil
 			}
 		}
-		return catalog.Change{Summary: "Take back", Object: object, Before: json.RawMessage(present), After: state, Apply: apply}, nil
+		return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Run, Object: "take_back"}, Object: object, Before: json.RawMessage(present), After: state, Apply: apply}, nil
 	}
 	named := catalog.Subjects{Source: catalog.SourceNamed, Of: rules.TargetEntity, Named: func(args json.RawMessage) ([]string, error) {
 		entity, _, err := decode(args)
@@ -130,7 +131,7 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 				if _, ok := h.states[object]; ok {
 					return catalog.Change{}, errors.New("it exists again")
 				}
-				return catalog.Change{Summary: "Create again", After: before, Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
+				return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Run, Object: "create_again"}, After: before, Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
 					h.mu.Lock()
 					defer h.mu.Unlock()
 					h.states[object] = string(before)
@@ -157,7 +158,7 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 					return catalog.Change{}, errors.New("there is no such helper")
 				}
 				return catalog.Change{
-					Summary: "Change helper " + entity, Object: entity, Name: "Guests",
+					Sentence: phrase.Sentence{Form: phrase.Change, Noun: phrase.Noun{English: "helper", Article: "a", German: "Helfer", Gender: phrase.Masculine}, Object: entity}, Object: entity, Name: "Guests",
 					Before: json.RawMessage(before), After: json.RawMessage(after), Apply: write(entity, after), Left: h.left,
 				}, nil
 			},
@@ -175,7 +176,7 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 				}
 				apply := write("input_boolean.new", after)
 				return catalog.Change{
-					Summary: "Create a helper", After: json.RawMessage(after),
+					Sentence: phrase.Sentence{Form: phrase.Create, Noun: phrase.Noun{English: "helper", Article: "a", German: "Helfer", Gender: phrase.Masculine}}, After: json.RawMessage(after),
 					Apply: func(ctx context.Context, core catalog.Core) (string, json.RawMessage, error) {
 						// Home Assistant registers the entity of a new helper.
 						f.home.setLabels("input_boolean.new", "kitchen")
@@ -218,9 +219,9 @@ func TestChangeWaitsWithItsDifferenceAndIsMadeAfterApproval(t *testing.T) {
 	}
 	shown := pending[0].Change
 	if shown.Kind != "helper" || shown.Object != "input_boolean.guest" || shown.Name != "Guests" ||
-		string(shown.Before) != `{"name":"Guests"}` || string(shown.After) != `{"name":"Visitors"}` || shown.Note != "" ||
-		pending[0].Summary != "Change helper input_boolean.guest" {
-		t.Fatalf("the owner is shown %+v, %q", shown, pending[0].Summary)
+		string(shown.Before) != `{"name":"Guests"}` || string(shown.After) != `{"name":"Visitors"}` || shown.Note != phrase.None ||
+		pending[0].Sentence.In(phrase.English) != "Change the helper input_boolean.guest" {
+		t.Fatalf("the owner is shown %+v, %q", shown, pending[0].Sentence.In(phrase.English))
 	}
 	if len(f.journal.List()) != 0 {
 		t.Fatal("a change was journalled before it was approved")
@@ -378,7 +379,7 @@ func TestCreatedObjectIsMadeAndNotLabelled(t *testing.T) {
 		t.Fatalf("first call = %+v", out)
 	}
 	shown := f.approvals.Pending()[0].Change
-	if len(shown.Before) != 0 || string(shown.After) != `{"name":"Party"}` || shown.Object != "" || shown.Note != "" {
+	if len(shown.Before) != 0 || string(shown.After) != `{"name":"Party"}` || shown.Object != "" || shown.Note != phrase.None {
 		t.Fatalf("the owner is shown %+v", shown)
 	}
 	f.decide(t, true)
@@ -419,7 +420,7 @@ func TestToolOfR2ThatDoesNotDeclareItsChangeIsRefused(t *testing.T) {
 		return json.RawMessage(`{}`), nil
 	}
 	plan := func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {
-		return catalog.Change{Summary: "x", After: json.RawMessage(`{}`), Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
+		return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Run, Object: "x"}, After: json.RawMessage(`{}`), Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
 			ran = true
 			return "", json.RawMessage(`{}`), nil
 		}}, nil
@@ -434,7 +435,7 @@ func TestToolOfR2ThatDoesNotDeclareItsChangeIsRefused(t *testing.T) {
 		"a handler as well": {Tier: catalog.R2, Kind: catalog.KindHelper, Plan: plan, Revert: back, Handler: run},
 		"an action as well": {Tier: catalog.R2, Kind: catalog.KindHelper, Plan: plan, Revert: back, Act: func(json.RawMessage) (catalog.Action, error) { return catalog.Action{}, nil }},
 		"a plan that is empty": {Tier: catalog.R2, Kind: catalog.KindHelper, Revert: back, Plan: func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {
-			return catalog.Change{Summary: "x"}, nil
+			return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Run, Object: "x"}}, nil
 		}},
 	}
 	for name, tool := range cases {

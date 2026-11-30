@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 )
 
 // controlCases are the R1 tools and the one service each may call.
@@ -53,7 +54,7 @@ func TestControlToolsCallTheirOneServiceOnTheOneEntity(t *testing.T) {
 
 		tool, _ := catalog.Lookup(name)
 		action, err := tool.Act(json.RawMessage(`{"entity_id":"` + entity + `"}`))
-		if err != nil || len(action.Entities) != 1 || action.Entities[0] != entity || !strings.HasSuffix(action.Summary, " "+entity) {
+		if err != nil || len(action.Entities) != 1 || action.Entities[0] != entity || !strings.HasSuffix(action.Sentence.In(phrase.English), " "+entity) {
 			t.Errorf("%s: action = %+v, %v", name, action, err)
 		}
 		if !strings.Contains(tool.Endpoints[0], domain+"."+service) {

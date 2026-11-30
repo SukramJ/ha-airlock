@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 )
 
 const (
@@ -82,7 +83,7 @@ type Difference struct {
 	Before json.RawMessage
 	After  json.RawMessage
 	// Note is a remark of the server on what the change brings with it.
-	Note string
+	Note phrase.Note
 }
 
 // MaxDifferenceBytes bounds the two states of a difference together. A
@@ -90,16 +91,19 @@ type Difference struct {
 const MaxDifferenceBytes = 64 << 10
 
 // Request is one call as the owner is shown it. Every field comes from the
-// server: the summary from the tool's declaration, the names from Home
+// server: the sentence from the tool's declaration, the names from Home
 // Assistant, the arguments after redaction.
 type Request struct {
 	// ID names the request on the page. It is not shown to the client.
 	ID string
 	// Key binds the request to client, tool and arguments; see Key.
-	Key       string
-	Client    string
-	Tool      string
-	Summary   string
+	Key    string
+	Client string
+	Tool   string
+	// Sentence states what the call would do. It is rendered when it is
+	// shown: in English for the audit log, in the administrator's
+	// language on the page.
+	Sentence  phrase.Sentence
 	Arguments json.RawMessage
 	Entities  []Entity
 	// Change is set for a call that changes configuration.
@@ -224,7 +228,7 @@ func key(client, tool string, args json.RawMessage, more ...[]byte) (string, err
 }
 
 // Resolve says where the call described by req stands, and parks it if it
-// is new. req needs Key, Client, Tool, Summary, Arguments and Entities.
+// is new. req needs Key, Client, Tool, Sentence, Arguments and Entities.
 //
 // An approval is reported once, with the administrator who gave it, and is
 // gone afterwards: the caller runs the call now or not at all.
@@ -315,7 +319,7 @@ func (s *Store) Decide(ctx context.Context, id string, approve bool, by string) 
 	}
 	entry := audit.Entry{
 		Event: "action_denied", Client: found.Client, Tool: found.Tool, Arguments: found.Arguments,
-		Decision: "denied", Approver: by, Result: found.Summary,
+		Decision: "denied", Approver: by, Result: found.Sentence.In(phrase.English),
 	}
 	if approve {
 		entry.Event, entry.Decision = "action_approved", "approved"

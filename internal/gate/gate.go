@@ -31,6 +31,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -351,7 +352,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		return g.planned(ctx, core, set, caller, args, c, entry)
 	}
 
-	c.request = approval.Request{Client: caller.Client, Tool: toolName, Summary: "Run " + toolName, Arguments: entry.Arguments}
+	c.request = approval.Request{Client: caller.Client, Tool: toolName, Sentence: phrase.Sentence{Form: phrase.Run, Object: toolName}, Arguments: entry.Arguments}
 	switch {
 	case tool.Act != nil:
 		action, err := tool.Act(args)
@@ -365,7 +366,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 			entry.Decision, entry.Result = "undeclared_action", "refused: the tool acts on other entities than it declares"
 			return c, &Outcome{Message: "the tool does not declare what it does"}
 		}
-		c.request.Summary, c.request.Entities = action.Summary, names(ctx, core, action.Entities)
+		c.request.Sentence, c.request.Entities = action.Sentence, names(ctx, core, action.Entities)
 	case tool.Tier != catalog.R0:
 		entry.Decision, entry.Result = "undeclared_action", "refused"
 		return c, &Outcome{Message: "the tool does not declare what it does"}
@@ -760,7 +761,7 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 	}
 
 	c.request = approval.Request{
-		Client: caller.Client, Tool: tool.Name, Summary: plan.Summary, Arguments: entry.Arguments,
+		Client: caller.Client, Tool: tool.Name, Sentence: plan.Sentence, Arguments: entry.Arguments,
 		Change: &approval.Difference{Kind: string(tool.Kind), Object: plan.Object, Name: plan.Name, Before: plan.Before, After: plan.After},
 	}
 	if tool.Subjects.Of == rules.TargetEntity && !creation {
@@ -768,8 +769,7 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 	}
 	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {
 		if place, err := tool.Subjects.Places(args); err == nil && place.Floor != nil {
-			c.request.Change.Note = "The entities of this area move to the new floor with it. A rule over a floor " +
-				"reaches them there; they are not asked about one by one."
+			c.request.Change.Note = phrase.AreaFloorMoves
 		}
 	}
 

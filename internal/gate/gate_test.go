@@ -26,6 +26,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -57,7 +58,7 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 		}
 		tool.Plan = func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {
 			return catalog.Change{
-				Summary: "Probe tier R2", After: json.RawMessage(`{"probe":true}`),
+				Sentence: phrase.Sentence{Form: phrase.Run, Object: "probe R2"}, After: json.RawMessage(`{"probe":true}`),
 				Apply: func(ctx context.Context, core catalog.Core) (string, json.RawMessage, error) {
 					result, err := run(ctx, core, nil)
 					return "", result, err
@@ -71,11 +72,11 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 			return []string{"light.kitchen"}, nil
 		}}
 		tool.Act = func(json.RawMessage) (catalog.Action, error) {
-			return catalog.Action{Summary: "Probe tier " + string(tier), Entities: []string{"light.kitchen"}}, nil
+			return catalog.Action{Sentence: phrase.Sentence{Form: phrase.Run, Object: "probe " + string(tier)}, Entities: []string{"light.kitchen"}}, nil
 		}
 	default:
 		tool.Act = func(json.RawMessage) (catalog.Action, error) {
-			return catalog.Action{Summary: "Probe tier " + string(tier)}, nil
+			return catalog.Action{Sentence: phrase.Sentence{Form: phrase.Run, Object: "probe " + string(tier)}}, nil
 		}
 	}
 	return tool
@@ -963,7 +964,7 @@ func TestCallThatNeedsApprovalRunsOnceAfterAnAdministratorApprovedIt(t *testing.
 		t.Fatal("the service was called before the approval")
 	}
 	shown := f.decide(t, true)
-	if shown.Summary != "Turn on light.kitchen" || shown.Client != "client-a" || shown.Tool != "light_turn_on" ||
+	if shown.Sentence.In(phrase.English) != "Turn on light.kitchen" || shown.Client != "client-a" || shown.Tool != "light_turn_on" ||
 		len(shown.Entities) != 1 || shown.Entities[0] != (approval.Entity{ID: "light.kitchen", Name: "Kitchen ceiling"}) ||
 		string(shown.Arguments) != kitchenOn {
 		t.Fatalf("the owner was shown %+v", shown)
@@ -1161,8 +1162,8 @@ func TestApprovalWorksForACallWithoutEntities(t *testing.T) {
 	if out := f.call(t, localClient, "probe_R2", `{}`); !out.Waiting || f.runs[catalog.R2].Load() != 0 {
 		t.Fatalf("%+v", out)
 	}
-	if shown := f.decide(t, true); shown.Summary != "Probe tier R2" {
-		t.Fatalf("the owner was shown %q", shown.Summary)
+	if shown := f.decide(t, true); shown.Sentence.In(phrase.English) != "Run probe R2" {
+		t.Fatalf("the owner was shown %q", shown.Sentence.In(phrase.English))
 	}
 	if out := f.call(t, localClient, "probe_R2", `{}`); !out.Allowed || f.runs[catalog.R2].Load() != 1 {
 		t.Fatalf("after approval: %+v", out)
@@ -1177,7 +1178,7 @@ func TestToolAboveR0ThatDoesNotStateItsActionIsRefused(t *testing.T) {
 	other := probeTool(catalog.R1, &runs)
 	other.Name = "other"
 	other.Act = func(json.RawMessage) (catalog.Action, error) {
-		return catalog.Action{Summary: "Acts elsewhere", Entities: []string{"light.hall"}}, nil
+		return catalog.Action{Sentence: phrase.Sentence{Form: phrase.Run, Object: "acts_elsewhere"}, Entities: []string{"light.hall"}}, nil
 	}
 	f := newFixture(t, with(defaultRules(), rules.Allow, rules.Control), silent, other)
 

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
 
@@ -107,7 +108,7 @@ func TestWaitingCallIsListedWithItsEntitiesStates(t *testing.T) {
 	f := newFixtureOn(t, rulestore.View{}, false, core)
 	created := time.Now().Add(-90 * time.Second)
 	f.waiting.list = []approval.Request{{
-		ID: "a1", Key: "secret-key-of-the-binding", Client: "c", Tool: "light_turn_on", Summary: "Turn on light.kitchen",
+		ID: "a1", Key: "secret-key-of-the-binding", Client: "c", Tool: "light_turn_on", Sentence: phrase.Sentence{Form: phrase.TurnOn, Object: "light.kitchen"},
 		Arguments: json.RawMessage(`{"entity_id":"light.kitchen","n":9007199254740993}`),
 		Entities:  []approval.Entity{{ID: "light.kitchen", Name: "Kitchen <b>ceiling</b>"}, {ID: "light.gone"}},
 		CreatedAt: created, Expires: created.Add(approval.WaitFor),
@@ -147,7 +148,7 @@ func TestWaitingCallIsListedWithoutStatesWhenHomeAssistantDoesNotAnswer(t *testi
 		t.Fatalf("%d calls listed, %d reads of the states with nothing waiting", len(got), core.calls)
 	}
 	f.waiting.list = []approval.Request{{
-		ID: "a1", Client: "unknown-client", Tool: "light_turn_on", Summary: "Turn on light.kitchen",
+		ID: "a1", Client: "unknown-client", Tool: "light_turn_on", Sentence: phrase.Sentence{Form: phrase.TurnOn, Object: "light.kitchen"},
 		Entities: []approval.Entity{{ID: "light.kitchen", Name: "Kitchen"}},
 	}}
 
@@ -170,11 +171,11 @@ func TestWaitingChangeIsListedFieldByField(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, rulestore.View{}, false)
 	f.waiting.list = []approval.Request{
-		{ID: "u", Client: "c", Tool: "input_boolean_update", Summary: "Change helper input_boolean.guest", Change: &approval.Difference{
+		{ID: "u", Client: "c", Tool: "input_boolean_update", Sentence: phrase.Sentence{Form: phrase.Change, Noun: phrase.Noun{English: "helper", Article: "a", German: "Helfer", Gender: phrase.Masculine}, Object: "input_boolean.guest"}, Change: &approval.Difference{
 			Kind: "helper", Object: "input_boolean.guest", Name: "Guests <i>",
 			Before: json.RawMessage(`{"name":"Guests","icon":"mdi:account","initial":false}`),
 			After:  json.RawMessage(`{"initial": false, "name":"<b>Visitors</b>"}`),
-			Note:   "A note of the server.",
+			Note:   phrase.AreaFloorMoves,
 		}},
 		{ID: "c", Client: "c", Tool: "input_boolean_create", Change: &approval.Difference{Kind: "helper", After: json.RawMessage(`{"name":"Guests"}`)}},
 		{ID: "d", Client: "c", Tool: "input_boolean_delete", Change: &approval.Difference{Kind: "helper", Object: "input_boolean.old", Before: json.RawMessage(`{"name":"Old"}`)}},
@@ -187,7 +188,7 @@ func TestWaitingChangeIsListedFieldByField(t *testing.T) {
 	}
 	u := got[0].Change
 	rows := string(u.Rows[0]) + string(u.Rows[1]) + string(u.Rows[2])
-	if u.Kind != "helper" || u.Object != "input_boolean.guest" || u.Name != "Guests <i>" || u.Note != "A note of the server." || u.Creation || u.Deletion ||
+	if u.Kind != "helper" || u.Object != "input_boolean.guest" || u.Name != "Guests <i>" || u.Note != phrase.AreaFloorMoves.In(phrase.English) || u.Creation || u.Deletion ||
 		rows != `{"field":"icon","before":"\"mdi:account\"","after":"","in_before":true,"in_after":false,"changed":true}`+
 			`{"field":"initial","before":"false","after":"false","in_before":true,"in_after":true,"changed":false}`+
 			`{"field":"name","before":"\"Guests\"","after":"\"\u003cb\u003eVisitors\u003c/b\u003e\"","in_before":true,"in_after":true,"changed":true}` {

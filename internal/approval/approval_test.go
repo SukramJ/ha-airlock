@@ -14,6 +14,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 )
 
 // journal is an audit log that keeps its entries, and can be made to fail.
@@ -80,7 +81,7 @@ func request(t *testing.T, client, tool, args string) *approval.Request {
 	if err != nil {
 		t.Fatalf("key: %v", err)
 	}
-	return &approval.Request{Key: key, Client: client, Tool: tool, Summary: "Turn on light.kitchen", Arguments: json.RawMessage(args)}
+	return &approval.Request{Key: key, Client: client, Tool: tool, Sentence: phrase.Sentence{Form: phrase.TurnOn, Object: "light.kitchen"}, Arguments: json.RawMessage(args)}
 }
 
 func (f *fixture) resolve(t *testing.T, req *approval.Request) (status approval.Status, approver string) {
@@ -144,7 +145,7 @@ func TestApprovedCallIsLetThroughExactlyOnce(t *testing.T) {
 		t.Fatalf("repeated before the decision: status %d, want waiting", status)
 	}
 	pending := f.store.Pending()
-	if len(pending) != 1 || pending[0].Summary != req.Summary || pending[0].ID == "" || !pending[0].Expires.Equal(f.now.Add(approval.WaitFor)) {
+	if len(pending) != 1 || pending[0].Sentence != req.Sentence || pending[0].ID == "" || !pending[0].Expires.Equal(f.now.Add(approval.WaitFor)) {
 		t.Fatalf("pending = %+v", pending)
 	}
 	if err := f.store.Decide(context.Background(), pending[0].ID, true, "admin-1"); err != nil {
@@ -406,7 +407,7 @@ func TestParkedDifferenceCannotBeChangedFromOutside(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	req := &approval.Request{
-		Key: "k", Client: "client", Tool: "input_boolean_update", Summary: "Change helper input_boolean.guest",
+		Key: "k", Client: "client", Tool: "input_boolean_update", Sentence: phrase.Sentence{Form: phrase.Change, Noun: phrase.Noun{English: "helper", Article: "a", German: "Helfer", Gender: phrase.Masculine}, Object: "input_boolean.guest"},
 		Change: &approval.Difference{
 			Kind: "helper", Object: "input_boolean.guest", Name: "Guests",
 			Before: json.RawMessage(`{"name":"Guests"}`), After: json.RawMessage(`{"name":"Visitors"}`),

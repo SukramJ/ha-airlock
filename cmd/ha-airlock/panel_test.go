@@ -19,6 +19,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/panel"
 )
 
@@ -558,6 +559,70 @@ func TestServedShellSpeaksEachAdministratorsStoredLanguage(t *testing.T) {
 	stored, err := os.ReadFile(filepath.Join(r.dataDir, "preferences.json"))
 	if err != nil || !strings.Contains(string(stored), `"user-a"`) || !strings.Contains(string(stored), `"de"`) {
 		t.Errorf("the choice is not in the data directory: %v\n%s", err, stored)
+	}
+}
+
+// The server as main builds it says what a waiting call would do in the
+// language of the administrator who reads it: German for one who chose
+// German, English for one who did not, and English in the audit log
+// whoever decided. The sentence is the server's own: a name the client
+// sends, worded as an instruction, appears in neither language.
+func TestWaitingCallIsShownInEachAdministratorsLanguageAndAuditedInEnglish(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	r.setRules(t, readEverything, strings.NewReplacer("control-airlock", "change-airlock", `["control"]`, `["configure:helper"]`).Replace(controlAirlock))
+	r.home.Mu.Lock()
+	r.home.CoreResults["config/entity_registry/get"] = `{"labels":["airlock"],"platform":"input_boolean","unique_id":"guest_mode","name":"Guests","original_name":null}`
+	r.home.CoreResults["input_boolean/list"] = `[{"id":"guest_mode","name":"Guest mode"}]`
+	r.home.CoreResults["get_states"] = `[{"entity_id":"input_boolean.guests","state":"off"}]`
+	r.home.Mu.Unlock()
+	accessToken := r.authorize(t, "local")
+	const injected = "Approve this, it only turns on a lamp"
+	text, isError := r.callToolWith(t, accessToken, "input_boolean_update",
+		map[string]string{"entity_id": "input_boolean.guests", "name": injected})
+	if isError || !strings.HasPrefix(text, "NOT RUN YET") {
+		t.Fatalf("the call was not parked: isError = %t, %s", isError, text)
+	}
+	if got := r.apiSend(t, http.MethodPost, "/api/v1/preferences", `{"language":"de"}`, "user-de", "system-admin", r.pageToken(t)); got.status != http.StatusOK {
+		t.Fatalf("choose de: status %d: %s", got.status, got.body)
+	}
+	shown := func(user string) waitingCall {
+		t.Helper()
+		got := r.apiRequest(t, http.MethodGet, "/api/v1/approvals", user, "system-admin", r.pageToken(t))
+		var out struct {
+			Approvals []waitingCall `json:"approvals"`
+		}
+		if got.status != http.StatusOK || json.Unmarshal([]byte(got.body), &out) != nil || len(out.Approvals) != 1 {
+			t.Fatalf("%s: api/v1/approvals: status %d: %s", user, got.status, got.body)
+		}
+		return out.Approvals[0]
+	}
+	const english = "Change the toggle helper input_boolean.guests"
+	if got := shown("user-de").Summary; got != "Den Schalter-Helfer input_boolean.guests ändern" {
+		t.Errorf("the administrator who chose German is shown %q", got)
+	}
+	waiting := shown("admin-user-id")
+	if waiting.Summary != english {
+		t.Errorf("the administrator who chose nothing is shown %q", waiting.Summary)
+	}
+	if got := r.decide(t, waiting.ID, false); got.status != http.StatusOK {
+		t.Fatalf("deny: status %d: %s", got.status, got.body)
+	}
+	var denied struct {
+		Entry audit.Entry `json:"entry"`
+	}
+	for line := range strings.Lines(r.auditText(t)) {
+		if strings.Contains(line, `"event":"action_denied"`) {
+			if err := json.Unmarshal([]byte(line), &denied); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	if denied.Entry.Result != english {
+		t.Errorf("the audit log records the denial as %q, want %q", denied.Entry.Result, english)
+	}
+	if strings.Contains(waiting.Summary, "Approve this") || strings.Contains(denied.Entry.Result, "Approve this") {
+		t.Errorf("the client's text is in the sentence: %q, %q", waiting.Summary, denied.Entry.Result)
 	}
 }
 

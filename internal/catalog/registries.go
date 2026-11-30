@@ -13,6 +13,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -66,8 +67,9 @@ type registry struct {
 	kind Kind
 	// target is what an entry is to the owner's rules.
 	target rules.TargetKind
-	// noun is what an entry is called in a sentence, article included.
-	noun, plural string
+	// noun is what an entry is called in a sentence, plural in English.
+	noun   phrase.Noun
+	plural string
 	// command is the prefix of the registry's WebSocket commands, and
 	// idKey the key that names an entry.
 	command, idKey string
@@ -98,7 +100,7 @@ func registryTools() []Tool {
 // (components/config/area_registry.py:43-50, :112-120). Labels and the
 // sensors of an area are shown and never changed here.
 var areaRegistry = registry{
-	kind: KindArea, target: rules.TargetArea, noun: "an area", plural: "areas", command: "config/area_registry", idKey: "area_id",
+	kind: KindArea, target: rules.TargetArea, noun: phrase.Noun{English: "area", Article: "an", German: "Bereich", Gender: phrase.Masculine}, plural: "areas", command: "config/area_registry", idKey: "area_id",
 	fields: []registryField{
 		{name: "name", check: checkName, schema: `{"type": "string", "minLength": 1, "maxLength": 100, "description": "The area's name."}`},
 		{name: "icon", check: checkIcon, nullable: true, schema: `{"type": ["string", "null"], "pattern": "^[a-z0-9-]{1,32}:[a-z0-9-]{1,64}$", "description": "An icon, for example mdi:sofa; null clears it."}`},
@@ -142,7 +144,7 @@ var areaRegistry = registry{
 // (components/config/label_registry.py:73-78, :126-132). A label carries no
 // label; the gate keeps every label the owner's rules name out of reach.
 var labelRegistry = registry{
-	kind: KindLabel, target: rules.TargetLabel, noun: "a label", plural: "labels", command: "config/label_registry", idKey: "label_id",
+	kind: KindLabel, target: rules.TargetLabel, noun: phrase.Noun{English: "label", Article: "a", German: "Label", Gender: phrase.Neuter}, plural: "labels", command: "config/label_registry", idKey: "label_id",
 	fields: []registryField{
 		{name: "name", check: checkName, schema: `{"type": "string", "minLength": 1, "maxLength": 100, "description": "The label's name."}`},
 		{name: "color", check: checkColor, nullable: true, schema: `{"type": ["string", "null"], "description": "A colour, as #RRGGBB or one of the theme colours such as red, indigo, light-grey; null clears it."}`},
@@ -302,7 +304,7 @@ func (r registry) read(ctx context.Context, core Core, id string) (state map[str
 	}
 	state, ok := all[id]
 	if !ok {
-		return nil, "", fmt.Errorf("there is no %s %s", strings.TrimPrefix(strings.TrimPrefix(r.noun, "an "), "a "), id)
+		return nil, "", fmt.Errorf("there is no %s %s", r.noun.English, id)
 	}
 	_ = json.Unmarshal(state["name"], &name)
 	return state, name, nil
@@ -423,8 +425,8 @@ func (r registry) create() Tool {
 	}
 	return Tool{
 		Name:        name + "_create",
-		Title:       "Create " + r.noun,
-		Description: "Creates " + r.noun + "." + note + changeNote,
+		Title:       "Create " + r.noun.Indefinite(),
+		Description: "Creates " + r.noun.Indefinite() + "." + note + changeNote,
 		Tier:        R2,
 		Class:       rules.Configure(string(r.kind)), Subjects: subjects,
 		Kind:      r.kind,
@@ -450,7 +452,7 @@ func (r registry) create() Tool {
 				return Change{}, fmt.Errorf("encode the requested state: %w", err)
 			}
 			return Change{
-				Summary: "Create " + r.noun, After: after, Left: r.left,
+				Sentence: phrase.Sentence{Form: phrase.Create, Noun: r.noun}, After: after, Left: r.left,
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 					var created map[string]json.RawMessage
 					if err := core.Call(ctx, r.command+"/create", fields, &created); err != nil {
@@ -468,7 +470,7 @@ func (r registry) create() Tool {
 		// nothing refers to it: a deletion takes every assignment with it.
 		Revert: func(ctx context.Context, core Core, object string, _, _ json.RawMessage) (Change, error) {
 			if r.unused == nil {
-				return Change{}, errors.New("a creation of " + r.noun + " is not undone")
+				return Change{}, errors.New("a creation of " + r.noun.Indefinite() + " is not undone")
 			}
 			present, name, err := r.read(ctx, core, object)
 			if err != nil {
@@ -482,7 +484,7 @@ func (r registry) create() Tool {
 				return Change{}, fmt.Errorf("encode the present state: %w", err)
 			}
 			return Change{
-				Summary: "Delete " + r.noun + " " + object, Object: object, Name: name, Before: before,
+				Sentence: phrase.Sentence{Form: phrase.Delete, Noun: r.noun, Object: object}, Object: object, Name: name, Before: before,
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 					if err := core.Call(ctx, r.command+"/delete", map[string]string{r.idKey: object}, nil); err != nil {
 						return "", nil, fmt.Errorf("%s/delete: %w", r.command, err)
@@ -530,7 +532,7 @@ func (r registry) update() Tool {
 	}
 	return Tool{
 		Name:  name + "_update",
-		Title: "Change " + r.noun,
+		Title: "Change " + r.noun.Indefinite(),
 		Description: "Changes the fields of one " + name + " that are named; the others stay as they are." + release +
 			changeNote,
 		Tier:  R2,
@@ -600,7 +602,7 @@ func (r registry) planUpdate(ctx context.Context, core Core, id string, fields m
 		return Change{}, fmt.Errorf("encode the requested state: %w", err)
 	}
 	return Change{
-		Summary: "Change " + r.noun + " " + id, Object: id, Name: name,
+		Sentence: phrase.Sentence{Form: phrase.Change, Noun: r.noun, Object: id}, Object: id, Name: name,
 		Before: before, After: after, Left: r.left,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 			message := maps.Clone(fields)
@@ -841,6 +843,12 @@ func areaExists(ctx context.Context, core Core, value json.RawMessage) error {
 	return nil
 }
 
+// entityNoun is what an entity of the entity registry is called in a
+// sentence.
+func entityNoun() phrase.Noun {
+	return phrase.Noun{English: "entity", Article: "an", German: "Entität", Gender: phrase.Feminine}
+}
+
 func planEntityUpdate(ctx context.Context, core Core, entity string, fields map[string]json.RawMessage) (Change, error) {
 	present, name, err := entityState(ctx, core, entity)
 	if err != nil {
@@ -857,7 +865,7 @@ func planEntityUpdate(ctx context.Context, core Core, entity string, fields map[
 		return Change{}, fmt.Errorf("encode the requested state: %w", err)
 	}
 	return Change{
-		Summary: "Change the entity " + entity, Object: entity, Name: name, Before: before, After: after,
+		Sentence: phrase.Sentence{Form: phrase.Change, Noun: entityNoun(), Object: entity}, Object: entity, Name: name, Before: before, After: after,
 		Left: func(ctx context.Context, core Core, entity string) (json.RawMessage, error) {
 			state, _, err := entityState(ctx, core, entity)
 			if err != nil {
