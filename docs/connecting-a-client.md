@@ -37,7 +37,8 @@ The address a client connects to is `public_url` followed by `/mcp`.
 ## Approving a client
 
 1. Add the MCP address to your client. It opens a browser window.
-2. The window shows **Waiting for approval** and a code such as
+2. The window shows **Waiting for approval** (in German **Warten auf
+   Freigabe**, when the browser asks for German first) and a code such as
    `K7QM-2XHD`.
 3. In Home Assistant, open **ha-airlock** in the sidebar. The card
    **Applications** lists the request under

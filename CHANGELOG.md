@@ -325,6 +325,18 @@ All notable changes to ha-airlock are recorded here. The format follows
   waiting call is German for an administrator who chose German, English
   for one who did not, English in the audit log's denial, and a name the
   client sends is in neither (step 6, slice 5-4).
+- **The authorization pages speak German and English.** The page a
+  client's browser waits on and the page that refuses a request choose
+  their language from the browser's `Accept-Language` among German and
+  English, English otherwise; there is no Home Assistant user on these
+  pages, so no stored choice comes first. Their words come from the same
+  catalogue as the approval sentence (`internal/phrase`), which now also
+  holds the one match of `Accept-Language` the sidebar page uses. Nothing
+  of the header is written into a page, and the pages answer with
+  `Vary: Accept-Language`. The errors sent to a client's redirect URI are
+  OAuth's and stay English. Guard: the waiting page and a refusal, as the
+  server is built, are German for a German browser, English for any
+  other, and a header carrying markup is in neither (step 6, slice 5-5).
 
 ### Fixed
 

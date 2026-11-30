@@ -1047,3 +1047,48 @@ func TestTheAppsOwnSwitchIsNotControlledWhateverTheRules(t *testing.T) {
 		})
 	}
 }
+
+// The authorization server's pages, as main builds the server, speak the
+// language of the browser that opens them, chosen from the languages the
+// server speaks: the waiting page and the refusal alike. The header only
+// chooses; it is never written into the page.
+func TestAuthorizationPagesSpeakTheBrowsersLanguage(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, `{"public_url":"`+publicURL+`/"}`)
+	browser, waitURL, userCode := r.startAuthorization(t)
+	fetch := func(target, acceptLanguage string) page {
+		t.Helper()
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, target, http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("Accept-Language", acceptLanguage)
+		return fetchPage(t, browser, req)
+	}
+	gone := publicURL + oauth.PathAuthorize + "/wait?request=unknown"
+	for _, c := range []struct {
+		target, header, lang, words string
+		status                      int
+	}{
+		{waitURL, "de-DE,de;q=0.9,en;q=0.8", "de", "Warten auf Freigabe", http.StatusOK},
+		{waitURL, "en-US,en;q=0.9,de;q=0.8", "en", "Waiting for approval", http.StatusOK},
+		{waitURL, `de"><script>x</script>`, "en", "Waiting for approval", http.StatusOK},
+		{gone, "de", "de", "Diese Anfrage ist abgelaufen", http.StatusBadRequest},
+		{gone, "fr-FR", "en", "This request has expired", http.StatusBadRequest},
+		{gone, `de"><script>x</script>`, "en", "This request has expired", http.StatusBadRequest},
+	} {
+		got := fetch(c.target, c.header)
+		if got.status != c.status || !strings.Contains(got.body, `<html lang="`+c.lang+`">`) || !strings.Contains(got.body, c.words) {
+			t.Errorf("%s with Accept-Language %q: status %d, want lang %q and %q in\n%s", c.target, c.header, got.status, c.lang, c.words, got.body)
+		}
+		if c.status == http.StatusOK && !strings.Contains(got.body, userCode) {
+			t.Errorf("Accept-Language %q: the waiting page lost its code %s", c.header, userCode)
+		}
+		if strings.Contains(got.body, "x</script") || strings.Contains(got.body, "x&lt;/script") {
+			t.Errorf("Accept-Language %q is written into the page:\n%s", c.header, got.body)
+		}
+		if got.header.Get("Vary") != "Accept-Language" {
+			t.Errorf("Accept-Language %q: Vary %q", c.header, got.header.Get("Vary"))
+		}
+	}
+}

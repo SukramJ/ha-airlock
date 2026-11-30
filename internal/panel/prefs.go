@@ -6,8 +6,8 @@ package panel
 import (
 	"log/slog"
 	"net/http"
-	"slices"
 
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/prefs"
 )
 
@@ -30,7 +30,7 @@ type preferenceView struct {
 // or one the page does not speak, so a stored value the page cannot draw
 // falls back to the browser's language instead of reaching the page.
 func (a *API) chosenLanguage(user string) string {
-	if l := a.prefs.Get(user).Language; slices.Contains(languages, l) {
+	if l := a.prefs.Get(user).Language; phrase.Language(l).Supported() {
 		return l
 	}
 	return ""
@@ -42,7 +42,7 @@ func (a *API) language(r *http.Request, user string) string {
 	if l := a.chosenLanguage(user); l != "" {
 		return l
 	}
-	return pageLanguage(r.Header.Get("Accept-Language"))
+	return pageLanguage(r)
 }
 
 func (a *API) preferences(w http.ResponseWriter, r *http.Request, userID string) {
@@ -58,7 +58,7 @@ func (a *API) setPreferences(w http.ResponseWriter, r *http.Request, userID stri
 	if !readBody(w, r, &asked) {
 		return
 	}
-	if asked.Language == nil || (*asked.Language != "" && !slices.Contains(languages, *asked.Language)) {
+	if asked.Language == nil || (*asked.Language != "" && !phrase.Language(*asked.Language).Supported()) {
 		writeError(w, http.StatusBadRequest, KeyLanguageUnknown)
 		return
 	}

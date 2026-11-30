@@ -41,7 +41,11 @@ The owner decided:
    for the smaller dependency set and the single toolchain; the owner
    chose Lit for the closer fit. The reasons are on record here.
 7. **The page speaks German and English,** following the browser's
-   language, English otherwise.
+   language, English otherwise. Amended by the owner on 2026-11-30: the
+   server resolves the language per Home Assistant user — what the
+   administrator chose on the page, then the browser's `Accept-Language`,
+   then English — and the authorization server's waiting and refusal
+   pages follow the browser's `Accept-Language` the same way.
 
 The Never list of `CONCEPT.md` §4 stands; the owner confirmed it. The
 owner added one boundary: the only App ha-airlock may not change or
@@ -340,7 +344,10 @@ until their part was replaced; the last of them went in step 6.
   (`CLAUDE.md`): its licence checked, a `CHANGELOG.md` entry, as few as
   the page needs. Lit is BSD-3-Clause.
 - **Texts in German and English** live in the bundle; the server's
-  messages that the page shows are keys, not sentences.
+  messages that the page shows are keys, not sentences. The approval
+  sentence and the authorization server's pages are rendered by the server
+  from one catalogue (`internal/phrase`): English in the audit log, the
+  reader's language on a page.
 
 ## Consequences
 
