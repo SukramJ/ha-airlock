@@ -3,7 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 3b-2 merged (what-if on the page)
+## 2026-11-30 — rules_hash per record merged (#85, 0.18.0-dev)
+
+- Every `tool_call` record decided under the rules carries `rules_hash`
+  (the gate reads set and hash together through `InForce`); so does a
+  label undo's `change_undone` record (owner's choice). Refusals before
+  the rules are read carry none. A label undo while the rules are broken
+  now says "the owner's rules cannot be read".
+- Guards: `TestServedToolCallRecordNamesTheRuleSetItWasDecidedUnder`
+  (record hash == what-if hash, before and after a rule change) and
+  `TestUndoOfAChangeToALabelARuleNowNamesIsRefused`; both bitten.
+- Fable read: the medium (record order vs. a racing `rules` entry) was a
+  doc claim, now corrected in `docs/audit-log.md`; the lows were fixed.
+  Left unverified: an entry over the audit's size limit fails the append
+  after the tool ran (predates this slice; check the MCP body limit).
+- Not measured on the instance yet: after the owner updates the App to
+  0.18.0-dev, one real call's record should carry the hash the page's
+  what-if names.
+
+**Next:** step 6, slice 4 (forms out of `internal/oauth`), per
+`notes/adr0007-step6-plan.md`.
+
+## Before: 2026-11-30 — step 6, slice 3b-2 merged (what-if on the page)
 
 **Slice 3b-2** is merged (#81, 0.17.0-dev):
 - `POST api/v1/what-if` (`{client, tool, arguments}`, strict decoding)
