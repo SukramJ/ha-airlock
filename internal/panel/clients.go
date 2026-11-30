@@ -27,8 +27,10 @@ var (
 
 // Clients are the MCP clients: those approved, one entry per grant, and
 // those that wait for an administrator's decision, with the way to decide
-// one and to end a grant. Every decision and every revocation is recorded
-// in the audit log by the implementation, with the administrator named.
+// one and to end a grant. A decision takes effect only once it is in the
+// audit log, with the administrator named. A revocation takes effect even
+// when its record cannot be written: a failure to record must not keep a
+// grant alive.
 type Clients interface {
 	Approved() []Client
 	Waiting() []WaitingClient
@@ -184,8 +186,10 @@ func (a *API) decideClient(w http.ResponseWriter, r *http.Request, userID string
 
 // revoke ends a grant for the administrator the guard names. A grant that
 // does not exist answers 404. A grant that ended but could not be saved
-// answers 500: its tokens no longer work, but it may return after a
-// restart.
+// answers 500: its tokens no longer work, but the grant is still in the
+// file until the store's next successful save, and would return with a
+// restart before it. Revoking again cannot help: the grant is no longer
+// known to the store.
 func (a *API) revoke(w http.ResponseWriter, r *http.Request, userID string) {
 	var asked struct {
 		Grant string `json:"grant"`
@@ -209,7 +213,7 @@ func (a *API) revoke(w http.ResponseWriter, r *http.Request, userID string) {
 		writeError(w, http.StatusNotFound, "That application is not approved any more.")
 	default:
 		writeError(w, http.StatusInternalServerError,
-			"Access ended, but the change could not be saved: it may come back after a restart. Revoke it again.")
+			"Access ended now, but the change could not be saved. If ha-airlock restarts before it next saves its grants, the application may get its access back: check the App's log, and look at this list after a restart.")
 	}
 	a.logger.WarnContext(r.Context(), "revoke",
 		slog.String("grant", asked.Grant), slog.String("user", userID), slog.Any("error", err))

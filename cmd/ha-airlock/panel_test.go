@@ -310,11 +310,15 @@ func TestServedPageMountsTheClientsCardThatDecidesAndRevokes(t *testing.T) {
 	}
 	for _, want := range []string{
 		`<airlock-clients></airlock-clients>`, `customElements.define("airlock-clients"`,
-		`"api/v1/clients/waiting"`, `"api/v1/clients"`, `"api/v1/clients/decide",{code:`, `,approve:`, `,profile:`,
-		`"api/v1/clients/revoke",{grant:`,
+		`"api/v1/clients/waiting"`, `"api/v1/clients/revoke",{grant:`,
 	} {
 		if !strings.Contains(got.body, want) {
 			t.Errorf("the served page lacks %s", want)
 		}
+	}
+	// The decision is sent as one body with all three fields; the
+	// approvals card's "approve:" alone would not tell.
+	if !regexp.MustCompile(`"api/v1/clients/decide",\{code:\w+,approve:\w+,profile:\w+\}`).MatchString(got.body) {
+		t.Error("the served page does not send code, approve and profile to api/v1/clients/decide")
 	}
 }

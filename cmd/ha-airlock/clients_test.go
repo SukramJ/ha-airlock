@@ -81,6 +81,14 @@ func TestServedClientRequestIsListedAndDeniedOnThePage(t *testing.T) {
 		Waiting []waitingClient `json:"waiting"`
 	}
 	r.listed(t, "/api/v1/clients/waiting", &listed)
+	wait, err := url.Parse(waitURL)
+	if err != nil || wait.Query().Get("request") == "" {
+		t.Fatalf("wait address %q names no request", waitURL)
+	}
+	shown := r.apiRequest(t, http.MethodGet, "/api/v1/clients/waiting", "admin-user-id", "system-admin", r.pageToken(t))
+	if strings.Contains(shown.body, wait.Query().Get("request")) {
+		t.Fatalf("the waiting list carries the browser's secret request id: %s", shown.body)
+	}
 	if len(listed.Waiting) != 1 || listed.Waiting[0].Code != userCode || listed.Waiting[0].ClientID != testClientID {
 		t.Fatalf("the page does not list the request with the browser's code %s: %+v", userCode, listed.Waiting)
 	}

@@ -314,7 +314,7 @@ var waitPage = template.Must(template.New("wait").Parse(`<!doctype html><html la
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ha-airlock: waiting for approval</title>` + pageStyle + `</head><body>
 <h1>Waiting for approval</h1>
 <p><strong>{{.Client}}</strong> ({{.ClientHost}}) asks for access to Home Assistant through ha-airlock.</p>
-<p>Open <strong>ha-airlock</strong> in the Home Assistant sidebar and approve the request that shows this code:</p>
+<p>Open <strong>ha-airlock</strong> in the Home Assistant sidebar, then its new page, and approve the request that shows this code:</p>
 <p class="code">{{.Code}}</p>
 <p><small>Approve only if you started this yourself and the code matches. This page continues on its own once you have decided. The request expires after ten minutes.</small></p>
 </body></html>`))

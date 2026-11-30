@@ -78,7 +78,10 @@ last used. An application approved twice has two grants, each listed and
 revoked on its own. **Revoke access**, confirmed with **Revoke**, ends
 that grant's access at once: its tokens stop working. The audit log
 records `grant_revoked` with "revoked by user" and the administrator's
-Home Assistant user id. The card reads the grants from `api/v1/clients`
+Home Assistant user id; the record names the client, not which of its
+grants. The access ends even if that record cannot be written. If the
+grants cannot be saved, the page says so: the access has ended, but a
+restart before the next successful save can bring it back. The card reads the grants from `api/v1/clients`
 and revokes through `api/v1/clients/revoke`.
 
 Access also ends by itself when an application has not used it for thirty

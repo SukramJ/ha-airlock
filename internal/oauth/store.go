@@ -87,12 +87,12 @@ const (
 	StatusDenied   Status = "denied"
 )
 
-// Pending is a parked authorization request as the consent screen shows it.
+// Pending is a parked authorization request as the sidebar page shows it.
 type Pending struct {
 	// ID identifies the request to the browser that started it. It is a
 	// secret of that browser: whoever holds it receives the code.
 	ID string
-	// UserCode is shown in the waiting browser and on the consent screen,
+	// UserCode is shown in the waiting browser and on the sidebar page,
 	// for the administrator to compare.
 	UserCode  string
 	Request   Request

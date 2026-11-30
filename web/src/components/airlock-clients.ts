@@ -2,6 +2,7 @@
 // Copyright (C) 2026 SukramJ.
 
 import { LitElement, css, html, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 
 import {
   getClients,
@@ -251,11 +252,18 @@ export class AirlockClients extends LitElement {
     `;
   }
 
+  // Both lists are keyed by code and grant: a request or grant that leaves
+  // the list must not hand its profile select or its confirmation to the
+  // one that moves into its place.
   private renderWaiting(waiting: WaitingClient[]) {
     return html`<h3>Waiting for your approval</h3>
       ${waiting.length === 0
         ? html`<p>No application is waiting.</p>`
-        : waiting.map((w) => this.renderRequest(w))}`;
+        : repeat(
+            waiting,
+            (w) => w.code,
+            (w) => this.renderRequest(w),
+          )}`;
   }
 
   private renderRequest(w: WaitingClient) {
@@ -300,7 +308,11 @@ export class AirlockClients extends LitElement {
     return html`<h3>Approved</h3>
       ${approved.length === 0
         ? html`<p>No application is approved.</p>`
-        : approved.map((c) => this.renderGrant(c))}`;
+        : repeat(
+            approved,
+            (c) => c.grant,
+            (c) => this.renderGrant(c),
+          )}`;
   }
 
   private renderGrant(c: Client) {
