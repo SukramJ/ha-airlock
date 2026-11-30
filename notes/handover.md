@@ -3,7 +3,57 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 4-5 merged (halt, #96, 0.23.0-dev)
+## 2026-11-30 — step 6, slice 3c merged (rules, #99, 0.24.0-dev)
+
+- Store: `rulestore.Check(text) (set, hash, err)` pure (Apply calls it);
+  `ErrTooLarge`; `Presets()` (read-everything, control-lights-and-switches
+  allow, configure-helpers ask); `Preset()` stays the reset target.
+- Panel (`internal/panel/draft.go`): `POST api/v1/rules/check {base,
+  rules}` → `{valid, error, hash, shown, in_force, stale, count, rules:
+  {added, removed, changed}, loosens, effects, unread}`, writes nothing;
+  `POST api/v1/rules {base, rules, shown}` (409 stale base; a loosening
+  draft needs `shown` = sha256(in_force + "\n" + draft hash), any other
+  non-empty `shown` 409; 400 invalid, 413, 503 broken; the record names
+  the draft hash); `POST api/v1/rules/accept {shown}`, `POST
+  api/v1/rules/reset {}` (409 in order/stale); `GET api/v1/presets`.
+  `panel.Rules` has Apply/Accept/Reset; route table carries a limit
+  (`RulesBodyLimit` 1 MiB for check/apply, else 64 KiB) via
+  `Guard.ProtectWithin`.
+- Loosening (rule level, decides the 409): added/enabled granting rule;
+  removed/disabled restricting rule; effect made looser; any change of
+  what a granting or restricting rule matches; a label no rule names any
+  more (the gate's `ruleLabelUntouched` guard goes with it). Effect level:
+  `decideRow` on base and draft for approved clients over one snapshot,
+  entities only; Core unreadable → `unread`, apply never depends on it.
+- Page: card "Rules" (`web/src/components/airlock-rules.ts`): JSON
+  textarea, Check, Apply only for the checked unchanged text (second press
+  when loosening; a failed apply drops the check), Accept/Reset on a
+  second press, presets appended in the browser (`JSON.parse`), event
+  `airlock-rules-changed` reloads the status card. Not asked of the owner:
+  the loosening definition, the browser-side preset append.
+- Form page: show-only (count, hash or broken reason, link), no token;
+  `POST /rules`, `/rules/accept`, `/rules/reset` 404. `oauth.Rules` is
+  `View()` only. repoguard: `internal/panel` importable by cmd and oauth.
+  Test helpers: `pageToken` reads the `airlock-token` meta of `/app`;
+  `setRules` checks and applies by JSON (`cmd/ha-airlock/rules_test.go`).
+- Guards: 12 bites (see PR #99). Fable read: medium (shown not bound to
+  the set in force — a stale 409 then one more press applied unseen) and
+  four lows fixed in the PR. Known: CPU cost of the effect difference near
+  the 256 KiB bound not measured; tools without an entity target appear at
+  rule level only.
+- Not measured on the instance: 0.19–0.24.0-dev's cards. Needs the owner
+  to update the App; then check and apply a draft on the new page (e.g.
+  add a rule for `input_boolean.ha_airlock_test`), plus the earlier open
+  measurements.
+
+**Next:** slice 4-6, the closing PR (plan section "Slice 4", 4-6): `/`
+serves the shell, `consent.go` goes, the policy-file notice
+(`serve.go` `policyFiles`) moves to the app, no `unsafe-inline` /
+`form-action` on any Ingress answer, the oauth entry in the repoguard map
+re-cut. Security path (the page's shell and guard): coordinating session,
+Fable read before merge.
+
+## Before: 2026-11-30 — step 6, slice 4-5 merged (halt, #96, 0.23.0-dev)
 
 - `POST api/v1/halt {engage}` (`internal/panel/halt.go`; `engage` is
   `*bool`, strict body) → `halt.Switch.Set` for the guard's user; answers
