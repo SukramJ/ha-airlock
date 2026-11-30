@@ -15,6 +15,7 @@ state before, and whether the cut is right.
 - [0005 — An action waits for approval and is repeated; entities are released by a label](0005-actions-wait-for-approval-and-entities-are-released-by-label.md) — the release by label is superseded by 0007
 - [0006 — A configuration change is shown as a difference, bound to the state it was shown against, and can be undone](0006-configuration-changes-are-shown-as-a-difference-and-can-be-undone.md)
 - [0007 — Access is decided by rules over Home Assistant's own selectors; a denial cannot be lifted](0007-access-is-decided-by-rules-over-home-assistant-selectors.md)
+- [0008 — Configuration that acts is written only in a shape the server can read, and every entity it names is decided by the rules](0008-configuration-that-acts-is-checked-by-its-content.md) — supersedes 0006's *Configuration that acts* and *Dashboards*
 
 Decisions without an ADR yet are recorded in
 [`CONCEPT.md`](https://github.com/SukramJ/ha-airlock/blob/main/CONCEPT.md) §3.
