@@ -3,6 +3,41 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-11-30 — step 6, slice 5-5 merged (OAuth pages, #113, 0.30.0-dev): slice 5 complete
+
+- Plan: `notes/adr0007-step6-plan.md`, "Slice 5". 5-1 #105, 5-2 #107, 5-3 #109, 5-4 #111, 5-5 #113.
+- `internal/phrase` now holds the one Accept-Language match
+  (`Match`, `Languages`, `Language.Supported`; moved unchanged from
+  `panel/lang.go`, which keeps only the Ingress citation) and the
+  authorization pages' words (`AuthorizeWords`, `Refusal{Reason,
+  Parameter}`, `Reasons()`). Decision 4's "catalogue of decision 1" was
+  read as `internal/phrase`; no wizard asked.
+- `internal/oauth`: wait and refusal pages render `lang` and words from
+  `phrase.Match(Accept-Language)` (no HA user there, so no stored choice),
+  `Vary: Accept-Language`. Redirect-URI `error_description`s stay English
+  (OAuth's, read by the client).
+- ADR 0007 decision 7 amended to the owner's language decision;
+  `docs/connecting-a-client.md` names the German heading.
+- Guard: `TestAuthorizationPagesSpeakTheBrowsersLanguage`
+  (`cmd/ha-airlock/serve_test.go`), bite proven twice (oauth language
+  forced English; refusal rendered English). Completeness:
+  `TestEveryRefusalIsSaidInEveryLanguage`, `TestEveryAuthorizeWordIsSaidInEveryLanguage`.
+- Fable read: no high/medium; German wording low fixed; header-parsing
+  cost on the public pages accepted (Go's 1 MB header limit, same parser
+  as the sidebar).
+- Lesson: `make ci` from a background shell lacks `$HOME/go/bin`, and the
+  Makefile's gofumpt check then passes silently (`gofumpt -l` not found →
+  empty output). Export the PATH first.
+
+**Measure on the instance (0.30.0-dev):** start a client authorization in
+a German browser: "Warten auf Freigabe" with the code; an expired wait URL
+shows "Anfrage abgelehnt"; plus the open measurements of 5-1 to 5-4.
+
+**Next:** step 6 of ADR 0007 is built. Measure 0.26.0-dev to 0.30.0-dev
+on the instance; then the owner chooses the next step (open in
+`CLAUDE.md`: scenes, automations, scripts and dashboards in R2, tiers
+above R2) — a Fable plan and a wizard.
+
 ## 2026-11-30 — step 6, slice 5-4 merged (approval sentence, #111, 0.29.0-dev)
 
 - Plan: `notes/adr0007-step6-plan.md`, "Slice 5". 5-1 #105, 5-2 #107, 5-3 #109, 5-4 #111.
