@@ -1,0 +1,161 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package panel
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"slices"
+	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/approval"
+)
+
+// Approvals are the tool calls that wait for an administrator's decision,
+// and the way to decide one. The decision takes effect once it is in the
+// audit log; the call runs when the client repeats it.
+type Approvals interface {
+	Pending() []approval.Request
+	Decide(ctx context.Context, id string, approve bool, by string) error
+}
+
+// statesTimeout bounds how long the list of waiting calls waits for the
+// states of the entities they act on.
+const statesTimeout = 5 * time.Second
+
+// waitingEntity is an entity a waiting call acts on, with the state Home
+// Assistant gives it now. Known is false when it gave none.
+type waitingEntity struct {
+	ID    string `json:"id"`
+	Name  string `json:"name,omitempty"`
+	State string `json:"state"`
+	Known bool   `json:"known"`
+}
+
+// waitingCall is a call as the page shows it for a decision. Every field
+// comes from the server: the summary from the tool's declaration, the
+// names and states from Home Assistant, the arguments after redaction,
+// the change laid out field by field. The key the approval is bound to is
+// not shown.
+type waitingCall struct {
+	ID         string          `json:"id"`
+	Client     string          `json:"client"`
+	ClientName string          `json:"client_name,omitempty"`
+	Tool       string          `json:"tool"`
+	Summary    string          `json:"summary"`
+	Arguments  json.RawMessage `json:"arguments"`
+	Entities   []waitingEntity `json:"entities"`
+	Change     *ChangeView     `json:"change,omitempty"`
+	Created    time.Time       `json:"created"`
+	Expires    time.Time       `json:"expires"`
+	// Waiting is how long the call has waited, in whole seconds, by the
+	// server's clock.
+	Waiting int64 `json:"waiting_seconds"`
+}
+
+// approvalList returns the calls that wait for a decision, oldest first.
+// The entities' states are read from Home Assistant; without an answer the
+// list is still given, every state unknown, so that a decision stays
+// possible.
+func (a *API) approvalList(w http.ResponseWriter, r *http.Request, _ string) {
+	names := map[string]string{}
+	for _, c := range a.clients() {
+		names[c.ID] = c.Name
+	}
+	waiting := a.approvals.Pending()
+	states := a.statesOf(r.Context(), waiting)
+	now := time.Now()
+	out := make([]waitingCall, 0, len(waiting))
+	for i := range waiting {
+		p := &waiting[i]
+		call := waitingCall{
+			ID: p.ID, Client: p.Client, ClientName: names[p.Client], Tool: p.Tool, Summary: p.Summary,
+			Arguments: p.Arguments, Entities: make([]waitingEntity, 0, len(p.Entities)),
+			Created: p.CreatedAt.UTC(), Expires: p.Expires.UTC(), Waiting: int64(now.Sub(p.CreatedAt) / time.Second),
+		}
+		if len(call.Arguments) == 0 {
+			call.Arguments = json.RawMessage(`{}`)
+		}
+		for _, e := range p.Entities {
+			state, known := states[e.ID]
+			call.Entities = append(call.Entities, waitingEntity{ID: e.ID, Name: e.Name, State: state, Known: known})
+		}
+		if p.Change != nil {
+			call.Change = viewOf(p.Change)
+		}
+		out = append(out, call)
+	}
+	writeJSON(w, struct {
+		Approvals []waitingCall `json:"approvals"`
+	}{out})
+}
+
+// statesOf reads the present state of every entity the waiting calls act
+// on. Core has no command for single states over the WebSocket API, so all
+// are read and the named ones kept. A failure is logged and answers none.
+func (a *API) statesOf(ctx context.Context, waiting []approval.Request) map[string]string {
+	var ids []string
+	for i := range waiting {
+		for _, e := range waiting[i].Entities {
+			ids = append(ids, e.ID)
+		}
+	}
+	if len(ids) == 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(ctx, statesTimeout)
+	defer cancel()
+	var all []struct {
+		EntityID string `json:"entity_id"`
+		State    string `json:"state"`
+	}
+	if err := a.core.Call(ctx, "get_states", nil, &all); err != nil {
+		a.logger.WarnContext(ctx, "entity states could not be read for the waiting calls", slog.Any("error", fmt.Errorf("get_states: %w", err)))
+		return nil
+	}
+	out := make(map[string]string, len(ids))
+	for i := range all {
+		if slices.Contains(ids, all[i].EntityID) {
+			out[all[i].EntityID] = all[i].State
+		}
+	}
+	return out
+}
+
+// decide records the decision of the administrator the guard names on a
+// waiting call. Approve must be given: a request that does not say what it
+// decides decides nothing. A call that does not wait, because it never
+// did, expired or was decided already, answers 404.
+func (a *API) decide(w http.ResponseWriter, r *http.Request, userID string) {
+	var asked struct {
+		ID      string `json:"id"`
+		Approve *bool  `json:"approve"`
+	}
+	if !readBody(w, r, &asked) {
+		return
+	}
+	if asked.ID == "" || asked.Approve == nil {
+		writeError(w, http.StatusBadRequest, "Name the call and the decision.")
+		return
+	}
+	err := a.approvals.Decide(r.Context(), asked.ID, *asked.Approve, userID)
+	switch {
+	case err == nil:
+		writeJSON(w, struct {
+			ID       string `json:"id"`
+			Approved bool   `json:"approved"`
+		}{asked.ID, *asked.Approve})
+		return
+	case errors.Is(err, approval.ErrUnknown):
+		writeError(w, http.StatusNotFound, "That call has expired or was already decided.")
+	default:
+		writeError(w, http.StatusInternalServerError, "The decision could not be recorded and did not take effect.")
+	}
+	a.logger.WarnContext(r.Context(), "decision on a waiting call",
+		slog.String("approval", asked.ID), slog.String("user", userID), slog.Any("error", err))
+}

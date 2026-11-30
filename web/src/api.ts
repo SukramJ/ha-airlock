@@ -270,3 +270,39 @@ export const getChanges = (): Promise<ChangeList> => getJSON<ChangeList>("api/v1
 export function postUndo(id: string): Promise<{ id: string; undone: boolean }> {
   return postJSON<{ id: string; undone: boolean }>("api/v1/changes/undo", { id });
 }
+
+// An entity a waiting call acts on, with the state Home Assistant gives it
+// now; known is false when it gave none.
+export interface WaitingEntity {
+  id: string;
+  name?: string;
+  state: string;
+  known: boolean;
+}
+
+// A call that waits for the administrator's decision. Every field comes
+// from the server: the summary from the tool's declaration, names and
+// states from Home Assistant, the arguments after redaction.
+export interface WaitingCall {
+  id: string;
+  client: string;
+  client_name?: string;
+  tool: string;
+  summary: string;
+  arguments: unknown;
+  entities: WaitingEntity[];
+  change?: ChangeView;
+  created: string;
+  expires: string;
+  waiting_seconds: number;
+}
+
+export interface ApprovalList {
+  approvals: WaitingCall[];
+}
+
+export const getApprovals = (): Promise<ApprovalList> => getJSON<ApprovalList>("api/v1/approvals");
+
+export function postDecision(id: string, approve: boolean): Promise<{ id: string; approved: boolean }> {
+  return postJSON<{ id: string; approved: boolean }>("api/v1/approvals/decide", { id, approve });
+}

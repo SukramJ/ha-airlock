@@ -5,7 +5,6 @@ package main
 
 import (
 	"net/http"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -152,13 +151,12 @@ func TestRegistryObjectsAreChangedOnlyAfterApprovalAndAreJournalledAndUndone(t *
 			if isError || !strings.HasPrefix(text, "NOT RUN YET") || len(r.sentCore(c.write)) != 0 {
 				t.Fatalf("call before the approval: isError = %t, sent %v, %s", isError, r.sentCore(c.write), text)
 			}
-			shown := r.asAdmin(t, http.MethodGet, "/", nil).body
-			id, token := actionIDRE.FindStringSubmatch(shown), formTokenRE.FindStringSubmatch(shown)
-			if !strings.Contains(shown, c.shown) || id == nil || token == nil {
-				t.Fatalf("the sidebar page does not show %q with a form:\n%s", c.shown, shown)
+			waiting := r.approvals(t)
+			if len(waiting) != 1 || waiting[0].Summary != c.shown {
+				t.Fatalf("the sidebar page does not show %q: %+v", c.shown, waiting)
 			}
-			if got := r.asAdmin(t, http.MethodPost, "/action", url.Values{"csrf": {token[1]}, "id": {id[1]}, "action": {"approve"}}); got.status != http.StatusOK {
-				t.Fatalf("approve: status %d", got.status)
+			if got := r.decide(t, waiting[0].ID, true); got.status != http.StatusOK {
+				t.Fatalf("approve: status %d: %s", got.status, got.body)
 			}
 
 			text, isError = r.callToolWith(t, accessToken, c.tool, c.args)
@@ -261,7 +259,7 @@ func TestRegistryChangesTheServerRefuses(t *testing.T) {
 			if !strings.Contains(r.auditText(t), c.decision) {
 				t.Errorf("the audit log lacks %s:\n%s", c.decision, r.auditText(t))
 			}
-			if actionIDRE.MatchString(r.asAdmin(t, http.MethodGet, "/", nil).body) {
+			if len(r.approvals(t)) != 0 {
 				t.Error("the refused call waits on the sidebar page")
 			}
 			r.home.Mu.Lock()

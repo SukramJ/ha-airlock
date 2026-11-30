@@ -7,8 +7,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
-	"html"
 	"io"
 	"log/slog"
 	"net/http"
@@ -47,7 +45,6 @@ type web struct {
 	client  *http.Client
 	halt    *fakeSwitch
 	actions *approval.Store
-	states  *fakeStates
 	rules   *rulestore.Store
 	guard   *panel.Guard
 	log     *logBuffer
@@ -69,21 +66,6 @@ func (b *logBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
-}
-
-// fakeStates answers with the states it was given, or fails.
-type fakeStates struct {
-	states map[string]string
-	fail   bool
-	asked  [][]string
-}
-
-func (f *fakeStates) States(_ context.Context, ids []string) (map[string]string, error) {
-	f.asked = append(f.asked, ids)
-	if f.fail {
-		return nil, errors.New("core is away")
-	}
-	return f.states, nil
 }
 
 // fakeSwitch is a kill switch that remembers who operated it.
@@ -123,7 +105,6 @@ func newWebWith(t *testing.T, prepare func(dir string)) *web {
 
 	w.halt = &fakeSwitch{}
 	w.actions = approval.New(w.auditLog, nil, time.Now)
-	w.states = &fakeStates{states: map[string]string{}}
 	ruleSet, err := rulestore.Open(context.Background(), filepath.Join(w.dir, "rules.json"), w.auditLog)
 	if err != nil {
 		t.Fatalf("rules: %v", err)
@@ -133,7 +114,7 @@ func newWebWith(t *testing.T, prepare func(dir string)) *web {
 	if err != nil {
 		t.Fatalf("guard: %v", err)
 	}
-	consent, err := oauth.NewConsent(w.store, w.halt, w.actions, w.states, w.rules, w.guard, nil, logger)
+	consent, err := oauth.NewConsent(w.store, w.halt, w.actions, w.rules, w.guard, nil, logger)
 	if err != nil {
 		t.Fatalf("consent: %v", err)
 	}
@@ -717,188 +698,30 @@ func (w *web) park(t *testing.T, client, name string) approval.Request {
 	return approval.Request{}
 }
 
-func (w *web) status(t *testing.T, r approval.Request) approval.Status {
-	t.Helper()
-	status, _, err := w.actions.Resolve(context.Background(), &r)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return status
-}
-
-func TestWaitingActionIsShownAndApprovedOnThePageByAnAdministrator(t *testing.T) {
+// The form page only counts the waiting actions and sends the
+// administrator to the new page, where they are shown and decided; it
+// decides none itself.
+func TestWaitingActionsAreCountedAndLeftToTheNewPage(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	w.tokens(t, rules.ProfileLocal)
+	if _, body := w.asAdmin(t, http.MethodGet, "/", nil); !strings.Contains(body, "No action is waiting") {
+		t.Fatalf("an action waits on an empty store:\n%s", body)
+	}
 	parked := w.park(t, clientID, `Kitchen <b>ceiling</b>`)
 
 	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
-	for _, want := range []string{
-		"Turn on light.kitchen", "light.kitchen — Kitchen &lt;b&gt;ceiling&lt;/b&gt;", html.EscapeString(w.store.Grants()[0].ClientName) + " (", "light_turn_on",
-		`name="id" value="` + parked.ID + `"`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the page lacks %q", want)
-		}
+	if !strings.Contains(body, "<strong>1 waiting.</strong>") || !strings.Contains(body, `<a href="app">Open the new page</a>`) {
+		t.Fatalf("the page does not count the waiting action:\n%s", body)
 	}
-	if strings.Contains(body, "<b>ceiling") || strings.Contains(body, parked.Key) {
-		t.Fatalf("the page shows the entity name as markup, or the key:\n%s", body)
+	if strings.Contains(body, "ceiling") || strings.Contains(body, parked.ID) || strings.Contains(body, "light.kitchen") {
+		t.Fatalf("the page shows the waiting action itself:\n%s", body)
 	}
-
-	resp, body := w.asAdmin(t, http.MethodPost, "/action", url.Values{"csrf": {w.csrf(t)}, "id": {parked.ID}, "action": {"approve"}})
-	if resp.status != http.StatusOK || !strings.Contains(body, "Approved. The action runs") || !strings.Contains(body, "No action is waiting") {
-		t.Fatalf("approve: %d\n%s", resp.status, body)
+	resp, _ := w.asAdmin(t, http.MethodPost, "/action", url.Values{"csrf": {w.csrf(t)}, "id": {parked.ID}, "action": {"approve"}})
+	if resp.status != http.StatusNotFound {
+		t.Fatalf("POST /action: status %d, want 404", resp.status)
 	}
-	if got := w.status(t, parked); got != approval.Approved {
-		t.Fatalf("status after approval = %d", got)
-	}
-	if audited := w.auditText(t); !strings.Contains(audited, `"event":"action_approved"`) || !strings.Contains(audited, `"approver":"`+admin+`"`) {
-		t.Fatalf("audit log:\n%s", audited)
-	}
-}
-
-// Beside a waiting action the page shows what state the entity is in now,
-// as text. Without an answer from Home Assistant the page still appears and
-// the action can still be decided.
-func TestWaitingActionShowsTheEntitysPresentState(t *testing.T) {
-	t.Parallel()
-	w := newWeb(t)
-	w.tokens(t, rules.ProfileLocal)
-
-	if _, body := w.asAdmin(t, http.MethodGet, "/", nil); len(w.states.asked) != 0 || strings.Contains(body, "State now") {
-		t.Fatalf("states were read with nothing waiting: %v", w.states.asked)
-	}
-
-	parked := w.park(t, clientID, "Kitchen")
-	w.states.states["light.kitchen"] = "<i>off</i>"
-	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
-	if !strings.Contains(body, "<dt>State now</dt><dd>&lt;i&gt;off&lt;/i&gt;</dd>") {
-		t.Fatalf("the page does not show the state as text:\n%s", body)
-	}
-	if got := w.states.asked; len(got) != 1 || len(got[0]) != 1 || got[0][0] != "light.kitchen" {
-		t.Fatalf("states asked for = %v", got)
-	}
-
-	delete(w.states.states, "light.kitchen")
-	if _, body := w.asAdmin(t, http.MethodGet, "/", nil); !strings.Contains(body, "<dt>State now</dt><dd>not known</dd>") {
-		t.Fatalf("an entity without a state is not shown as such:\n%s", body)
-	}
-
-	w.states.fail = true
-	resp, body := w.asAdmin(t, http.MethodGet, "/", nil)
-	if resp.status != http.StatusOK || !strings.Contains(body, "<dt>State now</dt><dd>not known</dd>") || !strings.Contains(body, `value="`+parked.ID+`"`) {
-		t.Fatalf("without states the action cannot be decided: %d\n%s", resp.status, body)
-	}
-}
-
-// parkChange puts a configuration change before the administrator.
-func (w *web) parkChange(t *testing.T, key string, change approval.Difference) {
-	t.Helper()
-	req := &approval.Request{
-		Key: key, Client: clientID, Tool: "input_boolean_update", Summary: "Change helper input_boolean.guest",
-		Arguments: json.RawMessage(`{}`), Change: &change,
-	}
-	if status, _, err := w.actions.Resolve(context.Background(), req); err != nil || status != approval.Waiting {
-		t.Fatalf("park: status %d, %v", status, err)
-	}
-}
-
-// A configuration change is shown field by field: what Home Assistant
-// holds now, what the application asks for, and which fields differ. Every
-// value is text, whatever it contains.
-func TestWaitingChangeIsShownFieldByField(t *testing.T) {
-	t.Parallel()
-	w := newWeb(t)
-	w.tokens(t, rules.ProfileLocal)
-	w.parkChange(t, "update", approval.Difference{
-		Kind: "helper", Object: "input_boolean.guest", Name: "Guests <i>",
-		Before: json.RawMessage(`{"name":"Guests","icon":"mdi:account","initial":false}`),
-		After:  json.RawMessage(`{"initial": false, "name":"<b>Visitors</b>"}`),
-		Note:   "A note of the server.",
-	})
-
-	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
-	for _, want := range []string{
-		"<dt>Changes</dt><dd>helper input_boolean.guest — Guests &lt;i&gt;</dd>",
-		"<th>Field</th><th>Now</th><th>After</th>",
-		`<tr class="changed"><td>icon</td><td><code>&#34;mdi:account&#34;</code></td><td></td></tr>`,
-		`<tr><td>initial</td><td><code>false</code></td><td><code>false</code></td></tr>`,
-		`<tr class="changed"><td>name</td><td><code>&#34;Guests&#34;</code></td><td><code>&#34;&lt;b&gt;Visitors&lt;/b&gt;&#34;</code></td></tr>`,
-		"was read from Home Assistant by ha-airlock", "A note of the server.",
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the page lacks %q", want)
-		}
-	}
-	if strings.Contains(body, "<b>Visitors") || strings.Contains(body, "<i>") {
-		t.Fatalf("a value of the change is shown as markup:\n%s", body)
-	}
-}
-
-func TestCreationAndDeletionAreShownAsSuch(t *testing.T) {
-	t.Parallel()
-	w := newWeb(t)
-	w.tokens(t, rules.ProfileLocal)
-	w.parkChange(t, "create", approval.Difference{Kind: "helper", After: json.RawMessage(`{"name":"Guests"}`)})
-	w.parkChange(t, "delete", approval.Difference{Kind: "helper", Object: "input_boolean.old", Before: json.RawMessage(`{"name":"Old"}`)})
-	w.parkChange(t, "odd", approval.Difference{Kind: "dashboard", Object: "test", Before: json.RawMessage(`[1]`), After: json.RawMessage(`[2]`)})
-
-	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
-	for _, want := range []string{
-		"<dt>Creates</dt><dd>helper</dd>", "<th>Field</th><th>—</th><th>After</th>",
-		`<tr class="changed"><td>name</td><td></td><td><code>&#34;Guests&#34;</code></td></tr>`,
-		"This object is new: every value in the table was chosen by the application.",
-		"<dt>Deletes</dt><dd>helper input_boolean.old</dd>", "<th>Field</th><th>Now</th><th>—</th>",
-		`<tr class="changed"><td>name</td><td><code>&#34;Old&#34;</code></td><td></td></tr>`,
-		// A state that is not an object is one row.
-		`<tr class="changed"><td>value</td><td><code>[1]</code></td><td><code>[2]</code></td></tr>`,
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the page lacks %q", want)
-		}
-	}
-}
-
-func TestActionIsDeniedOnThePage(t *testing.T) {
-	t.Parallel()
-	w := newWeb(t)
-	parked := w.park(t, clientID, "")
-
-	resp, body := w.asAdmin(t, http.MethodPost, "/action", url.Values{"csrf": {w.csrf(t)}, "id": {parked.ID}, "action": {"deny"}})
-
-	if resp.status != http.StatusOK || !strings.Contains(body, "Denied. The action does not run") {
-		t.Fatalf("deny: %d\n%s", resp.status, body)
-	}
-	if got := w.status(t, parked); got != approval.Denied {
-		t.Fatalf("status after denial = %d", got)
-	}
-	// Anything but the word approve is a denial, and a request is decided once.
-	_, body = w.asAdmin(t, http.MethodPost, "/action", url.Values{"csrf": {w.csrf(t)}, "id": {parked.ID}, "action": {"approve"}})
-	if !strings.Contains(body, "expired or was already decided") || w.status(t, parked) != approval.Denied {
-		t.Fatalf("a decided action was decided again:\n%s", body)
-	}
-}
-
-func TestActionIsDecidedOnlyByAnAdministratorThroughThePagesOwnForm(t *testing.T) {
-	t.Parallel()
-	w := newWeb(t)
-	parked := w.park(t, clientID, "")
-	token := w.csrf(t)
-	form := func(csrf string) url.Values {
-		return url.Values{"csrf": {csrf}, "id": {parked.ID}, "action": {"approve"}}
-	}
-
-	if resp, _ := w.consentRequest(t, http.MethodPost, "/action", form(token), "some-user", "system-users"); resp.status != http.StatusForbidden {
-		t.Errorf("non-administrator: status %d, want 403", resp.status)
-	}
-	if resp, _ := w.consentRequest(t, http.MethodPost, "/action", form(token), "", ""); resp.status != http.StatusForbidden {
-		t.Errorf("nobody: status %d, want 403", resp.status)
-	}
-	if resp, _ := w.asAdmin(t, http.MethodPost, "/action", form("not-the-token")); resp.status != http.StatusForbidden {
-		t.Errorf("forged form: status %d, want 403", resp.status)
-	}
-	if got := w.status(t, parked); got != approval.Waiting {
-		t.Fatalf("the action was decided: status %d", got)
+	if len(w.actions.Pending()) != 1 {
+		t.Fatal("the action was decided")
 	}
 }
 

@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package panel_test
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/approval"
+	"github.com/SukramJ/ha-airlock/internal/rulestore"
+)
+
+// fakeApprovals holds the calls it was given, and remembers each decision
+// it was asked to record.
+type fakeApprovals struct {
+	list    []approval.Request
+	decided []string
+	err     error
+}
+
+func (f *fakeApprovals) Pending() []approval.Request { return f.list }
+
+func (f *fakeApprovals) Decide(_ context.Context, id string, approve bool, by string) error {
+	verdict := "deny"
+	if approve {
+		verdict = "approve"
+	}
+	f.decided = append(f.decided, verdict+" "+id+" by "+by)
+	return f.err
+}
+
+// countingCore answers get_states with its states and counts the calls,
+// or fails.
+type countingCore struct {
+	states string
+	fail   bool
+	calls  int
+}
+
+func (c *countingCore) Call(_ context.Context, command string, _, out any) error {
+	c.calls++
+	if c.fail || command != "get_states" {
+		return errors.New("no answer")
+	}
+	return json.Unmarshal([]byte(c.states), out)
+}
+
+// shownCall is a waiting call as api/v1/approvals lists it.
+type shownCall struct {
+	ID         string          `json:"id"`
+	Client     string          `json:"client"`
+	ClientName string          `json:"client_name"`
+	Tool       string          `json:"tool"`
+	Summary    string          `json:"summary"`
+	Arguments  json.RawMessage `json:"arguments"`
+	Entities   []struct {
+		ID    string `json:"id"`
+		Name  string `json:"name"`
+		State string `json:"state"`
+		Known bool   `json:"known"`
+	} `json:"entities"`
+	Change *struct {
+		Kind     string            `json:"kind"`
+		Object   string            `json:"object"`
+		Name     string            `json:"name"`
+		Note     string            `json:"note"`
+		Creation bool              `json:"creation"`
+		Deletion bool              `json:"deletion"`
+		Rows     []json.RawMessage `json:"rows"`
+	} `json:"change"`
+	Created string `json:"created"`
+	Expires string `json:"expires"`
+	Waiting int64  `json:"waiting_seconds"`
+}
+
+func (f *fixture) approvals(t *testing.T) []shownCall {
+	t.Helper()
+	status, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/approvals", "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %s", status, data)
+	}
+	var got struct {
+		Approvals []shownCall `json:"approvals"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("%s: %v", data, err)
+	}
+	if got.Approvals == nil {
+		t.Fatalf("the list is not an array: %s", data)
+	}
+	return got.Approvals
+}
+
+// A waiting call is listed as the server made it: the summary, the
+// entities with their names and their present states, the arguments, the
+// client's name and how long it has waited. The key the approval is bound
+// to is not shown.
+func TestWaitingCallIsListedWithItsEntitiesStates(t *testing.T) {
+	t.Parallel()
+	core := &countingCore{states: `[{"entity_id":"light.other","state":"on"},{"entity_id":"light.kitchen","state":"<i>off</i>"}]`}
+	f := newFixtureOn(t, rulestore.View{}, false, core)
+	created := time.Now().Add(-90 * time.Second)
+	f.waiting.list = []approval.Request{{
+		ID: "a1", Key: "secret-key-of-the-binding", Client: "c", Tool: "light_turn_on", Summary: "Turn on light.kitchen",
+		Arguments: json.RawMessage(`{"entity_id":"light.kitchen"}`),
+		Entities:  []approval.Entity{{ID: "light.kitchen", Name: "Kitchen <b>ceiling</b>"}, {ID: "light.gone"}},
+		CreatedAt: created, Expires: created.Add(approval.WaitFor),
+	}}
+
+	got := f.approvals(t)
+
+	if len(got) != 1 {
+		t.Fatalf("%d calls listed", len(got))
+	}
+	c := got[0]
+	if c.ID != "a1" || c.Client != "c" || c.ClientName != "Client" || c.Tool != "light_turn_on" || c.Summary != "Turn on light.kitchen" ||
+		string(c.Arguments) != `{"entity_id":"light.kitchen"}` || c.Change != nil {
+		t.Fatalf("listed %+v", c)
+	}
+	if len(c.Entities) != 2 || c.Entities[0].ID != "light.kitchen" || c.Entities[0].Name != "Kitchen <b>ceiling</b>" ||
+		c.Entities[0].State != "<i>off</i>" || !c.Entities[0].Known || c.Entities[1].Known || c.Entities[1].State != "" {
+		t.Fatalf("entities %+v", c.Entities)
+	}
+	if c.Waiting < 89 || c.Waiting > 100 || !strings.HasSuffix(c.Created, "Z") || !strings.HasSuffix(c.Expires, "Z") {
+		t.Fatalf("waiting %d s, created %s, expires %s", c.Waiting, c.Created, c.Expires)
+	}
+	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/approvals", "", nil)
+	if strings.Contains(string(data), "secret-key-of-the-binding") {
+		t.Fatalf("the list shows the key: %s", data)
+	}
+}
+
+// States are read only when an entity waits; without an answer from Home
+// Assistant every call is still listed, its states unknown, so that it can
+// still be decided.
+func TestWaitingCallIsListedWithoutStatesWhenHomeAssistantDoesNotAnswer(t *testing.T) {
+	t.Parallel()
+	core := &countingCore{fail: true}
+	f := newFixtureOn(t, rulestore.View{}, false, core)
+	if got := f.approvals(t); len(got) != 0 || core.calls != 0 {
+		t.Fatalf("%d calls listed, %d reads of the states with nothing waiting", len(got), core.calls)
+	}
+	f.waiting.list = []approval.Request{{
+		ID: "a1", Client: "unknown-client", Tool: "light_turn_on", Summary: "Turn on light.kitchen",
+		Entities: []approval.Entity{{ID: "light.kitchen", Name: "Kitchen"}},
+	}}
+
+	got := f.approvals(t)
+
+	if len(got) != 1 || len(got[0].Entities) != 1 || got[0].Entities[0].Known || core.calls != 1 {
+		t.Fatalf("listed %+v after %d reads", got, core.calls)
+	}
+	if got[0].ClientName != "" || string(got[0].Arguments) != `{}` {
+		t.Fatalf("a client without a grant has a name, or no arguments are not an object: %+v", got[0])
+	}
+	if !strings.Contains(f.log.String(), "entity states could not be read") {
+		t.Fatalf("the failure is not logged:\n%s", f.log)
+	}
+}
+
+// A configuration change is listed field by field, as the server laid it
+// out; a creation and a deletion say so.
+func TestWaitingChangeIsListedFieldByField(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	f.waiting.list = []approval.Request{
+		{ID: "u", Client: "c", Tool: "input_boolean_update", Summary: "Change helper input_boolean.guest", Change: &approval.Difference{
+			Kind: "helper", Object: "input_boolean.guest", Name: "Guests <i>",
+			Before: json.RawMessage(`{"name":"Guests","icon":"mdi:account","initial":false}`),
+			After:  json.RawMessage(`{"initial": false, "name":"<b>Visitors</b>"}`),
+			Note:   "A note of the server.",
+		}},
+		{ID: "c", Client: "c", Tool: "input_boolean_create", Change: &approval.Difference{Kind: "helper", After: json.RawMessage(`{"name":"Guests"}`)}},
+		{ID: "d", Client: "c", Tool: "input_boolean_delete", Change: &approval.Difference{Kind: "helper", Object: "input_boolean.old", Before: json.RawMessage(`{"name":"Old"}`)}},
+	}
+
+	got := f.approvals(t)
+
+	if len(got) != 3 || got[0].Change == nil || got[1].Change == nil || got[2].Change == nil {
+		t.Fatalf("listed %+v", got)
+	}
+	u := got[0].Change
+	rows := string(u.Rows[0]) + string(u.Rows[1]) + string(u.Rows[2])
+	if u.Kind != "helper" || u.Object != "input_boolean.guest" || u.Name != "Guests <i>" || u.Note != "A note of the server." || u.Creation || u.Deletion ||
+		rows != `{"field":"icon","before":"\"mdi:account\"","after":"","in_before":true,"in_after":false,"changed":true}`+
+			`{"field":"initial","before":"false","after":"false","in_before":true,"in_after":true,"changed":false}`+
+			`{"field":"name","before":"\"Guests\"","after":"\"\u003cb\u003eVisitors\u003c/b\u003e\"","in_before":true,"in_after":true,"changed":true}` {
+		t.Fatalf("update %+v rows %s", u, rows)
+	}
+	if !got[1].Change.Creation || got[1].Change.Deletion || got[2].Change.Creation || !got[2].Change.Deletion {
+		t.Fatalf("creation %+v, deletion %+v", got[1].Change, got[2].Change)
+	}
+}
+
+// A decision is recorded for the administrator the guard names, as the
+// request says: approve or deny. A call that no longer waits answers 404,
+// a failure to record 500.
+func TestWaitingCallIsDecidedForTheAdministrator(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	for _, c := range []struct {
+		body string
+		want string
+	}{
+		{`{"id":"a1","approve":true}`, "approve a1 by admin-id"},
+		{`{"id":"a2","approve":false}`, "deny a2 by admin-id"},
+	} {
+		status, _, data := f.do(t, f.admin(), http.MethodPost, "/api/v1/approvals/decide", "application/json", strings.NewReader(c.body))
+		if status != http.StatusOK || f.waiting.decided[len(f.waiting.decided)-1] != c.want {
+			t.Fatalf("%s: status %d, decided %v: %s", c.body, status, f.waiting.decided, data)
+		}
+		if want := strings.TrimSuffix(c.body, "}"); !strings.HasPrefix(strings.Replace(string(data), "approved", "approve", 1), want) {
+			t.Errorf("%s: answer %s", c.body, data)
+		}
+	}
+
+	for _, c := range []struct {
+		err  error
+		want int
+	}{
+		{approval.ErrUnknown, http.StatusNotFound},
+		{errors.New("approval: record decision: disk full"), http.StatusInternalServerError},
+	} {
+		f.waiting.err = c.err
+		status, _, data := f.do(t, f.admin(), http.MethodPost, "/api/v1/approvals/decide", "application/json", strings.NewReader(`{"id":"a3","approve":true}`))
+		if status != c.want || strings.Contains(string(data), "disk full") {
+			t.Errorf("%v: status %d, want %d: %s", c.err, status, c.want, data)
+		}
+	}
+	if !strings.Contains(f.log.String(), "approval=a3 user=admin-id") {
+		t.Errorf("a failed decision leaves no line:\n%s", f.log)
+	}
+}
+
+// A request that does not name the call and the decision, or carries
+// anything else, decides nothing.
+func TestADecisionMustNameTheCallAndTheVerdict(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	for _, body := range []string{
+		`{"id":"a1"}`, `{"approve":true}`, `{"id":"","approve":true}`, `{"id":"a1","approve":"yes"}`,
+		`{"id":"a1","approve":true,"by":"someone"}`, `{"id":"a1","approve":true}{}`, `[]`,
+	} {
+		status, _, data := f.do(t, f.admin(), http.MethodPost, "/api/v1/approvals/decide", "application/json", strings.NewReader(body))
+		if status != http.StatusBadRequest {
+			t.Errorf("%s: status %d, want 400: %s", body, status, data)
+		}
+	}
+	if len(f.waiting.decided) != 0 {
+		t.Fatalf("decided %v", f.waiting.decided)
+	}
+}

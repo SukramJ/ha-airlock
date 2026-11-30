@@ -51,8 +51,8 @@ Helpers written in YAML cannot be changed.
 ## Approve a change
 
 The call returns at once, saying that nothing ran. Open ha-airlock in Home
-Assistant. Under **Actions waiting for your approval** the change has a
-table:
+Assistant. On the new page, the card **Waiting for your approval** shows
+the change with a table (see `docs/approving-actions.md`):
 
 | Field | Now | After |
 | --- | --- | --- |

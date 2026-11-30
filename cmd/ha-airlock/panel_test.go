@@ -25,15 +25,17 @@ import (
 // routeBody is the body each route that is not a GET needs to answer an
 // administrator, by the path without its query.
 var routeBody = map[string]string{
-	"/api/v1/what-if":      `{"client":"` + testClientID + `","tool":"states_get","arguments":{"entity_ids":["light.desk"]}}`,
-	"/api/v1/changes/undo": `{"id":"no-such-change"}`,
+	"/api/v1/what-if":          `{"client":"` + testClientID + `","tool":"states_get","arguments":{"entity_ids":["light.desk"]}}`,
+	"/api/v1/changes/undo":     `{"id":"no-such-change"}`,
+	"/api/v1/approvals/decide": `{"id":"no-such-call","approve":false}`,
 }
 
 // routeStatus is what a route answers an administrator with the token
 // where that is not 200: the walk's undo names a change the journal does
-// not hold.
+// not hold, its decision a call that does not wait.
 var routeStatus = map[string]int{
-	"/api/v1/changes/undo": http.StatusNotFound,
+	"/api/v1/changes/undo":     http.StatusNotFound,
+	"/api/v1/approvals/decide": http.StatusNotFound,
 }
 
 // shownChange is a change as api/v1/changes lists it, with what the
@@ -62,6 +64,43 @@ func (r *running) changes(t *testing.T) []shownChange {
 		t.Fatalf("api/v1/changes: status %d: %s", got.status, got.body)
 	}
 	return out.Changes
+}
+
+// waitingCall is a call as api/v1/approvals lists it, with what the tests
+// read of it.
+type waitingCall struct {
+	ID       string          `json:"id"`
+	Tool     string          `json:"tool"`
+	Summary  string          `json:"summary"`
+	Entities json.RawMessage `json:"entities"`
+	Change   *struct {
+		Kind   string            `json:"kind"`
+		Object string            `json:"object"`
+		Name   string            `json:"name"`
+		Rows   []json.RawMessage `json:"rows"`
+	} `json:"change"`
+}
+
+// approvals reads the calls that wait for a decision, as the page shows
+// them.
+func (r *running) approvals(t *testing.T) []waitingCall {
+	t.Helper()
+	got := r.apiRequest(t, http.MethodGet, "/api/v1/approvals", "admin-user-id", "system-admin", r.pageToken(t))
+	var out struct {
+		Approvals []waitingCall `json:"approvals"`
+	}
+	if got.status != http.StatusOK || json.Unmarshal([]byte(got.body), &out) != nil {
+		t.Fatalf("api/v1/approvals: status %d: %s", got.status, got.body)
+	}
+	return out.Approvals
+}
+
+// decide sends the administrator's decision on a waiting call through the
+// page's API.
+func (r *running) decide(t *testing.T, id string, approve bool) page {
+	t.Helper()
+	sent := fmt.Sprintf(`{"id":%q,"approve":%t}`, id, approve)
+	return r.apiSend(t, http.MethodPost, "/api/v1/approvals/decide", sent, "admin-user-id", "system-admin", r.pageToken(t))
 }
 
 // undo asks the page's API, as the administrator, to take the change back.
