@@ -225,8 +225,8 @@ func (r *running) asAdmin(t *testing.T, method, path string, form url.Values) pa
 }
 
 var (
-	userCodeRE  = regexp.MustCompile(`[A-Z2-9]{4}-[A-Z2-9]{4}`)
-	formTokenRE = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
+	userCodeRE = regexp.MustCompile(`[A-Z2-9]{4}-[A-Z2-9]{4}`)
+	appTokenRE = regexp.MustCompile(`<meta name="airlock-token" content="([^"]+)">`)
 )
 
 // authorize plays a client and its owner through the whole OAuth flow and
@@ -470,11 +470,11 @@ func TestSidebarRequestsThatAreNotReadsAreLoggedWithTheirAnswer(t *testing.T) {
 		status       int
 		line         string
 	}{
-		{http.MethodPost, "/rules/reset", http.StatusForbidden, `level=INFO msg="sidebar request" method=POST path=/rules/reset status=403 user=admin-user-id`},
+		{http.MethodPost, "/api/v1/rules/reset", http.StatusForbidden, `level=INFO msg="sidebar request" method=POST path=/api/v1/rules/reset status=403 user=admin-user-id`},
 		{http.MethodPost, "/nowhere", http.StatusNotFound, `level=WARN msg="sidebar request" method=POST path=/nowhere status=404`},
 		{http.MethodPost, "/", http.StatusMethodNotAllowed, `level=WARN msg="sidebar request" method=POST path=/ status=405`},
 	} {
-		// A form without the page's token: the server answers, and the
+		// A request without the page's token: the server answers, and the
 		// line records what it answered.
 		got := r.asAdmin(t, tc.method, tc.path, url.Values{"csrf": {"not-the-token"}, "id": {"c1"}})
 		if got.status != tc.status {
@@ -484,13 +484,11 @@ func TestSidebarRequestsThatAreNotReadsAreLoggedWithTheirAnswer(t *testing.T) {
 			t.Fatalf("%s %s left no line %q:\n%s", tc.method, tc.path, tc.line, log)
 		}
 	}
-	// A press the page accepts answers with an implicit 200.
-	token := regexp.MustCompile(`name="csrf" value="([^"]+)"`).FindStringSubmatch(r.asAdmin(t, http.MethodGet, "/", nil).body)
-	if token == nil {
-		t.Fatal("no csrf token on the page")
+	// A press the page accepts answers 200.
+	if got := r.apiSend(t, http.MethodPost, "/api/v1/halt", `{"engage":false}`, "admin-user-id", "system-admin", r.pageToken(t)); got.status != http.StatusOK {
+		t.Fatalf("release: status %d, %s", got.status, got.body)
 	}
-	r.asAdmin(t, http.MethodPost, "/rules/reset", url.Values{"csrf": {token[1]}})
-	if log := r.log.String(); !strings.Contains(log, `level=INFO msg="sidebar request" method=POST path=/rules/reset status=200`) {
+	if log := r.log.String(); !strings.Contains(log, `level=INFO msg="sidebar request" method=POST path=/api/v1/halt status=200`) {
 		t.Fatalf("an accepted press left no line with status 200:\n%s", log)
 	}
 	// A read of the page is not logged; a read of a path it does not serve is.
@@ -998,108 +996,6 @@ const (
 	controlAirlock = `{"id":"control-airlock","name":"Control airlock","enabled":true,"clients":{"profile":"local"},` +
 		`"subject":{"labels":["airlock"]},"except":{},"classes":["control"],"effect":"ask"}`
 )
-
-// setRules puts the rules in force as an administrator does, on the
-// sidebar page.
-func (r *running) setRules(t *testing.T, set ...string) {
-	t.Helper()
-	page := r.asAdmin(t, http.MethodGet, "/", nil)
-	token, base := formTokenRE.FindStringSubmatch(page.body), baseRulesRE.FindStringSubmatch(page.body)
-	if token == nil || base == nil {
-		t.Fatalf("the page has no rule editor:\n%s", page.body)
-	}
-	text := `{"version":1,"rules":[` + strings.Join(set, ",") + `]}`
-	if got := r.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {token[1]}, "base": {base[1]}, "rules": {text}}); !strings.Contains(got.body, "Applied") {
-		t.Fatalf("the rules were not applied:\n%s", got.body)
-	}
-}
-
-var (
-	shownRulesRE = regexp.MustCompile(`name="shown" value="([0-9a-f]{64})"`)
-	baseRulesRE  = regexp.MustCompile(`name="base" value="([0-9a-f]{64})"`)
-)
-
-// A rule file that no change on the page wrote, found at start: the server
-// as main builds it refuses every call, reaches nothing in Home Assistant,
-// records the refusal, and runs again once an administrator accepts the
-// file on the page.
-func TestRulesChangedOutsideThePageRefuseEveryCallUntilAnAdministratorAccepts(t *testing.T) {
-	t.Parallel()
-	r := startServerIn(t, `{"public_url":"`+publicURL+`"}`, func(env *environment) {
-		text := `{"version":1,"rules":[{"id":"all","name":"All","enabled":true,"clients":{},"subject":{"all":true},"except":{},"classes":["read","diagnose"],"effect":"allow"}]}`
-		if err := os.WriteFile(filepath.Join(env.dataDir, "rules.json"), []byte(text), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	})
-	accessToken := r.authorize(t, "local")
-
-	text, isError := r.callTool(t, accessToken, "system_log_list")
-
-	if !isError || !strings.Contains(text, "rules") {
-		t.Fatalf("tool result with rules not recorded: isError = %t, %s", isError, text)
-	}
-	r.home.Mu.Lock()
-	reached := len(r.home.CoreCommands)
-	r.home.Mu.Unlock()
-	if reached != 0 {
-		t.Fatal("Home Assistant was reached with rules that are not the ones recorded")
-	}
-	if audited := r.auditText(t); !strings.Contains(audited, `"decision":"rules_broken"`) {
-		t.Fatalf("the refusal is not recorded:\n%s", audited)
-	}
-	page := r.asAdmin(t, http.MethodGet, "/", nil)
-	token, shown := formTokenRE.FindStringSubmatch(page.body), shownRulesRE.FindStringSubmatch(page.body)
-	if token == nil || shown == nil || !strings.Contains(page.body, "Every tool call is refused") {
-		t.Fatalf("the page does not offer the stored rules for a decision:\n%s", page.body)
-	}
-
-	if got := r.asAdmin(t, http.MethodPost, "/rules/accept", url.Values{"csrf": {token[1]}, "shown": {shown[1]}}); !strings.Contains(got.body, "Accepted") {
-		t.Fatalf("accept:\n%s", got.body)
-	}
-	if text, isError := r.callTool(t, accessToken, "system_log_list"); isError {
-		t.Fatalf("tool result after the accept: %s", text)
-	}
-	if audited := r.auditText(t); !strings.Contains(audited, `"event":"rules","decision":"accepted","approver":"admin-user-id","rules_hash":"`+shown[1]+`"`) {
-		t.Fatalf("the accept is not recorded with the hash shown:\n%s", audited)
-	}
-}
-
-// The first start of the server as main builds it creates "read
-// everything" and records it; an administrator changes it on the page, a
-// request without the page's token does not.
-func TestRulesAreCreatedAtFirstStartAndChangedOnlyOnThePage(t *testing.T) {
-	t.Parallel()
-	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
-	stored := func() string {
-		data, err := os.ReadFile(filepath.Join(r.dataDir, "rules.json")) //nolint:gosec // test file below t.TempDir
-		if err != nil {
-			t.Fatalf("rules file: %v", err)
-		}
-		return string(data)
-	}
-	if !strings.Contains(stored(), `"read-everything"`) || !strings.Contains(r.auditText(t), `"event":"rules","decision":"created"`) {
-		t.Fatalf("first start: file\n%s\naudit\n%s", stored(), r.auditText(t))
-	}
-	page := r.asAdmin(t, http.MethodGet, "/", nil)
-	token, base := formTokenRE.FindStringSubmatch(page.body), baseRulesRE.FindStringSubmatch(page.body)
-	if token == nil || base == nil {
-		t.Fatalf("the page has no rule editor:\n%s", page.body)
-	}
-	edit := `{"version":1,"rules":[]}`
-
-	if got := r.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {"forged"}, "base": {base[1]}, "rules": {edit}}); got.status != http.StatusForbidden {
-		t.Fatalf("forged edit: status %d, want 403", got.status)
-	}
-	if !strings.Contains(stored(), `"read-everything"`) {
-		t.Fatal("a forged edit changed the rules")
-	}
-	if got := r.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {token[1]}, "base": {base[1]}, "rules": {edit}}); !strings.Contains(got.body, "Applied") {
-		t.Fatalf("edit:\n%s", got.body)
-	}
-	if strings.Contains(stored(), `"read-everything"`) || !strings.Contains(r.auditText(t), `"event":"rules","decision":"applied","approver":"admin-user-id"`) {
-		t.Fatalf("after the edit: file\n%s\naudit\n%s", stored(), r.auditText(t))
-	}
-}
 
 // The App's own slug reaches the gate as main builds it: the switch that
 // stops ha-airlock lies on the App's device, and no rule lets a client

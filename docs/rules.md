@@ -14,15 +14,15 @@ removed.
 
 The rules are the file `rules.json` in the App's data directory. No tool
 reaches it. They are changed only on the ha-airlock page in Home
-Assistant's sidebar, by an administrator, through a form that carries the
-page's token.
+Assistant's sidebar (`app`), by an administrator, through requests that
+carry the page's token.
 
 The first start creates one rule, "Read everything" (`read` and `diagnose`
 for every client), and records it.
 
 ## Changing them
 
-The section **Rules** of the page shows the rule set as JSON:
+The card **Rules** of the page shows the rule set as JSON, as a draft:
 
 ```json
 {
@@ -42,7 +42,35 @@ The section **Rules** of the page shows the rule set as JSON:
 }
 ```
 
-**Apply** takes the edited text. It is refused, and nothing changes, when
+**Check** sends the draft to the server, which writes nothing and answers
+what the draft would change:
+
+- the rules added, removed and changed, by `id`. A change is marked as
+  loosening unless it provably opens nothing: a rule that allows or asks
+  added or switched on, a rule that denies or asks removed or switched off,
+  an effect made less strict, and every change to whom or what a rule that
+  allows, asks or denies matches. A label that no rule of the draft names
+  any more loosens as well: ha-airlock refuses to change a label a rule
+  names, switched on or not, and the draft takes that away;
+- for every approved client, the entities whose decision moves from one
+  effect to another, per class of call, counted, with up to ten of them
+  named. This is decided as the page's "Rules in force" decides, over one
+  reading of Home Assistant; when Home Assistant cannot be read the page
+  says so and shows the rules' difference alone. Tools that name no entity
+  appear in the rules' difference only.
+
+**Apply** is offered only for the text that was checked, unchanged. A
+draft that loosens the rules takes a second press, and the server applies
+it only with what its check answered for exactly that text against exactly
+the rules in force: a check made before the rules changed does not count.
+
+**Presets** add rules to the draft, which is then checked and applied like
+any other: "Read everything" (`read` and `diagnose` for every client),
+"Control lights and switches" (`control` of the domains `light` and
+`switch`, `allow`, every client) and "Configure helpers" (`configure:helper`,
+`ask`, every client).
+
+Apply is refused, and nothing changes, when
 
 - it is not this shape: unknown fields, another `version` or text after the
   set are refused;
@@ -51,8 +79,11 @@ The section **Rules** of the page shows the rule set as JSON:
   `allow` or `deny`, `control` all three, `configure:<kind>` `ask` or
   `deny`), a subject that names nothing, an `except` of `all`, or clients
   that name both a profile and a client;
-- the rules changed since the page was drawn, for example on another page;
-- stored in ha-airlock's layout, the set would be longer than 256 KiB.
+- the rules changed since the page read them, for example on another page;
+- the draft loosens the rules and does not carry what its check answered
+  against the rules in force, or carries another value;
+- the text is longer than 256 KiB, or, stored in ha-airlock's layout, the
+  set would be.
 
 ha-airlock stores the set in a fixed layout of its own; the text you
 applied is not kept as typed.
@@ -140,7 +171,7 @@ not — the file was changed or removed outside the page, or there is a file
 and no record — or the recorded file is one this version refuses, every
 tool call is refused, the refusal is recorded with
 the decision `rules_broken`, and the page says why. An administrator then
-either
+either, on the page and with a second press,
 
 - **accepts** the stored rules: the page shows them as they would be in
   force, which can differ from the file's text (JSON field names match

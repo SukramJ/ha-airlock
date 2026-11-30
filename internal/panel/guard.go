@@ -30,13 +30,20 @@ const HeaderToken = "X-Airlock-Token" //nolint:gosec // a header name, not a cre
 // BodyLimit bounds the body of a request to the API that changes something.
 const BodyLimit = 64 << 10
 
+// RulesBodyLimit bounds the body of a request that carries a rule set: the
+// store's own bound on the text (internal/rulestore), with room for its
+// encoding as a JSON string. A text the store would refuse as too long
+// reaches it and is refused there.
+const RulesBodyLimit = 1 << 20
+
 // Guard decides whether a request to the sidebar page comes from a Home
 // Assistant administrator and from the page itself.
 //
 // It trusts the user headers, and so must be mounted only on the listener
 // that accepts no peer but the Supervisor. The token is made once per
-// process and shared by the forms and the API: a browser page that did not
-// get it from this process cannot send it.
+// process; the application's shell hands it to the page, which sends it with
+// every API request: a browser page that did not get it from this process
+// cannot send it.
 type Guard struct {
 	token  string
 	logger *slog.Logger
@@ -51,7 +58,7 @@ func NewGuard(logger *slog.Logger) (*Guard, error) {
 	return &Guard{token: base64.RawURLEncoding.EncodeToString(raw), logger: logger}, nil
 }
 
-// Token is what the page sends back with every form and API request.
+// Token is what the page sends back with every API request.
 func (g *Guard) Token() string { return g.token }
 
 // Matches reports whether sent is the token. A guard not made by NewGuard
@@ -81,6 +88,13 @@ func (g *Guard) Administrator(r *http.Request) (id string, ok bool) {
 // nor a JSON body without a preflight that this server never answers.
 // Every answer is JSON and is not cached.
 func (g *Guard) Protect(handle func(w http.ResponseWriter, r *http.Request, userID string)) http.Handler {
+	return g.ProtectWithin(BodyLimit, handle)
+}
+
+// ProtectWithin is Protect for a body of at most limit bytes. The limit
+// is set here, before the handler runs, so that no handler reads more
+// than its route allows.
+func (g *Guard) ProtectWithin(limit int64, handle func(w http.ResponseWriter, r *http.Request, userID string)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
@@ -102,7 +116,7 @@ func (g *Guard) Protect(handle func(w http.ResponseWriter, r *http.Request, user
 				g.refuse(w, r, "not json", userID, http.StatusUnsupportedMediaType, "The request must be JSON.")
 				return
 			}
-			r.Body = http.MaxBytesReader(w, r.Body, BodyLimit)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
 		handle(w, r, userID)
 	})

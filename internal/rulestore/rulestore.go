@@ -65,6 +65,8 @@ var (
 	// ErrInOrder reports an accept or a reset of a store that is not
 	// broken.
 	ErrInOrder = errors.New("the stored rules are in order")
+	// ErrTooLarge reports a text longer than a rule set may be.
+	ErrTooLarge = fmt.Errorf("the text is longer than %d bytes", maxFile)
 )
 
 // Administrator is the Home Assistant administrator a change is made for.
@@ -113,6 +115,50 @@ func Preset() []rules.Rule {
 		Classes: []rules.Class{rules.Read, rules.Diagnose},
 		Effect:  rules.Allow,
 	}}
+}
+
+// Named is a preset the page offers to add to a draft: rules, not a set
+// in force. Adding one changes nothing until the draft is checked and
+// applied like any other.
+type Named struct {
+	ID          string
+	Name        string
+	Description string
+	Rules       []rules.Rule
+}
+
+// Presets are the presets of ADR 0007 ("The page"): read everything, the
+// set the first start creates; control lights and switches; configure
+// helpers, which always waits for an approval.
+func Presets() []Named {
+	return []Named{
+		{
+			ID: "read-everything", Name: "Read everything",
+			Description: "Every client reads every entity and diagnoses the system. A denial of reading an entity " +
+				"does not reach its name in the free text of a diagnosis.",
+			Rules: Preset(),
+		},
+		{
+			ID: "control-lights-and-switches", Name: "Control lights and switches",
+			Description: "Every client switches every light and every switch, without asking.",
+			Rules: []rules.Rule{{
+				ID: "control-lights-and-switches", Name: "Control lights and switches", Enabled: true,
+				Subject: rules.Selector{Domains: []string{"light", "switch"}},
+				Classes: []rules.Class{rules.Control},
+				Effect:  rules.Allow,
+			}},
+		},
+		{
+			ID: "configure-helpers", Name: "Configure helpers",
+			Description: "Every client may propose a change to a helper; each one waits for your approval.",
+			Rules: []rules.Rule{{
+				ID: "configure-helpers", Name: "Configure helpers", Enabled: true,
+				Subject: rules.Selector{All: true},
+				Classes: []rules.Class{rules.Configure("helper")},
+				Effect:  rules.Ask,
+			}},
+		},
+	}
 }
 
 // Open returns the store kept at path. With neither a file nor a record it
@@ -223,6 +269,25 @@ func (s *Store) View() View {
 	return v
 }
 
+// Check reads text as Apply would and changes nothing: the rule set it
+// holds, and the hash the file would have once applied, which is the hash
+// Apply records. A text over the bound is ErrTooLarge; one Apply would
+// refuse is an error wrapped around rules.ErrInvalid.
+func Check(text []byte) ([]rules.Rule, string, error) {
+	if len(text) > maxFile {
+		return nil, "", ErrTooLarge
+	}
+	set, err := decode(text)
+	if err != nil {
+		return nil, "", err
+	}
+	data, err := encode(set)
+	if err != nil {
+		return nil, "", err
+	}
+	return set, hashOf(data), nil
+}
+
 // Apply replaces the rule set by the one in text, on behalf of the
 // administrator by. base is the hash of the set the edit was made from;
 // an edit made from an older set is refused with ErrStale, so that one
@@ -233,10 +298,7 @@ func (s *Store) Apply(ctx context.Context, base string, text []byte, by Administ
 	if by == "" {
 		return errors.New("rules: a change needs the administrator who made it")
 	}
-	if len(text) > maxFile {
-		return fmt.Errorf("rules: the text is longer than %d bytes", maxFile)
-	}
-	set, err := decode(text)
+	set, _, err := Check(text)
 	if err != nil {
 		return err
 	}

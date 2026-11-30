@@ -266,7 +266,13 @@ func (a *API) ruleSetInForce(w http.ResponseWriter) ([]rules.Rule, string, bool)
 // unreadable answers a failed read of Home Assistant. The error passes
 // redaction before it is logged or shown.
 func (a *API) unreadable(w http.ResponseWriter, r *http.Request, err error) {
+	writeError(w, http.StatusBadGateway, "Home Assistant could not be read: "+a.unreadText(r, err))
+}
+
+// unreadText logs a failed read of Home Assistant and returns its
+// message, redacted.
+func (a *API) unreadText(r *http.Request, err error) string {
 	message, _ := redact.String(err.Error())
 	a.logger.WarnContext(r.Context(), "home assistant could not be read for the page", slog.String("error", message))
-	writeError(w, http.StatusBadGateway, "Home Assistant could not be read: "+message)
+	return message
 }
