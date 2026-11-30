@@ -30,13 +30,13 @@ the rule disabled through the rules form it was refused (seq 106,
 
 **Next steps, in order.**
 
-1. Before slice 2: a Fable read of the same-origin limit (plan,
-   *Inferred, not measured*), and its sentence in ADR 0007.
-2. Slice 2 (bundle and pipeline), per the plan.
-3. Owner to judge: the reworded ADR 0007 bullet "For a write, the
+1. Slice 2 (bundle and pipeline), per the plan. The same-origin limit
+   is read (Fable, source only) and recorded in ADR 0007 as a limit
+   (owner, 2026-11-30): no check is built against it.
+2. Owner to judge: the reworded ADR 0007 bullet "For a write, the
    decision is not taken from a cache"; whether each tool_call record
    carries the rules hash.
-4. Later: decide the members of groups / switch_as_x / template
+3. Later: decide the members of groups / switch_as_x / template
    entities instead of refusing them (ADR 0007 amendment, Fable read of
    Core first).
 

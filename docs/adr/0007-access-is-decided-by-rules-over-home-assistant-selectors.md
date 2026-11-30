@@ -313,6 +313,24 @@ stay until their part is replaced.
   itself, embedded into the binary and served by it; the pipeline
   rebuilds it and fails when the result differs. The Content Security
   Policy allows scripts from the page's own origin only.
+- **The page's token stops other sites, not Home Assistant's own
+  origin.** That origin is Home Assistant's: the frontend and every
+  App's Ingress page are paths on it
+  (`supervisor/supervisor/apps/app.py:850-855`, `9fd4135`), one session
+  cookie opens all of them (`supervisor/supervisor/api/ingress.py:181-190`,
+  `9fd4135`; `frontend/src/data/hassio/ingress.ts:6-9`, `9dd88a2`), and
+  the frame has no sandbox
+  (`frontend/src/panels/app/ha-panel-app.ts:148-159`, `9dd88a2`). The
+  page's token therefore stops requests from other sites, not code on
+  that origin. Such code needs no token of ours: the frontend keeps the
+  administrator's access token on its `window` and, when the login is
+  stored, in the origin's storage
+  (`frontend/src/common/auth/token_storage.ts:17-19, 31, 41-44`,
+  `9dd88a2`).
+  ha-airlock treats every App with Ingress as trusted to the level of a
+  Home Assistant administrator and adds no check against it. That a page
+  on the origin can read this window or storage is the browser's
+  same-origin rule, not measured.
 - **Every JavaScript dependency is a decision**, as every Go one
   (`CLAUDE.md`): its licence checked, a `CHANGELOG.md` entry, as few as
   the page needs. Lit is BSD-3-Clause.
