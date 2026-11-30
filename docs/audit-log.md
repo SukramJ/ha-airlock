@@ -66,7 +66,8 @@ to a log that fails it.
 
 The ha-airlock page in Home Assistant has a card "Audit log". It shows the records newest first, a hundred at a
 time, to administrators only, with "Older records" and "Newest" to page
-through them. Times are UTC. Arguments longer than 400 characters are
+through them. Times are shown in the browser's time zone, the UTC time
+the log holds when the pointer rests on one. Arguments longer than 400 characters are
 shortened on the page; the file holds them in full. A list the rules
 filtered shows its count beside the decision: "filtered · 3 omitted";
 the rules that set a decision are named below it.

@@ -5,6 +5,8 @@
 // put into the page; the paths are relative, so they resolve under the
 // address Ingress gives the App.
 
+import { t } from "./i18n/index.js";
+
 const tokenMeta = document.querySelector<HTMLMetaElement>('meta[name="airlock-token"]');
 const token = tokenMeta?.content ?? "";
 
@@ -50,7 +52,7 @@ export function postJSON<T>(path: string, body: unknown): Promise<T> {
 async function send<T>(path: string, init: RequestInit): Promise<T> {
   const response = await fetch(path, init);
   if (!response.ok) {
-    let message = `The server answered ${response.status}.`;
+    let message = t("common.error.status", { status: response.status });
     try {
       const body = (await response.json()) as { error?: unknown };
       if (typeof body.error === "string" && body.error !== "") {

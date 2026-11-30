@@ -4,17 +4,16 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { getChanges, postUndo, type ChangeRow, type MadeChange } from "../api.js";
+import { formatTime, t, utcTitle } from "../i18n/index.js";
 
-// time shows a change's time in UTC, to the minute.
-function time(iso: string): string {
-  return iso.replace("T", " ").replace(/:\d\d(\.\d+)?Z$/, "");
-}
-
-function verb(m: MadeChange): string {
-  if (m.change.creation) {
-    return "Created";
+// title names what a change did to which object.
+function title(m: MadeChange): string {
+  const c = m.change;
+  const what = `${c.kind}${c.object ? ` ${c.object}` : ""}`;
+  if (c.creation) {
+    return t("changes.title.created", { what });
   }
-  return m.change.deletion ? "Deleted" : "Changed";
+  return t(c.deletion ? "changes.title.deleted" : "changes.title.changed", { what });
 }
 
 // The configuration changes made through ha-airlock, newest first, as the
@@ -159,7 +158,7 @@ export class AirlockChanges extends LitElement {
     this.busy = id;
     try {
       await postUndo(id);
-      this.message = "Undone. The object is as it was before the change.";
+      this.message = t("changes.done");
       this.failure = "";
     } catch (err) {
       this.message = "";
@@ -181,13 +180,10 @@ export class AirlockChanges extends LitElement {
 
   private renderList(made: MadeChange[]) {
     if (made.length === 0) {
-      return html`<p>No configuration was changed through ha-airlock.</p>`;
+      return html`<p>${t("changes.empty")}</p>`;
     }
     return html`
-      <p class="note">
-        Times are UTC. "After" is what Home Assistant held once the change was made, read back by ha-airlock. Undo
-        writes "Before" back, and only if the object is still as "After" shows it; that is checked when you press it.
-      </p>
+      <p class="note">${t("changes.note")}</p>
       ${made.map((m) => this.renderChange(m))}
     `;
   }
@@ -196,25 +192,27 @@ export class AirlockChanges extends LitElement {
     const c = m.change;
     return html`<section>
       <p>
-        <strong>${verb(m)} ${c.kind}${c.object ? ` ${c.object}` : ""}</strong>
+        <strong>${title(m)}</strong>
         ${m.failed
-          ? html`<span class="warn">— not made: ${m.failed}</span>`
+          ? html`<span class="warn">${t("changes.not_made", { reason: m.failed })}</span>`
           : m.undone
-            ? html`— undone ${time(m.undone.time)} <small>by ${m.undone.by}</small>`
+            ? html`${t("changes.undone")} <span title=${utcTitle(m.undone.time)}>${formatTime(m.undone.time)}</span>
+                <small>${t("common.by", { name: m.undone.by })}</small>`
             : nothing}
         <br /><small
-          >${time(m.time)} · ${m.client_name ? `${m.client_name} (${m.client})` : m.client} · ${m.tool}</small
+          ><span title=${utcTitle(m.time)}>${formatTime(m.time)}</span> ·
+          ${m.client_name ? `${m.client_name} (${m.client})` : m.client} · ${m.tool}</small
         >
       </p>
       <details>
-        <summary>Before and after</summary>
+        <summary>${t("changes.details")}</summary>
         <div class="scroll">
           <table>
             <thead>
               <tr>
-                <th>Field</th>
-                <th>Before</th>
-                <th>After</th>
+                <th>${t("common.column.field")}</th>
+                <th>${t("changes.column.before")}</th>
+                <th>${t("changes.column.after")}</th>
               </tr>
             </thead>
             <tbody>
@@ -225,7 +223,7 @@ export class AirlockChanges extends LitElement {
       </details>
       ${m.undoable
         ? html`<button ?disabled=${this.busy !== ""} @click=${() => void this.undo(m.id)}>
-            ${this.busy === m.id ? "Undoing …" : "Undo"}
+            ${this.busy === m.id ? t("changes.button.undoing") : t("changes.button.undo")}
           </button>`
         : nothing}
     </section>`;

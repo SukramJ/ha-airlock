@@ -13,22 +13,18 @@ import {
   type WaitingClient,
   type WaitingClientList,
 } from "../api.js";
+import { formatTime, t, utcTitle } from "../i18n/index.js";
 
 // refreshEvery is how often the lists are read again while the view is on
 // the page: a client that starts its authorization after the page was
 // opened appears without a reload.
 const refreshEvery = 10_000;
 
-// time shows a time in UTC, to the minute.
-function time(iso: string): string {
-  return iso.replace("T", " ").replace(/:\d\d(\.\d+)?Z$/, "") + " UTC";
-}
-
 function age(seconds: number): string {
   if (seconds < 60) {
-    return `${seconds} s`;
+    return t("common.age.seconds", { s: seconds });
   }
-  return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+  return t("common.age.minutes", { m: Math.floor(seconds / 60), s: seconds % 60 });
 }
 
 // The applications: those that wait for the administrator to approve them,
@@ -226,15 +222,15 @@ export class AirlockClients extends LitElement {
     void this.press(code, async () => {
       await postClientDecision(code, approve, profile);
       return approve
-        ? `Approved with the profile ${profile}. The application continues on its own.`
-        : "Denied. The application is told so.";
+        ? t("clients.done.approved", { profile })
+        : t("clients.done.denied");
     });
   }
 
   private revoke(grant: string): void {
     void this.press(grant, async () => {
       await postRevoke(grant);
-      return "Access revoked. The application's tokens no longer work.";
+      return t("clients.done.revoked");
     });
   }
 
@@ -256,9 +252,9 @@ export class AirlockClients extends LitElement {
   // the list must not hand its profile select or its confirmation to the
   // one that moves into its place.
   private renderWaiting(waiting: WaitingClient[]) {
-    return html`<h3>Waiting for your approval</h3>
+    return html`<h3>${t("clients.waiting.heading")}</h3>
       ${waiting.length === 0
-        ? html`<p>No application is waiting.</p>`
+        ? html`<p>${t("clients.waiting.empty")}</p>`
         : repeat(
             waiting,
             (w) => w.code,
@@ -271,43 +267,38 @@ export class AirlockClients extends LitElement {
     return html`<section>
       <div class="code">${w.code}</div>
       <dl>
-        <dt>Application</dt>
+        <dt>${t("common.label.application")}</dt>
         <dd>${w.name || w.client_id}</dd>
-        <dt>Identified by</dt>
+        <dt>${t("clients.label.identified_by")}</dt>
         <dd>${w.client_host}</dd>
-        <dt>Answer goes to</dt>
+        <dt>${t("clients.label.answer_to")}</dt>
         <dd>
           ${w.redirect_host}${w.loopback
-            ? html` <span class="warn"
-                >— an address on the computer running the application. Any program on that computer can claim to
-                be this application.</span
-              >`
+            ? html` <span class="warn">${t("clients.loopback")}</span>`
             : nothing}
         </dd>
-        <dt>Waiting since</dt>
+        <dt>${t("common.label.waiting_since")}</dt>
         <dd>${age(w.waiting_seconds)}</dd>
       </dl>
-      <p class="note">
-        Approve only if you started this yourself just now and the code above is the one your browser shows.
-      </p>
+      <p class="note">${t("clients.note.approve_only")}</p>
       <label
-        >Profile
+        >${t("common.label.profile")}
         <select @change=${(e: Event) => this.onProfile(w.code, e)}>
-          <option value="" ?selected=${profile === ""}>choose …</option>
+          <option value="" ?selected=${profile === ""}>${t("clients.profile.choose")}</option>
           ${this.profiles.map((p) => html`<option value=${p} ?selected=${p === profile}>${p}</option>`)}
         </select>
       </label>
       <button ?disabled=${this.busy !== "" || profile === ""} @click=${() => this.decide(w.code, true)}>
-        ${this.busy === w.code ? "Sending …" : "Approve"}
+        ${this.busy === w.code ? t("common.sending") : t("common.approve")}
       </button>
-      <button ?disabled=${this.busy !== ""} @click=${() => this.decide(w.code, false)}>Deny</button>
+      <button ?disabled=${this.busy !== ""} @click=${() => this.decide(w.code, false)}>${t("common.deny")}</button>
     </section>`;
   }
 
   private renderApproved(approved: Client[]) {
-    return html`<h3>Approved</h3>
+    return html`<h3>${t("clients.approved.heading")}</h3>
       ${approved.length === 0
-        ? html`<p>No application is approved.</p>`
+        ? html`<p>${t("clients.approved.empty")}</p>`
         : repeat(
             approved,
             (c) => c.grant,
@@ -318,22 +309,22 @@ export class AirlockClients extends LitElement {
   private renderGrant(c: Client) {
     return html`<section>
       <dl>
-        <dt>Application</dt>
+        <dt>${t("common.label.application")}</dt>
         <dd>${c.name ? `${c.name} (${c.id})` : c.id}</dd>
-        <dt>Profile</dt>
+        <dt>${t("common.label.profile")}</dt>
         <dd>${c.profile}</dd>
-        <dt>Approved</dt>
-        <dd>${time(c.created)}</dd>
-        <dt>Last used</dt>
-        <dd>${time(c.last_used)}</dd>
+        <dt>${t("clients.label.approved")}</dt>
+        <dd title=${utcTitle(c.created)}>${formatTime(c.created)}</dd>
+        <dt>${t("clients.label.last_used")}</dt>
+        <dd title=${utcTitle(c.last_used)}>${formatTime(c.last_used)}</dd>
       </dl>
       ${this.confirm === c.grant
-        ? html`<p>Revoke this access? The application's tokens stop working at once.</p>
+        ? html`<p>${t("clients.revoke.confirm")}</p>
             <button ?disabled=${this.busy !== ""} @click=${() => this.revoke(c.grant)}>
-              ${this.busy === c.grant ? "Sending …" : "Revoke"}
+              ${this.busy === c.grant ? t("common.sending") : t("clients.button.revoke")}
             </button>
-            <button ?disabled=${this.busy !== ""} @click=${() => (this.confirm = "")}>Cancel</button>`
-        : html`<button ?disabled=${this.busy !== ""} @click=${() => (this.confirm = c.grant)}>Revoke access</button>`}
+            <button ?disabled=${this.busy !== ""} @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>`
+        : html`<button ?disabled=${this.busy !== ""} @click=${() => (this.confirm = c.grant)}>${t("clients.button.revoke_access")}</button>`}
     </section>`;
   }
 }

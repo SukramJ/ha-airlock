@@ -4,6 +4,7 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { getAudit, type AuditPage, type AuditRecord } from "../api.js";
+import { formatTime, t, utcTitle } from "../i18n/index.js";
 
 // argumentsShown bounds the arguments shown for one record, in characters;
 // the file and the API answer hold them in full.
@@ -18,11 +19,6 @@ export function shorten(args: unknown): string {
   const text = JSON.stringify(args);
   const chars = Array.from(text);
   return chars.length > argumentsShown ? `${chars.slice(0, argumentsShown).join("")} …` : text;
-}
-
-// time shows a record's time in UTC, to the second, as the log holds it.
-function time(iso: string): string {
-  return iso.replace("T", " ").replace(/(\.\d+)?Z$/, "");
 }
 
 // The audit log, newest first, a page at a time. The server checks the
@@ -166,22 +162,18 @@ export class AirlockAudit extends LitElement {
     return html`
       ${page.broken
         ? html`<div class="alert" role="alert">
-            <strong>The audit log is not intact.</strong> ${page.broken}. The records below are the ones before the
-            break.
+            <strong>${t("audit.broken.title")}</strong> ${t("audit.broken.detail", { reason: page.broken })}
           </div>`
         : html`<p class="ok">
-            The chain holds for all ${page.verified} records, and the file ends with the last line this server wrote.
+            ${t("audit.intact", { count: page.verified })}
           </p>`}
-      <p class="note">
-        Times are UTC. Arguments are shown as recorded, after redaction, and shortened here; the file holds them in
-        full.
-      </p>
+      <p class="note">${t("audit.note")}</p>
       <div class="nav">
         <button ?disabled=${this.loading} @click=${() => void this.load(0)}>
-          ${this.from === 0 ? "Reload" : "Newest"}
+          ${this.from === 0 ? t("audit.button.reload") : t("audit.button.newest")}
         </button>
         <button ?disabled=${this.loading || page.older === 0} @click=${() => void this.load(page.older)}>
-          Older records
+          ${t("audit.button.older")}
         </button>
       </div>
       <div class="scroll">
@@ -189,18 +181,18 @@ export class AirlockAudit extends LitElement {
           <thead>
             <tr>
               <th>#</th>
-              <th>Time</th>
-              <th>Event</th>
-              <th>Application</th>
-              <th>Tool</th>
-              <th>Decision</th>
-              <th>Result</th>
+              <th>${t("audit.column.time")}</th>
+              <th>${t("audit.column.event")}</th>
+              <th>${t("common.label.application")}</th>
+              <th>${t("audit.column.tool")}</th>
+              <th>${t("audit.column.decision")}</th>
+              <th>${t("audit.column.result")}</th>
             </tr>
           </thead>
           <tbody>
             ${page.records.length === 0
               ? html`<tr>
-                  <td colspan="7">${this.from === 0 ? "Nothing is recorded yet." : "No older record."}</td>
+                  <td colspan="7">${this.from === 0 ? t("audit.empty") : t("audit.empty_older")}</td>
                 </tr>`
               : page.records.map((r) => this.renderRecord(r))}
           </tbody>
@@ -214,16 +206,16 @@ export class AirlockAudit extends LitElement {
     const rules = r.rules ?? [];
     return html`<tr>
       <td class="nowrap">${r.seq}</td>
-      <td class="nowrap">${time(r.time)}</td>
+      <td class="nowrap" title=${utcTitle(r.time)}>${formatTime(r.time)}</td>
       <td>${r.event}</td>
-      <td>${r.client ?? ""}${r.approver ? html`<br /><small>by ${r.approver}</small>` : nothing}</td>
+      <td>${r.client ?? ""}${r.approver ? html`<br /><small>${t("common.by", { name: r.approver })}</small>` : nothing}</td>
       <td>${r.tool ?? ""}${args ? html`<br /><code>${args}</code>` : nothing}</td>
       <td>
-        ${r.decision ?? ""}${r.omitted ? ` · ${r.omitted} omitted` : ""}
+        ${r.decision ?? ""}${r.omitted ? ` · ${t("audit.omitted", { count: r.omitted })}` : ""}
         ${rules.length > 0 ? html`<br /><small>${rules.join(", ")}</small>` : nothing}
       </td>
       <td>
-        ${r.result ?? ""}${r.duration_ms ? html`<br /><small>${r.duration_ms} ms</small>` : nothing}
+        ${r.result ?? ""}${r.duration_ms ? html`<br /><small>${t("audit.duration", { ms: r.duration_ms })}</small>` : nothing}
       </td>
     </tr>`;
   }

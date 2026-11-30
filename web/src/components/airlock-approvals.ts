@@ -4,6 +4,7 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { getApprovals, postDecision, type ChangeRow, type WaitingCall } from "../api.js";
+import { t } from "../i18n/index.js";
 
 // refreshEvery is how often the list is read again while the view is on
 // the page: a call parked after the page was opened appears without a
@@ -12,9 +13,9 @@ const refreshEvery = 10_000;
 
 function age(seconds: number): string {
   if (seconds < 60) {
-    return `${seconds} s`;
+    return t("common.age.seconds", { s: seconds });
   }
-  return `${Math.floor(seconds / 60)} min ${seconds % 60} s`;
+  return t("common.age.minutes", { m: Math.floor(seconds / 60), s: seconds % 60 });
 }
 
 function verb(call: WaitingCall): string {
@@ -22,9 +23,9 @@ function verb(call: WaitingCall): string {
     return "";
   }
   if (call.change.creation) {
-    return "Creates";
+    return t("approvals.verb.creates");
   }
-  return call.change.deletion ? "Deletes" : "Changes";
+  return t(call.change.deletion ? "approvals.verb.deletes" : "approvals.verb.changes");
 }
 
 // The tool calls that wait for the administrator's decision, oldest first,
@@ -198,8 +199,8 @@ export class AirlockApprovals extends LitElement {
     try {
       await postDecision(id, approve);
       this.message = approve
-        ? "Approved. The call runs when the application repeats it."
-        : "Denied. The call does not run.";
+        ? t("approvals.done.approved")
+        : t("approvals.done.denied");
       this.failure = "";
     } catch (err) {
       this.message = "";
@@ -221,7 +222,7 @@ export class AirlockApprovals extends LitElement {
 
   private renderList(waiting: WaitingCall[]) {
     if (waiting.length === 0) {
-      return html`<p>No call is waiting.</p>`;
+      return html`<p>${t("approvals.empty")}</p>`;
     }
     return waiting.map((c) => this.renderCall(c));
   }
@@ -233,22 +234,22 @@ export class AirlockApprovals extends LitElement {
       <dl>
         ${c.entities.map(
           (e) =>
-            html`<dt>Entity</dt>
+            html`<dt>${t("common.label.entity")}</dt>
               <dd>${e.id}${e.name ? ` — ${e.name}` : ""}</dd>
-              <dt>State now</dt>
-              <dd>${e.known ? e.state : "not known"}</dd>`,
+              <dt>${t("approvals.label.state_now")}</dt>
+              <dd>${e.known ? e.state : t("approvals.state_unknown")}</dd>`,
         )}
         ${change
           ? html`<dt>${verb(c)}</dt>
               <dd>${change.kind}${change.object ? ` ${change.object}` : ""}${change.name ? ` — ${change.name}` : ""}</dd>`
           : nothing}
-        <dt>Requested by</dt>
+        <dt>${t("approvals.label.requested_by")}</dt>
         <dd>${c.client_name ? `${c.client_name} (${c.client})` : c.client}</dd>
-        <dt>Tool</dt>
+        <dt>${t("common.label.tool")}</dt>
         <dd>${c.tool}</dd>
-        <dt>Arguments</dt>
+        <dt>${t("approvals.label.arguments")}</dt>
         <dd><code>${c.arguments}</code></dd>
-        <dt>Waiting since</dt>
+        <dt>${t("common.label.waiting_since")}</dt>
         <dd>${age(c.waiting_seconds)}</dd>
       </dl>
       ${change
@@ -256,9 +257,9 @@ export class AirlockApprovals extends LitElement {
               <table>
                 <thead>
                   <tr>
-                    <th>Field</th>
-                    <th>${change.creation ? "—" : "Now"}</th>
-                    <th>${change.deletion ? "—" : "After"}</th>
+                    <th>${t("common.column.field")}</th>
+                    <th>${change.creation ? "—" : t("approvals.column.now")}</th>
+                    <th>${change.deletion ? "—" : t("approvals.column.after")}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -267,20 +268,21 @@ export class AirlockApprovals extends LitElement {
               </table>
             </div>
             <p class="note">
-              ${change.creation
-                ? "This object is new: every value in the table was chosen by the application. "
-                : `The column "Now" was read from Home Assistant by ha-airlock${change.deletion ? "" : '; the column "After" is what the application asks for'}. If the object changes before the call runs, the approval does not apply. `}${change.note ??
-              ""}
+              ${t(
+                change.creation
+                  ? "approvals.note.creation"
+                  : change.deletion
+                    ? "approvals.note.deletion"
+                    : "approvals.note.update",
+              )}
+              ${change.note ?? ""}
             </p>`
         : nothing}
-      <p class="note">
-        The line in bold was written by ha-airlock from the arguments, not by the application. The approval is for
-        exactly this call, once.
-      </p>
+      <p class="note">${t("approvals.note.summary")}</p>
       <button ?disabled=${this.busy !== ""} @click=${() => void this.decide(c.id, true)}>
-        ${this.busy === c.id ? "Sending …" : "Approve"}
+        ${this.busy === c.id ? t("common.sending") : t("common.approve")}
       </button>
-      <button ?disabled=${this.busy !== ""} @click=${() => void this.decide(c.id, false)}>Deny</button>
+      <button ?disabled=${this.busy !== ""} @click=${() => void this.decide(c.id, false)}>${t("common.deny")}</button>
     </section>`;
   }
 

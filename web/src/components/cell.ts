@@ -4,6 +4,7 @@
 import { css, html, nothing } from "lit";
 
 import type { Cell } from "../api.js";
+import { t } from "../i18n/index.js";
 
 // How a decision is drawn wherever the page shows one: the effect as a chip,
 // the markers for no rule and a raise, then the stop or the deciding rules.
@@ -47,11 +48,11 @@ export function renderCell(cell: Cell) {
   const rules = cell.rules ?? [];
   return html`${cell.effect
       ? html`<span class="chip ${known ? cell.effect : ""}">${cell.effect}</span>`
-      : nothing}${cell.no_match ? html`<span class="marker">no rule</span>` : nothing}${cell.raised
-      ? html`<span class="marker">raised</span>`
+      : nothing}${cell.no_match ? html`<span class="marker">${t("cell.no_rule")}</span>` : nothing}${cell.raised
+      ? html`<span class="marker">${t("cell.raised")}</span>`
       : nothing}
     ${cell.stop
-      ? html`<span class="rules">stop: ${cell.stop}</span>`
+      ? html`<span class="rules">${t("cell.stop", { stop: cell.stop })}</span>`
       : rules.length > 0
         ? html`<span class="rules">${rules.join(", ")}</span>`
         : nothing}`;

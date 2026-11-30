@@ -132,9 +132,9 @@ func Pages() []string {
 
 // shell is the page that loads the application. The token travels in a
 // meta element, so the page needs no inline script; html/template escapes
-// it for the attribute.
+// it for the attribute. The application reads its language from lang.
 var shell = template.Must(template.New("shell").Parse(`<!doctype html>
-<html lang="en">
+<html lang="{{.Lang}}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -162,7 +162,7 @@ func (a *API) registerApp(mux *http.ServeMux) {
 		pageHeaders(w.Header())
 		w.Header().Set("Cache-Control", "no-store")
 		var out bytes.Buffer
-		err := shell.Execute(&out, struct{ Token, Entry string }{a.guard.Token(), strings.TrimPrefix(AppPath, "/") + "/" + entryFile})
+		err := shell.Execute(&out, struct{ Lang, Token, Entry string }{pageLanguage(r.Header.Get("Accept-Language")), a.guard.Token(), strings.TrimPrefix(AppPath, "/") + "/" + entryFile})
 		if err != nil {
 			a.logger.ErrorContext(r.Context(), "app shell", "error", err)
 			http.Error(w, "The page could not be drawn.", http.StatusInternalServerError)

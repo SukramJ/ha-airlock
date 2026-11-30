@@ -425,7 +425,7 @@ func TestServedPageOperatesTheKillSwitch(t *testing.T) {
 	if !regexp.MustCompile(`"api/v1/halt",\{engage:\w+\}`).MatchString(got.body) {
 		t.Error("the served page does not send engage to api/v1/halt")
 	}
-	if !strings.Contains(got.body, "Halt all tool calls") || !strings.Contains(got.body, "Press again to release") {
+	if !drawsText(got.body, "app.button.halt", `"Halt all tool calls"`) || !drawsText(got.body, "app.button.release_confirm", `"Press again to release`) {
 		t.Error("the served page does not draw the kill switch's buttons")
 	}
 }
@@ -450,9 +450,65 @@ func TestServedPageEditsTheRules(t *testing.T) {
 			t.Errorf("the served page does not %s the rules as the server takes it", name)
 		}
 	}
-	for _, label := range []string{">Check<", "Press again to apply", "Accept these rules", `Reset to "Read everything"`, "Add to the draft", "api/v1/presets"} {
-		if !strings.Contains(got.body, label) {
-			t.Errorf("the served page lacks %q", label)
+	for key, english := range map[string]string{
+		"rules.button.check":         `"Check"`,
+		"rules.button.apply_confirm": `"Press again to apply`,
+		"rules.button.accept":        `"Accept these rules"`,
+		"rules.button.reset":         `'Reset to "{name}"'`,
+		"rules.presets.add":          `"Add to the draft"`,
+	} {
+		if !drawsText(got.body, key, english) {
+			t.Errorf("the served page does not draw %s (%s)", key, english)
+		}
+	}
+	for _, want := range []string{`"Read everything"`, `"api/v1/presets"`} {
+		if !strings.Contains(got.body, want) {
+			t.Errorf("the served page lacks %s", want)
+		}
+	}
+}
+
+// drawsText tells whether the bundle both draws the text under key, with
+// the call t(key) that survives minification as name("key"), and holds the
+// English catalogue's text for it. The text alone would still be found in a
+// bundle whose catalogue outlived the element that drew it.
+func drawsText(bundle, key, english string) bool {
+	called := regexp.MustCompile(`\w+\("` + regexp.QuoteMeta(key) + `"`).MatchString(bundle)
+	return called && strings.Contains(bundle, `"`+key+`":`+english)
+}
+
+// The shell names the page's language, which the application reads, from
+// the browser's Accept-Language as Core's Ingress forwards it. The header
+// chooses among the languages the page speaks and is never written into
+// the page itself.
+func TestServedShellSpeaksTheBrowsersLanguage(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	for header, want := range map[string]string{
+		"de-DE,de;q=0.9,en;q=0.8": "de",
+		"en-US,en;q=0.9,de;q=0.8": "en",
+		"fr-FR,fr;q=0.9,de;q=0.5": "de",
+		"":                        "en",
+		`de"><script>x</script>`:  "en",
+		"de;q=0,en;q=0.1":         "en",
+		"DE-at":                   "de",
+		"en;q=0.5,de;q=0.5":       "en",
+		"de;q=2":                  "en",
+		"*":                       "en",
+	} {
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, r.ingress+panel.ShellPath, http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Remote-User-Id", "admin-user-id")
+		req.Header.Set("X-Remote-User-Groups", "system-admin")
+		req.Header.Set("Accept-Language", header)
+		got := fetchPage(t, http.DefaultClient, req)
+		if got.status != http.StatusOK {
+			t.Fatalf("Accept-Language %q: status %d", header, got.status)
+		}
+		if !strings.Contains(got.body, `<html lang="`+want+`">`) {
+			t.Errorf("Accept-Language %q: want lang %q in\n%s", header, want, got.body)
 		}
 	}
 }

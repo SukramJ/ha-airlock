@@ -4,6 +4,7 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { getCallers, getTools, postWhatIf, type Client, type Tool, type WhatIf } from "../api.js";
+import { t } from "../i18n/index.js";
 import { cellStyles, renderCell } from "./cell.js";
 
 // A placeholder for each JSON Schema type, so that the arguments start as an
@@ -183,9 +184,9 @@ export class AirlockWhatIf extends LitElement {
     }
   }
 
-  private selectTool(t: Tool): void {
-    this.tool = t.name;
-    this.args = skeleton(t.input_schema);
+  private selectTool(tool: Tool): void {
+    this.tool = tool.name;
+    this.args = skeleton(tool.input_schema);
     this.answer = undefined;
   }
 
@@ -196,9 +197,9 @@ export class AirlockWhatIf extends LitElement {
 
   private onTool(e: Event): void {
     const name = (e.target as HTMLSelectElement).value;
-    const t = this.tools?.find((x) => x.name === name);
-    if (t !== undefined) {
-      this.selectTool(t);
+    const tool = this.tools?.find((x) => x.name === name);
+    if (tool !== undefined) {
+      this.selectTool(tool);
     }
   }
 
@@ -216,7 +217,7 @@ export class AirlockWhatIf extends LitElement {
     try {
       args = JSON.parse(this.args);
     } catch {
-      this.error = "The arguments are not JSON.";
+      this.error = t("what_if.not_json");
       return;
     }
     this.loading = true;
@@ -243,17 +244,14 @@ export class AirlockWhatIf extends LitElement {
       return this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing;
     }
     if (this.clients.length === 0) {
-      return html`<p>No MCP client is approved yet, so no call can be foreseen.</p>`;
+      return html`<p>${t("what_if.no_client")}</p>`;
     }
     return html`
-      <p>
-        What ha-airlock would do with one call, by the rules in force and Home Assistant as it is now.
-        Nothing runs, nothing is asked for and nothing is recorded.
-      </p>
+      <p>${t("what_if.intro")}</p>
       <form @submit=${this.onSubmit}>
         <div class="row">
           <label
-            >Client
+            >${t("common.label.client")}
             <select @change=${this.onClient}>
               ${this.clients.map(
                 (c) =>
@@ -264,59 +262,59 @@ export class AirlockWhatIf extends LitElement {
             </select>
           </label>
           <label
-            >Tool
+            >${t("common.label.tool")}
             <select @change=${this.onTool}>
               ${this.tools.map(
-                (t) =>
-                  html`<option value=${t.name} ?selected=${t.name === this.tool}>${t.name} (${t.tier})</option>`,
+                (tool) =>
+                  html`<option value=${tool.name} ?selected=${tool.name === this.tool}>${tool.name} (${tool.tier})</option>`,
               )}
             </select>
           </label>
         </div>
         <label
-          >Arguments (JSON)
+          >${t("what_if.label.arguments")}
           <textarea .value=${this.args} @input=${this.onArgs} spellcheck="false"></textarea>
         </label>
-        <button class="apply" type="submit">Foresee</button>
+        <button class="apply" type="submit">${t("what_if.button.foresee")}</button>
       </form>
       ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
-      ${this.loading ? html`<p>Asking…</p>` : nothing} ${this.answer ? this.renderAnswer(this.answer) : nothing}
+      ${this.loading ? html`<p>${t("what_if.asking")}</p>` : nothing} ${this.answer ? this.renderAnswer(this.answer) : nothing}
     `;
   }
 
   private renderAnswer(a: WhatIf) {
     let outcome: string;
     if (a.refusal) {
-      outcome = "Refused before it runs.";
+      outcome = t("what_if.outcome.refused");
     } else if (a.filtered) {
-      outcome = "Runs; the filter then decides each item, so the rules above say only that the list runs.";
+      outcome = t("what_if.outcome.filtered");
     } else if (a.needs_approval) {
-      outcome = "Waits for the owner's approval in this page.";
+      outcome = t("what_if.outcome.approval");
     } else {
-      outcome = "Runs.";
+      outcome = t("what_if.outcome.runs");
     }
     return html`<dl>
       ${a.halted
-        ? html`<dt>Kill switch</dt>
-            <dd class="halted">Engaged: the call is refused for that alone. Below is what it meets once released.</dd>`
+        ? html`<dt>${t("what_if.label.kill_switch")}</dt>
+            <dd class="halted">${t("what_if.halted")}</dd>`
         : nothing}
-      <dt>Decision</dt>
+      <dt>${t("what_if.label.decision")}</dt>
       <dd>${renderCell(a)}</dd>
-      <dt>Outcome</dt>
+      <dt>${t("what_if.label.outcome")}</dt>
       <dd>${outcome}</dd>
       ${a.refusal
-        ? html`<dt>Record</dt>
+        ? html`<dt>${t("what_if.label.record")}</dt>
             <dd><code>${a.refusal}</code></dd>`
         : nothing}
       ${a.object
-        ? html`<dt>Changes</dt>
+        ? html`<dt>${t("what_if.label.changes")}</dt>
             <dd><code>${a.object}</code></dd>`
         : nothing}
-      <dt>Tool</dt>
+      <dt>${t("common.label.tool")}</dt>
       <dd>${a.tool.name} (${a.tool.tier || "—"}, ${a.tool.class || "—"})</dd>
-      <dt>Profile</dt>
+      <dt>${t("common.label.profile")}</dt>
       <dd>${a.client.profile}</dd>
-      <dt>Rules</dt>
+      <dt>${t("common.label.rules")}</dt>
       <dd><code>${a.rules_hash}</code></dd>
     </dl>`;
   }

@@ -13,6 +13,7 @@ import {
   type InForce,
   type Row,
 } from "../api.js";
+import { t } from "../i18n/index.js";
 import { cellStyles, renderCell } from "./cell.js";
 
 // The rules in force for one approved client: per entity and class of call,
@@ -275,12 +276,12 @@ export class AirlockInForce extends LitElement {
       return this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing;
     }
     if (this.clients.length === 0) {
-      return html`<p>No MCP client is approved yet, so no rules apply to one.</p>`;
+      return html`<p>${t("in_force.no_client")}</p>`;
     }
     return html`
       <form @submit=${this.onSubmit}>
         <label
-          >Client
+          >${t("common.label.client")}
           <select @change=${this.onClient}>
             ${this.clients.map(
               (c) =>
@@ -291,17 +292,17 @@ export class AirlockInForce extends LitElement {
           </select>
         </label>
         <label
-          >Area
-          <input name="area" .value=${this.area} placeholder="area id" autocomplete="off" />
+          >${t("common.label.area")}
+          <input name="area" .value=${this.area} placeholder=${t("in_force.placeholder.area")} autocomplete="off" />
         </label>
         <label
-          >Domain
-          <input name="domain" .value=${this.domain} placeholder="domain" autocomplete="off" />
+          >${t("in_force.label.domain")}
+          <input name="domain" .value=${this.domain} placeholder=${t("in_force.placeholder.domain")} autocomplete="off" />
         </label>
-        <button class="apply" type="submit">Show</button>
+        <button class="apply" type="submit">${t("in_force.button.show")}</button>
       </form>
       ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
-      ${this.loading ? html`<p>Loading…</p>` : nothing}
+      ${this.loading ? html`<p>${t("in_force.loading")}</p>` : nothing}
       ${this.inForce ? this.renderInForce(this.inForce) : nothing}
       ${this.explain ? this.renderExplain(this.explain) : nothing}
     `;
@@ -312,21 +313,21 @@ export class AirlockInForce extends LitElement {
     const selected = this.explain?.row.entity_id;
     return html`
       <dl class="meta">
-        <dt>Rules</dt>
+        <dt>${t("common.label.rules")}</dt>
         <dd><code>${f.rules_hash}</code></dd>
-        <dt>Profile</dt>
+        <dt>${t("common.label.profile")}</dt>
         <dd>${f.client.profile}</dd>
-        <dt>List tools</dt>
+        <dt>${t("in_force.label.list_tools")}</dt>
         <dd>${renderCell(f.list_runs)}</dd>
       </dl>
       ${rows.length === 0
-        ? html`<p>No entity matches.</p>`
+        ? html`<p>${t("in_force.no_entity")}</p>`
         : html`<div class="scroll">
             <table>
               <thead>
                 <tr>
-                  <th>Entity</th>
-                  <th>Area</th>
+                  <th>${t("common.label.entity")}</th>
+                  <th>${t("common.label.area")}</th>
                   ${classNames.map((c) => html`<th>${c}</th>`)}
                 </tr>
               </thead>
@@ -353,27 +354,27 @@ export class AirlockInForce extends LitElement {
   }
 
   private renderExplain(x: Explain) {
-    const t = x.target;
+    const target = x.target;
     const list = (v: string[] | null | undefined) => ((v ?? []).length > 0 ? (v ?? []).join(", ") : "—");
     return html`<section class="explain">
-      <h3>${t.entity_id}</h3>
+      <h3>${target.entity_id}</h3>
       <dl class="meta">
-        <dt>In registry</dt>
-        <dd>${t.in_registry ? "yes" : "no"}</dd>
-        <dt>Devices</dt>
-        <dd>${list(t.devices)}</dd>
-        <dt>Area</dt>
-        <dd>${t.area || "—"}</dd>
-        <dt>Floor</dt>
-        <dd>${t.floor || "—"}</dd>
-        <dt>Labels</dt>
-        <dd>${list(t.labels)}</dd>
-        <dt>Device class</dt>
-        <dd>${t.device_class || "—"}</dd>
-        <dt>Integration</dt>
-        <dd>${t.integration || "—"}</dd>
-        <dt>Entity category</dt>
-        <dd>${t.entity_category || "—"}</dd>
+        <dt>${t("in_force.label.in_registry")}</dt>
+        <dd>${target.in_registry ? t("in_force.yes") : t("in_force.no")}</dd>
+        <dt>${t("in_force.label.devices")}</dt>
+        <dd>${list(target.devices)}</dd>
+        <dt>${t("common.label.area")}</dt>
+        <dd>${target.area || "—"}</dd>
+        <dt>${t("in_force.label.floor")}</dt>
+        <dd>${target.floor || "—"}</dd>
+        <dt>${t("in_force.label.labels")}</dt>
+        <dd>${list(target.labels)}</dd>
+        <dt>${t("in_force.label.device_class")}</dt>
+        <dd>${target.device_class || "—"}</dd>
+        <dt>${t("in_force.label.integration")}</dt>
+        <dd>${target.integration || "—"}</dd>
+        <dt>${t("in_force.label.entity_category")}</dt>
+        <dd>${target.entity_category || "—"}</dd>
       </dl>
       ${classNames.map((c) => {
         const cell = x.row.classes[c];
@@ -383,7 +384,7 @@ export class AirlockInForce extends LitElement {
         const matches = x.matches[c] ?? [];
         return html`<h4>${c}: ${renderCell(cell)}</h4>
           ${matches.length === 0
-            ? html`<p class="absent">No rule matches.</p>`
+            ? html`<p class="absent">${t("in_force.no_rule")}</p>`
             : html`<ul>
                 ${matches.map(
                   (m) => html`<li><code>${m.rule}</code>: ${m.effect}</li>`,
