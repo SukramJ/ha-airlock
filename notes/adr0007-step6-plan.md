@@ -104,7 +104,9 @@ The styles to copy for a faithful look:
 1. The ADR's "scripts from the page's own origin only" (`0007:299-300`) allows any script that Home Assistant's origin serves. That origin serves the frontend and the Ingress pages of every other App.
 2. Code on that origin, for example another App's page in the administrator's browser, sends the shared cookie. It could load this page and read the token from it.
 
-This applies to the server-rendered forms of today as much as to the Lit application. It needs a Fable read and a sentence in the ADR stating it as a limit. Whether a defence exists, for example a check of `Sec-Fetch-Dest` or of the referrer, is open.
+This applies to the server-rendered forms of today as much as to the Lit application.
+
+**Read by Fable, 2026-11-30 (source only, not measured in a browser).** Confirmed. The ingress session is per user, not per App (`supervisor/supervisor/ingress.py:134-143`, `supervisor/supervisor/api/ingress.py:181-190`); the cookie is set by script, so not HttpOnly (`frontend/src/data/hassio/ingress.ts:6-9`); the frontend keeps the administrator's access token on `window.__tokenCache` and, when the login is stored, in `localStorage.hassTokens` (`frontend/src/common/auth/token_storage.ts:17-19, 31, 41-44`). `Sec-Fetch-*`, `Referer` and `Origin` reach the App through both proxies, but none tells our page from another App's: `Sec-Fetch-Site` is `same-origin` for both, Core sets `Referrer-Policy: no-referrer` (`core/homeassistant/components/http/headers.py:22-31`), and `frame-ancestors` names origins, not paths. `Sec-Fetch-Dest` is friction only: the other page frames ours and reads the DOM. The owner chose to record it as a limit (2026-11-30); the sentence is in ADR 0007 after the CSP sentence. No check is built against it.
 
 ## Slices
 
@@ -182,5 +184,5 @@ Each slice ships alone, is measured on the instance, and bumps the version.
 - "not checked out on this machine" (`:281-283`, `:421-423`): replace with this fact note.
 - "the components" of Home Assistant (`:278-280`): the page uses its own components on copied tokens (decision 1).
 - "whether the page can follow the theme": it cannot through any sanctioned path, so it follows `prefers-color-scheme` (decision 2).
-- The same-origin limit, described under *Inferred, not measured*.
+- The same-origin limit: done (2026-11-30).
 - On a phone, the frontend draws the header bar, not the page.
