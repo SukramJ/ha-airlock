@@ -213,6 +213,15 @@ All notable changes to ha-airlock are recorded here. The format follows
   `api/v1/audit`. The form page's own audit view (`GET /audit`) is
   removed; its address answers 404 (step 6, slice 4-1).
 
+- The new sidebar page shows the configuration changes: a card
+  "Configuration changes" with every change the journal holds, newest
+  first, before and after field by field as the server lays them out, and
+  Undo. It reads `api/v1/changes` and undoes through `POST
+  api/v1/changes/undo {id}`, which answers 404 for a change the journal
+  does not hold and 409 for one that cannot be taken back. The form
+  page's list and its `POST /undo` are removed; that address answers 404
+  (step 6, slice 4-2).
+
 ### Fixed
 
 - The sidebar page said the rules did not decide tool calls yet, "the

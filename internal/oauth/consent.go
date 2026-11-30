@@ -4,19 +4,15 @@
 package oauth
 
 import (
-	"bytes"
 	"context"
-	"encoding/json"
 	"errors"
 	"html/template"
 	"log/slog"
 	"net/http"
-	"sort"
 	"strings"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
-	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
@@ -32,7 +28,6 @@ type Consent struct {
 	halt   KillSwitch
 	action Actions
 	states States
-	change Changes
 	rules  Rules
 	// notices are what the owner must know about the App's files, such as
 	// a file an earlier version read and this one does not.
@@ -61,13 +56,6 @@ type States interface {
 	States(ctx context.Context, ids []string) (map[string]string, error)
 }
 
-// Changes are the configuration changes that were made, and the way to
-// take one back.
-type Changes interface {
-	List() []changes.Change
-	Undo(ctx context.Context, id, by string) error
-}
-
 // Rules is the owner's rule set as the page shows and edits it (ADR 0007,
 // "Where the rules live"). The page is the only place it is changed.
 type Rules interface {
@@ -77,9 +65,6 @@ type Rules interface {
 	Reset(ctx context.Context, by rulestore.Administrator) error
 }
 
-// changesShown is how many of the newest changes the page lists.
-const changesShown = 20
-
 // statesTimeout bounds how long the page waits for the states it shows
 // beside a waiting action.
 const statesTimeout = 5 * time.Second
@@ -88,7 +73,7 @@ const statesTimeout = 5 * time.Second
 // waiting actions and the states of the entities they act
 // on, the owner's rules, and the guard every request to the page passes.
 func NewConsent(
-	store *Store, killSwitch KillSwitch, actions Actions, states States, made Changes, ruleSet Rules,
+	store *Store, killSwitch KillSwitch, actions Actions, states States, ruleSet Rules,
 	guard *panel.Guard, notices []string, logger *slog.Logger,
 ) (*Consent, error) {
 	if ruleSet == nil {
@@ -97,7 +82,7 @@ func NewConsent(
 	if guard == nil {
 		return nil, errors.New("consent page: no guard")
 	}
-	return &Consent{store: store, halt: killSwitch, action: actions, states: states, change: made, rules: ruleSet, notices: notices, guard: guard, logger: logger}, nil
+	return &Consent{store: store, halt: killSwitch, action: actions, states: states, rules: ruleSet, notices: notices, guard: guard, logger: logger}, nil
 }
 
 // Register adds the consent page to mux. The paths are relative to the
@@ -108,7 +93,6 @@ func (c *Consent) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /revoke", c.revoke)
 	mux.HandleFunc("POST /halt", c.setHalt)
 	mux.HandleFunc("POST /action", c.decideAction)
-	mux.HandleFunc("POST /undo", c.undo)
 	mux.HandleFunc("POST /rules", c.applyRules)
 	mux.HandleFunc("POST /rules/accept", c.acceptRules)
 	mux.HandleFunc("POST /rules/reset", c.resetRules)
@@ -139,14 +123,13 @@ func (c *Consent) render(w http.ResponseWriter, r *http.Request, message string)
 	type actionView struct {
 		ID, Client, ClientHost, Tool, Summary, Arguments, Age string
 		Entities                                              []entityView
-		Change                                                *changeView
+		Change                                                *panel.ChangeView
 	}
 	view := struct {
 		CSRF, Message string
 		Halted        bool
 		Rules         rulestore.View
 		Actions       []actionView
-		Changes       []madeView
 		Pending       []pendingView
 		Grants        []grantView
 		Profiles      []string
@@ -174,24 +157,9 @@ func (c *Consent) render(w http.ResponseWriter, r *http.Request, message string)
 			v.Entities = append(v.Entities, entityView{ID: e.ID, Name: e.Name, State: state, Known: known})
 		}
 		if a.Change != nil {
-			v.Change = viewOf(a.Change)
+			v.Change = panel.ViewOf(a.Change)
 		}
 		view.Actions = append(view.Actions, v)
-	}
-	made := c.change.List()
-	if len(made) > changesShown {
-		made = made[:changesShown]
-	}
-	for i := range made {
-		m := &made[i]
-		v := madeView{
-			ID: m.ID, When: m.Time.Format("2006-01-02 15:04"), Client: names[m.Client], ClientHost: hostOf(m.Client), Tool: m.Tool,
-			Failed: m.Failed, Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held()}),
-		}
-		if m.Undone != nil {
-			v.Undone = m.Undone.Time.Format("2006-01-02 15:04")
-		}
-		view.Changes = append(view.Changes, v)
 	}
 	pending := c.store.PendingRequests()
 	for i := range pending {
@@ -211,89 +179,6 @@ func (c *Consent) render(w http.ResponseWriter, r *http.Request, message string)
 		})
 	}
 	c.write(w, r, consentPage, view)
-}
-
-// madeView is a change from the journal as the page lists it.
-type madeView struct {
-	ID, When, Client, ClientHost, Tool string
-	// Failed says why the write did not happen; Undone when it was taken
-	// back. A change with neither can be undone.
-	Failed, Undone string
-	Change         *changeView
-}
-
-// changeView is a configuration change as the page shows it.
-type changeView struct {
-	Kind, Object, Name, Note string
-	// Creation and Deletion say that one of the two states is absent.
-	Creation, Deletion bool
-	Rows               []changeRow
-}
-
-// changeRow is one field of the object, before and after.
-type changeRow struct {
-	Field, Before, After string
-	// InBefore and InAfter say whether the state has the field at all.
-	InBefore, InAfter bool
-	Changed           bool
-}
-
-// viewOf lays a difference out field by field. Two states that are JSON
-// objects are compared key by key; anything else is one row. Every value
-// is shown as the JSON it is, so that a string cannot pass for a number or
-// for nothing.
-func viewOf(d *approval.Difference) *changeView {
-	v := &changeView{
-		Kind: d.Kind, Object: d.Object, Name: d.Name, Note: d.Note,
-		Creation: len(d.Before) == 0, Deletion: len(d.After) == 0,
-	}
-	before, beforeIsObject := fieldsOf(d.Before)
-	after, afterIsObject := fieldsOf(d.After)
-	if !beforeIsObject || !afterIsObject {
-		v.Rows = []changeRow{{
-			Field: "value", Before: string(d.Before), After: string(d.After),
-			InBefore: !v.Creation, InAfter: !v.Deletion, Changed: !bytes.Equal(d.Before, d.After),
-		}}
-		return v
-	}
-	names := make([]string, 0, len(before)+len(after))
-	for name := range before {
-		names = append(names, name)
-	}
-	for name := range after {
-		if _, ok := before[name]; !ok {
-			names = append(names, name)
-		}
-	}
-	sort.Strings(names)
-	for _, name := range names {
-		b, inBefore := before[name]
-		a, inAfter := after[name]
-		v.Rows = append(v.Rows, changeRow{
-			Field: name, Before: string(b), After: string(a), InBefore: inBefore, InAfter: inAfter,
-			Changed: inBefore != inAfter || !bytes.Equal(b, a),
-		})
-	}
-	return v
-}
-
-// fieldsOf returns the fields of a state that is a JSON object, each value
-// in compact form. An absent state has no fields and counts as an object.
-func fieldsOf(state json.RawMessage) (map[string]json.RawMessage, bool) {
-	if len(state) == 0 {
-		return nil, true
-	}
-	var fields map[string]json.RawMessage
-	if err := json.Unmarshal(state, &fields); err != nil || fields == nil {
-		return nil, false
-	}
-	for name, value := range fields {
-		var compact bytes.Buffer
-		if err := json.Compact(&compact, value); err == nil {
-			fields[name] = compact.Bytes()
-		}
-	}
-	return fields, true
 }
 
 // statesOf reads the present state of every entity the waiting actions act
@@ -414,22 +299,6 @@ func (c *Consent) decideAction(w http.ResponseWriter, r *http.Request) {
 	}
 }
 
-// undo takes a configuration change back. Whether the object is still as
-// the change left it is checked when this is asked, not when the page was
-// drawn.
-func (c *Consent) undo(w http.ResponseWriter, r *http.Request) {
-	userID, ok := c.checked(w, r)
-	if !ok {
-		return
-	}
-	if err := c.change.Undo(r.Context(), r.PostForm.Get("id"), userID); err != nil {
-		c.logger.WarnContext(r.Context(), "undo", slog.Any("error", err))
-		c.render(w, r, "Not undone: "+err.Error())
-		return
-	}
-	c.render(w, r, "Undone. The object is as it was before the change.")
-}
-
 func (c *Consent) setHalt(w http.ResponseWriter, r *http.Request) {
 	userID, ok := c.checked(w, r)
 	if !ok {
@@ -518,7 +387,7 @@ dt{font-weight:600}dd{margin:0 0 .4rem 0}table{border-collapse:collapse;width:10
 th,td{border:1px solid var(--line);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospace;overflow-wrap:anywhere;white-space:pre-wrap}</style></head><body>
 <h1>ha-airlock</h1>
-<p><a href="./">Reload</a> · <a href="app">New page (preview)</a>: rules in force, what if, audit log</p>
+<p><a href="./">Reload</a> · <a href="app">New page (preview)</a>: rules in force, what if, audit log, configuration changes</p>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
 {{range .Notices}}<p class="warn">{{.}}</p>{{end}}
 <section><h2>Kill switch</h2>
@@ -558,18 +427,6 @@ tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospa
 <form method="post" action="action"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
 <button name="action" value="approve">Approve</button><button name="action" value="deny">Deny</button></form>
 </section>{{else}}<p>No action is waiting.</p>{{end}}
-<h2>Configuration changes</h2>
-{{range .Changes}}<section>
-<p><strong>{{if .Change.Creation}}Created{{else if .Change.Deletion}}Deleted{{else}}Changed{{end}} {{.Change.Kind}}{{if .Change.Object}} {{.Change.Object}}{{end}}</strong>
-{{if .Failed}}<span class="warn">— not made: {{.Failed}}</span>{{else if .Undone}}— undone {{.Undone}}{{end}}</p>
-<dl><dt>When</dt><dd>{{.When}}</dd><dt>Requested by</dt><dd>{{if .Client}}{{.Client}} ({{.ClientHost}}){{else}}{{.ClientHost}}{{end}}</dd><dt>Tool</dt><dd>{{.Tool}}</dd></dl>
-<details><summary>Before and after</summary><table><tr><th>Field</th><th>Before</th><th>After</th></tr>
-{{range .Change.Rows}}<tr{{if .Changed}} class="changed"{{end}}><td>{{.Field}}</td><td>{{if .InBefore}}<code>{{.Before}}</code>{{end}}</td><td>{{if .InAfter}}<code>{{.After}}</code>{{end}}</td></tr>
-{{end}}</table></details>
-{{if and (not .Failed) (not .Undone)}}<form method="post" action="undo"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
-<button>Undo</button></form>
-<p><small>Undo writes "Before" back. It does so only if the object is still as "After" shows it.</small></p>{{end}}
-</section>{{else}}<p>No configuration was changed through ha-airlock.</p>{{end}}
 <h2>Applications waiting for your approval</h2>
 {{range .Pending}}<section>
 <p class="code">{{.Code}}</p>

@@ -10,6 +10,7 @@ import (
 	"encoding/base64"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net"
@@ -468,7 +469,7 @@ func TestSidebarRequestsThatAreNotReadsAreLoggedWithTheirAnswer(t *testing.T) {
 		status       int
 		line         string
 	}{
-		{http.MethodPost, "/undo", http.StatusForbidden, `level=INFO msg="sidebar request" method=POST path=/undo status=403 user=admin-user-id`},
+		{http.MethodPost, "/action", http.StatusForbidden, `level=INFO msg="sidebar request" method=POST path=/action status=403 user=admin-user-id`},
 		{http.MethodPost, "/nowhere", http.StatusNotFound, `level=WARN msg="sidebar request" method=POST path=/nowhere status=404`},
 		{http.MethodPost, "/", http.StatusMethodNotAllowed, `level=WARN msg="sidebar request" method=POST path=/ status=405`},
 	} {
@@ -849,26 +850,28 @@ func TestHelperIsChangedOnlyAfterApprovalAndIsJournalled(t *testing.T) {
 	// The change is on the sidebar page, and an administrator takes it
 	// back there: Home Assistant, which holds what the journal read back
 	// and not only what was asked for, is sent the old configuration.
-	shown = r.asAdmin(t, http.MethodGet, "/", nil).body
-	undoID := undoIDRE.FindStringSubmatch(shown)
-	token = formTokenRE.FindStringSubmatch(shown)
-	if undoID == nil || token == nil || !strings.Contains(shown, "<strong>Changed helper input_boolean.guests</strong>") ||
-		!strings.Contains(shown, `<td>initial</td><td></td><td><code>false</code></td>`) {
-		t.Fatalf("the sidebar page does not list the change:\n%s", shown)
+	made := r.changes(t)
+	if len(made) != 1 || !made[0].Undoable || made[0].Change.Object != "input_boolean.guests" ||
+		!strings.Contains(fmt.Sprint(made[0].Change.Rows), `{"field":"initial","before":"","after":"false","in_before":false,"in_after":true,"changed":true}`) {
+		t.Fatalf("the sidebar page does not list the change: %+v", made)
 	}
-	got := r.asAdmin(t, http.MethodPost, "/undo", url.Values{"csrf": {token[1]}, "id": {undoID[1]}})
-	if got.status != http.StatusOK || !strings.Contains(got.body, "Undone.") || updates() != 2 {
+	got := r.undo(t, made[0].ID)
+	if got.status != http.StatusOK || updates() != 2 {
 		t.Fatalf("undo: status %d, %d updates:\n%s", got.status, updates(), got.body)
 	}
 	if audited := r.auditText(t); !strings.Contains(audited, `"event":"change_undone"`) || !strings.Contains(audited, `"approver":"admin-user-id"`) {
 		t.Errorf("the audit log does not record the undo:\n%s", audited)
 	}
-	if strings.Contains(r.asAdmin(t, http.MethodGet, "/", nil).body, `action="undo"`) {
+	if again := r.changes(t); again[0].Undoable {
 		t.Error("a change that was undone can be undone again")
 	}
+	if again := r.undo(t, made[0].ID); again.status != http.StatusConflict || updates() != 2 {
+		t.Errorf("a second undo: status %d, %d updates: %s", again.status, updates(), again.body)
+	}
+	if old := r.asAdmin(t, http.MethodPost, "/undo", url.Values{"csrf": {r.pageToken(t)}, "id": {made[0].ID}}); old.status != http.StatusNotFound {
+		t.Errorf("the form page's undo: status %d, want 404", old.status)
+	}
 }
-
-var undoIDRE = regexp.MustCompile(`action="undo"><input type="hidden" name="csrf" value="[^"]+"><input type="hidden" name="id" value="([0-9a-f]+)"`)
 
 // A policy file an earlier version read is not read: the rules decide. The
 // server starts, and the log and the sidebar page say so, where the file

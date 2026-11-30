@@ -85,8 +85,12 @@ shown the new difference.
 
 ## Take a change back
 
-The sidebar page lists the last twenty changes under **Configuration
-changes**, newest first, each with what was there before and after.
+The ha-airlock page in Home Assistant has a card **Configuration changes**
+(on the new page, behind "New page (preview)" while the form page is
+still the sidebar's first page). It lists every change the journal holds,
+newest first, each with what was there before and after, field by field.
+The page reads them from `api/v1/changes`; **Undo** sends the change's id
+to `api/v1/changes/undo`.
 **Undo** writes "Before" back:
 
 - a created helper is deleted;

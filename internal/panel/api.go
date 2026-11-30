@@ -49,6 +49,8 @@ type Config struct {
 	App  string
 	// Clients lists the approved clients.
 	Clients func() []Client
+	// Changes is the journal of configuration changes, with undo.
+	Changes Changes
 	// Forecaster foresees a call for the what-if; Tools are the tools the
 	// gate is given, which the page offers for it.
 	Forecaster Forecaster
@@ -66,6 +68,7 @@ type API struct {
 	core    resolve.Core
 	app     string
 	clients func() []Client
+	changes Changes
 	// forecaster and tools serve the what-if.
 	forecaster Forecaster
 	tools      []catalog.Tool
@@ -89,6 +92,8 @@ func New(cfg Config) (*API, error) {
 		return nil, errors.New("panel: no Home Assistant")
 	case cfg.Clients == nil:
 		return nil, errors.New("panel: no clients")
+	case cfg.Changes == nil:
+		return nil, errors.New("panel: no journal of changes")
 	case cfg.Forecaster == nil:
 		return nil, errors.New("panel: no forecaster")
 	case len(cfg.Tools) == 0:
@@ -102,7 +107,7 @@ func New(cfg Config) (*API, error) {
 	}
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halted: cfg.Halted, rules: cfg.Rules, audit: cfg.Audit,
-		core: cfg.Core, app: cfg.App, clients: cfg.Clients, forecaster: cfg.Forecaster, tools: cfg.Tools,
+		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, forecaster: cfg.Forecaster, tools: cfg.Tools,
 		logger: cfg.Logger, bundle: b,
 	}, nil
 }
@@ -131,6 +136,8 @@ func table() []route {
 		{Route{http.MethodGet, "/api/v1/explain"}, (*API).explain},
 		{Route{http.MethodGet, "/api/v1/tools"}, (*API).toolList},
 		{Route{http.MethodPost, "/api/v1/what-if"}, (*API).whatIf},
+		{Route{http.MethodGet, "/api/v1/changes"}, (*API).changeList},
+		{Route{http.MethodPost, "/api/v1/changes/undo"}, (*API).undo},
 	}
 }
 
