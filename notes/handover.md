@@ -3,42 +3,42 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 5-3 merged (language choice, #109, 0.28.0-dev)
+## 2026-11-30 — step 6, slice 5-4 merged (approval sentence, #111, 0.29.0-dev)
 
-- Plan: `notes/adr0007-step6-plan.md`, "Slice 5". 5-1 #105, 5-2 #107, 5-3 #109.
-- `internal/prefs`: `Store` with `Get`/`Set` per HA user id,
-  `dataDir/preferences.json`, atomic write, `MaxFile` enforced on read and
-  write; a damaged file stops the start (like the other stores).
-- `internal/panel/prefs.go`: `Preferences` interface, `Config.Prefs`
-  (nil → `panel.New` errors), `GET`/`POST api/v1/preferences`
-  `{language: ""|en|de}` → `{language, resolved}`; keys
-  `error.preferences.language_unknown`, `error.preferences.unstored`.
-  `API.language(r, user)`: stored (only if in `languages`) →
-  `pageLanguage(Accept-Language)` → `en`. `Guard.Page` now hands the
-  user id to its handler.
-- Page: language select on the status card (`app.label.language`,
-  `app.language.*`), reload after a stored choice, reverts on failure.
-- Guard: `TestServedShellSpeaksEachAdministratorsStoredLanguage`
-  (`cmd/ha-airlock/panel_test.go`), bite proven twice (no `Prefs` in
-  `newSidebar`; shell on `pageLanguage` alone).
-- Fable read: no high/medium. Left (low): read-modify-write outside the
-  lock in `setPreferences` (harmless with one field); typed-nil `Prefs`
-  not caught (same as `Halt`, `Rules`); choice not audited (by design).
-- From 5-2 (`internal/panel/messages.go`, repoguard
-  `page_text_test.go`): a new error site uses a `Key` constant plus its
-  en/de text. Still English by design: the plain-text 403 for
-  non-administrators, the approval sentence (5-4), audit records.
-- ADR 0007 decision 7 still says "following the browser's language";
-  the stored choice is not added there.
+- Plan: `notes/adr0007-step6-plan.md`, "Slice 5". 5-1 #105, 5-2 #107, 5-3 #109, 5-4 #111.
+- `internal/phrase` (leaf, no imports of this module): `Sentence{Form,
+  Noun, Object}`, forms `Run TurnOn TurnOff Create Change Delete`;
+  `Noun{English, Article, German, Gender}`, German articles in the
+  accusative from the gender; `Note` enum (`AreaFloorMoves`); `In(lang)`,
+  any unknown language renders English.
+- The catalogue declares the nouns (`helperDomain.noun`,
+  `registry.noun`, `entityNoun()`); `Action.Sentence`, `Change.Sentence`,
+  `approval.Request.Sentence` replace `Summary`; `Difference.Note` is a
+  `phrase.Note`. The page (`panel/approvals.go`) renders with
+  `a.language(r, user)`; the audit denial renders English. JSON keys
+  `summary`/`note` unchanged, no web change.
+- English registry wording changed: "Change the area kitchen" (was "an").
+- German nouns are our own wording (no German HA translations in the local
+  trees): Schalter-, Zahlen-, Text-, Auswahl-, Datum-und-Uhrzeit-,
+  Taster-Helfer, Zähler, Timer, Bereich, Label (n), Entität (f).
+- Guard: `TestWaitingCallIsShownInEachAdministratorsLanguageAndAuditedInEnglish`
+  (`cmd/ha-airlock/panel_test.go`), bite proven three times (page renders
+  English; audit renders German; client's name put into the sentence).
+  Completeness: `TestEveryDeclaredNounIsSaidInEveryLanguage`.
+- Fable read: no high/medium; two lows fixed in the PR.
+- Still English by design: the plain-text 403, audit records, OAuth pages
+  (5-5). ADR 0007 decision 7 still says "following the browser's
+  language".
 
-**Measure on the instance (0.28.0-dev):** choose Deutsch → reload →
-German; survives an App restart; a second administrator keeps the
-browser's language; plus the open measurements of 5-1 and 5-2.
+**Measure on the instance (0.29.0-dev):** an R2 call parked with the page
+in Deutsch shows "Den Schalter-Helfer … ändern"; a denial's audit row is
+English; plus the open measurements of 5-1 to 5-3.
 
-**Next:** sub-PR 5-4 — the approval sentence rendered by the server: the
-catalogue declares a form plus nouns, Go renders `en` (audit, MCP) and
-`de` (page); guard: a parked call under `de` shows German, the audit
-`Result` stays English, argument text never changes the sentence.
+**Next:** sub-PR 5-5 — the OAuth wait/error pages by `Accept-Language`
+matched against `{de, en}`, never reflected, rendered in Go
+(`internal/oauth/http.go:312-323`, errors `:110-163`); decision 4 says
+"from the catalogue of decision 1": either a Note-like enum in
+`internal/phrase` or oauth's own table — to be decided in the plan.
 
 ## 2026-11-30 — step 6, slice 4-6 merged (closing, #101, 0.25.0-dev)
 
