@@ -3,51 +3,48 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 2 measured without a browser; slice 3a-1 merged
+## 2026-11-30 — step 6, slice 3a merged (rules in force, explain)
 
-**State.** Slice 2 of step 6 (#68, 0.15.0-dev) was measured through an
-ingress session on 2026-11-30:
-- The App runs 0.15.0-dev.
-- `GET app` returns 200 with `no-store` and the plan's CSP. Its HTML has
-  no inline script and no `<style>`.
-- `GET app/app.js` returns 200 with `no-cache` and the same CSP. Its ETag
-  is the file's sha256.
-- The served `app.js` is byte-identical to `internal/panel/dist/app.js`.
-- `bundle_hash` in the status is `6780d05a…`, the same as `make web-hash`.
-- `api/v1/status` without the token returns 403.
-
-Slice 3a is planned (#70): the fact note, the plan and the owner's four
-decisions are under "Slice 3a" in `notes/adr0007-step6-plan.md`.
-
-Slice 3a-1 is merged (#72), with no change in behaviour:
-- `gate.Decide(set, caller, class, of, reg Registry, ids, locate Resolver)`
-  is the decision of a named call. `(*Gate).decide` calls it. It returns
-  the exported `Verdict`, which carries `NoMatch` and `Raised`; a stop
-  before the rules is `Decision` != `Effect`.
-- `resolve.Snapshot` gained `Forwards`, so it satisfies `gate.Registry`.
-- Fable read it before the merge and found no defect.
-- Not covered by `Decide`: an unknown slug for non-reads (`gate.go`
-  before the switch), a call that names no subject, and R2, which always
-  asks. The locator must resolve through the same `reg`; otherwise a
-  YAML group without a registry entry reads as an entity that does not
-  forward.
+**State.** Slice 3a-2 is merged (#74, 0.16.0-dev):
+- Routes `api/v1/clients`, `api/v1/in-force?client=&area=&domain=`,
+  `api/v1/explain?client=&entity=`, and the view "Rules in force" on the
+  new page (`web/src/components/airlock-in-force.ts`).
+- The cells come from the gate's own functions: `gate.DecideEntity`
+  (stop while the App slug is unknown, then `Decide`), `gate.DecideItem`
+  (the filter's per-item decision; the page passes `registered=false`,
+  as for `states_get`), `gate.DecideList` (`list_runs`, filtered lists
+  only; `logbook_events` and other whole lists are not covered).
+- Entities: `resolve.Entities` (entity registry list ∪ states), then
+  `resolve.ReadSnapshot`, 30 s deadline, no cache. `get_states` is read
+  twice per request (once in each); correct, not minimal.
+- Profile from the grant (`clientsOf` in `serve.go`); 409 when one client
+  id holds grants of different profiles.
+- Guards in `cmd/ha-airlock/inforce_test.go`, each bitten. "raised" is
+  compared with the engine only: no tool controls a lock.
+- Fable read before the merge: no high or medium defect; the low findings
+  were fixed in the PR. Left as known: the page shows allow/ask where the
+  gate refuses for other arguments (entity_update with `area_id`,
+  control outside light/switch/input_boolean, R2 on YAML entities); one
+  entity that cannot be placed blanks the whole table (fail closed).
+- Not measured on the instance yet.
 
 **Next steps, in order.**
 
-1. The owner measures slice 2 in the browser, on desktop (light and dark)
-   and in the companion app. The open question is CSP errors in the
-   console. Lit uses `adoptedStyleSheets`. Its `<style>` fallback is in the
-   bundle and would be blocked, so whether the fallback runs is inferred,
-   not measured. If there are errors, fix slice 2 before 3a-2.
-2. (Done: slice 3a-1, #72.)
-3. Slice 3a-2: the `in-force` and `explain` routes, the guards with their
-   bite proofs, and the view.
+1. Measure 0.16.0-dev on the instance: the App runs it, the in-force
+   table for the owner's client matches a real call on
+   `input_boolean.ha_airlock_test`, `bundle_hash` equals `make web-hash`.
+   Still open from slice 2: CSP errors in the browser console, dark mode,
+   the companion app (the owner's browser).
+2. The owner judges the read-cell interpretation (decision 4 said
+   "including the deny for unregistered entities"; the page shows the
+   `states_get` decision, because `entities_list` never lists an
+   unregistered entity).
+3. Slice 3b: `POST api/v1/what-if` on the same decision functions.
 4. The owner judges two points: the reworded ADR 0007 bullet "For a write,
    the decision is not taken from a cache", and whether each tool_call
    record carries the rules hash.
 5. Later: decide the members of groups, switch_as_x and template entities
-   instead of refusing them. This needs an ADR 0007 amendment, with a
-   Fable read of Core first.
+   instead of refusing them (ADR 0007 amendment, Fable read of Core first).
 
 **Measuring the panel without a browser.** Use a throwaway `main` under
 `cmd/` (deleted afterwards) that dials Core with `hacore.Dial`:
