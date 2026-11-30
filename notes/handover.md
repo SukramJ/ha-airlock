@@ -21,8 +21,9 @@ appended to; the history is in git.
   0.18.0-dev, one real call's record should carry the hash the page's
   what-if names.
 
-**Next:** step 6, slice 4 (forms out of `internal/oauth`), per
-`notes/adr0007-step6-plan.md`.
+**Next:** step 6, slice 4-1 (audit view; removes `GET /audit`), per
+"Slice 4 — fact note and plan" in `notes/adr0007-step6-plan.md` (planned
+and decided 2026-11-30). 4-1 to 4-5 go before 3c; the closing 4-6 after it.
 
 ## Before: 2026-11-30 — step 6, slice 3b-2 merged (what-if on the page)
 
