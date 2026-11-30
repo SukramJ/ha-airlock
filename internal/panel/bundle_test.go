@@ -29,7 +29,7 @@ func TestTheServedBundleIsTheDistDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	want := make([]string, 0, 1+len(entries))
-	want = append(want, panel.AppPath)
+	want = append(want, panel.ShellPath)
 	for _, e := range entries {
 		want = append(want, panel.AppPath+"/"+e.Name())
 	}
@@ -53,7 +53,7 @@ func TestThePolicyAllowsOnlyTheOriginsOwnFiles(t *testing.T) {
 	}
 	want := map[string]string{
 		"default-src": "'none'", "script-src": "'self'", "style-src": "'self'",
-		"connect-src": "'self'", "img-src": "'self' data:", "base-uri": "'none'", "form-action": "'self'",
+		"connect-src": "'self'", "img-src": "'self' data:", "base-uri": "'none'", "form-action": "'none'",
 	}
 	directives := map[string]string{}
 	for _, d := range strings.Split(policy, ";") {
@@ -161,19 +161,26 @@ func TestTheShellHandsTheTokenToTheAdministratorOnly(t *testing.T) {
 			}
 		}
 	}
-	_, header, data := f.do(t, caller{admin: true, user: "admin-id"}, http.MethodGet, panel.AppPath, "", nil)
+	_, header, data := f.do(t, caller{admin: true, user: "admin-id"}, http.MethodGet, panel.ShellPath, "", nil)
 	if m := metaTokenRE.FindSubmatch(data); len(m) < 2 || string(m[1]) != f.guard.Token() {
 		t.Errorf("the shell carries no token:\n%s", data)
 	}
 	if header.Get("Cache-Control") != "no-store" {
 		t.Errorf("the shell may be cached: %q", header.Get("Cache-Control"))
 	}
+	// The module is named relative to the shell's address.
 	m := scriptRE.FindSubmatch(data)
-	if len(m) < 2 || !slices.Contains(panel.Pages(), "/"+string(m[1])) {
+	if len(m) < 2 || !slices.Contains(panel.Pages(), panel.ShellPath+string(m[1])) {
 		t.Errorf("the shell loads a module that is not served:\n%s", data)
 	}
 	if status, _, _ := f.do(t, caller{admin: true, user: "admin-id"}, http.MethodGet, panel.AppPath+"/missing.js", "", nil); status != http.StatusNotFound {
 		t.Errorf("a missing file: status %d", status)
+	}
+	// The shell has one address; the directory of its files is not another.
+	for _, p := range []string{panel.AppPath, panel.AppPath + "/"} {
+		if status, _, _ := f.do(t, caller{admin: true, user: "admin-id"}, http.MethodGet, p, "", nil); status != http.StatusNotFound {
+			t.Errorf("GET %s: status %d, want 404", p, status)
+		}
 	}
 }
 

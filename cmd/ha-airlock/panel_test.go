@@ -165,7 +165,7 @@ func (r *running) apiSend(t *testing.T, method, path, sent, userID, groups, toke
 // pageToken is the token the sidebar page hands an administrator.
 func (r *running) pageToken(t *testing.T) string {
 	t.Helper()
-	token := appTokenRE.FindStringSubmatch(r.asAdmin(t, http.MethodGet, "/app", nil).body)
+	token := metaTokenRE.FindStringSubmatch(r.asAdmin(t, http.MethodGet, panel.ShellPath, nil).body)
 	if token == nil {
 		t.Fatal("the sidebar page carries no token")
 	}
@@ -222,7 +222,7 @@ var metaTokenRE = regexp.MustCompile(`<meta name="airlock-token" content="([^"]+
 
 // The server as main builds it serves the application's shell and files
 // to an administrator only, each with the page's policy, and the shell
-// carries the same token as the forms: there is one guard.
+// carries the token the API accepts: there is one guard.
 func TestServedAppNeedsTheAdministratorAndCarriesThePolicy(t *testing.T) {
 	t.Parallel()
 	r := startServer(t, "")
@@ -248,10 +248,66 @@ func TestServedAppNeedsTheAdministratorAndCarriesThePolicy(t *testing.T) {
 			}
 		}
 	}
-	shell := r.apiRequest(t, http.MethodGet, panel.AppPath, "admin-user-id", "system-admin", "")
+	shell := r.apiRequest(t, http.MethodGet, panel.ShellPath, "admin-user-id", "system-admin", "")
 	m := metaTokenRE.FindStringSubmatch(shell.body)
-	if len(m) < 2 || m[1] != r.pageToken(t) {
-		t.Fatalf("the shell's token is not the forms' token:\n%s", shell.body)
+	if len(m) < 2 {
+		t.Fatalf("the shell carries no token:\n%s", shell.body)
+	}
+	if got := r.apiRequest(t, http.MethodGet, "/api/v1/status", "admin-user-id", "system-admin", m[1]); got.status != http.StatusOK {
+		t.Fatalf("the API refuses the shell's token: status %d, %s", got.status, got.body)
+	}
+}
+
+// The sidebar page has one address, the one Ingress opens; the old
+// address of the shell is not a second one.
+func TestServedShellHasOneAddress(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	for _, path := range []string{panel.AppPath, panel.AppPath + "/"} {
+		if got := r.apiRequest(t, http.MethodGet, path, "admin-user-id", "system-admin", ""); got.status != http.StatusNotFound {
+			t.Errorf("GET %s: status %d, want 404:\n%s", path, got.status, got.body)
+		}
+	}
+}
+
+// No answer on the Ingress listener allows inline script or style: the
+// page, its files, every route of its API, and the answers to what it
+// does not serve. Not walked: the redirects the mux itself sends for an
+// unclean path such as "//", which carry no policy and no script. The server-rendered pages that needed inline style are
+// gone; only the public listener's wait and error pages keep it, on
+// another origin and without script.
+func TestNoIngressAnswerAllowsInlineCode(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	token := r.pageToken(t)
+	type request struct{ method, path, body string }
+	sent := make([]request, 0, len(panel.Pages())+len(panel.Routes())+3)
+	for _, p := range panel.Pages() {
+		sent = append(sent, request{http.MethodGet, p, ""})
+	}
+	for _, rt := range panel.Routes() {
+		sent = append(sent, request{rt.Method, rt.Path, "{}"})
+	}
+	sent = append(sent, request{http.MethodGet, "/nowhere", ""}, request{http.MethodGet, panel.AppPath, ""},
+		request{http.MethodPost, panel.ShellPath, "{}"})
+	for _, q := range sent {
+		for name, user := range map[string][2]string{
+			"administrator": {"admin-user-id", "system-admin"},
+			"user":          {"some-user", "system-users"},
+		} {
+			var got page
+			if q.method == http.MethodGet {
+				got = r.apiRequest(t, q.method, q.path, user[0], user[1], token)
+			} else {
+				got = r.apiSend(t, q.method, q.path, q.body, user[0], user[1], token)
+			}
+			if policy := got.header.Get("Content-Security-Policy"); strings.Contains(policy, "unsafe-inline") {
+				t.Errorf("%s %s, %s: status %d, policy %q", q.method, q.path, name, got.status, policy)
+			}
+			if strings.HasPrefix(got.header.Get("Content-Type"), "text/html") && got.header.Get("Content-Security-Policy") != panel.ContentSecurityPolicy {
+				t.Errorf("%s %s, %s: an HTML answer without the page's policy: %q", q.method, q.path, name, got.header.Get("Content-Security-Policy"))
+			}
+		}
 	}
 }
 
@@ -286,6 +342,22 @@ func TestServedStatusNamesTheCheckedOutBundle(t *testing.T) {
 	}
 	if status.BundleHash != want {
 		t.Fatalf("bundle_hash %q, the checkout's %q", status.BundleHash, want)
+	}
+}
+
+// The status's notices have one consumer, the page the server hands out:
+// its status card draws each as an alert. Without this a bundle that lost
+// the lines would leave a policy file the owner thinks still holds
+// unmentioned, with every Go test green.
+func TestServedPageShowsTheNotices(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	got := r.apiRequest(t, http.MethodGet, panel.AppPath+"/app.js", "admin-user-id", "system-admin", "")
+	if got.status != http.StatusOK {
+		t.Fatalf("app.js: status %d", got.status)
+	}
+	if !regexp.MustCompile(`\.notices\.map\(\w+=>\w+` + "`" + `<div class="alert" role="alert">\$\{\w+\}</div>` + "`" + `\)`).MatchString(got.body) {
+		t.Fatal("the served page does not draw the status's notices")
 	}
 }
 

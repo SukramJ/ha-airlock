@@ -169,6 +169,7 @@ export class AirlockApp extends LitElement {
 
   private renderStatus(s: Status) {
     return html`<airlock-card header="ha-airlock">
+      ${s.notices.map((n) => html`<div class="alert" role="alert">${n}</div>`)}
       <dl>
         <dt>State</dt>
         <dd>

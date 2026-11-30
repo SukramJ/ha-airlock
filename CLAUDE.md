@@ -27,7 +27,7 @@ Assistant App: one container beside Core.
 - **Deployment**: one static binary (`CGO_ENABLED=0`). No CGo.
 - **State of the code**: `ha-airlock serve` is the server and what the
   App's container runs: it provisions its own Home Assistant user, serves
-  the consent page through Ingress and, behind the owner's HTTPS reverse
+  the sidebar page through Ingress and, behind the owner's HTTPS reverse
   proxy, the OAuth 2.1 authorization server and the MCP endpoint. Every
   tool call passes `internal/gate`. The catalogue holds eighteen read-only
   tools (R0), six control tools (R1) and twenty-nine tools that change
@@ -220,7 +220,7 @@ ha-airlock/
 │   ├── halt/            — the kill switch: one persistent flag the gate obeys
 │   ├── hacore/          — client for Core's WebSocket API (hacoretest: its stand-in for tests)
 │   ├── mcpserver/       — the catalogue over MCP; every call goes to the gate
-│   ├── oauth/           — the authorization server (ADR 0004) and the consent page
+│   ├── oauth/           — the authorization server (ADR 0004) and its public wait and error pages
 │   ├── panel/           — the sidebar page: its guard (administrator, token), its JSON interface, the application's shell and embedded bundle (dist/, written by `make web` only)
 │   ├── probe/           — reachability probe (Supervisor proxy and its identity, Core directly)
 │   ├── provision/       — the App's own Core user: creation, credential, access to Core (provisiontest: stand-in Home Assistant)

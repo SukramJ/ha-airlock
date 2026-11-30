@@ -23,16 +23,11 @@ const module = "github.com/SukramJ/ha-airlock/"
 // reads the rules through an interface of its own that has no write method.
 var writers = map[string]map[string]bool{
 	// The composition root opens the store, the sidebar page's JSON
-	// interface in internal/panel edits it. The server-rendered page in
-	// internal/oauth only shows it (its View type).
-	"internal/rulestore": {"cmd/ha-airlock": true, "internal/oauth": true, "internal/panel": true},
+	// interface in internal/panel edits it.
+	"internal/rulestore": {"cmd/ha-airlock": true, "internal/panel": true},
 	// The JSON interface exports its Rules, which has the write methods;
-	// only the composition root builds the interface. The server-rendered
-	// page imports it for the guard both share.
-	"internal/panel": {"cmd/ha-airlock": true, "internal/oauth": true},
-	// The server-rendered page imports the store and the interface; only
-	// the composition root builds the page.
-	"internal/oauth": {"cmd/ha-airlock": true},
+	// only the composition root builds the interface.
+	"internal/panel": {"cmd/ha-airlock": true},
 }
 
 // TestNoToolReachesTheRuleStore fails naming every non-test Go file that

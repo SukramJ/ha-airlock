@@ -51,7 +51,7 @@ Helpers written in YAML cannot be changed.
 ## Approve a change
 
 The call returns at once, saying that nothing ran. Open ha-airlock in Home
-Assistant. On the new page, the card **Waiting for your approval** shows
+Assistant's sidebar. The card **Waiting for your approval** shows
 the change with a table (see `docs/approving-actions.md`):
 
 | Field | Now | After |
@@ -85,9 +85,8 @@ shown the new difference.
 
 ## Take a change back
 
-The ha-airlock page in Home Assistant has a card **Configuration changes**
-(on the new page, behind "New page (preview)" while the form page is
-still the sidebar's first page). It lists every change the journal holds,
+The ha-airlock page in Home Assistant has a card **Configuration changes**.
+It lists every change the journal holds,
 newest first, each with what was there before and after, field by field.
 The page reads them from `api/v1/changes`; **Undo** sends the change's id
 to `api/v1/changes/undo`.

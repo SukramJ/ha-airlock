@@ -64,9 +64,7 @@ to a log that fails it.
 
 ## Reading the log in Home Assistant
 
-The ha-airlock page in Home Assistant has a card "Audit log" (on the new
-page, behind "New page (preview)" while the form page is still the
-sidebar's first page). It shows the records newest first, a hundred at a
+The ha-airlock page in Home Assistant has a card "Audit log". It shows the records newest first, a hundred at a
 time, to administrators only, with "Older records" and "Newest" to page
 through them. Times are UTC. Arguments longer than 400 characters are
 shortened on the page; the file holds them in full. A list the rules

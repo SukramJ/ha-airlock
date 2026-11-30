@@ -242,11 +242,11 @@ to the state it was shown against.
 ### Where the rules live
 
 The rules are kept in the App's data directory beside the grants, the
-kill switch and the journal (`cmd/ha-airlock/serve.go:245-260`), written
+kill switch and the journal (`cmd/ha-airlock/serve.go:190-221`), written
 atomically, and edited only on the sidebar page, behind the
 administrator check and the page's token
-(`internal/oauth/consent.go:114-125`, `:413-435`). No file is needed and
-none is read.
+(`internal/panel/api.go:159-161`, `internal/panel/guard.go:97-123`). No
+file is needed and none is read.
 
 Every change is an audit record: the administrator, and the hash of the
 rule set after it. At start the stored set must hash to the last
@@ -290,8 +290,8 @@ any other label.
 
 The whole sidebar page — approvals, the audit log, the changes with
 undo, the kill switch, the clients and the rules — becomes one
-application of Lit web components. The server-rendered pages of today
-stay until their part is replaced.
+application of Lit web components. The server-rendered pages stayed
+until their part was replaced; the last of them went in step 6.
 
 - **Like Home Assistant.** The look, the components and the design
   tokens (colours, card, spacing, typography, light and dark) follow

@@ -6,7 +6,7 @@
 // inside the App container which ways to Home Assistant Core are open, and
 // checks an audit log as "ha-airlock audit verify FILE", gives itself a Home
 // Assistant user as "ha-airlock provision", and as "ha-airlock serve" is the
-// server: the consent page for the Supervisor, and the authorization server
+// server: the sidebar page for the Supervisor, and the authorization server
 // and MCP endpoint behind the owner's reverse proxy.
 package main
 
@@ -45,7 +45,7 @@ type environment struct {
 	// configDir is the App's own configuration folder, where the owner
 	// keeps the policy file. The App only reads it.
 	configDir string
-	// ingressAddr is where the Supervisor reaches the consent page,
+	// ingressAddr is where the Supervisor reaches the sidebar page,
 	// publicAddr where the owner's reverse proxy reaches everything else.
 	ingressAddr string
 	publicAddr  string
