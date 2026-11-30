@@ -3,34 +3,37 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 5-1 merged (page strings, #105, 0.26.0-dev)
+## 2026-11-30 — step 6, slice 5-2 merged (server keys, #107, 0.27.0-dev)
 
-- Plan and the owner's five decisions: `notes/adr0007-step6-plan.md`,
-  "Slice 5" (#104). Sub-PRs 5-1..5-5.
-- `web/src/i18n/{en,de,index}.ts`: 180 keys; `de` typed
-  `Record<keyof typeof en, string>` (tsc is the guard). `t(key, params)`,
-  `lang` read from `<html lang>` (never `navigator`), `formatTime` (local,
-  `Intl`), `utcTitle` (tooltip). Server texts still English.
-- `internal/panel/lang.go` `pageLanguage(Accept-Language)` → `en`|`de`;
-  the shell writes `<html lang="{{.Lang}}">` (`bundle.go`). 5-3 puts the
-  stored per-user setting in front of it.
-- Guards (`cmd/ha-airlock/panel_test.go`):
-  `TestServedShellSpeaksTheBrowsersLanguage` (bites: constant "en"; raw
-  header reflected); `drawsText(bundle, key, english)` replaces the label
-  greps in the rules and halt tests (bite: drop the `t()` call). A new
-  label guard uses `drawsText`, not a literal English string.
-- Fable read: no high/medium; three lows fixed (Supervisor hop cited
-  `supervisor/api/ingress.py:47-58, :400-409` @9fd4135).
-- German choices for the owner to see: approve "Freigeben", so the halt
-  release is "Fortsetzen"; "Listen-Tools", "Erkannt an", "Registriert".
+- Plan: `notes/adr0007-step6-plan.md`, "Slice 5". 5-1 #105, 5-2 #107.
+- `internal/panel/messages.go`: `type Key`, 50 constants, `english` map
+  (single English source). Error answers `{key, params, error, detail}`
+  via `writeError(w, status, Key)` / `writeErrorWith(..., params,
+  detail)`; `beyond(err, sentinel)` keeps only the wrapped cause.
+  `Notice{Key, Params}`; `serve.go` logs `notice.English()`.
+  `rulestore.MaxFile` exported for `{limit}`.
+- Page: `known()` in `i18n/index.ts`; `api.ts` `errorText`, `noticeText`,
+  `stopText` (`stop.<decision>`, 18 gate tokens); `common.error.detail`.
+- Guards: `internal/repoguard/page_text_test.go` (keys = en.ts with the
+  same text; key arguments only constants, also elided `[]Notice` and
+  `.Key =`; every gate decision literal has `stop.*`) and
+  `TestServedErrorAnswersNameAKeyThePageKnows` (route walk). A new error
+  site uses a Key constant plus its en/de text, or repoguard fails.
+- Fable read: no high; mediums fixed in the PR. Left (low): apply's
+  too-long no longer says "Nothing changed"; the route walk reaches no
+  5xx; the decision walk misses a named constant or `Sprintf` token.
+- Still English by design: the plain-text 403 for non-administrators
+  (`guard.go`, `bundle.go`), approval sentence (5-4), audit records.
 
-**Measure on the instance (0.26.0-dev):** German browser → German page,
-English otherwise; times local, UTC on hover; companion app's
-`Accept-Language` (unverified); plus the open measurements below.
+**Measure on the instance (0.27.0-dev):** a German browser sees German
+errors (e.g. what-if without a tool), the policy-file notice and stops
+in the in-force view; plus the open measurements of 5-1 (German page,
+local times, companion app's `Accept-Language`).
 
-**Next:** sub-PR 5-2 — server keys for errors, notices and `stop`
-(`internal/panel/messages.go`, `{key, params, error, detail}`, Notices as
-`[]panel.Notice`), with the Go guards of the plan.
+**Next:** sub-PR 5-3 — `internal/prefs` (`dataDir/preferences.json`),
+`GET`/`POST api/v1/preferences`, the language switch on the page, the
+stored setting before `Accept-Language` in `pageLanguage`; guard: stored
+`de` for user A → `lang="de"` for A, `en` for B.
 
 ## 2026-11-30 — step 6, slice 4-6 merged (closing, #101, 0.25.0-dev)
 
