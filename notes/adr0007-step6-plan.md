@@ -236,3 +236,96 @@ Roughly 450-600 lines of Go (unverified). Split into 3a-1 (the extraction) and 3
 `registered=false`). The deny for unregistered entities (`filter.go`)
 applies to `entities_list` only, and that list never contains such an
 entity.
+
+## Slice 3b — fact note and plan (Fable, 2026-11-30)
+
+Read at 7787b63; the coordinator re-read ADR 0007:277, gate.go:300-333,
+:679-742, approval.go:231-236 and panel_test.go:29-31, :76-83.
+
+**Facts.**
+- Everything after `decide` is inline in `decideAndRun`
+  (`internal/gate/gate.go:288-333`) and `change` (`:679-748`), interleaved
+  with the approval and the run. No seam stops before the approval.
+- `decide` already takes the arguments (`:407`); `Named` and `Places`
+  errors become `invalid_arguments` (`:437-448`, `:612-615`).
+- Refusals after `decide`, not R2: `Act` error (`:295-299`),
+  `undeclared_action` (`:302-309`), approval key (`:313-316`), approval
+  (`:318`), `Handler` error (`:323-327`), filter (`:329-332`), `finish`.
+- Refusals after `decide`, R2: no journal (`:680-682`), `Plan` error
+  (`:685-689`; e.g. a YAML helper, `catalog/helpers.go:626-627`),
+  `undeclared_change` and `too_large` (`:692-702`), `rule_label`
+  (`:704-706`), hashes and key (`:723-738`), approval (`:740`), journal and
+  `Apply`.
+- `approval.Resolve` parks a request or uses an approval up
+  (`internal/approval/approval.go:231`): what-if never calls it.
+- Every Core write found sits in an `Apply` closure or a `Handler`
+  (`registries.go:456,487,608,871`, `helpers.go:823,859,880`,
+  `control.go:86`). `Plan` only reads, by convention; nothing enforces it.
+- The panel holds Core, rules and App, not the gate (`panel/api.go:55-66`);
+  `newSidebar` is built after `g` (`serve.go:302-306`, `:354-357`).
+
+**Plan.**
+- Input `{client, tool, arguments}`. A target alone cannot express
+  `area_id`, a wrong domain or a YAML helper — the cases 3a misses.
+- 3b-1 (no change in behaviour): one unexported preflight extracted from
+  `:264-310` and `:680-738`, ending before `g.approval`; `decideAndRun` and
+  `change` call it, then approve and run. New
+  `(*Gate).WhatIf(ctx, set, caller, tool, args) Forecast` calls the same
+  preflight with a scratch `audit.Entry` that is never appended.
+  - Included: unknown tool, undeclared change, `decide`, `Act` and
+    `sameSet`, no journal, `Plan` and its checks, `too_large`,
+    `ruleLabelUntouched`, hashes, key.
+  - Skipped: halt (shown as a flag), `take` (no rate limit), the rules read
+    (the panel passes the set it hashed; a broken set answers 503 as in
+    3a), approval, `Handler`, filter, `finish`, `write`.
+  - Not reported: a waiting approval; `Handler`, `Apply` and journal
+    failures; what a list's filter leaves out ("runs; items decided one by
+    one").
+  - `WhatIf` hands the preflight a Core wrapper that passes only
+    `get_states` and commands ending in `/list`, `/get`,
+    `/list_composite_splits`, so "nothing executed" does not rest on `Plan`
+    discipline. Core becomes a parameter at `:450`, `:685`, `:893`, `:952`.
+- 3b-2: `POST api/v1/what-if`, `GET api/v1/tools`
+  (`name, title, tier, class, input_schema`), view
+  `web/src/components/airlock-what-if.ts` after the in-force card
+  (`web/src/app.ts:95`), `postJSON` in `web/src/api.ts`. Arguments as a JSON
+  textarea pre-filled from the schema's required properties.
+- Output: `{rules_hash, client{id,profile}, tool{name,tier,class}, halted,
+  effect, rules[], no_match, raised, stop, refusal, needs_approval,
+  object}`. `stop` as in `cellOf` (`inforce.go:97-106`); `refusal` is the
+  record's result text, already redacted; `needs_approval` for ask or any
+  R2 that passes. Ids only, nothing logged but path and user.
+- Body: unknown fields and non-object arguments answer 400; 64 KiB limit
+  is the guard's (`guard.go:31`, `:105`).
+
+**Guards** (`cmd/ha-airlock`, through `startRegistryServer`).
+- `TestServedWhatIfSaysWhatTheGateRecords`: what-if, then the real call;
+  `lastCall` (`inforce_test.go:56`) returns the result too; decision, rules
+  and refusal compared. Cases: allow, ask, deny, no match, group, own App,
+  `switch_turn_on` on `light.x` (`invalid_arguments`), `entity_update` with
+  `area_id` into a denied area, R2 ask, helper update on a YAML entity,
+  `rule_label`. Bite: return before the `Plan` step; a constant allow.
+  Raised stays covered by 3a's lock test (no tool controls a lock).
+- `TestServedWhatIfRunsNothing`: audit text unchanged, `Services` empty,
+  no write command in `CoreCommands`, after 61 what-ifs a real call still
+  passes (limit 60, `gate.go:132`). Bites: `g.take`, `g.approval` or
+  `Handler` in `WhatIf`; append the entry. Unverified: that a parked
+  approval shows in the audit text.
+- Gate unit test: a tool whose `Plan` writes is refused by the wrapper.
+  Bite: drop the allow-list.
+- Route walk: `apiRequest` sends `{}` for a POST and expects 200
+  (`panel_test.go:29-31`, `:76-83`); needs a body per route.
+
+**Files.** `gate/gate.go` + tests; `panel/whatif.go`, `api.go`;
+`serve.go:344-357`; `cmd/ha-airlock/whatif_test.go`, `panel_test.go`;
+`web/src`, `dist`; ADR 0007 `:277`, `CHANGELOG`, `config.yaml`. Roughly
+500-700 lines of Go with tests (unverified).
+
+**The owner's decisions (2026-11-30, each the recommended option).**
+1. Input is `{client, tool, arguments}`; ADR 0007 `:277` is amended in 3b-2.
+2. What-if runs `Plan` behind the read-only Core wrapper.
+3. What-if writes no audit record.
+4. While halted, the answer carries `halted: true` and still the decision.
+
+Split: 3b-1 (preflight extraction, `WhatIf`, wrapper, gate tests; no
+route) and 3b-2 (routes, view, cmd guards, ADR text).
