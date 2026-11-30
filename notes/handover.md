@@ -3,27 +3,32 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 3b-1 merged (preflight, WhatIf)
+## 2026-11-30 — step 6, slice 3b-2 merged (what-if on the page)
 
-**Slice 3b-1** is merged (#79, no version bump, nothing user-visible):
-- `preflight` (+ `planned` for R2) in `internal/gate/gate.go` holds
-  everything before the approval; `Call` runs it, then approval, then
-  Handler or `write`. R2 always passes the approval (tier check, not key).
-- `Gate.WhatIf(ctx, set, caller, tool, args) Forecast`
-  (`internal/gate/whatif.go`): scratch entry never appended, no `take`, no
-  approval, `Halted` as a flag; Core through `readOnly` (`get_states`,
-  `…/list`, `…/get`, `…/list_composite_splits`). `Forecast` carries
-  `Verdict`, `Decision`, `Rules`, `Result` (the record's text, redacted),
-  `Stopped`, `Message`, `NeedsApproval`, `Object`.
-- The label check uses the set the call is decided by (no second read).
-- Guards in `internal/gate/whatif_test.go`, eight bites observed red.
-  Fable read: no high/medium; open low: `decide` using `g.core` instead of
-  its parameter is not pinned (one Core in the fixture; reads only).
-- Next: **3b-2** — `POST api/v1/what-if`, `GET api/v1/tools`, the view,
-  the cmd guards `TestServedWhatIfSaysWhatTheGateRecords` and
-  `TestServedWhatIfRunsNothing`, the route walk, ADR 0007 `:277`,
-  CHANGELOG, `config.yaml` minor bump. The panel needs the gate (or a
-  `WhatIf` func) passed in `serve.go`; `panel` holds no gate today.
+**Slice 3b-2** is merged (#81, 0.17.0-dev):
+- `POST api/v1/what-if` (`{client, tool, arguments}`, strict decoding)
+  on `Gate.WhatIf` (`internal/panel/whatif.go`); `GET api/v1/tools`.
+  Answer: effect, rules, stop, refusal (record text), `needs_approval`,
+  `filtered` (a list: the filter decides items after the run), `object`,
+  `halted`. `serve.go` passes `g` and `tools` to `panel.New`.
+- View "What if" (`web/src/components/airlock-what-if.ts`); decisions
+  drawn by `web/src/components/cell.ts` in both views.
+- Guards `cmd/ha-airlock/whatif_test.go`: 13 cases against the record of
+  the same call; RunsNothing (90 what-ifs). Seven bites observed red.
+- Fable read: no high; mediums fixed. Open low: `rate_limited`/`TooMany`
+  not foreseen (documented); `object` and `halted` pinned only against a
+  fake forecaster; `decide` using `g.core` not pinned (from 3b-1).
+- ADR 0007 "What if" bullet amended; `docs/rules.md` "Asking what if".
+
+**Next steps.**
+1. Measure 0.17.0-dev on the instance once the owner updated the App
+   (`api/v1/status` version first): a what-if for
+   `input_boolean_turn_off` on `input_boolean.ha_airlock_test` against
+   the real call's audit record (control = deny under the current rules),
+   and that the audit log does not grow from what-ifs.
+2. The owner judges the two points of the earlier list (ADR 0007 "not
+   taken from a cache" wording; rules hash on each tool_call record).
+3. Step 6, slice 4 (forms out of `internal/oauth`), per the plan.
 
 ## Before: step 6, slice 3a merged (rules in force, explain)
 
@@ -67,7 +72,7 @@ appended to; the history is in git.
    app.
 2. (Decided by the owner, 2026-11-30: the read cell shows the
    `states_get` decision, as built.)
-3. Slice 3b-2: `POST api/v1/what-if` on `Gate.WhatIf` (3b-1 merged, #79).
+3. (Done: slice 3b-2, #81.)
 4. The owner judges two points: the reworded ADR 0007 bullet "For a write,
    the decision is not taken from a cache", and whether each tool_call
    record carries the rules hash.
