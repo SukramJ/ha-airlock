@@ -288,6 +288,8 @@ export class AirlockWhatIf extends LitElement {
     let outcome: string;
     if (a.refusal) {
       outcome = "Refused before it runs.";
+    } else if (a.filtered) {
+      outcome = "Runs; the filter then decides each item, so the rules above say only that the list runs.";
     } else if (a.needs_approval) {
       outcome = "Waits for the owner's approval in this page.";
     } else {

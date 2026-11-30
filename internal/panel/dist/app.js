@@ -346,7 +346,7 @@ var L=globalThis,U=L.ShadowRoot&&(L.ShadyCSS===void 0||L.ShadyCSS.nativeShadow)&
       </form>
       ${this.error?a`<div class="alert" role="alert">${this.error}</div>`:l}
       ${this.loading?a`<p>Asking…</p>`:l} ${this.answer?this.renderAnswer(this.answer):l}
-    `}renderAnswer(e){let t;return e.refusal?t="Refused before it runs.":e.needs_approval?t="Waits for the owner's approval in this page.":t="Runs.",a`<dl>
+    `}renderAnswer(e){let t;return e.refusal?t="Refused before it runs.":e.filtered?t="Runs; the filter then decides each item, so the rules above say only that the list runs.":e.needs_approval?t="Waits for the owner's approval in this page.":t="Runs.",a`<dl>
       ${e.halted?a`<dt>Kill switch</dt>
             <dd class="halted">Engaged: the call is refused for that alone. Below is what it meets once released.</dd>`:l}
       <dt>Decision</dt>

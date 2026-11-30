@@ -33,6 +33,7 @@ type shownWhatIf struct {
 	Stop          string   `json:"stop"`
 	Refusal       string   `json:"refusal"`
 	NeedsApproval bool     `json:"needs_approval"`
+	Filtered      bool     `json:"filtered"`
 	Object        string   `json:"object"`
 }
 
@@ -91,6 +92,8 @@ func TestServedWhatIfSaysWhatTheGateRecords(t *testing.T) {
 		// want is the decision the record holds: the effect, or the stop.
 		want     string
 		approval bool
+		// list is a tool whose items the filter decides after it runs.
+		list bool
 	}{
 		"allow": {
 			rules: []string{rule("on", local, switches, "control", "allow")}, tool: "switch_turn_on", args: turnOn, want: "allow",
@@ -130,6 +133,11 @@ func TestServedWhatIfSaysWhatTheGateRecords(t *testing.T) {
 			results: map[string]string{"input_boolean/list": `[]`},
 			tool:    "input_boolean_update", args: map[string]string{"entity_id": "input_boolean.x", "name": "Y"}, want: "ask",
 		},
+		"a list": {tool: "states_get", args: map[string][]string{"entity_ids": {"switch.x"}}, want: "allow", list: true},
+		"a list that hides the item": {
+			rules: []string{rule("hide", all, labelled, "read", "deny")},
+			tool:  "states_get", args: map[string][]string{"entity_ids": {"switch.x"}}, want: "allow", list: true,
+		},
 		"a label a rule names": {
 			rules:   []string{opens("label", everything), opens("area", labelled)},
 			results: map[string]string{"config/label_registry/list": labels},
@@ -158,6 +166,19 @@ func TestServedWhatIfSaysWhatTheGateRecords(t *testing.T) {
 			decision, ruleIDs, result := r.lastRecord(t, c.tool)
 
 			said := cmpOr(shown.Stop, shown.Effect)
+			if shown.Filtered != c.list {
+				t.Fatalf("filtered is %t for %s", shown.Filtered, c.tool)
+			}
+			if shown.Filtered {
+				// The list runs; its record names what decided the items.
+				if shown.Refusal != "" || (decision != "allow" && decision != "filtered") || strings.HasPrefix(result, "withheld") {
+					t.Fatalf("the page foresees a list that runs (%+v), the gate recorded %s: %s", shown, decision, result)
+				}
+				if said != c.want {
+					t.Fatalf("the page foresees %s, want %s", said, c.want)
+				}
+				return
+			}
 			if !sameAsRecord(shownCell{Effect: shown.Effect, Rules: shown.Rules, Stop: shown.Stop}, decision, ruleIDs) {
 				t.Fatalf("the page foresees %s by %v, the gate recorded %s by %v (%s)", said, shown.Rules, decision, ruleIDs, text)
 			}
@@ -207,8 +228,10 @@ func TestServedWhatIfRunsNothing(t *testing.T) {
 	servicesBefore, commandsBefore := len(r.home.Services), len(r.home.CoreCommands)
 	r.home.Mu.Unlock()
 
-	// The gate allows 60 calls a minute for a local client.
-	for i := range 61 {
+	// The gate allows 60 calls a minute for a local client and refills one
+	// a second: 90 what-ifs exhaust it however slowly they run, were they
+	// counted.
+	for i := range 90 {
 		var shown shownWhatIf
 		if i%2 == 0 {
 			shown = r.whatIf(t, "switch_turn_on", map[string]string{"entity_id": "switch.x"})

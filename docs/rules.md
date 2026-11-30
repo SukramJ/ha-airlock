@@ -206,11 +206,15 @@ The answer gives the effect and the rules that set it, the check that
 stops the call (`stop`), the refusal its audit record would hold
 (`refusal`), whether it would wait for your approval
 (`needs_approval`; every change of configuration that is not refused
-does), and the object a change would change. Nothing runs: no service
+does), and the object a change would change. For a list, `filtered`
+says that the filter decides its items after it runs: the effect then
+says only whether the list runs, and the record will name the rules that
+decided the items, or `filtered` where items were left out. Nothing runs: no service
 is called, Home Assistant is sent reading commands only, no approval is
 parked, the client's rate limit is not used and nothing is written to the
-audit log. Not foreseen: whether you approve, whether the tool or the
-write then fails, and what a list's filter leaves out. While the kill
+audit log. Not foreseen: the client's rate limit and the number of its calls
+already waiting, whether you approve, whether the tool or the write then
+fails, and what a list's filter leaves out. While the kill
 switch is engaged, `halted` says so; the rest is what the call meets once
 it is released.
 

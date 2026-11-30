@@ -178,6 +178,7 @@ export interface WhatIf extends Cell {
   halted: boolean;
   refusal?: string;
   needs_approval: boolean;
+  filtered: boolean;
   object?: string;
 }
 

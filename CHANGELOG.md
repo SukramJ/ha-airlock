@@ -192,8 +192,8 @@ All notable changes to ha-airlock are recorded here. The format follows
   gate would do with one call of an approved client — a tool and its
   arguments — by the rules in force and Home Assistant as it is now: the
   decision and the deciding rules, the check that stops it, the refusal
-  its audit record would hold, whether it waits for an approval, and what
-  a change would change. The gate runs the call's own steps up to the
+  its audit record would hold, whether it waits for an approval, what a
+  change would change, and for a list that its filter decides the items. The gate runs the call's own steps up to the
   approval, a change's plan included, with Home Assistant reached for
   reads only; nothing runs, nothing is parked, nothing counts against the
   client's rate limit and nothing is written to the audit log. While the

@@ -63,7 +63,10 @@ type toolRef struct {
 // whatIfShown is what the gate would do with the call. Effect, Rules,
 // NoMatch, Raised and Stop read as a cell of the in-force view. Refusal
 // is what the call's audit record would hold as its result where the call
-// stops before the approval, redacted; empty where it goes on. The
+// stops before the approval, redacted; empty where it goes on. Filtered
+// says the tool is a list whose items the filter decides after it runs:
+// the rules shown then say only whether the list runs, and its record will
+// name the rules that decided the items, or that items were left out. The
 // arguments are not repeated: the page has them.
 type whatIfShown struct {
 	RulesHash     string       `json:"rules_hash"`
@@ -77,6 +80,7 @@ type whatIfShown struct {
 	Stop          string       `json:"stop,omitempty"`
 	Refusal       string       `json:"refusal,omitempty"`
 	NeedsApproval bool         `json:"needs_approval"`
+	Filtered      bool         `json:"filtered"`
 	Object        string       `json:"object,omitempty"`
 }
 
@@ -115,6 +119,7 @@ func (a *API) whatIf(w http.ResponseWriter, r *http.Request, _ string) {
 	for i := range a.tools {
 		if t := &a.tools[i]; t.Name == asked.Tool {
 			shown.Tool.Tier, shown.Tool.Class = t.Tier, t.Class
+			shown.Filtered = t.Subjects.Source == catalog.SourceListed
 		}
 	}
 	writeJSON(w, shown)
