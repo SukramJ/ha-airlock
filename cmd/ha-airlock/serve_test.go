@@ -290,7 +290,9 @@ func (r *running) callTool(t *testing.T, accessToken, name string) (text string,
 	return r.callToolWith(t, accessToken, name, nil)
 }
 
-func (r *running) callToolWith(t *testing.T, accessToken, name string, args map[string]string) (text string, isError bool) {
+// callToolWith calls the tool with the arguments; args is whatever
+// encodes to the tool's JSON arguments, so any is the encoding contract.
+func (r *running) callToolWith(t *testing.T, accessToken, name string, args any) (text string, isError bool) {
 	t.Helper()
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	defer cancel()

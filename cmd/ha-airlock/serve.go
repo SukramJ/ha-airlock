@@ -31,6 +31,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/provision"
+	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 	"github.com/SukramJ/ha-airlock/internal/supervisor"
 )
@@ -303,7 +304,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		Timeout: toolTimeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
 		Rules: ruleSet, App: slug,
 	})
-	sidebar, err := newSidebar(st, auditLog, approvals, entityStates{core}, changeLog{journal, g}, notices, logger)
+	sidebar, err := newSidebar(st, auditLog, approvals, entityStates{core}, changeLog{journal, g}, core, slug, notices, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -340,7 +341,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 // behind one guard, so there is one administrator check and one token.
 func newSidebar(
 	st state, auditLog *audit.Log, approvals *approval.Store, states oauth.States, made oauth.Changes,
-	notices []string, logger *slog.Logger,
+	core resolve.Core, app string, notices []string, logger *slog.Logger,
 ) (*http.ServeMux, error) {
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
@@ -351,7 +352,8 @@ func newSidebar(
 		return nil, err
 	}
 	api, err := panel.New(panel.Config{
-		Guard: guard, Version: build.Version, Halted: st.halt.Engaged, Rules: st.rules, Audit: auditLog, Logger: logger,
+		Guard: guard, Version: build.Version, Halted: st.halt.Engaged, Rules: st.rules, Audit: auditLog,
+		Core: core, App: app, Clients: clientsOf(st.grants), Logger: logger,
 	})
 	if err != nil {
 		return nil, err
@@ -521,4 +523,19 @@ func lookupSupervisor(ctx context.Context, name string) ([]netip.Addr, error) {
 		return nil, fmt.Errorf("resolve %s: no address", name)
 	}
 	return addrs, nil
+}
+
+// clientsOf lists the approved clients for the sidebar page, with the
+// profile each grant was approved with: the page decides by it as the
+// gate decides by the token's.
+func clientsOf(store *oauth.Store) func() []panel.Client {
+	return func() []panel.Client {
+		grants := store.Grants()
+		out := make([]panel.Client, len(grants))
+		for i := range grants {
+			g := &grants[i]
+			out[i] = panel.Client{ID: g.ClientID, Name: g.ClientName, Profile: g.Profile}
+		}
+		return out
+	}
 }

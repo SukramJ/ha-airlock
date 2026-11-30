@@ -98,13 +98,7 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 			if err != nil {
 				return filtered{}, unresolvedItems(err)
 			}
-			d = rules.Decide(set, caller, tool.Class, []rules.Target{target})
-			// An item read from the entity registry that has no entry now
-			// was removed in between. Decided without its entry, it would
-			// escape every rule over its labels, device or area.
-			if shape.Registered && target.Kind == rules.TargetEntity && !target.InRegistry {
-				d = rules.Decision{Effect: rules.Deny}
-			}
+			d = itemDecision(set, caller, tool.Class, target, shape.Registered)
 		}
 		for _, id := range d.Deciding {
 			if !slices.Contains(out.deciding, id) {

@@ -5,6 +5,7 @@ package resolve
 
 import (
 	"context"
+	"encoding/json"
 	"fmt"
 	"slices"
 
@@ -93,3 +94,41 @@ func (s *Snapshot) OwnApp(t rules.Target) (bool, error) { return s.reg.OwnApp(t)
 // Forwards reports whether the entity passes control on to others, as
 // Registries.Forwards does.
 func (s *Snapshot) Forwards(t rules.Target) bool { return s.reg.Forwards(t) }
+
+// Exists reports whether Home Assistant knows the entity: it has a
+// registry entry or a state. An entity the snapshot was not read for does
+// not exist for it.
+func (s *Snapshot) Exists(id string) bool {
+	if e := s.entries[id]; e != nil {
+		return true
+	}
+	_, ok := s.states[id]
+	return ok
+}
+
+// Entities returns every entity Home Assistant knows, sorted: those with a
+// registry entry, disabled ones included, and those that have only a
+// state. Core lists every entry whose JSON form it could build
+// (components/config/entity_registry.py:47-68 @78677c03648). One entry
+// whose id is not a string is left out rather than failing the list.
+func Entities(ctx context.Context, core Core) ([]string, error) {
+	var entries []map[string]json.RawMessage
+	if err := core.Call(ctx, "config/entity_registry/list", nil, &entries); err != nil {
+		return nil, fmt.Errorf("read the entity registry: %w", err)
+	}
+	var states []map[string]json.RawMessage
+	if err := core.Call(ctx, "get_states", nil, &states); err != nil {
+		return nil, fmt.Errorf("read the states: %w", err)
+	}
+	out := make([]string, 0, len(entries)+len(states))
+	for _, list := range [][]map[string]json.RawMessage{entries, states} {
+		for _, item := range list {
+			var id string
+			if json.Unmarshal(item["entity_id"], &id) == nil && id != "" {
+				out = append(out, id)
+			}
+		}
+	}
+	slices.Sort(out)
+	return slices.Compact(out), nil
+}

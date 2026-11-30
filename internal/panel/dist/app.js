@@ -1,6 +1,6 @@
-var N=globalThis,O=N.ShadowRoot&&(N.ShadyCSS===void 0||N.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,z=Symbol(),tt=new WeakMap,w=class{constructor(t,e,s){if(this._$cssResult$=!0,s!==z)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=t,this.t=e}get styleSheet(){let t=this.o,e=this.t;if(O&&t===void 0){let s=e!==void 0&&e.length===1;s&&(t=tt.get(e)),t===void 0&&((this.o=t=new CSSStyleSheet).replaceSync(this.cssText),s&&tt.set(e,t))}return t}toString(){return this.cssText}},et=o=>new w(typeof o=="string"?o:o+"",void 0,z),g=(o,...t)=>{let e=o.length===1?o[0]:t.reduce((s,r,i)=>s+(n=>{if(n._$cssResult$===!0)return n.cssText;if(typeof n=="number")return n;throw Error("Value passed to 'css' function must be a 'css' function result: "+n+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(r)+o[i+1],o[0]);return new w(e,o,z)},st=(o,t)=>{if(O)o.adoptedStyleSheets=t.map(e=>e instanceof CSSStyleSheet?e:e.styleSheet);else for(let e of t){let s=document.createElement("style"),r=N.litNonce;r!==void 0&&s.setAttribute("nonce",r),s.textContent=e.cssText,o.appendChild(s)}},j=O?o=>o:o=>o instanceof CSSStyleSheet?(t=>{let e="";for(let s of t.cssRules)e+=s.cssText;return et(e)})(o):o;var{is:bt,defineProperty:St,getOwnPropertyDescriptor:Et,getOwnPropertyNames:xt,getOwnPropertySymbols:wt,getPrototypeOf:Ct}=Object,R=globalThis,rt=R.trustedTypes,kt=rt?rt.emptyScript:"",Pt=R.reactiveElementPolyfillSupport,C=(o,t)=>o,D={toAttribute(o,t){switch(t){case Boolean:o=o?kt:null;break;case Object:case Array:o=o==null?o:JSON.stringify(o)}return o},fromAttribute(o,t){let e=o;switch(t){case Boolean:e=o!==null;break;case Number:e=o===null?null:Number(o);break;case Object:case Array:try{e=JSON.parse(o)}catch{e=null}}return e}},it=(o,t)=>!bt(o,t),ot={attribute:!0,type:String,converter:D,reflect:!1,useDefault:!1,hasChanged:it};Symbol.metadata??=Symbol("metadata"),R.litPropertyMetadata??=new WeakMap;var $=class extends HTMLElement{static addInitializer(t){this._$Ei(),(this.l??=[]).push(t)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(t,e=ot){if(e.state&&(e.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(t)&&((e=Object.create(e)).wrapped=!0),this.elementProperties.set(t,e),!e.noAccessor){let s=Symbol(),r=this.getPropertyDescriptor(t,s,e);r!==void 0&&St(this.prototype,t,r)}}static getPropertyDescriptor(t,e,s){let{get:r,set:i}=Et(this.prototype,t)??{get(){return this[e]},set(n){this[e]=n}};return{get:r,set(n){let c=r?.call(this);i?.call(this,n),this.requestUpdate(t,c,s)},configurable:!0,enumerable:!0}}static getPropertyOptions(t){return this.elementProperties.get(t)??ot}static _$Ei(){if(this.hasOwnProperty(C("elementProperties")))return;let t=Ct(this);t.finalize(),t.l!==void 0&&(this.l=[...t.l]),this.elementProperties=new Map(t.elementProperties)}static finalize(){if(this.hasOwnProperty(C("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(C("properties"))){let e=this.properties,s=[...xt(e),...wt(e)];for(let r of s)this.createProperty(r,e[r])}let t=this[Symbol.metadata];if(t!==null){let e=litPropertyMetadata.get(t);if(e!==void 0)for(let[s,r]of e)this.elementProperties.set(s,r)}this._$Eh=new Map;for(let[e,s]of this.elementProperties){let r=this._$Eu(e,s);r!==void 0&&this._$Eh.set(r,e)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(t){let e=[];if(Array.isArray(t)){let s=new Set(t.flat(1/0).reverse());for(let r of s)e.unshift(j(r))}else t!==void 0&&e.push(j(t));return e}static _$Eu(t,e){let s=e.attribute;return s===!1?void 0:typeof s=="string"?s:typeof t=="string"?t.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(t=>this.enableUpdating=t),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(t=>t(this))}addController(t){(this._$EO??=new Set).add(t),this.renderRoot!==void 0&&this.isConnected&&t.hostConnected?.()}removeController(t){this._$EO?.delete(t)}_$E_(){let t=new Map,e=this.constructor.elementProperties;for(let s of e.keys())this.hasOwnProperty(s)&&(t.set(s,this[s]),delete this[s]);t.size>0&&(this._$Ep=t)}createRenderRoot(){let t=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return st(t,this.constructor.elementStyles),t}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(t=>t.hostConnected?.())}enableUpdating(t){}disconnectedCallback(){this._$EO?.forEach(t=>t.hostDisconnected?.())}attributeChangedCallback(t,e,s){this._$AK(t,s)}_$ET(t,e){let s=this.constructor.elementProperties.get(t),r=this.constructor._$Eu(t,s);if(r!==void 0&&s.reflect===!0){let i=(s.converter?.toAttribute!==void 0?s.converter:D).toAttribute(e,s.type);this._$Em=t,i==null?this.removeAttribute(r):this.setAttribute(r,i),this._$Em=null}}_$AK(t,e){let s=this.constructor,r=s._$Eh.get(t);if(r!==void 0&&this._$Em!==r){let i=s.getPropertyOptions(r),n=typeof i.converter=="function"?{fromAttribute:i.converter}:i.converter?.fromAttribute!==void 0?i.converter:D;this._$Em=r;let c=n.fromAttribute(e,i.type);this[r]=c??this._$Ej?.get(r)??c,this._$Em=null}}requestUpdate(t,e,s,r=!1,i){if(t!==void 0){let n=this.constructor;if(r===!1&&(i=this[t]),s??=n.getPropertyOptions(t),!((s.hasChanged??it)(i,e)||s.useDefault&&s.reflect&&i===this._$Ej?.get(t)&&!this.hasAttribute(n._$Eu(t,s))))return;this.C(t,e,s)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(t,e,{useDefault:s,reflect:r,wrapped:i},n){s&&!(this._$Ej??=new Map).has(t)&&(this._$Ej.set(t,n??e??this[t]),i!==!0||n!==void 0)||(this._$AL.has(t)||(this.hasUpdated||s||(e=void 0),this._$AL.set(t,e)),r===!0&&this._$Em!==t&&(this._$Eq??=new Set).add(t))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(e){Promise.reject(e)}let t=this.scheduleUpdate();return t!=null&&await t,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[r,i]of this._$Ep)this[r]=i;this._$Ep=void 0}let s=this.constructor.elementProperties;if(s.size>0)for(let[r,i]of s){let{wrapped:n}=i,c=this[r];n!==!0||this._$AL.has(r)||c===void 0||this.C(r,void 0,i,c)}}let t=!1,e=this._$AL;try{t=this.shouldUpdate(e),t?(this.willUpdate(e),this._$EO?.forEach(s=>s.hostUpdate?.()),this.update(e)):this._$EM()}catch(s){throw t=!1,this._$EM(),s}t&&this._$AE(e)}willUpdate(t){}_$AE(t){this._$EO?.forEach(e=>e.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(t)),this.updated(t)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(t){return!0}update(t){this._$Eq&&=this._$Eq.forEach(e=>this._$ET(e,this[e])),this._$EM()}updated(t){}firstUpdated(t){}};$.elementStyles=[],$.shadowRootOptions={mode:"open"},$[C("elementProperties")]=new Map,$[C("finalized")]=new Map,Pt?.({ReactiveElement:$}),(R.reactiveElementVersions??=[]).push("2.1.2");var J=globalThis,nt=o=>o,L=J.trustedTypes,at=L?L.createPolicy("lit-html",{createHTML:o=>o}):void 0,ut="$lit$",y=`lit$${Math.random().toFixed(9).slice(2)}$`,mt="?"+y,Tt=`<${mt}>`,b=document,P=()=>b.createComment(""),T=o=>o===null||typeof o!="object"&&typeof o!="function",F=Array.isArray,Ut=o=>F(o)||typeof o?.[Symbol.iterator]=="function",B=`[ 	
-\f\r]`,k=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,ht=/-->/g,ct=/>/g,v=RegExp(`>|${B}(?:([^\\s"'>=/]+)(${B}*=${B}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`,"g"),lt=/'/g,dt=/"/g,ft=/^(?:script|style|textarea|title)$/i,X=o=>(t,...e)=>({_$litType$:o,strings:t,values:e}),u=X(1),It=X(2),Vt=X(3),S=Symbol.for("lit-noChange"),d=Symbol.for("lit-nothing"),pt=new WeakMap,A=b.createTreeWalker(b,129);function $t(o,t){if(!F(o)||!o.hasOwnProperty("raw"))throw Error("invalid template strings array");return at!==void 0?at.createHTML(t):t}var Mt=(o,t)=>{let e=o.length-1,s=[],r,i=t===2?"<svg>":t===3?"<math>":"",n=k;for(let c=0;c<e;c++){let a=o[c],l,p,h=-1,f=0;for(;f<a.length&&(n.lastIndex=f,p=n.exec(a),p!==null);)f=n.lastIndex,n===k?p[1]==="!--"?n=ht:p[1]!==void 0?n=ct:p[2]!==void 0?(ft.test(p[2])&&(r=RegExp("</"+p[2],"g")),n=v):p[3]!==void 0&&(n=v):n===v?p[0]===">"?(n=r??k,h=-1):p[1]===void 0?h=-2:(h=n.lastIndex-p[2].length,l=p[1],n=p[3]===void 0?v:p[3]==='"'?dt:lt):n===dt||n===lt?n=v:n===ht||n===ct?n=k:(n=v,r=void 0);let _=n===v&&o[c+1].startsWith("/>")?" ":"";i+=n===k?a+Tt:h>=0?(s.push(l),a.slice(0,h)+ut+a.slice(h)+y+_):a+y+(h===-2?c:_)}return[$t(o,i+(o[e]||"<?>")+(t===2?"</svg>":t===3?"</math>":"")),s]},U=class o{constructor({strings:t,_$litType$:e},s){let r;this.parts=[];let i=0,n=0,c=t.length-1,a=this.parts,[l,p]=Mt(t,e);if(this.el=o.createElement(l,s),A.currentNode=this.el.content,e===2||e===3){let h=this.el.content.firstChild;h.replaceWith(...h.childNodes)}for(;(r=A.nextNode())!==null&&a.length<c;){if(r.nodeType===1){if(r.hasAttributes())for(let h of r.getAttributeNames())if(h.endsWith(ut)){let f=p[n++],_=r.getAttribute(h).split(y),H=/([.?@])?(.*)/.exec(f);a.push({type:1,index:i,name:H[2],strings:_,ctor:H[1]==="."?V:H[1]==="?"?q:H[1]==="@"?W:x}),r.removeAttribute(h)}else h.startsWith(y)&&(a.push({type:6,index:i}),r.removeAttribute(h));if(ft.test(r.tagName)){let h=r.textContent.split(y),f=h.length-1;if(f>0){r.textContent=L?L.emptyScript:"";for(let _=0;_<f;_++)r.append(h[_],P()),A.nextNode(),a.push({type:2,index:++i});r.append(h[f],P())}}}else if(r.nodeType===8)if(r.data===mt)a.push({type:2,index:i});else{let h=-1;for(;(h=r.data.indexOf(y,h+1))!==-1;)a.push({type:7,index:i}),h+=y.length-1}i++}}static createElement(t,e){let s=b.createElement("template");return s.innerHTML=t,s}};function E(o,t,e=o,s){if(t===S)return t;let r=s!==void 0?e._$Co?.[s]:e._$Cl,i=T(t)?void 0:t._$litDirective$;return r?.constructor!==i&&(r?._$AO?.(!1),i===void 0?r=void 0:(r=new i(o),r._$AT(o,e,s)),s!==void 0?(e._$Co??=[])[s]=r:e._$Cl=r),r!==void 0&&(t=E(o,r._$AS(o,t.values),r,s)),t}var I=class{constructor(t,e){this._$AV=[],this._$AN=void 0,this._$AD=t,this._$AM=e}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(t){let{el:{content:e},parts:s}=this._$AD,r=(t?.creationScope??b).importNode(e,!0);A.currentNode=r;let i=A.nextNode(),n=0,c=0,a=s[0];for(;a!==void 0;){if(n===a.index){let l;a.type===2?l=new M(i,i.nextSibling,this,t):a.type===1?l=new a.ctor(i,a.name,a.strings,this,t):a.type===6&&(l=new K(i,this,t)),this._$AV.push(l),a=s[++c]}n!==a?.index&&(i=A.nextNode(),n++)}return A.currentNode=b,r}p(t){let e=0;for(let s of this._$AV)s!==void 0&&(s.strings!==void 0?(s._$AI(t,s,e),e+=s.strings.length-2):s._$AI(t[e])),e++}},M=class o{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(t,e,s,r){this.type=2,this._$AH=d,this._$AN=void 0,this._$AA=t,this._$AB=e,this._$AM=s,this.options=r,this._$Cv=r?.isConnected??!0}get parentNode(){let t=this._$AA.parentNode,e=this._$AM;return e!==void 0&&t?.nodeType===11&&(t=e.parentNode),t}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(t,e=this){t=E(this,t,e),T(t)?t===d||t==null||t===""?(this._$AH!==d&&this._$AR(),this._$AH=d):t!==this._$AH&&t!==S&&this._(t):t._$litType$!==void 0?this.$(t):t.nodeType!==void 0?this.T(t):Ut(t)?this.k(t):this._(t)}O(t){return this._$AA.parentNode.insertBefore(t,this._$AB)}T(t){this._$AH!==t&&(this._$AR(),this._$AH=this.O(t))}_(t){this._$AH!==d&&T(this._$AH)?this._$AA.nextSibling.data=t:this.T(b.createTextNode(t)),this._$AH=t}$(t){let{values:e,_$litType$:s}=t,r=typeof s=="number"?this._$AC(t):(s.el===void 0&&(s.el=U.createElement($t(s.h,s.h[0]),this.options)),s);if(this._$AH?._$AD===r)this._$AH.p(e);else{let i=new I(r,this),n=i.u(this.options);i.p(e),this.T(n),this._$AH=i}}_$AC(t){let e=pt.get(t.strings);return e===void 0&&pt.set(t.strings,e=new U(t)),e}k(t){F(this._$AH)||(this._$AH=[],this._$AR());let e=this._$AH,s,r=0;for(let i of t)r===e.length?e.push(s=new o(this.O(P()),this.O(P()),this,this.options)):s=e[r],s._$AI(i),r++;r<e.length&&(this._$AR(s&&s._$AB.nextSibling,r),e.length=r)}_$AR(t=this._$AA.nextSibling,e){for(this._$AP?.(!1,!0,e);t!==this._$AB;){let s=nt(t).nextSibling;nt(t).remove(),t=s}}setConnected(t){this._$AM===void 0&&(this._$Cv=t,this._$AP?.(t))}},x=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(t,e,s,r,i){this.type=1,this._$AH=d,this._$AN=void 0,this.element=t,this.name=e,this._$AM=r,this.options=i,s.length>2||s[0]!==""||s[1]!==""?(this._$AH=Array(s.length-1).fill(new String),this.strings=s):this._$AH=d}_$AI(t,e=this,s,r){let i=this.strings,n=!1;if(i===void 0)t=E(this,t,e,0),n=!T(t)||t!==this._$AH&&t!==S,n&&(this._$AH=t);else{let c=t,a,l;for(t=i[0],a=0;a<i.length-1;a++)l=E(this,c[s+a],e,a),l===S&&(l=this._$AH[a]),n||=!T(l)||l!==this._$AH[a],l===d?t=d:t!==d&&(t+=(l??"")+i[a+1]),this._$AH[a]=l}n&&!r&&this.j(t)}j(t){t===d?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,t??"")}},V=class extends x{constructor(){super(...arguments),this.type=3}j(t){this.element[this.name]=t===d?void 0:t}},q=class extends x{constructor(){super(...arguments),this.type=4}j(t){this.element.toggleAttribute(this.name,!!t&&t!==d)}},W=class extends x{constructor(t,e,s,r,i){super(t,e,s,r,i),this.type=5}_$AI(t,e=this){if((t=E(this,t,e,0)??d)===S)return;let s=this._$AH,r=t===d&&s!==d||t.capture!==s.capture||t.once!==s.once||t.passive!==s.passive,i=t!==d&&(s===d||r);r&&this.element.removeEventListener(this.name,this,s),i&&this.element.addEventListener(this.name,this,t),this._$AH=t}handleEvent(t){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,t):this._$AH.handleEvent(t)}},K=class{constructor(t,e,s){this.element=t,this.type=6,this._$AN=void 0,this._$AM=e,this.options=s}get _$AU(){return this._$AM._$AU}_$AI(t){E(this,t)}};var Ht=J.litHtmlPolyfillSupport;Ht?.(U,M),(J.litHtmlVersions??=[]).push("3.3.3");var _t=(o,t,e)=>{let s=e?.renderBefore??t,r=s._$litPart$;if(r===void 0){let i=e?.renderBefore??null;s._$litPart$=r=new M(t.insertBefore(P(),i),i,void 0,e??{})}return r._$AI(o),r};var Z=globalThis,m=class extends ${constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let t=super.createRenderRoot();return this.renderOptions.renderBefore??=t.firstChild,t}update(t){let e=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(t),this._$Do=_t(e,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return S}};m._$litElement$=!0,m.finalized=!0,Z.litElementHydrateSupport?.({LitElement:m});var Nt=Z.litElementPolyfillSupport;Nt?.({LitElement:m});(Z.litElementVersions??=[]).push("4.2.2");var Ot=document.querySelector('meta[name="airlock-token"]'),Rt=Ot?.content??"",G=class extends Error{status;constructor(t,e){super(e),this.status=t}};async function Lt(o){let t=await fetch(o,{headers:{"X-Airlock-Token":Rt,Accept:"application/json"},credentials:"same-origin",cache:"no-store"});if(!t.ok){let e=`The server answered ${t.status}.`;try{let s=await t.json();typeof s.error=="string"&&s.error!==""&&(e=s.error)}catch{}throw new G(t.status,e)}return await t.json()}var gt=()=>Lt("api/v1/status");var Q=class extends m{static properties={header:{}};constructor(){super(),this.header=""}static styles=g`
+var U=globalThis,H=U.ShadowRoot&&(U.ShadyCSS===void 0||U.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,F=Symbol(),se=new WeakMap,E=class{constructor(e,t,r){if(this._$cssResult$=!0,r!==F)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=e,this.t=t}get styleSheet(){let e=this.o,t=this.t;if(H&&e===void 0){let r=t!==void 0&&t.length===1;r&&(e=se.get(t)),e===void 0&&((this.o=e=new CSSStyleSheet).replaceSync(this.cssText),r&&se.set(t,e))}return e}toString(){return this.cssText}},ie=i=>new E(typeof i=="string"?i:i+"",void 0,F),m=(i,...e)=>{let t=i.length===1?i[0]:e.reduce((r,s,o)=>r+(n=>{if(n._$cssResult$===!0)return n.cssText;if(typeof n=="number")return n;throw Error("Value passed to 'css' function must be a 'css' function result: "+n+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+i[o+1],i[0]);return new E(t,i,F)},oe=(i,e)=>{if(H)i.adoptedStyleSheets=e.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(let t of e){let r=document.createElement("style"),s=U.litNonce;s!==void 0&&r.setAttribute("nonce",s),r.textContent=t.cssText,i.appendChild(r)}},D=H?i=>i:i=>i instanceof CSSStyleSheet?(e=>{let t="";for(let r of e.cssRules)t+=r.cssText;return ie(t)})(i):i;var{is:ke,defineProperty:Pe,getOwnPropertyDescriptor:Re,getOwnPropertyNames:Te,getOwnPropertySymbols:Me,getPrototypeOf:Ne}=Object,O=globalThis,ne=O.trustedTypes,Ue=ne?ne.emptyScript:"",He=O.reactiveElementPolyfillSupport,C=(i,e)=>i,q={toAttribute(i,e){switch(e){case Boolean:i=i?Ue:null;break;case Object:case Array:i=i==null?i:JSON.stringify(i)}return i},fromAttribute(i,e){let t=i;switch(e){case Boolean:t=i!==null;break;case Number:t=i===null?null:Number(i);break;case Object:case Array:try{t=JSON.parse(i)}catch{t=null}}return t}},le=(i,e)=>!ke(i,e),ae={attribute:!0,type:String,converter:q,reflect:!1,useDefault:!1,hasChanged:le};Symbol.metadata??=Symbol("metadata"),O.litPropertyMetadata??=new WeakMap;var $=class extends HTMLElement{static addInitializer(e){this._$Ei(),(this.l??=[]).push(e)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(e,t=ae){if(t.state&&(t.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(e)&&((t=Object.create(t)).wrapped=!0),this.elementProperties.set(e,t),!t.noAccessor){let r=Symbol(),s=this.getPropertyDescriptor(e,r,t);s!==void 0&&Pe(this.prototype,e,s)}}static getPropertyDescriptor(e,t,r){let{get:s,set:o}=Re(this.prototype,e)??{get(){return this[t]},set(n){this[t]=n}};return{get:s,set(n){let h=s?.call(this);o?.call(this,n),this.requestUpdate(e,h,r)},configurable:!0,enumerable:!0}}static getPropertyOptions(e){return this.elementProperties.get(e)??ae}static _$Ei(){if(this.hasOwnProperty(C("elementProperties")))return;let e=Ne(this);e.finalize(),e.l!==void 0&&(this.l=[...e.l]),this.elementProperties=new Map(e.elementProperties)}static finalize(){if(this.hasOwnProperty(C("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(C("properties"))){let t=this.properties,r=[...Te(t),...Me(t)];for(let s of r)this.createProperty(s,t[s])}let e=this[Symbol.metadata];if(e!==null){let t=litPropertyMetadata.get(e);if(t!==void 0)for(let[r,s]of t)this.elementProperties.set(r,s)}this._$Eh=new Map;for(let[t,r]of this.elementProperties){let s=this._$Eu(t,r);s!==void 0&&this._$Eh.set(s,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(e){let t=[];if(Array.isArray(e)){let r=new Set(e.flat(1/0).reverse());for(let s of r)t.unshift(D(s))}else e!==void 0&&t.push(D(e));return t}static _$Eu(e,t){let r=t.attribute;return r===!1?void 0:typeof r=="string"?r:typeof e=="string"?e.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(e=>this.enableUpdating=e),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(e=>e(this))}addController(e){(this._$EO??=new Set).add(e),this.renderRoot!==void 0&&this.isConnected&&e.hostConnected?.()}removeController(e){this._$EO?.delete(e)}_$E_(){let e=new Map,t=this.constructor.elementProperties;for(let r of t.keys())this.hasOwnProperty(r)&&(e.set(r,this[r]),delete this[r]);e.size>0&&(this._$Ep=e)}createRenderRoot(){let e=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return oe(e,this.constructor.elementStyles),e}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(e=>e.hostConnected?.())}enableUpdating(e){}disconnectedCallback(){this._$EO?.forEach(e=>e.hostDisconnected?.())}attributeChangedCallback(e,t,r){this._$AK(e,r)}_$ET(e,t){let r=this.constructor.elementProperties.get(e),s=this.constructor._$Eu(e,r);if(s!==void 0&&r.reflect===!0){let o=(r.converter?.toAttribute!==void 0?r.converter:q).toAttribute(t,r.type);this._$Em=e,o==null?this.removeAttribute(s):this.setAttribute(s,o),this._$Em=null}}_$AK(e,t){let r=this.constructor,s=r._$Eh.get(e);if(s!==void 0&&this._$Em!==s){let o=r.getPropertyOptions(s),n=typeof o.converter=="function"?{fromAttribute:o.converter}:o.converter?.fromAttribute!==void 0?o.converter:q;this._$Em=s;let h=n.fromAttribute(t,o.type);this[s]=h??this._$Ej?.get(s)??h,this._$Em=null}}requestUpdate(e,t,r,s=!1,o){if(e!==void 0){let n=this.constructor;if(s===!1&&(o=this[e]),r??=n.getPropertyOptions(e),!((r.hasChanged??le)(o,t)||r.useDefault&&r.reflect&&o===this._$Ej?.get(e)&&!this.hasAttribute(n._$Eu(e,r))))return;this.C(e,t,r)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(e,t,{useDefault:r,reflect:s,wrapped:o},n){r&&!(this._$Ej??=new Map).has(e)&&(this._$Ej.set(e,n??t??this[e]),o!==!0||n!==void 0)||(this._$AL.has(e)||(this.hasUpdated||r||(t=void 0),this._$AL.set(e,t)),s===!0&&this._$Em!==e&&(this._$Eq??=new Set).add(e))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}let e=this.scheduleUpdate();return e!=null&&await e,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[s,o]of this._$Ep)this[s]=o;this._$Ep=void 0}let r=this.constructor.elementProperties;if(r.size>0)for(let[s,o]of r){let{wrapped:n}=o,h=this[s];n!==!0||this._$AL.has(s)||h===void 0||this.C(s,void 0,o,h)}}let e=!1,t=this._$AL;try{e=this.shouldUpdate(t),e?(this.willUpdate(t),this._$EO?.forEach(r=>r.hostUpdate?.()),this.update(t)):this._$EM()}catch(r){throw e=!1,this._$EM(),r}e&&this._$AE(t)}willUpdate(e){}_$AE(e){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(e)),this.updated(e)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(e){return!0}update(e){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(e){}firstUpdated(e){}};$.elementStyles=[],$.shadowRootOptions={mode:"open"},$[C("elementProperties")]=new Map,$[C("finalized")]=new Map,He?.({ReactiveElement:$}),(O.reactiveElementVersions??=[]).push("2.1.2");var X=globalThis,ce=i=>i,L=X.trustedTypes,de=L?L.createPolicy("lit-html",{createHTML:i=>i}):void 0,ge="$lit$",y=`lit$${Math.random().toFixed(9).slice(2)}$`,$e="?"+y,Oe=`<${$e}>`,x=document,P=()=>x.createComment(""),R=i=>i===null||typeof i!="object"&&typeof i!="function",Z=Array.isArray,Le=i=>Z(i)||typeof i?.[Symbol.iterator]=="function",j=`[ 	
+\f\r]`,k=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,he=/-->/g,pe=/>/g,_=RegExp(`>|${j}(?:([^\\s"'>=/]+)(${j}*=${j}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`,"g"),ue=/'/g,fe=/"/g,ve=/^(?:script|style|textarea|title)$/i,G=i=>(e,...t)=>({_$litType$:i,strings:e,values:t}),a=G(1),Ke=G(2),Je=G(3),A=Symbol.for("lit-noChange"),c=Symbol.for("lit-nothing"),me=new WeakMap,b=x.createTreeWalker(x,129);function ye(i,e){if(!Z(i)||!i.hasOwnProperty("raw"))throw Error("invalid template strings array");return de!==void 0?de.createHTML(e):e}var ze=(i,e)=>{let t=i.length-1,r=[],s,o=e===2?"<svg>":e===3?"<math>":"",n=k;for(let h=0;h<t;h++){let l=i[h],p,u,d=-1,g=0;for(;g<l.length&&(n.lastIndex=g,u=n.exec(l),u!==null);)g=n.lastIndex,n===k?u[1]==="!--"?n=he:u[1]!==void 0?n=pe:u[2]!==void 0?(ve.test(u[2])&&(s=RegExp("</"+u[2],"g")),n=_):u[3]!==void 0&&(n=_):n===_?u[0]===">"?(n=s??k,d=-1):u[1]===void 0?d=-2:(d=n.lastIndex-u[2].length,p=u[1],n=u[3]===void 0?_:u[3]==='"'?fe:ue):n===fe||n===ue?n=_:n===he||n===pe?n=k:(n=_,s=void 0);let v=n===_&&i[h+1].startsWith("/>")?" ":"";o+=n===k?l+Oe:d>=0?(r.push(p),l.slice(0,d)+ge+l.slice(d)+y+v):l+y+(d===-2?h:v)}return[ye(i,o+(i[t]||"<?>")+(e===2?"</svg>":e===3?"</math>":"")),r]},T=class i{constructor({strings:e,_$litType$:t},r){let s;this.parts=[];let o=0,n=0,h=e.length-1,l=this.parts,[p,u]=ze(e,t);if(this.el=i.createElement(p,r),b.currentNode=this.el.content,t===2||t===3){let d=this.el.content.firstChild;d.replaceWith(...d.childNodes)}for(;(s=b.nextNode())!==null&&l.length<h;){if(s.nodeType===1){if(s.hasAttributes())for(let d of s.getAttributeNames())if(d.endsWith(ge)){let g=u[n++],v=s.getAttribute(d).split(y),N=/([.?@])?(.*)/.exec(g);l.push({type:1,index:o,name:N[2],strings:v,ctor:N[1]==="."?V:N[1]==="?"?W:N[1]==="@"?K:w}),s.removeAttribute(d)}else d.startsWith(y)&&(l.push({type:6,index:o}),s.removeAttribute(d));if(ve.test(s.tagName)){let d=s.textContent.split(y),g=d.length-1;if(g>0){s.textContent=L?L.emptyScript:"";for(let v=0;v<g;v++)s.append(d[v],P()),b.nextNode(),l.push({type:2,index:++o});s.append(d[g],P())}}}else if(s.nodeType===8)if(s.data===$e)l.push({type:2,index:o});else{let d=-1;for(;(d=s.data.indexOf(y,d+1))!==-1;)l.push({type:7,index:o}),d+=y.length-1}o++}}static createElement(e,t){let r=x.createElement("template");return r.innerHTML=e,r}};function S(i,e,t=i,r){if(e===A)return e;let s=r!==void 0?t._$Co?.[r]:t._$Cl,o=R(e)?void 0:e._$litDirective$;return s?.constructor!==o&&(s?._$AO?.(!1),o===void 0?s=void 0:(s=new o(i),s._$AT(i,t,r)),r!==void 0?(t._$Co??=[])[r]=s:t._$Cl=s),s!==void 0&&(e=S(i,s._$AS(i,e.values),s,r)),e}var B=class{constructor(e,t){this._$AV=[],this._$AN=void 0,this._$AD=e,this._$AM=t}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(e){let{el:{content:t},parts:r}=this._$AD,s=(e?.creationScope??x).importNode(t,!0);b.currentNode=s;let o=b.nextNode(),n=0,h=0,l=r[0];for(;l!==void 0;){if(n===l.index){let p;l.type===2?p=new M(o,o.nextSibling,this,e):l.type===1?p=new l.ctor(o,l.name,l.strings,this,e):l.type===6&&(p=new J(o,this,e)),this._$AV.push(p),l=r[++h]}n!==l?.index&&(o=b.nextNode(),n++)}return b.currentNode=x,s}p(e){let t=0;for(let r of this._$AV)r!==void 0&&(r.strings!==void 0?(r._$AI(e,r,t),t+=r.strings.length-2):r._$AI(e[t])),t++}},M=class i{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(e,t,r,s){this.type=2,this._$AH=c,this._$AN=void 0,this._$AA=e,this._$AB=t,this._$AM=r,this.options=s,this._$Cv=s?.isConnected??!0}get parentNode(){let e=this._$AA.parentNode,t=this._$AM;return t!==void 0&&e?.nodeType===11&&(e=t.parentNode),e}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(e,t=this){e=S(this,e,t),R(e)?e===c||e==null||e===""?(this._$AH!==c&&this._$AR(),this._$AH=c):e!==this._$AH&&e!==A&&this._(e):e._$litType$!==void 0?this.$(e):e.nodeType!==void 0?this.T(e):Le(e)?this.k(e):this._(e)}O(e){return this._$AA.parentNode.insertBefore(e,this._$AB)}T(e){this._$AH!==e&&(this._$AR(),this._$AH=this.O(e))}_(e){this._$AH!==c&&R(this._$AH)?this._$AA.nextSibling.data=e:this.T(x.createTextNode(e)),this._$AH=e}$(e){let{values:t,_$litType$:r}=e,s=typeof r=="number"?this._$AC(e):(r.el===void 0&&(r.el=T.createElement(ye(r.h,r.h[0]),this.options)),r);if(this._$AH?._$AD===s)this._$AH.p(t);else{let o=new B(s,this),n=o.u(this.options);o.p(t),this.T(n),this._$AH=o}}_$AC(e){let t=me.get(e.strings);return t===void 0&&me.set(e.strings,t=new T(e)),t}k(e){Z(this._$AH)||(this._$AH=[],this._$AR());let t=this._$AH,r,s=0;for(let o of e)s===t.length?t.push(r=new i(this.O(P()),this.O(P()),this,this.options)):r=t[s],r._$AI(o),s++;s<t.length&&(this._$AR(r&&r._$AB.nextSibling,s),t.length=s)}_$AR(e=this._$AA.nextSibling,t){for(this._$AP?.(!1,!0,t);e!==this._$AB;){let r=ce(e).nextSibling;ce(e).remove(),e=r}}setConnected(e){this._$AM===void 0&&(this._$Cv=e,this._$AP?.(e))}},w=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(e,t,r,s,o){this.type=1,this._$AH=c,this._$AN=void 0,this.element=e,this.name=t,this._$AM=s,this.options=o,r.length>2||r[0]!==""||r[1]!==""?(this._$AH=Array(r.length-1).fill(new String),this.strings=r):this._$AH=c}_$AI(e,t=this,r,s){let o=this.strings,n=!1;if(o===void 0)e=S(this,e,t,0),n=!R(e)||e!==this._$AH&&e!==A,n&&(this._$AH=e);else{let h=e,l,p;for(e=o[0],l=0;l<o.length-1;l++)p=S(this,h[r+l],t,l),p===A&&(p=this._$AH[l]),n||=!R(p)||p!==this._$AH[l],p===c?e=c:e!==c&&(e+=(p??"")+o[l+1]),this._$AH[l]=p}n&&!s&&this.j(e)}j(e){e===c?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,e??"")}},V=class extends w{constructor(){super(...arguments),this.type=3}j(e){this.element[this.name]=e===c?void 0:e}},W=class extends w{constructor(){super(...arguments),this.type=4}j(e){this.element.toggleAttribute(this.name,!!e&&e!==c)}},K=class extends w{constructor(e,t,r,s,o){super(e,t,r,s,o),this.type=5}_$AI(e,t=this){if((e=S(this,e,t,0)??c)===A)return;let r=this._$AH,s=e===c&&r!==c||e.capture!==r.capture||e.once!==r.once||e.passive!==r.passive,o=e!==c&&(r===c||s);s&&this.element.removeEventListener(this.name,this,r),o&&this.element.addEventListener(this.name,this,e),this._$AH=e}handleEvent(e){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,e):this._$AH.handleEvent(e)}},J=class{constructor(e,t,r){this.element=e,this.type=6,this._$AN=void 0,this._$AM=t,this.options=r}get _$AU(){return this._$AM._$AU}_$AI(e){S(this,e)}};var Ie=X.litHtmlPolyfillSupport;Ie?.(T,M),(X.litHtmlVersions??=[]).push("3.3.3");var _e=(i,e,t)=>{let r=t?.renderBefore??e,s=r._$litPart$;if(s===void 0){let o=t?.renderBefore??null;r._$litPart$=s=new M(e.insertBefore(P(),o),o,void 0,t??{})}return s._$AI(i),s};var Q=globalThis,f=class extends ${constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let e=super.createRenderRoot();return this.renderOptions.renderBefore??=e.firstChild,e}update(e){let t=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(e),this._$Do=_e(t,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return A}};f._$litElement$=!0,f.finalized=!0,Q.litElementHydrateSupport?.({LitElement:f});var Fe=Q.litElementPolyfillSupport;Fe?.({LitElement:f});(Q.litElementVersions??=[]).push("4.2.2");var De=document.querySelector('meta[name="airlock-token"]'),qe=De?.content??"",Y=class extends Error{status;constructor(e,t){super(t),this.status=e}};async function z(i){let e=await fetch(i,{headers:{"X-Airlock-Token":qe,Accept:"application/json"},credentials:"same-origin",cache:"no-store"});if(!e.ok){let t=`The server answered ${e.status}.`;try{let r=await e.json();typeof r.error=="string"&&r.error!==""&&(t=r.error)}catch{}throw new Y(e.status,t)}return await e.json()}var be=()=>z("api/v1/status"),I=["read","control","configure:entity","configure:helper"],xe=()=>z("api/v1/clients");function Ae(i,e,t){let r=new URLSearchParams({client:i});return e!==""&&r.set("area",e),t!==""&&r.set("domain",t),z(`api/v1/in-force?${r.toString()}`)}function Se(i,e){let t=new URLSearchParams({entity:i,client:e});return z(`api/v1/explain?${t.toString()}`)}var ee=class extends f{static properties={header:{}};constructor(){super(),this.header=""}static styles=m`
     :host {
       display: block;
       background: var(--card-background-color);
@@ -17,8 +17,232 @@ var N=globalThis,O=N.ShadowRoot&&(N.ShadyCSS===void 0||N.ShadyCSS.nativeShadow)&
     .content {
       padding: var(--ha-space-4);
     }
-  `;render(){return u`${this.header?u`<h2>${this.header}</h2>`:null}
-      <div class="content"><slot></slot></div>`}};customElements.define("airlock-card",Q);var yt=g`
+  `;render(){return a`${this.header?a`<h2>${this.header}</h2>`:null}
+      <div class="content"><slot></slot></div>`}};customElements.define("airlock-card",ee);var te=class extends f{static properties={clients:{state:!0},client:{state:!0},area:{state:!0},domain:{state:!0},inForce:{state:!0},explain:{state:!0},error:{state:!0},loading:{state:!0}};request=0;constructor(){super(),this.clients=void 0,this.client="",this.area="",this.domain="",this.inForce=void 0,this.explain=void 0,this.error="",this.loading=!1}static styles=m`
+    :host {
+      display: block;
+    }
+    form {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--ha-space-2) var(--ha-space-3);
+      align-items: end;
+      margin-bottom: var(--ha-space-3);
+    }
+    label {
+      display: grid;
+      gap: var(--ha-space-1);
+      color: var(--secondary-text-color);
+      font-size: var(--ha-font-size-s);
+    }
+    select,
+    input,
+    button {
+      font: inherit;
+      color: var(--primary-text-color);
+      background: var(--card-background-color);
+      border: 1px solid var(--divider-color);
+      border-radius: 4px;
+      padding: var(--ha-space-1) var(--ha-space-2);
+    }
+    button.apply {
+      background: var(--primary-color);
+      border-color: var(--primary-color);
+      color: #ffffff;
+      cursor: pointer;
+    }
+    p {
+      margin: 0 0 var(--ha-space-3);
+    }
+    .meta {
+      display: grid;
+      grid-template-columns: max-content 1fr;
+      gap: var(--ha-space-1) var(--ha-space-3);
+      margin: 0 0 var(--ha-space-3);
+    }
+    dt {
+      color: var(--secondary-text-color);
+    }
+    dd {
+      margin: 0;
+      overflow-wrap: anywhere;
+    }
+    code {
+      font-size: var(--ha-font-size-s);
+    }
+    .scroll {
+      overflow-x: auto;
+    }
+    table {
+      border-collapse: collapse;
+      min-width: 100%;
+      font-size: var(--ha-font-size-s);
+    }
+    th,
+    td {
+      text-align: left;
+      vertical-align: top;
+      padding: var(--ha-space-1) var(--ha-space-2);
+      border-bottom: 1px solid var(--divider-color);
+      white-space: nowrap;
+    }
+    th {
+      color: var(--secondary-text-color);
+      font-weight: var(--ha-font-weight-medium);
+    }
+    tbody tr {
+      cursor: pointer;
+    }
+    tbody tr:hover,
+    tbody tr.selected {
+      background: var(--secondary-background-color);
+    }
+    button.entity {
+      border: none;
+      background: none;
+      padding: 0;
+      cursor: pointer;
+      text-align: left;
+      font-family: monospace;
+      font-size: var(--ha-font-size-s);
+    }
+    .chip {
+      display: inline-block;
+      padding: 0 var(--ha-space-2);
+      border-radius: 10px;
+      color: #ffffff;
+      font-weight: var(--ha-font-weight-medium);
+    }
+    .chip.allow {
+      background: var(--success-color);
+    }
+    .chip.ask {
+      background: var(--warning-color);
+      color: #141414;
+    }
+    .chip.deny {
+      background: var(--error-color);
+    }
+    .marker {
+      display: inline-block;
+      margin-left: var(--ha-space-1);
+      padding: 0 var(--ha-space-1);
+      border: 1px solid var(--divider-color);
+      border-radius: 4px;
+      color: var(--secondary-text-color);
+    }
+    .rules {
+      display: block;
+      color: var(--secondary-text-color);
+    }
+    .absent {
+      color: var(--secondary-text-color);
+    }
+    .alert {
+      border-left: 4px solid var(--error-color);
+      padding: var(--ha-space-2) var(--ha-space-3);
+      background: var(--secondary-background-color);
+      margin-bottom: var(--ha-space-3);
+    }
+    .explain {
+      margin-top: var(--ha-space-4);
+      padding-top: var(--ha-space-3);
+      border-top: 1px solid var(--divider-color);
+    }
+    h3 {
+      margin: 0 0 var(--ha-space-2);
+      font-size: var(--ha-font-size-l);
+      font-weight: var(--ha-font-weight-medium);
+      overflow-wrap: anywhere;
+    }
+    h4 {
+      margin: var(--ha-space-3) 0 var(--ha-space-1);
+      font-size: var(--ha-font-size-m);
+      font-weight: var(--ha-font-weight-medium);
+    }
+    ul {
+      margin: 0;
+      padding-left: var(--ha-space-4);
+    }
+  `;connectedCallback(){super.connectedCallback(),this.loadClients()}fail(e){this.error=e instanceof Error?e.message:String(e),this.inForce=void 0,this.explain=void 0}async loadClients(){let e=++this.request;try{let t=await xe();if(e!==this.request)return;this.clients=t.clients??[],this.error="";let r=this.clients[0];r!==void 0&&(this.client=r.id,await this.loadInForce())}catch(t){e===this.request&&(this.clients=void 0,this.fail(t))}}async loadInForce(){let e=++this.request;if(this.inForce=void 0,this.explain=void 0,this.client!==""){this.loading=!0;try{let t=await Ae(this.client,this.area.trim(),this.domain.trim());if(e!==this.request)return;this.inForce=t,this.error=""}catch(t){e===this.request&&this.fail(t)}finally{e===this.request&&(this.loading=!1)}}}async loadExplain(e){let t=++this.request,r=this.client;this.explain=void 0;try{let s=await Se(e,r);if(t!==this.request)return;this.explain=s,this.error=""}catch(s){t===this.request&&this.fail(s)}}onClient(e){this.client=e.target.value,this.loadInForce()}onSubmit(e){e.preventDefault();let t=new FormData(e.target);this.area=String(t.get("area")??""),this.domain=String(t.get("domain")??""),this.loadInForce()}render(){return this.clients===void 0?this.error?a`<div class="alert" role="alert">${this.error}</div>`:c:this.clients.length===0?a`<p>No MCP client is approved yet, so no rules apply to one.</p>`:a`
+      <form @submit=${this.onSubmit}>
+        <label
+          >Client
+          <select @change=${this.onClient}>
+            ${this.clients.map(e=>a`<option value=${e.id} ?selected=${e.id===this.client}>
+                  ${e.name||e.id} (${e.profile})
+                </option>`)}
+          </select>
+        </label>
+        <label
+          >Area
+          <input name="area" .value=${this.area} placeholder="area id" autocomplete="off" />
+        </label>
+        <label
+          >Domain
+          <input name="domain" .value=${this.domain} placeholder="domain" autocomplete="off" />
+        </label>
+        <button class="apply" type="submit">Show</button>
+      </form>
+      ${this.error?a`<div class="alert" role="alert">${this.error}</div>`:c}
+      ${this.loading?a`<p>Loading…</p>`:c}
+      ${this.inForce?this.renderInForce(this.inForce):c}
+      ${this.explain?this.renderExplain(this.explain):c}
+    `}renderInForce(e){let t=e.rows??[],r=this.explain?.row.entity_id;return a`
+      <dl class="meta">
+        <dt>Rules</dt>
+        <dd><code>${e.rules_hash}</code></dd>
+        <dt>Profile</dt>
+        <dd>${e.client.profile}</dd>
+        <dt>List tools</dt>
+        <dd>${this.renderCell(e.list_runs)}</dd>
+      </dl>
+      ${t.length===0?a`<p>No entity matches.</p>`:a`<div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Entity</th>
+                  <th>Area</th>
+                  ${I.map(s=>a`<th>${s}</th>`)}
+                </tr>
+              </thead>
+              <tbody>
+                ${t.map(s=>this.renderRow(s,s.entity_id===r))}
+              </tbody>
+            </table>
+          </div>`}
+    `}renderRow(e,t){return a`<tr class=${t?"selected":""} @click=${()=>{this.loadExplain(e.entity_id)}}>
+      <td><button class="entity" type="button">${e.entity_id}</button></td>
+      <td>${e.area||a`<span class="absent">—</span>`}</td>
+      ${I.map(s=>{let o=e.classes[s];return a`<td>
+          ${o?this.renderCell(o):a`<span class="absent">—</span>`}
+        </td>`})}
+    </tr>`}renderCell(e){let t=e.effect==="allow"||e.effect==="ask"||e.effect==="deny",r=e.rules??[];return a`<span class="chip ${t?e.effect:""}">${e.effect}</span>${e.no_match?a`<span class="marker">no rule</span>`:c}${e.raised?a`<span class="marker">raised</span>`:c}
+      ${e.stop?a`<span class="rules">stop: ${e.stop}</span>`:r.length>0?a`<span class="rules">${r.join(", ")}</span>`:c}`}renderExplain(e){let t=e.target,r=s=>(s??[]).length>0?(s??[]).join(", "):"—";return a`<section class="explain">
+      <h3>${t.entity_id}</h3>
+      <dl class="meta">
+        <dt>In registry</dt>
+        <dd>${t.in_registry?"yes":"no"}</dd>
+        <dt>Devices</dt>
+        <dd>${r(t.devices)}</dd>
+        <dt>Area</dt>
+        <dd>${t.area||"—"}</dd>
+        <dt>Floor</dt>
+        <dd>${t.floor||"—"}</dd>
+        <dt>Labels</dt>
+        <dd>${r(t.labels)}</dd>
+        <dt>Device class</dt>
+        <dd>${t.device_class||"—"}</dd>
+        <dt>Integration</dt>
+        <dd>${t.integration||"—"}</dd>
+        <dt>Entity category</dt>
+        <dd>${t.entity_category||"—"}</dd>
+      </dl>
+      ${I.map(s=>{let o=e.row.classes[s];if(o===void 0)return c;let n=e.matches[s]??[];return a`<h4>${s}: ${this.renderCell(o)}</h4>
+          ${n.length===0?a`<p class="absent">No rule matches.</p>`:a`<ul>
+                ${n.map(h=>a`<li><code>${h.rule}</code>: ${h.effect}</li>`)}
+              </ul>`}`})}
+    </section>`}};customElements.define("airlock-in-force",te);var we=m`
   :host {
     --primary-color: #009ac7;
     --primary-background-color: #fafafa;
@@ -54,7 +278,7 @@ var N=globalThis,O=N.ShadowRoot&&(N.ShadyCSS===void 0||N.ShadyCSS.nativeShadow)&
       --divider-color: rgba(225, 225, 225, 0.12);
     }
   }
-`,vt=g`
+`,Ee=m`
   html {
     color-scheme: light dark;
   }
@@ -67,7 +291,7 @@ var N=globalThis,O=N.ShadowRoot&&(N.ShadyCSS===void 0||N.ShadyCSS.nativeShadow)&
       background: #111111;
     }
   }
-`;var Y=class extends m{static properties={status:{state:!0},error:{state:!0}};constructor(){super(),this.status=void 0,this.error=""}static styles=[yt,g`
+`;var re=class extends f{static properties={status:{state:!0},error:{state:!0}};constructor(){super(),this.status=void 0,this.error=""}static styles=[we,m`
       :host {
         display: block;
         min-height: 100vh;
@@ -113,25 +337,26 @@ var N=globalThis,O=N.ShadowRoot&&(N.ShadyCSS===void 0||N.ShadyCSS.nativeShadow)&
         padding: var(--ha-space-2) var(--ha-space-3);
         background: var(--secondary-background-color);
       }
-    `];connectedCallback(){super.connectedCallback(),this.load()}async load(){try{this.status=await gt(),this.error=""}catch(t){this.error=t instanceof Error?t.message:String(t)}}render(){return u`<main>
-      ${this.error?u`<div class="alert" role="alert">${this.error}</div>`:null}
+    `];connectedCallback(){super.connectedCallback(),this.load()}async load(){try{this.status=await be(),this.error=""}catch(e){this.error=e instanceof Error?e.message:String(e)}}render(){return a`<main>
+      ${this.error?a`<div class="alert" role="alert">${this.error}</div>`:null}
       ${this.status?this.renderStatus(this.status):null}
-    </main>`}renderStatus(t){return u`<airlock-card header="ha-airlock">
+      <airlock-card header="Rules in force"><airlock-in-force></airlock-in-force></airlock-card>
+    </main>`}renderStatus(e){return a`<airlock-card header="ha-airlock">
       <dl>
         <dt>State</dt>
         <dd>
-          ${t.halted?u`<span class="halted">Halted: every tool call is refused</span>`:u`<span class="running">Running</span>`}
+          ${e.halted?a`<span class="halted">Halted: every tool call is refused</span>`:a`<span class="running">Running</span>`}
         </dd>
         <dt>Version</dt>
-        <dd>${t.version}</dd>
+        <dd>${e.version}</dd>
         <dt>Rules</dt>
-        <dd><code>${t.rules_hash}</code></dd>
-        ${t.rules_broken?u`<dt>Rules broken</dt>
-              <dd class="halted">${t.rules_broken}</dd>`:null}
+        <dd><code>${e.rules_hash}</code></dd>
+        ${e.rules_broken?a`<dt>Rules broken</dt>
+              <dd class="halted">${e.rules_broken}</dd>`:null}
         <dt>Page</dt>
-        <dd><code>${t.bundle_hash}</code></dd>
+        <dd><code>${e.bundle_hash}</code></dd>
       </dl>
-    </airlock-card>`}};customElements.define("airlock-app",Y);var At=vt.styleSheet;At&&(document.adoptedStyleSheets=[...document.adoptedStyleSheets,At]);document.body.append(document.createElement("airlock-app"));
+    </airlock-card>`}};customElements.define("airlock-app",re);var Ce=Ee.styleSheet;Ce&&(document.adoptedStyleSheets=[...document.adoptedStyleSheets,Ce]);document.body.append(document.createElement("airlock-app"));
 /*! Bundled license information:
 
 @lit/reactive-element/css-tag.js:

@@ -179,6 +179,15 @@ All notable changes to ha-airlock are recorded here. The format follows
   `internal/panel/dist`, so the image is built without Node.
   `GET api/v1/status` reports `bundle_hash`; `make web-hash` prints the
   same hash for a checkout.
+- **Rules in force** (ADR 0007, step 6, slice 3a). The new page shows, for
+  an approved client, what the gate decides for every entity per class of
+  call (read, control, configure:entity, configure:helper), with the
+  deciding rules and the checks that stop a call before the rules, and
+  explains one entity: every rule that counts and what the rules select
+  on. The page asks the gate's own decision with the registries read for
+  the request, so it shows what a call would meet. New routes:
+  `api/v1/clients`, `api/v1/in-force`, `api/v1/explain`. See
+  `docs/rules.md`.
 
 ### Fixed
 

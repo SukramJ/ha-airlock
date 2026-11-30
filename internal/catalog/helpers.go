@@ -493,9 +493,26 @@ var timerHelper = helperDomain{
 	},
 }
 
+// helperDomains are the helper domains the catalogue declares tools for.
+func helperDomains() []helperDomain {
+	return []helperDomain{inputBoolean, inputButton, inputNumber, inputText, inputSelect, inputDatetime, counterHelper, timerHelper}
+}
+
+// HelperDomains returns the domains whose entities the helper tools
+// change, the class configure:helper: a page that shows what that class
+// would meet shows it for these entities only.
+func HelperDomains() []string {
+	domains := helperDomains()
+	out := make([]string, len(domains))
+	for i, d := range domains {
+		out[i] = d.domain
+	}
+	return out
+}
+
 // helperTools returns the tools for every declared helper domain.
 func helperTools() []Tool {
-	domains := []helperDomain{inputBoolean, inputButton, inputNumber, inputText, inputSelect, inputDatetime, counterHelper, timerHelper}
+	domains := helperDomains()
 	tools := make([]Tool, 0, 4*len(domains))
 	for _, d := range domains {
 		tools = append(tools, d.list(), d.create(), d.update(), d.remove())

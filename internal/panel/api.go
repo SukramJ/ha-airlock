@@ -13,15 +13,19 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/resolve"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
 
 // auditPageSize is the number of records one audit request returns.
 const auditPageSize = 100
 
-// Rules is the owner's rule set as the API shows it.
+// Rules is the owner's rule set as the API shows it, and the set in
+// force with its hash, as the gate decides by it.
 type Rules interface {
 	View() rulestore.View
+	InForce() ([]rules.Rule, string, error)
 }
 
 // Journal is the audit log the API shows.
@@ -29,13 +33,21 @@ type Journal interface {
 	Read(ctx context.Context, before uint64, limit int) (audit.Page, error)
 }
 
-// Config is what the API is built from. Every field is required.
+// Config is what the API is built from. Every field is required but App,
+// which is empty while the slug of ha-airlock's own App is unknown: the
+// gate then controls and configures nothing, and the page shows that.
 type Config struct {
 	Guard   *Guard
 	Version string
 	Halted  func() bool
 	Rules   Rules
 	Audit   Journal
+	// Core is what the rules in force are shown against; App is the slug
+	// the gate is given.
+	Core resolve.Core
+	App  string
+	// Clients lists the approved clients.
+	Clients func() []Client
 	Logger  *slog.Logger
 }
 
@@ -46,6 +58,9 @@ type API struct {
 	halted  func() bool
 	rules   Rules
 	audit   Journal
+	core    resolve.Core
+	app     string
+	clients func() []Client
 	logger  *slog.Logger
 	bundle  *bundle
 }
@@ -62,6 +77,10 @@ func New(cfg Config) (*API, error) {
 		return nil, errors.New("panel: no rule set")
 	case cfg.Audit == nil:
 		return nil, errors.New("panel: no audit log")
+	case cfg.Core == nil:
+		return nil, errors.New("panel: no Home Assistant")
+	case cfg.Clients == nil:
+		return nil, errors.New("panel: no clients")
 	case cfg.Logger == nil:
 		return nil, errors.New("panel: no logger")
 	}
@@ -71,7 +90,7 @@ func New(cfg Config) (*API, error) {
 	}
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halted: cfg.Halted, rules: cfg.Rules, audit: cfg.Audit,
-		logger: cfg.Logger, bundle: b,
+		core: cfg.Core, app: cfg.App, clients: cfg.Clients, logger: cfg.Logger, bundle: b,
 	}, nil
 }
 
@@ -94,6 +113,9 @@ func table() []route {
 		{Route{http.MethodGet, "/api/v1/status"}, (*API).status},
 		{Route{http.MethodGet, "/api/v1/rules"}, (*API).ruleSet},
 		{Route{http.MethodGet, "/api/v1/audit"}, (*API).auditLog},
+		{Route{http.MethodGet, "/api/v1/clients"}, (*API).clientList},
+		{Route{http.MethodGet, "/api/v1/in-force"}, (*API).inForce},
+		{Route{http.MethodGet, "/api/v1/explain"}, (*API).explain},
 	}
 }
 
@@ -121,7 +143,7 @@ func (a *API) Register(mux *http.ServeMux) {
 
 func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 	view := a.rules.View()
-	writeJSON(w, http.StatusOK, struct {
+	writeJSON(w, struct {
 		Version     string `json:"version"`
 		Halted      bool   `json:"halted"`
 		RulesHash   string `json:"rules_hash"`
@@ -132,7 +154,7 @@ func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 
 func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {
 	view := a.rules.View()
-	writeJSON(w, http.StatusOK, struct {
+	writeJSON(w, struct {
 		Text       string `json:"text"`
 		Hash       string `json:"hash"`
 		Count      int    `json:"count"`
@@ -186,19 +208,19 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	if n := len(page.Records); n == auditPageSize && page.Records[n-1].Seq > 1 {
 		out.Older = page.Records[n-1].Seq
 	}
-	writeJSON(w, http.StatusOK, out)
+	writeJSON(w, out)
 }
 
-// writeJSON writes v as the answer. v is one of this package's own
+// writeJSON writes v as a successful answer. v is one of this package's own
 // shapes; a value that cannot be encoded is a defect and answers 500.
-func writeJSON(w http.ResponseWriter, status int, v any) {
+func writeJSON(w http.ResponseWriter, v any) {
 	data, err := json.Marshal(v)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "The answer could not be encoded.")
 		return
 	}
 	w.Header().Set("Content-Type", "application/json")
-	w.WriteHeader(status)
+	w.WriteHeader(http.StatusOK)
 	_, _ = w.Write(append(data, '\n'))
 }
 
