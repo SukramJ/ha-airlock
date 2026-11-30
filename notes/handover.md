@@ -3,7 +3,29 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 3a merged (rules in force, explain)
+## 2026-11-30 — step 6, slice 3b-1 merged (preflight, WhatIf)
+
+**Slice 3b-1** is merged (#79, no version bump, nothing user-visible):
+- `preflight` (+ `planned` for R2) in `internal/gate/gate.go` holds
+  everything before the approval; `Call` runs it, then approval, then
+  Handler or `write`. R2 always passes the approval (tier check, not key).
+- `Gate.WhatIf(ctx, set, caller, tool, args) Forecast`
+  (`internal/gate/whatif.go`): scratch entry never appended, no `take`, no
+  approval, `Halted` as a flag; Core through `readOnly` (`get_states`,
+  `…/list`, `…/get`, `…/list_composite_splits`). `Forecast` carries
+  `Verdict`, `Decision`, `Rules`, `Result` (the record's text, redacted),
+  `Stopped`, `Message`, `NeedsApproval`, `Object`.
+- The label check uses the set the call is decided by (no second read).
+- Guards in `internal/gate/whatif_test.go`, eight bites observed red.
+  Fable read: no high/medium; open low: `decide` using `g.core` instead of
+  its parameter is not pinned (one Core in the fixture; reads only).
+- Next: **3b-2** — `POST api/v1/what-if`, `GET api/v1/tools`, the view,
+  the cmd guards `TestServedWhatIfSaysWhatTheGateRecords` and
+  `TestServedWhatIfRunsNothing`, the route walk, ADR 0007 `:277`,
+  CHANGELOG, `config.yaml` minor bump. The panel needs the gate (or a
+  `WhatIf` func) passed in `serve.go`; `panel` holds no gate today.
+
+## Before: step 6, slice 3a merged (rules in force, explain)
 
 **State.** Slice 3a-2 is merged (#74, 0.16.0-dev):
 - Routes `api/v1/clients`, `api/v1/in-force?client=&area=&domain=`,
@@ -45,7 +67,7 @@ appended to; the history is in git.
    app.
 2. (Decided by the owner, 2026-11-30: the read cell shows the
    `states_get` decision, as built.)
-3. Slice 3b: `POST api/v1/what-if` on the same decision functions.
+3. Slice 3b-2: `POST api/v1/what-if` on `Gate.WhatIf` (3b-1 merged, #79).
 4. The owner judges two points: the reworded ADR 0007 bullet "For a write,
    the decision is not taken from a cache", and whether each tool_call
    record carries the rules hash.
