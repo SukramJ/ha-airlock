@@ -139,16 +139,16 @@ func readWhatIf(w http.ResponseWriter, r *http.Request) (whatIfAsked, bool) {
 		}
 	}
 	if maxErr := (*http.MaxBytesError)(nil); errors.As(err, &maxErr) {
-		writeError(w, http.StatusRequestEntityTooLarge, "The request is too large.")
+		writeError(w, http.StatusRequestEntityTooLarge, KeyRequestTooLarge)
 		return whatIfAsked{}, false
 	}
 	switch {
 	case err != nil:
-		writeError(w, http.StatusBadRequest, "The request is not a what-if: send client, tool and arguments.")
+		writeError(w, http.StatusBadRequest, KeyWhatIfShape)
 	case asked.Tool == "":
-		writeError(w, http.StatusBadRequest, "Name the tool.")
+		writeError(w, http.StatusBadRequest, KeyWhatIfToolUnnamed)
 	case !bytes.HasPrefix(bytes.TrimSpace(asked.Arguments), []byte("{")):
-		writeError(w, http.StatusBadRequest, "The arguments must be a JSON object.")
+		writeError(w, http.StatusBadRequest, KeyWhatIfArgsNotObject)
 	default:
 		return asked, true
 	}

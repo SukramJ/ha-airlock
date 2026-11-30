@@ -5,7 +5,7 @@
 // put into the page; the paths are relative, so they resolve under the
 // address Ingress gives the App.
 
-import { t } from "./i18n/index.js";
+import { known, t } from "./i18n/index.js";
 
 const tokenMeta = document.querySelector<HTMLMetaElement>('meta[name="airlock-token"]');
 const token = tokenMeta?.content ?? "";
@@ -18,7 +18,49 @@ export interface Status {
   bundle_hash: string;
   // notices are what the owner must know about the App's files, such as a
   // policy file an earlier version read; usually none.
-  notices: string[];
+  notices: Notice[];
+}
+
+// A notice names one of the server's sentences by key, with its parameters.
+export interface Notice {
+  key: string;
+  params?: Record<string, string>;
+}
+
+// noticeText is the notice in the page's language; a key the page does not
+// know is shown as it came.
+export function noticeText(n: Notice): string {
+  return known(n.key) ? t(n.key, n.params) : n.key;
+}
+
+// stopText names in the page's language why a call stops before the rules:
+// the gate's decision as the audit record holds it. A decision the page
+// does not know is shown as it came.
+export function stopText(stop: string): string {
+  const key = `stop.${stop}`;
+  return known(key) ? t(key) : stop;
+}
+
+// An error answer names one of the server's own sentences by key, with its
+// parameters; detail is a cause that is not ha-airlock's own sentence and
+// stays English. error is the whole answer in English, for a key the page
+// does not know.
+interface ErrorAnswer {
+  key?: unknown;
+  params?: unknown;
+  error?: unknown;
+  detail?: unknown;
+}
+
+function errorText(body: ErrorAnswer): string | undefined {
+  if (typeof body.key === "string" && known(body.key)) {
+    const params = typeof body.params === "object" && body.params !== null ? (body.params as Record<string, string>) : undefined;
+    const message = t(body.key, params);
+    return typeof body.detail === "string" && body.detail !== ""
+      ? t("common.error.detail", { message, detail: body.detail })
+      : message;
+  }
+  return typeof body.error === "string" && body.error !== "" ? body.error : undefined;
 }
 
 export class ApiError extends Error {
@@ -54,10 +96,7 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
   if (!response.ok) {
     let message = t("common.error.status", { status: response.status });
     try {
-      const body = (await response.json()) as { error?: unknown };
-      if (typeof body.error === "string" && body.error !== "") {
-        message = body.error;
-      }
+      message = errorText((await response.json()) as ErrorAnswer) ?? message;
     } catch {
       // The answer was not JSON; the status line says enough.
     }

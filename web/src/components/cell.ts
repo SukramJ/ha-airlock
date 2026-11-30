@@ -3,7 +3,7 @@
 
 import { css, html, nothing } from "lit";
 
-import type { Cell } from "../api.js";
+import { stopText, type Cell } from "../api.js";
 import { t } from "../i18n/index.js";
 
 // How a decision is drawn wherever the page shows one: the effect as a chip,
@@ -52,7 +52,7 @@ export function renderCell(cell: Cell) {
       ? html`<span class="marker">${t("cell.raised")}</span>`
       : nothing}
     ${cell.stop
-      ? html`<span class="rules">${t("cell.stop", { stop: cell.stop })}</span>`
+      ? html`<span class="rules">${t("cell.stop", { stop: stopText(cell.stop) })}</span>`
       : rules.length > 0
         ? html`<span class="rules">${rules.join(", ")}</span>`
         : nothing}`;

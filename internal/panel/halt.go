@@ -31,7 +31,7 @@ func (a *API) setHalt(w http.ResponseWriter, r *http.Request, userID string) {
 		return
 	}
 	if asked.Engage == nil {
-		writeError(w, http.StatusBadRequest, "Say whether to halt or to release.")
+		writeError(w, http.StatusBadRequest, KeyHaltUnnamed)
 		return
 	}
 	err := a.halt.Set(r.Context(), *asked.Engage, userID)
@@ -45,14 +45,11 @@ func (a *API) setHalt(w http.ResponseWriter, r *http.Request, userID string) {
 		slog.Bool("engage", *asked.Engage), slog.String("user", userID), slog.Any("error", err))
 	if a.halt.Engaged() {
 		if *asked.Engage {
-			writeError(w, http.StatusInternalServerError,
-				"Halted now, but that could not be recorded or stored: a restart may release it. Check the App's log.")
+			writeError(w, http.StatusInternalServerError, KeyHaltUnrecorded)
 			return
 		}
-		writeError(w, http.StatusInternalServerError,
-			"Still halted: the release could not be recorded or stored. Check the App's log, then release again.")
+		writeError(w, http.StatusInternalServerError, KeyReleaseUnrecorded)
 		return
 	}
-	writeError(w, http.StatusInternalServerError,
-		"Not halted, but the press could not be recorded or stored. Check the App's log.")
+	writeError(w, http.StatusInternalServerError, KeyPressUnrecorded)
 }

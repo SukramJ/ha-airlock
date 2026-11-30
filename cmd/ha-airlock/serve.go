@@ -131,12 +131,11 @@ func publicHost(publicURL string) (string, error) {
 // read. The owner's rules decide now (ADR 0007); a policy file is not
 // migrated and not read, and the owner is told so rather than left to
 // think it still holds.
-func policyFiles(configDir, dataDir string) []string {
-	var notices []string
+func policyFiles(configDir, dataDir string) []panel.Notice {
+	var notices []panel.Notice
 	for _, path := range []string{filepath.Join(configDir, "policy.json"), filepath.Join(dataDir, "policy.json")} {
 		if _, err := os.Stat(path); err == nil {
-			notices = append(notices, "The policy file "+path+" is no longer read: the rules on this page decide "+
-				"what an application may do. Remove the file once your rules are set.")
+			notices = append(notices, panel.Notice{Key: panel.KeyNoticePolicyFile, Params: map[string]string{"path": path}})
 		}
 	}
 	return notices
@@ -254,7 +253,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 
 	notices := policyFiles(env.configDir, env.dataDir)
 	for _, notice := range notices {
-		logger.WarnContext(ctx, notice)
+		logger.WarnContext(ctx, notice.English())
 	}
 	// Without the App's slug its own entities cannot be told apart; the
 	// gate then controls and configures nothing, and the server runs on.
@@ -318,7 +317,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 // token.
 func newSidebar(
 	st state, auditLog *audit.Log, approvals *approval.Store, made panel.Changes,
-	core resolve.Core, app string, forecaster panel.Forecaster, tools []catalog.Tool, notices []string, logger *slog.Logger,
+	core resolve.Core, app string, forecaster panel.Forecaster, tools []catalog.Tool, notices []panel.Notice, logger *slog.Logger,
 ) (*http.ServeMux, error) {
 	guard, err := panel.NewGuard(logger)
 	if err != nil {

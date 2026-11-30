@@ -15,6 +15,12 @@ export const lang: "en" | "de" =
 
 const table: Record<Key, string> = lang === "de" ? de : en;
 
+// known tells whether a key the server sent is one this page has a text
+// for. A key it does not know is shown by the text the server sent along.
+export function known(key: string): key is Key {
+  return Object.hasOwn(en, key);
+}
+
 // t returns the text for key in the page's language with each {name}
 // replaced by its parameter. A parameter that is not given leaves its
 // placeholder visible, so a missing value shows instead of vanishing.

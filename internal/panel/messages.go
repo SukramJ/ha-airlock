@@ -1,0 +1,203 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package panel
+
+import (
+	"encoding/json"
+	"errors"
+	"net/http"
+	"strings"
+)
+
+// Key names a sentence of ha-airlock's own that the page shows: an error
+// answer or a notice. The page draws it from its catalogue in its own
+// language (web/src/i18n), with the parameters filled in; the English text
+// below travels along for a reader without the catalogue and for the log.
+// A cause that is not ha-airlock's own sentence, such as what Home
+// Assistant answered or why a rule is not valid, stays English and travels
+// as the detail. Every constant here is in the page's English catalogue
+// with this same text, and every error answer and notice names one of them
+// (internal/repoguard).
+type Key string
+
+// The error answers, by the view that sends them.
+const (
+	KeyRequestTooLarge     Key = "error.request.too_large"
+	KeyRequestShape        Key = "error.request.shape"
+	KeyRequestNotJSON      Key = "error.request.not_json"
+	KeyNotAdministrator    Key = "error.request.not_administrator"
+	KeyPageOutOfDate       Key = "error.request.page_out_of_date"
+	KeyAnswerNotEncoded    Key = "error.answer_not_encoded"
+	KeyHomeAssistantUnread Key = "error.home_assistant_unread"
+
+	KeyAuditRecordNumber Key = "error.audit.record_number"
+	KeyAuditUnread       Key = "error.audit.unread"
+
+	KeyChangeUnnamed       Key = "error.changes.unnamed"
+	KeyChangeUnknown       Key = "error.changes.unknown"
+	KeyUndoUndone          Key = "error.changes.undone"
+	KeyUndoNotMade         Key = "error.changes.not_made"
+	KeyUndoNotUndoable     Key = "error.changes.not_undoable"
+	KeyUndoChangedSince    Key = "error.changes.changed_since"
+	KeyUndoRuleLabel       Key = "error.changes.rule_label"
+	KeyUndoFailed          Key = "error.changes.failed"
+	KeyDecisionUnrecorded  Key = "error.decision_unrecorded"
+	KeyCallDecisionUnnamed Key = "error.approvals.unnamed"
+	KeyCallGone            Key = "error.approvals.gone"
+
+	KeyClientDecisionUnnamed Key = "error.clients.unnamed"
+	KeyClientProfile         Key = "error.clients.profile"
+	KeyClientRequestGone     Key = "error.clients.gone"
+	KeyGrantUnnamed          Key = "error.clients.grant_unnamed"
+	KeyGrantGone             Key = "error.clients.grant_gone"
+	KeyRevokeUnsaved         Key = "error.clients.revoke_unsaved"
+
+	KeyClientUnnamed       Key = "error.in_force.client_unnamed"
+	KeyClientUnknown       Key = "error.in_force.client_unknown"
+	KeyClientProfiles      Key = "error.in_force.client_profiles"
+	KeyEntityShape         Key = "error.in_force.entity_shape"
+	KeyEntityUnknown       Key = "error.in_force.entity_unknown"
+	KeyRulesNotInForce     Key = "error.rules.not_in_force"
+	KeyRulesTooLong        Key = "error.rules.too_long"
+	KeyRulesStaleDraft     Key = "error.rules.stale_draft"
+	KeyRulesStale          Key = "error.rules.stale"
+	KeyRulesInvalid        Key = "error.rules.invalid"
+	KeyRulesNotChecked     Key = "error.rules.not_checked"
+	KeyRulesLoosen         Key = "error.rules.loosen"
+	KeyRulesShownUnnamed   Key = "error.rules.shown_unnamed"
+	KeyRulesInOrder        Key = "error.rules.in_order"
+	KeyRulesBroken         Key = "error.rules.broken"
+	KeyRulesFailed         Key = "error.rules.failed"
+	KeyHaltUnnamed         Key = "error.halt.unnamed"
+	KeyHaltUnrecorded      Key = "error.halt.engaged_unrecorded"
+	KeyReleaseUnrecorded   Key = "error.halt.release_unrecorded"
+	KeyPressUnrecorded     Key = "error.halt.press_unrecorded"
+	KeyWhatIfShape         Key = "error.what_if.shape"
+	KeyWhatIfToolUnnamed   Key = "error.what_if.tool_unnamed"
+	KeyWhatIfArgsNotObject Key = "error.what_if.arguments_not_object"
+)
+
+// The notices.
+const (
+	// KeyNoticePolicyFile takes the file's path as "path".
+	KeyNoticePolicyFile Key = "notice.policy_file"
+)
+
+// english is each key's English text. {name} is a parameter.
+var english = map[Key]string{
+	KeyRequestTooLarge:     "The request is too large.",
+	KeyRequestShape:        "The request is not one this route takes.",
+	KeyRequestNotJSON:      "The request must be JSON.",
+	KeyNotAdministrator:    "Only a Home Assistant administrator can manage ha-airlock.",
+	KeyPageOutOfDate:       "The page is out of date. Open ha-airlock again.",
+	KeyAnswerNotEncoded:    "The answer could not be encoded.",
+	KeyHomeAssistantUnread: "Home Assistant could not be read.",
+
+	KeyAuditRecordNumber: "That is not a record number.",
+	KeyAuditUnread:       "The audit log could not be read.",
+
+	KeyChangeUnnamed:       "Name the change.",
+	KeyChangeUnknown:       "The journal holds no such change.",
+	KeyUndoUndone:          "Not undone: the change was undone already.",
+	KeyUndoNotMade:         "Not undone: the change was not made; there is nothing to undo.",
+	KeyUndoNotUndoable:     "Not undone: this change cannot be undone by this server.",
+	KeyUndoChangedSince:    "Not undone: the object has changed since.",
+	KeyUndoRuleLabel:       "Not undone: the object is a label the owner's rules name, which ha-airlock does not change.",
+	KeyUndoFailed:          "The undo reported a problem.",
+	KeyDecisionUnrecorded:  "The decision could not be recorded and did not take effect.",
+	KeyCallDecisionUnnamed: "Name the call and the decision.",
+	KeyCallGone:            "That call has expired or was already decided.",
+
+	KeyClientDecisionUnnamed: "Name the request and the decision.",
+	KeyClientProfile:         "Choose the profile the application is approved with.",
+	KeyClientRequestGone:     "That request has expired or was already decided.",
+	KeyGrantUnnamed:          "Name the grant to revoke.",
+	KeyGrantGone:             "That application is not approved any more.",
+	KeyRevokeUnsaved: "Access ended now, but the change could not be saved. If ha-airlock restarts before it next " +
+		"saves its grants, the application may get its access back: check the App's log, and look at this list after a restart.",
+
+	KeyClientUnnamed:       "Name the client to show the rules for.",
+	KeyClientUnknown:       "No approved client has that id.",
+	KeyClientProfiles:      "The client holds grants of different profiles; revoke all but one.",
+	KeyEntityShape:         "That is not an entity id.",
+	KeyEntityUnknown:       "Home Assistant does not know that entity.",
+	KeyRulesNotInForce:     "ha-airlock refuses every call: its rules are not the ones last recorded.",
+	KeyRulesTooLong:        "The rules are longer than {limit} bytes.",
+	KeyRulesStaleDraft:     "Nothing changed: the rules changed since they were shown. Check the draft again.",
+	KeyRulesStale:          "Nothing changed: the rules changed since they were shown. Look at them again.",
+	KeyRulesInvalid:        "Nothing changed: the rules are not valid.",
+	KeyRulesNotChecked:     "Nothing changed: the draft was not checked against the rules in force. Check it again.",
+	KeyRulesLoosen:         "Nothing changed: the draft loosens the rules. Check it and look at what it opens first.",
+	KeyRulesShownUnnamed:   "Name the rules that were shown.",
+	KeyRulesInOrder:        "Nothing changed: the stored rules are in order.",
+	KeyRulesBroken:         "Nothing changed: the stored rules are not the ones last recorded.",
+	KeyRulesFailed:         "The rules reported a problem.",
+	KeyHaltUnnamed:         "Say whether to halt or to release.",
+	KeyHaltUnrecorded:      "Halted now, but that could not be recorded or stored: a restart may release it. Check the App's log.",
+	KeyReleaseUnrecorded:   "Still halted: the release could not be recorded or stored. Check the App's log, then release again.",
+	KeyPressUnrecorded:     "Not halted, but the press could not be recorded or stored. Check the App's log.",
+	KeyWhatIfShape:         "The request is not a what-if: send client, tool and arguments.",
+	KeyWhatIfToolUnnamed:   "Name the tool.",
+	KeyWhatIfArgsNotObject: "The arguments must be a JSON object.",
+
+	KeyNoticePolicyFile: "The policy file {path} is no longer read: the rules on this page decide what an " +
+		"application may do. Remove the file once your rules are set.",
+}
+
+// English is the key's English text with each {name} replaced by its
+// parameter; a parameter not given leaves its placeholder, as the page's
+// t() does.
+func (k Key) English(params map[string]string) string {
+	text := english[k]
+	for name, value := range params {
+		text = strings.ReplaceAll(text, "{"+name+"}", value)
+	}
+	return text
+}
+
+// Notice is what the owner must know about the App's files, such as a
+// policy file an earlier version read. The page draws it from Key in its
+// own language.
+type Notice struct {
+	Key    Key               `json:"key"`
+	Params map[string]string `json:"params,omitempty"`
+}
+
+// English is the notice's English text, for the log.
+func (n Notice) English() string { return n.Key.English(n.Params) }
+
+// writeError answers a refused or failed request with the key of
+// ha-airlock's own sentence and nothing else.
+func writeError(w http.ResponseWriter, status int, key Key) {
+	writeErrorWith(w, status, key, nil, "")
+}
+
+// writeErrorWith answers with the key, its parameters and the detail: a
+// cause in English that is not ha-airlock's own sentence. Error is the
+// whole English answer, the sentence followed by the detail.
+func writeErrorWith(w http.ResponseWriter, status int, key Key, params map[string]string, detail string) {
+	text := key.English(params)
+	if detail != "" {
+		text += " Cause: " + detail
+	}
+	data, _ := json.Marshal(struct {
+		Key    Key               `json:"key"`
+		Params map[string]string `json:"params,omitempty"`
+		Error  string            `json:"error"`
+		Detail string            `json:"detail,omitempty"`
+	}{key, params, text, detail})
+	w.Header().Set("Content-Type", "application/json")
+	w.WriteHeader(status)
+	_, _ = w.Write(append(data, '\n'))
+}
+
+// beyond is what err says beyond the sentinel that the key already
+// states: empty for the sentinel itself, the wrapped cause where err is
+// "sentinel: cause", and the whole text otherwise.
+func beyond(err, sentinel error) string {
+	if errors.Is(err, sentinel) && err.Error() == sentinel.Error() {
+		return ""
+	}
+	return strings.TrimPrefix(err.Error(), sentinel.Error()+": ")
+}

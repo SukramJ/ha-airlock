@@ -32,6 +32,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
+	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
 )
 
@@ -915,17 +916,20 @@ func TestAPolicyFileIsNotReadAndThePageSaysSo(t *testing.T) {
 	})
 	got := r.apiRequest(t, http.MethodGet, "/api/v1/status", "admin-user-id", "system-admin", r.pageToken(t))
 	var status struct {
-		Notices []string `json:"notices"`
+		Notices []panel.Notice `json:"notices"`
 	}
 	if err := json.Unmarshal([]byte(got.body), &status); err != nil {
 		t.Fatalf("status %d: %v: %s", got.status, err, got.body)
 	}
 	if len(status.Notices) != 2 {
-		t.Errorf("notices %q, want one per file", status.Notices)
+		t.Errorf("notices %v, want one per file", status.Notices)
 	}
 	for _, dir := range []string{configDir, dataDir} {
-		want := "The policy file " + filepath.Join(dir, "policy.json") + " is no longer read"
-		shown := slices.ContainsFunc(status.Notices, func(n string) bool { return strings.HasPrefix(n, want) })
+		path := filepath.Join(dir, "policy.json")
+		want := "The policy file " + path + " is no longer read"
+		shown := slices.ContainsFunc(status.Notices, func(n panel.Notice) bool {
+			return n.Key == panel.KeyNoticePolicyFile && n.Params["path"] == path
+		})
 		if !shown || !strings.Contains(r.log.String(), want) {
 			t.Errorf("the status or the log does not say %q: %q", want, status.Notices)
 		}

@@ -4,9 +4,11 @@
 // The page's own English strings, one key per text, grouped by the view
 // that shows it. This catalogue defines the key set: every other language
 // is typed against it, so a key missing from or added to one of them fails
-// the type check. Placeholders are {name}; t() fills them. Text the server
-// sends (errors, notices, approval sentences, audit records, rule names)
-// is not here: it is shown as it came.
+// the type check. Placeholders are {name}; t() fills them. The server's
+// own sentences (errors, notices) and the gate's stops are here under the
+// key the server names; what the server sends beyond them (approval
+// sentences, audit records, rule names, an error's cause) is shown as it
+// came.
 export const en = {
   "common.cancel": "Cancel",
   "common.sending": "Sending …",
@@ -209,4 +211,80 @@ export const en = {
   "what_if.label.outcome": "Outcome",
   "what_if.label.record": "Record",
   "what_if.label.changes": "Changes",
+
+  "common.error.detail": "{message} Cause: {detail}",
+
+  // ha-airlock's own sentences the server sends by key (internal/panel/messages.go):
+  // the same text as there, which internal/repoguard holds equal.
+  "error.request.too_large": "The request is too large.",
+  "error.request.shape": "The request is not one this route takes.",
+  "error.request.not_json": "The request must be JSON.",
+  "error.request.not_administrator": "Only a Home Assistant administrator can manage ha-airlock.",
+  "error.request.page_out_of_date": "The page is out of date. Open ha-airlock again.",
+  "error.answer_not_encoded": "The answer could not be encoded.",
+  "error.home_assistant_unread": "Home Assistant could not be read.",
+  "error.audit.record_number": "That is not a record number.",
+  "error.audit.unread": "The audit log could not be read.",
+  "error.changes.unnamed": "Name the change.",
+  "error.changes.unknown": "The journal holds no such change.",
+  "error.changes.undone": "Not undone: the change was undone already.",
+  "error.changes.not_made": "Not undone: the change was not made; there is nothing to undo.",
+  "error.changes.not_undoable": "Not undone: this change cannot be undone by this server.",
+  "error.changes.changed_since": "Not undone: the object has changed since.",
+  "error.changes.rule_label": "Not undone: the object is a label the owner's rules name, which ha-airlock does not change.",
+  "error.changes.failed": "The undo reported a problem.",
+  "error.decision_unrecorded": "The decision could not be recorded and did not take effect.",
+  "error.approvals.unnamed": "Name the call and the decision.",
+  "error.approvals.gone": "That call has expired or was already decided.",
+  "error.clients.unnamed": "Name the request and the decision.",
+  "error.clients.profile": "Choose the profile the application is approved with.",
+  "error.clients.gone": "That request has expired or was already decided.",
+  "error.clients.grant_unnamed": "Name the grant to revoke.",
+  "error.clients.grant_gone": "That application is not approved any more.",
+  "error.clients.revoke_unsaved": "Access ended now, but the change could not be saved. If ha-airlock restarts before it next saves its grants, the application may get its access back: check the App's log, and look at this list after a restart.",
+  "error.in_force.client_unnamed": "Name the client to show the rules for.",
+  "error.in_force.client_unknown": "No approved client has that id.",
+  "error.in_force.client_profiles": "The client holds grants of different profiles; revoke all but one.",
+  "error.in_force.entity_shape": "That is not an entity id.",
+  "error.in_force.entity_unknown": "Home Assistant does not know that entity.",
+  "error.rules.not_in_force": "ha-airlock refuses every call: its rules are not the ones last recorded.",
+  "error.rules.too_long": "The rules are longer than {limit} bytes.",
+  "error.rules.stale_draft": "Nothing changed: the rules changed since they were shown. Check the draft again.",
+  "error.rules.stale": "Nothing changed: the rules changed since they were shown. Look at them again.",
+  "error.rules.invalid": "Nothing changed: the rules are not valid.",
+  "error.rules.not_checked": "Nothing changed: the draft was not checked against the rules in force. Check it again.",
+  "error.rules.loosen": "Nothing changed: the draft loosens the rules. Check it and look at what it opens first.",
+  "error.rules.shown_unnamed": "Name the rules that were shown.",
+  "error.rules.in_order": "Nothing changed: the stored rules are in order.",
+  "error.rules.broken": "Nothing changed: the stored rules are not the ones last recorded.",
+  "error.rules.failed": "The rules reported a problem.",
+  "error.halt.unnamed": "Say whether to halt or to release.",
+  "error.halt.engaged_unrecorded": "Halted now, but that could not be recorded or stored: a restart may release it. Check the App's log.",
+  "error.halt.release_unrecorded": "Still halted: the release could not be recorded or stored. Check the App's log, then release again.",
+  "error.halt.press_unrecorded": "Not halted, but the press could not be recorded or stored. Check the App's log.",
+  "error.what_if.shape": "The request is not a what-if: send client, tool and arguments.",
+  "error.what_if.tool_unnamed": "Name the tool.",
+  "error.what_if.arguments_not_object": "The arguments must be a JSON object.",
+  "notice.policy_file": "The policy file {path} is no longer read: the rules on this page decide what an application may do. Remove the file once your rules are set.",
+
+  // The gate's decisions where a call stops before the rules: the audit
+  // record's decision, which the in-force view and the what-if name.
+  "stop.unauthenticated": "the caller is not authenticated",
+  "stop.halted": "the kill switch is engaged",
+  "stop.rate_limited": "the client sent too many calls",
+  "stop.rules_broken": "the rules are not the ones last recorded",
+  "stop.unknown_tool": "there is no such tool",
+  "stop.undeclared_change": "the tool does not declare what it changes",
+  "stop.undeclared_action": "the tool does not declare what it does",
+  "stop.undeclared_subjects": "the tool does not declare what it is about",
+  "stop.own_app_unknown": "the App's own entities cannot be told apart",
+  "stop.own_app": "the entity belongs to ha-airlock's own App",
+  "stop.forwards": "the entity acts on other entities when it is controlled",
+  "stop.invalid_arguments": "the arguments are not valid",
+  "stop.unresolved": "the subjects could not be read",
+  "stop.shape_mismatch": "the result does not have the declared shape",
+  "stop.filtered": "the rules left items of the list out",
+  "stop.too_large": "the change is too large to put before the owner",
+  "stop.rule_label": "the change touches a label the owner's rules name, or such a label cannot be checked",
+  "stop.undo": "an undo",
 } as const;

@@ -141,7 +141,7 @@ func (a *API) decide(w http.ResponseWriter, r *http.Request, userID string) {
 		return
 	}
 	if asked.ID == "" || asked.Approve == nil {
-		writeError(w, http.StatusBadRequest, "Name the call and the decision.")
+		writeError(w, http.StatusBadRequest, KeyCallDecisionUnnamed)
 		return
 	}
 	err := a.approvals.Decide(r.Context(), asked.ID, *asked.Approve, userID)
@@ -153,9 +153,9 @@ func (a *API) decide(w http.ResponseWriter, r *http.Request, userID string) {
 		}{asked.ID, *asked.Approve})
 		return
 	case errors.Is(err, approval.ErrUnknown):
-		writeError(w, http.StatusNotFound, "That call has expired or was already decided.")
+		writeError(w, http.StatusNotFound, KeyCallGone)
 	default:
-		writeError(w, http.StatusInternalServerError, "The decision could not be recorded and did not take effect.")
+		writeError(w, http.StatusInternalServerError, KeyDecisionUnrecorded)
 	}
 	a.logger.WarnContext(r.Context(), "decision on a waiting call",
 		slog.String("approval", asked.ID), slog.String("user", userID), slog.Any("error", err))

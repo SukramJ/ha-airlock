@@ -12,6 +12,7 @@ import (
 	"net/http"
 	"reflect"
 	"slices"
+	"strconv"
 
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -106,7 +107,7 @@ func (a *API) checkRules(w http.ResponseWriter, r *http.Request, _ string) {
 	draft, draftHash, err := rulestore.Check([]byte(asked.Rules))
 	switch {
 	case errors.Is(err, rulestore.ErrTooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, "The rules are too long: "+err.Error())
+		writeErrorWith(w, http.StatusRequestEntityTooLarge, KeyRulesTooLong, rulesLimit(), "")
 		return
 	case err != nil:
 		out.Error = err.Error()
@@ -150,16 +151,16 @@ func (a *API) applyRules(w http.ResponseWriter, r *http.Request, userID string) 
 		return
 	}
 	if asked.Base != hash {
-		writeError(w, http.StatusConflict, "Nothing changed: "+rulestore.ErrStale.Error()+". Check the draft again.")
+		writeError(w, http.StatusConflict, KeyRulesStaleDraft)
 		return
 	}
 	draft, draftHash, err := rulestore.Check([]byte(asked.Rules))
 	switch {
 	case errors.Is(err, rulestore.ErrTooLarge):
-		writeError(w, http.StatusRequestEntityTooLarge, "Nothing changed: "+err.Error())
+		writeErrorWith(w, http.StatusRequestEntityTooLarge, KeyRulesTooLong, rulesLimit(), "")
 		return
 	case err != nil:
-		writeError(w, http.StatusBadRequest, "Nothing changed: "+err.Error())
+		writeErrorWith(w, http.StatusBadRequest, KeyRulesInvalid, nil, beyond(err, rules.ErrInvalid))
 		return
 	}
 	// The difference of rules alone decides whether the draft loosens:
@@ -169,10 +170,10 @@ func (a *API) applyRules(w http.ResponseWriter, r *http.Request, userID string) 
 	_, loosens := diffRules(set, draft)
 	switch {
 	case asked.Shown != "" && asked.Shown != shownHash(hash, draftHash):
-		writeError(w, http.StatusConflict, "Nothing changed: the draft was not checked against the rules in force. Check it again.")
+		writeError(w, http.StatusConflict, KeyRulesNotChecked)
 		return
 	case loosens && asked.Shown == "":
-		writeError(w, http.StatusConflict, "Nothing changed: the draft loosens the rules. Check it and look at what it opens first.")
+		writeError(w, http.StatusConflict, KeyRulesLoosen)
 		return
 	}
 	err = a.rules.Apply(r.Context(), asked.Base, []byte(asked.Rules), rulestore.Administrator(userID))
@@ -198,7 +199,7 @@ func (a *API) acceptRules(w http.ResponseWriter, r *http.Request, userID string)
 		return
 	}
 	if asked.Shown == "" {
-		writeError(w, http.StatusBadRequest, "Name the rules that were shown.")
+		writeError(w, http.StatusBadRequest, KeyRulesShownUnnamed)
 		return
 	}
 	if err := a.rules.Accept(r.Context(), asked.Shown, rulestore.Administrator(userID)); err != nil {
@@ -236,16 +237,16 @@ func (a *API) writeRuleCount(w http.ResponseWriter) {
 func (a *API) refusedRules(w http.ResponseWriter, r *http.Request, act, userID string, err error) {
 	switch {
 	case errors.Is(err, rulestore.ErrStale):
-		writeError(w, http.StatusConflict, "Nothing changed: "+err.Error()+". Look at them again.")
+		writeErrorWith(w, http.StatusConflict, KeyRulesStale, nil, beyond(err, rulestore.ErrStale))
 	case errors.Is(err, rulestore.ErrInOrder):
-		writeError(w, http.StatusConflict, "Nothing changed: "+err.Error()+".")
+		writeErrorWith(w, http.StatusConflict, KeyRulesInOrder, nil, beyond(err, rulestore.ErrInOrder))
 	case errors.Is(err, rulestore.ErrBroken):
-		writeError(w, http.StatusServiceUnavailable, "Nothing changed: "+err.Error())
+		writeErrorWith(w, http.StatusServiceUnavailable, KeyRulesBroken, nil, beyond(err, rulestore.ErrBroken))
 	case errors.Is(err, rules.ErrInvalid):
-		writeError(w, http.StatusBadRequest, "Nothing changed: "+err.Error())
+		writeErrorWith(w, http.StatusBadRequest, KeyRulesInvalid, nil, beyond(err, rules.ErrInvalid))
 	default:
 		a.logger.ErrorContext(r.Context(), "rules", slog.String("act", act), slog.String("user", userID), slog.Any("error", err))
-		writeError(w, http.StatusInternalServerError, "The rules reported a problem: "+err.Error())
+		writeErrorWith(w, http.StatusInternalServerError, KeyRulesFailed, nil, err.Error())
 		return
 	}
 	a.logger.WarnContext(r.Context(), "rules", slog.String("act", act), slog.String("user", userID), slog.Any("error", err))
@@ -480,4 +481,10 @@ func (a *API) diffEffects(ctx context.Context, base, draft []rules.Rule) ([]effe
 		}
 	}
 	return out, nil
+}
+
+// rulesLimit is the parameter of KeyRulesTooLong: the most bytes the store
+// takes.
+func rulesLimit() map[string]string {
+	return map[string]string{"limit": strconv.Itoa(rulestore.MaxFile)}
 }

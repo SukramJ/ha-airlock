@@ -15,6 +15,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
 
@@ -141,20 +142,22 @@ func TestUndoAnswersWhatTheJournalSays(t *testing.T) {
 		err    error
 		want   int
 		undone bool
+		key    panel.Key
+		detail string
 	}{
-		"done":            {`{"id":"c3"}`, nil, http.StatusOK, true},
-		"unknown":         {`{"id":"c3"}`, changes.ErrUnknown, http.StatusNotFound, true},
-		"undone already":  {`{"id":"c3"}`, changes.ErrUndone, http.StatusConflict, true},
-		"not made":        {`{"id":"c3"}`, gate.ErrNotMade, http.StatusConflict, true},
-		"changed since":   {`{"id":"c3"}`, fmt.Errorf("%w: it moved", gate.ErrChangedSince), http.StatusConflict, true},
-		"a rule's label":  {`{"id":"c3"}`, gate.ErrRuleLabel, http.StatusConflict, true},
-		"no undo":         {`{"id":"c3"}`, gate.ErrNoUndo, http.StatusConflict, true},
-		"core failed":     {`{"id":"c3"}`, errors.New("home assistant said no"), http.StatusInternalServerError, true},
-		"no id":           {`{}`, nil, http.StatusBadRequest, false},
-		"another field":   {`{"id":"c3","by":"someone-else"}`, nil, http.StatusBadRequest, false},
-		"two values":      {`{"id":"c3"}{"id":"c2"}`, nil, http.StatusBadRequest, false},
-		"not json":        {`id=c3`, nil, http.StatusBadRequest, false},
-		"beyond the size": {`{"id":"` + strings.Repeat("a", 70<<10) + `"}`, nil, http.StatusRequestEntityTooLarge, false},
+		"done":            {`{"id":"c3"}`, nil, http.StatusOK, true, "", ""},
+		"unknown":         {`{"id":"c3"}`, changes.ErrUnknown, http.StatusNotFound, true, panel.KeyChangeUnknown, ""},
+		"undone already":  {`{"id":"c3"}`, changes.ErrUndone, http.StatusConflict, true, panel.KeyUndoUndone, ""},
+		"not made":        {`{"id":"c3"}`, gate.ErrNotMade, http.StatusConflict, true, panel.KeyUndoNotMade, ""},
+		"changed since":   {`{"id":"c3"}`, fmt.Errorf("%w: it moved", gate.ErrChangedSince), http.StatusConflict, true, panel.KeyUndoChangedSince, "it moved"},
+		"a rule's label":  {`{"id":"c3"}`, gate.ErrRuleLabel, http.StatusConflict, true, panel.KeyUndoRuleLabel, ""},
+		"no undo":         {`{"id":"c3"}`, gate.ErrNoUndo, http.StatusConflict, true, panel.KeyUndoNotUndoable, ""},
+		"core failed":     {`{"id":"c3"}`, errors.New("home assistant said no"), http.StatusInternalServerError, true, panel.KeyUndoFailed, "home assistant said no"},
+		"no id":           {`{}`, nil, http.StatusBadRequest, false, panel.KeyChangeUnnamed, ""},
+		"another field":   {`{"id":"c3","by":"someone-else"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
+		"two values":      {`{"id":"c3"}{"id":"c2"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
+		"not json":        {`id=c3`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
+		"beyond the size": {`{"id":"` + strings.Repeat("a", 70<<10) + `"}`, nil, http.StatusRequestEntityTooLarge, false, panel.KeyRequestTooLarge, ""},
 	} {
 		f := newFixture(t, rulestore.View{}, false)
 		f.changes.err = c.err
@@ -165,7 +168,14 @@ func TestUndoAnswersWhatTheJournalSays(t *testing.T) {
 		if asked := len(f.changes.undone) == 1 && f.changes.undone[0] == "c3 by admin-id"; asked != c.undone {
 			t.Errorf("%s: undo asked %v", name, f.changes.undone)
 		}
-		if c.err != nil && status != http.StatusNotFound && !strings.Contains(string(data), c.err.Error()) {
+		if c.key == "" {
+			continue
+		}
+		var answer struct {
+			Key    panel.Key `json:"key"`
+			Detail string    `json:"detail"`
+		}
+		if err := json.Unmarshal(data, &answer); err != nil || answer.Key != c.key || answer.Detail != c.detail {
 			t.Errorf("%s: the answer does not say why: %s", name, data)
 		}
 	}

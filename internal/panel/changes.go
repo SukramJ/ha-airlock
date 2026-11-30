@@ -164,7 +164,7 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 		return
 	}
 	if asked.ID == "" {
-		writeError(w, http.StatusBadRequest, "Name the change.")
+		writeError(w, http.StatusBadRequest, KeyChangeUnnamed)
 		return
 	}
 	err := a.changes.Undo(r.Context(), asked.ID, userID)
@@ -176,12 +176,19 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 		}{asked.ID, true})
 		return
 	case errors.Is(err, changes.ErrUnknown):
-		writeError(w, http.StatusNotFound, "The journal holds no such change.")
-	case errors.Is(err, changes.ErrUndone), errors.Is(err, gate.ErrNotMade), errors.Is(err, gate.ErrNoUndo),
-		errors.Is(err, gate.ErrChangedSince), errors.Is(err, gate.ErrRuleLabel):
-		writeError(w, http.StatusConflict, "Not undone: "+err.Error())
+		writeError(w, http.StatusNotFound, KeyChangeUnknown)
+	case errors.Is(err, changes.ErrUndone):
+		writeErrorWith(w, http.StatusConflict, KeyUndoUndone, nil, beyond(err, changes.ErrUndone))
+	case errors.Is(err, gate.ErrNotMade):
+		writeErrorWith(w, http.StatusConflict, KeyUndoNotMade, nil, beyond(err, gate.ErrNotMade))
+	case errors.Is(err, gate.ErrNoUndo):
+		writeErrorWith(w, http.StatusConflict, KeyUndoNotUndoable, nil, beyond(err, gate.ErrNoUndo))
+	case errors.Is(err, gate.ErrChangedSince):
+		writeErrorWith(w, http.StatusConflict, KeyUndoChangedSince, nil, beyond(err, gate.ErrChangedSince))
+	case errors.Is(err, gate.ErrRuleLabel):
+		writeErrorWith(w, http.StatusConflict, KeyUndoRuleLabel, nil, beyond(err, gate.ErrRuleLabel))
 	default:
-		writeError(w, http.StatusInternalServerError, "The undo reported a problem: "+err.Error())
+		writeErrorWith(w, http.StatusInternalServerError, KeyUndoFailed, nil, err.Error())
 	}
 	a.logger.WarnContext(r.Context(), "undo", slog.String("change", asked.ID), slog.String("user", userID), slog.Any("error", err))
 }
@@ -199,11 +206,11 @@ func readBody(w http.ResponseWriter, r *http.Request, v any) bool { // any: each
 		}
 	}
 	if maxErr := (*http.MaxBytesError)(nil); errors.As(err, &maxErr) {
-		writeError(w, http.StatusRequestEntityTooLarge, "The request is too large.")
+		writeError(w, http.StatusRequestEntityTooLarge, KeyRequestTooLarge)
 		return false
 	}
 	if err != nil {
-		writeError(w, http.StatusBadRequest, "The request is not one this route takes.")
+		writeError(w, http.StatusBadRequest, KeyRequestShape)
 		return false
 	}
 	return true

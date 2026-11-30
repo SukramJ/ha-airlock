@@ -356,7 +356,7 @@ func TestServedPageShowsTheNotices(t *testing.T) {
 	if got.status != http.StatusOK {
 		t.Fatalf("app.js: status %d", got.status)
 	}
-	if !regexp.MustCompile(`\.notices\.map\(\w+=>\w+` + "`" + `<div class="alert" role="alert">\$\{\w+\}</div>` + "`" + `\)`).MatchString(got.body) {
+	if !regexp.MustCompile(`\.notices\.map\(\w+=>\w+` + "`" + `<div class="alert" role="alert">\$\{[\w$]+\(\w+\)\}</div>` + "`" + `\)`).MatchString(got.body) {
 		t.Fatal("the served page does not draw the status's notices")
 	}
 }
@@ -514,5 +514,62 @@ func TestServedShellSpeaksTheBrowsersLanguage(t *testing.T) {
 		if strings.Contains(got.body, "x</script") || strings.Contains(got.body, "x&lt;/script") {
 			t.Errorf("Accept-Language %q is written into the page:\n%s", header, got.body)
 		}
+	}
+}
+
+// pageKeys is every key of the page's English catalogue.
+func pageKeys(t *testing.T) map[string]bool {
+	t.Helper()
+	data, err := os.ReadFile(filepath.Join("..", "..", "web", "src", "i18n", "en.ts"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	keys := map[string]bool{}
+	for _, m := range regexp.MustCompile(`(?m)^\s*"([^"]+)":`).FindAllStringSubmatch(string(data), -1) {
+		keys[m[1]] = true
+	}
+	return keys
+}
+
+// Every error answer of the page's API, from the guard and from each route,
+// names a sentence the page's catalogue holds, and carries it in English
+// too: the page draws every refusal in its own language, and a reader
+// without the catalogue still reads why.
+func TestServedErrorAnswersNameAKeyThePageKnows(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	r.authorize(t, "local")
+	token := r.pageToken(t)
+	keys := pageKeys(t)
+	checked := 0
+	check := func(what string, got page) {
+		t.Helper()
+		if got.status < 400 {
+			return
+		}
+		checked++
+		var answer struct {
+			Key   string `json:"key"`
+			Error string `json:"error"`
+		}
+		if err := json.Unmarshal([]byte(got.body), &answer); err != nil || !keys[answer.Key] || answer.Error == "" {
+			t.Errorf("%s: status %d answers no key the page knows: %s", what, got.status, got.body)
+		}
+	}
+	for _, route := range panel.Routes() {
+		what := route.Method + " " + route.Path
+		check(what+", nobody", r.apiRequest(t, route.Method, route.Path, "", "", ""))
+		check(what+", no token", r.apiRequest(t, route.Method, route.Path, "admin-user-id", "system-admin", ""))
+		check(what+", administrator", r.apiRequest(t, route.Method, route.Path, "admin-user-id", "system-admin", token))
+		if route.Method == http.MethodGet {
+			continue
+		}
+		check(what+", a field the route does not take",
+			r.apiSend(t, route.Method, route.Path, `{"no_such_field":1}`, "admin-user-id", "system-admin", token))
+		check(what+", two values",
+			r.apiSend(t, route.Method, route.Path, routeBody[route.Path]+routeBody[route.Path], "admin-user-id", "system-admin", token))
+	}
+	if checked < 3*len(panel.Routes()) {
+		t.Fatalf("checked %d error answers over %d routes", checked, len(panel.Routes()))
 	}
 }

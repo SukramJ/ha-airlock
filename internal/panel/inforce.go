@@ -30,7 +30,7 @@ const readTimeout = 30 * time.Second
 // differ in profile is refused: the page could show only one of them.
 func (a *API) caller(w http.ResponseWriter, id string) (rules.Caller, bool) {
 	if id == "" {
-		writeError(w, http.StatusBadRequest, "Name the client to show the rules for.")
+		writeError(w, http.StatusBadRequest, KeyClientUnnamed)
 		return rules.Caller{}, false
 	}
 	var profiles []string
@@ -41,12 +41,12 @@ func (a *API) caller(w http.ResponseWriter, id string) (rules.Caller, bool) {
 	}
 	switch len(profiles) {
 	case 0:
-		writeError(w, http.StatusNotFound, "No approved client has that id.")
+		writeError(w, http.StatusNotFound, KeyClientUnknown)
 		return rules.Caller{}, false
 	case 1:
 		return rules.Caller{Profile: profiles[0], Client: id}, true
 	}
-	writeError(w, http.StatusConflict, "The client holds grants of different profiles; revoke all but one.")
+	writeError(w, http.StatusConflict, KeyClientProfiles)
 	return rules.Caller{}, false
 }
 
@@ -198,7 +198,7 @@ func (a *API) explain(w http.ResponseWriter, r *http.Request, _ string) {
 	q := r.URL.Query()
 	id := q.Get("entity")
 	if len(id) > 255 || !entityShape.MatchString(id) {
-		writeError(w, http.StatusBadRequest, "That is not an entity id.")
+		writeError(w, http.StatusBadRequest, KeyEntityShape)
 		return
 	}
 	caller, ok := a.caller(w, q.Get("client"))
@@ -217,7 +217,7 @@ func (a *API) explain(w http.ResponseWriter, r *http.Request, _ string) {
 		return
 	}
 	if !snap.Exists(id) {
-		writeError(w, http.StatusNotFound, "Home Assistant does not know that entity.")
+		writeError(w, http.StatusNotFound, KeyEntityUnknown)
 		return
 	}
 	t, err := snap.Entity(id)
@@ -257,7 +257,7 @@ func nonNil(s []string) []string {
 func (a *API) ruleSetInForce(w http.ResponseWriter) ([]rules.Rule, string, bool) {
 	set, hash, err := a.rules.InForce()
 	if err != nil {
-		writeError(w, http.StatusServiceUnavailable, "ha-airlock refuses every call: its rules are not the ones last recorded.")
+		writeError(w, http.StatusServiceUnavailable, KeyRulesNotInForce)
 		return nil, "", false
 	}
 	return set, hash, true
@@ -266,7 +266,7 @@ func (a *API) ruleSetInForce(w http.ResponseWriter) ([]rules.Rule, string, bool)
 // unreadable answers a failed read of Home Assistant. The error passes
 // redaction before it is logged or shown.
 func (a *API) unreadable(w http.ResponseWriter, r *http.Request, err error) {
-	writeError(w, http.StatusBadGateway, "Home Assistant could not be read: "+a.unreadText(r, err))
+	writeErrorWith(w, http.StatusBadGateway, KeyHomeAssistantUnread, nil, a.unreadText(r, err))
 }
 
 // unreadText logs a failed read of Home Assistant and returns its
