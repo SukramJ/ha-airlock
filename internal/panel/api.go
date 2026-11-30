@@ -22,11 +22,18 @@ import (
 // auditPageSize is the number of records one audit request returns.
 const auditPageSize = 100
 
-// Rules is the owner's rule set as the API shows it, and the set in
-// force with its hash, as the gate decides by it.
+// Rules is the owner's rule set as the API shows and changes it, and the
+// set in force with its hash, as the gate decides by it. The page is the
+// only place the rules are changed (ADR 0007, "Where the rules live"); the
+// write methods take a rulestore.Administrator, so this interface reaches
+// them, and a repository guard lets only the composition root import this
+// package.
 type Rules interface {
 	View() rulestore.View
 	InForce() ([]rules.Rule, string, error)
+	Apply(ctx context.Context, base string, text []byte, by rulestore.Administrator) error
+	Accept(ctx context.Context, shown string, by rulestore.Administrator) error
+	Reset(ctx context.Context, by rulestore.Administrator) error
 }
 
 // Journal is the audit log the API shows.
@@ -130,6 +137,9 @@ type Route struct {
 type route struct {
 	Route
 	handle func(a *API, w http.ResponseWriter, r *http.Request, userID string)
+	// limit bounds the body of a route that is not a GET; zero is
+	// BodyLimit.
+	limit int64
 }
 
 // table is every route of the API. Register mounts exactly these, each
@@ -137,22 +147,27 @@ type route struct {
 // reaches every route there is.
 func table() []route {
 	return []route{
-		{Route{http.MethodGet, "/api/v1/status"}, (*API).status},
-		{Route{http.MethodGet, "/api/v1/rules"}, (*API).ruleSet},
-		{Route{http.MethodGet, "/api/v1/audit"}, (*API).auditLog},
-		{Route{http.MethodGet, "/api/v1/clients"}, (*API).clientList},
-		{Route{http.MethodGet, "/api/v1/clients/waiting"}, (*API).waitingClients},
-		{Route{http.MethodPost, "/api/v1/clients/decide"}, (*API).decideClient},
-		{Route{http.MethodPost, "/api/v1/clients/revoke"}, (*API).revoke},
-		{Route{http.MethodGet, "/api/v1/in-force"}, (*API).inForce},
-		{Route{http.MethodGet, "/api/v1/explain"}, (*API).explain},
-		{Route{http.MethodGet, "/api/v1/tools"}, (*API).toolList},
-		{Route{http.MethodPost, "/api/v1/what-if"}, (*API).whatIf},
-		{Route{http.MethodGet, "/api/v1/changes"}, (*API).changeList},
-		{Route{http.MethodPost, "/api/v1/changes/undo"}, (*API).undo},
-		{Route{http.MethodGet, "/api/v1/approvals"}, (*API).approvalList},
-		{Route{http.MethodPost, "/api/v1/approvals/decide"}, (*API).decide},
-		{Route{http.MethodPost, "/api/v1/halt"}, (*API).setHalt},
+		{Route{http.MethodGet, "/api/v1/status"}, (*API).status, 0},
+		{Route{http.MethodGet, "/api/v1/rules"}, (*API).ruleSet, 0},
+		{Route{http.MethodPost, "/api/v1/rules/check"}, (*API).checkRules, RulesBodyLimit},
+		{Route{http.MethodPost, "/api/v1/rules"}, (*API).applyRules, RulesBodyLimit},
+		{Route{http.MethodPost, "/api/v1/rules/accept"}, (*API).acceptRules, 0},
+		{Route{http.MethodPost, "/api/v1/rules/reset"}, (*API).resetRules, 0},
+		{Route{http.MethodGet, "/api/v1/presets"}, (*API).presetList, 0},
+		{Route{http.MethodGet, "/api/v1/audit"}, (*API).auditLog, 0},
+		{Route{http.MethodGet, "/api/v1/clients"}, (*API).clientList, 0},
+		{Route{http.MethodGet, "/api/v1/clients/waiting"}, (*API).waitingClients, 0},
+		{Route{http.MethodPost, "/api/v1/clients/decide"}, (*API).decideClient, 0},
+		{Route{http.MethodPost, "/api/v1/clients/revoke"}, (*API).revoke, 0},
+		{Route{http.MethodGet, "/api/v1/in-force"}, (*API).inForce, 0},
+		{Route{http.MethodGet, "/api/v1/explain"}, (*API).explain, 0},
+		{Route{http.MethodGet, "/api/v1/tools"}, (*API).toolList, 0},
+		{Route{http.MethodPost, "/api/v1/what-if"}, (*API).whatIf, 0},
+		{Route{http.MethodGet, "/api/v1/changes"}, (*API).changeList, 0},
+		{Route{http.MethodPost, "/api/v1/changes/undo"}, (*API).undo, 0},
+		{Route{http.MethodGet, "/api/v1/approvals"}, (*API).approvalList, 0},
+		{Route{http.MethodPost, "/api/v1/approvals/decide"}, (*API).decide, 0},
+		{Route{http.MethodPost, "/api/v1/halt"}, (*API).setHalt, 0},
 	}
 }
 
@@ -171,8 +186,11 @@ func Routes() []Route {
 func (a *API) Register(mux *http.ServeMux) {
 	a.registerApp(mux)
 	for _, rt := range table() {
-		handle := rt.handle
-		mux.Handle(rt.Method+" "+rt.Path, a.guard.Protect(func(w http.ResponseWriter, r *http.Request, userID string) {
+		handle, limit := rt.handle, rt.limit
+		if limit == 0 {
+			limit = BodyLimit
+		}
+		mux.Handle(rt.Method+" "+rt.Path, a.guard.ProtectWithin(limit, func(w http.ResponseWriter, r *http.Request, userID string) {
 			handle(a, w, r, userID)
 		}))
 	}

@@ -30,6 +30,12 @@ const HeaderToken = "X-Airlock-Token" //nolint:gosec // a header name, not a cre
 // BodyLimit bounds the body of a request to the API that changes something.
 const BodyLimit = 64 << 10
 
+// RulesBodyLimit bounds the body of a request that carries a rule set: the
+// store's own bound on the text (internal/rulestore), with room for its
+// encoding as a JSON string. A text the store would refuse as too long
+// reaches it and is refused there.
+const RulesBodyLimit = 1 << 20
+
 // Guard decides whether a request to the sidebar page comes from a Home
 // Assistant administrator and from the page itself.
 //
@@ -81,6 +87,13 @@ func (g *Guard) Administrator(r *http.Request) (id string, ok bool) {
 // nor a JSON body without a preflight that this server never answers.
 // Every answer is JSON and is not cached.
 func (g *Guard) Protect(handle func(w http.ResponseWriter, r *http.Request, userID string)) http.Handler {
+	return g.ProtectWithin(BodyLimit, handle)
+}
+
+// ProtectWithin is Protect for a body of at most limit bytes. The limit
+// is set here, before the handler runs, so that no handler reads more
+// than its route allows.
+func (g *Guard) ProtectWithin(limit int64, handle func(w http.ResponseWriter, r *http.Request, userID string)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		h := w.Header()
 		h.Set("Cache-Control", "no-store")
@@ -102,7 +115,7 @@ func (g *Guard) Protect(handle func(w http.ResponseWriter, r *http.Request, user
 				g.refuse(w, r, "not json", userID, http.StatusUnsupportedMediaType, "The request must be JSON.")
 				return
 			}
-			r.Body = http.MaxBytesReader(w, r.Body, BodyLimit)
+			r.Body = http.MaxBytesReader(w, r.Body, limit)
 		}
 		handle(w, r, userID)
 	})

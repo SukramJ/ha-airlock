@@ -187,10 +187,7 @@ func (w *web) consentRequest(t *testing.T, method, path string, form url.Values,
 	return w.do(t, req)
 }
 
-var (
-	codePattern = regexp.MustCompile(`[A-Z2-9]{4}-[A-Z2-9]{4}`)
-	csrfPattern = regexp.MustCompile(`name="csrf" value="([^"]+)"`)
-)
+var codePattern = regexp.MustCompile(`[A-Z2-9]{4}-[A-Z2-9]{4}`)
 
 // start sends the authorization request and returns the waiting address and
 // the user code the waiting page shows.
@@ -210,16 +207,6 @@ func (w *web) start(t *testing.T) (waitURL, userCode string) {
 		t.Fatalf("the waiting page shows no code:\n%s", body)
 	}
 	return waitURL, userCode
-}
-
-func (w *web) csrf(t *testing.T) string {
-	t.Helper()
-	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
-	m := csrfPattern.FindStringSubmatch(body)
-	if m == nil {
-		t.Fatalf("the consent page has no form token:\n%s", body)
-	}
-	return m[1]
 }
 
 func (w *web) postToken(t *testing.T, form url.Values) (resp reply, fields map[string]any) {
@@ -422,9 +409,6 @@ func TestTokenEndpointRefusesBadRequests(t *testing.T) {
 func TestConsentPageServesAdministratorsOnly(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	before := w.rules.View().Hash
-	apply := w.applyForm(t, w.csrf(t))
-
 	callers := map[string][2]string{
 		"no user":          {"", ""},
 		"user, no groups":  {"some-user", ""},
@@ -436,99 +420,6 @@ func TestConsentPageServesAdministratorsOnly(t *testing.T) {
 		if resp, _ := w.consentRequest(t, http.MethodGet, "/", nil, c[0], c[1]); resp.status != http.StatusForbidden {
 			t.Errorf("%s: page status %d, want 403", name, resp.status)
 		}
-		if resp, _ := w.consentRequest(t, http.MethodPost, "/rules", apply, c[0], c[1]); resp.status != http.StatusForbidden {
-			t.Errorf("%s: rules status %d, want 403", name, resp.status)
-		}
-	}
-	if w.rules.View().Hash != before {
-		t.Fatal("the rules were changed by someone who is not an administrator")
-	}
-}
-
-// applyForm is the form that applies hallwayRules over the rules in force:
-// accepted, it changes the rules' hash.
-func (w *web) applyForm(t *testing.T, token string) url.Values {
-	t.Helper()
-	return url.Values{"csrf": {token}, "base": {w.rules.View().Hash}, "rules": {hallwayRules}}
-}
-
-func TestConsentFormsNeedThePagesOwnToken(t *testing.T) {
-	t.Parallel()
-	w := newWeb(t)
-	before := w.rules.View().Hash
-
-	for name, token := range map[string]string{"missing": "", "wrong": "not-the-token"} {
-		resp, _ := w.asAdmin(t, http.MethodPost, "/rules", w.applyForm(t, token))
-		if resp.status != http.StatusForbidden {
-			t.Errorf("%s token: status %d, want 403", name, resp.status)
-		}
-	}
-	if w.rules.View().Hash != before {
-		t.Fatal("a forged form changed the rules")
-	}
-}
-
-func TestRefusedFormIsLoggedWithItsReason(t *testing.T) {
-	t.Parallel()
-	const forged = "forged-token-91c2"
-	form := func(w *web, pad int) url.Values {
-		f := w.applyForm(t, forged)
-		if pad > 0 {
-			f.Set("pad", strings.Repeat("x", pad))
-		}
-		return f
-	}
-	for _, tc := range []struct {
-		reason, user, groups string
-		pad                  int
-		status               int
-	}{
-		{"not administrator", "plain-user", "system-users", 0, http.StatusForbidden},
-		{"unreadable form", admin, "system-admin", 2 << 20, http.StatusBadRequest},
-		{"csrf mismatch", admin, "system-admin", 0, http.StatusForbidden},
-	} {
-		t.Run(tc.reason, func(t *testing.T) {
-			t.Parallel()
-			w := newWeb(t)
-			before := w.rules.View().Hash
-
-			resp, _ := w.consentRequest(t, http.MethodPost, "/rules", form(w, tc.pad), tc.user, tc.groups)
-
-			if resp.status != tc.status {
-				t.Fatalf("status %d, want %d", resp.status, tc.status)
-			}
-			if w.rules.View().Hash != before {
-				t.Fatal("a refused form changed the rules")
-			}
-			got := w.log.String()
-			want := []string{"level=WARN", `msg="form refused"`, `reason="` + tc.reason + `"`, "path=/rules", "user=" + tc.user}
-			for _, part := range want {
-				if !strings.Contains(got, part) {
-					t.Fatalf("no log line for %s: %q missing from\n%s", tc.reason, part, got)
-				}
-			}
-			for _, secret := range []string{forged, before, "hallway"} {
-				if strings.Contains(got, secret) {
-					t.Fatalf("the log carries a form value %q:\n%s", secret, got)
-				}
-			}
-		})
-	}
-}
-
-// The forms other than the rule set's are bounded at 4 KiB: a larger one
-// is refused before it is read.
-func TestSmallFormsAreBounded(t *testing.T) {
-	t.Parallel()
-	w := newWeb(t)
-	for _, path := range []string{"/rules/reset", "/rules/accept"} {
-		form := url.Values{"csrf": {w.csrf(t)}, "shown": {w.rules.View().Hash}, "pad": {strings.Repeat("x", 5<<10)}}
-		if resp, _ := w.asAdmin(t, http.MethodPost, path, form); resp.status != http.StatusBadRequest {
-			t.Errorf("%s: status %d, want 400", path, resp.status)
-		}
-	}
-	if !strings.Contains(w.log.String(), `reason="unreadable form" path=/rules/reset`) {
-		t.Fatalf("no refusal line:\n%s", w.log)
 	}
 }
 
@@ -538,21 +429,6 @@ func TestConsentNeedsAKillSwitch(t *testing.T) {
 	w := newWeb(t)
 	if _, err := oauth.NewConsent(w.store, nil, w.actions, w.rules, w.guard, nil, slog.New(slog.DiscardHandler)); err == nil {
 		t.Fatal("built without a kill switch")
-	}
-}
-
-func TestAcceptedFormIsNotLoggedAsRefused(t *testing.T) {
-	t.Parallel()
-	w := newWeb(t)
-	before := w.rules.View().Hash
-
-	resp, _ := w.asAdmin(t, http.MethodPost, "/rules", w.applyForm(t, w.csrf(t)))
-
-	if resp.status != http.StatusOK || w.rules.View().Hash == before {
-		t.Fatalf("status %d, rules unchanged %t", resp.status, w.rules.View().Hash == before)
-	}
-	if got := w.log.String(); strings.Contains(got, "form refused") {
-		t.Fatalf("an accepted form was logged as refused:\n%s", got)
 	}
 }
 
@@ -573,8 +449,8 @@ func TestClientsAreCountedAndLeftToTheNewPage(t *testing.T) {
 		t.Fatalf("the page shows a client itself:\n%s", body)
 	}
 	for path, form := range map[string]url.Values{
-		"/decide": {"csrf": {w.csrf(t)}, "code": {userCode}, "action": {"approve"}, "profile": {rules.ProfileLocal}},
-		"/revoke": {"csrf": {w.csrf(t)}, "grant": {grant.ID}},
+		"/decide": {"csrf": {w.guard.Token()}, "code": {userCode}, "action": {"approve"}, "profile": {rules.ProfileLocal}},
+		"/revoke": {"csrf": {w.guard.Token()}, "grant": {grant.ID}},
 	} {
 		if resp, _ := w.asAdmin(t, http.MethodPost, path, form); resp.status != http.StatusNotFound {
 			t.Errorf("POST %s: status %d, want 404", path, resp.status)
@@ -603,7 +479,7 @@ func TestKillSwitchIsShownAndLeftToTheNewPage(t *testing.T) {
 		t.Fatalf("the page still carries the halt form:\n%s", body)
 	}
 	for _, action := range []string{"engage", "release"} {
-		if resp, _ := w.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {w.csrf(t)}, "action": {action}}); resp.status != http.StatusNotFound {
+		if resp, _ := w.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {w.guard.Token()}, "action": {action}}); resp.status != http.StatusNotFound {
 			t.Errorf("POST /halt %s: status %d, want 404", action, resp.status)
 		}
 	}
@@ -612,73 +488,38 @@ func TestKillSwitchIsShownAndLeftToTheNewPage(t *testing.T) {
 	}
 }
 
-const hallwayRules = `{"version":1,"rules":[{"id":"hallway","name":"Hallway <switches>","enabled":true,"clients":{},` +
-	`"subject":{"areas":["hallway"]},"except":{},"classes":["control"],"effect":"ask"}]}`
-
-func TestRulesAreEditedOnTheConsentPageByAnAdministratorAndRecorded(t *testing.T) {
+// The form page shows how many rules are in force and their hash, and
+// leaves them to the new page: it carries no editor, and the forms that
+// changed the rules are gone, for an administrator with the token as for
+// anyone else.
+func TestRulesAreShownAndLeftToTheNewPage(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
-	token := w.csrf(t)
+	before := w.rules.View().Hash
+
 	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
-	base := w.rules.View().Hash
-	if !strings.Contains(body, `name="base" value="`+base+`"`) || !strings.Contains(body, "read-everything") {
+
+	if !strings.Contains(body, "1 rules are in force. Every tool call is decided by them") || !strings.Contains(body, "<code>"+before+"</code>") ||
+		!strings.Contains(body, `<a href="app">The new page</a> shows them and changes them.`) {
 		t.Fatalf("the page does not show the rules in force with their hash:\n%s", body)
 	}
-
-	resp, body := w.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {token}, "base": {base}, "rules": {hallwayRules}})
-	if resp.status != http.StatusOK || !strings.Contains(body, "Applied") {
-		t.Fatalf("apply: status %d\n%s", resp.status, body)
+	if strings.Contains(body, "<form") || strings.Contains(body, "<textarea") || strings.Contains(body, "read-everything") {
+		t.Fatalf("the page still carries the rules or a form:\n%s", body)
 	}
-	if strings.Contains(body, "<switches>") {
-		t.Fatal("a rule's name reached the page unescaped")
-	}
-	set, err := w.rules.Current()
-	if err != nil || len(set) != 1 || set[0].ID != "hallway" {
-		t.Fatalf("rules after apply: %+v, %v", set, err)
-	}
-	page, err := w.auditLog.Read(context.Background(), 0, 1)
-	if err != nil || page.Records[0].Event != rulestore.Event || page.Records[0].Approver != admin || page.Records[0].RulesHash != w.rules.View().Hash {
-		t.Fatalf("newest audit record = %+v, %v", page.Records[0], err)
-	}
-
-	// The same edit again is made from a set that is no longer in force.
-	if _, body := w.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {token}, "base": {base}, "rules": {hallwayRules}}); !strings.Contains(body, "Nothing changed") {
-		t.Fatalf("a stale edit was not refused:\n%s", body)
-	}
-	allowConfigure := strings.Replace(strings.Replace(hallwayRules, `"control"`, `"configure:helper"`, 1), `"ask"`, `"allow"`, 1)
-	if _, body := w.asAdmin(t, http.MethodPost, "/rules", url.Values{"csrf": {token}, "base": {w.rules.View().Hash}, "rules": {allowConfigure}}); !strings.Contains(body, "does not accept the effect allow") {
-		t.Fatalf("a rule the engine refuses was not explained:\n%s", body)
-	}
-	if set, _ := w.rules.Current(); len(set) != 1 || set[0].Effect != rules.Ask {
-		t.Fatalf("a refused edit took effect: %+v", set)
-	}
-}
-
-func TestRulesAreNotChangedWithoutAnAdministratorOrThePagesToken(t *testing.T) {
-	t.Parallel()
-	w := newWeb(t)
-	token := w.csrf(t)
-	before := w.rules.View().Hash
-	form := func(csrf string) url.Values {
-		return url.Values{"csrf": {csrf}, "base": {before}, "rules": {hallwayRules}}
-	}
-
-	for name, c := range map[string][2]string{"no user": {"", ""}, "not admin": {"some-user", "system-users"}} {
-		if resp, _ := w.consentRequest(t, http.MethodPost, "/rules", form(token), c[0], c[1]); resp.status != http.StatusForbidden {
-			t.Errorf("%s: status %d, want 403", name, resp.status)
-		}
-	}
-	for _, path := range []string{"/rules", "/rules/reset", "/rules/accept"} {
-		if resp, _ := w.asAdmin(t, http.MethodPost, path, form("wrong")); resp.status != http.StatusForbidden {
-			t.Errorf("%s with a forged token: status %d, want 403", path, resp.status)
+	for _, path := range []string{"/rules", "/rules/accept", "/rules/reset"} {
+		form := url.Values{"csrf": {w.guard.Token()}, "base": {before}, "shown": {before}, "rules": {hallwayRules}}
+		if resp, _ := w.asAdmin(t, http.MethodPost, path, form); resp.status != http.StatusNotFound {
+			t.Errorf("POST %s: status %d, want 404", path, resp.status)
 		}
 	}
 	if w.rules.View().Hash != before {
-		t.Fatal("the rules were changed without authority")
+		t.Fatal("a retired form changed the rules")
 	}
 }
 
-func TestBrokenRulesAreShownWithAcceptAndReset(t *testing.T) {
+// Broken rules are named on the form page, which sends the administrator
+// to the new page to accept or reset them; the stored text is not shown.
+func TestBrokenRulesAreShownAndLeftToTheNewPage(t *testing.T) {
 	t.Parallel()
 	// A file no change on the page wrote: the audit log records none.
 	w := newWebWith(t, func(dir string) {
@@ -686,26 +527,23 @@ func TestBrokenRulesAreShownWithAcceptAndReset(t *testing.T) {
 			t.Fatal(err)
 		}
 	})
-	broken := w.rules
-	token := w.csrf(t)
 
 	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
-	shown := broken.View().Hash
-	if !strings.Contains(body, "Every tool call is refused") || !strings.Contains(body, `name="shown" value="`+shown+`"`) ||
-		!strings.Contains(body, "hallway") || strings.Contains(body, "<switches>") || strings.Contains(body, `action="rules"`) {
-		t.Fatalf("the page does not show the broken rules for a decision, or still offers the editor:\n%s", body)
-	}
 
-	if _, body := w.asAdmin(t, http.MethodPost, "/rules/accept", url.Values{"csrf": {token}, "shown": {shown}}); !strings.Contains(body, "Accepted") {
-		t.Fatalf("accept:\n%s", body)
+	if !strings.Contains(body, "Every tool call is refused.") ||
+		!strings.Contains(body, `<a href="app">Open the new page</a> to accept the stored rules or reset them.`) {
+		t.Fatalf("the page does not say the rules are broken:\n%s", body)
 	}
-	if set, err := broken.Current(); err != nil || len(set) != 1 || set[0].ID != "hallway" {
-		t.Fatalf("rules after accept: %+v, %v", set, err)
+	if strings.Contains(body, "hallway") || strings.Contains(body, "<switches>") || strings.Contains(body, "<form") {
+		t.Fatalf("the page shows the stored rules or a form:\n%s", body)
 	}
-	if _, body := w.asAdmin(t, http.MethodPost, "/rules/reset", url.Values{"csrf": {token}}); !strings.Contains(body, "Nothing changed: the stored rules are in order") {
-		t.Fatalf("reset of rules in order:\n%s", body)
+	if _, err := w.rules.Current(); err == nil {
+		t.Fatal("the page put the stored rules in force")
 	}
 }
+
+const hallwayRules = `{"version":1,"rules":[{"id":"hallway","name":"Hallway <switches>","enabled":true,"clients":{},` +
+	`"subject":{"areas":["hallway"]},"except":{},"classes":["control"],"effect":"ask"}]}`
 
 // park puts one action before the owner and returns it.
 func (w *web) park(t *testing.T, client, name string) approval.Request {
@@ -750,7 +588,7 @@ func TestWaitingActionsAreCountedAndLeftToTheNewPage(t *testing.T) {
 	if strings.Contains(body, "ceiling") || strings.Contains(body, parked.ID) || strings.Contains(body, "light.kitchen") {
 		t.Fatalf("the page shows the waiting action itself:\n%s", body)
 	}
-	resp, _ := w.asAdmin(t, http.MethodPost, "/action", url.Values{"csrf": {w.csrf(t)}, "id": {parked.ID}, "action": {"approve"}})
+	resp, _ := w.asAdmin(t, http.MethodPost, "/action", url.Values{"csrf": {w.guard.Token()}, "id": {parked.ID}, "action": {"approve"}})
 	if resp.status != http.StatusNotFound {
 		t.Fatalf("POST /action: status %d, want 404", resp.status)
 	}
@@ -807,13 +645,13 @@ func TestPageSaysTheRulesDecide(t *testing.T) {
 	}
 }
 
-// The forms carry the guard's token, the one the API checks: there is one
-// token for the page, not one per surface.
-func TestFormsCarryTheGuardsToken(t *testing.T) {
+// The form page carries no form, so it hands out no token: the new page's
+// shell is the only place the token is given.
+func TestFormPageHandsOutNoToken(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
 	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
-	if !strings.Contains(body, `name="csrf" value="`+w.guard.Token()+`"`) {
-		t.Fatalf("the form token is not the guard's:\n%s", body)
+	if strings.Contains(body, w.guard.Token()) || strings.Contains(body, "csrf") {
+		t.Fatalf("the form page carries the token:\n%s", body)
 	}
 }

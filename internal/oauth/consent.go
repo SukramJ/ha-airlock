@@ -4,7 +4,6 @@
 package oauth
 
 import (
-	"context"
 	"errors"
 	"html/template"
 	"log/slog"
@@ -12,14 +11,13 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/panel"
-	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
 
-// Consent is the form page in Home Assistant's sidebar on which an
-// administrator edits the rules. It shows whether the kill switch is
-// engaged; the switch is operated, and clients and tool calls are decided,
-// on the new page.
+// Consent is the server-rendered page in Home Assistant's sidebar. It
+// changes nothing: it shows whether the kill switch is engaged, whether
+// the rules are in order, what waits, and the notices about the App's
+// files, and links to the new page, where all of it is operated.
 //
 // It trusts the user headers through its guard, and so must be served only
 // to the Supervisor: the listener it is mounted on accepts no other peer.
@@ -31,8 +29,7 @@ type Consent struct {
 	// notices are what the owner must know about the App's files, such as
 	// a file an earlier version read and this one does not.
 	notices []string
-	// guard checks the administrator and holds the token the forms carry,
-	// the same one the page's API checks.
+	// guard checks the administrator.
 	guard  *panel.Guard
 	logger *slog.Logger
 }
@@ -49,13 +46,10 @@ type Actions interface {
 	Pending() []approval.Request
 }
 
-// Rules is the owner's rule set as the page shows and edits it (ADR 0007,
-// "Where the rules live"). The page is the only place it is changed.
+// Rules is the owner's rule set as this page shows it. It is changed on
+// the new page only (internal/panel).
 type Rules interface {
 	View() rulestore.View
-	Apply(ctx context.Context, base string, text []byte, by rulestore.Administrator) error
-	Accept(ctx context.Context, shown string, by rulestore.Administrator) error
-	Reset(ctx context.Context, by rulestore.Administrator) error
 }
 
 // NewConsent returns the consent page over a store, the kill switch, the
@@ -84,9 +78,6 @@ func NewConsent(
 // address Ingress gives the App.
 func (c *Consent) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", c.page)
-	mux.HandleFunc("POST /rules", c.applyRules)
-	mux.HandleFunc("POST /rules/accept", c.acceptRules)
-	mux.HandleFunc("POST /rules/reset", c.resetRules)
 }
 
 func (c *Consent) page(w http.ResponseWriter, r *http.Request) {
@@ -94,20 +85,15 @@ func (c *Consent) page(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "Only a Home Assistant administrator can manage ha-airlock.", http.StatusForbidden)
 		return
 	}
-	c.render(w, r, "")
-}
-
-func (c *Consent) render(w http.ResponseWriter, r *http.Request, message string) {
 	view := struct {
-		CSRF, Message string
-		Halted        bool
-		Rules         rulestore.View
+		Halted bool
+		Rules  rulestore.View
 		// Waiting is the number of tool calls waiting for a decision,
 		// Clients the number of client requests.
 		Waiting, Clients int
 		Notices          []string
 	}{
-		CSRF: c.guard.Token(), Message: message, Halted: c.halt.Engaged(), Rules: c.rules.View(), Notices: c.notices,
+		Halted: c.halt.Engaged(), Rules: c.rules.View(), Notices: c.notices,
 		Waiting: len(c.action.Pending()), Clients: len(c.store.PendingRequests()),
 	}
 	c.write(w, r, consentPage, view)
@@ -126,95 +112,6 @@ func (c *Consent) write(w http.ResponseWriter, r *http.Request, page *template.T
 	}
 }
 
-// checked reports whether a POST comes from an administrator and from the
-// consent page itself. A refused form is logged with its reason: the
-// answer is a plain error the administrator may not read, and without the
-// line a press that did nothing leaves no trace. The line names the path
-// and the user, never a form value.
-func (c *Consent) checked(w http.ResponseWriter, r *http.Request) (userID string, ok bool) {
-	return c.checkedWithin(w, r, 4<<10)
-}
-
-// checkedWithin is checked for a form of up to limit bytes.
-func (c *Consent) checkedWithin(w http.ResponseWriter, r *http.Request, limit int64) (userID string, ok bool) {
-	userID, ok = c.guard.Administrator(r)
-	if !ok {
-		c.refused(r, "not administrator", r.Header.Get(panel.HeaderUserID))
-		http.Error(w, "Only a Home Assistant administrator can manage ha-airlock.", http.StatusForbidden)
-		return "", false
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, limit)
-	if err := r.ParseForm(); err != nil {
-		c.refused(r, "unreadable form", userID)
-		http.Error(w, "The form could not be read.", http.StatusBadRequest)
-		return "", false
-	}
-	if !c.guard.Matches(r.PostForm.Get("csrf")) {
-		// The token is made once per process: a page drawn before a
-		// restart sends one that no longer matches. A missing or forged
-		// token is refused the same way.
-		c.refused(r, "csrf mismatch", userID)
-		http.Error(w, "The form is out of date. Open ha-airlock again.", http.StatusForbidden)
-		return "", false
-	}
-	return userID, true
-}
-
-// refused logs a form the page turned away.
-func (c *Consent) refused(r *http.Request, reason, userID string) {
-	c.logger.WarnContext(r.Context(), "form refused",
-		slog.String("reason", reason), slog.String("path", r.URL.Path), slog.String("user", userID))
-}
-
-// rulesForm bounds the form that carries a rule set: the store's own bound,
-// with room for the form's encoding.
-const rulesForm = 1 << 20
-
-func (c *Consent) applyRules(w http.ResponseWriter, r *http.Request) {
-	userID, ok := c.checkedWithin(w, r, rulesForm)
-	if !ok {
-		return
-	}
-	err := c.rules.Apply(r.Context(), r.PostForm.Get("base"), []byte(r.PostForm.Get("rules")), rulestore.Administrator(userID))
-	c.renderRules(w, r, err, "Applied. The new rules are recorded in the audit log.")
-}
-
-func (c *Consent) acceptRules(w http.ResponseWriter, r *http.Request) {
-	userID, ok := c.checked(w, r)
-	if !ok {
-		return
-	}
-	err := c.rules.Accept(r.Context(), r.PostForm.Get("shown"), rulestore.Administrator(userID))
-	c.renderRules(w, r, err, "Accepted. The stored rules are in force again, and your acceptance is recorded.")
-}
-
-func (c *Consent) resetRules(w http.ResponseWriter, r *http.Request) {
-	userID, ok := c.checked(w, r)
-	if !ok {
-		return
-	}
-	err := c.rules.Reset(r.Context(), rulestore.Administrator(userID))
-	c.renderRules(w, r, err, "Reset. The only rule is \"Read everything\", and the reset is recorded.")
-}
-
-// renderRules draws the page after a change to the rules, with what came
-// of it.
-func (c *Consent) renderRules(w http.ResponseWriter, r *http.Request, err error, done string) {
-	switch {
-	case err == nil:
-		c.render(w, r, done)
-	case errors.Is(err, rulestore.ErrStale):
-		c.render(w, r, "Nothing changed: the rules are not the ones this page showed any more. Look at them again.")
-	case errors.Is(err, rulestore.ErrInOrder):
-		c.render(w, r, "Nothing changed: the stored rules are in order.")
-	case errors.Is(err, rules.ErrInvalid), errors.Is(err, rulestore.ErrBroken):
-		c.render(w, r, "Nothing changed: "+err.Error())
-	default:
-		c.logger.ErrorContext(r.Context(), "rules", slog.Any("error", err))
-		c.render(w, r, "The rules reported a problem: "+err.Error())
-	}
-}
-
 var consentPage = template.Must(template.New("consent").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ha-airlock</title>
 <style>` + colours + `body{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;line-height:1.5}
@@ -224,26 +121,16 @@ dt{font-weight:600}dd{margin:0 0 .4rem 0}table{border-collapse:collapse;width:10
 th,td{border:1px solid var(--line);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospace;overflow-wrap:anywhere;white-space:pre-wrap}</style></head><body>
 <h1>ha-airlock</h1>
-<p><a href="./">Reload</a> · <a href="app">New page (preview)</a>: kill switch, actions and applications waiting for approval, approved applications, rules in force, what if, audit log, configuration changes</p>
-{{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
+<p><a href="./">Reload</a> · <a href="app">New page (preview)</a>: kill switch, actions and applications waiting for approval, approved applications, the rules and their draft, rules in force, what if, audit log, configuration changes</p>
 {{range .Notices}}<p class="warn">{{.}}</p>{{end}}
 <section><h2>Kill switch</h2>
 {{if .Halted}}<p class="warn"><strong>ha-airlock is halted.</strong> Every tool call is refused. <a href="app">Open the new page</a> to release it.</p>
 {{else}}<p>Tools run for approved applications, as the rules allow. <a href="app">The new page</a> halts every tool call.</p>{{end}}
 </section>
 <section><h2>Rules</h2>
-{{with .Rules}}{{if .Broken}}<p class="warn"><strong>Every tool call is refused.</strong> {{.Broken}}</p>
-{{if .Acceptable}}<p>Below are the stored rules as they would be in force. Accept them only if you know who changed them, and why.</p>
-<pre>{{.Text}}</pre>
-<form method="post" action="rules/accept"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="shown" value="{{.Hash}}"><button>Accept these rules</button></form>
-{{else if .Text}}<p>The stored file cannot be used, so it cannot be accepted. It reads:</p>
-<pre>{{.Text}}</pre>{{end}}
-<form method="post" action="rules/reset"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Reset to "Read everything"</button></form>
-{{else}}<p>{{.Rules}} rules are in force. Every tool call is decided by them, with the strictest effect that matches; a call no rule matches is refused, and a list leaves out what no rule allows. A configuration change always waits for approval.</p>
-<form method="post" action="rules"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="base" value="{{.Hash}}">
-<textarea name="rules" rows="20" spellcheck="false">{{.Text}}</textarea>
-<p><button>Apply</button></p></form>
-<p><small>Hash of the rules in force: <code>{{.Hash}}</code>. Every change is recorded in the audit log with the hash after it; a file changed outside this page refuses every call at the next start.</small></p>{{end}}{{end}}
+{{with .Rules}}{{if .Broken}}<p class="warn"><strong>Every tool call is refused.</strong> {{.Broken}} <a href="app">Open the new page</a> to accept the stored rules or reset them.</p>
+{{else}}<p>{{.Rules}} rules are in force. Every tool call is decided by them, with the strictest effect that matches; a call no rule matches is refused, and a list leaves out what no rule allows. A configuration change always waits for approval. <a href="app">The new page</a> shows them and changes them.</p>
+<p><small>Hash of the rules in force: <code>{{.Hash}}</code>.</small></p>{{end}}{{end}}
 </section>
 <h2>Actions waiting for your approval</h2>
 {{if .Waiting}}<p class="warn"><strong>{{.Waiting}} waiting.</strong> <a href="app">Open the new page</a> to see and decide them.</p>{{else}}<p>No action is waiting.</p>{{end}}

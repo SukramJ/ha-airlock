@@ -257,6 +257,26 @@ All notable changes to ha-airlock are recorded here. The format follows
   shows whether the switch is engaged and links to the new page; its
   `POST /halt` is removed and answers 404 (step 6, slice 4-5).
 
+- The new sidebar page edits the rules (ADR 0007): a **Rules** card with
+  the set in force as a JSON draft, **Check**, which shows what the draft
+  changes — the rules added, removed and changed, each marked where it
+  loosens, and for every approved client the entities whose decision moves
+  from one effect to another — and **Apply**, offered only for the text
+  that was checked. A draft that loosens the rules needs a second press,
+  and the server applies it only with the hash its check answered
+  (`POST api/v1/rules/check {base, rules}` writes nothing; `POST
+  api/v1/rules {base, rules, shown}` answers 409 for a stale base or a
+  loosening draft without the checked hash). Broken rules are accepted or
+  reset on the page, each on a second press (`POST api/v1/rules/accept
+  {shown}`, `POST api/v1/rules/reset {}`). Three presets — read
+  everything, control lights and switches, configure helpers (ask) — are
+  added to the draft from `GET api/v1/presets`. The routes that carry a
+  rule set take a body of up to 1 MiB, the others 64 KiB as before. The
+  form page only shows the number and hash of the rules, or why they are
+  broken, and links to the new page; its `POST /rules`, `/rules/accept`
+  and `/rules/reset` are removed and answer 404, and it no longer carries
+  the page's token (step 6, slice 3c).
+
 ### Fixed
 
 - The sidebar page said the rules did not decide tool calls yet, "the

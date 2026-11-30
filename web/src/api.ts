@@ -365,3 +365,94 @@ export const getApprovals = (): Promise<ApprovalList> => getJSON<ApprovalList>("
 export function postDecision(id: string, approve: boolean): Promise<{ id: string; approved: boolean }> {
   return postJSON<{ id: string; approved: boolean }>("api/v1/approvals/decide", { id, approve });
 }
+
+// A rule as the server stores it. The page shows it and carries it as
+// text; it never decides by it.
+export interface Rule {
+  id: string;
+  name: string;
+  enabled: boolean;
+  clients: { profile?: string; client?: string };
+  subject: Record<string, unknown>;
+  except: Record<string, unknown>;
+  classes: string[];
+  effect: Effect;
+}
+
+// The rule set in force, or the stored file while it is broken.
+export interface RuleSet {
+  text: string;
+  hash: string;
+  count: number;
+  broken: string;
+  acceptable: boolean;
+}
+
+export const getRuleSet = (): Promise<RuleSet> => getJSON<RuleSet>("api/v1/rules");
+
+export interface RuleShown {
+  rule: Rule;
+  loosens: boolean;
+}
+
+export interface RuleChanged {
+  before: Rule;
+  after: Rule;
+  loosens: boolean;
+}
+
+// One line of the difference in effect: for one approved client and one
+// class of call, the entities whose decision moves from one effect to
+// another.
+export interface EffectShown {
+  client: ClientRef;
+  class: string;
+  from: Effect;
+  to: Effect;
+  count: number;
+  examples: string[];
+  loosens: boolean;
+}
+
+// What the server says a draft would change. hash is the hash the draft
+// would be recorded with; an apply names it as shown.
+export interface Checked {
+  valid: boolean;
+  error?: string;
+  hash?: string;
+  in_force: string;
+  stale: boolean;
+  count: number;
+  rules: { added: RuleShown[]; removed: RuleShown[]; changed: RuleChanged[] };
+  loosens: boolean;
+  effects: EffectShown[];
+  unread?: string;
+}
+
+// postCheck asks what the draft would change; the server writes nothing.
+export function postCheck(base: string, rules: string): Promise<Checked> {
+  return postJSON<Checked>("api/v1/rules/check", { base, rules });
+}
+
+// postApply puts the checked draft in force; shown is the hash the check
+// answered for exactly this text.
+export function postApply(base: string, rules: string, shown: string): Promise<{ hash: string; count: number }> {
+  return postJSON<{ hash: string; count: number }>("api/v1/rules", { base, rules, shown });
+}
+
+export function postAccept(shown: string): Promise<{ hash: string; count: number }> {
+  return postJSON<{ hash: string; count: number }>("api/v1/rules/accept", { shown });
+}
+
+export function postReset(): Promise<{ hash: string; count: number }> {
+  return postJSON<{ hash: string; count: number }>("api/v1/rules/reset", {});
+}
+
+export interface Preset {
+  id: string;
+  name: string;
+  description: string;
+  rules: Rule[];
+}
+
+export const getPresets = (): Promise<{ presets: Preset[] }> => getJSON<{ presets: Preset[] }>("api/v1/presets");

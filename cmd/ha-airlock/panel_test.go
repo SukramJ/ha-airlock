@@ -31,17 +31,25 @@ var routeBody = map[string]string{
 	"/api/v1/clients/decide":   `{"code":"AAAA-AAAA","approve":false}`,
 	"/api/v1/clients/revoke":   `{"grant":"no-such-grant"}`,
 	"/api/v1/halt":             `{"engage":false}`,
+	"/api/v1/rules/check":      `{"base":"","rules":"{\"version\":1,\"rules\":[]}"}`,
+	"/api/v1/rules":            `{"base":"","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
+	"/api/v1/rules/accept":     `{"shown":"none"}`,
+	"/api/v1/rules/reset":      `{}`,
 }
 
 // routeStatus is what a route answers an administrator with the token
-// where that is not 200: the walk's undo names a change the journal does
-// not hold, its decisions a call and a client that do not wait, its
-// revoke a grant that does not exist.
+// where that is not 200, by method and path: the walk's undo names a
+// change the journal does not hold, its decisions a call and a client
+// that do not wait, its revoke a grant that does not exist; its apply is
+// made from no set, and its accept and reset meet rules in order.
 var routeStatus = map[string]int{
-	"/api/v1/changes/undo":     http.StatusNotFound,
-	"/api/v1/approvals/decide": http.StatusNotFound,
-	"/api/v1/clients/decide":   http.StatusNotFound,
-	"/api/v1/clients/revoke":   http.StatusNotFound,
+	"POST /api/v1/changes/undo":     http.StatusNotFound,
+	"POST /api/v1/approvals/decide": http.StatusNotFound,
+	"POST /api/v1/clients/decide":   http.StatusNotFound,
+	"POST /api/v1/clients/revoke":   http.StatusNotFound,
+	"POST /api/v1/rules":            http.StatusConflict,
+	"POST /api/v1/rules/accept":     http.StatusConflict,
+	"POST /api/v1/rules/reset":      http.StatusConflict,
 }
 
 // shownChange is a change as api/v1/changes lists it, with what the
@@ -157,7 +165,7 @@ func (r *running) apiSend(t *testing.T, method, path, sent, userID, groups, toke
 // pageToken is the token the sidebar page hands an administrator.
 func (r *running) pageToken(t *testing.T) string {
 	t.Helper()
-	token := formTokenRE.FindStringSubmatch(r.asAdmin(t, http.MethodGet, "/", nil).body)
+	token := appTokenRE.FindStringSubmatch(r.asAdmin(t, http.MethodGet, "/app", nil).body)
 	if token == nil {
 		t.Fatal("the sidebar page carries no token")
 	}
@@ -191,7 +199,7 @@ func TestServedPanelRoutesNeedTheAdministratorAndTheToken(t *testing.T) {
 			"administrator, no token":      {"admin-user-id", "system-admin", "", http.StatusForbidden},
 			"administrator, wrong token":   {"admin-user-id", "system-admin", token + "x", http.StatusForbidden},
 			"user with the token":          {"some-user", "system-users", token, http.StatusForbidden},
-			"administrator with the token": {"admin-user-id", "system-admin", token, cmp.Or(routeStatus[route.Path], http.StatusOK)},
+			"administrator with the token": {"admin-user-id", "system-admin", token, cmp.Or(routeStatus[route.Method+" "+route.Path], http.StatusOK)},
 		} {
 			if got := r.apiRequest(t, route.Method, route.Path+query[route.Path], c.user, c.groups, c.token); got.status != c.want {
 				t.Errorf("%s %s, %s: status %d, want %d: %s", route.Method, route.Path, name, got.status, c.want, got.body)
@@ -347,5 +355,32 @@ func TestServedPageOperatesTheKillSwitch(t *testing.T) {
 	}
 	if !strings.Contains(got.body, "Halt all tool calls") || !strings.Contains(got.body, "Press again to release") {
 		t.Error("the served page does not draw the kill switch's buttons")
+	}
+}
+
+// The page the server serves edits the rules through the routes this
+// server answers: it checks a draft, applies it with the hash the check
+// answered, and offers accept and reset of broken rules.
+func TestServedPageEditsTheRules(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	got := r.apiRequest(t, http.MethodGet, panel.AppPath+"/app.js", "admin-user-id", "system-admin", "")
+	if got.status != http.StatusOK {
+		t.Fatalf("app.js: status %d", got.status)
+	}
+	for name, re := range map[string]string{
+		"check":  `"api/v1/rules/check",\{base:\w+,rules:\w+\}`,
+		"apply":  `"api/v1/rules",\{base:\w+,rules:\w+,shown:\w+\}`,
+		"accept": `"api/v1/rules/accept",\{shown:\w+\}`,
+		"reset":  `"api/v1/rules/reset",\{\}`,
+	} {
+		if !regexp.MustCompile(re).MatchString(got.body) {
+			t.Errorf("the served page does not %s the rules as the server takes it", name)
+		}
+	}
+	for _, label := range []string{">Check<", "Press again to apply", "Accept these rules", `Reset to "Read everything"`, "Add to the draft", "api/v1/presets"} {
+		if !strings.Contains(got.body, label) {
+			t.Errorf("the served page lacks %q", label)
+		}
 	}
 }

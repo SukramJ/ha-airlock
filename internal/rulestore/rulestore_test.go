@@ -497,3 +497,62 @@ func TestBrokenSetThatCannotBeUsedIsNotOfferedForAccept(t *testing.T) {
 		t.Fatalf("view = %+v; want the raw text, not offered for accept", v)
 	}
 }
+
+// Check answers the set and the hash Apply records for the same text,
+// and changes nothing itself.
+func TestCheckAnswersTheHashApplyRecords(t *testing.T) {
+	t.Parallel()
+	p := newPlace(t)
+	s := p.open(t)
+	text := []byte(`{"version":1,"rules":[{"id":"hall","name":"Hall","enabled":true,"clients":{},"subject":{"areas":["hall"]},` +
+		`"except":{},"classes":["control"],"effect":"ask"}]}`)
+	before, recorded := p.file(t), len(p.records(t))
+
+	set, hash, err := rulestore.Check(text)
+
+	if err != nil || len(set) != 1 || set[0].ID != "hall" {
+		t.Fatalf("check: %+v, %v", set, err)
+	}
+	if p.file(t) != before || len(p.records(t)) != recorded {
+		t.Fatal("a check changed the file or the audit log")
+	}
+	if err := s.Apply(context.Background(), s.View().Hash, text, "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if s.View().Hash != hash {
+		t.Fatalf("applied hash %s, checked hash %s", s.View().Hash, hash)
+	}
+}
+
+func TestCheckRefusesWhatApplyRefuses(t *testing.T) {
+	t.Parallel()
+	if _, _, err := rulestore.Check([]byte(strings.Repeat(" ", 256<<10+1))); !errors.Is(err, rulestore.ErrTooLarge) {
+		t.Fatalf("a text over the bound: %v", err)
+	}
+	if _, _, err := rulestore.Check([]byte(`{"version":1,"rules":[],"x":1}`)); !errors.Is(err, rules.ErrInvalid) {
+		t.Fatalf("an unknown field: %v", err)
+	}
+	if _, _, err := rulestore.Check([]byte(`{"version":1,"rules":[]}`)); err != nil {
+		t.Fatalf("the empty set: %v", err)
+	}
+}
+
+// Every preset is a valid set of its own, the first is the one the first
+// start creates, and their rule ids do not collide.
+func TestPresetsAreValid(t *testing.T) {
+	t.Parallel()
+	presets := rulestore.Presets()
+	if len(presets) != 3 || presets[0].Rules[0].ID != rulestore.Preset()[0].ID {
+		t.Fatalf("presets: %+v", presets)
+	}
+	var all []rules.Rule
+	for _, p := range presets {
+		if err := rules.Validate(p.Rules); err != nil {
+			t.Errorf("%s: %v", p.ID, err)
+		}
+		all = append(all, p.Rules...)
+	}
+	if err := rules.Validate(all); err != nil {
+		t.Fatalf("the presets together: %v", err)
+	}
+}

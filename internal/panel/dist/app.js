@@ -1,6 +1,6 @@
-var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,te=Symbol(),xe=new WeakMap,N=class{constructor(e,t,r){if(this._$cssResult$=!0,r!==te)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=e,this.t=t}get styleSheet(){let e=this.o,t=this.t;if(W&&e===void 0){let r=t!==void 0&&t.length===1;r&&(e=xe.get(t)),e===void 0&&((this.o=e=new CSSStyleSheet).replaceSync(this.cssText),r&&xe.set(t,e))}return e}toString(){return this.cssText}},ke=i=>new N(typeof i=="string"?i:i+"",void 0,te),f=(i,...e)=>{let t=i.length===1?i[0]:e.reduce((r,s,a)=>r+(n=>{if(n._$cssResult$===!0)return n.cssText;if(typeof n=="number")return n;throw Error("Value passed to 'css' function must be a 'css' function result: "+n+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(s)+i[a+1],i[0]);return new N(t,i,te)},Ae=(i,e)=>{if(W)i.adoptedStyleSheets=e.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(let t of e){let r=document.createElement("style"),s=I.litNonce;s!==void 0&&r.setAttribute("nonce",s),r.textContent=t.cssText,i.appendChild(r)}},re=W?i=>i:i=>i instanceof CSSStyleSheet?(e=>{let t="";for(let r of e.cssRules)t+=r.cssText;return ke(t)})(i):i;var{is:bt,defineProperty:$t,getOwnPropertyDescriptor:yt,getOwnPropertyNames:wt,getOwnPropertySymbols:_t,getPrototypeOf:xt}=Object,D=globalThis,Ce=D.trustedTypes,kt=Ce?Ce.emptyScript:"",At=D.reactiveElementPolyfillSupport,H=(i,e)=>i,ie={toAttribute(i,e){switch(e){case Boolean:i=i?kt:null;break;case Object:case Array:i=i==null?i:JSON.stringify(i)}return i},fromAttribute(i,e){let t=i;switch(e){case Boolean:t=i!==null;break;case Number:t=i===null?null:Number(i);break;case Object:case Array:try{t=JSON.parse(i)}catch{t=null}}return t}},Se=(i,e)=>!bt(i,e),Ee={attribute:!0,type:String,converter:ie,reflect:!1,useDefault:!1,hasChanged:Se};Symbol.metadata??=Symbol("metadata"),D.litPropertyMetadata??=new WeakMap;var y=class extends HTMLElement{static addInitializer(e){this._$Ei(),(this.l??=[]).push(e)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(e,t=Ee){if(t.state&&(t.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(e)&&((t=Object.create(t)).wrapped=!0),this.elementProperties.set(e,t),!t.noAccessor){let r=Symbol(),s=this.getPropertyDescriptor(e,r,t);s!==void 0&&$t(this.prototype,e,s)}}static getPropertyDescriptor(e,t,r){let{get:s,set:a}=yt(this.prototype,e)??{get(){return this[t]},set(n){this[t]=n}};return{get:s,set(n){let h=s?.call(this);a?.call(this,n),this.requestUpdate(e,h,r)},configurable:!0,enumerable:!0}}static getPropertyOptions(e){return this.elementProperties.get(e)??Ee}static _$Ei(){if(this.hasOwnProperty(H("elementProperties")))return;let e=xt(this);e.finalize(),e.l!==void 0&&(this.l=[...e.l]),this.elementProperties=new Map(e.elementProperties)}static finalize(){if(this.hasOwnProperty(H("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(H("properties"))){let t=this.properties,r=[...wt(t),..._t(t)];for(let s of r)this.createProperty(s,t[s])}let e=this[Symbol.metadata];if(e!==null){let t=litPropertyMetadata.get(e);if(t!==void 0)for(let[r,s]of t)this.elementProperties.set(r,s)}this._$Eh=new Map;for(let[t,r]of this.elementProperties){let s=this._$Eu(t,r);s!==void 0&&this._$Eh.set(s,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(e){let t=[];if(Array.isArray(e)){let r=new Set(e.flat(1/0).reverse());for(let s of r)t.unshift(re(s))}else e!==void 0&&t.push(re(e));return t}static _$Eu(e,t){let r=t.attribute;return r===!1?void 0:typeof r=="string"?r:typeof e=="string"?e.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(e=>this.enableUpdating=e),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(e=>e(this))}addController(e){(this._$EO??=new Set).add(e),this.renderRoot!==void 0&&this.isConnected&&e.hostConnected?.()}removeController(e){this._$EO?.delete(e)}_$E_(){let e=new Map,t=this.constructor.elementProperties;for(let r of t.keys())this.hasOwnProperty(r)&&(e.set(r,this[r]),delete this[r]);e.size>0&&(this._$Ep=e)}createRenderRoot(){let e=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return Ae(e,this.constructor.elementStyles),e}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(e=>e.hostConnected?.())}enableUpdating(e){}disconnectedCallback(){this._$EO?.forEach(e=>e.hostDisconnected?.())}attributeChangedCallback(e,t,r){this._$AK(e,r)}_$ET(e,t){let r=this.constructor.elementProperties.get(e),s=this.constructor._$Eu(e,r);if(s!==void 0&&r.reflect===!0){let a=(r.converter?.toAttribute!==void 0?r.converter:ie).toAttribute(t,r.type);this._$Em=e,a==null?this.removeAttribute(s):this.setAttribute(s,a),this._$Em=null}}_$AK(e,t){let r=this.constructor,s=r._$Eh.get(e);if(s!==void 0&&this._$Em!==s){let a=r.getPropertyOptions(s),n=typeof a.converter=="function"?{fromAttribute:a.converter}:a.converter?.fromAttribute!==void 0?a.converter:ie;this._$Em=s;let h=n.fromAttribute(t,a.type);this[s]=h??this._$Ej?.get(s)??h,this._$Em=null}}requestUpdate(e,t,r,s=!1,a){if(e!==void 0){let n=this.constructor;if(s===!1&&(a=this[e]),r??=n.getPropertyOptions(e),!((r.hasChanged??Se)(a,t)||r.useDefault&&r.reflect&&a===this._$Ej?.get(e)&&!this.hasAttribute(n._$Eu(e,r))))return;this.C(e,t,r)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(e,t,{useDefault:r,reflect:s,wrapped:a},n){r&&!(this._$Ej??=new Map).has(e)&&(this._$Ej.set(e,n??t??this[e]),a!==!0||n!==void 0)||(this._$AL.has(e)||(this.hasUpdated||r||(t=void 0),this._$AL.set(e,t)),s===!0&&this._$Em!==e&&(this._$Eq??=new Set).add(e))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}let e=this.scheduleUpdate();return e!=null&&await e,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[s,a]of this._$Ep)this[s]=a;this._$Ep=void 0}let r=this.constructor.elementProperties;if(r.size>0)for(let[s,a]of r){let{wrapped:n}=a,h=this[s];n!==!0||this._$AL.has(s)||h===void 0||this.C(s,void 0,a,h)}}let e=!1,t=this._$AL;try{e=this.shouldUpdate(t),e?(this.willUpdate(t),this._$EO?.forEach(r=>r.hostUpdate?.()),this.update(t)):this._$EM()}catch(r){throw e=!1,this._$EM(),r}e&&this._$AE(t)}willUpdate(e){}_$AE(e){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(e)),this.updated(e)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(e){return!0}update(e){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(e){}firstUpdated(e){}};y.elementStyles=[],y.shadowRootOptions={mode:"open"},y[H("elementProperties")]=new Map,y[H("finalized")]=new Map,At?.({ReactiveElement:y}),(D.reactiveElementVersions??=[]).push("2.1.2");var oe=globalThis,Te=i=>i,j=oe.trustedTypes,Pe=j?j.createPolicy("lit-html",{createHTML:i=>i}):void 0,ae="$lit$",w=`lit$${Math.random().toFixed(9).slice(2)}$`,ne="?"+w,Ct=`<${ne}>`,E=document,q=()=>E.createComment(""),U=i=>i===null||typeof i!="object"&&typeof i!="function",le=Array.isArray,ze=i=>le(i)||typeof i?.[Symbol.iterator]=="function",se=`[ 	
-\f\r]`,z=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,Re=/-->/g,Me=/>/g,A=RegExp(`>|${se}(?:([^\\s"'>=/]+)(${se}*=${se}*(?:[^ 	
-\f\r"'\`<>=]|("|')|))|$)`,"g"),Le=/'/g,Ne=/"/g,qe=/^(?:script|style|textarea|title)$/i,de=i=>(e,...t)=>({_$litType$:i,strings:e,values:t}),o=de(1),Bt=de(2),Vt=de(3),_=Symbol.for("lit-noChange"),l=Symbol.for("lit-nothing"),He=new WeakMap,C=E.createTreeWalker(E,129);function Ue(i,e){if(!le(i)||!i.hasOwnProperty("raw"))throw Error("invalid template strings array");return Pe!==void 0?Pe.createHTML(e):e}var Oe=(i,e)=>{let t=i.length-1,r=[],s,a=e===2?"<svg>":e===3?"<math>":"",n=z;for(let h=0;h<t;h++){let d=i[h],u,m,c=-1,g=0;for(;g<d.length&&(n.lastIndex=g,m=n.exec(d),m!==null);)g=n.lastIndex,n===z?m[1]==="!--"?n=Re:m[1]!==void 0?n=Me:m[2]!==void 0?(qe.test(m[2])&&(s=RegExp("</"+m[2],"g")),n=A):m[3]!==void 0&&(n=A):n===A?m[0]===">"?(n=s??z,c=-1):m[1]===void 0?c=-2:(c=n.lastIndex-m[2].length,u=m[1],n=m[3]===void 0?A:m[3]==='"'?Ne:Le):n===Ne||n===Le?n=A:n===Re||n===Me?n=z:(n=A,s=void 0);let p=n===A&&i[h+1].startsWith("/>")?" ":"";a+=n===z?d+Ct:c>=0?(r.push(u),d.slice(0,c)+ae+d.slice(c)+w+p):d+w+(c===-2?h:p)}return[Ue(i,a+(i[t]||"<?>")+(e===2?"</svg>":e===3?"</math>":"")),r]},O=class i{constructor({strings:e,_$litType$:t},r){let s;this.parts=[];let a=0,n=0,h=e.length-1,d=this.parts,[u,m]=Oe(e,t);if(this.el=i.createElement(u,r),C.currentNode=this.el.content,t===2||t===3){let c=this.el.content.firstChild;c.replaceWith(...c.childNodes)}for(;(s=C.nextNode())!==null&&d.length<h;){if(s.nodeType===1){if(s.hasAttributes())for(let c of s.getAttributeNames())if(c.endsWith(ae)){let g=m[n++],p=s.getAttribute(c).split(w),b=/([.?@])?(.*)/.exec(g);d.push({type:1,index:a,name:b[2],strings:p,ctor:b[1]==="."?B:b[1]==="?"?V:b[1]==="@"?J:T}),s.removeAttribute(c)}else c.startsWith(w)&&(d.push({type:6,index:a}),s.removeAttribute(c));if(qe.test(s.tagName)){let c=s.textContent.split(w),g=c.length-1;if(g>0){s.textContent=j?j.emptyScript:"";for(let p=0;p<g;p++)s.append(c[p],q()),C.nextNode(),d.push({type:2,index:++a});s.append(c[g],q())}}}else if(s.nodeType===8)if(s.data===ne)d.push({type:2,index:a});else{let c=-1;for(;(c=s.data.indexOf(w,c+1))!==-1;)d.push({type:7,index:a}),c+=w.length-1}a++}}static createElement(e,t){let r=E.createElement("template");return r.innerHTML=e,r}};function S(i,e,t=i,r){if(e===_)return e;let s=r!==void 0?t._$Co?.[r]:t._$Cl,a=U(e)?void 0:e._$litDirective$;return s?.constructor!==a&&(s?._$AO?.(!1),a===void 0?s=void 0:(s=new a(i),s._$AT(i,t,r)),r!==void 0?(t._$Co??=[])[r]=s:t._$Cl=s),s!==void 0&&(e=S(i,s._$AS(i,e.values),s,r)),e}var F=class{constructor(e,t){this._$AV=[],this._$AN=void 0,this._$AD=e,this._$AM=t}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(e){let{el:{content:t},parts:r}=this._$AD,s=(e?.creationScope??E).importNode(t,!0);C.currentNode=s;let a=C.nextNode(),n=0,h=0,d=r[0];for(;d!==void 0;){if(n===d.index){let u;d.type===2?u=new P(a,a.nextSibling,this,e):d.type===1?u=new d.ctor(a,d.name,d.strings,this,e):d.type===6&&(u=new K(a,this,e)),this._$AV.push(u),d=r[++h]}n!==d?.index&&(a=C.nextNode(),n++)}return C.currentNode=E,s}p(e){let t=0;for(let r of this._$AV)r!==void 0&&(r.strings!==void 0?(r._$AI(e,r,t),t+=r.strings.length-2):r._$AI(e[t])),t++}},P=class i{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(e,t,r,s){this.type=2,this._$AH=l,this._$AN=void 0,this._$AA=e,this._$AB=t,this._$AM=r,this.options=s,this._$Cv=s?.isConnected??!0}get parentNode(){let e=this._$AA.parentNode,t=this._$AM;return t!==void 0&&e?.nodeType===11&&(e=t.parentNode),e}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(e,t=this){e=S(this,e,t),U(e)?e===l||e==null||e===""?(this._$AH!==l&&this._$AR(),this._$AH=l):e!==this._$AH&&e!==_&&this._(e):e._$litType$!==void 0?this.$(e):e.nodeType!==void 0?this.T(e):ze(e)?this.k(e):this._(e)}O(e){return this._$AA.parentNode.insertBefore(e,this._$AB)}T(e){this._$AH!==e&&(this._$AR(),this._$AH=this.O(e))}_(e){this._$AH!==l&&U(this._$AH)?this._$AA.nextSibling.data=e:this.T(E.createTextNode(e)),this._$AH=e}$(e){let{values:t,_$litType$:r}=e,s=typeof r=="number"?this._$AC(e):(r.el===void 0&&(r.el=O.createElement(Ue(r.h,r.h[0]),this.options)),r);if(this._$AH?._$AD===s)this._$AH.p(t);else{let a=new F(s,this),n=a.u(this.options);a.p(t),this.T(n),this._$AH=a}}_$AC(e){let t=He.get(e.strings);return t===void 0&&He.set(e.strings,t=new O(e)),t}k(e){le(this._$AH)||(this._$AH=[],this._$AR());let t=this._$AH,r,s=0;for(let a of e)s===t.length?t.push(r=new i(this.O(q()),this.O(q()),this,this.options)):r=t[s],r._$AI(a),s++;s<t.length&&(this._$AR(r&&r._$AB.nextSibling,s),t.length=s)}_$AR(e=this._$AA.nextSibling,t){for(this._$AP?.(!1,!0,t);e!==this._$AB;){let r=Te(e).nextSibling;Te(e).remove(),e=r}}setConnected(e){this._$AM===void 0&&(this._$Cv=e,this._$AP?.(e))}},T=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(e,t,r,s,a){this.type=1,this._$AH=l,this._$AN=void 0,this.element=e,this.name=t,this._$AM=s,this.options=a,r.length>2||r[0]!==""||r[1]!==""?(this._$AH=Array(r.length-1).fill(new String),this.strings=r):this._$AH=l}_$AI(e,t=this,r,s){let a=this.strings,n=!1;if(a===void 0)e=S(this,e,t,0),n=!U(e)||e!==this._$AH&&e!==_,n&&(this._$AH=e);else{let h=e,d,u;for(e=a[0],d=0;d<a.length-1;d++)u=S(this,h[r+d],t,d),u===_&&(u=this._$AH[d]),n||=!U(u)||u!==this._$AH[d],u===l?e=l:e!==l&&(e+=(u??"")+a[d+1]),this._$AH[d]=u}n&&!s&&this.j(e)}j(e){e===l?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,e??"")}},B=class extends T{constructor(){super(...arguments),this.type=3}j(e){this.element[this.name]=e===l?void 0:e}},V=class extends T{constructor(){super(...arguments),this.type=4}j(e){this.element.toggleAttribute(this.name,!!e&&e!==l)}},J=class extends T{constructor(e,t,r,s,a){super(e,t,r,s,a),this.type=5}_$AI(e,t=this){if((e=S(this,e,t,0)??l)===_)return;let r=this._$AH,s=e===l&&r!==l||e.capture!==r.capture||e.once!==r.once||e.passive!==r.passive,a=e!==l&&(r===l||s);s&&this.element.removeEventListener(this.name,this,r),a&&this.element.addEventListener(this.name,this,e),this._$AH=e}handleEvent(e){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,e):this._$AH.handleEvent(e)}},K=class{constructor(e,t,r){this.element=e,this.type=6,this._$AN=void 0,this._$AM=t,this.options=r}get _$AU(){return this._$AM._$AU}_$AI(e){S(this,e)}},Ie={M:ae,P:w,A:ne,C:1,L:Oe,R:F,D:ze,V:S,I:P,H:T,N:V,U:J,B,F:K},Et=oe.litHtmlPolyfillSupport;Et?.(O,P),(oe.litHtmlVersions??=[]).push("3.3.3");var We=(i,e,t)=>{let r=t?.renderBefore??e,s=r._$litPart$;if(s===void 0){let a=t?.renderBefore??null;r._$litPart$=s=new P(e.insertBefore(q(),a),a,void 0,t??{})}return s._$AI(i),s};var ce=globalThis,v=class extends y{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let e=super.createRenderRoot();return this.renderOptions.renderBefore??=e.firstChild,e}update(e){let t=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(e),this._$Do=We(t,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return _}};v._$litElement$=!0,v.finalized=!0,ce.litElementHydrateSupport?.({LitElement:v});var St=ce.litElementPolyfillSupport;St?.({LitElement:v});(ce.litElementVersions??=[]).push("4.2.2");var Tt=document.querySelector('meta[name="airlock-token"]'),De=Tt?.content??"",he=class extends Error{status;constructor(e,t){super(t),this.status=e}};function x(i){return je(i,{headers:{"X-Airlock-Token":De,Accept:"application/json"},credentials:"same-origin",cache:"no-store"})}function R(i,e){return je(i,{method:"POST",headers:{"X-Airlock-Token":De,Accept:"application/json","Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",body:JSON.stringify(e)})}async function je(i,e){let t=await fetch(i,e);if(!t.ok){let r=`The server answered ${t.status}.`;try{let s=await t.json();typeof s.error=="string"&&s.error!==""&&(r=s.error)}catch{}throw new he(t.status,r)}return await t.json()}var Fe=()=>x("api/v1/status"),Z=["read","control","configure:entity","configure:helper"],pe=()=>x("api/v1/clients");async function G(){let i=await pe(),e=[];for(let t of i.clients??[])e.some(r=>r.id===t.id&&r.profile===t.profile)||e.push(t);return e.sort((t,r)=>t.id===r.id?t.profile.localeCompare(r.profile):t.id<r.id?-1:1),{clients:e}}var Be=()=>x("api/v1/clients/waiting");function Ve(i,e,t){return R("api/v1/clients/decide",{code:i,approve:e,profile:t})}function Je(i){return R("api/v1/halt",{engage:i})}function Ke(i){return R("api/v1/clients/revoke",{grant:i})}function Ze(i,e,t){let r=new URLSearchParams({client:i});return e!==""&&r.set("area",e),t!==""&&r.set("domain",t),x(`api/v1/in-force?${r.toString()}`)}function Ge(i,e){let t=new URLSearchParams({entity:i,client:e});return x(`api/v1/explain?${t.toString()}`)}var Xe=()=>x("api/v1/tools");function Qe(i,e,t){return R("api/v1/what-if",{client:i,tool:e,arguments:t})}function Ye(i){return x(i>0?`api/v1/audit?before=${i}`:"api/v1/audit")}var et=()=>x("api/v1/changes");function tt(i){return R("api/v1/changes/undo",{id:i})}var rt=()=>x("api/v1/approvals");function it(i,e){return R("api/v1/approvals/decide",{id:i,approve:e})}var Pt=1e4;function Rt(i){return i<60?`${i} s`:`${Math.floor(i/60)} min ${i%60} s`}function Mt(i){return i.change?i.change.creation?"Creates":i.change.deletion?"Deletes":"Changes":""}var ue=class extends v{static properties={waiting:{state:!0},error:{state:!0},failure:{state:!0},message:{state:!0},busy:{state:!0}};request=0;timer;constructor(){super(),this.waiting=void 0,this.error="",this.failure="",this.message="",this.busy=""}static styles=f`
+var W=globalThis,j=W.ShadowRoot&&(W.ShadyCSS===void 0||W.ShadyCSS.nativeShadow)&&"adoptedStyleSheets"in Document.prototype&&"replace"in CSSStyleSheet.prototype,se=Symbol(),Ce=new WeakMap,N=class{constructor(e,t,s){if(this._$cssResult$=!0,s!==se)throw Error("CSSResult is not constructable. Use `unsafeCSS` or `css` instead.");this.cssText=e,this.t=t}get styleSheet(){let e=this.o,t=this.t;if(j&&e===void 0){let s=t!==void 0&&t.length===1;s&&(e=Ce.get(t)),e===void 0&&((this.o=e=new CSSStyleSheet).replaceSync(this.cssText),s&&Ce.set(t,e))}return e}toString(){return this.cssText}},Ee=r=>new N(typeof r=="string"?r:r+"",void 0,se),g=(r,...e)=>{let t=r.length===1?r[0]:e.reduce((s,i,o)=>s+(l=>{if(l._$cssResult$===!0)return l.cssText;if(typeof l=="number")return l;throw Error("Value passed to 'css' function must be a 'css' function result: "+l+". Use 'unsafeCSS' to pass non-literal values, but take care to ensure page security.")})(i)+r[o+1],r[0]);return new N(t,r,se)},Se=(r,e)=>{if(j)r.adoptedStyleSheets=e.map(t=>t instanceof CSSStyleSheet?t:t.styleSheet);else for(let t of e){let s=document.createElement("style"),i=W.litNonce;i!==void 0&&s.setAttribute("nonce",i),s.textContent=t.cssText,r.appendChild(s)}},ie=j?r=>r:r=>r instanceof CSSStyleSheet?(e=>{let t="";for(let s of e.cssRules)t+=s.cssText;return Ee(t)})(r):r;var{is:Et,defineProperty:St,getOwnPropertyDescriptor:Tt,getOwnPropertyNames:Pt,getOwnPropertySymbols:Rt,getPrototypeOf:Mt}=Object,D=globalThis,Te=D.trustedTypes,Lt=Te?Te.emptyScript:"",Nt=D.reactiveElementPolyfillSupport,z=(r,e)=>r,ae={toAttribute(r,e){switch(e){case Boolean:r=r?Lt:null;break;case Object:case Array:r=r==null?r:JSON.stringify(r)}return r},fromAttribute(r,e){let t=r;switch(e){case Boolean:t=r!==null;break;case Number:t=r===null?null:Number(r);break;case Object:case Array:try{t=JSON.parse(r)}catch{t=null}}return t}},Re=(r,e)=>!Et(r,e),Pe={attribute:!0,type:String,converter:ae,reflect:!1,useDefault:!1,hasChanged:Re};Symbol.metadata??=Symbol("metadata"),D.litPropertyMetadata??=new WeakMap;var k=class extends HTMLElement{static addInitializer(e){this._$Ei(),(this.l??=[]).push(e)}static get observedAttributes(){return this.finalize(),this._$Eh&&[...this._$Eh.keys()]}static createProperty(e,t=Pe){if(t.state&&(t.attribute=!1),this._$Ei(),this.prototype.hasOwnProperty(e)&&((t=Object.create(t)).wrapped=!0),this.elementProperties.set(e,t),!t.noAccessor){let s=Symbol(),i=this.getPropertyDescriptor(e,s,t);i!==void 0&&St(this.prototype,e,i)}}static getPropertyDescriptor(e,t,s){let{get:i,set:o}=Tt(this.prototype,e)??{get(){return this[t]},set(l){this[t]=l}};return{get:i,set(l){let h=i?.call(this);o?.call(this,l),this.requestUpdate(e,h,s)},configurable:!0,enumerable:!0}}static getPropertyOptions(e){return this.elementProperties.get(e)??Pe}static _$Ei(){if(this.hasOwnProperty(z("elementProperties")))return;let e=Mt(this);e.finalize(),e.l!==void 0&&(this.l=[...e.l]),this.elementProperties=new Map(e.elementProperties)}static finalize(){if(this.hasOwnProperty(z("finalized")))return;if(this.finalized=!0,this._$Ei(),this.hasOwnProperty(z("properties"))){let t=this.properties,s=[...Pt(t),...Rt(t)];for(let i of s)this.createProperty(i,t[i])}let e=this[Symbol.metadata];if(e!==null){let t=litPropertyMetadata.get(e);if(t!==void 0)for(let[s,i]of t)this.elementProperties.set(s,i)}this._$Eh=new Map;for(let[t,s]of this.elementProperties){let i=this._$Eu(t,s);i!==void 0&&this._$Eh.set(i,t)}this.elementStyles=this.finalizeStyles(this.styles)}static finalizeStyles(e){let t=[];if(Array.isArray(e)){let s=new Set(e.flat(1/0).reverse());for(let i of s)t.unshift(ie(i))}else e!==void 0&&t.push(ie(e));return t}static _$Eu(e,t){let s=t.attribute;return s===!1?void 0:typeof s=="string"?s:typeof e=="string"?e.toLowerCase():void 0}constructor(){super(),this._$Ep=void 0,this.isUpdatePending=!1,this.hasUpdated=!1,this._$Em=null,this._$Ev()}_$Ev(){this._$ES=new Promise(e=>this.enableUpdating=e),this._$AL=new Map,this._$E_(),this.requestUpdate(),this.constructor.l?.forEach(e=>e(this))}addController(e){(this._$EO??=new Set).add(e),this.renderRoot!==void 0&&this.isConnected&&e.hostConnected?.()}removeController(e){this._$EO?.delete(e)}_$E_(){let e=new Map,t=this.constructor.elementProperties;for(let s of t.keys())this.hasOwnProperty(s)&&(e.set(s,this[s]),delete this[s]);e.size>0&&(this._$Ep=e)}createRenderRoot(){let e=this.shadowRoot??this.attachShadow(this.constructor.shadowRootOptions);return Se(e,this.constructor.elementStyles),e}connectedCallback(){this.renderRoot??=this.createRenderRoot(),this.enableUpdating(!0),this._$EO?.forEach(e=>e.hostConnected?.())}enableUpdating(e){}disconnectedCallback(){this._$EO?.forEach(e=>e.hostDisconnected?.())}attributeChangedCallback(e,t,s){this._$AK(e,s)}_$ET(e,t){let s=this.constructor.elementProperties.get(e),i=this.constructor._$Eu(e,s);if(i!==void 0&&s.reflect===!0){let o=(s.converter?.toAttribute!==void 0?s.converter:ae).toAttribute(t,s.type);this._$Em=e,o==null?this.removeAttribute(i):this.setAttribute(i,o),this._$Em=null}}_$AK(e,t){let s=this.constructor,i=s._$Eh.get(e);if(i!==void 0&&this._$Em!==i){let o=s.getPropertyOptions(i),l=typeof o.converter=="function"?{fromAttribute:o.converter}:o.converter?.fromAttribute!==void 0?o.converter:ae;this._$Em=i;let h=l.fromAttribute(t,o.type);this[i]=h??this._$Ej?.get(i)??h,this._$Em=null}}requestUpdate(e,t,s,i=!1,o){if(e!==void 0){let l=this.constructor;if(i===!1&&(o=this[e]),s??=l.getPropertyOptions(e),!((s.hasChanged??Re)(o,t)||s.useDefault&&s.reflect&&o===this._$Ej?.get(e)&&!this.hasAttribute(l._$Eu(e,s))))return;this.C(e,t,s)}this.isUpdatePending===!1&&(this._$ES=this._$EP())}C(e,t,{useDefault:s,reflect:i,wrapped:o},l){s&&!(this._$Ej??=new Map).has(e)&&(this._$Ej.set(e,l??t??this[e]),o!==!0||l!==void 0)||(this._$AL.has(e)||(this.hasUpdated||s||(t=void 0),this._$AL.set(e,t)),i===!0&&this._$Em!==e&&(this._$Eq??=new Set).add(e))}async _$EP(){this.isUpdatePending=!0;try{await this._$ES}catch(t){Promise.reject(t)}let e=this.scheduleUpdate();return e!=null&&await e,!this.isUpdatePending}scheduleUpdate(){return this.performUpdate()}performUpdate(){if(!this.isUpdatePending)return;if(!this.hasUpdated){if(this.renderRoot??=this.createRenderRoot(),this._$Ep){for(let[i,o]of this._$Ep)this[i]=o;this._$Ep=void 0}let s=this.constructor.elementProperties;if(s.size>0)for(let[i,o]of s){let{wrapped:l}=o,h=this[i];l!==!0||this._$AL.has(i)||h===void 0||this.C(i,void 0,o,h)}}let e=!1,t=this._$AL;try{e=this.shouldUpdate(t),e?(this.willUpdate(t),this._$EO?.forEach(s=>s.hostUpdate?.()),this.update(t)):this._$EM()}catch(s){throw e=!1,this._$EM(),s}e&&this._$AE(t)}willUpdate(e){}_$AE(e){this._$EO?.forEach(t=>t.hostUpdated?.()),this.hasUpdated||(this.hasUpdated=!0,this.firstUpdated(e)),this.updated(e)}_$EM(){this._$AL=new Map,this.isUpdatePending=!1}get updateComplete(){return this.getUpdateComplete()}getUpdateComplete(){return this._$ES}shouldUpdate(e){return!0}update(e){this._$Eq&&=this._$Eq.forEach(t=>this._$ET(t,this[t])),this._$EM()}updated(e){}firstUpdated(e){}};k.elementStyles=[],k.shadowRootOptions={mode:"open"},k[z("elementProperties")]=new Map,k[z("finalized")]=new Map,Nt?.({ReactiveElement:k}),(D.reactiveElementVersions??=[]).push("2.1.2");var ne=globalThis,Me=r=>r,F=ne.trustedTypes,Le=F?F.createPolicy("lit-html",{createHTML:r=>r}):void 0,le="$lit$",x=`lit$${Math.random().toFixed(9).slice(2)}$`,de="?"+x,zt=`<${de}>`,S=document,q=()=>S.createComment(""),U=r=>r===null||typeof r!="object"&&typeof r!="function",ce=Array.isArray,Oe=r=>ce(r)||typeof r?.[Symbol.iterator]=="function",oe=`[ 	
+\f\r]`,H=/<(?:(!--|\/[^a-zA-Z])|(\/?[a-zA-Z][^>\s]*)|(\/?$))/g,Ne=/-->/g,ze=/>/g,C=RegExp(`>|${oe}(?:([^\\s"'>=/]+)(${oe}*=${oe}*(?:[^ 	
+\f\r"'\`<>=]|("|')|))|$)`,"g"),He=/'/g,qe=/"/g,Ie=/^(?:script|style|textarea|title)$/i,he=r=>(e,...t)=>({_$litType$:r,strings:e,values:t}),a=he(1),er=he(2),tr=he(3),_=Symbol.for("lit-noChange"),n=Symbol.for("lit-nothing"),Ue=new WeakMap,E=S.createTreeWalker(S,129);function We(r,e){if(!ce(r)||!r.hasOwnProperty("raw"))throw Error("invalid template strings array");return Le!==void 0?Le.createHTML(e):e}var je=(r,e)=>{let t=r.length-1,s=[],i,o=e===2?"<svg>":e===3?"<math>":"",l=H;for(let h=0;h<t;h++){let d=r[h],u,m,c=-1,f=0;for(;f<d.length&&(l.lastIndex=f,m=l.exec(d),m!==null);)f=l.lastIndex,l===H?m[1]==="!--"?l=Ne:m[1]!==void 0?l=ze:m[2]!==void 0?(Ie.test(m[2])&&(i=RegExp("</"+m[2],"g")),l=C):m[3]!==void 0&&(l=C):l===C?m[0]===">"?(l=i??H,c=-1):m[1]===void 0?c=-2:(c=l.lastIndex-m[2].length,u=m[1],l=m[3]===void 0?C:m[3]==='"'?qe:He):l===qe||l===He?l=C:l===Ne||l===ze?l=H:(l=C,i=void 0);let p=l===C&&r[h+1].startsWith("/>")?" ":"";o+=l===H?d+zt:c>=0?(s.push(u),d.slice(0,c)+le+d.slice(c)+x+p):d+x+(c===-2?h:p)}return[We(r,o+(r[t]||"<?>")+(e===2?"</svg>":e===3?"</math>":"")),s]},O=class r{constructor({strings:e,_$litType$:t},s){let i;this.parts=[];let o=0,l=0,h=e.length-1,d=this.parts,[u,m]=je(e,t);if(this.el=r.createElement(u,s),E.currentNode=this.el.content,t===2||t===3){let c=this.el.content.firstChild;c.replaceWith(...c.childNodes)}for(;(i=E.nextNode())!==null&&d.length<h;){if(i.nodeType===1){if(i.hasAttributes())for(let c of i.getAttributeNames())if(c.endsWith(le)){let f=m[l++],p=i.getAttribute(c).split(x),b=/([.?@])?(.*)/.exec(f);d.push({type:1,index:o,name:b[2],strings:p,ctor:b[1]==="."?V:b[1]==="?"?J:b[1]==="@"?K:P}),i.removeAttribute(c)}else c.startsWith(x)&&(d.push({type:6,index:o}),i.removeAttribute(c));if(Ie.test(i.tagName)){let c=i.textContent.split(x),f=c.length-1;if(f>0){i.textContent=F?F.emptyScript:"";for(let p=0;p<f;p++)i.append(c[p],q()),E.nextNode(),d.push({type:2,index:++o});i.append(c[f],q())}}}else if(i.nodeType===8)if(i.data===de)d.push({type:2,index:o});else{let c=-1;for(;(c=i.data.indexOf(x,c+1))!==-1;)d.push({type:7,index:o}),c+=x.length-1}o++}}static createElement(e,t){let s=S.createElement("template");return s.innerHTML=e,s}};function T(r,e,t=r,s){if(e===_)return e;let i=s!==void 0?t._$Co?.[s]:t._$Cl,o=U(e)?void 0:e._$litDirective$;return i?.constructor!==o&&(i?._$AO?.(!1),o===void 0?i=void 0:(i=new o(r),i._$AT(r,t,s)),s!==void 0?(t._$Co??=[])[s]=i:t._$Cl=i),i!==void 0&&(e=T(r,i._$AS(r,e.values),i,s)),e}var B=class{constructor(e,t){this._$AV=[],this._$AN=void 0,this._$AD=e,this._$AM=t}get parentNode(){return this._$AM.parentNode}get _$AU(){return this._$AM._$AU}u(e){let{el:{content:t},parts:s}=this._$AD,i=(e?.creationScope??S).importNode(t,!0);E.currentNode=i;let o=E.nextNode(),l=0,h=0,d=s[0];for(;d!==void 0;){if(l===d.index){let u;d.type===2?u=new R(o,o.nextSibling,this,e):d.type===1?u=new d.ctor(o,d.name,d.strings,this,e):d.type===6&&(u=new Z(o,this,e)),this._$AV.push(u),d=s[++h]}l!==d?.index&&(o=E.nextNode(),l++)}return E.currentNode=S,i}p(e){let t=0;for(let s of this._$AV)s!==void 0&&(s.strings!==void 0?(s._$AI(e,s,t),t+=s.strings.length-2):s._$AI(e[t])),t++}},R=class r{get _$AU(){return this._$AM?._$AU??this._$Cv}constructor(e,t,s,i){this.type=2,this._$AH=n,this._$AN=void 0,this._$AA=e,this._$AB=t,this._$AM=s,this.options=i,this._$Cv=i?.isConnected??!0}get parentNode(){let e=this._$AA.parentNode,t=this._$AM;return t!==void 0&&e?.nodeType===11&&(e=t.parentNode),e}get startNode(){return this._$AA}get endNode(){return this._$AB}_$AI(e,t=this){e=T(this,e,t),U(e)?e===n||e==null||e===""?(this._$AH!==n&&this._$AR(),this._$AH=n):e!==this._$AH&&e!==_&&this._(e):e._$litType$!==void 0?this.$(e):e.nodeType!==void 0?this.T(e):Oe(e)?this.k(e):this._(e)}O(e){return this._$AA.parentNode.insertBefore(e,this._$AB)}T(e){this._$AH!==e&&(this._$AR(),this._$AH=this.O(e))}_(e){this._$AH!==n&&U(this._$AH)?this._$AA.nextSibling.data=e:this.T(S.createTextNode(e)),this._$AH=e}$(e){let{values:t,_$litType$:s}=e,i=typeof s=="number"?this._$AC(e):(s.el===void 0&&(s.el=O.createElement(We(s.h,s.h[0]),this.options)),s);if(this._$AH?._$AD===i)this._$AH.p(t);else{let o=new B(i,this),l=o.u(this.options);o.p(t),this.T(l),this._$AH=o}}_$AC(e){let t=Ue.get(e.strings);return t===void 0&&Ue.set(e.strings,t=new O(e)),t}k(e){ce(this._$AH)||(this._$AH=[],this._$AR());let t=this._$AH,s,i=0;for(let o of e)i===t.length?t.push(s=new r(this.O(q()),this.O(q()),this,this.options)):s=t[i],s._$AI(o),i++;i<t.length&&(this._$AR(s&&s._$AB.nextSibling,i),t.length=i)}_$AR(e=this._$AA.nextSibling,t){for(this._$AP?.(!1,!0,t);e!==this._$AB;){let s=Me(e).nextSibling;Me(e).remove(),e=s}}setConnected(e){this._$AM===void 0&&(this._$Cv=e,this._$AP?.(e))}},P=class{get tagName(){return this.element.tagName}get _$AU(){return this._$AM._$AU}constructor(e,t,s,i,o){this.type=1,this._$AH=n,this._$AN=void 0,this.element=e,this.name=t,this._$AM=i,this.options=o,s.length>2||s[0]!==""||s[1]!==""?(this._$AH=Array(s.length-1).fill(new String),this.strings=s):this._$AH=n}_$AI(e,t=this,s,i){let o=this.strings,l=!1;if(o===void 0)e=T(this,e,t,0),l=!U(e)||e!==this._$AH&&e!==_,l&&(this._$AH=e);else{let h=e,d,u;for(e=o[0],d=0;d<o.length-1;d++)u=T(this,h[s+d],t,d),u===_&&(u=this._$AH[d]),l||=!U(u)||u!==this._$AH[d],u===n?e=n:e!==n&&(e+=(u??"")+o[d+1]),this._$AH[d]=u}l&&!i&&this.j(e)}j(e){e===n?this.element.removeAttribute(this.name):this.element.setAttribute(this.name,e??"")}},V=class extends P{constructor(){super(...arguments),this.type=3}j(e){this.element[this.name]=e===n?void 0:e}},J=class extends P{constructor(){super(...arguments),this.type=4}j(e){this.element.toggleAttribute(this.name,!!e&&e!==n)}},K=class extends P{constructor(e,t,s,i,o){super(e,t,s,i,o),this.type=5}_$AI(e,t=this){if((e=T(this,e,t,0)??n)===_)return;let s=this._$AH,i=e===n&&s!==n||e.capture!==s.capture||e.once!==s.once||e.passive!==s.passive,o=e!==n&&(s===n||i);i&&this.element.removeEventListener(this.name,this,s),o&&this.element.addEventListener(this.name,this,e),this._$AH=e}handleEvent(e){typeof this._$AH=="function"?this._$AH.call(this.options?.host??this.element,e):this._$AH.handleEvent(e)}},Z=class{constructor(e,t,s){this.element=e,this.type=6,this._$AN=void 0,this._$AM=t,this.options=s}get _$AU(){return this._$AM._$AU}_$AI(e){T(this,e)}},De={M:le,P:x,A:de,C:1,L:je,R:B,D:Oe,V:T,I:R,H:P,N:J,U:K,B:V,F:Z},Ht=ne.litHtmlPolyfillSupport;Ht?.(O,R),(ne.litHtmlVersions??=[]).push("3.3.3");var Fe=(r,e,t)=>{let s=t?.renderBefore??e,i=s._$litPart$;if(i===void 0){let o=t?.renderBefore??null;s._$litPart$=i=new R(e.insertBefore(q(),o),o,void 0,t??{})}return i._$AI(r),i};var pe=globalThis,v=class extends k{constructor(){super(...arguments),this.renderOptions={host:this},this._$Do=void 0}createRenderRoot(){let e=super.createRenderRoot();return this.renderOptions.renderBefore??=e.firstChild,e}update(e){let t=this.render();this.hasUpdated||(this.renderOptions.isConnected=this.isConnected),super.update(e),this._$Do=Fe(t,this.renderRoot,this.renderOptions)}connectedCallback(){super.connectedCallback(),this._$Do?.setConnected(!0)}disconnectedCallback(){super.disconnectedCallback(),this._$Do?.setConnected(!1)}render(){return _}};v._$litElement$=!0,v.finalized=!0,pe.litElementHydrateSupport?.({LitElement:v});var qt=pe.litElementPolyfillSupport;qt?.({LitElement:v});(pe.litElementVersions??=[]).push("4.2.2");var Ut=document.querySelector('meta[name="airlock-token"]'),Be=Ut?.content??"",ue=class extends Error{status;constructor(e,t){super(t),this.status=e}};function $(r){return Ve(r,{headers:{"X-Airlock-Token":Be,Accept:"application/json"},credentials:"same-origin",cache:"no-store"})}function y(r,e){return Ve(r,{method:"POST",headers:{"X-Airlock-Token":Be,Accept:"application/json","Content-Type":"application/json"},credentials:"same-origin",cache:"no-store",body:JSON.stringify(e)})}async function Ve(r,e){let t=await fetch(r,e);if(!t.ok){let s=`The server answered ${t.status}.`;try{let i=await t.json();typeof i.error=="string"&&i.error!==""&&(s=i.error)}catch{}throw new ue(t.status,s)}return await t.json()}var Je=()=>$("api/v1/status"),G=["read","control","configure:entity","configure:helper"],fe=()=>$("api/v1/clients");async function X(){let r=await fe(),e=[];for(let t of r.clients??[])e.some(s=>s.id===t.id&&s.profile===t.profile)||e.push(t);return e.sort((t,s)=>t.id===s.id?t.profile.localeCompare(s.profile):t.id<s.id?-1:1),{clients:e}}var Ke=()=>$("api/v1/clients/waiting");function Ze(r,e,t){return y("api/v1/clients/decide",{code:r,approve:e,profile:t})}function Ge(r){return y("api/v1/halt",{engage:r})}function Xe(r){return y("api/v1/clients/revoke",{grant:r})}function Qe(r,e,t){let s=new URLSearchParams({client:r});return e!==""&&s.set("area",e),t!==""&&s.set("domain",t),$(`api/v1/in-force?${s.toString()}`)}function Ye(r,e){let t=new URLSearchParams({entity:r,client:e});return $(`api/v1/explain?${t.toString()}`)}var et=()=>$("api/v1/tools");function tt(r,e,t){return y("api/v1/what-if",{client:r,tool:e,arguments:t})}function rt(r){return $(r>0?`api/v1/audit?before=${r}`:"api/v1/audit")}var st=()=>$("api/v1/changes");function it(r){return y("api/v1/changes/undo",{id:r})}var at=()=>$("api/v1/approvals");function ot(r,e){return y("api/v1/approvals/decide",{id:r,approve:e})}var nt=()=>$("api/v1/rules");function lt(r,e){return y("api/v1/rules/check",{base:r,rules:e})}function dt(r,e,t){return y("api/v1/rules",{base:r,rules:e,shown:t})}function ct(r){return y("api/v1/rules/accept",{shown:r})}function ht(){return y("api/v1/rules/reset",{})}var pt=()=>$("api/v1/presets");var Ot=1e4;function It(r){return r<60?`${r} s`:`${Math.floor(r/60)} min ${r%60} s`}function Wt(r){return r.change?r.change.creation?"Creates":r.change.deletion?"Deletes":"Changes":""}var ge=class extends v{static properties={waiting:{state:!0},error:{state:!0},failure:{state:!0},message:{state:!0},busy:{state:!0}};request=0;timer;constructor(){super(),this.waiting=void 0,this.error="",this.failure="",this.message="",this.busy=""}static styles=g`
     :host {
       display: block;
     }
@@ -88,20 +88,20 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
       overflow-wrap: anywhere;
       white-space: pre-wrap;
     }
-  `;connectedCallback(){super.connectedCallback(),this.load(),this.timer=window.setInterval(()=>{this.busy===""&&this.load()},Pt)}disconnectedCallback(){super.disconnectedCallback(),window.clearInterval(this.timer),this.timer=void 0}async load(){let e=++this.request;try{let t=await rt();if(e!==this.request)return;this.waiting=t.approvals,this.error=""}catch(t){e===this.request&&(this.error=t instanceof Error?t.message:String(t))}}async decide(e,t){if(this.busy===""){this.busy=e;try{await it(e,t),this.message=t?"Approved. The call runs when the application repeats it.":"Denied. The call does not run.",this.failure=""}catch(r){this.message="",this.failure=r instanceof Error?r.message:String(r)}finally{this.busy="",await this.load()}}}render(){return o`
-      ${this.error?o`<div class="alert" role="alert">${this.error}</div>`:l}
-      ${this.failure?o`<div class="alert" role="alert">${this.failure}</div>`:l}
-      ${this.message?o`<div class="done" role="status">${this.message}</div>`:l}
-      ${this.waiting?this.renderList(this.waiting):l}
-    `}renderList(e){return e.length===0?o`<p>No call is waiting.</p>`:e.map(t=>this.renderCall(t))}renderCall(e){let t=e.change;return o`<section>
+  `;connectedCallback(){super.connectedCallback(),this.load(),this.timer=window.setInterval(()=>{this.busy===""&&this.load()},Ot)}disconnectedCallback(){super.disconnectedCallback(),window.clearInterval(this.timer),this.timer=void 0}async load(){let e=++this.request;try{let t=await at();if(e!==this.request)return;this.waiting=t.approvals,this.error=""}catch(t){e===this.request&&(this.error=t instanceof Error?t.message:String(t))}}async decide(e,t){if(this.busy===""){this.busy=e;try{await ot(e,t),this.message=t?"Approved. The call runs when the application repeats it.":"Denied. The call does not run.",this.failure=""}catch(s){this.message="",this.failure=s instanceof Error?s.message:String(s)}finally{this.busy="",await this.load()}}}render(){return a`
+      ${this.error?a`<div class="alert" role="alert">${this.error}</div>`:n}
+      ${this.failure?a`<div class="alert" role="alert">${this.failure}</div>`:n}
+      ${this.message?a`<div class="done" role="status">${this.message}</div>`:n}
+      ${this.waiting?this.renderList(this.waiting):n}
+    `}renderList(e){return e.length===0?a`<p>No call is waiting.</p>`:e.map(t=>this.renderCall(t))}renderCall(e){let t=e.change;return a`<section>
       <p><strong>${e.summary}</strong></p>
       <dl>
-        ${e.entities.map(r=>o`<dt>Entity</dt>
-              <dd>${r.id}${r.name?` — ${r.name}`:""}</dd>
+        ${e.entities.map(s=>a`<dt>Entity</dt>
+              <dd>${s.id}${s.name?` — ${s.name}`:""}</dd>
               <dt>State now</dt>
-              <dd>${r.known?r.state:"not known"}</dd>`)}
-        ${t?o`<dt>${Mt(e)}</dt>
-              <dd>${t.kind}${t.object?` ${t.object}`:""}${t.name?` — ${t.name}`:""}</dd>`:l}
+              <dd>${s.known?s.state:"not known"}</dd>`)}
+        ${t?a`<dt>${Wt(e)}</dt>
+              <dd>${t.kind}${t.object?` ${t.object}`:""}${t.name?` — ${t.name}`:""}</dd>`:n}
         <dt>Requested by</dt>
         <dd>${e.client_name?`${e.client_name} (${e.client})`:e.client}</dd>
         <dt>Tool</dt>
@@ -109,9 +109,9 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
         <dt>Arguments</dt>
         <dd><code>${e.arguments}</code></dd>
         <dt>Waiting since</dt>
-        <dd>${Rt(e.waiting_seconds)}</dd>
+        <dd>${It(e.waiting_seconds)}</dd>
       </dl>
-      ${t?o`<div class="scroll">
+      ${t?a`<div class="scroll">
               <table>
                 <thead>
                   <tr>
@@ -121,13 +121,13 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
                   </tr>
                 </thead>
                 <tbody>
-                  ${t.rows.map(r=>this.renderRow(r))}
+                  ${t.rows.map(s=>this.renderRow(s))}
                 </tbody>
               </table>
             </div>
             <p class="note">
               ${t.creation?"This object is new: every value in the table was chosen by the application. ":`The column "Now" was read from Home Assistant by ha-airlock${t.deletion?"":'; the column "After" is what the application asks for'}. If the object changes before the call runs, the approval does not apply. `}${t.note??""}
-            </p>`:l}
+            </p>`:n}
       <p class="note">
         The line in bold was written by ha-airlock from the arguments, not by the application. The approval is for
         exactly this call, once.
@@ -136,11 +136,11 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
         ${this.busy===e.id?"Sending …":"Approve"}
       </button>
       <button ?disabled=${this.busy!==""} @click=${()=>{this.decide(e.id,!1)}}>Deny</button>
-    </section>`}renderRow(e){return o`<tr class=${e.changed?"changed":""}>
+    </section>`}renderRow(e){return a`<tr class=${e.changed?"changed":""}>
       <td>${e.field}</td>
-      <td>${e.in_before?o`<code>${e.before}</code>`:l}</td>
-      <td>${e.in_after?o`<code>${e.after}</code>`:l}</td>
-    </tr>`}};customElements.define("airlock-approvals",ue);var st=400;function Lt(i){if(i==null)return"";let e=JSON.stringify(i),t=Array.from(e);return t.length>st?`${t.slice(0,st).join("")} …`:e}function Nt(i){return i.replace("T"," ").replace(/(\.\d+)?Z$/,"")}var ge=class extends v{static properties={page:{state:!0},from:{state:!0},error:{state:!0},loading:{state:!0}};request=0;constructor(){super(),this.page=void 0,this.from=0,this.error="",this.loading=!1}static styles=f`
+      <td>${e.in_before?a`<code>${e.before}</code>`:n}</td>
+      <td>${e.in_after?a`<code>${e.after}</code>`:n}</td>
+    </tr>`}};customElements.define("airlock-approvals",ge);var ut=400;function jt(r){if(r==null)return"";let e=JSON.stringify(r),t=Array.from(e);return t.length>ut?`${t.slice(0,ut).join("")} …`:e}function Dt(r){return r.replace("T"," ").replace(/(\.\d+)?Z$/,"")}var ve=class extends v{static properties={page:{state:!0},from:{state:!0},error:{state:!0},loading:{state:!0}};request=0;constructor(){super(),this.page=void 0,this.from=0,this.error="",this.loading=!1}static styles=g`
     :host {
       display: block;
     }
@@ -211,14 +211,14 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
     small {
       color: var(--secondary-text-color);
     }
-  `;connectedCallback(){super.connectedCallback(),this.load(0)}async load(e){let t=++this.request;this.loading=!0;try{let r=await Ye(e);if(t!==this.request)return;this.page=r,this.from=e,this.error=""}catch(r){t===this.request&&(this.error=r instanceof Error?r.message:String(r))}finally{t===this.request&&(this.loading=!1)}}render(){let e=this.page;return o`
-      ${this.error?o`<div class="alert" role="alert">${this.error}</div>`:l}
-      ${e?this.renderPage(e):l}
-    `}renderPage(e){return o`
-      ${e.broken?o`<div class="alert" role="alert">
+  `;connectedCallback(){super.connectedCallback(),this.load(0)}async load(e){let t=++this.request;this.loading=!0;try{let s=await rt(e);if(t!==this.request)return;this.page=s,this.from=e,this.error=""}catch(s){t===this.request&&(this.error=s instanceof Error?s.message:String(s))}finally{t===this.request&&(this.loading=!1)}}render(){let e=this.page;return a`
+      ${this.error?a`<div class="alert" role="alert">${this.error}</div>`:n}
+      ${e?this.renderPage(e):n}
+    `}renderPage(e){return a`
+      ${e.broken?a`<div class="alert" role="alert">
             <strong>The audit log is not intact.</strong> ${e.broken}. The records below are the ones before the
             break.
-          </div>`:o`<p class="ok">
+          </div>`:a`<p class="ok">
             The chain holds for all ${e.verified} records, and the file ends with the last line this server wrote.
           </p>`}
       <p class="note">
@@ -247,26 +247,26 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
             </tr>
           </thead>
           <tbody>
-            ${e.records.length===0?o`<tr>
+            ${e.records.length===0?a`<tr>
                   <td colspan="7">${this.from===0?"Nothing is recorded yet.":"No older record."}</td>
                 </tr>`:e.records.map(t=>this.renderRecord(t))}
           </tbody>
         </table>
       </div>
-    `}renderRecord(e){let t=Lt(e.arguments),r=e.rules??[];return o`<tr>
+    `}renderRecord(e){let t=jt(e.arguments),s=e.rules??[];return a`<tr>
       <td class="nowrap">${e.seq}</td>
-      <td class="nowrap">${Nt(e.time)}</td>
+      <td class="nowrap">${Dt(e.time)}</td>
       <td>${e.event}</td>
-      <td>${e.client??""}${e.approver?o`<br /><small>by ${e.approver}</small>`:l}</td>
-      <td>${e.tool??""}${t?o`<br /><code>${t}</code>`:l}</td>
+      <td>${e.client??""}${e.approver?a`<br /><small>by ${e.approver}</small>`:n}</td>
+      <td>${e.tool??""}${t?a`<br /><code>${t}</code>`:n}</td>
       <td>
         ${e.decision??""}${e.omitted?` · ${e.omitted} omitted`:""}
-        ${r.length>0?o`<br /><small>${r.join(", ")}</small>`:l}
+        ${s.length>0?a`<br /><small>${s.join(", ")}</small>`:n}
       </td>
       <td>
-        ${e.result??""}${e.duration_ms?o`<br /><small>${e.duration_ms} ms</small>`:l}
+        ${e.result??""}${e.duration_ms?a`<br /><small>${e.duration_ms} ms</small>`:n}
       </td>
-    </tr>`}};customElements.define("airlock-audit",ge);var fe=class extends v{static properties={header:{}};constructor(){super(),this.header=""}static styles=f`
+    </tr>`}};customElements.define("airlock-audit",ve);var me=class extends v{static properties={header:{}};constructor(){super(),this.header=""}static styles=g`
     :host {
       display: block;
       background: var(--card-background-color);
@@ -283,8 +283,8 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
     .content {
       padding: var(--ha-space-4);
     }
-  `;render(){return o`${this.header?o`<h2>${this.header}</h2>`:null}
-      <div class="content"><slot></slot></div>`}};customElements.define("airlock-card",fe);function ot(i){return i.replace("T"," ").replace(/:\d\d(\.\d+)?Z$/,"")}function Ht(i){return i.change.creation?"Created":i.change.deletion?"Deleted":"Changed"}var ve=class extends v{static properties={made:{state:!0},error:{state:!0},failure:{state:!0},message:{state:!0},busy:{state:!0}};request=0;constructor(){super(),this.made=void 0,this.error="",this.failure="",this.message="",this.busy=""}static styles=f`
+  `;render(){return a`${this.header?a`<h2>${this.header}</h2>`:null}
+      <div class="content"><slot></slot></div>`}};customElements.define("airlock-card",me);function ft(r){return r.replace("T"," ").replace(/:\d\d(\.\d+)?Z$/,"")}function Ft(r){return r.change.creation?"Created":r.change.deletion?"Deleted":"Changed"}var be=class extends v{static properties={made:{state:!0},error:{state:!0},failure:{state:!0},message:{state:!0},busy:{state:!0}};request=0;constructor(){super(),this.made=void 0,this.error="",this.failure="",this.message="",this.busy=""}static styles=g`
     :host {
       display: block;
     }
@@ -359,23 +359,23 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
     code {
       font-size: var(--ha-font-size-s);
     }
-  `;connectedCallback(){super.connectedCallback(),this.load()}async load(){let e=++this.request;try{let t=await et();if(e!==this.request)return;this.made=t.changes,this.error=""}catch(t){e===this.request&&(this.error=t instanceof Error?t.message:String(t))}}async undo(e){if(this.busy===""){this.busy=e;try{await tt(e),this.message="Undone. The object is as it was before the change.",this.failure=""}catch(t){this.message="",this.failure=t instanceof Error?t.message:String(t)}finally{this.busy="",await this.load()}}}render(){return o`
-      ${this.error?o`<div class="alert" role="alert">${this.error}</div>`:l}
-      ${this.failure?o`<div class="alert" role="alert">${this.failure}</div>`:l}
-      ${this.message?o`<div class="done" role="status">${this.message}</div>`:l}
-      ${this.made?this.renderList(this.made):l}
-    `}renderList(e){return e.length===0?o`<p>No configuration was changed through ha-airlock.</p>`:o`
+  `;connectedCallback(){super.connectedCallback(),this.load()}async load(){let e=++this.request;try{let t=await st();if(e!==this.request)return;this.made=t.changes,this.error=""}catch(t){e===this.request&&(this.error=t instanceof Error?t.message:String(t))}}async undo(e){if(this.busy===""){this.busy=e;try{await it(e),this.message="Undone. The object is as it was before the change.",this.failure=""}catch(t){this.message="",this.failure=t instanceof Error?t.message:String(t)}finally{this.busy="",await this.load()}}}render(){return a`
+      ${this.error?a`<div class="alert" role="alert">${this.error}</div>`:n}
+      ${this.failure?a`<div class="alert" role="alert">${this.failure}</div>`:n}
+      ${this.message?a`<div class="done" role="status">${this.message}</div>`:n}
+      ${this.made?this.renderList(this.made):n}
+    `}renderList(e){return e.length===0?a`<p>No configuration was changed through ha-airlock.</p>`:a`
       <p class="note">
         Times are UTC. "After" is what Home Assistant held once the change was made, read back by ha-airlock. Undo
         writes "Before" back, and only if the object is still as "After" shows it; that is checked when you press it.
       </p>
       ${e.map(t=>this.renderChange(t))}
-    `}renderChange(e){let t=e.change;return o`<section>
+    `}renderChange(e){let t=e.change;return a`<section>
       <p>
-        <strong>${Ht(e)} ${t.kind}${t.object?` ${t.object}`:""}</strong>
-        ${e.failed?o`<span class="warn">— not made: ${e.failed}</span>`:e.undone?o`— undone ${ot(e.undone.time)} <small>by ${e.undone.by}</small>`:l}
+        <strong>${Ft(e)} ${t.kind}${t.object?` ${t.object}`:""}</strong>
+        ${e.failed?a`<span class="warn">— not made: ${e.failed}</span>`:e.undone?a`— undone ${ft(e.undone.time)} <small>by ${e.undone.by}</small>`:n}
         <br /><small
-          >${ot(e.time)} · ${e.client_name?`${e.client_name} (${e.client})`:e.client} · ${e.tool}</small
+          >${ft(e.time)} · ${e.client_name?`${e.client_name} (${e.client})`:e.client} · ${e.tool}</small
         >
       </p>
       <details>
@@ -390,19 +390,19 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
               </tr>
             </thead>
             <tbody>
-              ${t.rows.map(r=>this.renderRow(r))}
+              ${t.rows.map(s=>this.renderRow(s))}
             </tbody>
           </table>
         </div>
       </details>
-      ${e.undoable?o`<button ?disabled=${this.busy!==""} @click=${()=>{this.undo(e.id)}}>
+      ${e.undoable?a`<button ?disabled=${this.busy!==""} @click=${()=>{this.undo(e.id)}}>
             ${this.busy===e.id?"Undoing …":"Undo"}
-          </button>`:l}
-    </section>`}renderRow(e){return o`<tr class=${e.changed?"changed":""}>
+          </button>`:n}
+    </section>`}renderRow(e){return a`<tr class=${e.changed?"changed":""}>
       <td>${e.field}</td>
-      <td>${e.in_before?o`<code>${e.before}</code>`:l}</td>
-      <td>${e.in_after?o`<code>${e.after}</code>`:l}</td>
-    </tr>`}};customElements.define("airlock-changes",ve);var at={ATTRIBUTE:1,CHILD:2,PROPERTY:3,BOOLEAN_ATTRIBUTE:4,EVENT:5,ELEMENT:6},nt=i=>(...e)=>({_$litDirective$:i,values:e}),X=class{constructor(e){}get _$AU(){return this._$AM._$AU}_$AT(e,t,r){this._$Ct=e,this._$AM=t,this._$Ci=r}_$AS(e,t){return this.update(e,t)}update(e,t){return this.render(...t)}};var{I:zt}=Ie,lt=i=>i;var dt=()=>document.createComment(""),M=(i,e,t)=>{let r=i._$AA.parentNode,s=e===void 0?i._$AB:e._$AA;if(t===void 0){let a=r.insertBefore(dt(),s),n=r.insertBefore(dt(),s);t=new zt(a,n,i,i.options)}else{let a=t._$AB.nextSibling,n=t._$AM,h=n!==i;if(h){let d;t._$AQ?.(i),t._$AM=i,t._$AP!==void 0&&(d=i._$AU)!==n._$AU&&t._$AP(d)}if(a!==s||h){let d=t._$AA;for(;d!==a;){let u=lt(d).nextSibling;lt(r).insertBefore(d,s),d=u}}}return t},k=(i,e,t=i)=>(i._$AI(e,t),i),qt={},ct=(i,e=qt)=>i._$AH=e,ht=i=>i._$AH,Q=i=>{i._$AR(),i._$AA.remove()};var pt=(i,e,t)=>{let r=new Map;for(let s=e;s<=t;s++)r.set(i[s],s);return r},me=nt(class extends X{constructor(i){if(super(i),i.type!==at.CHILD)throw Error("repeat() can only be used in text expressions")}dt(i,e,t){let r;t===void 0?t=e:e!==void 0&&(r=e);let s=[],a=[],n=0;for(let h of i)s[n]=r?r(h,n):n,a[n]=t(h,n),n++;return{values:a,keys:s}}render(i,e,t){return this.dt(i,e,t).values}update(i,[e,t,r]){let s=ht(i),{values:a,keys:n}=this.dt(e,t,r);if(!Array.isArray(s))return this.ut=n,a;let h=this.ut??=[],d=[],u,m,c=0,g=s.length-1,p=0,b=a.length-1;for(;c<=g&&p<=b;)if(s[c]===null)c++;else if(s[g]===null)g--;else if(h[c]===n[p])d[p]=k(s[c],a[p]),c++,p++;else if(h[g]===n[b])d[b]=k(s[g],a[b]),g--,b--;else if(h[c]===n[b])d[b]=k(s[c],a[b]),M(i,d[b+1],s[c]),c++,b--;else if(h[g]===n[p])d[p]=k(s[g],a[p]),M(i,s[c],s[g]),g--,p++;else if(u===void 0&&(u=pt(n,p,b),m=pt(h,c,g)),u.has(h[c]))if(u.has(h[g])){let $=m.get(n[p]),ee=$!==void 0?s[$]:null;if(ee===null){let _e=M(i,s[c]);k(_e,a[p]),d[p]=_e}else d[p]=k(ee,a[p]),M(i,s[c],ee),s[$]=null;p++}else Q(s[g]),g--;else Q(s[c]),c++;for(;p<=b;){let $=M(i,d[b+1]);k($,a[p]),d[p++]=$}for(;c<=g;){let $=s[c++];$!==null&&Q($)}return this.ut=n,ct(i,d),_}});var Ut=1e4;function ut(i){return i.replace("T"," ").replace(/:\d\d(\.\d+)?Z$/,"")+" UTC"}function Ot(i){return i<60?`${i} s`:`${Math.floor(i/60)} min ${i%60} s`}var be=class extends v{static properties={waiting:{state:!0},approved:{state:!0},profiles:{state:!0},chosen:{state:!0},confirm:{state:!0},error:{state:!0},failure:{state:!0},message:{state:!0},busy:{state:!0}};request=0;timer;constructor(){super(),this.waiting=void 0,this.approved=void 0,this.profiles=[],this.chosen={},this.confirm="",this.error="",this.failure="",this.message="",this.busy=""}static styles=f`
+      <td>${e.in_before?a`<code>${e.before}</code>`:n}</td>
+      <td>${e.in_after?a`<code>${e.after}</code>`:n}</td>
+    </tr>`}};customElements.define("airlock-changes",be);var gt={ATTRIBUTE:1,CHILD:2,PROPERTY:3,BOOLEAN_ATTRIBUTE:4,EVENT:5,ELEMENT:6},vt=r=>(...e)=>({_$litDirective$:r,values:e}),Q=class{constructor(e){}get _$AU(){return this._$AM._$AU}_$AT(e,t,s){this._$Ct=e,this._$AM=t,this._$Ci=s}_$AS(e,t){return this.update(e,t)}update(e,t){return this.render(...t)}};var{I:Bt}=De,mt=r=>r;var bt=()=>document.createComment(""),M=(r,e,t)=>{let s=r._$AA.parentNode,i=e===void 0?r._$AB:e._$AA;if(t===void 0){let o=s.insertBefore(bt(),i),l=s.insertBefore(bt(),i);t=new Bt(o,l,r,r.options)}else{let o=t._$AB.nextSibling,l=t._$AM,h=l!==r;if(h){let d;t._$AQ?.(r),t._$AM=r,t._$AP!==void 0&&(d=r._$AU)!==l._$AU&&t._$AP(d)}if(o!==i||h){let d=t._$AA;for(;d!==o;){let u=mt(d).nextSibling;mt(s).insertBefore(d,i),d=u}}}return t},A=(r,e,t=r)=>(r._$AI(e,t),r),Vt={},$t=(r,e=Vt)=>r._$AH=e,yt=r=>r._$AH,Y=r=>{r._$AR(),r._$AA.remove()};var wt=(r,e,t)=>{let s=new Map;for(let i=e;i<=t;i++)s.set(r[i],i);return s},$e=vt(class extends Q{constructor(r){if(super(r),r.type!==gt.CHILD)throw Error("repeat() can only be used in text expressions")}dt(r,e,t){let s;t===void 0?t=e:e!==void 0&&(s=e);let i=[],o=[],l=0;for(let h of r)i[l]=s?s(h,l):l,o[l]=t(h,l),l++;return{values:o,keys:i}}render(r,e,t){return this.dt(r,e,t).values}update(r,[e,t,s]){let i=yt(r),{values:o,keys:l}=this.dt(e,t,s);if(!Array.isArray(i))return this.ut=l,o;let h=this.ut??=[],d=[],u,m,c=0,f=i.length-1,p=0,b=o.length-1;for(;c<=f&&p<=b;)if(i[c]===null)c++;else if(i[f]===null)f--;else if(h[c]===l[p])d[p]=A(i[c],o[p]),c++,p++;else if(h[f]===l[b])d[b]=A(i[f],o[b]),f--,b--;else if(h[c]===l[b])d[b]=A(i[c],o[b]),M(r,d[b+1],i[c]),c++,b--;else if(h[f]===l[p])d[p]=A(i[f],o[p]),M(r,i[c],i[f]),f--,p++;else if(u===void 0&&(u=wt(l,p,b),m=wt(h,c,f)),u.has(h[c]))if(u.has(h[f])){let w=m.get(l[p]),re=w!==void 0?i[w]:null;if(re===null){let Ae=M(r,i[c]);A(Ae,o[p]),d[p]=Ae}else d[p]=A(re,o[p]),M(r,i[c],re),i[w]=null;p++}else Y(i[f]),f--;else Y(i[c]),c++;for(;p<=b;){let w=M(r,d[b+1]);A(w,o[p]),d[p++]=w}for(;c<=f;){let w=i[c++];w!==null&&Y(w)}return this.ut=l,$t(r,d),_}});var Jt=1e4;function kt(r){return r.replace("T"," ").replace(/:\d\d(\.\d+)?Z$/,"")+" UTC"}function Kt(r){return r<60?`${r} s`:`${Math.floor(r/60)} min ${r%60} s`}var ye=class extends v{static properties={waiting:{state:!0},approved:{state:!0},profiles:{state:!0},chosen:{state:!0},confirm:{state:!0},error:{state:!0},failure:{state:!0},message:{state:!0},busy:{state:!0}};request=0;timer;constructor(){super(),this.waiting=void 0,this.approved=void 0,this.profiles=[],this.chosen={},this.confirm="",this.error="",this.failure="",this.message="",this.busy=""}static styles=g`
     :host {
       display: block;
     }
@@ -476,14 +476,14 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
       color: var(--secondary-text-color);
       font-size: var(--ha-font-size-s);
     }
-  `;connectedCallback(){super.connectedCallback(),this.load(),this.timer=window.setInterval(()=>{this.busy===""&&this.load()},Ut)}disconnectedCallback(){super.disconnectedCallback(),window.clearInterval(this.timer),this.timer=void 0}async load(){let e=++this.request;try{let[t,r]=await Promise.all([Be(),pe()]);if(e!==this.request)return;this.waiting=t.waiting,this.profiles=t.profiles,this.approved=r.clients??[],this.error=""}catch(t){e===this.request&&(this.error=t instanceof Error?t.message:String(t))}}async press(e,t){if(this.busy===""){this.busy=e;try{this.message=await t(),this.failure=""}catch(r){this.message="",this.failure=r instanceof Error?r.message:String(r)}finally{this.busy="",this.confirm="",await this.load()}}}decide(e,t){let r=t?this.chosen[e]??"":"";this.press(e,async()=>(await Ve(e,t,r),t?`Approved with the profile ${r}. The application continues on its own.`:"Denied. The application is told so."))}revoke(e){this.press(e,async()=>(await Ke(e),"Access revoked. The application's tokens no longer work."))}onProfile(e,t){this.chosen={...this.chosen,[e]:t.target.value}}render(){return o`
-      ${this.error?o`<div class="alert" role="alert">${this.error}</div>`:l}
-      ${this.failure?o`<div class="alert" role="alert">${this.failure}</div>`:l}
-      ${this.message?o`<div class="done" role="status">${this.message}</div>`:l}
-      ${this.waiting?this.renderWaiting(this.waiting):l}
-      ${this.approved?this.renderApproved(this.approved):l}
-    `}renderWaiting(e){return o`<h3>Waiting for your approval</h3>
-      ${e.length===0?o`<p>No application is waiting.</p>`:me(e,t=>t.code,t=>this.renderRequest(t))}`}renderRequest(e){let t=this.chosen[e.code]??"";return o`<section>
+  `;connectedCallback(){super.connectedCallback(),this.load(),this.timer=window.setInterval(()=>{this.busy===""&&this.load()},Jt)}disconnectedCallback(){super.disconnectedCallback(),window.clearInterval(this.timer),this.timer=void 0}async load(){let e=++this.request;try{let[t,s]=await Promise.all([Ke(),fe()]);if(e!==this.request)return;this.waiting=t.waiting,this.profiles=t.profiles,this.approved=s.clients??[],this.error=""}catch(t){e===this.request&&(this.error=t instanceof Error?t.message:String(t))}}async press(e,t){if(this.busy===""){this.busy=e;try{this.message=await t(),this.failure=""}catch(s){this.message="",this.failure=s instanceof Error?s.message:String(s)}finally{this.busy="",this.confirm="",await this.load()}}}decide(e,t){let s=t?this.chosen[e]??"":"";this.press(e,async()=>(await Ze(e,t,s),t?`Approved with the profile ${s}. The application continues on its own.`:"Denied. The application is told so."))}revoke(e){this.press(e,async()=>(await Xe(e),"Access revoked. The application's tokens no longer work."))}onProfile(e,t){this.chosen={...this.chosen,[e]:t.target.value}}render(){return a`
+      ${this.error?a`<div class="alert" role="alert">${this.error}</div>`:n}
+      ${this.failure?a`<div class="alert" role="alert">${this.failure}</div>`:n}
+      ${this.message?a`<div class="done" role="status">${this.message}</div>`:n}
+      ${this.waiting?this.renderWaiting(this.waiting):n}
+      ${this.approved?this.renderApproved(this.approved):n}
+    `}renderWaiting(e){return a`<h3>Waiting for your approval</h3>
+      ${e.length===0?a`<p>No application is waiting.</p>`:$e(e,t=>t.code,t=>this.renderRequest(t))}`}renderRequest(e){let t=this.chosen[e.code]??"";return a`<section>
       <div class="code">${e.code}</div>
       <dl>
         <dt>Application</dt>
@@ -492,46 +492,46 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
         <dd>${e.client_host}</dd>
         <dt>Answer goes to</dt>
         <dd>
-          ${e.redirect_host}${e.loopback?o` <span class="warn"
+          ${e.redirect_host}${e.loopback?a` <span class="warn"
                 >— an address on the computer running the application. Any program on that computer can claim to
                 be this application.</span
-              >`:l}
+              >`:n}
         </dd>
         <dt>Waiting since</dt>
-        <dd>${Ot(e.waiting_seconds)}</dd>
+        <dd>${Kt(e.waiting_seconds)}</dd>
       </dl>
       <p class="note">
         Approve only if you started this yourself just now and the code above is the one your browser shows.
       </p>
       <label
         >Profile
-        <select @change=${r=>this.onProfile(e.code,r)}>
+        <select @change=${s=>this.onProfile(e.code,s)}>
           <option value="" ?selected=${t===""}>choose …</option>
-          ${this.profiles.map(r=>o`<option value=${r} ?selected=${r===t}>${r}</option>`)}
+          ${this.profiles.map(s=>a`<option value=${s} ?selected=${s===t}>${s}</option>`)}
         </select>
       </label>
       <button ?disabled=${this.busy!==""||t===""} @click=${()=>this.decide(e.code,!0)}>
         ${this.busy===e.code?"Sending …":"Approve"}
       </button>
       <button ?disabled=${this.busy!==""} @click=${()=>this.decide(e.code,!1)}>Deny</button>
-    </section>`}renderApproved(e){return o`<h3>Approved</h3>
-      ${e.length===0?o`<p>No application is approved.</p>`:me(e,t=>t.grant,t=>this.renderGrant(t))}`}renderGrant(e){return o`<section>
+    </section>`}renderApproved(e){return a`<h3>Approved</h3>
+      ${e.length===0?a`<p>No application is approved.</p>`:$e(e,t=>t.grant,t=>this.renderGrant(t))}`}renderGrant(e){return a`<section>
       <dl>
         <dt>Application</dt>
         <dd>${e.name?`${e.name} (${e.id})`:e.id}</dd>
         <dt>Profile</dt>
         <dd>${e.profile}</dd>
         <dt>Approved</dt>
-        <dd>${ut(e.created)}</dd>
+        <dd>${kt(e.created)}</dd>
         <dt>Last used</dt>
-        <dd>${ut(e.last_used)}</dd>
+        <dd>${kt(e.last_used)}</dd>
       </dl>
-      ${this.confirm===e.grant?o`<p>Revoke this access? The application's tokens stop working at once.</p>
+      ${this.confirm===e.grant?a`<p>Revoke this access? The application's tokens stop working at once.</p>
             <button ?disabled=${this.busy!==""} @click=${()=>this.revoke(e.grant)}>
               ${this.busy===e.grant?"Sending …":"Revoke"}
             </button>
-            <button ?disabled=${this.busy!==""} @click=${()=>this.confirm=""}>Cancel</button>`:o`<button ?disabled=${this.busy!==""} @click=${()=>this.confirm=e.grant}>Revoke access</button>`}
-    </section>`}};customElements.define("airlock-clients",be);var Y=f`
+            <button ?disabled=${this.busy!==""} @click=${()=>this.confirm=""}>Cancel</button>`:a`<button ?disabled=${this.busy!==""} @click=${()=>this.confirm=e.grant}>Revoke access</button>`}
+    </section>`}};customElements.define("airlock-clients",ye);var ee=g`
   .chip {
     display: inline-block;
     padding: 0 var(--ha-space-2);
@@ -561,8 +561,8 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
     display: block;
     color: var(--secondary-text-color);
   }
-`;function L(i){let e=i.effect==="allow"||i.effect==="ask"||i.effect==="deny",t=i.rules??[];return o`${i.effect?o`<span class="chip ${e?i.effect:""}">${i.effect}</span>`:l}${i.no_match?o`<span class="marker">no rule</span>`:l}${i.raised?o`<span class="marker">raised</span>`:l}
-    ${i.stop?o`<span class="rules">stop: ${i.stop}</span>`:t.length>0?o`<span class="rules">${t.join(", ")}</span>`:l}`}var $e=class extends v{static properties={clients:{state:!0},client:{state:!0},area:{state:!0},domain:{state:!0},inForce:{state:!0},explain:{state:!0},error:{state:!0},loading:{state:!0}};request=0;constructor(){super(),this.clients=void 0,this.client="",this.area="",this.domain="",this.inForce=void 0,this.explain=void 0,this.error="",this.loading=!1}static styles=[Y,f`
+`;function L(r){let e=r.effect==="allow"||r.effect==="ask"||r.effect==="deny",t=r.rules??[];return a`${r.effect?a`<span class="chip ${e?r.effect:""}">${r.effect}</span>`:n}${r.no_match?a`<span class="marker">no rule</span>`:n}${r.raised?a`<span class="marker">raised</span>`:n}
+    ${r.stop?a`<span class="rules">stop: ${r.stop}</span>`:t.length>0?a`<span class="rules">${t.join(", ")}</span>`:n}`}var we=class extends v{static properties={clients:{state:!0},client:{state:!0},area:{state:!0},domain:{state:!0},inForce:{state:!0},explain:{state:!0},error:{state:!0},loading:{state:!0}};request=0;constructor(){super(),this.clients=void 0,this.client="",this.area="",this.domain="",this.inForce=void 0,this.explain=void 0,this.error="",this.loading=!1}static styles=[ee,g`
     :host {
       display: block;
     }
@@ -679,12 +679,12 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
       margin: 0;
       padding-left: var(--ha-space-4);
     }
-  `];connectedCallback(){super.connectedCallback(),this.loadClients()}fail(e){this.error=e instanceof Error?e.message:String(e),this.inForce=void 0,this.explain=void 0}async loadClients(){let e=++this.request;try{let t=await G();if(e!==this.request)return;this.clients=t.clients??[],this.error="";let r=this.clients[0];r!==void 0&&(this.client=r.id,await this.loadInForce())}catch(t){e===this.request&&(this.clients=void 0,this.fail(t))}}async loadInForce(){let e=++this.request;if(this.inForce=void 0,this.explain=void 0,this.client!==""){this.loading=!0;try{let t=await Ze(this.client,this.area.trim(),this.domain.trim());if(e!==this.request)return;this.inForce=t,this.error=""}catch(t){e===this.request&&this.fail(t)}finally{e===this.request&&(this.loading=!1)}}}async loadExplain(e){let t=++this.request,r=this.client;this.explain=void 0;try{let s=await Ge(e,r);if(t!==this.request)return;this.explain=s,this.error=""}catch(s){t===this.request&&this.fail(s)}}onClient(e){this.client=e.target.value,this.loadInForce()}onSubmit(e){e.preventDefault();let t=new FormData(e.target);this.area=String(t.get("area")??""),this.domain=String(t.get("domain")??""),this.loadInForce()}render(){return this.clients===void 0?this.error?o`<div class="alert" role="alert">${this.error}</div>`:l:this.clients.length===0?o`<p>No MCP client is approved yet, so no rules apply to one.</p>`:o`
+  `];connectedCallback(){super.connectedCallback(),this.loadClients()}fail(e){this.error=e instanceof Error?e.message:String(e),this.inForce=void 0,this.explain=void 0}async loadClients(){let e=++this.request;try{let t=await X();if(e!==this.request)return;this.clients=t.clients??[],this.error="";let s=this.clients[0];s!==void 0&&(this.client=s.id,await this.loadInForce())}catch(t){e===this.request&&(this.clients=void 0,this.fail(t))}}async loadInForce(){let e=++this.request;if(this.inForce=void 0,this.explain=void 0,this.client!==""){this.loading=!0;try{let t=await Qe(this.client,this.area.trim(),this.domain.trim());if(e!==this.request)return;this.inForce=t,this.error=""}catch(t){e===this.request&&this.fail(t)}finally{e===this.request&&(this.loading=!1)}}}async loadExplain(e){let t=++this.request,s=this.client;this.explain=void 0;try{let i=await Ye(e,s);if(t!==this.request)return;this.explain=i,this.error=""}catch(i){t===this.request&&this.fail(i)}}onClient(e){this.client=e.target.value,this.loadInForce()}onSubmit(e){e.preventDefault();let t=new FormData(e.target);this.area=String(t.get("area")??""),this.domain=String(t.get("domain")??""),this.loadInForce()}render(){return this.clients===void 0?this.error?a`<div class="alert" role="alert">${this.error}</div>`:n:this.clients.length===0?a`<p>No MCP client is approved yet, so no rules apply to one.</p>`:a`
       <form @submit=${this.onSubmit}>
         <label
           >Client
           <select @change=${this.onClient}>
-            ${this.clients.map(e=>o`<option value=${e.id} ?selected=${e.id===this.client}>
+            ${this.clients.map(e=>a`<option value=${e.id} ?selected=${e.id===this.client}>
                   ${e.name||e.id} (${e.profile})
                 </option>`)}
           </select>
@@ -699,11 +699,11 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
         </label>
         <button class="apply" type="submit">Show</button>
       </form>
-      ${this.error?o`<div class="alert" role="alert">${this.error}</div>`:l}
-      ${this.loading?o`<p>Loading…</p>`:l}
-      ${this.inForce?this.renderInForce(this.inForce):l}
-      ${this.explain?this.renderExplain(this.explain):l}
-    `}renderInForce(e){let t=e.rows??[],r=this.explain?.row.entity_id;return o`
+      ${this.error?a`<div class="alert" role="alert">${this.error}</div>`:n}
+      ${this.loading?a`<p>Loading…</p>`:n}
+      ${this.inForce?this.renderInForce(this.inForce):n}
+      ${this.explain?this.renderExplain(this.explain):n}
+    `}renderInForce(e){let t=e.rows??[],s=this.explain?.row.entity_id;return a`
       <dl class="meta">
         <dt>Rules</dt>
         <dd><code>${e.rules_hash}</code></dd>
@@ -712,39 +712,39 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
         <dt>List tools</dt>
         <dd>${L(e.list_runs)}</dd>
       </dl>
-      ${t.length===0?o`<p>No entity matches.</p>`:o`<div class="scroll">
+      ${t.length===0?a`<p>No entity matches.</p>`:a`<div class="scroll">
             <table>
               <thead>
                 <tr>
                   <th>Entity</th>
                   <th>Area</th>
-                  ${Z.map(s=>o`<th>${s}</th>`)}
+                  ${G.map(i=>a`<th>${i}</th>`)}
                 </tr>
               </thead>
               <tbody>
-                ${t.map(s=>this.renderRow(s,s.entity_id===r))}
+                ${t.map(i=>this.renderRow(i,i.entity_id===s))}
               </tbody>
             </table>
           </div>`}
-    `}renderRow(e,t){return o`<tr class=${t?"selected":""} @click=${()=>{this.loadExplain(e.entity_id)}}>
+    `}renderRow(e,t){return a`<tr class=${t?"selected":""} @click=${()=>{this.loadExplain(e.entity_id)}}>
       <td><button class="entity" type="button">${e.entity_id}</button></td>
-      <td>${e.area||o`<span class="absent">—</span>`}</td>
-      ${Z.map(s=>{let a=e.classes[s];return o`<td>
-          ${a?L(a):o`<span class="absent">—</span>`}
+      <td>${e.area||a`<span class="absent">—</span>`}</td>
+      ${G.map(i=>{let o=e.classes[i];return a`<td>
+          ${o?L(o):a`<span class="absent">—</span>`}
         </td>`})}
-    </tr>`}renderExplain(e){let t=e.target,r=s=>(s??[]).length>0?(s??[]).join(", "):"—";return o`<section class="explain">
+    </tr>`}renderExplain(e){let t=e.target,s=i=>(i??[]).length>0?(i??[]).join(", "):"—";return a`<section class="explain">
       <h3>${t.entity_id}</h3>
       <dl class="meta">
         <dt>In registry</dt>
         <dd>${t.in_registry?"yes":"no"}</dd>
         <dt>Devices</dt>
-        <dd>${r(t.devices)}</dd>
+        <dd>${s(t.devices)}</dd>
         <dt>Area</dt>
         <dd>${t.area||"—"}</dd>
         <dt>Floor</dt>
         <dd>${t.floor||"—"}</dd>
         <dt>Labels</dt>
-        <dd>${r(t.labels)}</dd>
+        <dd>${s(t.labels)}</dd>
         <dt>Device class</dt>
         <dd>${t.device_class||"—"}</dd>
         <dt>Integration</dt>
@@ -752,11 +752,208 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
         <dt>Entity category</dt>
         <dd>${t.entity_category||"—"}</dd>
       </dl>
-      ${Z.map(s=>{let a=e.row.classes[s];if(a===void 0)return l;let n=e.matches[s]??[];return o`<h4>${s}: ${L(a)}</h4>
-          ${n.length===0?o`<p class="absent">No rule matches.</p>`:o`<ul>
-                ${n.map(h=>o`<li><code>${h.rule}</code>: ${h.effect}</li>`)}
+      ${G.map(i=>{let o=e.row.classes[i];if(o===void 0)return n;let l=e.matches[i]??[];return a`<h4>${i}: ${L(o)}</h4>
+          ${l.length===0?a`<p class="absent">No rule matches.</p>`:a`<ul>
+                ${l.map(h=>a`<li><code>${h.rule}</code>: ${h.effect}</li>`)}
               </ul>`}`})}
-    </section>`}};customElements.define("airlock-in-force",$e);var gt={string:"",number:0,integer:0,boolean:!1,array:[],object:{}};function It(i){let e={};if(typeof i=="object"&&i!==null){let t=i,r=Array.isArray(t.required)?t.required.filter(s=>typeof s=="string"):[];for(let s of r){let a=t.properties?.[s]?.type;e[s]=typeof a=="string"&&a in gt?gt[a]:null}}return JSON.stringify(e,null,2)}var ye=class extends v{static properties={clients:{state:!0},tools:{state:!0},client:{state:!0},tool:{state:!0},args:{state:!0},answer:{state:!0},error:{state:!0},loading:{state:!0}};request=0;constructor(){super(),this.clients=void 0,this.tools=void 0,this.client="",this.tool="",this.args="{}",this.answer=void 0,this.error="",this.loading=!1}static styles=[Y,f`
+    </section>`}};customElements.define("airlock-in-force",we);function I(r){return r instanceof Error?r.message:String(r)}function te(r){let e=r.clients.client?`client ${r.clients.client}`:r.clients.profile?`profile ${r.clients.profile}`:"every client";return`${r.name} (${r.id}): ${r.effect} ${r.classes.join(", ")} for ${e}${r.enabled?"":", switched off"}`}var ke=class extends v{static properties={set:{state:!0},draft:{state:!0},checked:{state:!0},checkedText:{state:!0},presets:{state:!0},error:{state:!0},failure:{state:!0},message:{state:!0},confirm:{state:!0},busy:{state:!0}};constructor(){super(),this.set=void 0,this.draft="",this.checked=void 0,this.checkedText="",this.presets=[],this.error="",this.failure="",this.message="",this.confirm="",this.busy=!1}static styles=g`
+    :host {
+      display: block;
+    }
+    p {
+      margin: 0 0 var(--ha-space-3);
+    }
+    h3 {
+      font-size: var(--ha-font-size-m);
+      font-weight: var(--ha-font-weight-medium);
+      margin: var(--ha-space-4) 0 var(--ha-space-2);
+    }
+    textarea,
+    pre {
+      box-sizing: border-box;
+      width: 100%;
+      font-family: var(--ha-font-family-code, monospace);
+      font-size: var(--ha-font-size-s);
+      color: var(--primary-text-color);
+      background: var(--secondary-background-color);
+      border: 1px solid var(--divider-color);
+      border-radius: 4px;
+      padding: var(--ha-space-2);
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
+    button {
+      font: inherit;
+      color: var(--primary-text-color);
+      background: var(--card-background-color);
+      border: 1px solid var(--divider-color);
+      border-radius: 4px;
+      padding: var(--ha-space-1) var(--ha-space-2);
+      margin: var(--ha-space-2) var(--ha-space-2) 0 0;
+      cursor: pointer;
+    }
+    button.stop {
+      color: var(--error-color);
+      border-color: var(--error-color);
+    }
+    button:disabled {
+      cursor: default;
+      color: var(--secondary-text-color);
+    }
+    .alert {
+      border-left: 4px solid var(--error-color);
+      padding: var(--ha-space-2) var(--ha-space-3);
+      background: var(--secondary-background-color);
+      margin-bottom: var(--ha-space-3);
+    }
+    .done {
+      border-left: 4px solid var(--success-color);
+      padding: var(--ha-space-2) var(--ha-space-3);
+      background: var(--secondary-background-color);
+      margin-bottom: var(--ha-space-3);
+    }
+    .loosens {
+      color: var(--error-color);
+      font-weight: var(--ha-font-weight-medium);
+    }
+    small,
+    .note {
+      color: var(--secondary-text-color);
+      font-size: var(--ha-font-size-s);
+    }
+    ul {
+      margin: 0 0 var(--ha-space-3);
+      padding-left: var(--ha-space-5, 20px);
+    }
+    li {
+      overflow-wrap: anywhere;
+    }
+    .scroll {
+      overflow-x: auto;
+    }
+    table {
+      border-collapse: collapse;
+      width: 100%;
+      font-size: var(--ha-font-size-s);
+      margin: var(--ha-space-2) 0;
+    }
+    th,
+    td {
+      text-align: left;
+      vertical-align: top;
+      padding: var(--ha-space-1) var(--ha-space-2);
+      border-bottom: 1px solid var(--divider-color);
+      overflow-wrap: anywhere;
+    }
+    th {
+      color: var(--secondary-text-color);
+      font-weight: var(--ha-font-weight-medium);
+    }
+    code {
+      font-size: var(--ha-font-size-s);
+    }
+  `;connectedCallback(){super.connectedCallback(),this.load(!0),this.loadPresets()}async load(e){try{let t=await nt();this.set=t,e&&(this.draft=t.text,this.checked=void 0,this.checkedText=""),this.error=""}catch(t){this.error=I(t)}}async loadPresets(){try{this.presets=(await pt()).presets}catch(e){this.error=I(e)}}edit(e){this.draft=e.target.value,this.confirm=""}async check(){if(this.busy||!this.set)return;this.busy=!0,this.confirm="";let e=this.draft;try{this.checked=await lt(this.set.hash,e),this.checkedText=e,this.failure="",this.message=""}catch(t){this.checked=void 0,this.failure=I(t)}finally{this.busy=!1}}applicable(){let e=this.checked;return e!==void 0&&e.valid&&!e.stale&&this.checkedText===this.draft}async apply(){let e=this.checked;if(!(this.busy||!this.set||!e||!e.hash||!this.applicable())){if(e.loosens&&this.confirm!=="apply"){this.confirm="apply";return}this.busy=!0,this.confirm="";try{let t=await dt(this.set.hash,this.checkedText,e.hash);this.message=`Applied: ${t.count} rules are in force, recorded in the audit log.`,this.failure="",this.changed(),await this.load(!0)}catch(t){this.failure=I(t),await this.load(!1)}finally{this.busy=!1}}}async acceptOrReset(e){if(!(this.busy||!this.set)){if(this.confirm!==e){this.confirm=e;return}this.busy=!0,this.confirm="";try{e==="accept"?(await ct(this.set.hash),this.message="Accepted: the stored rules are in force again, and your acceptance is recorded."):(await ht(),this.message='Reset: the only rule is "Read everything", and the reset is recorded.'),this.failure="",this.changed()}catch(t){this.failure=I(t)}finally{this.busy=!1,await this.load(!0)}}}changed(){this.dispatchEvent(new CustomEvent("airlock-rules-changed",{bubbles:!0,composed:!0}))}addPreset(e){let t;try{t=JSON.parse(this.draft)}catch{this.failure="The draft is not JSON; correct it before adding a preset.";return}if(t===null||typeof t!="object"||!Array.isArray(t.rules)){this.failure="The draft holds no list of rules; correct it before adding a preset.";return}t.rules=[...t.rules,...e.rules],this.draft=JSON.stringify(t,null,2)+`
+`,this.confirm="",this.failure="",this.message=`"${e.name}" is added to the draft. Check it to see what it changes, then apply it.`}render(){return a`
+      ${this.error?a`<div class="alert" role="alert">${this.error}</div>`:n}
+      ${this.failure?a`<div class="alert" role="alert">${this.failure}</div>`:n}
+      ${this.message?a`<div class="done" role="status">${this.message}</div>`:n}
+      ${this.set?this.set.broken?this.renderBroken(this.set):this.renderEditor(this.set):n}
+    `}renderBroken(e){return a`
+      <div class="alert" role="alert"><strong>Every tool call is refused.</strong> ${e.broken}</div>
+      ${e.acceptable?a`<p>
+              Below are the stored rules as they would be in force. Accept them only if you know who changed them, and
+              why.
+            </p>
+            <pre>${e.text}</pre>
+            <button ?disabled=${this.busy} @click=${()=>{this.acceptOrReset("accept")}}>
+              ${this.confirm==="accept"?"Press again to accept: these rules decide every call":"Accept these rules"}
+            </button>`:e.text?a`<p>The stored file cannot be used, so it cannot be accepted. It reads:</p>
+              <pre>${e.text}</pre>`:n}
+      <button class="stop" ?disabled=${this.busy} @click=${()=>{this.acceptOrReset("reset")}}>
+        ${this.confirm==="reset"?'Press again to reset: only "Read everything" stays':'Reset to "Read everything"'}
+      </button>
+      ${this.confirm?a`<button @click=${()=>this.confirm=""}>Cancel</button>`:n}
+    `}renderEditor(e){let t=this.draft!==e.text;return a`
+      <p>
+        ${e.count} rules are in force. Every tool call is decided by them, with the strictest effect that matches; a
+        call no rule matches is refused, and a list leaves out what no rule allows. A configuration change always waits
+        for approval.
+      </p>
+      <label for="draft" class="note">Draft (the rules as JSON)</label>
+      <textarea id="draft" rows="18" spellcheck="false" .value=${this.draft} @input=${this.edit}></textarea>
+      <div>
+        <button ?disabled=${this.busy} @click=${()=>{this.check()}}>Check</button>
+        <button
+          class=${this.checked?.loosens?"stop":""}
+          ?disabled=${this.busy||!this.applicable()}
+          @click=${()=>{this.apply()}}
+        >
+          ${this.confirm==="apply"?"Press again to apply: this loosens the rules":"Apply"}
+        </button>
+        ${this.confirm?a`<button @click=${()=>this.confirm=""}>Cancel</button>`:n}
+        <button ?disabled=${this.busy} @click=${()=>{this.load(!0)}}>
+          ${t?"Discard the draft":"Read the rules again"}
+        </button>
+      </div>
+      <p class="note">
+        Apply is offered once the draft is checked, and only for the text that was checked. Hash of the rules in force:
+        <code>${e.hash}</code>
+      </p>
+      ${this.checked?this.renderChecked(this.checked):n} ${this.renderPresets()}
+    `}renderChecked(e){if(!e.valid)return a`<div class="alert" role="alert">The draft cannot be applied: ${e.error}</div>`;let t=e.rules,s=t.added.length+t.removed.length+t.changed.length===0;return a`
+      <h3>What the draft changes</h3>
+      ${this.checkedText!==this.draft?a`<div class="alert" role="alert">The draft was edited after the check. Check it again.</div>`:n}
+      ${e.stale?a`<div class="alert" role="alert">
+            The rules in force changed since this page read them. Discard the draft or copy it, and start from the rules
+            in force.
+          </div>`:n}
+      ${e.loosens?a`<p class="loosens">This draft loosens the rules: it lets calls run that are refused or wait now.</p>`:n}
+      ${s?a`<p>No rule changes.</p>`:n}
+      ${t.added.length?a`<p>Added:</p>
+            <ul>
+              ${t.added.map(i=>this.renderLine(te(i.rule),i.loosens))}
+            </ul>`:n}
+      ${t.removed.length?a`<p>Removed:</p>
+            <ul>
+              ${t.removed.map(i=>this.renderLine(te(i.rule),i.loosens))}
+            </ul>`:n}
+      ${t.changed.length?a`<p>Changed:</p>
+            <ul>
+              ${t.changed.map(i=>this.renderLine(`${te(i.before)} → ${te(i.after)}`,i.loosens))}
+            </ul>`:n}
+      ${this.renderEffects(e)}
+    `}renderLine(e,t){return a`<li>${e}${t?a` <span class="loosens">— loosens</span>`:n}</li>`}renderEffects(e){return e.unread?a`<p class="note">
+        What it changes for each entity could not be read: Home Assistant could not be read: ${e.unread}. The rules above
+        are compared all the same.
+      </p>`:e.effects.length===0?a`<p class="note">For the approved applications, no entity is decided otherwise.</p>`:a`<p>For the approved applications, these entities are decided otherwise:</p>
+      <div class="scroll">
+        <table>
+          <thead>
+            <tr>
+              <th>Application</th>
+              <th>Class</th>
+              <th>From</th>
+              <th>To</th>
+              <th>Entities</th>
+            </tr>
+          </thead>
+          <tbody>
+            ${e.effects.map(t=>this.renderEffect(t))}
+          </tbody>
+        </table>
+      </div>
+      <p class="note">Tools that name no entity are compared by the rules above only.</p>`}renderEffect(e){let t=e.count-e.examples.length;return a`<tr>
+      <td>${e.client.id} <small>(${e.client.profile})</small></td>
+      <td>${e.class}</td>
+      <td>${e.from}</td>
+      <td class=${e.loosens?"loosens":""}>${e.to}</td>
+      <td>${e.count}: ${e.examples.join(", ")}${t>0?` and ${t} more`:""}</td>
+    </tr>`}renderPresets(){return this.presets.length===0?n:a`<h3>Presets</h3>
+      <p class="note">A preset is added to the draft; check the draft and apply it to put it in force.</p>
+      ${this.presets.map(e=>a`<p>
+            <strong>${e.name}</strong>: ${e.description}<br />
+            <button ?disabled=${this.busy} @click=${()=>this.addPreset(e)}>Add to the draft</button>
+          </p>`)}`}};customElements.define("airlock-rules",ke);var xt={string:"",number:0,integer:0,boolean:!1,array:[],object:{}};function Zt(r){let e={};if(typeof r=="object"&&r!==null){let t=r,s=Array.isArray(t.required)?t.required.filter(i=>typeof i=="string"):[];for(let i of s){let o=t.properties?.[i]?.type;e[i]=typeof o=="string"&&o in xt?xt[o]:null}}return JSON.stringify(e,null,2)}var xe=class extends v{static properties={clients:{state:!0},tools:{state:!0},client:{state:!0},tool:{state:!0},args:{state:!0},answer:{state:!0},error:{state:!0},loading:{state:!0}};request=0;constructor(){super(),this.clients=void 0,this.tools=void 0,this.client="",this.tool="",this.args="{}",this.answer=void 0,this.error="",this.loading=!1}static styles=[ee,g`
       :host {
         display: block;
       }
@@ -829,7 +1026,7 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
         color: var(--error-color);
         font-weight: var(--ha-font-weight-medium);
       }
-    `];connectedCallback(){super.connectedCallback(),this.load()}fail(e){this.error=e instanceof Error?e.message:String(e),this.answer=void 0}async load(){let e=++this.request;try{let[t,r]=await Promise.all([G(),Xe()]);if(e!==this.request)return;this.clients=t.clients??[],this.tools=r.tools??[],this.client=this.clients[0]?.id??"";let s=this.tools[0];s!==void 0&&this.selectTool(s),this.error=""}catch(t){e===this.request&&(this.clients=void 0,this.fail(t))}}selectTool(e){this.tool=e.name,this.args=It(e.input_schema),this.answer=void 0}onClient(e){this.client=e.target.value,this.answer=void 0}onTool(e){let t=e.target.value,r=this.tools?.find(s=>s.name===t);r!==void 0&&this.selectTool(r)}onArgs(e){this.args=e.target.value}async onSubmit(e){e.preventDefault();let t=++this.request;this.answer=void 0;let r;try{r=JSON.parse(this.args)}catch{this.error="The arguments are not JSON.";return}this.loading=!0;try{let s=await Qe(this.client,this.tool,r);if(t!==this.request)return;this.answer=s,this.error=""}catch(s){t===this.request&&this.fail(s)}finally{t===this.request&&(this.loading=!1)}}render(){return this.clients===void 0||this.tools===void 0?this.error?o`<div class="alert" role="alert">${this.error}</div>`:l:this.clients.length===0?o`<p>No MCP client is approved yet, so no call can be foreseen.</p>`:o`
+    `];connectedCallback(){super.connectedCallback(),this.load()}fail(e){this.error=e instanceof Error?e.message:String(e),this.answer=void 0}async load(){let e=++this.request;try{let[t,s]=await Promise.all([X(),et()]);if(e!==this.request)return;this.clients=t.clients??[],this.tools=s.tools??[],this.client=this.clients[0]?.id??"";let i=this.tools[0];i!==void 0&&this.selectTool(i),this.error=""}catch(t){e===this.request&&(this.clients=void 0,this.fail(t))}}selectTool(e){this.tool=e.name,this.args=Zt(e.input_schema),this.answer=void 0}onClient(e){this.client=e.target.value,this.answer=void 0}onTool(e){let t=e.target.value,s=this.tools?.find(i=>i.name===t);s!==void 0&&this.selectTool(s)}onArgs(e){this.args=e.target.value}async onSubmit(e){e.preventDefault();let t=++this.request;this.answer=void 0;let s;try{s=JSON.parse(this.args)}catch{this.error="The arguments are not JSON.";return}this.loading=!0;try{let i=await tt(this.client,this.tool,s);if(t!==this.request)return;this.answer=i,this.error=""}catch(i){t===this.request&&this.fail(i)}finally{t===this.request&&(this.loading=!1)}}render(){return this.clients===void 0||this.tools===void 0?this.error?a`<div class="alert" role="alert">${this.error}</div>`:n:this.clients.length===0?a`<p>No MCP client is approved yet, so no call can be foreseen.</p>`:a`
       <p>
         What ha-airlock would do with one call, by the rules in force and Home Assistant as it is now.
         Nothing runs, nothing is asked for and nothing is recorded.
@@ -839,7 +1036,7 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
           <label
             >Client
             <select @change=${this.onClient}>
-              ${this.clients.map(e=>o`<option value=${e.id} ?selected=${e.id===this.client}>
+              ${this.clients.map(e=>a`<option value=${e.id} ?selected=${e.id===this.client}>
                     ${e.name||e.id} (${e.profile})
                   </option>`)}
             </select>
@@ -847,7 +1044,7 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
           <label
             >Tool
             <select @change=${this.onTool}>
-              ${this.tools.map(e=>o`<option value=${e.name} ?selected=${e.name===this.tool}>${e.name} (${e.tier})</option>`)}
+              ${this.tools.map(e=>a`<option value=${e.name} ?selected=${e.name===this.tool}>${e.name} (${e.tier})</option>`)}
             </select>
           </label>
         </div>
@@ -857,26 +1054,26 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
         </label>
         <button class="apply" type="submit">Foresee</button>
       </form>
-      ${this.error?o`<div class="alert" role="alert">${this.error}</div>`:l}
-      ${this.loading?o`<p>Asking…</p>`:l} ${this.answer?this.renderAnswer(this.answer):l}
-    `}renderAnswer(e){let t;return e.refusal?t="Refused before it runs.":e.filtered?t="Runs; the filter then decides each item, so the rules above say only that the list runs.":e.needs_approval?t="Waits for the owner's approval in this page.":t="Runs.",o`<dl>
-      ${e.halted?o`<dt>Kill switch</dt>
-            <dd class="halted">Engaged: the call is refused for that alone. Below is what it meets once released.</dd>`:l}
+      ${this.error?a`<div class="alert" role="alert">${this.error}</div>`:n}
+      ${this.loading?a`<p>Asking…</p>`:n} ${this.answer?this.renderAnswer(this.answer):n}
+    `}renderAnswer(e){let t;return e.refusal?t="Refused before it runs.":e.filtered?t="Runs; the filter then decides each item, so the rules above say only that the list runs.":e.needs_approval?t="Waits for the owner's approval in this page.":t="Runs.",a`<dl>
+      ${e.halted?a`<dt>Kill switch</dt>
+            <dd class="halted">Engaged: the call is refused for that alone. Below is what it meets once released.</dd>`:n}
       <dt>Decision</dt>
       <dd>${L(e)}</dd>
       <dt>Outcome</dt>
       <dd>${t}</dd>
-      ${e.refusal?o`<dt>Record</dt>
-            <dd><code>${e.refusal}</code></dd>`:l}
-      ${e.object?o`<dt>Changes</dt>
-            <dd><code>${e.object}</code></dd>`:l}
+      ${e.refusal?a`<dt>Record</dt>
+            <dd><code>${e.refusal}</code></dd>`:n}
+      ${e.object?a`<dt>Changes</dt>
+            <dd><code>${e.object}</code></dd>`:n}
       <dt>Tool</dt>
       <dd>${e.tool.name} (${e.tool.tier||"—"}, ${e.tool.class||"—"})</dd>
       <dt>Profile</dt>
       <dd>${e.client.profile}</dd>
       <dt>Rules</dt>
       <dd><code>${e.rules_hash}</code></dd>
-    </dl>`}};customElements.define("airlock-what-if",ye);var ft=f`
+    </dl>`}};customElements.define("airlock-what-if",xe);var _t=g`
   :host {
     --primary-color: #009ac7;
     --primary-background-color: #fafafa;
@@ -912,7 +1109,7 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
       --divider-color: rgba(225, 225, 225, 0.12);
     }
   }
-`,vt=f`
+`,At=g`
   html {
     color-scheme: light dark;
   }
@@ -925,7 +1122,7 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
       background: #111111;
     }
   }
-`;var we=class extends v{static properties={status:{state:!0},error:{state:!0},failure:{state:!0},confirm:{state:!0},busy:{state:!0}};constructor(){super(),this.status=void 0,this.error="",this.failure="",this.confirm=!1,this.busy=!1}static styles=[ft,f`
+`;var _e=class extends v{static properties={status:{state:!0},error:{state:!0},failure:{state:!0},confirm:{state:!0},busy:{state:!0}};constructor(){super(),this.status=void 0,this.error="",this.failure="",this.confirm=!1,this.busy=!1}static styles=[_t,g`
       :host {
         display: block;
         min-height: 100vh;
@@ -989,38 +1186,39 @@ var I=globalThis,W=I.ShadowRoot&&(I.ShadyCSS===void 0||I.ShadyCSS.nativeShadow)&
         padding: var(--ha-space-2) var(--ha-space-3);
         background: var(--secondary-background-color);
       }
-    `];connectedCallback(){super.connectedCallback(),this.load()}async load(){try{this.status=await Fe(),this.error=""}catch(e){this.error=e instanceof Error?e.message:String(e)}}async setHalt(e){if(!this.busy){if(!e&&!this.confirm){this.confirm=!0;return}this.busy=!0,this.confirm=!1;try{await Je(e),this.failure=""}catch(t){this.failure=t instanceof Error?t.message:String(t)}finally{this.busy=!1,await this.load()}}}render(){return o`<main>
-      ${this.error?o`<div class="alert" role="alert">${this.error}</div>`:null}
+    `];connectedCallback(){super.connectedCallback(),this.load()}async load(){try{this.status=await Je(),this.error=""}catch(e){this.error=e instanceof Error?e.message:String(e)}}async setHalt(e){if(!this.busy){if(!e&&!this.confirm){this.confirm=!0;return}this.busy=!0,this.confirm=!1;try{await Ge(e),this.failure=""}catch(t){this.failure=t instanceof Error?t.message:String(t)}finally{this.busy=!1,await this.load()}}}render(){return a`<main @airlock-rules-changed=${()=>{this.load()}}>
+      ${this.error?a`<div class="alert" role="alert">${this.error}</div>`:null}
       ${this.status?this.renderStatus(this.status):null}
       <airlock-card header="Waiting for your approval"><airlock-approvals></airlock-approvals></airlock-card>
       <airlock-card header="Applications"><airlock-clients></airlock-clients></airlock-card>
+      <airlock-card header="Rules"><airlock-rules></airlock-rules></airlock-card>
       <airlock-card header="Rules in force"><airlock-in-force></airlock-in-force></airlock-card>
       <airlock-card header="What if"><airlock-what-if></airlock-what-if></airlock-card>
       <airlock-card header="Configuration changes"><airlock-changes></airlock-changes></airlock-card>
       <airlock-card header="Audit log"><airlock-audit></airlock-audit></airlock-card>
-    </main>`}renderStatus(e){return o`<airlock-card header="ha-airlock">
+    </main>`}renderStatus(e){return a`<airlock-card header="ha-airlock">
       <dl>
         <dt>State</dt>
         <dd>
-          ${e.halted?o`<span class="halted">Halted: every tool call is refused</span>`:o`<span class="running">Running</span>`}
+          ${e.halted?a`<span class="halted">Halted: every tool call is refused</span>`:a`<span class="running">Running</span>`}
           <div>${this.renderSwitch(e.halted)}</div>
-          ${this.failure?o`<div class="alert" role="alert">${this.failure}</div>`:null}
+          ${this.failure?a`<div class="alert" role="alert">${this.failure}</div>`:null}
         </dd>
         <dt>Version</dt>
         <dd>${e.version}</dd>
         <dt>Rules</dt>
         <dd><code>${e.rules_hash}</code></dd>
-        ${e.rules_broken?o`<dt>Rules broken</dt>
+        ${e.rules_broken?a`<dt>Rules broken</dt>
               <dd class="halted">${e.rules_broken}</dd>`:null}
         <dt>Page</dt>
         <dd><code>${e.bundle_hash}</code></dd>
       </dl>
-    </airlock-card>`}renderSwitch(e){return e?o`<button ?disabled=${this.busy} @click=${()=>this.setHalt(!1)}>
+    </airlock-card>`}renderSwitch(e){return e?a`<button ?disabled=${this.busy} @click=${()=>this.setHalt(!1)}>
         ${this.confirm?"Press again to release: tools run again":"Release"}
       </button>
-      ${this.confirm?o`<button @click=${()=>this.confirm=!1}>Cancel</button>`:null}`:o`<button class="stop" ?disabled=${this.busy} @click=${()=>this.setHalt(!0)}>
+      ${this.confirm?a`<button @click=${()=>this.confirm=!1}>Cancel</button>`:null}`:a`<button class="stop" ?disabled=${this.busy} @click=${()=>this.setHalt(!0)}>
         Halt all tool calls
-      </button>`}};customElements.define("airlock-app",we);var mt=vt.styleSheet;mt&&(document.adoptedStyleSheets=[...document.adoptedStyleSheets,mt]);document.body.append(document.createElement("airlock-app"));
+      </button>`}};customElements.define("airlock-app",_e);var Ct=At.styleSheet;Ct&&(document.adoptedStyleSheets=[...document.adoptedStyleSheets,Ct]);document.body.append(document.createElement("airlock-app"));
 /*! Bundled license information:
 
 @lit/reactive-element/css-tag.js:

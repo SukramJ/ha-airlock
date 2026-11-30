@@ -3,7 +3,11 @@
 
 package panel
 
-import "io/fs"
+import (
+	"io/fs"
+
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
 
 // LoadBundle exposes loadBundle to the external tests: the hash and the
 // names of the files it would serve.
@@ -13,4 +17,13 @@ func LoadBundle(fsys fs.FS) (hash string, names []string, err error) {
 		return "", nil, err
 	}
 	return b.hash, b.names, nil
+}
+
+// LoosensChange exposes loosensChange to the external tests.
+func LoosensChange(before, after rules.Rule) bool { return loosensChange(before, after) }
+
+// DiffLoosens exposes whether diffRules finds a loosening.
+func DiffLoosens(base, draft []rules.Rule) bool {
+	_, loosens := diffRules(base, draft)
+	return loosens
 }

@@ -32,6 +32,14 @@ func (f fakeRules) View() rulestore.View { return f.view }
 
 func (f fakeRules) InForce() ([]rules.Rule, string, error) { return nil, f.view.Hash, nil }
 
+// The fake takes every change and keeps none: the composition root's
+// tests change the rules through the real store.
+func (fakeRules) Apply(context.Context, string, []byte, rulestore.Administrator) error { return nil }
+
+func (fakeRules) Accept(context.Context, string, rulestore.Administrator) error { return nil }
+
+func (fakeRules) Reset(context.Context, rulestore.Administrator) error { return nil }
+
 // noCore is a Home Assistant that answers nothing.
 type noCore struct{}
 
@@ -71,6 +79,10 @@ var (
 		"/api/v1/clients/decide":   `{"code":"ABCD-EFGH","approve":false}`,
 		"/api/v1/clients/revoke":   `{"grant":"g1"}`,
 		"/api/v1/halt":             `{"engage":false}`,
+		"/api/v1/rules/check":      `{"base":"h","rules":"{\"version\":1,\"rules\":[]}"}`,
+		"/api/v1/rules":            `{"base":"h","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
+		"/api/v1/rules/accept":     `{"shown":"h"}`,
+		"/api/v1/rules/reset":      `{}`,
 	}
 )
 
