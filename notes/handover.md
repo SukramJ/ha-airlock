@@ -35,10 +35,8 @@ appended to; the history is in git.
    `input_boolean.ha_airlock_test`, `bundle_hash` equals `make web-hash`.
    Still open from slice 2: CSP errors in the browser console, dark mode,
    the companion app (the owner's browser).
-2. The owner judges the read-cell interpretation (decision 4 said
-   "including the deny for unregistered entities"; the page shows the
-   `states_get` decision, because `entities_list` never lists an
-   unregistered entity).
+2. (Decided by the owner, 2026-11-30: the read cell shows the
+   `states_get` decision, as built.)
 3. Slice 3b: `POST api/v1/what-if` on the same decision functions.
 4. The owner judges two points: the reworded ADR 0007 bullet "For a write,
    the decision is not taken from a cache", and whether each tool_call
