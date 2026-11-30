@@ -230,3 +230,9 @@ Roughly 450-600 lines of Go (unverified). Split into 3a-1 (the extraction) and 3
 2. `client` is required. Without it the route answers 400. The profile is taken from the grant.
 3. The rows carry ids only in 3a. Names come in a later slice.
 4. For list tools, the read cell shows the filter's per-item decision, including the deny for unregistered entities (`filter.go:107-109`). A top-level `list_runs` field from `rules.Readable` (`rules.go:503`) says whether the list runs at all.
+
+**Decision 4, made precise (owner, 2026-11-30).** The read cell shows the
+`states_get` decision for an entity (`gate.DecideItem` with
+`registered=false`). The deny for unregistered entities (`filter.go`)
+applies to `entities_list` only, and that list never contains such an
+entity.
