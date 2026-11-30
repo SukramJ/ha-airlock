@@ -131,18 +131,19 @@ var callsPerMinute = map[string]int{rules.ProfileLocal: 60, rules.ProfileRemote:
 const strictestCallsPerMinute = 30
 
 // Rules is the owner's rule set as the gate reads it: it cannot change it.
-// Current returns an error while the stored set is not the one last
-// recorded.
+// InForce returns the set and the hash of the file it was read from, read
+// together, so that a record names the set its decision was taken under.
+// It returns an error while the stored set is not the one last recorded.
 type Rules interface {
-	Current() ([]rules.Rule, error)
+	InForce() ([]rules.Rule, string, error)
 }
 
 // noRules stands in for a rule set the composition root did not attach:
 // a half-wired gate refuses, it does not run without rules.
 type noRules struct{}
 
-func (noRules) Current() ([]rules.Rule, error) {
-	return nil, errors.New("no rule set is attached")
+func (noRules) InForce() ([]rules.Rule, string, error) {
+	return nil, "", errors.New("no rule set is attached")
 }
 
 // Gate holds what a call is checked against.
@@ -255,11 +256,14 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	// A set that is not the one last recorded refuses every call: the
 	// reason stays on the sidebar page, the client learns only that it
 	// must wait.
-	set, err := g.rules.Current()
+	set, hash, err := g.rules.InForce()
 	if err != nil {
 		entry.Decision, entry.Result = "rules_broken", "refused"
 		return Outcome{Message: rulesBroken}
 	}
+	// Every decision from here on is taken under this set: the record
+	// names it, refusals included.
+	entry.RulesHash = hash
 
 	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
@@ -859,8 +863,12 @@ func (g *Gate) Undo(ctx context.Context, id, by string) error {
 	// The rules are read now: the owner may have named the label in a
 	// rule since. While they are broken, no label is changed back.
 	if tool.Kind == catalog.KindLabel {
-		set, err := g.rules.Current()
-		if err != nil || slices.Contains(labelsNamed(set), change.Object) {
+		set, hash, err := g.rules.InForce()
+		entry.RulesHash = hash
+		if err != nil {
+			return fail("not undone: change "+change.ID+": the owner's rules cannot be read, so no label is changed back", ErrRuleLabel)
+		}
+		if slices.Contains(labelsNamed(set), change.Object) {
 			return fail("not undone: change "+change.ID+": the object is a label the owner's rules name", ErrRuleLabel)
 		}
 	}

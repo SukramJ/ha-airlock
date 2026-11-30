@@ -5,6 +5,8 @@ package gate_test
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -758,7 +760,7 @@ func TestEngagedKillSwitchRefusesEveryCallAndRecordsIt(t *testing.T) {
 // soundRules is a rule set in order.
 type soundRules struct{}
 
-func (soundRules) Current() ([]rules.Rule, error) { return nil, nil }
+func (soundRules) InForce() ([]rules.Rule, string, error) { return nil, "", nil }
 
 // testRules is a rule store that can be changed and made broken.
 type testRules struct {
@@ -767,13 +769,24 @@ type testRules struct {
 	broken atomic.Bool
 }
 
-func (r *testRules) Current() ([]rules.Rule, error) {
+func (r *testRules) InForce() ([]rules.Rule, string, error) {
 	if r.broken.Load() {
-		return nil, errors.New("the file does not hash to the value recorded last")
+		return nil, "", errors.New("the file does not hash to the value recorded last")
 	}
 	r.mu.Lock()
 	defer r.mu.Unlock()
-	return r.set, nil
+	return r.set, setHash(r.set), nil
+}
+
+// setHash stands in for the hash of the file a set was read from: two
+// different sets have different hashes.
+func setHash(set []rules.Rule) string {
+	data, err := json.Marshal(set)
+	if err != nil {
+		panic(err)
+	}
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
 }
 
 // put puts a rule set in force.
@@ -805,7 +818,7 @@ func TestRuleSetThatIsNotTheOneRecordedRefusesEveryCallAndRecordsIt(t *testing.T
 		t.Fatalf("%d audit records, want %d", len(records), len(catalog.Tiers()))
 	}
 	for _, r := range records {
-		if r["decision"] != "rules_broken" || r["result"] != "refused" {
+		if r["decision"] != "rules_broken" || r["result"] != "refused" || r["rules_hash"] != nil {
 			t.Errorf("audit record = %v", r)
 		}
 	}

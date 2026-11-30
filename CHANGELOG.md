@@ -201,6 +201,12 @@ All notable changes to ha-airlock are recorded here. The format follows
   decision. New routes: `GET api/v1/tools`, `POST api/v1/what-if`. See
   `docs/rules.md`.
 
+- Every tool call's audit record names the rule set it was decided under
+  (`rules_hash`), refusals by the rules included; so does the record of
+  an undo of a change to a label. A call refused before the rules are
+  read carries none. The hash equals the one a what-if of the same call
+  names. See `docs/audit-log.md`.
+
 ### Fixed
 
 - The sidebar page said the rules did not decide tool calls yet, "the
