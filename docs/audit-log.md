@@ -33,6 +33,13 @@ App the file is `/data/audit.jsonl`.
   the administrator (empty for the set the first start creates), and
   `rules_hash` the SHA-256 of the rule file after the change
   (`docs/rules.md`).
+- An entry with `event` `tool_call` carries the `rules_hash` of the rule
+  set the call was decided under: the hash the last `rules` entry before
+  it names, and the one a what-if of the same call on the sidebar page
+  names. A call refused before the rules are read — `unauthenticated`,
+  `halted`, `rate_limited`, `rules_broken` — carries none. An entry with
+  `event` `change_undone` carries it where the undo read the rules: the
+  undo of a change to a label.
 
 The file is created readable and writable by its owner only, and every line
 is flushed to stable storage before the append returns.

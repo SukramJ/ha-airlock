@@ -70,8 +70,9 @@ type Entry struct {
 	// Omitted counts the items the owner's rules left out of a list. Which
 	// ones is not recorded.
 	Omitted int `json:"omitted,omitempty"`
-	// RulesHash is the hash of the owner's rule set after a change to it.
-	// The rule store compares its file with the last one at start.
+	// RulesHash is the hash of the owner's rule set: after a change to it,
+	// the set the rule store compares its file with at start; on a tool call
+	// or an undo, the set the decision was taken under.
 	RulesHash string `json:"rules_hash,omitempty"`
 }
 

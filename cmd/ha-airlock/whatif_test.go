@@ -202,6 +202,69 @@ func TestServedWhatIfSaysWhatTheGateRecords(t *testing.T) {
 	}
 }
 
+// lastRulesHash returns the rules_hash of the last record of a call of the
+// tool.
+func (r *running) lastRulesHash(t *testing.T, tool string) string {
+	t.Helper()
+	hash, found := "", false
+	for line := range strings.Lines(r.auditText(t)) {
+		var rec struct {
+			Entry struct {
+				Event, Tool string
+				RulesHash   string `json:"rules_hash"`
+			}
+		}
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Entry.Event == "tool_call" && rec.Entry.Tool == tool {
+			hash, found = rec.Entry.RulesHash, true
+		}
+	}
+	if !found {
+		t.Fatalf("no call of %s is recorded", tool)
+	}
+	return hash
+}
+
+// Every tool call's record names the rule set it was decided under: on the
+// server as main builds it, the record of a call holds the rules_hash the
+// what-if of the same call names, for an allowed call and for a refused
+// one. After the owner changes the rules, both name the new set: a record
+// that kept the old hash, or one constant hash, would fail here.
+func TestServedToolCallRecordNamesTheRuleSetItWasDecidedUnder(t *testing.T) {
+	t.Parallel()
+	turnOn := map[string]string{"entity_id": "switch.x"}
+	e := registryEntry("switch.x", "demo", "null", "null")
+	r := startRegistryServer(t, []string{rule("on", `{"profile":"local"}`, `{"domains":["switch"]}`, "control", "allow")}, map[string]string{
+		"config/device_registry/list":        "[]",
+		"config/entity_registry/get":         e,
+		"config/entity_registry/get_entries": `{"switch.x":` + e + `}`,
+		"config/entity_registry/list":        `[` + e + `]`,
+		"get_states":                         `[{"entity_id":"switch.x","state":"off","attributes":{}}]`,
+	}, nil)
+	accessToken := r.authorize(t, "local")
+
+	before := r.whatIf(t, "switch_turn_on", turnOn)
+	r.callToolWith(t, accessToken, "switch_turn_on", turnOn)
+	if decision, _, _ := r.lastRecord(t, "switch_turn_on"); decision != "allow" || before.RulesHash == "" {
+		t.Fatalf("the allowed call: decision %s, what-if hash %q", decision, before.RulesHash)
+	}
+	if got := r.lastRulesHash(t, "switch_turn_on"); got != before.RulesHash {
+		t.Fatalf("the record names the set %q, the what-if %q", got, before.RulesHash)
+	}
+
+	r.setRules(t, readEverything)
+	after := r.whatIf(t, "switch_turn_on", turnOn)
+	r.callToolWith(t, accessToken, "switch_turn_on", turnOn)
+	if decision, _, _ := r.lastRecord(t, "switch_turn_on"); decision != "deny" || after.RulesHash == before.RulesHash {
+		t.Fatalf("the refused call: decision %s, what-if hash %q unchanged by the new rules", decision, after.RulesHash)
+	}
+	if got := r.lastRulesHash(t, "switch_turn_on"); got != after.RulesHash {
+		t.Fatalf("after the change the record names the set %q, the what-if %q", got, after.RulesHash)
+	}
+}
+
 // A what-if runs nothing: on the server as main builds it, what-ifs of a
 // call the rules allow and of changes that would wait for the owner leave
 // the audit log as it was, call no service, send Home Assistant no

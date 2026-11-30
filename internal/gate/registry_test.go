@@ -211,26 +211,36 @@ func TestNoLabelIsCreatedWhileALabelARuleNamesIsMissing(t *testing.T) {
 
 // The owner may name a label in a rule after ha-airlock changed it. An undo
 // would then change it, so it is refused; the rules are read when the undo
-// is asked for.
+// is asked for, and its record names the set it was decided under.
 func TestUndoOfAChangeToALabelARuleNowNamesIsRefused(t *testing.T) {
 	t.Parallel()
 	f, states := registries(t, registryRules())
 	change := made(t, f, "label_set", `{"id":"other","name":"Others"}`)
 
-	f.rules.put(append(registryRules(), rules.Rule{
+	naming := append(registryRules(), rules.Rule{
 		ID: "others", Enabled: false, Subject: rules.Selector{Labels: []string{"other"}}, Classes: []rules.Class{rules.Control}, Effect: rules.Deny,
-	}))
+	})
+	f.rules.put(naming)
 	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); !errors.Is(err, gate.ErrRuleLabel) || states["other"] != `{"name":"Others"}` {
 		t.Fatalf("undo: %v, state %s", err, states["other"])
+	}
+	if r := lastRecord(t, f); r["event"] != "change_undone" || r["rules_hash"] != setHash(naming) {
+		t.Fatalf("the refused undo does not name the set it was decided under: %v", r)
 	}
 	f.rules.broken.Store(true)
 	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); !errors.Is(err, gate.ErrRuleLabel) {
 		t.Fatalf("undo while the rules are broken: %v", err)
 	}
+	if r := lastRecord(t, f); r["rules_hash"] != nil {
+		t.Fatalf("an undo refused while the rules are broken names a set: %v", r)
+	}
 	f.rules.broken.Store(false)
 	f.rules.put(registryRules())
 	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil || states["other"] != `{"name":"Other"}` {
 		t.Fatalf("undo once no rule names it: %v, state %s", err, states["other"])
+	}
+	if r := lastRecord(t, f); r["rules_hash"] != setHash(registryRules()) {
+		t.Fatalf("the undo does not name the set it was decided under: %v", r)
 	}
 }
 

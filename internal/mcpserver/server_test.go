@@ -370,7 +370,7 @@ func TestCallWaitingForApprovalIsReportedAsNotRunAndRunsAfterTheApproval(t *test
 // and controls what carries the label airlock, after an approval.
 type soundRules struct{}
 
-func (soundRules) Current() ([]rules.Rule, error) {
+func (soundRules) InForce() ([]rules.Rule, string, error) {
 	local := rules.Clients{Profile: rules.ProfileLocal}
 	return []rules.Rule{
 		{
@@ -381,5 +381,5 @@ func (soundRules) Current() ([]rules.Rule, error) {
 			ID: "control", Enabled: true, Clients: local, Subject: rules.Selector{Labels: []string{"airlock"}},
 			Classes: []rules.Class{rules.Control}, Effect: rules.Ask,
 		},
-	}, nil
+	}, "sound", nil
 }
