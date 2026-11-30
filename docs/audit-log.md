@@ -25,7 +25,9 @@ App the file is `/data/audit.jsonl`.
   `duration_ms`, `omitted`, `rules_hash`. Empty ones are left out.
 - `omitted` counts the items the owner's rules left out of a list; the
   `decision` of such a call is `filtered`. Which items were left out is
-  not recorded.
+  not recorded. A list for which no rule allows reading is not run: its
+  `decision` is `deny`, its `result` `refused: no rule allows it`, and it
+  carries no `omitted`.
 - An entry with `event` `rules` records a change to the owner's rules:
   `decision` is `created`, `applied`, `accepted` or `reset`, `approver`
   the administrator (empty for the set the first start creates), and

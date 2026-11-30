@@ -137,16 +137,27 @@ the class and matches a subject, and takes the strictest effect:
 **`deny` over `ask` over `allow`**. No match is `deny`. The result does
 not depend on the order of the rules, and adding an `allow` never
 loosens a result; both are properties a test checks over permutations.
+For a list, an added `allow` can turn a refusal into a list, possibly an
+empty one: the filter still leaves out every item another rule denies.
 
 - **A write over several subjects** takes the strictest effect over all
   of them: one denied subject refuses the call.
 - **A subject that is none** (a list of the system's log, the creation of
   a helper) is matched by `all`, and a creation also by the domain it
   creates.
-- **A read over many entities** is filtered, not refused: a denied entity
+- **A read over many entities** is filtered, not refused, once a rule
+  allows the client to read: a denied entity
   or registry object is absent from the answer, and the audit record
   counts what was left out. The gate filters on a result shape the
   tool declares; a tool does not filter itself. As built (step 5):
+  - A list runs only where an enabled rule that applies to the client
+    allows the tool's class (`read`) for some subject; without one it is
+    refused before anything is read, with the decision `deny`. Only the
+    rules are looked at, never a subject or an exception, so the refusal
+    tells nothing about Home Assistant's data. A rule that denies `all`
+    beside such an `allow` does not refuse the call: the list runs and
+    comes back empty, recorded as `filtered` by the denying rule where it
+    left something out (owner, 2026-11-29). `states_get` follows the same rule.
   - Each item is decided over its own subject; anything that is not
     `allow` is left out. The registries are read fresh for every call,
     the entries of all of a result's entities in one

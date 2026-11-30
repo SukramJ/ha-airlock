@@ -20,8 +20,8 @@ denied until the owner adds rules for them.
   by them yet: the policy still does" (`internal/oauth/consent.go:636`).
   Stale since step 3.
 - The page does not show `omitted`; only the decision `filtered`.
-- With no rule allowing read, a list call is not refused: it returns an
-  empty list with the decision `filtered` (audit #89–92). The owner
+- With no rule allowing read, a list call was not refused (fixed in
+  0.13.0-dev, below): it returned an empty list with the decision `filtered` (audit #89–92). The owner
   decided (2026-11-29, recommended option): a list call is refused
   (`deny`) when no enabled rule allows read for the caller; with such
   a rule it is filtered as now. The test is over the rules only, never
@@ -30,9 +30,10 @@ denied until the owner adds rules for them.
 **Next steps, in order.**
 
 1. The gate slice "a list call without an allowing read rule is
-   refused": planned, the owner's decisions taken
-   (`notes/adr0007-list-refusal-plan.md`). Test-first, before step 6.
-   Then step 6, planned with the frontend read and the owner's decisions
+   refused" (`notes/adr0007-list-refusal-plan.md`) is built, 0.13.0-dev;
+   not yet measured on the instance (with the owner's rule set as it is,
+   `allow-read-all` keeps lists running: the measurement needs it
+   disabled for a moment). Then step 6, planned with the frontend read and the owner's decisions
    (`notes/adr0007-step6-plan.md`), slice 1 (JSON interface; the stale
    sentence and `omitted` go with it). Before slice 2: a Fable read of
    the same-origin limit the plan records under *Inferred*.
@@ -72,8 +73,10 @@ repository.
 - The rules page replaces the whole set: give the owner the full file,
   `{"version": 1, "rules": [...]}`, never a fragment. A rule's selector
   lists must all match, so one denial per kind of subject.
-- Without an allowing rule every read comes back empty, not refused:
-  an empty list during a measurement means "check the rule set" first.
+- A list without a rule allowing read is refused (`deny`, "no rule
+  allows it"); an empty list means everything is denied or nothing is
+  there. A refused read during a measurement means "check the rule set"
+  first.
 - After a reconnect the MCP client knows a new catalogue only through
   `/mcp` → Reconnect; a server added mid-session needs a new session.
 - Read the tool list as the check that the App runs the merged code;

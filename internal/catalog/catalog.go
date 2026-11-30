@@ -122,7 +122,8 @@ const (
 	// entity it controls, the object it changes.
 	SourceNamed
 	// SourceListed is a read whose subjects are the items of its result.
-	// A read is filtered by them, not refused.
+	// It runs where a rule allows the caller its class for some subject,
+	// and is then filtered by its items, not refused.
 	SourceListed
 	// SourceCreated is a creation. A rule for all matches it, and a rule
 	// for the domain it creates.

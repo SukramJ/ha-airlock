@@ -494,13 +494,18 @@ func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller
 	return judged(rules.Decide(set, caller, tool.Class, targets), named)
 }
 
-// listVerdict decides a listed read before it runs. A list runs, and the
-// filter decides its items one by one. A list whose items are not one
+// listVerdict decides a listed read before it runs, from the rules alone:
+// nothing is read from Home Assistant for it. A list runs where a rule
+// allows the caller its class, and the filter decides its items one by
+// one; without such a rule it is refused. A list whose items are not one
 // subject each runs only where nothing would be left out (ADR 0007,
 // Deciding a call).
 func listVerdict(set []rules.Rule, caller rules.Caller, tool *catalog.Tool) verdict {
 	if tool.Result.Whole {
 		return judged(rules.Unfiltered(set, caller, tool.Class), nil)
+	}
+	if d := rules.Readable(set, caller, tool.Class); d.Effect == rules.Deny {
+		return judged(d, nil)
 	}
 	return verdict{effect: rules.Allow, decision: string(rules.Allow)}
 }

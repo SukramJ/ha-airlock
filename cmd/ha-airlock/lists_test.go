@@ -47,3 +47,42 @@ func TestServedListLeavesOutWhatARuleDenies(t *testing.T) {
 		})
 	}
 }
+
+// The server as main builds it refuses a list when no rule allows the
+// caller to read: the rule set holds only a denial, the call is refused,
+// recorded as deny, and no registry is read. The control is the same call
+// with a rule that allows reading.
+func TestServedListIsRefusedWithoutARuleAllowingRead(t *testing.T) {
+	t.Parallel()
+	const hideCellar = `{"id":"hide-cellar","name":"Hide the cellar","enabled":true,"clients":{},"subject":{"areas":["cellar"]},` +
+		`"except":{},"classes":["read"],"effect":"deny"}`
+	for name, c := range map[string]struct {
+		set     []string
+		refused bool
+	}{
+		"only a denial":       {[]string{hideCellar}, true},
+		"an allow and denial": {[]string{readEverything, hideCellar}, false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+			r.home.Mu.Lock()
+			r.home.CoreResults["config/entity_registry/list"] = `[]`
+			r.home.Mu.Unlock()
+			r.setRules(t, c.set...)
+			accessToken := r.authorize(t, "local")
+
+			text, isError := r.callTool(t, accessToken, "entities_list")
+
+			if isError != c.refused || strings.Contains(text, "the owner's rules do not allow this call") != c.refused {
+				t.Fatalf("isError = %t, want %t: %s", isError, c.refused, text)
+			}
+			if audited := r.auditText(t); strings.Contains(audited, `"decision":"deny"`) != c.refused {
+				t.Fatalf("the audit log records a denial: want %t:\n%s", c.refused, audited)
+			}
+			if read := len(r.sentCore("config/entity_registry/list")) > 0; read == c.refused {
+				t.Fatalf("the entity registry was read: %t, want %t", read, !c.refused)
+			}
+		})
+	}
+}

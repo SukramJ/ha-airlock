@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -249,5 +250,132 @@ func TestListedRegistryEntityThatVanishedIsLeftOut(t *testing.T) {
 	f.home.vanished = map[string]bool{"light.cellar": true}
 	if ids, _ := f.callList(t, "entities_list", `{}`, "entities", "entity_id"); slices.Contains(ids, "light.cellar") {
 		t.Errorf("a vanished entity carrying a denied label is listed: %v", ids)
+	}
+}
+
+// listArgs are arguments a listed read accepts; a tool not named takes {}.
+var listArgs = map[string]string{
+	"states_get": `{"entity_ids":["light.kitchen"]}`,
+}
+
+// filteredLists are the names of the catalogue's listed reads filtered
+// item by item.
+func filteredLists(t *testing.T) []string {
+	t.Helper()
+	var out []string
+	tools := catalog.All()
+	for i := range tools {
+		if tools[i].Subjects.Source == catalog.SourceListed && !tools[i].Result.Whole {
+			out = append(out, tools[i].Name)
+		}
+	}
+	if len(out) == 0 {
+		t.Fatal("the catalogue has no filtered list")
+	}
+	return out
+}
+
+func argsOf(tool string) string {
+	if a, ok := listArgs[tool]; ok {
+		return a
+	}
+	return `{}`
+}
+
+// assertRefusedUnread checks that the last call was refused because no
+// rule allows it, and that nothing was read from Home Assistant.
+func assertRefusedUnread(t *testing.T, f fixture, tool string, out gate.Outcome) {
+	t.Helper()
+	if out.Output != nil || out.Message != "the owner's rules do not allow this call" {
+		t.Errorf("%s: output %s (%q), want none and the usual sentence", tool, out.Output, out.Message)
+	}
+	r := f.records(t)
+	last := r[len(r)-1]
+	if last["decision"] != "deny" || last["result"] != "refused: no rule allows it" || last["omitted"] != nil {
+		t.Errorf("%s: record = %v, want deny, refused: no rule allows it, nothing omitted", tool, last)
+	}
+	if len(f.home.commands) != 0 {
+		t.Errorf("%s: Home Assistant was read: %v", tool, f.home.commands)
+	}
+}
+
+func TestListWithoutARuleAllowingReadIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, tool := range filteredLists(t) {
+		f := newFixture(t, nil)
+		assertRefusedUnread(t, f, tool, f.call(t, localClient, tool, argsOf(tool)))
+	}
+}
+
+func TestListIsRefusedWhenNoAllowApplies(t *testing.T) {
+	t.Parallel()
+	allow := rules.Rule{
+		ID: "read", Enabled: true, Subject: rules.Selector{All: true},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	}
+	otherClient := allow
+	otherClient.Clients = rules.Clients{Client: "client-b"}
+	otherProfile := allow
+	otherProfile.Clients = rules.Clients{Profile: rules.ProfileRemote}
+	off := allow
+	off.Enabled = false
+	closed := allow
+	closed.Effect = rules.Deny
+	cases := []struct {
+		name string
+		rule rules.Rule
+	}{
+		{"an allow for another client", otherClient},
+		{"an allow for another profile", otherProfile},
+		{"a disabled allow", off},
+		{"a deny only", closed},
+	}
+	for _, tc := range cases {
+		f := newFixture(t, []rules.Rule{tc.rule})
+		assertRefusedUnread(t, f, tc.name, f.call(t, localClient, "entities_list", `{}`))
+	}
+	// The control: the same allow, for the caller, lets the list run.
+	f := newFixture(t, []rules.Rule{allow})
+	if out := f.call(t, localClient, "entities_list", `{}`); out.Output == nil {
+		t.Errorf("entities_list with an allow for all: %s", out.Message)
+	}
+}
+
+func TestListWithANarrowAllowIsFilteredNotRefused(t *testing.T) {
+	t.Parallel()
+	kitchen := rules.Rule{
+		ID: "kitchen", Enabled: true, Clients: localOnly, Subject: rules.Selector{Areas: []string{"kitchen"}},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	}
+	f := newFixture(t, []rules.Rule{kitchen})
+	if ids, _ := f.callList(t, "entities_list", `{}`, "entities", "entity_id"); !slices.Equal(ids, []string{"light.kitchen"}) {
+		t.Errorf("entities with the kitchen allowed = %v, want only light.kitchen", ids)
+	}
+	r := f.records(t)
+	if last := r[len(r)-1]; last["decision"] != "filtered" || last["omitted"] == nil || last["omitted"].(float64) < 1 {
+		t.Errorf("record = %v, want filtered with something omitted", last)
+	}
+
+	// An allow and a deny for all: the list runs and comes back empty.
+	closed := rules.Rule{
+		ID: "closed", Enabled: true, Clients: localOnly, Subject: rules.Selector{All: true},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Deny,
+	}
+	f = newFixture(t, []rules.Rule{kitchen, closed})
+	if ids, _ := f.callList(t, "entities_list", `{}`, "entities", "entity_id"); len(ids) != 0 {
+		t.Errorf("entities with everything denied = %v, want none", ids)
+	}
+	r = f.records(t)
+	if last := r[len(r)-1]; last["decision"] != "filtered" || fmt.Sprint(last["rules"]) != "[closed]" {
+		t.Errorf("record = %v, want filtered and decided by closed", last)
+	}
+
+	// The logbook cannot be filtered: a narrow allow does not open it.
+	f = newFixture(t, []rules.Rule{kitchen})
+	if out := f.call(t, localClient, "logbook_events", `{"start_time":"2026-11-12T08:00:00Z"}`); out.Output != nil {
+		t.Errorf("logbook with only the kitchen allowed returned %s", out.Output)
+	}
+	if slices.Contains(f.home.commands, "logbook/get_events") {
+		t.Error("the logbook was read although its list could not be filtered")
 	}
 }
