@@ -102,6 +102,9 @@ func (s *Store) Set(user string, p Preferences) error {
 	if err != nil {
 		return fmt.Errorf("preferences: encode: %w", err)
 	}
+	if len(data)+1 > MaxFile {
+		return fmt.Errorf("preferences: the file would be longer than %d bytes", MaxFile)
+	}
 	if err := save(s.path, append(data, '\n')); err != nil {
 		return err
 	}

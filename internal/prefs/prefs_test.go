@@ -6,6 +6,7 @@ package prefs_test
 import (
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/prefs"
@@ -98,5 +99,20 @@ func TestFailedWriteKeepsTheChoiceBefore(t *testing.T) {
 	}
 	if got := s.Get("a").Language; got != "" {
 		t.Errorf("an unstored choice took effect: %q", got)
+	}
+}
+
+func TestOversizedFileIsNeverWritten(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "preferences.json")
+	s, err := prefs.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set(strings.Repeat("u", prefs.MaxFile), prefs.Preferences{Language: "de"}); err == nil {
+		t.Fatal("a file over MaxFile was written")
+	}
+	if _, err := os.Stat(path); !os.IsNotExist(err) {
+		t.Errorf("the file exists after a refused write: %v", err)
 	}
 }

@@ -140,11 +140,13 @@ export class AirlockApp extends LitElement {
 
   // setLanguage stores the choice and loads the page again: the server
   // writes the language into the shell, and every text is drawn from it.
-  private async setLanguage(language: Preferences["language"]): Promise<void> {
+  // A choice that was not stored leaves the select on the stored one.
+  private async setLanguage(select: HTMLSelectElement): Promise<void> {
     try {
-      await postPreferences(language);
+      await postPreferences(select.value as Preferences["language"]);
       location.reload();
     } catch (err) {
+      select.value = this.language ?? "";
       this.languageFailure = err instanceof Error ? err.message : String(err);
     }
   }
@@ -234,7 +236,7 @@ export class AirlockApp extends LitElement {
         aria-label=${t("app.label.language")}
         ?disabled=${this.language === undefined}
         @change=${(e: Event) =>
-          void this.setLanguage((e.target as HTMLSelectElement).value as Preferences["language"])}
+          void this.setLanguage(e.target as HTMLSelectElement)}
       >
         ${options.map(([value, label]) => html`<option value=${value} ?selected=${this.language === value}>${label}</option>`)}
       </select>
