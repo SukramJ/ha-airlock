@@ -187,3 +187,39 @@ export const getTools = (): Promise<ToolList> => getJSON<ToolList>("api/v1/tools
 export function postWhatIf(client: string, tool: string, args: unknown): Promise<WhatIf> {
   return postJSON<WhatIf>("api/v1/what-if", { client, tool, arguments: args });
 }
+
+// An audit record as the log file holds it: its number, time and hash, and
+// the fields of its entry. Every text in it was written by a client or by
+// Home Assistant, after redaction, and is shown as text only.
+export interface AuditRecord {
+  seq: number;
+  time: string;
+  hash: string;
+  event: string;
+  client?: string;
+  tool?: string;
+  arguments?: unknown;
+  decision?: string;
+  rules?: string[] | null;
+  approver?: string;
+  diff?: string;
+  result?: string;
+  duration_ms?: number;
+  omitted?: number;
+  rules_hash?: string;
+}
+
+// A page of the audit log, newest first. older is the before of the next
+// page, 0 when there is none; broken says where the chain breaks, and the
+// records are then the ones before the break.
+export interface AuditPage {
+  records: AuditRecord[];
+  verified: number;
+  broken?: string;
+  older: number;
+}
+
+// getAudit reads the records older than before; 0 reads the newest.
+export function getAudit(before: number): Promise<AuditPage> {
+  return getJSON<AuditPage>(before > 0 ? `api/v1/audit?before=${before}` : "api/v1/audit");
+}
