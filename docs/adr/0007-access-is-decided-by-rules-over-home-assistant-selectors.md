@@ -274,8 +274,13 @@ any other label.
   with what `read`, `control` and `configure` resolve to and the rule
   that decided; **Explain** lists every matching rule. A rule naming an
   object that no longer exists is marked.
-- **What if**: a client, a tool and a target give the decision and its
-  explanation, from the same function the gate calls.
+- **What if**: a client, a tool and its arguments give the decision and
+  its explanation, from the steps the gate takes for that call up to the
+  approval. The arguments, not a target alone: only they carry an
+  `area_id` that moves an entity, a tool of the wrong domain, or a
+  helper kept in YAML. A change's plan runs against a Home Assistant that
+  answers reads only; nothing runs, and nothing is written to the audit
+  log.
 - **Presets**: read everything — `read` and `diagnose` for all, created
   at the first start; control lights and switches; configure helpers
   (ask). Where `diagnose` is set the page says that a denial of reading

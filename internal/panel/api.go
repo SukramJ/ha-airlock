@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
@@ -48,7 +49,11 @@ type Config struct {
 	App  string
 	// Clients lists the approved clients.
 	Clients func() []Client
-	Logger  *slog.Logger
+	// Forecaster foresees a call for the what-if; Tools are the tools the
+	// gate is given, which the page offers for it.
+	Forecaster Forecaster
+	Tools      []catalog.Tool
+	Logger     *slog.Logger
 }
 
 // API is the sidebar page's JSON interface under api/v1.
@@ -61,8 +66,11 @@ type API struct {
 	core    resolve.Core
 	app     string
 	clients func() []Client
-	logger  *slog.Logger
-	bundle  *bundle
+	// forecaster and tools serve the what-if.
+	forecaster Forecaster
+	tools      []catalog.Tool
+	logger     *slog.Logger
+	bundle     *bundle
 }
 
 // New returns the API. A missing collaborator is an error: a route never
@@ -81,6 +89,10 @@ func New(cfg Config) (*API, error) {
 		return nil, errors.New("panel: no Home Assistant")
 	case cfg.Clients == nil:
 		return nil, errors.New("panel: no clients")
+	case cfg.Forecaster == nil:
+		return nil, errors.New("panel: no forecaster")
+	case len(cfg.Tools) == 0:
+		return nil, errors.New("panel: no tools")
 	case cfg.Logger == nil:
 		return nil, errors.New("panel: no logger")
 	}
@@ -90,7 +102,8 @@ func New(cfg Config) (*API, error) {
 	}
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halted: cfg.Halted, rules: cfg.Rules, audit: cfg.Audit,
-		core: cfg.Core, app: cfg.App, clients: cfg.Clients, logger: cfg.Logger, bundle: b,
+		core: cfg.Core, app: cfg.App, clients: cfg.Clients, forecaster: cfg.Forecaster, tools: cfg.Tools,
+		logger: cfg.Logger, bundle: b,
 	}, nil
 }
 
@@ -116,6 +129,8 @@ func table() []route {
 		{Route{http.MethodGet, "/api/v1/clients"}, (*API).clientList},
 		{Route{http.MethodGet, "/api/v1/in-force"}, (*API).inForce},
 		{Route{http.MethodGet, "/api/v1/explain"}, (*API).explain},
+		{Route{http.MethodGet, "/api/v1/tools"}, (*API).toolList},
+		{Route{http.MethodPost, "/api/v1/what-if"}, (*API).whatIf},
 	}
 }
 

@@ -188,6 +188,18 @@ All notable changes to ha-airlock are recorded here. The format follows
   the request, so it shows what a call would meet. New routes:
   `api/v1/clients`, `api/v1/in-force`, `api/v1/explain`. See
   `docs/rules.md`.
+- **What if** (ADR 0007, step 6, slice 3b). The new page says what the
+  gate would do with one call of an approved client — a tool and its
+  arguments — by the rules in force and Home Assistant as it is now: the
+  decision and the deciding rules, the check that stops it, the refusal
+  its audit record would hold, whether it waits for an approval, and what
+  a change would change. The gate runs the call's own steps up to the
+  approval, a change's plan included, with Home Assistant reached for
+  reads only; nothing runs, nothing is parked, nothing counts against the
+  client's rate limit and nothing is written to the audit log. While the
+  kill switch is engaged the answer says so and still gives the
+  decision. New routes: `GET api/v1/tools`, `POST api/v1/what-if`. See
+  `docs/rules.md`.
 
 ### Fixed
 

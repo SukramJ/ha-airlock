@@ -18,6 +18,8 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
@@ -58,10 +60,30 @@ func noClients() []panel.Client { return nil }
 
 func oneClient() []panel.Client { return []panel.Client{{ID: "c", Name: "Client", Profile: "local"}} }
 
-// routeQuery is the query each route needs to answer an administrator.
-var routeQuery = map[string]string{
-	"/api/v1/in-force": "?client=c",
-	"/api/v1/explain":  "?client=c&entity=light.desk",
+// routeQuery is the query each route needs to answer an administrator,
+// and routeBody the body of each route that is not a GET.
+var (
+	routeQuery = map[string]string{
+		"/api/v1/in-force": "?client=c",
+		"/api/v1/explain":  "?client=c&entity=light.desk",
+	}
+	routeBody = map[string]string{
+		"/api/v1/what-if": `{"client":"c","tool":"states_get","arguments":{}}`,
+	}
+)
+
+// fakeForecaster answers every what-if with its forecast and keeps what it
+// was asked.
+type fakeForecaster struct {
+	forecast gate.Forecast
+	caller   rules.Caller
+	tool     string
+	args     json.RawMessage
+}
+
+func (f *fakeForecaster) WhatIf(_ context.Context, _ []rules.Rule, caller rules.Caller, tool string, args json.RawMessage) gate.Forecast {
+	f.caller, f.tool, f.args = caller, tool, args
+	return f.forecast
 }
 
 type fakeAudit struct {
@@ -77,16 +99,17 @@ func (f *fakeAudit) Read(_ context.Context, before uint64, limit int) (audit.Pag
 }
 
 type fixture struct {
-	guard  *panel.Guard
-	api    *panel.API
-	audit  *fakeAudit
-	server *httptest.Server
-	log    *bytes.Buffer
+	guard    *panel.Guard
+	api      *panel.API
+	audit    *fakeAudit
+	forecast *fakeForecaster
+	server   *httptest.Server
+	log      *bytes.Buffer
 }
 
 func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 	t.Helper()
-	f := &fixture{audit: &fakeAudit{}, log: &bytes.Buffer{}}
+	f := &fixture{audit: &fakeAudit{}, forecast: &fakeForecaster{}, log: &bytes.Buffer{}}
 	logger := slog.New(slog.NewTextHandler(f.log, nil))
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
@@ -95,7 +118,8 @@ func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 	f.guard = guard
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: "1.2.3-test", Halted: func() bool { return halted },
-		Rules: fakeRules{view}, Audit: f.audit, Core: oneLight, Clients: oneClient, Logger: logger,
+		Rules: fakeRules{view}, Audit: f.audit, Core: oneLight, Clients: oneClient,
+		Forecaster: f.forecast, Tools: catalog.All(), Logger: logger,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -178,7 +202,7 @@ func TestEveryRouteNeedsTheAdministratorAndTheToken(t *testing.T) {
 			var body io.Reader
 			contentType := ""
 			if route.Method != http.MethodGet {
-				body, contentType = strings.NewReader(`{}`), "application/json"
+				body, contentType = strings.NewReader(routeBody[route.Path]), "application/json"
 			}
 			got, header, data := f.do(t, c.who, route.Method, route.Path+routeQuery[route.Path], contentType, body)
 			if got != c.want {
@@ -364,16 +388,18 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}
 	full := panel.Config{
 		Guard: guard, Version: "v", Halted: func() bool { return false }, Rules: fakeRules{}, Audit: &fakeAudit{},
-		Core: noCore{}, Clients: noClients, Logger: logger,
+		Core: noCore{}, Clients: noClients, Forecaster: &fakeForecaster{}, Tools: catalog.All(), Logger: logger,
 	}
 	for name, change := range map[string]func(*panel.Config){
-		"guard":   func(c *panel.Config) { c.Guard = nil },
-		"halted":  func(c *panel.Config) { c.Halted = nil },
-		"rules":   func(c *panel.Config) { c.Rules = nil },
-		"audit":   func(c *panel.Config) { c.Audit = nil },
-		"core":    func(c *panel.Config) { c.Core = nil },
-		"clients": func(c *panel.Config) { c.Clients = nil },
-		"logger":  func(c *panel.Config) { c.Logger = nil },
+		"guard":      func(c *panel.Config) { c.Guard = nil },
+		"halted":     func(c *panel.Config) { c.Halted = nil },
+		"rules":      func(c *panel.Config) { c.Rules = nil },
+		"audit":      func(c *panel.Config) { c.Audit = nil },
+		"core":       func(c *panel.Config) { c.Core = nil },
+		"clients":    func(c *panel.Config) { c.Clients = nil },
+		"forecaster": func(c *panel.Config) { c.Forecaster = nil },
+		"tools":      func(c *panel.Config) { c.Tools = nil },
+		"logger":     func(c *panel.Config) { c.Logger = nil },
 	} {
 		cfg := full
 		change(&cfg)

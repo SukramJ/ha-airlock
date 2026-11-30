@@ -24,12 +24,28 @@ export class ApiError extends Error {
   }
 }
 
-export async function getJSON<T>(path: string): Promise<T> {
-  const response = await fetch(path, {
+export function getJSON<T>(path: string): Promise<T> {
+  return send<T>(path, {
     headers: { "X-Airlock-Token": token, Accept: "application/json" },
     credentials: "same-origin",
     cache: "no-store",
   });
+}
+
+// postJSON sends body as JSON; the server refuses a request that changes or
+// asks anything without the token and a JSON body.
+export function postJSON<T>(path: string, body: unknown): Promise<T> {
+  return send<T>(path, {
+    method: "POST",
+    headers: { "X-Airlock-Token": token, Accept: "application/json", "Content-Type": "application/json" },
+    credentials: "same-origin",
+    cache: "no-store",
+    body: JSON.stringify(body),
+  });
+}
+
+async function send<T>(path: string, init: RequestInit): Promise<T> {
+  const response = await fetch(path, init);
   if (!response.ok) {
     let message = `The server answered ${response.status}.`;
     try {
@@ -137,4 +153,36 @@ export function getInForce(client: string, area: string, domain: string): Promis
 export function getExplain(entity: string, client: string): Promise<Explain> {
   const query = new URLSearchParams({ entity, client });
   return getJSON<Explain>(`api/v1/explain?${query.toString()}`);
+}
+
+// A tool of the catalogue, as the what-if offers it.
+export interface Tool {
+  name: string;
+  title: string;
+  tier: string;
+  class: string;
+  input_schema: unknown;
+}
+
+export interface ToolList {
+  tools: Tool[];
+}
+
+// What the gate would do with a call, up to the approval. effect, rules,
+// no_match, raised and stop read as a cell; refusal is what the call's audit
+// record would hold where it stops before the approval.
+export interface WhatIf extends Cell {
+  rules_hash: string;
+  client: ClientRef;
+  tool: { name: string; tier: string; class: string };
+  halted: boolean;
+  refusal?: string;
+  needs_approval: boolean;
+  object?: string;
+}
+
+export const getTools = (): Promise<ToolList> => getJSON<ToolList>("api/v1/tools");
+
+export function postWhatIf(client: string, tool: string, args: unknown): Promise<WhatIf> {
+  return postJSON<WhatIf>("api/v1/what-if", { client, tool, arguments: args });
 }

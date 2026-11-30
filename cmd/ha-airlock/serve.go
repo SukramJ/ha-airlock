@@ -304,7 +304,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		Timeout: toolTimeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
 		Rules: ruleSet, App: slug,
 	})
-	sidebar, err := newSidebar(st, auditLog, approvals, entityStates{core}, changeLog{journal, g}, core, slug, notices, logger)
+	sidebar, err := newSidebar(st, auditLog, approvals, entityStates{core}, changeLog{journal, g}, core, slug, g, tools, notices, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -341,7 +341,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 // behind one guard, so there is one administrator check and one token.
 func newSidebar(
 	st state, auditLog *audit.Log, approvals *approval.Store, states oauth.States, made oauth.Changes,
-	core resolve.Core, app string, notices []string, logger *slog.Logger,
+	core resolve.Core, app string, forecaster panel.Forecaster, tools []catalog.Tool, notices []string, logger *slog.Logger,
 ) (*http.ServeMux, error) {
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
@@ -353,7 +353,7 @@ func newSidebar(
 	}
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: build.Version, Halted: st.halt.Engaged, Rules: st.rules, Audit: auditLog,
-		Core: core, App: app, Clients: clientsOf(st.grants), Logger: logger,
+		Core: core, App: app, Clients: clientsOf(st.grants), Forecaster: forecaster, Tools: tools, Logger: logger,
 	})
 	if err != nil {
 		return nil, err

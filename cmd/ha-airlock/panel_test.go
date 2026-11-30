@@ -21,13 +21,26 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/panel"
 )
 
+// routeBody is the body each route that is not a GET needs to answer an
+// administrator, by the path without its query.
+var routeBody = map[string]string{
+	"/api/v1/what-if": `{"client":"` + testClientID + `","tool":"states_get","arguments":{"entity_ids":["light.desk"]}}`,
+}
+
 // apiRequest sends a request to the sidebar page's API on the ingress
-// listener, with the user headers the Supervisor sets and the token.
+// listener, with the user headers the Supervisor sets and the token. A
+// request that is not a GET carries the route's body.
 func (r *running) apiRequest(t *testing.T, method, path, userID, groups, token string) page {
+	t.Helper()
+	return r.apiSend(t, method, path, routeBody[strings.SplitN(path, "?", 2)[0]], userID, groups, token)
+}
+
+// apiSend is apiRequest with the body given; a GET sends none.
+func (r *running) apiSend(t *testing.T, method, path, sent, userID, groups, token string) page {
 	t.Helper()
 	var body io.Reader = http.NoBody
 	if method != http.MethodGet {
-		body = strings.NewReader(`{}`)
+		body = strings.NewReader(sent)
 	}
 	req, err := http.NewRequestWithContext(context.Background(), method, r.ingress+path, body)
 	if err != nil {

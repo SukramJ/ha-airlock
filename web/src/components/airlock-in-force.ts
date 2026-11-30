@@ -8,12 +8,12 @@ import {
   getClients,
   getExplain,
   getInForce,
-  type Cell,
   type Client,
   type Explain,
   type InForce,
   type Row,
 } from "../api.js";
+import { cellStyles, renderCell } from "./cell.js";
 
 // The rules in force for one approved client: per entity and class of call,
 // the effect the server decided. The browser decides nothing; it shows what
@@ -56,7 +56,9 @@ export class AirlockInForce extends LitElement {
     this.loading = false;
   }
 
-  static override styles = css`
+  static override styles = [
+    cellStyles,
+    css`
     :host {
       display: block;
     }
@@ -144,35 +146,6 @@ export class AirlockInForce extends LitElement {
       font-family: monospace;
       font-size: var(--ha-font-size-s);
     }
-    .chip {
-      display: inline-block;
-      padding: 0 var(--ha-space-2);
-      border-radius: 10px;
-      color: #ffffff;
-      font-weight: var(--ha-font-weight-medium);
-    }
-    .chip.allow {
-      background: var(--success-color);
-    }
-    .chip.ask {
-      background: var(--warning-color);
-      color: #141414;
-    }
-    .chip.deny {
-      background: var(--error-color);
-    }
-    .marker {
-      display: inline-block;
-      margin-left: var(--ha-space-1);
-      padding: 0 var(--ha-space-1);
-      border: 1px solid var(--divider-color);
-      border-radius: 4px;
-      color: var(--secondary-text-color);
-    }
-    .rules {
-      display: block;
-      color: var(--secondary-text-color);
-    }
     .absent {
       color: var(--secondary-text-color);
     }
@@ -202,7 +175,8 @@ export class AirlockInForce extends LitElement {
       margin: 0;
       padding-left: var(--ha-space-4);
     }
-  `;
+  `,
+  ];
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -343,7 +317,7 @@ export class AirlockInForce extends LitElement {
         <dt>Profile</dt>
         <dd>${f.client.profile}</dd>
         <dt>List tools</dt>
-        <dd>${this.renderCell(f.list_runs)}</dd>
+        <dd>${renderCell(f.list_runs)}</dd>
       </dl>
       ${rows.length === 0
         ? html`<p>No entity matches.</p>`
@@ -372,25 +346,10 @@ export class AirlockInForce extends LitElement {
       ${classNames.map((c) => {
         const cell = r.classes[c];
         return html`<td>
-          ${cell ? this.renderCell(cell) : html`<span class="absent">—</span>`}
+          ${cell ? renderCell(cell) : html`<span class="absent">—</span>`}
         </td>`;
       })}
     </tr>`;
-  }
-
-  // An effect the server did not name is shown as it came, with no colour:
-  // the page does not guess what it means.
-  private renderCell(cell: Cell) {
-    const known = cell.effect === "allow" || cell.effect === "ask" || cell.effect === "deny";
-    const rules = cell.rules ?? [];
-    return html`<span class="chip ${known ? cell.effect : ""}">${cell.effect}</span>${cell.no_match
-        ? html`<span class="marker">no rule</span>`
-        : nothing}${cell.raised ? html`<span class="marker">raised</span>` : nothing}
-      ${cell.stop
-        ? html`<span class="rules">stop: ${cell.stop}</span>`
-        : rules.length > 0
-          ? html`<span class="rules">${rules.join(", ")}</span>`
-          : nothing}`;
   }
 
   private renderExplain(x: Explain) {
@@ -422,7 +381,7 @@ export class AirlockInForce extends LitElement {
           return nothing;
         }
         const matches = x.matches[c] ?? [];
-        return html`<h4>${c}: ${this.renderCell(cell)}</h4>
+        return html`<h4>${c}: ${renderCell(cell)}</h4>
           ${matches.length === 0
             ? html`<p class="absent">No rule matches.</p>`
             : html`<ul>
