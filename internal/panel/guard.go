@@ -108,6 +108,23 @@ func (g *Guard) Protect(handle func(w http.ResponseWriter, r *http.Request, user
 	})
 }
 
+// Page wraps a handler of the application's shell or files: it runs only
+// for an administrator. The shell hands out the token, so it cannot ask
+// for it; a request from another user or from outside Ingress gets 403.
+func (g *Guard) Page(handle http.HandlerFunc) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, ok := g.Administrator(r); !ok {
+			g.logger.WarnContext(r.Context(), "page refused",
+				slog.String("reason", "not administrator"), slog.String("path", r.URL.Path),
+				slog.String("user", r.Header.Get(HeaderUserID)))
+			pageHeaders(w.Header())
+			http.Error(w, "Only a Home Assistant administrator can manage ha-airlock.", http.StatusForbidden)
+			return
+		}
+		handle(w, r)
+	})
+}
+
 // refuse answers a refused request and logs why. The line names the path
 // and the user, never a header value or the body.
 func (g *Guard) refuse(w http.ResponseWriter, r *http.Request, reason, userID string, status int, message string) {

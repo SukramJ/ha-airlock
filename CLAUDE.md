@@ -62,7 +62,9 @@ make race      # go test -race (needs CGO_ENABLED=1)
 make lint      # gofumpt check + golangci-lint + go mod tidy -diff + go mod verify
 make fmt       # gofumpt -w .
 make vuln      # govulncheck ./...
-make ci        # build vet test lint — everything the pipeline's merge path runs
+make web       # npm ci --ignore-scripts, tsc --noEmit, esbuild → internal/panel/dist
+make web-check # make web, then fail if the committed bundle differs (part of make ci)
+make ci        # build vet test lint web-check — everything the pipeline's merge path runs
 make setup     # install the pinned gofumpt / golangci-lint, plus govulncheck
 ```
 
@@ -219,7 +221,7 @@ ha-airlock/
 │   ├── hacore/          — client for Core's WebSocket API (hacoretest: its stand-in for tests)
 │   ├── mcpserver/       — the catalogue over MCP; every call goes to the gate
 │   ├── oauth/           — the authorization server (ADR 0004) and the consent page
-│   ├── panel/           — the sidebar page's guard (administrator, token) and its JSON interface
+│   ├── panel/           — the sidebar page: its guard (administrator, token), its JSON interface, the application's shell and embedded bundle (dist/, written by `make web` only)
 │   ├── probe/           — reachability probe (Supervisor proxy and its identity, Core directly)
 │   ├── provision/       — the App's own Core user: creation, credential, access to Core (provisiontest: stand-in Home Assistant)
 │   ├── redact/          — removes credentials and locations before anything leaves
@@ -227,10 +229,11 @@ ha-airlock/
 │   ├── rules/           — the owner's rules (ADR 0007): strictest effect wins, no match denies; pure, no I/O
 │   ├── rulestore/       — the owner's rule set: stored, recorded with its hash, edited on the page
 │   ├── supervisor/      — what the Supervisor tells the App (Core's address)
-│   └── repoguard/       — repository-wide guards (licence header)
+│   └── repoguard/       — repository-wide guards (licence header, rule-store imports, the page's npm allow-list)
 ├── docs/                — PUBLISHED documentation only
 ├── notes/               — engineering working docs, NEVER published
-└── vendor/              — third-party code, written by `go mod vendor` only, never edited
+├── vendor/              — third-party code, written by `go mod vendor` only, never edited
+└── web/                 — the sidebar page's application: Lit + TypeScript, built by esbuild into internal/panel/dist
 ```
 
 **`docs/` vs `notes/` is a hard boundary.** `docs/` is for whoever installs

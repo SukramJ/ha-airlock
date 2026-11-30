@@ -167,6 +167,18 @@ All notable changes to ha-airlock are recorded here. The format follows
   check lives in the new package `internal/panel`.
 - The audit page shows how many items a filtered list left out:
   "filtered · 3 omitted".
+- **The sidebar page's new application, first view** (ADR 0007, step 6,
+  slice 2). `app` (linked as "New page (preview)") serves a Lit
+  application that shows the status: running or halted, the version, the
+  rules hash and the hash of the page itself. The shell and its files
+  answer an administrator only, under a Content-Security-Policy that
+  allows scripts, styles and requests from the page's origin only, with
+  no inline code; the page's token travels in a `<meta>` element. The
+  colours are Home Assistant's defaults and follow the browser's light or
+  dark scheme. The bundle is built from `web/` and committed under
+  `internal/panel/dist`, so the image is built without Node.
+  `GET api/v1/status` reports `bundle_hash`; `make web-hash` prints the
+  same hash for a checkout.
 
 ### Fixed
 
@@ -203,6 +215,15 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- **New dependencies of the sidebar page** (`web/`, exact versions,
+  installed with `--ignore-scripts`): Lit 3.3.3 (BSD-3-Clause), the
+  page's only runtime dependency and bundled into the binary, its notice
+  in the new `THIRD-PARTY-NOTICES.md`; esbuild 0.28.2 (MIT) and
+  TypeScript 7.0.2 (Apache-2.0), which build and check the page and do
+  not reach the binary. Node is pinned to 24.22.3 in `web/.nvmrc`. A new
+  CI job `web` and `make web-check` (part of `make ci`) fail when the
+  committed bundle is not what `web/` builds; a repository guard fails on
+  a package outside the allow-list.
 - **A list without a rule allowing read is refused** (ADR 0007).
   `entities_list`, `states_get`, the helper lists, `area_list`,
   `floor_list` and `label_list` are refused, with the decision `deny` and

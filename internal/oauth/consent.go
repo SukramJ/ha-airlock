@@ -595,7 +595,7 @@ dt{font-weight:600}dd{margin:0 0 .4rem 0}table{border-collapse:collapse;width:10
 th,td{border:1px solid var(--line);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospace;overflow-wrap:anywhere;white-space:pre-wrap}</style></head><body>
 <h1>ha-airlock</h1>
-<p><a href="./">Reload</a> · <a href="audit">Audit log</a></p>
+<p><a href="./">Reload</a> · <a href="audit">Audit log</a> · <a href="app">New page (preview)</a></p>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
 {{range .Notices}}<p class="warn">{{.}}</p>{{end}}
 <section><h2>Kill switch</h2>

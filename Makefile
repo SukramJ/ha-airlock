@@ -71,5 +71,28 @@ lint: ## gofumpt check + golangci-lint + module hygiene
 tidy: ## tidy go.mod / go.sum
 	$(GO) mod tidy
 
+# The sidebar page's application: web/ is the source, internal/panel/dist
+# the bundle the binary embeds. The bundle is committed, so the image is
+# built without Node; web-check fails when it is not what web/ builds.
+# --ignore-scripts: no package runs code when it is installed.
+WEB_DIST := internal/panel/dist
+
+.PHONY: web
+web: ## install the page's pinned packages, type-check and build the bundle
+	cd web && npm ci --ignore-scripts --no-audit --no-fund
+	cd web && npm run --silent check
+	cd web && npm run --silent build
+
+.PHONY: web-check
+web-check: web ## fail when the committed bundle is not what web/ builds
+	@git diff --quiet -- $(WEB_DIST) || { git diff --stat -- $(WEB_DIST); \
+		echo "$(WEB_DIST) is not what web/ builds (run 'make web' and add the result)"; exit 1; }
+	@out=$$(git ls-files --others --exclude-standard -- $(WEB_DIST)) || exit 1; \
+		test -z "$$out" || { echo "$$out"; echo "$(WEB_DIST) holds files that are not committed"; exit 1; }
+
+.PHONY: web-hash
+web-hash: ## print the bundle hash the sidebar page's status reports for this checkout
+	@cd $(WEB_DIST) && sha256sum * | sha256sum | cut -d' ' -f1
+
 .PHONY: ci
-ci: build vet test lint ## everything the pipeline's merge path runs
+ci: build vet test lint web-check ## everything the pipeline's merge path runs

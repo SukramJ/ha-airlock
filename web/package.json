@@ -1,0 +1,17 @@
+{
+  "name": "ha-airlock-panel",
+  "private": true,
+  "license": "Apache-2.0",
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "build": "esbuild src/main.ts --bundle --format=esm --target=es2022 --minify --legal-comments=eof --charset=utf8 --outfile=../internal/panel/dist/app.js"
+  },
+  "dependencies": {
+    "lit": "3.3.3"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "typescript": "7.0.2"
+  }
+}

@@ -47,6 +47,7 @@ type API struct {
 	rules   Rules
 	audit   Journal
 	logger  *slog.Logger
+	bundle  *bundle
 }
 
 // New returns the API. A missing collaborator is an error: a route never
@@ -64,7 +65,14 @@ func New(cfg Config) (*API, error) {
 	case cfg.Logger == nil:
 		return nil, errors.New("panel: no logger")
 	}
-	return &API{guard: cfg.Guard, version: cfg.Version, halted: cfg.Halted, rules: cfg.Rules, audit: cfg.Audit, logger: cfg.Logger}, nil
+	b, err := embedded()
+	if err != nil {
+		return nil, err
+	}
+	return &API{
+		guard: cfg.Guard, version: cfg.Version, halted: cfg.Halted, rules: cfg.Rules, audit: cfg.Audit,
+		logger: cfg.Logger, bundle: b,
+	}, nil
 }
 
 // Route is a method and a path the API answers. The paths are relative to
@@ -99,8 +107,10 @@ func Routes() []Route {
 	return out
 }
 
-// Register mounts every route on mux, behind the guard.
+// Register mounts every route on mux, behind the guard, and the
+// application's shell and files behind the administrator check.
 func (a *API) Register(mux *http.ServeMux) {
+	a.registerApp(mux)
 	for _, rt := range table() {
 		handle := rt.handle
 		mux.Handle(rt.Method+" "+rt.Path, a.guard.Protect(func(w http.ResponseWriter, r *http.Request, userID string) {
@@ -116,7 +126,8 @@ func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 		Halted      bool   `json:"halted"`
 		RulesHash   string `json:"rules_hash"`
 		RulesBroken string `json:"rules_broken,omitempty"`
-	}{a.version, a.halted(), view.Hash, view.Broken})
+		BundleHash  string `json:"bundle_hash"`
+	}{a.version, a.halted(), view.Hash, view.Broken, a.bundle.hash})
 }
 
 func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {

@@ -47,7 +47,7 @@ func TestNoToolReachesTheRuleStore(t *testing.T) {
 			return err
 		}
 		if d.IsDir() {
-			if name := d.Name(); name == ".git" || name == "vendor" {
+			if name := d.Name(); name == ".git" || name == "vendor" || path == filepath.Join(root, "web", "node_modules") {
 				return filepath.SkipDir
 			}
 			return nil
