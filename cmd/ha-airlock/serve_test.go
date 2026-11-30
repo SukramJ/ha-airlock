@@ -470,7 +470,7 @@ func TestSidebarRequestsThatAreNotReadsAreLoggedWithTheirAnswer(t *testing.T) {
 		status       int
 		line         string
 	}{
-		{http.MethodPost, "/halt", http.StatusForbidden, `level=INFO msg="sidebar request" method=POST path=/halt status=403 user=admin-user-id`},
+		{http.MethodPost, "/rules/reset", http.StatusForbidden, `level=INFO msg="sidebar request" method=POST path=/rules/reset status=403 user=admin-user-id`},
 		{http.MethodPost, "/nowhere", http.StatusNotFound, `level=WARN msg="sidebar request" method=POST path=/nowhere status=404`},
 		{http.MethodPost, "/", http.StatusMethodNotAllowed, `level=WARN msg="sidebar request" method=POST path=/ status=405`},
 	} {
@@ -489,8 +489,8 @@ func TestSidebarRequestsThatAreNotReadsAreLoggedWithTheirAnswer(t *testing.T) {
 	if token == nil {
 		t.Fatal("no csrf token on the page")
 	}
-	r.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {token[1]}, "action": {"release"}})
-	if log := r.log.String(); !strings.Contains(log, `level=INFO msg="sidebar request" method=POST path=/halt status=200`) {
+	r.asAdmin(t, http.MethodPost, "/rules/reset", url.Values{"csrf": {token[1]}})
+	if log := r.log.String(); !strings.Contains(log, `level=INFO msg="sidebar request" method=POST path=/rules/reset status=200`) {
 		t.Fatalf("an accepted press left no line with status 200:\n%s", log)
 	}
 	// A read of the page is not logged; a read of a path it does not serve is.
@@ -532,19 +532,17 @@ func TestPublicListenerStaysClosedWithoutAUsablePublicURL(t *testing.T) {
 }
 
 // The kill switch as the owner operates it, on the server as main builds
-// it: once engaged in the sidebar page, an approved client's call is
-// refused and recorded, and the switch survives in the data directory.
+// it: once engaged through the page's API, an approved client's call is
+// refused and recorded, the switch survives in the data directory, and
+// both presses are recorded with the administrator who made them. The
+// form that operated it is gone.
 func TestKillSwitchEngagedInTheSidebarStopsAnApprovedClient(t *testing.T) {
 	t.Parallel()
 	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
 	accessToken := r.authorize(t, "local")
-	token := formTokenRE.FindStringSubmatch(r.asAdmin(t, http.MethodGet, "/", nil).body)
-	if token == nil {
-		t.Fatal("the sidebar page has no form token")
-	}
 
-	if got := r.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {token[1]}, "action": {"engage"}}); got.status != http.StatusOK {
-		t.Fatalf("engage: status %d", got.status)
+	if got := r.setHalt(t, true); got.status != http.StatusOK || strings.TrimSpace(got.body) != `{"halted":true}` {
+		t.Fatalf("engage: status %d: %s", got.status, got.body)
 	}
 	text, isError := r.callTool(t, accessToken, "system_log_list")
 
@@ -558,18 +556,33 @@ func TestKillSwitchEngagedInTheSidebarStopsAnApprovedClient(t *testing.T) {
 		t.Fatal("Home Assistant was reached while the kill switch was engaged")
 	}
 	audited := r.auditText(t)
-	if !strings.Contains(audited, `"event":"kill_switch"`) || !strings.Contains(audited, `"decision":"halted"`) {
+	if !strings.Contains(audited, `"event":"kill_switch","decision":"engaged","approver":"admin-user-id"`) ||
+		!strings.Contains(audited, `"decision":"halted"`) {
 		t.Fatalf("audit log:\n%s", audited)
 	}
 	if _, err := os.Stat(filepath.Join(r.dataDir, "halted")); err != nil {
 		t.Fatalf("the engaged switch is not stored: %v", err)
 	}
+	if got := r.apiRequest(t, http.MethodGet, "/api/v1/status", "admin-user-id", "system-admin", r.pageToken(t)); !strings.Contains(got.body, `"halted":true`) {
+		t.Fatalf("status while halted: %s", got.body)
+	}
+	for _, action := range []string{"engage", "release"} {
+		if got := r.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {r.pageToken(t)}, "action": {action}}); got.status != http.StatusNotFound {
+			t.Fatalf("POST /halt %s: status %d, want 404", action, got.status)
+		}
+	}
 
-	if got := r.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {token[1]}, "action": {"release"}}); got.status != http.StatusOK {
-		t.Fatalf("release: status %d", got.status)
+	if got := r.setHalt(t, false); got.status != http.StatusOK || strings.TrimSpace(got.body) != `{"halted":false}` {
+		t.Fatalf("release: status %d: %s", got.status, got.body)
 	}
 	if text, isError := r.callTool(t, accessToken, "system_log_list"); isError {
 		t.Fatalf("tool result after release: %s", text)
+	}
+	if !strings.Contains(r.auditText(t), `"event":"kill_switch","decision":"released","approver":"admin-user-id"`) {
+		t.Fatalf("the release is not recorded with the administrator:\n%s", r.auditText(t))
+	}
+	if _, err := os.Stat(filepath.Join(r.dataDir, "halted")); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the released switch is still stored: %v", err)
 	}
 }
 

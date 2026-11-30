@@ -17,8 +17,9 @@ import (
 )
 
 // Consent is the form page in Home Assistant's sidebar on which an
-// administrator operates the kill switch and edits the rules. Clients and
-// tool calls are decided on the new page.
+// administrator edits the rules. It shows whether the kill switch is
+// engaged; the switch is operated, and clients and tool calls are decided,
+// on the new page.
 //
 // It trusts the user headers through its guard, and so must be served only
 // to the Supervisor: the listener it is mounted on accepts no other peer.
@@ -36,10 +37,10 @@ type Consent struct {
 	logger *slog.Logger
 }
 
-// KillSwitch is the switch the page shows and operates.
+// KillSwitch is the switch the page shows. It is operated on the new
+// page.
 type KillSwitch interface {
 	Engaged() bool
-	Set(ctx context.Context, engage bool, by string) error
 }
 
 // Actions are the tool calls that wait for an administrator's decision.
@@ -64,6 +65,9 @@ func NewConsent(
 	store *Store, killSwitch KillSwitch, actions Actions, ruleSet Rules,
 	guard *panel.Guard, notices []string, logger *slog.Logger,
 ) (*Consent, error) {
+	if killSwitch == nil {
+		return nil, errors.New("consent page: no kill switch to show")
+	}
 	if ruleSet == nil {
 		return nil, errors.New("consent page: no rule set to show")
 	}
@@ -80,7 +84,6 @@ func NewConsent(
 // address Ingress gives the App.
 func (c *Consent) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", c.page)
-	mux.HandleFunc("POST /halt", c.setHalt)
 	mux.HandleFunc("POST /rules", c.applyRules)
 	mux.HandleFunc("POST /rules/accept", c.acceptRules)
 	mux.HandleFunc("POST /rules/reset", c.resetRules)
@@ -163,24 +166,6 @@ func (c *Consent) refused(r *http.Request, reason, userID string) {
 		slog.String("reason", reason), slog.String("path", r.URL.Path), slog.String("user", userID))
 }
 
-func (c *Consent) setHalt(w http.ResponseWriter, r *http.Request) {
-	userID, ok := c.checked(w, r)
-	if !ok {
-		return
-	}
-	engage := r.PostForm.Get("action") == "engage"
-	if err := c.halt.Set(r.Context(), engage, userID); err != nil {
-		c.logger.ErrorContext(r.Context(), "kill switch", slog.Any("error", err))
-		c.render(w, r, "The kill switch reported a problem: "+err.Error())
-		return
-	}
-	if engage {
-		c.render(w, r, "Halted. No tool runs until you release the kill switch.")
-		return
-	}
-	c.render(w, r, "Released. Tools run again.")
-}
-
 // rulesForm bounds the form that carries a rule set: the store's own bound,
 // with room for the form's encoding.
 const rulesForm = 1 << 20
@@ -239,14 +224,12 @@ dt{font-weight:600}dd{margin:0 0 .4rem 0}table{border-collapse:collapse;width:10
 th,td{border:1px solid var(--line);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospace;overflow-wrap:anywhere;white-space:pre-wrap}</style></head><body>
 <h1>ha-airlock</h1>
-<p><a href="./">Reload</a> · <a href="app">New page (preview)</a>: actions and applications waiting for approval, approved applications, rules in force, what if, audit log, configuration changes</p>
+<p><a href="./">Reload</a> · <a href="app">New page (preview)</a>: kill switch, actions and applications waiting for approval, approved applications, rules in force, what if, audit log, configuration changes</p>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
 {{range .Notices}}<p class="warn">{{.}}</p>{{end}}
 <section><h2>Kill switch</h2>
-{{if .Halted}}<p class="warn"><strong>ha-airlock is halted.</strong> Every tool call is refused.</p>
-<form method="post" action="halt"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="release">Release</button></form>
-{{else}}<p>Tools run for approved applications, as the rules allow.</p>
-<form method="post" action="halt"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="engage">Halt all tool calls</button></form>{{end}}
+{{if .Halted}}<p class="warn"><strong>ha-airlock is halted.</strong> Every tool call is refused. <a href="app">Open the new page</a> to release it.</p>
+{{else}}<p>Tools run for approved applications, as the rules allow. <a href="app">The new page</a> halts every tool call.</p>{{end}}
 </section>
 <section><h2>Rules</h2>
 {{with .Rules}}{{if .Broken}}<p class="warn"><strong>Every tool call is refused.</strong> {{.Broken}}</p>

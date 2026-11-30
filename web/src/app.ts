@@ -3,7 +3,7 @@
 
 import { LitElement, css, html } from "lit";
 
-import { getStatus, type Status } from "./api.js";
+import { getStatus, postHalt, type Status } from "./api.js";
 import "./components/airlock-approvals.js";
 import "./components/airlock-audit.js";
 import "./components/airlock-card.js";
@@ -17,15 +17,32 @@ import { tokens } from "./theme.js";
 // draws one above the frame (frontend src/panels/app/ha-panel-app.ts:133-146
 // at 9dd88a24), and on a wide one the sidebar names the App.
 export class AirlockApp extends LitElement {
-  static override properties = { status: { state: true }, error: { state: true } };
+  static override properties = {
+    status: { state: true },
+    error: { state: true },
+    failure: { state: true },
+    confirm: { state: true },
+    busy: { state: true },
+  };
 
   declare status: Status | undefined;
+  // error is why the status could not be read, failure why the last press
+  // of the kill switch did not do what it asked; a reload keeps it.
   declare error: string;
+  declare failure: string;
+  // confirm is set while a release waits for its second press. Halting
+  // takes one press: stopping must never wait.
+  declare confirm: boolean;
+  // busy is set while a press waits for its answer; no other is sent.
+  declare busy: boolean;
 
   constructor() {
     super();
     this.status = undefined;
     this.error = "";
+    this.failure = "";
+    this.confirm = false;
+    this.busy = false;
   }
 
   static override styles = [
@@ -71,6 +88,24 @@ export class AirlockApp extends LitElement {
         color: var(--success-color);
         font-weight: var(--ha-font-weight-medium);
       }
+      button {
+        font: inherit;
+        color: var(--primary-text-color);
+        background: var(--card-background-color);
+        border: 1px solid var(--divider-color);
+        border-radius: 4px;
+        padding: var(--ha-space-1) var(--ha-space-2);
+        margin: var(--ha-space-2) var(--ha-space-2) 0 0;
+        cursor: pointer;
+      }
+      button.stop {
+        color: var(--error-color);
+        border-color: var(--error-color);
+      }
+      button:disabled {
+        cursor: default;
+        color: var(--secondary-text-color);
+      }
       .alert {
         border-left: 4px solid var(--error-color);
         padding: var(--ha-space-2) var(--ha-space-3);
@@ -90,6 +125,30 @@ export class AirlockApp extends LitElement {
       this.error = "";
     } catch (err) {
       this.error = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  // setHalt sends one press of the kill switch and reads the status again,
+  // whatever came of it: the server's answer, not the press, says which way
+  // the switch stands.
+  private async setHalt(engage: boolean): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    if (!engage && !this.confirm) {
+      this.confirm = true;
+      return;
+    }
+    this.busy = true;
+    this.confirm = false;
+    try {
+      await postHalt(engage);
+      this.failure = "";
+    } catch (err) {
+      this.failure = err instanceof Error ? err.message : String(err);
+    } finally {
+      this.busy = false;
+      await this.load();
     }
   }
 
@@ -114,6 +173,8 @@ export class AirlockApp extends LitElement {
           ${s.halted
             ? html`<span class="halted">Halted: every tool call is refused</span>`
             : html`<span class="running">Running</span>`}
+          <div>${this.renderSwitch(s.halted)}</div>
+          ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : null}
         </dd>
         <dt>Version</dt>
         <dd>${s.version}</dd>
@@ -127,6 +188,18 @@ export class AirlockApp extends LitElement {
         <dd><code>${s.bundle_hash}</code></dd>
       </dl>
     </airlock-card>`;
+  }
+
+  private renderSwitch(halted: boolean) {
+    if (!halted) {
+      return html`<button class="stop" ?disabled=${this.busy} @click=${() => this.setHalt(true)}>
+        Halt all tool calls
+      </button>`;
+    }
+    return html`<button ?disabled=${this.busy} @click=${() => this.setHalt(false)}>
+        ${this.confirm ? "Press again to release: tools run again" : "Release"}
+      </button>
+      ${this.confirm ? html`<button @click=${() => (this.confirm = false)}>Cancel</button>` : null}`;
   }
 }
 

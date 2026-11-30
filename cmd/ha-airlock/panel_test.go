@@ -30,6 +30,7 @@ var routeBody = map[string]string{
 	"/api/v1/approvals/decide": `{"id":"no-such-call","approve":false}`,
 	"/api/v1/clients/decide":   `{"code":"AAAA-AAAA","approve":false}`,
 	"/api/v1/clients/revoke":   `{"grant":"no-such-grant"}`,
+	"/api/v1/halt":             `{"engage":false}`,
 }
 
 // routeStatus is what a route answers an administrator with the token
@@ -112,6 +113,13 @@ func (r *running) decide(t *testing.T, id string, approve bool) page {
 func (r *running) undo(t *testing.T, id string) page {
 	t.Helper()
 	return r.apiSend(t, http.MethodPost, "/api/v1/changes/undo", `{"id":"`+id+`"}`, "admin-user-id", "system-admin", r.pageToken(t))
+}
+
+// setHalt asks the page's API, as the administrator, to engage or release
+// the kill switch.
+func (r *running) setHalt(t *testing.T, engage bool) page {
+	t.Helper()
+	return r.apiSend(t, http.MethodPost, "/api/v1/halt", fmt.Sprintf(`{"engage":%t}`, engage), "admin-user-id", "system-admin", r.pageToken(t))
 }
 
 // apiRequest sends a request to the sidebar page's API on the ingress
@@ -320,5 +328,24 @@ func TestServedPageMountsTheClientsCardThatDecidesAndRevokes(t *testing.T) {
 	// approvals card's "approve:" alone would not tell.
 	if !regexp.MustCompile(`"api/v1/clients/decide",\{code:\w+,approve:\w+,profile:\w+\}`).MatchString(got.body) {
 		t.Error("the served page does not send code, approve and profile to api/v1/clients/decide")
+	}
+}
+
+// The page the server hands out is the only production caller of the
+// halt route: its status card sends the press as one body with engage.
+// Without this a bundle that lost the button would leave the kill switch
+// with no way to be operated, with every Go test green.
+func TestServedPageOperatesTheKillSwitch(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	got := r.apiRequest(t, http.MethodGet, panel.AppPath+"/app.js", "admin-user-id", "system-admin", "")
+	if got.status != http.StatusOK {
+		t.Fatalf("app.js: status %d", got.status)
+	}
+	if !regexp.MustCompile(`"api/v1/halt",\{engage:\w+\}`).MatchString(got.body) {
+		t.Error("the served page does not send engage to api/v1/halt")
+	}
+	if !strings.Contains(got.body, "Halt all tool calls") || !strings.Contains(got.body, "Press again to release") {
+		t.Error("the served page does not draw the kill switch's buttons")
 	}
 }

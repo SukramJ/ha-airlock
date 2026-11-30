@@ -40,9 +40,10 @@ type Journal interface {
 type Config struct {
 	Guard   *Guard
 	Version string
-	Halted  func() bool
-	Rules   Rules
-	Audit   Journal
+	// Halt is the kill switch the page shows and operates.
+	Halt  KillSwitch
+	Rules Rules
+	Audit Journal
 	// Core is what the rules in force are shown against; App is the slug
 	// the gate is given.
 	Core resolve.Core
@@ -65,7 +66,7 @@ type Config struct {
 type API struct {
 	guard   *Guard
 	version string
-	halted  func() bool
+	halt    KillSwitch
 	rules   Rules
 	audit   Journal
 	core    resolve.Core
@@ -88,7 +89,7 @@ func New(cfg Config) (*API, error) {
 	switch {
 	case cfg.Guard == nil:
 		return nil, errors.New("panel: no guard")
-	case cfg.Halted == nil:
+	case cfg.Halt == nil:
 		return nil, errors.New("panel: no kill switch")
 	case cfg.Rules == nil:
 		return nil, errors.New("panel: no rule set")
@@ -114,7 +115,7 @@ func New(cfg Config) (*API, error) {
 		return nil, err
 	}
 	return &API{
-		guard: cfg.Guard, version: cfg.Version, halted: cfg.Halted, rules: cfg.Rules, audit: cfg.Audit,
+		guard: cfg.Guard, version: cfg.Version, halt: cfg.Halt, rules: cfg.Rules, audit: cfg.Audit,
 		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools,
 		logger: cfg.Logger, bundle: b,
 	}, nil
@@ -151,6 +152,7 @@ func table() []route {
 		{Route{http.MethodPost, "/api/v1/changes/undo"}, (*API).undo},
 		{Route{http.MethodGet, "/api/v1/approvals"}, (*API).approvalList},
 		{Route{http.MethodPost, "/api/v1/approvals/decide"}, (*API).decide},
+		{Route{http.MethodPost, "/api/v1/halt"}, (*API).setHalt},
 	}
 }
 
@@ -184,7 +186,7 @@ func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 		RulesHash   string `json:"rules_hash"`
 		RulesBroken string `json:"rules_broken,omitempty"`
 		BundleHash  string `json:"bundle_hash"`
-	}{a.version, a.halted(), view.Hash, view.Broken, a.bundle.hash})
+	}{a.version, a.halt.Engaged(), view.Hash, view.Broken, a.bundle.hash})
 }
 
 func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {

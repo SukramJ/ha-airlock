@@ -248,6 +248,15 @@ All notable changes to ha-airlock are recorded here. The format follows
   `POST /decide` and `POST /revoke` are removed and answer 404 (step 6,
   slice 4-4).
 
+- The new sidebar page operates the kill switch: the status card has
+  **Halt all tool calls** (one press) and **Release** (after a second
+  press), through `POST api/v1/halt {engage}`, which needs `engage` and
+  answers with the switch's state. A press the switch reports a problem
+  with answers 500 and says which way the switch stands: a failed halt
+  still halts, a failed release does not release. The form page only
+  shows whether the switch is engaged and links to the new page; its
+  `POST /halt` is removed and answers 404 (step 6, slice 4-5).
+
 ### Fixed
 
 - The sidebar page said the rules did not decide tool calls yet, "the

@@ -115,10 +115,13 @@ Client Registration) cannot connect.
 
 ## Stopping everything
 
-The sidebar page has a kill switch. **Halt all tool calls** makes ha-airlock
-refuse every tool call of every application at once, until you release it.
-The state survives a restart of the App. Halting works even if it cannot be
-written to the audit log; releasing does not.
+The sidebar page has a kill switch, at the top of the page. **Halt all
+tool calls** makes ha-airlock refuse every tool call of every application at
+once, until you release it; **Release** asks for a second press. The state
+survives a restart of the App. Halting works even if it cannot be written to
+the audit log; releasing does not, and the page then says the switch is
+still engaged. Both are recorded in the audit log with the Home Assistant
+user who pressed.
 
 ## How many calls an application may make
 
