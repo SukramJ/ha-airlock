@@ -54,9 +54,10 @@ func NewGuard(logger *slog.Logger) (*Guard, error) {
 // Token is what the page sends back with every form and API request.
 func (g *Guard) Token() string { return g.token }
 
-// Matches reports whether sent is the token.
+// Matches reports whether sent is the token. A guard not made by NewGuard
+// has none and matches nothing: an empty header never passes.
 func (g *Guard) Matches(sent string) bool {
-	return subtle.ConstantTimeCompare([]byte(sent), []byte(g.token)) == 1
+	return g.token != "" && subtle.ConstantTimeCompare([]byte(sent), []byte(g.token)) == 1
 }
 
 // Administrator returns the Home Assistant user behind a request, if the

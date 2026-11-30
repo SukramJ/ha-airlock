@@ -3,56 +3,50 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-29 — step 5 measured on the instance (0.12.0-dev)
+## 2026-11-30 — step 6, slice 1 built (0.14.0-dev)
 
-**State.** Steps 1–5 of ADR 0007 are built and step 5 is measured on the
-instance (ADR 0007 *Measured*): lists lack a denied entity and area,
-`states_get` lists them under `missing`, `logbook_events` is refused,
-the records say `filtered`; the negative control (denying rules
-disabled) brings everything back. 4 entities with a state have no
-registry entry. The owner's rule set is now `allow-read-all` plus the
-two disabled `measure-*` rules: control, diagnose and configure are
-denied until the owner adds rules for them.
-
-**Found while measuring.**
-
-- The sidebar page still says "This version does not decide tool calls
-  by them yet: the policy still does" (`internal/oauth/consent.go:636`).
-  Stale since step 3.
-- The page does not show `omitted`; only the decision `filtered`.
-- With no rule allowing read, a list call was not refused (fixed in
-  0.13.0-dev, below): it returned an empty list with the decision `filtered` (audit #89–92). The owner
-  decided (2026-11-29, recommended option): a list call is refused
-  (`deny`) when no enabled rule allows read for the caller; with such
-  a rule it is filtered as now. The test is over the rules only, never
-  over data, so it reveals nothing.
+**State.** Step 6 slice 1 of ADR 0007 (`notes/adr0007-step6-plan.md`)
+is built on `feature/panel-json-api`: `internal/panel` holds the guard
+(administrator from the Supervisor's headers, one token per process) and
+the JSON routes `GET api/v1/status` (version, halted, rules hash, rules
+broken), `api/v1/rules`, `api/v1/audit?before=` (records as the file
+holds them, `omitted` included). The routes come from one table, each
+behind `Guard.Protect`; a non-GET must be JSON ≤ 64 KiB. The forms carry
+the same token (`newSidebar` in `cmd/ha-airlock/serve.go`). The stale
+"policy still does" sentence is replaced; the audit page shows
+"filtered · N omitted". The bundle hash in the status comes with slice 2,
+when there is a bundle. Neither the list refusal (0.13.0-dev) nor this
+slice is measured on the instance yet.
 
 **Next steps, in order.**
 
-1. The gate slice "a list call without an allowing read rule is
-   refused" (`notes/adr0007-list-refusal-plan.md`) is built, 0.13.0-dev;
-   not yet measured on the instance (with the owner's rule set as it is,
-   `allow-read-all` keeps lists running: the measurement needs it
-   disabled for a moment). Then step 6, planned with the frontend read and the owner's decisions
-   (`notes/adr0007-step6-plan.md`), slice 1 (JSON interface; the stale
-   sentence and `omitted` go with it). Before slice 2: a Fable read of
-   the same-origin limit the plan records under *Inferred*.
-2. Owner to judge: the reworded ADR 0007 bullet "For a write, the
+1. Measure on the instance: the list refusal (disable `allow-read-all`
+   for a moment), then the API — in the browser's console on the
+   sidebar page, `fetch("api/v1/status", {headers: {"X-Airlock-Token":
+   document.querySelector("[name=csrf]").value}})` answers 200, without
+   the header 403.
+2. Before slice 2: a Fable read of the same-origin limit (plan,
+   *Inferred, not measured*), and its sentence in ADR 0007.
+3. Slice 2 (bundle and pipeline), per the plan.
+4. Owner to judge: the reworded ADR 0007 bullet "For a write, the
    decision is not taken from a cache"; whether each tool_call record
    carries the rules hash.
-3. Later: decide the members of groups / switch_as_x / template
+5. Later: decide the members of groups / switch_as_x / template
    entities instead of refusing them (ADR 0007 amendment, Fable read of
    Core first).
 
 **This machine.** The lint tools are in `$(go env GOPATH)/bin`, which is
 not on `PATH`; `export PATH="$(go env GOPATH)/bin:$PATH"` before `make ci`.
 
-**Other open points.** ADR 0006 *Unverified*: undo of a deletion and a
+**Other open points.** The hunt of slice 1 (2026-11-30), unverified:
+`internal/provision/provision.go:209` may record an unredacted error in
+the audit log; trace the wrapped errors of `provision.Ensure`. Typed-nil
+collaborators pass `panel.New`'s nil checks (only `serve.go` builds it). ADR 0006 *Unverified*: undo of a deletion and a
 refused undo on a running system; the state of an
 `input_text` in the password mode is still readable through the
 state-reading tools. Not built: the sidebar page showing the rules in
 force; `remote` profile redaction; audit log rotation; repair of a torn
-audit line; moving the sidebar page out of `internal/oauth`. The owner:
+audit line; moving the forms out of `internal/oauth` (step 6, slice 4). The owner:
 revoke the two tokens pasted in chat (2026-11-15 and 2026-11-29; not
 confirmed).
 
@@ -90,6 +84,11 @@ repository.
   bite.
 - In zsh a `$LIST` does not split into words in a `for` loop; use an
   explicit list or an array.
+- A bite script restores from a copy, never with `git checkout --`: the
+  file carries the slice's uncommitted changes.
+- The rulestore import guard (`internal/repoguard`) names every package
+  allowed to import the rule store; a new page package joins it with a
+  reason.
 - Check `make ci`'s exit status directly; `gofumpt -w` before the gate.
 - A bite that removes a line can fail to compile; replace it with a
   compiling negation (`[:0]`, `&& false`) and read the test message.

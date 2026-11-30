@@ -342,3 +342,13 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		t.Fatal(err)
 	}
 }
+
+// A guard not made by NewGuard has no token, and accepts none: a request
+// without the header never matches an empty token.
+func TestAGuardWithoutATokenAcceptsNone(t *testing.T) {
+	t.Parallel()
+	var g panel.Guard
+	if g.Matches("") || g.Matches("x") {
+		t.Fatal("a guard without a token accepts a request")
+	}
+}

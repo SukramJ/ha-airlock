@@ -601,7 +601,7 @@ tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospa
 <section><h2>Kill switch</h2>
 {{if .Halted}}<p class="warn"><strong>ha-airlock is halted.</strong> Every tool call is refused.</p>
 <form method="post" action="halt"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="release">Release</button></form>
-{{else}}<p>Tools run for approved applications, as the policy allows.</p>
+{{else}}<p>Tools run for approved applications, as the rules allow.</p>
 <form method="post" action="halt"><input type="hidden" name="csrf" value="{{.CSRF}}"><button name="action" value="engage">Halt all tool calls</button></form>{{end}}
 </section>
 <section><h2>Rules</h2>
@@ -612,7 +612,7 @@ tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospa
 {{else if .Text}}<p>The stored file cannot be used, so it cannot be accepted. It reads:</p>
 <pre>{{.Text}}</pre>{{end}}
 <form method="post" action="rules/reset"><input type="hidden" name="csrf" value="{{$.CSRF}}"><button>Reset to "Read everything"</button></form>
-{{else}}<p>{{.Rules}} rules are in force. Every tool call is decided by them: the strictest effect that matches wins, and a call no rule matches is refused.</p>
+{{else}}<p>{{.Rules}} rules are in force. Every tool call is decided by them, with the strictest effect that matches; a call no rule matches is refused, and a list leaves out what no rule allows. A configuration change always waits for approval.</p>
 <form method="post" action="rules"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="base" value="{{.Hash}}">
 <textarea name="rules" rows="20" spellcheck="false">{{.Text}}</textarea>
 <p><button>Apply</button></p></form>
