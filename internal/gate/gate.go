@@ -478,14 +478,19 @@ type Registry interface {
 }
 
 // Resolver places one named subject: where it is now and, for a call that
-// moves it, where the call would leave it; nil where it is not moved.
+// moves it, where the call would leave it; nil where it is not moved. It
+// resolves through the Registry it is passed with: an entity without a
+// registry entry is known to forward only to the registry that resolved
+// it, so a target placed elsewhere would let a group pass as one entity.
 type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
 
 // Decide decides a call of the class on the subjects of the kind its
 // arguments name, in their order: each is placed, then stopped where no
-// rule may open it, and the rules decide over every place. It is the one
-// decision of a named call; whatever shows a decision to the owner asks
-// it too, so that it shows what the gate does.
+// rule may open it, and the rules decide over every place. A page that
+// shows the owner what a call would meet asks it too, so that it shows
+// what the gate does. The gate stops some calls before it: a call other
+// than a read while the App's slug is unknown, a call that names no
+// subject, and a change of configuration, which always asks.
 func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.TargetKind, reg Registry, ids []string, locate Resolver) Verdict {
 	reads := class == rules.Read || class == rules.Diagnose
 	var targets []rules.Target
