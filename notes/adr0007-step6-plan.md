@@ -165,7 +165,7 @@ Each slice ships alone, is measured on the instance, and bumps the version.
 - A stale base hash gets 409. When a draft removes a deny, the difference shows that before **Apply**.
 - The textarea form is retired in this slice.
 
-**4. Today's pages, one PR each.**
+**4. Today's pages, one PR each.** Planned in detail in "Slice 4 — fact note and plan" below; the closing PR (4-6) waits for 3c.
 
 - Order: audit, changes and undo, approvals, clients, halt.
 - The approval text is still rendered by the server.
@@ -329,3 +329,98 @@ Read at 7787b63; the coordinator re-read ADR 0007:277, gate.go:300-333,
 
 Split: 3b-1 (preflight extraction, `WhatIf`, wrapper, gate tests; no
 route) and 3b-2 (routes, view, cmd guards, ADR text).
+
+## Slice 4 — fact note and plan (Fable, 2026-11-30)
+
+Read at 13932c7 (same tree as main 23654bb). Nothing was run; everything
+under "Plan" is inferred. The coordinator re-read `bundle.go:36-37`,
+`guard.go:83-90`, `http.go:147-156` and `:266-268`.
+
+### Facts (read)
+
+- Routes: `internal/oauth/consent.go:114-123`. One template draws all
+  sections (`:589-667`); the audit has its own (`:669-685`).
+- Handler → domain function → audit event:
+  - `/halt` (`:510`) → `halt.Switch.Set` → `kill_switch` (`internal/halt/halt.go:59-74`)
+  - `/action` (`:474`) → `approval.Store.Decide` → `action_approved`/`action_denied` (`internal/approval/approval.go:301-323`)
+  - `/undo` (`:497`) → `gate.Undo` via `changeLog` → `change_undone` (`cmd/ha-airlock/serve.go:81`, `internal/gate/gate.go:835-858`)
+  - `/decide` (`:453`) → `oauth.Store.Decide` → `client_approved`/`client_denied` (`internal/oauth/store.go:229-262`)
+  - `/revoke` (`:577`) → `Store.Revoke(…, "user "+id)` → `grant_revoked` (`store.go:413-439`)
+- The approver is always the guard's header user (`consent.go:424`), never a form value.
+- The approval summary is made in the gate (`gate.go:354`, `:368`, `:763`);
+  the before/after rows by `viewOf` (`consent.go:254-306`), entity states by
+  `statesOf` (`:312-330`).
+- `Protect` gives administrator, token, JSON content type, 64 KiB limit and
+  a log line (`internal/panel/guard.go:83-108`).
+- The API already has `GET audit` and `GET clients` (`internal/panel/api.go:128-129`).
+  `Client` lacks grant id, created and last used (`internal/panel/inforce.go:31-35`).
+  The app has no audit view (`web/src/app.ts:92-98`).
+- The route walk expects 200 from every route (`cmd/ha-airlock/panel_test.go:25-27`, `:76-83`).
+- Test helpers read the token from the form page and post forms:
+  `serve_test.go:228`, `:252-259` (`authorize`, used by nearly every test),
+  `:539`, `:665`; `pageToken` at `panel_test.go:63`.
+- `/decide` is the client-grant consent. `authorize` parks and redirects to
+  the wait page on the public listener (`internal/oauth/http.go:147-156`);
+  `wait` polls `Collect` and redirects (`:160-173`). `Decide` only sets the
+  status, so moving it to JSON changes no redirect. It belongs to
+  "clients"; "approvals" is `/action` only.
+- After the last form leaves, `internal/oauth` needs no `panel` import
+  (`consent.go:22`, `:45` are the only uses); `consent.go` can be deleted
+  whole; `colours` and `hostOf` stay (`http.go:305`, `store.go:572`).
+
+### The owner's decisions (2026-11-30, each the recommended option)
+
+1. **Order.** 4-1 to 4-5 now; the closing PR 4-6 after 3c.
+2. **Before/after rows** are computed by the server: `viewOf`/`fieldsOf`
+   move to `internal/panel`, the rows reach the page ready-made.
+3. **The public wait and error pages** keep `style-src 'unsafe-inline'`
+   (`http.go:268`, another listener, no script); the 4-6 guard covers
+   Ingress answers only.
+4. **Address.** After 4-6 the shell is served at `/` only; its files stay
+   under `/app/`.
+
+### Plan
+
+`panel.Config` gains the collaborators as interfaces; `serve.go` passes
+them; a nil one is an error in `New` (`api.go:78-98`). Every POST body
+refuses unknown fields. Errors are JSON: unknown or expired answers 404, an
+undo conflict 409. Each PR bumps `config.yaml`.
+
+- **4-1 audit.** A view only (the route exists). Removes `GET /audit`,
+  `auditPage` and its template.
+- **4-2 changes.** `GET api/v1/changes`; `POST api/v1/changes/undo {id}` →
+  `Changes.Undo`. Removes `/undo`.
+- **4-3 approvals.** `GET api/v1/approvals` (summary, entities with
+  states, rows, note, arguments, age); `POST api/v1/approvals/decide {id,
+  approve}` → `Actions.Decide`. Removes `/action`.
+- **4-4 clients.** `GET api/v1/clients/waiting`; `POST
+  api/v1/clients/decide {code, approve, profile}`; `POST
+  api/v1/clients/revoke {grant}`; `Client` gains grant id, created, last
+  used. Removes `/decide`, `/revoke`.
+- **4-5 halt.** `POST api/v1/halt {engage}` → `Set`. Removes `/halt`.
+- **4-6 closing (after 3c).** `/` serves the shell; `consent.go` deleted;
+  `form-action 'self'` dropped (`bundle.go:36-37`); `newSidebar` loses
+  `NewConsent`.
+
+### Guards (`cmd/ha-airlock`), each porting the existing form test
+
+- `serve_test.go:610`, `:772`: approve by JSON, the call runs, the audit
+  has `action_approved` with the approver. Bite: the `Decide` line.
+- `:851`, `registries_test.go:194`: `change_undone`. Bite: the `Undo` line.
+- `:535`: a halted client is refused. Bite: the `Set` line.
+- New for revoke (none exists at this level): the token stops working,
+  `grant_revoked` says `revoked by user <id>`. Bite: the `Revoke` line.
+- `authorize` (`:252`) decides by JSON. Bite: the `Decide` line; every
+  test goes red.
+- Per PR: the old route answers 404. Bite: re-register it.
+- Route walk: a body and an expected status per route (404 for an unknown
+  id; halt with `engage:false`).
+- 4-6: no `unsafe-inline` on any Ingress answer.
+
+### Measured on the instance
+
+One real approval, an undo on `input_boolean.ha_airlock_test`, halt and
+release, a client approved from the wait page, a revoke; no CSP error.
+**Unverified:** that Ingress serves `/` so that `app/<file>`
+(`bundle.go:158`) and `api/v1/…` resolve as from `/app`; the Supervisor
+source is not checked out. Measured in 4-6.
