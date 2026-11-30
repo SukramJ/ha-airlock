@@ -16,6 +16,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -43,7 +44,7 @@ type helperField struct {
 type helperDomain struct {
 	domain string
 	// noun is what the helper is called in a sentence.
-	noun   string
+	noun   phrase.Noun
 	fields []helperField
 	// secret says that a stored helper holds a secret. Such a helper's
 	// configuration is not returned, and it is neither changed nor
@@ -122,7 +123,7 @@ var iconField = helperField{
 // homeassistant/components/input_boolean/__init__.py:31-35 (Core
 // 3f8160ce7ff).
 var inputBoolean = helperDomain{
-	domain: "input_boolean", noun: "toggle helper",
+	domain: "input_boolean", noun: phrase.Noun{English: "toggle helper", Article: "a", German: "Schalter-Helfer", Gender: phrase.Masculine},
 	fields: []helperField{
 		nameField, iconField,
 		{
@@ -321,7 +322,7 @@ var (
 // homeassistant/components/input_number/__init__.py:103-118 (Core
 // 3f8160ce7ff).
 var inputNumber = helperDomain{
-	domain: "input_number", noun: "number helper",
+	domain: "input_number", noun: phrase.Noun{English: "number helper", Article: "a", German: "Zahlen-Helfer", Gender: phrase.Masculine},
 	fields: []helperField{
 		nameField,
 		{
@@ -359,7 +360,7 @@ var inputNumber = helperDomain{
 // inputText has the fields of
 // homeassistant/components/input_text/__init__.py:52-67 (Core 3f8160ce7ff).
 var inputText = helperDomain{
-	domain: "input_text", noun: "text helper",
+	domain: "input_text", noun: phrase.Noun{English: "text helper", Article: "a", German: "Text-Helfer", Gender: phrase.Masculine},
 	// In the password mode the text, and with it the initial text, is
 	// meant to be a secret.
 	secret: func(fields map[string]json.RawMessage) bool {
@@ -400,7 +401,7 @@ var inputText = helperDomain{
 // homeassistant/components/input_select/__init__.py:74-81 (Core
 // 3f8160ce7ff).
 var inputSelect = helperDomain{
-	domain: "input_select", noun: "dropdown helper",
+	domain: "input_select", noun: phrase.Noun{English: "dropdown helper", Article: "a", German: "Auswahl-Helfer", Gender: phrase.Masculine},
 	fields: []helperField{
 		nameField,
 		{
@@ -419,7 +420,7 @@ var inputSelect = helperDomain{
 // homeassistant/components/input_datetime/__init__.py:34-40 (Core
 // 3f8160ce7ff).
 var inputDatetime = helperDomain{
-	domain: "input_datetime", noun: "date and time helper",
+	domain: "input_datetime", noun: phrase.Noun{English: "date and time helper", Article: "a", German: "Datum-und-Uhrzeit-Helfer", Gender: phrase.Masculine},
 	fields: []helperField{
 		nameField,
 		{
@@ -442,14 +443,14 @@ var inputDatetime = helperDomain{
 // homeassistant/components/input_button/__init__.py:28-31 (Core
 // 3f8160ce7ff).
 var inputButton = helperDomain{
-	domain: "input_button", noun: "button helper",
+	domain: "input_button", noun: phrase.Noun{English: "button helper", Article: "a", German: "Taster-Helfer", Gender: phrase.Masculine},
 	fields: []helperField{nameField, iconField},
 }
 
 // counterHelper has the fields of
 // homeassistant/components/counter/__init__.py:48-60 (Core 3f8160ce7ff).
 var counterHelper = helperDomain{
-	domain: "counter", noun: "counter",
+	domain: "counter", noun: phrase.Noun{English: "counter", Article: "a", German: "Zähler", Gender: phrase.Masculine},
 	fields: []helperField{
 		nameField, iconField,
 		{
@@ -479,7 +480,7 @@ var counterHelper = helperDomain{
 // (Core 3f8160ce7ff); a duration is stored in the form hours:minutes:seconds
 // (homeassistant/components/timer/entity.py:36-40, Core 3f8160ce7ff).
 var timerHelper = helperDomain{
-	domain: "timer", noun: "timer",
+	domain: "timer", noun: phrase.Noun{English: "timer", Article: "a", German: "Timer", Gender: phrase.Masculine},
 	fields: []helperField{
 		nameField, iconField,
 		{
@@ -625,7 +626,7 @@ func (d helperDomain) find(ctx context.Context, core Core, entity string) (item 
 		return helperItem{}, "", fmt.Errorf("config/entity_registry/get: %w", err)
 	}
 	if reg.Platform != d.domain || reg.UniqueID == "" {
-		return helperItem{}, "", fmt.Errorf("%s is not a %s created in Home Assistant's user interface", entity, d.noun)
+		return helperItem{}, "", fmt.Errorf("%s is not a %s created in Home Assistant's user interface", entity, d.noun.English)
 	}
 	items, err := d.items(ctx, core)
 	if err != nil {
@@ -668,7 +669,7 @@ func (d helperDomain) entityOf(ctx context.Context, core Core, id string) (strin
 			}
 		}
 		if attempt == 4 {
-			return "", fmt.Errorf("the new %s has no entity yet", d.noun)
+			return "", fmt.Errorf("the new %s has no entity yet", d.noun.English)
 		}
 		select {
 		case <-ctx.Done():
@@ -689,9 +690,9 @@ func decodeFields(args json.RawMessage) (map[string]json.RawMessage, error) {
 func (d helperDomain) list() Tool {
 	return Tool{
 		Name:  d.domain + "_list",
-		Title: "List " + d.noun + "s",
+		Title: "List " + d.noun.English + "s",
 		Description: fmt.Sprintf("Returns the %ss created in Home Assistant's user interface, each with its entity and "+
-			"its stored configuration.", d.noun),
+			"its stored configuration.", d.noun.English),
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
 		// A helper whose entity is not registered is listed with an empty
@@ -753,8 +754,8 @@ const changeNote = " The call waits for the owner's approval: it returns without
 func (d helperDomain) create() Tool {
 	return Tool{
 		Name:        d.domain + "_create",
-		Title:       "Create a " + d.noun,
-		Description: fmt.Sprintf("Creates a %s. ha-airlock releases what it created for later changes.", d.noun) + changeNote,
+		Title:       "Create a " + d.noun.English,
+		Description: fmt.Sprintf("Creates a %s. ha-airlock releases what it created for later changes.", d.noun.English) + changeNote,
 		Tier:        R2,
 		Class:       rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceCreated, Creates: d.domain},
 		Kind: KindHelper,
@@ -808,8 +809,8 @@ func (d helperDomain) planUpdate(ctx context.Context, core Core, entity string, 
 		return Change{}, fmt.Errorf("encode the requested state: %w", err)
 	}
 	return Change{
-		Summary: fmt.Sprintf("Change the %s %s", d.noun, entity),
-		Object:  entity, Name: name, Before: before, After: after, Left: d.left,
+		Sentence: phrase.Sentence{Form: phrase.Change, Noun: d.noun, Object: entity},
+		Object:   entity, Name: name, Before: before, After: after, Left: d.left,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 			message := map[string]json.RawMessage{}
 			for key, value := range state {
@@ -853,8 +854,8 @@ func (d helperDomain) planDelete(ctx context.Context, core Core, entity string) 
 		return Change{}, fmt.Errorf("encode the present state: %w", err)
 	}
 	return Change{
-		Summary: fmt.Sprintf("Delete the %s %s", d.noun, entity),
-		Object:  entity, Name: name, Before: before,
+		Sentence: phrase.Sentence{Form: phrase.Delete, Noun: d.noun, Object: entity},
+		Object:   entity, Name: name, Before: before,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 			if err := core.Call(ctx, d.domain+"/delete", map[string]string{d.domain + "_id": item.id}, nil); err != nil {
 				return "", nil, fmt.Errorf("%s/delete: %w", d.domain, err)
@@ -871,8 +872,8 @@ func (d helperDomain) planCreate(state map[string]json.RawMessage) (Change, erro
 		return Change{}, fmt.Errorf("encode the requested state: %w", err)
 	}
 	return Change{
-		Summary: "Create a " + d.noun,
-		After:   after, Left: d.left,
+		Sentence: phrase.Sentence{Form: phrase.Create, Noun: d.noun},
+		After:    after, Left: d.left,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 			var created struct {
 				ID string `json:"id"`
@@ -892,10 +893,10 @@ func (d helperDomain) planCreate(state map[string]json.RawMessage) (Change, erro
 func (d helperDomain) update() Tool {
 	return Tool{
 		Name:  d.domain + "_update",
-		Title: "Change a " + d.noun,
+		Title: "Change a " + d.noun.English,
 		Description: fmt.Sprintf("Replaces the stored configuration of one %s: every field that is left out is removed, or "+
 			"set to Home Assistant's default where it has one. "+
-			"The owner's rules decide which helpers may be changed.", d.noun) + changeNote,
+			"The owner's rules decide which helpers may be changed.", d.noun.English) + changeNote,
 		Tier:  R2,
 		Class: rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
 		Kind:      KindHelper,
@@ -931,8 +932,8 @@ func (d helperDomain) update() Tool {
 func (d helperDomain) remove() Tool {
 	return Tool{
 		Name:  d.domain + "_delete",
-		Title: "Delete a " + d.noun,
-		Description: fmt.Sprintf("Deletes one %s and its entity. The owner's rules decide which helpers may be changed.", d.noun) +
+		Title: "Delete a " + d.noun.English,
+		Description: fmt.Sprintf("Deletes one %s and its entity. The owner's rules decide which helpers may be changed.", d.noun.English) +
 			changeNote,
 		Tier:  R2,
 		Class: rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},

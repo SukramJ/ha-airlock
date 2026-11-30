@@ -14,6 +14,7 @@ import (
 	"fmt"
 	"slices"
 
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -247,9 +248,10 @@ func (s Shape) Check(result json.RawMessage) error {
 // Assistant just now. It is what the owner is shown, what the approval is
 // bound to, and what is written.
 type Change struct {
-	// Summary is one sentence built from the tool's own words and from
-	// identifiers of a checked shape. It never holds a name.
-	Summary string
+	// Sentence states it, from the tool's own words and from identifiers
+	// of a checked shape. It never holds a name, and it is rendered when
+	// it is shown.
+	Sentence phrase.Sentence
 	// Object identifies what is changed, and Name is what Home Assistant
 	// calls it now. Both are empty for a creation.
 	Object string

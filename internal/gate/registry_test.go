@@ -15,6 +15,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -76,7 +77,7 @@ func registryTools(states map[string]string) []catalog.Tool {
 		}
 		after := `{"name":"` + in.Name + `"}`
 		return catalog.Change{
-			Summary: "Change " + in.Object, Object: in.Object, Before: json.RawMessage(states[in.Object]), After: json.RawMessage(after),
+			Sentence: phrase.Sentence{Form: phrase.Run, Object: "change " + in.Object}, Object: in.Object, Before: json.RawMessage(states[in.Object]), After: json.RawMessage(after),
 			Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
 				states[in.Object] = after
 				return in.Object, json.RawMessage(`{}`), nil
@@ -86,7 +87,7 @@ func registryTools(states map[string]string) []catalog.Tool {
 	create := func(id string) func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {
 		return func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {
 			return catalog.Change{
-				Summary: "Create " + id, After: json.RawMessage(`{"name":"New"}`),
+				Sentence: phrase.Sentence{Form: phrase.Run, Object: "create " + id}, After: json.RawMessage(`{"name":"New"}`),
 				Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
 					states[id] = `{"name":"New"}`
 					return id, json.RawMessage(`{}`), nil
@@ -96,7 +97,7 @@ func registryTools(states map[string]string) []catalog.Tool {
 	}
 	back := func(_ context.Context, _ catalog.Core, object string, before, _ json.RawMessage) (catalog.Change, error) {
 		return catalog.Change{
-			Summary: "Take back", Object: object, Before: json.RawMessage(states[object]), After: before,
+			Sentence: phrase.Sentence{Form: phrase.Run, Object: "take_back"}, Object: object, Before: json.RawMessage(states[object]), After: before,
 			Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
 				states[object] = string(before)
 				return object, json.RawMessage(`{}`), nil
@@ -307,8 +308,8 @@ func TestAnAreaIsDecidedOnItsFloorBeforeAndAfter(t *testing.T) {
 
 	f, _ = registries(t, registryRules())
 	f.call(t, localClient, "area_set", `{"id":"kitchen","name":"K","floor":"basement"}`)
-	if note := f.approvals.Pending()[0].Change.Note; !strings.Contains(note, "move to the new floor") {
-		t.Fatalf("the owner is not told that the entities move along: %q", note)
+	if note := f.approvals.Pending()[0].Change.Note; note != phrase.AreaFloorMoves {
+		t.Fatalf("the owner is not told that the entities move along: %d", note)
 	}
 }
 

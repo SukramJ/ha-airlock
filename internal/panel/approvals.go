@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 )
 
 // Approvals are the tool calls that wait for an administrator's decision,
@@ -37,7 +38,8 @@ type waitingEntity struct {
 }
 
 // waitingCall is a call as the page shows it for a decision. Every field
-// comes from the server: the summary from the tool's declaration, the
+// comes from the server: the summary rendered from the tool's declaration
+// in the administrator's language, the
 // names and states from Home Assistant, the arguments after redaction,
 // the change laid out field by field. The key the approval is bound to is
 // not shown.
@@ -63,7 +65,8 @@ type waitingCall struct {
 // The entities' states are read from Home Assistant; without an answer the
 // list is still given, every state unknown, so that a decision stays
 // possible.
-func (a *API) approvalList(w http.ResponseWriter, r *http.Request, _ string) {
+func (a *API) approvalList(w http.ResponseWriter, r *http.Request, user string) {
+	lang := phrase.Language(a.language(r, user))
 	names := map[string]string{}
 	for _, c := range a.clients.Approved() {
 		names[c.ID] = c.Name
@@ -75,7 +78,7 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, _ string) {
 	for i := range waiting {
 		p := &waiting[i]
 		call := waitingCall{
-			ID: p.ID, Client: p.Client, ClientName: names[p.Client], Tool: p.Tool, Summary: p.Summary,
+			ID: p.ID, Client: p.Client, ClientName: names[p.Client], Tool: p.Tool, Summary: p.Sentence.In(lang),
 			Arguments: string(p.Arguments), Entities: make([]waitingEntity, 0, len(p.Entities)),
 			Created: p.CreatedAt.UTC(), Expires: p.Expires.UTC(), Waiting: int64(now.Sub(p.CreatedAt) / time.Second),
 		}
@@ -88,6 +91,7 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		if p.Change != nil {
 			call.Change = viewOf(p.Change)
+			call.Change.Note = p.Change.Note.In(lang)
 		}
 		out = append(out, call)
 	}

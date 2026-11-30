@@ -53,11 +53,12 @@ type ChangeRow struct {
 	Changed  bool `json:"changed"`
 }
 
-// viewOf lays a difference out field by field. Two states that are JSON
+// viewOf lays a difference out field by field; its note is the caller's,
+// in the reader's language. Two states that are JSON
 // objects are compared key by key; anything else is one row.
 func viewOf(d *approval.Difference) *ChangeView {
 	v := &ChangeView{
-		Kind: d.Kind, Object: d.Object, Name: d.Name, Note: d.Note,
+		Kind: d.Kind, Object: d.Object, Name: d.Name,
 		Creation: len(d.Before) == 0, Deletion: len(d.After) == 0,
 	}
 	before, beforeIsObject := fieldsOf(d.Before)

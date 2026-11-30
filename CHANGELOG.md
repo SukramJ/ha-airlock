@@ -313,6 +313,18 @@ All notable changes to ha-airlock are recorded here. The format follows
   value the page does not speak is ignored. Guard: a language stored by
   one administrator draws the shell in it for them and leaves another
   administrator's language unchanged (step 6, slice 5-3).
+- **The approval sentence is said in the administrator's language.** The
+  catalogue declares each sentence as a form (run, turn on, turn off,
+  create, change, delete), a noun with its English and German words, and
+  an identifier of a checked shape (`internal/phrase`); the server renders
+  it when it is shown: on the sidebar page in the language the page
+  speaks to that administrator, in the audit log in English. The remark
+  that an area's entities move with it to a new floor is rendered the same
+  way. The English wording of a registry change now reads like a helper's:
+  "Change the area kitchen" instead of "Change an area kitchen". Guard: a
+  waiting call is German for an administrator who chose German, English
+  for one who did not, English in the audit log's denial, and a name the
+  client sends is in neither (step 6, slice 5-4).
 
 ### Fixed
 

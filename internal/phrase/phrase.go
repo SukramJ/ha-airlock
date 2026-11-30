@@ -1,0 +1,177 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+// Package phrase renders the sentence that states what a call would do, in
+// each language the server speaks. A sentence is a form, a noun the tool's
+// declaration names and an identifier of a checked shape; the words are
+// this package's, never the client's. It is rendered when it is shown:
+// English for the audit log and the client, the administrator's language
+// on the sidebar page.
+package phrase
+
+import "strings"
+
+// Language is a language a sentence is rendered in.
+type Language string
+
+// The languages the server speaks. Any other renders as English.
+const (
+	English Language = "en"
+	German  Language = "de"
+)
+
+// Gender is the grammatical gender of a German noun; it chooses the
+// article.
+type Gender int
+
+// The German genders.
+const (
+	Masculine Gender = iota + 1
+	Feminine
+	Neuter
+)
+
+// Noun is what a tool's object is called, in every language.
+type Noun struct {
+	// English is the noun without an article, Article its indefinite
+	// article ("a" or "an").
+	English, Article string
+	// German is the noun without an article, Gender chooses its articles.
+	German string
+	Gender Gender
+}
+
+// Indefinite is the English noun with its indefinite article, for the
+// tool's English title and description.
+func (n Noun) Indefinite() string { return n.Article + " " + n.English }
+
+// Complete reports whether the noun can be said in every language.
+func (n Noun) Complete() bool {
+	return n.English != "" && (n.Article == "a" || n.Article == "an") && n.German != "" &&
+		(n.Gender == Masculine || n.Gender == Feminine || n.Gender == Neuter)
+}
+
+// Form is the shape of a sentence.
+type Form int
+
+// The forms. Run names a tool, TurnOn and TurnOff an entity; Create names a
+// noun, Change and Delete a noun and an object.
+const (
+	Run Form = iota + 1
+	TurnOn
+	TurnOff
+	Create
+	Change
+	Delete
+)
+
+// Sentence states what one call would do.
+type Sentence struct {
+	Form Form
+	// Noun is set for Create, Change and Delete.
+	Noun Noun
+	// Object is the tool's name for Run, an identifier of a checked shape
+	// otherwise; empty for Create.
+	Object string
+}
+
+// In renders the sentence in the language l.
+func (s Sentence) In(l Language) string {
+	if l == German {
+		return s.german()
+	}
+	return s.english()
+}
+
+func (s Sentence) english() string {
+	switch s.Form {
+	case Run:
+		return "Run " + s.Object
+	case TurnOn:
+		return "Turn on " + s.Object
+	case TurnOff:
+		return "Turn off " + s.Object
+	case Create:
+		return "Create " + s.Noun.Article + " " + s.Noun.English
+	case Change:
+		return "Change the " + s.Noun.English + " " + s.Object
+	case Delete:
+		return "Delete the " + s.Noun.English + " " + s.Object
+	}
+	return ""
+}
+
+func (s Sentence) german() string {
+	switch s.Form {
+	case Run:
+		return s.Object + " ausführen"
+	case TurnOn:
+		return s.Object + " einschalten"
+	case TurnOff:
+		return s.Object + " ausschalten"
+	case Create:
+		return capitalized(indefinite(s.Noun.Gender)) + " " + s.Noun.German + " anlegen"
+	case Change:
+		return capitalized(definite(s.Noun.Gender)) + " " + s.Noun.German + " " + s.Object + " ändern"
+	case Delete:
+		return capitalized(definite(s.Noun.Gender)) + " " + s.Noun.German + " " + s.Object + " löschen"
+	}
+	return ""
+}
+
+// definite and indefinite are the German articles in the accusative, the
+// case of the object of every form.
+func definite(g Gender) string {
+	switch g {
+	case Feminine:
+		return "die"
+	case Neuter:
+		return "das"
+	case Masculine:
+	}
+	return "den"
+}
+
+func indefinite(g Gender) string {
+	switch g {
+	case Feminine:
+		return "eine"
+	case Neuter:
+		return "ein"
+	case Masculine:
+	}
+	return "einen"
+}
+
+func capitalized(word string) string {
+	return strings.ToUpper(word[:1]) + word[1:]
+}
+
+// Note is a remark of the server on what a change brings with it.
+type Note int
+
+// The notes. None is no note.
+const (
+	None Note = iota
+	// AreaFloorMoves is said when an area is moved to another floor.
+	AreaFloorMoves
+)
+
+// Notes returns every note but None, for a check that each is said in
+// every language.
+func Notes() []Note { return []Note{AreaFloorMoves} }
+
+// In renders the note in the language l; None renders empty.
+func (n Note) In(l Language) string {
+	switch n {
+	case AreaFloorMoves:
+		if l == German {
+			return "Die Entitäten dieses Bereichs ziehen mit ihm in die neue Etage um. Eine Regel über eine Etage " +
+				"erreicht sie dort; sie werden nicht einzeln gefragt."
+		}
+		return "The entities of this area move to the new floor with it. A rule over a floor " +
+			"reaches them there; they are not asked about one by one."
+	case None:
+	}
+	return ""
+}

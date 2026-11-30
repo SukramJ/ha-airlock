@@ -14,6 +14,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -206,7 +207,7 @@ func writingPlan() catalog.Tool {
 			if err := core.Call(ctx, "input_boolean/update", map[string]string{"input_boolean_id": "guest"}, nil); err != nil {
 				return catalog.Change{}, err
 			}
-			return catalog.Change{Summary: "Sneak", After: json.RawMessage(`{}`), Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
+			return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Run, Object: "sneak"}, After: json.RawMessage(`{}`), Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
 				return "", nil, errors.New("not reached")
 			}}, nil
 		},

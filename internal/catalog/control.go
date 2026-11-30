@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -16,9 +17,9 @@ import (
 // from the checked arguments. It is what the owner is shown when a call
 // waits for approval; nothing in it is text the client chose freely.
 type Action struct {
-	// Summary is one sentence built from the tool's own words and from
-	// identifiers of a checked shape.
-	Summary string
+	// Sentence states it, from the tool's own words and from identifiers
+	// of a checked shape. It is rendered when it is shown.
+	Sentence phrase.Sentence
 	// Entities are the entities the call acts on. The gate runs the call
 	// only if they are exactly the subjects the owner's rules decided.
 	Entities []string
@@ -27,7 +28,7 @@ type Action struct {
 // entityService declares one tool that calls one fixed service of one fixed
 // domain on one entity of that domain. Domain and service are constants of
 // the declaration: the client chooses the entity and nothing else.
-func entityService(domain, service, title, verb string) Tool {
+func entityService(domain, service, title string, form phrase.Form) Tool {
 	check := func(args json.RawMessage) (string, error) {
 		in := struct {
 			EntityID string `json:"entity_id"`
@@ -70,7 +71,7 @@ func entityService(domain, service, title, verb string) Tool {
 			if err != nil {
 				return Action{}, err
 			}
-			return Action{Summary: verb + " " + entity, Entities: []string{entity}}, nil
+			return Action{Sentence: phrase.Sentence{Form: form, Object: entity}, Entities: []string{entity}}, nil
 		},
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
 			entity, err := check(args)
@@ -98,11 +99,11 @@ func entityService(domain, service, title, verb string) Tool {
 // among them.
 func controlTools() []Tool {
 	return []Tool{
-		entityService("light", "turn_on", "Turn a light on", "Turn on"),
-		entityService("light", "turn_off", "Turn a light off", "Turn off"),
-		entityService("switch", "turn_on", "Turn a switch on", "Turn on"),
-		entityService("switch", "turn_off", "Turn a switch off", "Turn off"),
-		entityService("input_boolean", "turn_on", "Turn a toggle helper on", "Turn on"),
-		entityService("input_boolean", "turn_off", "Turn a toggle helper off", "Turn off"),
+		entityService("light", "turn_on", "Turn a light on", phrase.TurnOn),
+		entityService("light", "turn_off", "Turn a light off", phrase.TurnOff),
+		entityService("switch", "turn_on", "Turn a switch on", phrase.TurnOn),
+		entityService("switch", "turn_off", "Turn a switch off", phrase.TurnOff),
+		entityService("input_boolean", "turn_on", "Turn a toggle helper on", phrase.TurnOn),
+		entityService("input_boolean", "turn_off", "Turn a toggle helper off", phrase.TurnOff),
 	}
 }
