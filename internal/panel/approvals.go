@@ -5,7 +5,6 @@ package panel
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -43,16 +42,18 @@ type waitingEntity struct {
 // the change laid out field by field. The key the approval is bound to is
 // not shown.
 type waitingCall struct {
-	ID         string          `json:"id"`
-	Client     string          `json:"client"`
-	ClientName string          `json:"client_name,omitempty"`
-	Tool       string          `json:"tool"`
-	Summary    string          `json:"summary"`
-	Arguments  json.RawMessage `json:"arguments"`
-	Entities   []waitingEntity `json:"entities"`
-	Change     *ChangeView     `json:"change,omitempty"`
-	Created    time.Time       `json:"created"`
-	Expires    time.Time       `json:"expires"`
+	ID         string `json:"id"`
+	Client     string `json:"client"`
+	ClientName string `json:"client_name,omitempty"`
+	Tool       string `json:"tool"`
+	Summary    string `json:"summary"`
+	// Arguments are the redacted arguments as the text they are: decoded
+	// in the browser, a number beyond 2^53 would be shown rounded.
+	Arguments string          `json:"arguments"`
+	Entities  []waitingEntity `json:"entities"`
+	Change    *ChangeView     `json:"change,omitempty"`
+	Created   time.Time       `json:"created"`
+	Expires   time.Time       `json:"expires"`
 	// Waiting is how long the call has waited, in whole seconds, by the
 	// server's clock.
 	Waiting int64 `json:"waiting_seconds"`
@@ -75,11 +76,11 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, _ string) {
 		p := &waiting[i]
 		call := waitingCall{
 			ID: p.ID, Client: p.Client, ClientName: names[p.Client], Tool: p.Tool, Summary: p.Summary,
-			Arguments: p.Arguments, Entities: make([]waitingEntity, 0, len(p.Entities)),
+			Arguments: string(p.Arguments), Entities: make([]waitingEntity, 0, len(p.Entities)),
 			Created: p.CreatedAt.UTC(), Expires: p.Expires.UTC(), Waiting: int64(now.Sub(p.CreatedAt) / time.Second),
 		}
-		if len(call.Arguments) == 0 {
-			call.Arguments = json.RawMessage(`{}`)
+		if call.Arguments == "" {
+			call.Arguments = "{}"
 		}
 		for _, e := range p.Entities {
 			state, known := states[e.ID]

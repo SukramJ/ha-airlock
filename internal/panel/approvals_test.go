@@ -53,12 +53,12 @@ func (c *countingCore) Call(_ context.Context, command string, _, out any) error
 
 // shownCall is a waiting call as api/v1/approvals lists it.
 type shownCall struct {
-	ID         string          `json:"id"`
-	Client     string          `json:"client"`
-	ClientName string          `json:"client_name"`
-	Tool       string          `json:"tool"`
-	Summary    string          `json:"summary"`
-	Arguments  json.RawMessage `json:"arguments"`
+	ID         string `json:"id"`
+	Client     string `json:"client"`
+	ClientName string `json:"client_name"`
+	Tool       string `json:"tool"`
+	Summary    string `json:"summary"`
+	Arguments  string `json:"arguments"`
 	Entities   []struct {
 		ID    string `json:"id"`
 		Name  string `json:"name"`
@@ -108,7 +108,7 @@ func TestWaitingCallIsListedWithItsEntitiesStates(t *testing.T) {
 	created := time.Now().Add(-90 * time.Second)
 	f.waiting.list = []approval.Request{{
 		ID: "a1", Key: "secret-key-of-the-binding", Client: "c", Tool: "light_turn_on", Summary: "Turn on light.kitchen",
-		Arguments: json.RawMessage(`{"entity_id":"light.kitchen"}`),
+		Arguments: json.RawMessage(`{"entity_id":"light.kitchen","n":9007199254740993}`),
 		Entities:  []approval.Entity{{ID: "light.kitchen", Name: "Kitchen <b>ceiling</b>"}, {ID: "light.gone"}},
 		CreatedAt: created, Expires: created.Add(approval.WaitFor),
 	}}
@@ -120,7 +120,7 @@ func TestWaitingCallIsListedWithItsEntitiesStates(t *testing.T) {
 	}
 	c := got[0]
 	if c.ID != "a1" || c.Client != "c" || c.ClientName != "Client" || c.Tool != "light_turn_on" || c.Summary != "Turn on light.kitchen" ||
-		string(c.Arguments) != `{"entity_id":"light.kitchen"}` || c.Change != nil {
+		c.Arguments != `{"entity_id":"light.kitchen","n":9007199254740993}` || c.Change != nil {
 		t.Fatalf("listed %+v", c)
 	}
 	if len(c.Entities) != 2 || c.Entities[0].ID != "light.kitchen" || c.Entities[0].Name != "Kitchen <b>ceiling</b>" ||
@@ -156,7 +156,7 @@ func TestWaitingCallIsListedWithoutStatesWhenHomeAssistantDoesNotAnswer(t *testi
 	if len(got) != 1 || len(got[0].Entities) != 1 || got[0].Entities[0].Known || core.calls != 1 {
 		t.Fatalf("listed %+v after %d reads", got, core.calls)
 	}
-	if got[0].ClientName != "" || string(got[0].Arguments) != `{}` {
+	if got[0].ClientName != "" || got[0].Arguments != `{}` {
 		t.Fatalf("a client without a grant has a name, or no arguments are not an object: %+v", got[0])
 	}
 	if !strings.Contains(f.log.String(), "entity states could not be read") {

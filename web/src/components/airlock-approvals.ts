@@ -37,12 +37,17 @@ export class AirlockApprovals extends LitElement {
   static override properties = {
     waiting: { state: true },
     error: { state: true },
+    failure: { state: true },
     message: { state: true },
     busy: { state: true },
   };
 
   declare waiting: WaitingCall[] | undefined;
+  // error is why the list could not be read, failure why the last
+  // decision failed. A reload clears only the first, so that a failed
+  // press stays on the page.
   declare error: string;
+  declare failure: string;
   // message is the answer to the last decision.
   declare message: string;
   // busy is the call a decision is waiting for; no other is sent meanwhile.
@@ -58,6 +63,7 @@ export class AirlockApprovals extends LitElement {
     super();
     this.waiting = undefined;
     this.error = "";
+    this.failure = "";
     this.message = "";
     this.busy = "";
   }
@@ -194,10 +200,10 @@ export class AirlockApprovals extends LitElement {
       this.message = approve
         ? "Approved. The call runs when the application repeats it."
         : "Denied. The call does not run.";
-      this.error = "";
+      this.failure = "";
     } catch (err) {
       this.message = "";
-      this.error = err instanceof Error ? err.message : String(err);
+      this.failure = err instanceof Error ? err.message : String(err);
     } finally {
       this.busy = "";
       await this.load();
@@ -207,6 +213,7 @@ export class AirlockApprovals extends LitElement {
   override render() {
     return html`
       ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
+      ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}
       ${this.message ? html`<div class="done" role="status">${this.message}</div>` : nothing}
       ${this.waiting ? this.renderList(this.waiting) : nothing}
     `;
@@ -240,7 +247,7 @@ export class AirlockApprovals extends LitElement {
         <dt>Tool</dt>
         <dd>${c.tool}</dd>
         <dt>Arguments</dt>
-        <dd><code>${JSON.stringify(c.arguments)}</code></dd>
+        <dd><code>${c.arguments}</code></dd>
         <dt>Waiting since</dt>
         <dd>${age(c.waiting_seconds)}</dd>
       </dl>

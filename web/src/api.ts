@@ -289,7 +289,9 @@ export interface WaitingCall {
   client_name?: string;
   tool: string;
   summary: string;
-  arguments: unknown;
+  // arguments are the JSON the approval is bound to, as text: parsed and
+  // written again, a large number would be shown rounded.
+  arguments: string;
   entities: WaitingEntity[];
   change?: ChangeView;
   created: string;

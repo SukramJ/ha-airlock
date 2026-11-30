@@ -267,3 +267,25 @@ func TestServedStatusNamesTheCheckedOutBundle(t *testing.T) {
 		t.Fatalf("bundle_hash %q, the checkout's %q", status.BundleHash, want)
 	}
 }
+
+// The page the server hands out is the only production caller of the
+// decision route: it mounts the approvals card, and the card sends the
+// call's id and the verdict. Without this a bundle that lost the card
+// would leave every ask and every configuration change undecidable, with
+// every Go test green.
+func TestServedPageMountsTheApprovalsCardThatDecides(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	got := r.apiRequest(t, http.MethodGet, panel.AppPath+"/app.js", "admin-user-id", "system-admin", "")
+	if got.status != http.StatusOK {
+		t.Fatalf("app.js: status %d", got.status)
+	}
+	for _, want := range []string{
+		`<airlock-approvals></airlock-approvals>`, `customElements.define("airlock-approvals"`,
+		`"api/v1/approvals"`, `"api/v1/approvals/decide",{id:`, `,approve:`,
+	} {
+		if !strings.Contains(got.body, want) {
+			t.Errorf("the served page lacks %s", want)
+		}
+	}
+}
