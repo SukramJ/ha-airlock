@@ -5,7 +5,7 @@
 // each language the server speaks. A sentence is a form, a noun the tool's
 // declaration names and an identifier of a checked shape; the words are
 // this package's, never the client's. It is rendered when it is shown:
-// English for the audit log and the client, the administrator's language
+// English for the audit log, the administrator's language
 // on the sidebar page.
 package phrase
 
@@ -166,8 +166,8 @@ func (n Note) In(l Language) string {
 	switch n {
 	case AreaFloorMoves:
 		if l == German {
-			return "Die Entitäten dieses Bereichs ziehen mit ihm in die neue Etage um. Eine Regel über eine Etage " +
-				"erreicht sie dort; sie werden nicht einzeln gefragt."
+			return "Die Entitäten dieses Bereichs ziehen mit ihm auf die neue Etage um. Eine Regel über eine Etage " +
+				"erreicht sie dort; eine Rückfrage für jede einzelne gibt es nicht."
 		}
 		return "The entities of this area move to the new floor with it. A rule over a floor " +
 			"reaches them there; they are not asked about one by one."
