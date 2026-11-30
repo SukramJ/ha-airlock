@@ -26,15 +26,23 @@ appended to; the history is in git.
   gate refuses for other arguments (entity_update with `area_id`,
   control outside light/switch/input_boolean, R2 on YAML entities); one
   entity that cannot be placed blanks the whole table (fail closed).
-- Not measured on the instance yet.
+- Measured on the instance (2026-11-30, rules hash `d1074aa8…`): the
+  App runs 0.16.0-dev, `bundle_hash` equals `make web-hash`
+  (`5c0f9e62…`), `api/v1/clients` lists the owner's Claude Code client
+  (profile `local`). For `input_boolean.ha_airlock_test` the in-force row
+  and `explain` say read = allow (`allow-read-all`), control = deny (no
+  match); a real `states_get` returned the state and a real
+  `input_boolean_turn_off` was refused ("the owner's rules do not allow
+  this call"). The two cells differ and each matches its call, so a
+  table showing one effect everywhere would have failed. Not measured:
+  an `ask` cell (no rule says ask for this client), and a cell after a
+  rule change.
 
 **Next steps, in order.**
 
-1. Measure 0.16.0-dev on the instance: the App runs it, the in-force
-   table for the owner's client matches a real call on
-   `input_boolean.ha_airlock_test`, `bundle_hash` equals `make web-hash`.
-   Still open from slice 2: CSP errors in the browser console, dark mode,
-   the companion app (the owner's browser).
+1. (Measured 2026-11-30, see above.) Still open from slice 2, in the
+   owner's browser: CSP errors in the console, dark mode, the companion
+   app.
 2. (Decided by the owner, 2026-11-30: the read cell shows the
    `states_get` decision, as built.)
 3. Slice 3b: `POST api/v1/what-if` on the same decision functions.
@@ -72,7 +80,7 @@ state-reading tools. Not built: the sidebar page showing the rules in
 force; `remote` profile redaction; audit log rotation; repair of a torn
 audit line; moving the forms out of `internal/oauth` (step 6, slice 4). The owner:
 revoke the three tokens pasted in chat (2026-11-15, 2026-11-29 and
-2026-11-30, twice that day; not confirmed).
+2026-11-30, three times that day; not confirmed).
 
 **How to work with the instance.** Writes need the owner's approval and a
 target the owner names (`CLAUDE.md`). A parked call waits five minutes; the
@@ -87,6 +95,10 @@ that token is not there**: the owner provides one, kept outside the
 repository.
 
 **Lessons.**
+
+- Read the App's version from `api/v1/status` before measuring: after
+  #74 merged the instance still ran 0.15.0-dev (a new route gave 404)
+  until the owner updated the App.
 
 - The panel can be measured without a browser: with an admin token, open
   an ingress session over Core's WebSocket and call
