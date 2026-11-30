@@ -12,6 +12,7 @@ import "./components/airlock-clients.js";
 import "./components/airlock-in-force.js";
 import "./components/airlock-rules.js";
 import "./components/airlock-what-if.js";
+import { t } from "./i18n/index.js";
 import { tokens } from "./theme.js";
 
 // The application. It draws no title bar: on a narrow screen the frontend
@@ -157,13 +158,13 @@ export class AirlockApp extends LitElement {
     return html`<main @airlock-rules-changed=${() => void this.load()}>
       ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : null}
       ${this.status ? this.renderStatus(this.status) : null}
-      <airlock-card header="Waiting for your approval"><airlock-approvals></airlock-approvals></airlock-card>
-      <airlock-card header="Applications"><airlock-clients></airlock-clients></airlock-card>
-      <airlock-card header="Rules"><airlock-rules></airlock-rules></airlock-card>
-      <airlock-card header="Rules in force"><airlock-in-force></airlock-in-force></airlock-card>
-      <airlock-card header="What if"><airlock-what-if></airlock-what-if></airlock-card>
-      <airlock-card header="Configuration changes"><airlock-changes></airlock-changes></airlock-card>
-      <airlock-card header="Audit log"><airlock-audit></airlock-audit></airlock-card>
+      <airlock-card .header=${t("app.card.approvals")}><airlock-approvals></airlock-approvals></airlock-card>
+      <airlock-card .header=${t("app.card.clients")}><airlock-clients></airlock-clients></airlock-card>
+      <airlock-card .header=${t("app.card.rules")}><airlock-rules></airlock-rules></airlock-card>
+      <airlock-card .header=${t("app.card.in_force")}><airlock-in-force></airlock-in-force></airlock-card>
+      <airlock-card .header=${t("app.card.what_if")}><airlock-what-if></airlock-what-if></airlock-card>
+      <airlock-card .header=${t("app.card.changes")}><airlock-changes></airlock-changes></airlock-card>
+      <airlock-card .header=${t("app.card.audit")}><airlock-audit></airlock-audit></airlock-card>
     </main>`;
   }
 
@@ -171,23 +172,23 @@ export class AirlockApp extends LitElement {
     return html`<airlock-card header="ha-airlock">
       ${s.notices.map((n) => html`<div class="alert" role="alert">${n}</div>`)}
       <dl>
-        <dt>State</dt>
+        <dt>${t("app.label.state")}</dt>
         <dd>
           ${s.halted
-            ? html`<span class="halted">Halted: every tool call is refused</span>`
-            : html`<span class="running">Running</span>`}
+            ? html`<span class="halted">${t("app.state.halted")}</span>`
+            : html`<span class="running">${t("app.state.running")}</span>`}
           <div>${this.renderSwitch(s.halted)}</div>
           ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : null}
         </dd>
-        <dt>Version</dt>
+        <dt>${t("app.label.version")}</dt>
         <dd>${s.version}</dd>
-        <dt>Rules</dt>
+        <dt>${t("common.label.rules")}</dt>
         <dd><code>${s.rules_hash}</code></dd>
         ${s.rules_broken
-          ? html`<dt>Rules broken</dt>
+          ? html`<dt>${t("app.label.rules_broken")}</dt>
               <dd class="halted">${s.rules_broken}</dd>`
           : null}
-        <dt>Page</dt>
+        <dt>${t("app.label.page")}</dt>
         <dd><code>${s.bundle_hash}</code></dd>
       </dl>
     </airlock-card>`;
@@ -196,13 +197,13 @@ export class AirlockApp extends LitElement {
   private renderSwitch(halted: boolean) {
     if (!halted) {
       return html`<button class="stop" ?disabled=${this.busy} @click=${() => this.setHalt(true)}>
-        Halt all tool calls
+        ${t("app.button.halt")}
       </button>`;
     }
     return html`<button ?disabled=${this.busy} @click=${() => this.setHalt(false)}>
-        ${this.confirm ? "Press again to release: tools run again" : "Release"}
+        ${this.confirm ? t("app.button.release_confirm") : t("app.button.release")}
       </button>
-      ${this.confirm ? html`<button @click=${() => (this.confirm = false)}>Cancel</button>` : null}`;
+      ${this.confirm ? html`<button @click=${() => (this.confirm = false)}>${t("common.cancel")}</button>` : null}`;
   }
 }
 

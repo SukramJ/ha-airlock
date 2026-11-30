@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+import { de } from "./de.js";
+import { en } from "./en.js";
+
+export type Key = keyof typeof en;
+
+// lang is the page's language, read once from the root element: the server
+// chooses it and writes it there. The browser's
+// own language is never read, so the page and the server cannot disagree.
+// German for any "de" tag, English for everything else.
+export const lang: "en" | "de" =
+  (document.documentElement.lang || "").toLowerCase().split("-")[0] === "de" ? "de" : "en";
+
+const table: Record<Key, string> = lang === "de" ? de : en;
+
+// t returns the text for key in the page's language with each {name}
+// replaced by its parameter. A parameter that is not given leaves its
+// placeholder visible, so a missing value shows instead of vanishing.
+export function t(key: Key, params?: Record<string, string | number>): string {
+  const text = table[key];
+  if (params === undefined) {
+    return text;
+  }
+  return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
+    Object.hasOwn(params, name) ? String(params[name]) : whole,
+  );
+}
+
+const formatter = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "medium" });
+
+// formatTime shows a time the server sent in the page's language and the
+// browser's time zone. A text that is not a time is shown as it came, so a
+// malformed record stays readable instead of breaking the view.
+export function formatTime(iso: string): string {
+  const date = new Date(iso);
+  if (iso === "" || Number.isNaN(date.getTime())) {
+    return iso;
+  }
+  return formatter.format(date);
+}
+
+// utcTitle is the time as the server holds it, in UTC to the second, for the
+// tooltip of a formatted time.
+export function utcTitle(iso: string): string {
+  if (iso === "") {
+    return "";
+  }
+  return iso.replace("T", " ").replace(/(\.\d+)?Z$/, "") + " UTC";
+}

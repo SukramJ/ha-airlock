@@ -16,6 +16,11 @@ import {
   type Rule,
   type RuleSet,
 } from "../api.js";
+import { t } from "../i18n/index.js";
+
+// resetRule is the name of the one rule a reset leaves, as the server
+// names it; it is the server's text, so it is not translated.
+const resetRule = "Read everything";
 
 function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -25,11 +30,12 @@ function message(err: unknown): string {
 // effect. The rule itself is shown as text beside it.
 function summary(r: Rule): string {
   const whom = r.clients.client
-    ? `client ${r.clients.client}`
+    ? t("rules.whom.client", { client: r.clients.client })
     : r.clients.profile
-      ? `profile ${r.clients.profile}`
-      : "every client";
-  return `${r.name} (${r.id}): ${r.effect} ${r.classes.join(", ")} for ${whom}${r.enabled ? "" : ", switched off"}`;
+      ? t("rules.whom.profile", { profile: r.clients.profile })
+      : t("rules.whom.every");
+  const line = t("rules.summary", { name: r.name, id: r.id, effect: r.effect, classes: r.classes.join(", "), whom });
+  return r.enabled ? line : t("rules.summary.off", { summary: line });
 }
 
 // The owner's rules: the set in force as text, a draft, and what the
@@ -259,7 +265,7 @@ export class AirlockRules extends LitElement {
     this.confirm = "";
     try {
       const done = await postApply(this.set.hash, this.checkedText, c.shown);
-      this.message = `Applied: ${done.count} rules are in force, recorded in the audit log.`;
+      this.message = t("rules.done.applied", { count: done.count });
       this.failure = "";
       this.changed();
       await this.load(true);
@@ -287,10 +293,10 @@ export class AirlockRules extends LitElement {
     try {
       if (act === "accept") {
         await postAccept(this.set.hash);
-        this.message = "Accepted: the stored rules are in force again, and your acceptance is recorded.";
+        this.message = t("rules.done.accepted");
       } else {
         await postReset();
-        this.message = 'Reset: the only rule is "Read everything", and the reset is recorded.';
+        this.message = t("rules.done.reset", { name: resetRule });
       }
       this.failure = "";
       this.changed();
@@ -315,18 +321,18 @@ export class AirlockRules extends LitElement {
     try {
       parsed = JSON.parse(this.draft) as { version?: unknown; rules?: unknown };
     } catch {
-      this.failure = "The draft is not JSON; correct it before adding a preset.";
+      this.failure = t("rules.preset.not_json");
       return;
     }
     if (parsed === null || typeof parsed !== "object" || !Array.isArray(parsed.rules)) {
-      this.failure = "The draft holds no list of rules; correct it before adding a preset.";
+      this.failure = t("rules.preset.no_list");
       return;
     }
     parsed.rules = [...(parsed.rules as unknown[]), ...p.rules];
     this.draft = JSON.stringify(parsed, null, 2) + "\n";
     this.confirm = "";
     this.failure = "";
-    this.message = `"${p.name}" is added to the draft. Check it to see what it changes, then apply it.`;
+    this.message = t("rules.preset.added", { name: p.name });
   }
 
   override render() {
@@ -340,53 +346,48 @@ export class AirlockRules extends LitElement {
 
   private renderBroken(s: RuleSet) {
     return html`
-      <div class="alert" role="alert"><strong>Every tool call is refused.</strong> ${s.broken}</div>
+      <div class="alert" role="alert"><strong>${t("rules.broken.title")}</strong> ${s.broken}</div>
       ${s.acceptable
-        ? html`<p>
-              Below are the stored rules as they would be in force. Accept them only if you know who changed them, and
-              why.
-            </p>
+        ? html`<p>${t("rules.broken.acceptable")}</p>
             <pre>${s.text}</pre>
             <button ?disabled=${this.busy} @click=${() => void this.acceptOrReset("accept")}>
-              ${this.confirm === "accept" ? "Press again to accept: these rules decide every call" : "Accept these rules"}
+              ${this.confirm === "accept" ? t("rules.button.accept_confirm") : t("rules.button.accept")}
             </button>`
         : s.text
-          ? html`<p>The stored file cannot be used, so it cannot be accepted. It reads:</p>
+          ? html`<p>${t("rules.broken.unusable")}</p>
               <pre>${s.text}</pre>`
           : nothing}
       <button class="stop" ?disabled=${this.busy} @click=${() => void this.acceptOrReset("reset")}>
-        ${this.confirm === "reset" ? 'Press again to reset: only "Read everything" stays' : 'Reset to "Read everything"'}
+        ${this.confirm === "reset"
+          ? t("rules.button.reset_confirm", { name: resetRule })
+          : t("rules.button.reset", { name: resetRule })}
       </button>
-      ${this.confirm ? html`<button @click=${() => (this.confirm = "")}>Cancel</button>` : nothing}
+      ${this.confirm ? html`<button @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>` : nothing}
     `;
   }
 
   private renderEditor(s: RuleSet) {
     const changed = this.draft !== s.text;
     return html`
-      <p>
-        ${s.count} rules are in force. Every tool call is decided by them, with the strictest effect that matches; a
-        call no rule matches is refused, and a list leaves out what no rule allows. A configuration change always waits
-        for approval.
-      </p>
-      <label for="draft" class="note">Draft (the rules as JSON)</label>
+      <p>${t("rules.in_force", { count: s.count })}</p>
+      <label for="draft" class="note">${t("rules.label.draft")}</label>
       <textarea id="draft" rows="18" spellcheck="false" .value=${this.draft} @input=${this.edit}></textarea>
       <div>
-        <button ?disabled=${this.busy} @click=${() => void this.check()}>Check</button>
+        <button ?disabled=${this.busy} @click=${() => void this.check()}>${t("rules.button.check")}</button>
         <button
           class=${this.checked?.loosens ? "stop" : ""}
           ?disabled=${this.busy || !this.applicable()}
           @click=${() => void this.apply()}
         >
-          ${this.confirm === "apply" ? "Press again to apply: this loosens the rules" : "Apply"}
+          ${this.confirm === "apply" ? t("rules.button.apply_confirm") : t("rules.button.apply")}
         </button>
-        ${this.confirm ? html`<button @click=${() => (this.confirm = "")}>Cancel</button>` : nothing}
+        ${this.confirm ? html`<button @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>` : nothing}
         <button ?disabled=${this.busy} @click=${() => void this.load(true)}>
-          ${changed ? "Discard the draft" : "Read the rules again"}
+          ${changed ? t("rules.button.discard") : t("rules.button.reread")}
         </button>
       </div>
       <p class="note">
-        Apply is offered once the draft is checked, and only for the text that was checked. Hash of the rules in force:
+        ${t("rules.note.apply")}
         <code>${s.hash}</code>
       </p>
       ${this.checked ? this.renderChecked(this.checked) : nothing} ${this.renderPresets()}
@@ -395,39 +396,38 @@ export class AirlockRules extends LitElement {
 
   private renderChecked(c: Checked) {
     if (!c.valid) {
-      return html`<div class="alert" role="alert">The draft cannot be applied: ${c.error}</div>`;
+      return html`<div class="alert" role="alert">${t("rules.invalid", { error: c.error ?? "" })}</div>`;
     }
     const r = c.rules;
     const none = r.added.length + r.removed.length + r.changed.length === 0;
     return html`
-      <h3>What the draft changes</h3>
+      <h3>${t("rules.checked.heading")}</h3>
       ${this.checkedText !== this.draft
-        ? html`<div class="alert" role="alert">The draft was edited after the check. Check it again.</div>`
+        ? html`<div class="alert" role="alert">${t("rules.checked.edited")}</div>`
         : nothing}
       ${c.stale
         ? html`<div class="alert" role="alert">
-            The rules in force changed since this page read them. Discard the draft or copy it, and start from the rules
-            in force.
+            ${t("rules.checked.stale")}
           </div>`
         : nothing}
       ${c.loosens
-        ? html`<p class="loosens">This draft loosens the rules: it lets calls run that are refused or wait now.</p>`
+        ? html`<p class="loosens">${t("rules.checked.loosens")}</p>`
         : nothing}
-      ${none ? html`<p>No rule changes.</p>` : nothing}
+      ${none ? html`<p>${t("rules.checked.none")}</p>` : nothing}
       ${r.added.length
-        ? html`<p>Added:</p>
+        ? html`<p>${t("rules.checked.added")}</p>
             <ul>
               ${r.added.map((a) => this.renderLine(summary(a.rule), a.loosens))}
             </ul>`
         : nothing}
       ${r.removed.length
-        ? html`<p>Removed:</p>
+        ? html`<p>${t("rules.checked.removed")}</p>
             <ul>
               ${r.removed.map((a) => this.renderLine(summary(a.rule), a.loosens))}
             </ul>`
         : nothing}
       ${r.changed.length
-        ? html`<p>Changed:</p>
+        ? html`<p>${t("rules.checked.changed")}</p>
             <ul>
               ${r.changed.map((a) =>
                 this.renderLine(`${summary(a.before)} → ${summary(a.after)}`, a.loosens),
@@ -439,29 +439,26 @@ export class AirlockRules extends LitElement {
   }
 
   private renderLine(text: string, loosens: boolean) {
-    return html`<li>${text}${loosens ? html` <span class="loosens">— loosens</span>` : nothing}</li>`;
+    return html`<li>${text}${loosens ? html` <span class="loosens">${t("rules.checked.line_loosens")}</span>` : nothing}</li>`;
   }
 
   private renderEffects(c: Checked) {
     if (c.unread) {
-      return html`<p class="note">
-        What it changes for each entity could not be read: Home Assistant could not be read: ${c.unread}. The rules above
-        are compared all the same.
-      </p>`;
+      return html`<p class="note">${t("rules.effects.unread", { reason: c.unread })}</p>`;
     }
     if (c.effects.length === 0) {
-      return html`<p class="note">For the approved applications, no entity is decided otherwise.</p>`;
+      return html`<p class="note">${t("rules.effects.none")}</p>`;
     }
-    return html`<p>For the approved applications, these entities are decided otherwise:</p>
+    return html`<p>${t("rules.effects.some")}</p>
       <div class="scroll">
         <table>
           <thead>
             <tr>
-              <th>Application</th>
-              <th>Class</th>
-              <th>From</th>
-              <th>To</th>
-              <th>Entities</th>
+              <th>${t("common.label.application")}</th>
+              <th>${t("rules.effects.column.class")}</th>
+              <th>${t("rules.effects.column.from")}</th>
+              <th>${t("rules.effects.column.to")}</th>
+              <th>${t("rules.effects.column.entities")}</th>
             </tr>
           </thead>
           <tbody>
@@ -469,7 +466,7 @@ export class AirlockRules extends LitElement {
           </tbody>
         </table>
       </div>
-      <p class="note">Tools that name no entity are compared by the rules above only.</p>`;
+      <p class="note">${t("rules.effects.note")}</p>`;
   }
 
   private renderEffect(e: EffectShown) {
@@ -479,7 +476,11 @@ export class AirlockRules extends LitElement {
       <td>${e.class}</td>
       <td>${e.from}</td>
       <td class=${e.loosens ? "loosens" : ""}>${e.to}</td>
-      <td>${e.count}: ${e.examples.join(", ")}${more > 0 ? ` and ${more} more` : ""}</td>
+      <td>
+        ${more > 0
+          ? t("rules.effects.more", { count: e.count, examples: e.examples.join(", "), more })
+          : `${e.count}: ${e.examples.join(", ")}`}
+      </td>
     </tr>`;
   }
 
@@ -487,13 +488,13 @@ export class AirlockRules extends LitElement {
     if (this.presets.length === 0) {
       return nothing;
     }
-    return html`<h3>Presets</h3>
-      <p class="note">A preset is added to the draft; check the draft and apply it to put it in force.</p>
+    return html`<h3>${t("rules.presets.heading")}</h3>
+      <p class="note">${t("rules.presets.note")}</p>
       ${this.presets.map(
         (p) =>
           html`<p>
             <strong>${p.name}</strong>: ${p.description}<br />
-            <button ?disabled=${this.busy} @click=${() => this.addPreset(p)}>Add to the draft</button>
+            <button ?disabled=${this.busy} @click=${() => this.addPreset(p)}>${t("rules.presets.add")}</button>
           </p>`,
       )}`;
   }

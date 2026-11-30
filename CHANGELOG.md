@@ -279,6 +279,15 @@ All notable changes to ha-airlock are recorded here. The format follows
   broken, and links to the new page; its `POST /rules`, `/rules/accept`
   and `/rules/reset` are removed and answer 404, and it no longer carries
   the page's token (step 6, slice 3c).
+- **The sidebar page speaks German and English.** Every text the page
+  draws itself comes from one catalogue per language
+  (`web/src/i18n/`); the type checker refuses a German catalogue that
+  lacks a key of the English one or has one more. The server chooses the
+  language from the browser's `Accept-Language` among German and English,
+  English when neither is asked for, and writes it into the page; nothing
+  of the header is written into the page. Texts the server sends (error
+  messages, notices, the approval sentence, the audit log's records) are
+  still English (step 6, slice 5-1).
 
 ### Fixed
 
@@ -315,6 +324,10 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- **Times on the page are local.** The audit log, the changes and the
+  applications show times in the browser's time zone and in the page's
+  language; the UTC time the log holds is shown when the pointer rests on
+  it (step 6, slice 5-1).
 - **The sidebar opens the page directly.** The page that is drawn by a
   script of the binary (`web/`) is now served at the address Ingress
   opens; its files stay under `app/`, and the old address `app` answers
