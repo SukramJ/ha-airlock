@@ -303,6 +303,16 @@ All notable changes to ha-airlock are recorded here. The format follows
   stop text, and every refusal of the page's API carries a key the page
   knows. The approval sentence and the audit log's records are still
   English (step 6, slice 5-2).
+- **Each administrator chooses the page's language.** The status card
+  offers "As the browser", English and Deutsch; the choice is stored per
+  Home Assistant user in the App's data directory
+  (`preferences.json`, `internal/prefs`) and comes before the browser's
+  `Accept-Language`. New routes `GET` and `POST api/v1/preferences`
+  (`{"language": "" | "en" | "de"}`, answered with the language the page
+  then speaks); any other value is refused and stores nothing. A stored
+  value the page does not speak is ignored. Guard: a language stored by
+  one administrator draws the shell in it for them and leaves another
+  administrator's language unchanged (step 6, slice 5-3).
 
 ### Fixed
 

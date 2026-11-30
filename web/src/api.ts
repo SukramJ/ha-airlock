@@ -234,6 +234,20 @@ export function postHalt(engage: boolean): Promise<{ halted: boolean }> {
   return postJSON<{ halted: boolean }>("api/v1/halt", { engage });
 }
 
+// Preferences is what the administrator chose for the page: language is
+// "" to follow the browser; resolved is the language the server draws the
+// page in for them now.
+export interface Preferences {
+  language: "" | "en" | "de";
+  resolved: "en" | "de";
+}
+
+export const getPreferences = (): Promise<Preferences> => getJSON<Preferences>("api/v1/preferences");
+
+export function postPreferences(language: Preferences["language"]): Promise<Preferences> {
+  return postJSON<Preferences>("api/v1/preferences", { language });
+}
+
 export function postRevoke(grant: string): Promise<{ grant: string; revoked: boolean }> {
   return postJSON<{ grant: string; revoked: boolean }>("api/v1/clients/revoke", { grant });
 }

@@ -21,8 +21,7 @@ var languages = []string{"en", "de"}
 // answer is always one of languages, never a part of the header, so
 // nothing the browser sends is written into the page.
 //
-// A setting the administrator stores comes before the header; it is not
-// built yet.
+// A language the administrator chose comes before the header (language).
 func pageLanguage(acceptLanguage string) string {
 	best, bestQ := languages[0], 0.0
 	for _, part := range strings.Split(acceptLanguage, ",") {

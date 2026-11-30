@@ -124,9 +124,11 @@ func (g *Guard) ProtectWithin(limit int64, handle func(w http.ResponseWriter, r 
 // Page wraps a handler of the application's shell or files: it runs only
 // for an administrator. The shell hands out the token, so it cannot ask
 // for it; a request from another user or from outside Ingress gets 403.
-func (g *Guard) Page(handle http.HandlerFunc) http.Handler {
+// handle is given the administrator's user id.
+func (g *Guard) Page(handle func(w http.ResponseWriter, r *http.Request, userID string)) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if _, ok := g.Administrator(r); !ok {
+		userID, ok := g.Administrator(r)
+		if !ok {
 			g.logger.WarnContext(r.Context(), "page refused",
 				slog.String("reason", "not administrator"), slog.String("path", r.URL.Path),
 				slog.String("user", r.Header.Get(HeaderUserID)))
@@ -134,7 +136,7 @@ func (g *Guard) Page(handle http.HandlerFunc) http.Handler {
 			http.Error(w, KeyNotAdministrator.English(nil), http.StatusForbidden)
 			return
 		}
-		handle(w, r)
+		handle(w, r, userID)
 	})
 }
 

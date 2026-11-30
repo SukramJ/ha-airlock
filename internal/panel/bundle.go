@@ -158,11 +158,11 @@ func pageHeaders(h http.Header) {
 // administrator check. The files carry no secret; the shell carries the
 // token and is never cached.
 func (a *API) registerApp(mux *http.ServeMux) {
-	mux.Handle("GET "+ShellPath+"{$}", a.guard.Page(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("GET "+ShellPath+"{$}", a.guard.Page(func(w http.ResponseWriter, r *http.Request, userID string) {
 		pageHeaders(w.Header())
 		w.Header().Set("Cache-Control", "no-store")
 		var out bytes.Buffer
-		err := shell.Execute(&out, struct{ Lang, Token, Entry string }{pageLanguage(r.Header.Get("Accept-Language")), a.guard.Token(), strings.TrimPrefix(AppPath, "/") + "/" + entryFile})
+		err := shell.Execute(&out, struct{ Lang, Token, Entry string }{a.language(r, userID), a.guard.Token(), strings.TrimPrefix(AppPath, "/") + "/" + entryFile})
 		if err != nil {
 			a.logger.ErrorContext(r.Context(), "app shell", "error", err)
 			http.Error(w, "The page could not be drawn.", http.StatusInternalServerError)
@@ -171,7 +171,7 @@ func (a *API) registerApp(mux *http.ServeMux) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		_, _ = w.Write(out.Bytes())
 	}))
-	mux.Handle("GET "+AppPath+"/{file}", a.guard.Page(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("GET "+AppPath+"/{file}", a.guard.Page(func(w http.ResponseWriter, r *http.Request, _ string) {
 		pageHeaders(w.Header())
 		f, ok := a.bundle.files[r.PathValue("file")]
 		if !ok {

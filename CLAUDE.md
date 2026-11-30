@@ -222,6 +222,7 @@ ha-airlock/
 │   ├── mcpserver/       — the catalogue over MCP; every call goes to the gate
 │   ├── oauth/           — the authorization server (ADR 0004) and its public wait and error pages
 │   ├── panel/           — the sidebar page: its guard (administrator, token), its JSON interface, the application's shell and embedded bundle (dist/, written by `make web` only)
+│   ├── prefs/           — what each administrator chose for the page (its language), one file in the data directory
 │   ├── probe/           — reachability probe (Supervisor proxy and its identity, Core directly)
 │   ├── provision/       — the App's own Core user: creation, credential, access to Core (provisiontest: stand-in Home Assistant)
 │   ├── redact/          — removes credentials and locations before anything leaves
