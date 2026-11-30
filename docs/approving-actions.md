@@ -39,15 +39,24 @@ When an application asks to switch an entity a rule opens with `ask`,
 the call does not run. The application is told to ask you, and to repeat the call after you
 approved.
 
-Open ha-airlock in Home Assistant. Under **Actions waiting for your
-approval** you see one box per call:
+Open ha-airlock in Home Assistant. The first page counts the waiting
+calls and links to the new page ("New page (preview)" while the form page
+is still the sidebar's first page). Its card **Waiting for your approval**
+shows one box per call, oldest first:
 
 - the action in one line, for example "Turn on light.desk" — written by
   ha-airlock from the call, not by the application;
 - the entity's id and the name Home Assistant shows for it;
-- the state the entity is in at the moment you look, or "not known" if
-  Home Assistant did not say — the page can be reloaded;
-- the application that asks, and the tool and arguments it sent.
+- the state the entity is in when the list is read, or "not known" if
+  Home Assistant did not say; the card reads the list again every ten
+  seconds and after each decision;
+- the application that asks, the tool and the arguments it sent, and
+  how long the call has waited.
+
+The card reads the list from `api/v1/approvals`; **Approve** and **Deny**
+send the call's id and the decision to `api/v1/approvals/decide`. A call
+that no longer waits (decided already, or expired) is answered with an
+error, and nothing is decided.
 
 **Approve** lets exactly this call run once, when the application repeats
 it within two minutes. **Deny** refuses it. A call you do not decide

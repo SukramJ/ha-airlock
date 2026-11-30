@@ -222,6 +222,17 @@ All notable changes to ha-airlock are recorded here. The format follows
   page's list and its `POST /undo` are removed; that address answers 404
   (step 6, slice 4-2).
 
+- The new sidebar page shows the tool calls that wait for approval: a
+  card "Waiting for your approval", oldest first, with the summary
+  ha-airlock wrote, the entities with their present state, a
+  configuration change field by field, the client, the tool, the
+  arguments and how long the call has waited; it reads the list again
+  every ten seconds. It reads `api/v1/approvals` and decides through
+  `POST api/v1/approvals/decide {id, approve}`, which needs both fields
+  and answers 404 for a call that no longer waits. The form page only
+  counts the waiting calls and links to the new page; its `POST /action`
+  is removed and that address answers 404 (step 6, slice 4-3).
+
 ### Fixed
 
 - The sidebar page said the rules did not decide tool calls yet, "the

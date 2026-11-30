@@ -15,7 +15,6 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -45,29 +44,6 @@ const sweepEvery = 20 * time.Second
 // approvalNoticeID is the one notification ha-airlock keeps in Home
 // Assistant while an approval is waiting.
 const approvalNoticeID = "ha_airlock_approval"
-
-// entityStates reads entity states for the approval page.
-type entityStates struct{ core catalog.Core }
-
-// States returns the state of each named entity that has one. Core has no
-// command for single states over the WebSocket API, so all are read and
-// the named ones kept.
-func (e entityStates) States(ctx context.Context, ids []string) (map[string]string, error) {
-	var all []struct {
-		EntityID string `json:"entity_id"`
-		State    string `json:"state"`
-	}
-	if err := e.core.Call(ctx, "get_states", nil, &all); err != nil {
-		return nil, fmt.Errorf("get_states: %w", err)
-	}
-	out := make(map[string]string, len(ids))
-	for i := range all {
-		if slices.Contains(ids, all[i].EntityID) {
-			out[all[i].EntityID] = all[i].State
-		}
-	}
-	return out, nil
-}
 
 // changeLog is the journal of changes as the sidebar page uses it: the
 // list comes from the journal, and an undo goes through the gate.
@@ -304,7 +280,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		Timeout: toolTimeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
 		Rules: ruleSet, App: slug,
 	})
-	sidebar, err := newSidebar(st, auditLog, approvals, entityStates{core}, changeLog{journal, g}, core, slug, g, tools, notices, logger)
+	sidebar, err := newSidebar(st, auditLog, approvals, changeLog{journal, g}, core, slug, g, tools, notices, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -340,20 +316,20 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 // newSidebar builds the sidebar page: its forms and its JSON interface,
 // behind one guard, so there is one administrator check and one token.
 func newSidebar(
-	st state, auditLog *audit.Log, approvals *approval.Store, states oauth.States, made panel.Changes,
+	st state, auditLog *audit.Log, approvals *approval.Store, made panel.Changes,
 	core resolve.Core, app string, forecaster panel.Forecaster, tools []catalog.Tool, notices []string, logger *slog.Logger,
 ) (*http.ServeMux, error) {
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
 		return nil, err
 	}
-	consent, err := oauth.NewConsent(st.grants, st.halt, approvals, states, st.rules, guard, notices, logger)
+	consent, err := oauth.NewConsent(st.grants, st.halt, approvals, st.rules, guard, notices, logger)
 	if err != nil {
 		return nil, err
 	}
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: build.Version, Halted: st.halt.Engaged, Rules: st.rules, Audit: auditLog,
-		Core: core, App: app, Clients: clientsOf(st.grants), Changes: made, Forecaster: forecaster, Tools: tools, Logger: logger,
+		Core: core, App: app, Clients: clientsOf(st.grants), Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools, Logger: logger,
 	})
 	if err != nil {
 		return nil, err

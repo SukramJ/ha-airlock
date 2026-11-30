@@ -27,7 +27,6 @@ type Consent struct {
 	store  *Store
 	halt   KillSwitch
 	action Actions
-	states States
 	rules  Rules
 	// notices are what the owner must know about the App's files, such as
 	// a file an earlier version read and this one does not.
@@ -45,15 +44,9 @@ type KillSwitch interface {
 }
 
 // Actions are the tool calls that wait for an administrator's decision.
+// This page only counts them; they are shown and decided on the new page.
 type Actions interface {
 	Pending() []approval.Request
-	Decide(ctx context.Context, id string, approve bool, by string) error
-}
-
-// States reads from Home Assistant what state entities are in right now.
-// An entity without a state is left out of the answer.
-type States interface {
-	States(ctx context.Context, ids []string) (map[string]string, error)
 }
 
 // Rules is the owner's rule set as the page shows and edits it (ADR 0007,
@@ -65,15 +58,11 @@ type Rules interface {
 	Reset(ctx context.Context, by rulestore.Administrator) error
 }
 
-// statesTimeout bounds how long the page waits for the states it shows
-// beside a waiting action.
-const statesTimeout = 5 * time.Second
-
 // NewConsent returns the consent page over a store, the kill switch, the
-// waiting actions and the states of the entities they act
-// on, the owner's rules, and the guard every request to the page passes.
+// waiting actions, the owner's rules, and the guard every request to the
+// page passes.
 func NewConsent(
-	store *Store, killSwitch KillSwitch, actions Actions, states States, ruleSet Rules,
+	store *Store, killSwitch KillSwitch, actions Actions, ruleSet Rules,
 	guard *panel.Guard, notices []string, logger *slog.Logger,
 ) (*Consent, error) {
 	if ruleSet == nil {
@@ -82,7 +71,10 @@ func NewConsent(
 	if guard == nil {
 		return nil, errors.New("consent page: no guard")
 	}
-	return &Consent{store: store, halt: killSwitch, action: actions, states: states, rules: ruleSet, notices: notices, guard: guard, logger: logger}, nil
+	if actions == nil {
+		return nil, errors.New("consent page: no waiting actions")
+	}
+	return &Consent{store: store, halt: killSwitch, action: actions, rules: ruleSet, notices: notices, guard: guard, logger: logger}, nil
 }
 
 // Register adds the consent page to mux. The paths are relative to the
@@ -92,7 +84,6 @@ func (c *Consent) Register(mux *http.ServeMux) {
 	mux.HandleFunc("POST /decide", c.decide)
 	mux.HandleFunc("POST /revoke", c.revoke)
 	mux.HandleFunc("POST /halt", c.setHalt)
-	mux.HandleFunc("POST /action", c.decideAction)
 	mux.HandleFunc("POST /rules", c.applyRules)
 	mux.HandleFunc("POST /rules/accept", c.acceptRules)
 	mux.HandleFunc("POST /rules/reset", c.resetRules)
@@ -115,52 +106,22 @@ func (c *Consent) render(w http.ResponseWriter, r *http.Request, message string)
 	type grantView struct {
 		ID, Client, ClientHost, Profile, Created, LastUsed string
 	}
-	type entityView struct {
-		ID, Name, State string
-		// Known reports whether Home Assistant gave a state for the entity.
-		Known bool
-	}
-	type actionView struct {
-		ID, Client, ClientHost, Tool, Summary, Arguments, Age string
-		Entities                                              []entityView
-		Change                                                *panel.ChangeView
-	}
 	view := struct {
 		CSRF, Message string
 		Halted        bool
 		Rules         rulestore.View
-		Actions       []actionView
-		Pending       []pendingView
-		Grants        []grantView
-		Profiles      []string
-		Notices       []string
+		// Waiting is the number of tool calls waiting for a decision.
+		Waiting  int
+		Pending  []pendingView
+		Grants   []grantView
+		Profiles []string
+		Notices  []string
 	}{
 		CSRF: c.guard.Token(), Message: message, Halted: c.halt.Engaged(), Rules: c.rules.View(),
 		Profiles: []string{rules.ProfileLocal, rules.ProfileRemote}, Notices: c.notices,
 	}
 	now := time.Now()
-	names := map[string]string{}
-	approved := c.store.Grants()
-	for i := range approved {
-		names[approved[i].ClientID] = approved[i].ClientName
-	}
-	waiting := c.action.Pending()
-	states := c.statesOf(r.Context(), waiting)
-	for i := range waiting {
-		a := &waiting[i]
-		v := actionView{
-			ID: a.ID, Client: names[a.Client], ClientHost: hostOf(a.Client), Tool: a.Tool, Summary: a.Summary,
-			Arguments: string(a.Arguments), Age: now.Sub(a.CreatedAt).Round(time.Second).String(),
-		}
-		for _, e := range a.Entities {
-			state, known := states[e.ID]
-			v.Entities = append(v.Entities, entityView{ID: e.ID, Name: e.Name, State: state, Known: known})
-		}
-		if a.Change != nil {
-			v.Change = panel.ViewOf(a.Change)
-		}
-		view.Actions = append(view.Actions, v)
-	}
+	view.Waiting = len(c.action.Pending())
 	pending := c.store.PendingRequests()
 	for i := range pending {
 		p := &pending[i]
@@ -179,30 +140,6 @@ func (c *Consent) render(w http.ResponseWriter, r *http.Request, message string)
 		})
 	}
 	c.write(w, r, consentPage, view)
-}
-
-// statesOf reads the present state of every entity the waiting actions act
-// on, so that the administrator sees what an approval would change. The
-// page is shown without them if Home Assistant does not answer: a decision
-// must stay possible.
-func (c *Consent) statesOf(ctx context.Context, waiting []approval.Request) map[string]string {
-	var ids []string
-	for i := range waiting {
-		for _, e := range waiting[i].Entities {
-			ids = append(ids, e.ID)
-		}
-	}
-	if len(ids) == 0 {
-		return nil
-	}
-	ctx, cancel := context.WithTimeout(ctx, statesTimeout)
-	defer cancel()
-	states, err := c.states.States(ctx, ids)
-	if err != nil {
-		c.logger.WarnContext(ctx, "entity states could not be read for the approval page", slog.Any("error", err))
-		return nil
-	}
-	return states
 }
 
 // write sends one of the pages. Nothing on them comes from anywhere but
@@ -275,27 +212,6 @@ func (c *Consent) decide(w http.ResponseWriter, r *http.Request) {
 		c.render(w, r, "Approved. The application continues on its own.")
 	default:
 		c.render(w, r, "Denied.")
-	}
-}
-
-// decideAction records the administrator's decision on a waiting tool call.
-func (c *Consent) decideAction(w http.ResponseWriter, r *http.Request) {
-	userID, ok := c.checked(w, r)
-	if !ok {
-		return
-	}
-	approve := r.PostForm.Get("action") == "approve"
-	err := c.action.Decide(r.Context(), r.PostForm.Get("id"), approve, userID)
-	switch {
-	case errors.Is(err, approval.ErrUnknown):
-		c.render(w, r, "That action has expired or was already decided.")
-	case err != nil:
-		c.logger.ErrorContext(r.Context(), "decision on an action failed", slog.Any("error", err))
-		c.render(w, r, "The decision could not be recorded and did not take effect.")
-	case approve:
-		c.render(w, r, "Approved. The action runs when the application repeats its call.")
-	default:
-		c.render(w, r, "Denied. The action does not run.")
 	}
 }
 
@@ -387,7 +303,7 @@ dt{font-weight:600}dd{margin:0 0 .4rem 0}table{border-collapse:collapse;width:10
 th,td{border:1px solid var(--line);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospace;overflow-wrap:anywhere;white-space:pre-wrap}</style></head><body>
 <h1>ha-airlock</h1>
-<p><a href="./">Reload</a> · <a href="app">New page (preview)</a>: rules in force, what if, audit log, configuration changes</p>
+<p><a href="./">Reload</a> · <a href="app">New page (preview)</a>: actions waiting for approval, rules in force, what if, audit log, configuration changes</p>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
 {{range .Notices}}<p class="warn">{{.}}</p>{{end}}
 <section><h2>Kill switch</h2>
@@ -411,22 +327,7 @@ tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospa
 <p><small>Hash of the rules in force: <code>{{.Hash}}</code>. Every change is recorded in the audit log with the hash after it; a file changed outside this page refuses every call at the next start.</small></p>{{end}}{{end}}
 </section>
 <h2>Actions waiting for your approval</h2>
-{{range .Actions}}<section>
-<p><strong>{{.Summary}}</strong></p>
-<dl>{{range .Entities}}<dt>Entity</dt><dd>{{.ID}}{{if .Name}} — {{.Name}}{{end}}</dd><dt>State now</dt><dd>{{if .Known}}{{.State}}{{else}}not known{{end}}</dd>{{end}}
-{{with .Change}}<dt>{{if .Creation}}Creates{{else if .Deletion}}Deletes{{else}}Changes{{end}}</dt><dd>{{.Kind}}{{if .Object}} {{.Object}}{{end}}{{if .Name}} — {{.Name}}{{end}}</dd>{{end}}
-<dt>Requested by</dt><dd>{{if .Client}}{{.Client}} ({{.ClientHost}}){{else}}{{.ClientHost}}{{end}}</dd>
-<dt>Tool</dt><dd>{{.Tool}}</dd>
-<dt>Arguments</dt><dd><code>{{.Arguments}}</code></dd>
-<dt>Waiting since</dt><dd>{{.Age}}</dd></dl>
-{{with .Change}}<table><tr><th>Field</th><th>{{if .Creation}}—{{else}}Now{{end}}</th><th>{{if .Deletion}}—{{else}}After{{end}}</th></tr>
-{{range .Rows}}<tr{{if .Changed}} class="changed"{{end}}><td>{{.Field}}</td><td>{{if .InBefore}}<code>{{.Before}}</code>{{end}}</td><td>{{if .InAfter}}<code>{{.After}}</code>{{end}}</td></tr>
-{{end}}</table>
-<p><small>{{if .Creation}}This object is new: every value in the table was chosen by the application. {{else}}The column "Now" was read from Home Assistant by ha-airlock{{if not .Deletion}}; the column "After" is what the application asks for{{end}}. If the object changes before the call runs, the approval does not apply. {{end}}{{.Note}}</small></p>{{end}}
-<p><small>The line in bold was written by ha-airlock from the arguments, not by the application. The approval is for exactly this call, once.</small></p>
-<form method="post" action="action"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="id" value="{{.ID}}">
-<button name="action" value="approve">Approve</button><button name="action" value="deny">Deny</button></form>
-</section>{{else}}<p>No action is waiting.</p>{{end}}
+{{if .Waiting}}<p class="warn"><strong>{{.Waiting}} waiting.</strong> <a href="app">Open the new page</a> to see and decide them.</p>{{else}}<p>No action is waiting.</p>{{end}}
 <h2>Applications waiting for your approval</h2>
 {{range .Pending}}<section>
 <p class="code">{{.Code}}</p>
