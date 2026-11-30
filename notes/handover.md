@@ -3,42 +3,44 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 1 merged and measured (0.14.0-dev)
+## 2026-11-30 — step 6, slice 2 merged, not yet measured (0.15.0-dev)
 
-**State.** Step 6 slice 1 of ADR 0007 (`notes/adr0007-step6-plan.md`)
-is merged (#65): `internal/panel` holds the guard
-(administrator from the Supervisor's headers, one token per process) and
-the JSON routes `GET api/v1/status` (version, halted, rules hash, rules
-broken), `api/v1/rules`, `api/v1/audit?before=` (records as the file
-holds them, `omitted` included). The routes come from one table, each
-behind `Guard.Protect`; a non-GET must be JSON ≤ 64 KiB. The forms carry
-the same token (`newSidebar` in `cmd/ha-airlock/serve.go`). The stale
-"policy still does" sentence is replaced; the audit page shows
-"filtered · N omitted". The bundle hash in the status comes with slice 2,
-when there is a bundle.
-
-**Measured on the instance (2026-11-30, App 0.14.0-dev).** Through an
-ingress session opened over Core's WebSocket (`supervisor/ingress/info`,
-`supervisor/api` `/ingress/session`): `GET api/v1/status` with the
-page's token 200 (version, `halted:false`, rules hash); without the
-header and with a wrong token 403 — the control. `api/v1/rules` and
-`api/v1/audit` 200. List refusal: `input_boolean_list` returned three
-helpers with `allow-read-all` on (control, audit seq 104 `allow`); with
-the rule disabled through the rules form it was refused (seq 106,
-`deny`, "refused: no rule allows it"); restored, the hash is back at
-`d1074aa8…` and the list returns the three helpers again.
+**State.** Step 6 slice 2 of ADR 0007 (`notes/adr0007-step6-plan.md`)
+is merged (#68). `GET app` serves the Lit application's shell (token in
+`<meta name="airlock-token">`, `no-store`), `GET app/{file}` the bundle
+embedded from `internal/panel/dist` (ETag, `no-cache`), both behind
+`Guard.Page` (administrator only, no token) with the plan's CSP on every
+answer, 403 included. The first view is the status; the forms link to it
+as "New page (preview)". `api/v1/status` reports `bundle_hash`;
+`make web-hash` prints it for a checkout (`6780d05a…` at #68).
+`web/`: Lit 3.3.3, esbuild 0.28.2, TypeScript 7.0.2 (exact),
+`npm ci --ignore-scripts`, Node 24.22.3 in `.nvmrc`. `make web-check` is
+part of `make ci`; the CI job `web` is a required check since
+2026-11-30 (owner). Measured in CI: Node 24 builds the bundle
+byte-identical to Node 22 locally (the `web` job passed on #68).
 
 **Next steps, in order.**
 
-1. Slice 2 (bundle and pipeline), per the plan. The same-origin limit
-   is read (Fable, source only) and recorded in ADR 0007 as a limit
-   (owner, 2026-11-30): no check is built against it.
-2. Owner to judge: the reworded ADR 0007 bullet "For a write, the
+1. Measure slice 2 on the instance (App 0.15.0-dev, after "Rebuild"):
+   desktop, companion app, dark mode; the browser console without CSP
+   errors — the open question is whether Lit's constructable stylesheets
+   pass `style-src 'self'` (Lit's fallback `<style>` would be blocked);
+   `bundle_hash` from the status against `make web-hash`. Without a
+   browser: the shell and `app/app.js` through an ingress session (see
+   Lessons) give status, headers and the hash; the console needs the
+   owner's browser.
+2. Slice 3a (in force and explain), per the plan.
+3. Owner to judge: the reworded ADR 0007 bullet "For a write, the
    decision is not taken from a cache"; whether each tool_call record
    carries the rules hash.
-3. Later: decide the members of groups / switch_as_x / template
+4. Later: decide the members of groups / switch_as_x / template
    entities instead of refusing them (ADR 0007 amendment, Fable read of
    Core first).
+
+**Open from slice 2.** `THIRD-PARTY-NOTICES.md` lists only Lit; the Go
+dependencies under BSD (`golang.org/x/net`, see CHANGELOG) are not in it
+yet, though CLAUDE.md asks for them. The ADR 0007 text changes the plan
+lists ("ADR 0007 text that the facts change") are not made yet.
 
 **This machine.** The lint tools are in `$(go env GOPATH)/bin`, which is
 not on `PATH`; `export PATH="$(go env GOPATH)/bin:$PATH"` before `make ci`.
@@ -118,3 +120,10 @@ repository.
 - Home Assistant stores a validated configuration (defaults, coerced
   numbers, sets without order): compare against what was read back, never
   against what was sent.
+- A Makefile recipe quoted inside a Bash heredoc trips Claude Code's
+  removal check; edit the Makefile with the Edit tool and run bite
+  scripts from a file in the scratchpad.
+- A guard that compares two sets the build produces (dist vs. embed)
+  misses a file committed by hand: pin the set to what the build writes.
+- A new CI job is not on the merge path until it is a required check;
+  auto-merge waits only for those.
