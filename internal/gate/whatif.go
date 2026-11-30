@@ -1,0 +1,104 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package gate
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"strings"
+
+	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+// Forecast is what the gate would do with a call up to the approval,
+// found by the steps the call itself passes. What happens after it is not
+// foreseen: whether the owner approves, whether the tool or the write
+// fails, what a list's filter leaves out.
+type Forecast struct {
+	// Halted reports that the kill switch is engaged: the call would be
+	// refused for that alone. The rest says what it meets once released.
+	Halted bool
+	// Verdict is what the rules decided; its Effect is empty where the
+	// call stopped before the rules were asked.
+	Verdict Verdict
+	// Decision, Rules and Result are what the call's audit record would
+	// hold up to the approval. Result is empty where the call goes on, and
+	// otherwise the refusal as the record has it, redacted.
+	Decision string
+	Rules    []string
+	Result   string
+	// Stopped reports that the call would be refused before the approval;
+	// Message is what its client would be told.
+	Stopped bool
+	Message string
+	// NeedsApproval reports that the call would wait for the owner. It is
+	// true for every change of configuration that is not stopped.
+	NeedsApproval bool
+	// Object is what a change of configuration would change; empty for a
+	// creation and for the other tiers.
+	Object string
+}
+
+// WhatIf foresees a call of the caller with the arguments under the rule
+// set, as Call would decide it: through the same preflight, with Home
+// Assistant as it is now. Nothing runs: no tool, no write, no approval is
+// asked for, nothing counts against the caller's allowance and nothing is
+// written to the audit log. Home Assistant is reached only through a Core
+// that passes reading commands, so a tool's plan that wrote would be
+// refused, not carried out. The set is the one the asker read and shows;
+// the kill switch is reported, not obeyed.
+func (g *Gate) WhatIf(ctx context.Context, set []rules.Rule, caller rules.Caller, toolName string, args json.RawMessage) Forecast {
+	f := Forecast{Halted: g.halted()}
+	// The entry is a scratch pad for the preflight's notes; it is never
+	// appended to the audit log.
+	scratch := audit.Entry{Event: "tool_call", Tool: toolName, Client: caller.Client, Arguments: redactedArguments(args)}
+	if caller.Client == "" {
+		f.Decision, f.Result, f.Stopped, f.Message = "unauthenticated", "refused", true, "the caller is not authenticated"
+		return f
+	}
+	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
+	defer cancel()
+
+	c, stopped := g.preflight(runCtx, readOnly{core: g.core}, set, caller, toolName, args, &scratch)
+	f.Verdict, f.Decision, f.Rules, f.Result = c.verdict, scratch.Decision, scratch.Rules, scratch.Result
+	if stopped != nil {
+		f.Stopped, f.Message = true, stopped.Message
+		return f
+	}
+	f.NeedsApproval = c.key != "" || c.tool.Tier == catalog.R2
+	f.Object = c.plan.Object
+	return f
+}
+
+// errNotRead is what readOnly answers for a command that is not a read.
+var errNotRead = errors.New("a forecast sends Home Assistant no command but a read")
+
+// readOnly is Home Assistant's Core for a forecast. It passes the reading
+// commands the preflight sends — the states and the registries' lists and
+// entries — and refuses every other, so that "nothing ran" does not rest
+// on every tool's plan keeping to reading.
+type readOnly struct {
+	core catalog.Core
+}
+
+// Call passes a reading command on and refuses every other.
+func (r readOnly) Call(ctx context.Context, command string, params, out any) error { //nolint:revive // command-specific JSON: any is the encoding/json contract
+	if !reads(command) {
+		return fmt.Errorf("%w: %s", errNotRead, command)
+	}
+	return r.core.Call(ctx, command, params, out)
+}
+
+// reads says whether a command only reads: get_states and the registries'
+// list and get commands.
+func reads(command string) bool {
+	return command == "get_states" ||
+		strings.HasSuffix(command, "/list") ||
+		strings.HasSuffix(command, "/get") ||
+		strings.HasSuffix(command, "/list_composite_splits")
+}

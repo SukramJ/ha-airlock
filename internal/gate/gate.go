@@ -261,63 +261,28 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		return Outcome{Message: rulesBroken}
 	}
 
-	tool, ok := g.tools[toolName]
-	if !ok {
-		entry.Decision, entry.Result = "unknown_tool", "refused"
-		return Outcome{Message: "there is no such tool"}
-	}
-
 	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
 
-	if tool.Tier == catalog.R2 && !changeDeclared(&tool) {
-		entry.Decision, entry.Result = "undeclared_change", "refused"
-		return Outcome{Message: "the tool does not declare what it changes"}
-	}
-
-	// The rules decide every call as it comes, with Home Assistant's
-	// registries as they are then. A call repeated after its approval is
-	// decided afresh before the approval is used: a rule tightened or an
-	// entity moved while it waited stops it.
 	caller := rules.Caller{Profile: principal.Profile, Client: principal.Client}
-	v := g.decide(runCtx, set, caller, &tool, args)
-	if v.refused(entry) {
-		return Outcome{Message: v.Message}
+	c, stopped := g.preflight(runCtx, g.core, set, caller, toolName, args, entry)
+	if stopped != nil {
+		return *stopped
 	}
-
-	if tool.Tier == catalog.R2 {
-		return g.change(ctx, runCtx, caller, &tool, args, &v, entry)
-	}
-
-	request := approval.Request{Client: principal.Client, Tool: toolName, Summary: "Run " + toolName, Arguments: entry.Arguments}
-	switch {
-	case tool.Act != nil:
-		action, err := tool.Act(args)
-		if err != nil {
-			message, _ := redact.String(err.Error())
-			entry.Result = "error: " + message
-			return Outcome{Message: message}
-		}
-		// What the tool acts on is what was decided, or nothing runs.
-		if !sameSet(action.Entities, v.named) {
-			entry.Decision, entry.Result = "undeclared_action", "refused: the tool acts on other entities than it declares"
-			return Outcome{Message: "the tool does not declare what it does"}
-		}
-		request.Summary, request.Entities = action.Summary, g.names(runCtx, action.Entities)
-	case tool.Tier != catalog.R0:
-		entry.Decision, entry.Result = "undeclared_action", "refused"
-		return Outcome{Message: "the tool does not declare what it does"}
-	}
-
-	if v.Effect == rules.Ask {
-		key, err := approval.Key(request.Client, request.Tool, args)
-		if err != nil {
-			entry.Result = "refused: the arguments are not JSON"
-			return Outcome{Message: "the arguments are not valid JSON"}
-		}
-		if outcome, approved := g.approval(ctx, &request, key, entry); !approved {
+	// A change of configuration always waits for an approval (ADR 0006);
+	// its preflight ends with the key or stops it.
+	if c.key != "" || c.tool.Tier == catalog.R2 {
+		if outcome, approved := g.approval(ctx, &c.request, c.key, entry); !approved {
 			return outcome
 		}
+	}
+	tool := &c.tool
+	if tool.Tier == catalog.R2 {
+		outcome := g.write(ctx, runCtx, caller, tool, &c.plan, entry)
+		if outcome.Output != nil {
+			entry.Result += fmt.Sprintf(", before %s, after %s", c.before, c.after)
+		}
+		return outcome
 	}
 
 	result, err := tool.Handler(runCtx, g.core, args)
@@ -326,11 +291,91 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		entry.Result = "error: " + message
 		return Outcome{Allowed: true, Message: message}
 	}
-	result, withheld := g.filterList(runCtx, set, caller, &tool, args, result, entry)
+	result, withheld := g.filterList(runCtx, set, caller, tool, args, result, entry)
 	if withheld != nil {
 		return *withheld
 	}
 	return finish(result, entry)
+}
+
+// cleared is a call that passed everything the gate checks before the
+// approval: what the approval and the run need of it.
+type cleared struct {
+	tool    catalog.Tool
+	verdict Verdict
+	// request is what the owner is asked; key binds the approval to the
+	// call. key is empty where no approval is needed.
+	request approval.Request
+	key     string
+	// plan, before and after are a change's: the write it makes and the
+	// hashes of the states it replaces and asks for.
+	plan          catalog.Change
+	before, after string
+}
+
+// preflight is everything the gate checks of a call before the approval,
+// in this order: the tool, a change's declaration, the rules over the
+// subjects as Home Assistant's registries place them now, then the action
+// a tool declares, or a change's plan and its checks, and the key that
+// binds an approval. It notes in entry where the call stops and returns
+// that outcome; nothing it does changes anything, so a call and a forecast
+// of it pass the same steps. It reads Home Assistant only through core.
+// The verdict is in the result wherever the rules were asked, stopped or
+// not.
+func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, toolName string, args json.RawMessage,
+	entry *audit.Entry,
+) (cleared, *Outcome) {
+	tool, ok := g.tools[toolName]
+	if !ok {
+		entry.Decision, entry.Result = "unknown_tool", "refused"
+		return cleared{}, &Outcome{Message: "there is no such tool"}
+	}
+	if tool.Tier == catalog.R2 && !changeDeclared(&tool) {
+		entry.Decision, entry.Result = "undeclared_change", "refused"
+		return cleared{}, &Outcome{Message: "the tool does not declare what it changes"}
+	}
+
+	// The rules decide every call as it comes, with Home Assistant's
+	// registries as they are then. A call repeated after its approval is
+	// decided afresh before the approval is used: a rule tightened or an
+	// entity moved while it waited stops it.
+	c := cleared{tool: tool, verdict: g.decide(ctx, core, set, caller, &tool, args)}
+	if c.verdict.refused(entry) {
+		return c, &Outcome{Message: c.verdict.Message}
+	}
+	if tool.Tier == catalog.R2 {
+		return g.planned(ctx, core, set, caller, args, c, entry)
+	}
+
+	c.request = approval.Request{Client: caller.Client, Tool: toolName, Summary: "Run " + toolName, Arguments: entry.Arguments}
+	switch {
+	case tool.Act != nil:
+		action, err := tool.Act(args)
+		if err != nil {
+			message, _ := redact.String(err.Error())
+			entry.Result = "error: " + message
+			return c, &Outcome{Message: message}
+		}
+		// What the tool acts on is what was decided, or nothing runs.
+		if !sameSet(action.Entities, c.verdict.named) {
+			entry.Decision, entry.Result = "undeclared_action", "refused: the tool acts on other entities than it declares"
+			return c, &Outcome{Message: "the tool does not declare what it does"}
+		}
+		c.request.Summary, c.request.Entities = action.Summary, names(ctx, core, action.Entities)
+	case tool.Tier != catalog.R0:
+		entry.Decision, entry.Result = "undeclared_action", "refused"
+		return c, &Outcome{Message: "the tool does not declare what it does"}
+	}
+
+	if c.verdict.Effect == rules.Ask {
+		key, err := approval.Key(caller.Client, toolName, args)
+		if err != nil {
+			entry.Result = "refused: the arguments are not JSON"
+			return c, &Outcome{Message: "the arguments are not valid JSON"}
+		}
+		c.key = key
+	}
+	return c, nil
 }
 
 // filterList runs the filter over a listed read's result and notes it in
@@ -404,7 +449,7 @@ func stop(decision, refusal, message string) Verdict {
 // decide decides a call by the owner's rules over the subjects the tool
 // declares, as Home Assistant's registries place them now. Nothing of it
 // is cached: a later call reads again.
-func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool, args json.RawMessage) Verdict {
+func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, tool *catalog.Tool, args json.RawMessage) Verdict {
 	s := tool.Subjects
 	undeclared := stop("undeclared_subjects", "the tool does not declare what it is about", "the tool does not declare what it is about")
 	reads := tool.Class == rules.Read || tool.Class == rules.Diagnose
@@ -447,7 +492,7 @@ func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller
 				return refusedArguments(err)
 			}
 		}
-		reg, err := resolve.Read(ctx, g.core, g.app)
+		reg, err := resolve.Read(ctx, core, g.app)
 		if err != nil {
 			return unreadable(err)
 		}
@@ -671,80 +716,75 @@ func finish(result json.RawMessage, entry *audit.Entry) Outcome {
 	return Outcome{Allowed: true, Output: output}
 }
 
-// change runs a call that changes configuration, once the rules let it
-// ask. In this order: the tool's plan, which reads what is there now; the
-// check that the plan changes the subject that was decided; the approval,
-// bound to the state that was read; the journal; the change itself. A change of configuration always waits for an approval
-// (ADR 0006), whatever effect a rule has.
-func (g *Gate) change(ctx, runCtx context.Context, caller rules.Caller, tool *catalog.Tool, args json.RawMessage, v *Verdict, entry *audit.Entry) Outcome {
+// planned is the preflight of a call that changes configuration, once the
+// rules let it ask. In this order: the tool's plan, which reads what is
+// there now; the check that the plan changes the subject that was
+// decided; the request and the key bound to the state that was read. A
+// change of configuration always waits for an approval (ADR 0006),
+// whatever effect a rule has: what passes here has its key.
+func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, args json.RawMessage, c cleared,
+	entry *audit.Entry,
+) (cleared, *Outcome) {
+	tool := &c.tool
 	if g.journal == nil {
 		entry.Result = "refused: there is no journal of changes"
-		return Outcome{Message: "this server cannot record configuration changes, so it makes none"}
+		return c, &Outcome{Message: "this server cannot record configuration changes, so it makes none"}
 	}
 
-	plan, err := tool.Plan(runCtx, g.core, args)
+	plan, err := tool.Plan(ctx, core, args)
 	if err != nil {
 		message, _ := redact.String(err.Error())
 		entry.Result = "error: " + message
-		return Outcome{Message: message}
+		return c, &Outcome{Message: message}
 	}
 	creation := len(plan.Before) == 0
 	switch source := tool.Subjects.Source; {
 	case plan.Apply == nil, creation && len(plan.After) == 0,
 		// The object changed is the subject that was decided, or nothing
 		// is changed.
-		source == catalog.SourceNamed && (creation || !slices.Contains(v.named, plan.Object)),
+		source == catalog.SourceNamed && (creation || !slices.Contains(c.verdict.named, plan.Object)),
 		source == catalog.SourceCreated && !creation:
 		entry.Decision, entry.Result = "undeclared_change", "refused"
-		return Outcome{Message: "the tool does not declare what it changes"}
+		return c, &Outcome{Message: "the tool does not declare what it changes"}
 	case len(plan.Before)+len(plan.After) > approval.MaxDifferenceBytes:
 		entry.Decision, entry.Result = "too_large", "refused"
-		return Outcome{Message: fmt.Sprintf("the change is larger than %d bytes and cannot be put before the owner", approval.MaxDifferenceBytes)}
+		return c, &Outcome{Message: fmt.Sprintf("the change is larger than %d bytes and cannot be put before the owner", approval.MaxDifferenceBytes)}
 	}
-	if refusal := g.ruleLabelUntouched(runCtx, tool, plan.Object, creation); refusal != "" {
+	if refusal := ruleLabelUntouched(ctx, core, set, tool, plan.Object, creation); refusal != "" {
 		entry.Decision, entry.Result = "rule_label", "refused: "+refusal
-		return Outcome{Message: "this change is refused: " + refusal}
+		return c, &Outcome{Message: "this change is refused: " + refusal}
 	}
 
-	request := approval.Request{
+	c.request = approval.Request{
 		Client: caller.Client, Tool: tool.Name, Summary: plan.Summary, Arguments: entry.Arguments,
 		Change: &approval.Difference{Kind: string(tool.Kind), Object: plan.Object, Name: plan.Name, Before: plan.Before, After: plan.After},
 	}
 	if tool.Subjects.Of == rules.TargetEntity && !creation {
-		request.Entities = g.names(runCtx, []string{plan.Object})
+		c.request.Entities = names(ctx, core, []string{plan.Object})
 	}
 	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {
 		if place, err := tool.Subjects.Places(args); err == nil && place.Floor != nil {
-			request.Change.Note = "The entities of this area move to the new floor with it. A rule over a floor " +
+			c.request.Change.Note = "The entities of this area move to the new floor with it. A rule over a floor " +
 				"reaches them there; they are not asked about one by one."
 		}
 	}
 
-	before, err := changes.Hash(plan.Before)
-	if err != nil {
+	if c.before, err = changes.Hash(plan.Before); err != nil {
 		entry.Result = "error: the present state could not be read"
-		return Outcome{Message: "the present state of the object could not be read"}
+		return c, &Outcome{Message: "the present state of the object could not be read"}
 	}
-	after, err := changes.Hash(plan.After)
-	if err != nil {
+	if c.after, err = changes.Hash(plan.After); err != nil {
 		entry.Result = "error: the requested state is not JSON"
-		return Outcome{Message: "the requested state is not valid JSON"}
+		return c, &Outcome{Message: "the requested state is not valid JSON"}
 	}
 	// The key holds the state that was read just now. A repetition that
 	// finds another state has another key, and no approval.
-	key, err := approval.KeyBoundTo(caller.Client, tool.Name, args, before)
-	if err != nil {
+	if c.key, err = approval.KeyBoundTo(caller.Client, tool.Name, args, c.before); err != nil {
 		entry.Result = "refused: the arguments are not JSON"
-		return Outcome{Message: "the arguments are not valid JSON"}
+		return c, &Outcome{Message: "the arguments are not valid JSON"}
 	}
-	if outcome, approved := g.approval(ctx, &request, key, entry); !approved {
-		return outcome
-	}
-	outcome := g.write(ctx, runCtx, caller, tool, &plan, entry)
-	if outcome.Output != nil {
-		entry.Result += fmt.Sprintf(", before %s, after %s", before, after)
-	}
-	return outcome
+	c.plan = plan
+	return c, nil
 }
 
 // write makes an approved change: the journal first, then Home Assistant.
@@ -871,14 +911,11 @@ func labelsNamed(set []rules.Rule) []string {
 // is changed, and no label is created while one of them is missing, because
 // Home Assistant gives a new label its id from its name
 // (helpers/label_registry.py:154 @78677c03648) and the new label could take
-// the id a rule waits for. It returns the refusal, or "".
-func (g *Gate) ruleLabelUntouched(ctx context.Context, tool *catalog.Tool, object string, creation bool) string {
+// the id a rule waits for. set is the rule set the call is decided by. It
+// returns the refusal, or "".
+func ruleLabelUntouched(ctx context.Context, core catalog.Core, set []rules.Rule, tool *catalog.Tool, object string, creation bool) string {
 	if tool.Kind != catalog.KindLabel {
 		return ""
-	}
-	set, err := g.rules.Current()
-	if err != nil {
-		return "the rules are not the ones last recorded"
 	}
 	named := labelsNamed(set)
 	if slices.Contains(named, object) {
@@ -890,7 +927,7 @@ func (g *Gate) ruleLabelUntouched(ctx context.Context, tool *catalog.Tool, objec
 	var labels []struct {
 		ID string `json:"label_id"`
 	}
-	if err := g.core.Call(ctx, "config/label_registry/list", nil, &labels); err != nil {
+	if err := core.Call(ctx, "config/label_registry/list", nil, &labels); err != nil {
 		return "the labels could not be read"
 	}
 	for _, id := range named {
@@ -941,7 +978,7 @@ func (g *Gate) approval(ctx context.Context, request *approval.Request, key stri
 // names returns the entities with the names Home Assistant shows, for the
 // approval page. A name that cannot be read is left out; it decides
 // nothing.
-func (g *Gate) names(ctx context.Context, ids []string) []approval.Entity {
+func names(ctx context.Context, core catalog.Core, ids []string) []approval.Entity {
 	entities := make([]approval.Entity, 0, len(ids))
 	for _, id := range ids {
 		entity := approval.Entity{ID: id}
@@ -949,7 +986,7 @@ func (g *Gate) names(ctx context.Context, ids []string) []approval.Entity {
 			Name         *string `json:"name"`
 			OriginalName *string `json:"original_name"`
 		}
-		if err := g.core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &reg); err == nil {
+		if err := core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &reg); err == nil {
 			switch {
 			case reg.Name != nil && *reg.Name != "":
 				entity.Name = *reg.Name
