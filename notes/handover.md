@@ -38,8 +38,9 @@ client approved from the wait page, a revoke; plus the open measurements
 of 0.19–0.24.0-dev below.
 
 **Next:** slice 4 is complete. Step 6 slice 5 (German and English,
-plan "Slices" 5) — plan it with Fable first. Open: CLAUDE.md's reference
-table says the Supervisor is not checked out; it is.
+plan "Slices" 5) — plan it with Fable first. CLAUDE.md's reference table now
+lists `../supervisor/` (owner, 2026-11-30). The owner kept
+`form-action 'none'` (2026-11-30).
 
 ## 2026-11-30 — step 6, slice 3c merged (rules, #99, 0.24.0-dev)
 
