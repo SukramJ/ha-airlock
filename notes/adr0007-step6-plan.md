@@ -424,3 +424,127 @@ release, a client approved from the wait page, a revoke; no CSP error.
 **Unverified:** that Ingress serves `/` so that `app/<file>`
 (`bundle.go:158`) and `api/v1/…` resolve as from `/app`; the Supervisor
 source is not checked out. Measured in 4-6.
+
+## Slice 3c — fact note and plan (Fable, 2026-11-30)
+
+Read at c8e20b6; nothing built or run. The coordinator re-read ADR 0007
+:252-256, :284-287, :303-307, `rulestore.go:107-116`, `guard.go:100-106`.
+
+### Facts (read)
+
+- **Store** (`internal/rulestore/rulestore.go`): `View()` (`:189-224`;
+  a broken file is shown re-encoded, Hash stays the file's, `:211-222`).
+  `Apply(ctx, base, text, by)` (`:232-256`): empty `by` refused (`:233`);
+  over `maxFile` (256 KiB, `:56`) a *plain* error (`:236-237`); strict
+  `decode` (`:331-354`); `encode` bound as `ErrInvalid` (`:370-371`);
+  `ErrBroken` (`:249-250`); `ErrStale` (`:252-253`); record first, file
+  second, a failed file write leaves the store broken (`:315-326`).
+  `Accept` only while broken, else `ErrInOrder` (`:269-270`); re-reads the
+  file, mismatch → `ErrStale` (`:276-279`); records `accepted` (`:285`).
+  `Reset` only while broken (`:304-305`), records `reset` (`:307`). Event
+  `rules`, decisions `created/applied/accepted/reset` (`:36-49`).
+  `decode/encode/hashOf` unexported; no pure check exists. `Preset()` is
+  one set, `read-everything` (`:107-116`).
+- **Import guard** (`internal/repoguard/rulestore_import_test.go:29`):
+  cmd/ha-airlock, internal/oauth, internal/panel. `:27-28`: when panel's
+  `Rules` gains a write method, panel joins the map as a package only the
+  composition root may import.
+- **Rules** (`internal/rules/rules.go`): shape `:359-370`; strictest wins
+  `:39-58`; an exception narrows its own rule only (`:364-366`);
+  `Validate` errors name `rule %d (%q)`, no byte position (`:550-563`).
+- **Form** (`internal/oauth/consent.go`): routes `:87-89`; 1 MiB bound
+  `:171`; error mapping `:202-216`; template `:234-246`.
+- **Panel**: `Rules` is read-only (`View`, `InForce`, `api.go:27-30`);
+  routes `:138-157`; nil checks `:89-112`. `Protect` sets the 64 KiB
+  `MaxBytesReader` before the handler (`guard.go:105`); a handler cannot
+  raise it. `readBody` strict, 413/400 (`changes.go:192-210`). The page
+  decides through the gate in `decideRow` (`inforce.go:99-115`); a broken
+  set answers 503 on reads (`inforce.go:257-265`).
+- **Web**: no rules view; `app.ts:181-185` shows hash and broken text only.
+- **ADR 0007**: the draft shows what it changes in effect, Apply is the
+  recorded act (`:254-256`); three presets (`:284-287`); a destructive act
+  (a deny removed, a set applied) shows what it will do first
+  (`:305-307`); every check is the server's (`:308-312`); editor as a
+  sentence with pickers (`:270-272`).
+- **Tests to port**: `setRules` (`serve_test.go:1004-1015`, 10 call
+  sites), `baseRulesRE`/`shownRulesRE` (`:1019-1022`), accept test
+  (`:1026-1062`), created/applied (`:1070-1099`), request log on
+  `/rules/reset` (`:473`, `:492-493`); `pageToken` scrapes `name="csrf"`
+  from the form page (`panel_test.go:158-166`, 25 uses) → must read the
+  `airlock-token` meta from `/app` (`bundle.go:135`);
+  `internal/oauth/http_test.go:426-705`; `routeBody`/`routeStatus`
+  (`panel_test.go:27-41`).
+
+### Plan (inferred; decisions below)
+
+- Store: `Check(text) (set, hash, error)` pure; `ErrTooLarge`; `Presets()`
+  named sets, `Preset()` stays the reset target.
+- Per-route body limit in the route table; the three text routes 1 MiB,
+  the rest 64 KiB. `rules` travels as a string; the server is the only
+  parser.
+- Routes: `POST api/v1/rules/check {base, rules}` → `{valid, error?, hash,
+  stale, rules:{added, removed, changed}, loosens, effects, unread?}`;
+  `POST api/v1/rules {base, rules, shown}` → `{hash, count}` (400 invalid,
+  409 stale / loosening without `shown`, 413, 503 broken, 500);
+  `POST api/v1/rules/accept {shown}` (409 stale/in order, 400, 500);
+  `POST api/v1/rules/reset {}` (409 in order, 500); `GET api/v1/presets`.
+- Difference in `internal/panel/draft.go`: rule level by id (added,
+  removed, changed; `loosens` when a deny/ask is removed, disabled,
+  loosened or its selectors/except/classes changed — conservative); effect
+  level: `decideRow` on base and draft over one snapshot, grouped
+  `{from, to, count, examples≤10}`; Core unreadable → `unread`, rule level
+  still shown.
+- Page `web/src/components/airlock-rules.ts`: textarea, Check, the
+  difference with loosening marked, Apply only for a checked, unchanged
+  draft; broken: Accept/Reset on a second press; presets "add to draft".
+- Removal: form routes and handlers, template → link to `app`,
+  `oauth.Rules` → `View()` only; repoguard map updated.
+- `config.yaml` 0.24.0-dev; CHANGELOG; `docs/rules.md:23-58`, `:136-150`.
+- Left for 4-6: the policy-file notice lives only on the form page
+  (`serve.go:135-142`, `:326`) and must move to the app; `form-action`,
+  `'unsafe-inline'`; the oauth entry in the repoguard map.
+
+### Guards (`cmd/ha-airlock`; bite in brackets)
+
+1. Apply by JSON → next real call decided by the new set; `applied`
+   record names `check`'s hash. [Apply answers 200 without the store.]
+2. Stale base → 409; hash, file, audit count unchanged. [Base check dropped.]
+3. `check` writes nothing, valid or invalid. [`check` calls Apply.]
+4. Removed / disabled / excepted deny → `removed`, `loosens:true`.
+   [`loosens` constant false.]
+5. Loosening apply without matching `shown` → 409. [Comparison dropped.]
+6. Broken: accept by JSON runs calls again, `accepted` record; wrong
+   `shown` 409; reset in order 409. [Accept ignores `shown`.]
+7. `/rules`, `/rules/accept`, `/rules/reset` 404.
+8. Rules body >64 KiB applied, >1 MiB 413, halt still 64 KiB.
+   [Per-route limit removed.]
+9. 403 without admin/token on all five (route walk).
+10. Bundle: `app.js` posts check and apply, draws Apply/Accept/Reset.
+11. (effect level) the cell equals the gate after Apply. [Draft/base swapped.]
+
+### Unverified
+
+Cost of N clients × two decisions per snapshot (ADR :443: 99/109 ms for
+one list); the effect level covers entities only (tools without entity
+target appear at rule level only); whether oauth can drop its rulestore
+import; `ErrBroken` on apply → 503 (form said "Nothing changed").
+
+### The owner's decisions
+
+(2026-11-30)
+
+1. **Difference:** rule level plus effect level (recommended).
+2. **Loosening:** apply of a loosening draft carries `shown`, the
+   checked draft's hash; else 409 (recommended).
+3. **Editor:** JSON textarea now; the sentence editor is a later slice
+   (recommended).
+4. **Split:** one PR — *not* the recommendation. The coordinator
+   recommended 3c-1 (store, routes, rule level, page, forms out) and 3c-2
+   (effect level, new presets) for a smaller review on a security path;
+   the owner chose one PR.
+5. **Preset "control lights and switches":** `allow` for all clients
+   (recommended, the ADR's wording).
+6. **Preset insertion:** added to the draft, then check and apply
+   (recommended; one write path).
+7. **Clients in the effect difference:** approved clients only
+   (recommended; as In force).
