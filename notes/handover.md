@@ -3,7 +3,78 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 5-5 merged (OAuth pages, #113, 0.30.0-dev): slice 5 complete
+## 2026-11-30 — 0.30.0-dev measured; next: ADR 0008 (configuration that acts)
+
+- The owner updated the App to 0.30.0-dev. Measured on the instance over
+  the public origin and over Ingress (session from
+  `supervisor/ingress/session`, the page's token, the admin token):
+  - **5-5:** with `Accept-Language: de`, the wait page is "Warten auf
+    Freigabe" and shows the code, and an unknown `request` gives "Anfrage
+    abgelehnt". Both carry `lang="de"` and `Vary: Accept-Language`. For
+    `en` and `fr` the pages are English.
+    - Negative control: 0.29.0-dev, before the update, gave English
+      without `Vary`.
+    - The measuring authorization (Claude Code, X6K9-ESHZ) was denied. It
+      redirected `access_denied` to the client.
+  - **5-1:** with no stored choice, the language resolved from the browser
+    is `de` for `de` and `en` for `en`. `bundle_hash` (`14acbc38…`) equals
+    `sha256sum * | sha256sum` of `internal/panel/dist` at 4ccd783.
+  - **5-2:** errors come as keys (`error.what_if.tool_unnamed`,
+    `error.in_force.client_unnamed`). The in-force view's stops
+    `forwards` and `own_app` have German texts in the bundle. The page's
+    German rendering itself was not seen in a browser.
+  - **5-3:** a stored `de` wins over `Accept-Language: en`, and it
+    survived an App restart.
+    - The restart is evidenced by the container counters: 0.1 s CPU and
+      18 kB received after it. The old page token was not kept, so it was
+      not compared with the new one.
+  - **5-4:** a temporary rule (configure:helper, ask, only
+    `input_boolean.ha_airlock_test`) parked an R2 call. The sentence was:
+    - with `de` stored: "Den Schalter-Helfer input_boolean.ha_airlock_test
+      ändern", also with `Accept-Language: en`;
+    - with no stored choice and `en`: "Change the toggle helper …" (the
+      negative control).
+    - The call was denied. The `action_denied` audit row (seq 120) is
+      English.
+    - The rules were restored to `d1074aa8…` and the stored language to
+      automatic; no approvals are open.
+    - The same R2 call without the rule was refused: "no rule allows it",
+      seq 117, English.
+- **Not measurable without a browser** (still the owner's):
+  - CSP console errors, dark mode, the companion app's `Accept-Language`;
+  - local times with UTC on hover;
+  - a second administrator keeping the browser's language;
+  - the policy-file notice (no policy file is present);
+  - the open measurements of 0.19–0.25.
+- Fable's planning found that ADR 0007's steps 7 (registry subscription)
+  and 8 (more control tools) are not built
+  (`docs/adr/0007-…:420-421`).
+- The owner decided four points, all as recommended:
+  - configuration that acts (scenes, scripts, automations) as ADR 0008;
+  - dashboards deferred to their own ADR;
+  - service calls allowed by their shape;
+  - lock-minimum entities refused in configuration that acts, with a
+    flagged list on the page.
+  - The brief and the draft slice cut are in
+    `notes/adr0008-acting-configuration-brief.md`.
+- Lesson: a measurement can be run from the coordinator's session.
+  - Ingress needs `supervisor/ingress/session` (the frontend's
+    `src/data/hassio/ingress.ts:27-35`), a cookie `ingress_session` and
+    `X-Airlock-Token` from the page's `<meta name="airlock-token">`.
+  - A throwaway `.measure/` program uses `hacore` for WS calls and is
+    deleted after use.
+  - R2 tool calls do not block: they park and return.
+
+**Next:** ADR 0008.
+
+- Fable writes the fact note: the open reads in the brief's "Unverified",
+  and the brief's citations re-read at the pin.
+- Opus writes the ADR.
+- Fable reads the ADR once against its note.
+- Then slice 1 (a REST call kind and confinement to the declared
+  endpoints).
+
+## Before: 2026-11-30 — step 6, slice 5-5 merged (OAuth pages, #113, 0.30.0-dev): slice 5 complete
 
 - Plan: `notes/adr0007-step6-plan.md`, "Slice 5". 5-1 #105, 5-2 #107, 5-3 #109, 5-4 #111, 5-5 #113.
 - `internal/phrase` now holds the one Accept-Language match
