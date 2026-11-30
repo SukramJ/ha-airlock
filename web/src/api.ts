@@ -223,3 +223,50 @@ export interface AuditPage {
 export function getAudit(before: number): Promise<AuditPage> {
   return getJSON<AuditPage>(before > 0 ? `api/v1/audit?before=${before}` : "api/v1/audit");
 }
+
+// One field of a changed object, before and after, each as the JSON it is.
+// in_before and in_after say whether the state has the field at all.
+export interface ChangeRow {
+  field: string;
+  before: string;
+  after: string;
+  in_before: boolean;
+  in_after: boolean;
+  changed: boolean;
+}
+
+// A configuration change laid out by the server, field by field.
+export interface ChangeView {
+  kind: string;
+  object?: string;
+  name?: string;
+  note?: string;
+  creation: boolean;
+  deletion: boolean;
+  rows: ChangeRow[];
+}
+
+// A change from the journal. after is what Home Assistant held after the
+// write; undoable says it was made and not taken back, and the server
+// checks at the undo whether the object is still as it left it.
+export interface MadeChange {
+  id: string;
+  time: string;
+  client: string;
+  client_name?: string;
+  tool: string;
+  failed?: string;
+  undone?: { by: string; time: string };
+  undoable: boolean;
+  change: ChangeView;
+}
+
+export interface ChangeList {
+  changes: MadeChange[];
+}
+
+export const getChanges = (): Promise<ChangeList> => getJSON<ChangeList>("api/v1/changes");
+
+export function postUndo(id: string): Promise<{ id: string; undone: boolean }> {
+  return postJSON<{ id: string; undone: boolean }>("api/v1/changes/undo", { id });
+}

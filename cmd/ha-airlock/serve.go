@@ -340,20 +340,20 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 // newSidebar builds the sidebar page: its forms and its JSON interface,
 // behind one guard, so there is one administrator check and one token.
 func newSidebar(
-	st state, auditLog *audit.Log, approvals *approval.Store, states oauth.States, made oauth.Changes,
+	st state, auditLog *audit.Log, approvals *approval.Store, states oauth.States, made panel.Changes,
 	core resolve.Core, app string, forecaster panel.Forecaster, tools []catalog.Tool, notices []string, logger *slog.Logger,
 ) (*http.ServeMux, error) {
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
 		return nil, err
 	}
-	consent, err := oauth.NewConsent(st.grants, st.halt, approvals, states, made, st.rules, guard, notices, logger)
+	consent, err := oauth.NewConsent(st.grants, st.halt, approvals, states, st.rules, guard, notices, logger)
 	if err != nil {
 		return nil, err
 	}
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: build.Version, Halted: st.halt.Engaged, Rules: st.rules, Audit: auditLog,
-		Core: core, App: app, Clients: clientsOf(st.grants), Forecaster: forecaster, Tools: tools, Logger: logger,
+		Core: core, App: app, Clients: clientsOf(st.grants), Changes: made, Forecaster: forecaster, Tools: tools, Logger: logger,
 	})
 	if err != nil {
 		return nil, err

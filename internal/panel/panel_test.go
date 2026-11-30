@@ -68,7 +68,8 @@ var (
 		"/api/v1/explain":  "?client=c&entity=light.desk",
 	}
 	routeBody = map[string]string{
-		"/api/v1/what-if": `{"client":"c","tool":"states_get","arguments":{}}`,
+		"/api/v1/what-if":      `{"client":"c","tool":"states_get","arguments":{}}`,
+		"/api/v1/changes/undo": `{"id":"c1"}`,
 	}
 )
 
@@ -102,6 +103,7 @@ type fixture struct {
 	guard    *panel.Guard
 	api      *panel.API
 	audit    *fakeAudit
+	changes  *fakeChanges
 	forecast *fakeForecaster
 	server   *httptest.Server
 	log      *bytes.Buffer
@@ -109,7 +111,7 @@ type fixture struct {
 
 func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 	t.Helper()
-	f := &fixture{audit: &fakeAudit{}, forecast: &fakeForecaster{}, log: &bytes.Buffer{}}
+	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, forecast: &fakeForecaster{}, log: &bytes.Buffer{}}
 	logger := slog.New(slog.NewTextHandler(f.log, nil))
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
@@ -118,7 +120,7 @@ func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 	f.guard = guard
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: "1.2.3-test", Halted: func() bool { return halted },
-		Rules: fakeRules{view}, Audit: f.audit, Core: oneLight, Clients: oneClient,
+		Rules: fakeRules{view}, Audit: f.audit, Core: oneLight, Clients: oneClient, Changes: f.changes,
 		Forecaster: f.forecast, Tools: catalog.All(), Logger: logger,
 	})
 	if err != nil {
@@ -388,7 +390,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}
 	full := panel.Config{
 		Guard: guard, Version: "v", Halted: func() bool { return false }, Rules: fakeRules{}, Audit: &fakeAudit{},
-		Core: noCore{}, Clients: noClients, Forecaster: &fakeForecaster{}, Tools: catalog.All(), Logger: logger,
+		Core: noCore{}, Clients: noClients, Changes: &fakeChanges{}, Forecaster: &fakeForecaster{}, Tools: catalog.All(), Logger: logger,
 	}
 	for name, change := range map[string]func(*panel.Config){
 		"guard":      func(c *panel.Config) { c.Guard = nil },
@@ -397,6 +399,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		"audit":      func(c *panel.Config) { c.Audit = nil },
 		"core":       func(c *panel.Config) { c.Core = nil },
 		"clients":    func(c *panel.Config) { c.Clients = nil },
+		"changes":    func(c *panel.Config) { c.Changes = nil },
 		"forecaster": func(c *panel.Config) { c.Forecaster = nil },
 		"tools":      func(c *panel.Config) { c.Tools = nil },
 		"logger":     func(c *panel.Config) { c.Logger = nil },

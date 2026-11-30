@@ -85,8 +85,12 @@ shown the new difference.
 
 ## Take a change back
 
-The sidebar page lists the last twenty changes under **Configuration
-changes**, newest first, each with what was there before and after.
+The ha-airlock page in Home Assistant has a card **Configuration changes**
+(on the new page, behind "New page (preview)" while the form page is
+still the sidebar's first page). It lists every change the journal holds,
+newest first, each with what was there before and after, field by field.
+The page reads them from `api/v1/changes`; **Undo** sends the change's id
+to `api/v1/changes/undo`.
 **Undo** writes "Before" back:
 
 - a created helper is deleted;
@@ -104,8 +108,12 @@ that is the case is checked when you press the button.
 
 Only an administrator can undo, on this page. An application cannot: if
 it wants a change back, it asks for the opposite change and waits for your
-approval. Undo also works while the kill switch is engaged. Every undo,
-and every refused one, is in the audit log with your user.
+approval. Undo also works while the kill switch is engaged. Every undo
+that reached Home Assistant, and every one refused because the object
+has changed since or is a label the rules name, is in the audit log with
+your user. An undo of a change the journal does not hold, that was not
+made or was undone already is refused without an audit record; the App's
+log notes it with your user.
 
 A change whose write failed is listed as "not made" and has nothing to
 undo.

@@ -23,7 +23,6 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
-	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -49,7 +48,6 @@ type web struct {
 	halt    *fakeSwitch
 	actions *approval.Store
 	states  *fakeStates
-	made    *fakeChanges
 	rules   *rulestore.Store
 	guard   *panel.Guard
 	log     *logBuffer
@@ -71,21 +69,6 @@ func (b *logBuffer) String() string {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	return b.buf.String()
-}
-
-// fakeChanges is a journal with what it was given, and remembers what it
-// was asked to undo.
-type fakeChanges struct {
-	list   []changes.Change
-	undone []string
-	err    error
-}
-
-func (f *fakeChanges) List() []changes.Change { return f.list }
-
-func (f *fakeChanges) Undo(_ context.Context, id, by string) error {
-	f.undone = append(f.undone, id+" by "+by)
-	return f.err
 }
 
 // fakeStates answers with the states it was given, or fails.
@@ -141,7 +124,6 @@ func newWebWith(t *testing.T, prepare func(dir string)) *web {
 	w.halt = &fakeSwitch{}
 	w.actions = approval.New(w.auditLog, nil, time.Now)
 	w.states = &fakeStates{states: map[string]string{}}
-	w.made = &fakeChanges{}
 	ruleSet, err := rulestore.Open(context.Background(), filepath.Join(w.dir, "rules.json"), w.auditLog)
 	if err != nil {
 		t.Fatalf("rules: %v", err)
@@ -151,7 +133,7 @@ func newWebWith(t *testing.T, prepare func(dir string)) *web {
 	if err != nil {
 		t.Fatalf("guard: %v", err)
 	}
-	consent, err := oauth.NewConsent(w.store, w.halt, w.actions, w.states, w.made, w.rules, w.guard, nil, logger)
+	consent, err := oauth.NewConsent(w.store, w.halt, w.actions, w.states, w.rules, w.guard, nil, logger)
 	if err != nil {
 		t.Fatalf("consent: %v", err)
 	}
@@ -518,36 +500,36 @@ func TestConsentFormsNeedThePagesOwnToken(t *testing.T) {
 
 func TestRefusedFormIsLoggedWithItsReason(t *testing.T) {
 	t.Parallel()
-	const changeID, forged = "change-to-undo-7f3a", "forged-token-91c2"
+	const action, forged = "engage", "forged-token-91c2"
 	for _, tc := range []struct {
 		reason, user, groups string
 		form                 url.Values
 		status               int
 	}{
-		{"not administrator", "plain-user", "system-users", url.Values{"csrf": {forged}, "id": {changeID}}, http.StatusForbidden},
-		{"unreadable form", admin, "system-admin", url.Values{"csrf": {forged}, "id": {changeID}, "pad": {strings.Repeat("x", 5<<10)}}, http.StatusBadRequest},
-		{"csrf mismatch", admin, "system-admin", url.Values{"csrf": {forged}, "id": {changeID}}, http.StatusForbidden},
+		{"not administrator", "plain-user", "system-users", url.Values{"csrf": {forged}, "action": {action}}, http.StatusForbidden},
+		{"unreadable form", admin, "system-admin", url.Values{"csrf": {forged}, "action": {action}, "pad": {strings.Repeat("x", 5<<10)}}, http.StatusBadRequest},
+		{"csrf mismatch", admin, "system-admin", url.Values{"csrf": {forged}, "action": {action}}, http.StatusForbidden},
 	} {
 		t.Run(tc.reason, func(t *testing.T) {
 			t.Parallel()
 			w := newWeb(t)
 
-			resp, _ := w.consentRequest(t, http.MethodPost, "/undo", tc.form, tc.user, tc.groups)
+			resp, _ := w.consentRequest(t, http.MethodPost, "/halt", tc.form, tc.user, tc.groups)
 
 			if resp.status != tc.status {
 				t.Fatalf("status %d, want %d", resp.status, tc.status)
 			}
-			if len(w.made.undone) != 0 {
-				t.Fatalf("a refused form undid a change: %v", w.made.undone)
+			if len(w.halt.by) != 0 {
+				t.Fatalf("a refused form operated the kill switch: %v", w.halt.by)
 			}
 			got := w.log.String()
-			want := []string{"level=WARN", `msg="form refused"`, `reason="` + tc.reason + `"`, "path=/undo", "user=" + tc.user}
+			want := []string{"level=WARN", `msg="form refused"`, `reason="` + tc.reason + `"`, "path=/halt", "user=" + tc.user}
 			for _, part := range want {
 				if !strings.Contains(got, part) {
 					t.Fatalf("no log line for %s: %q missing from\n%s", tc.reason, part, got)
 				}
 			}
-			for _, secret := range []string{forged, changeID} {
+			for _, secret := range []string{forged, action} {
 				if strings.Contains(got, secret) {
 					t.Fatalf("the log carries a form value %q:\n%s", secret, got)
 				}
@@ -560,10 +542,10 @@ func TestAcceptedFormIsNotLoggedAsRefused(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
 
-	resp, _ := w.asAdmin(t, http.MethodPost, "/undo", url.Values{"csrf": {w.csrf(t)}, "id": {"some-change"}})
+	resp, _ := w.asAdmin(t, http.MethodPost, "/halt", url.Values{"csrf": {w.csrf(t)}, "action": {"engage"}})
 
-	if resp.status != http.StatusOK || len(w.made.undone) != 1 {
-		t.Fatalf("status %d, undone %v", resp.status, w.made.undone)
+	if resp.status != http.StatusOK || len(w.halt.by) != 1 {
+		t.Fatalf("status %d, operated by %v", resp.status, w.halt.by)
 	}
 	if got := w.log.String(); strings.Contains(got, "form refused") {
 		t.Fatalf("an accepted form was logged as refused:\n%s", got)
@@ -874,61 +856,6 @@ func TestCreationAndDeletionAreShownAsSuch(t *testing.T) {
 		if !strings.Contains(body, want) {
 			t.Errorf("the page lacks %q", want)
 		}
-	}
-}
-
-// The page lists the changes that were made and lets an administrator, and
-// nobody else, take back one that was made and not taken back yet.
-func TestMadeChangesAreListedAndUndoneByAnAdministratorOnly(t *testing.T) {
-	t.Parallel()
-	w := newWeb(t)
-	w.tokens(t, rules.ProfileLocal)
-	if _, body := w.asAdmin(t, http.MethodGet, "/", nil); !strings.Contains(body, "No configuration was changed through ha-airlock.") {
-		t.Fatal("an empty journal is not shown as such")
-	}
-	at := time.Date(2026, 11, 13, 9, 30, 0, 0, time.UTC)
-	w.made.list = []changes.Change{
-		{ID: "c3", Time: at, Client: clientID, Tool: "input_boolean_update", Kind: "helper", Object: "input_boolean.guest", Before: json.RawMessage(`{"name":"<b>Old</b>"}`), After: json.RawMessage(`{"name":"New"}`)},
-		{ID: "c2", Time: at, Client: clientID, Tool: "input_boolean_create", Kind: "helper", Object: "input_boolean.x", After: json.RawMessage(`{"name":"X"}`), Undone: &changes.Undo{By: admin, Time: at}},
-		{ID: "c1", Time: at, Client: clientID, Tool: "input_boolean_delete", Kind: "helper", Object: "input_boolean.y", Before: json.RawMessage(`{"name":"Y"}`), Failed: "home assistant <refused>"},
-	}
-
-	_, body := w.asAdmin(t, http.MethodGet, "/", nil)
-	for _, want := range []string{
-		"<strong>Changed helper input_boolean.guest</strong>", "<dd>2026-11-13 09:30</dd>", "<dd>input_boolean_update</dd>",
-		`<tr class="changed"><td>name</td><td><code>&#34;&lt;b&gt;Old&lt;/b&gt;&#34;</code></td><td><code>&#34;New&#34;</code></td></tr>`,
-		"<strong>Created helper input_boolean.x</strong>", "— undone 2026-11-13 09:30",
-		"<strong>Deleted helper input_boolean.y</strong>", "— not made: home assistant &lt;refused&gt;",
-	} {
-		if !strings.Contains(body, want) {
-			t.Errorf("the page lacks %q", want)
-		}
-	}
-	// Only the change that was made and not taken back has the button.
-	if n := strings.Count(body, `action="undo"`); n != 1 || !strings.Contains(body, `name="id" value="c3"`) {
-		t.Fatalf("%d undo forms on the page, want one, for c3", n)
-	}
-
-	token := w.csrf(t)
-	if resp, _ := w.asAdmin(t, http.MethodPost, "/undo", url.Values{"csrf": {"not-the-token"}, "id": {"c3"}}); resp.status != http.StatusForbidden {
-		t.Errorf("forged form: status %d, want 403", resp.status)
-	}
-	if resp, _ := w.consentRequest(t, http.MethodPost, "/undo", url.Values{"csrf": {token}, "id": {"c3"}}, "some-user", "system-users"); resp.status != http.StatusForbidden {
-		t.Errorf("non-administrator: status %d, want 403", resp.status)
-	}
-	if len(w.made.undone) != 0 {
-		t.Fatalf("a change was undone without an administrator's own form: %v", w.made.undone)
-	}
-
-	resp, body := w.asAdmin(t, http.MethodPost, "/undo", url.Values{"csrf": {w.csrf(t)}, "id": {"c3"}})
-	if resp.status != http.StatusOK || !strings.Contains(body, "Undone. The object is as it was before the change.") ||
-		len(w.made.undone) != 1 || w.made.undone[0] != "c3 by "+admin {
-		t.Fatalf("undo: %d, undone %v", resp.status, w.made.undone)
-	}
-
-	w.made.err = errors.New("the object has <changed> since; nothing was undone")
-	if _, body := w.asAdmin(t, http.MethodPost, "/undo", url.Values{"csrf": {w.csrf(t)}, "id": {"c3"}}); !strings.Contains(body, "Not undone: the object has &lt;changed&gt; since; nothing was undone") {
-		t.Fatalf("a refused undo is not reported:\n%s", body)
 	}
 }
 

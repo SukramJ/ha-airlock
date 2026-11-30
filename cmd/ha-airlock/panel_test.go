@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -24,7 +25,49 @@ import (
 // routeBody is the body each route that is not a GET needs to answer an
 // administrator, by the path without its query.
 var routeBody = map[string]string{
-	"/api/v1/what-if": `{"client":"` + testClientID + `","tool":"states_get","arguments":{"entity_ids":["light.desk"]}}`,
+	"/api/v1/what-if":      `{"client":"` + testClientID + `","tool":"states_get","arguments":{"entity_ids":["light.desk"]}}`,
+	"/api/v1/changes/undo": `{"id":"no-such-change"}`,
+}
+
+// routeStatus is what a route answers an administrator with the token
+// where that is not 200: the walk's undo names a change the journal does
+// not hold.
+var routeStatus = map[string]int{
+	"/api/v1/changes/undo": http.StatusNotFound,
+}
+
+// shownChange is a change as api/v1/changes lists it, with what the
+// tests read of it.
+type shownChange struct {
+	ID       string `json:"id"`
+	Tool     string `json:"tool"`
+	Undoable bool   `json:"undoable"`
+	Change   struct {
+		Kind     string            `json:"kind"`
+		Object   string            `json:"object"`
+		Creation bool              `json:"creation"`
+		Deletion bool              `json:"deletion"`
+		Rows     []json.RawMessage `json:"rows"`
+	} `json:"change"`
+}
+
+// changes reads the journal as the page shows it, newest first.
+func (r *running) changes(t *testing.T) []shownChange {
+	t.Helper()
+	got := r.apiRequest(t, http.MethodGet, "/api/v1/changes", "admin-user-id", "system-admin", r.pageToken(t))
+	var out struct {
+		Changes []shownChange `json:"changes"`
+	}
+	if got.status != http.StatusOK || json.Unmarshal([]byte(got.body), &out) != nil {
+		t.Fatalf("api/v1/changes: status %d: %s", got.status, got.body)
+	}
+	return out.Changes
+}
+
+// undo asks the page's API, as the administrator, to take the change back.
+func (r *running) undo(t *testing.T, id string) page {
+	t.Helper()
+	return r.apiSend(t, http.MethodPost, "/api/v1/changes/undo", `{"id":"`+id+`"}`, "admin-user-id", "system-admin", r.pageToken(t))
 }
 
 // apiRequest sends a request to the sidebar page's API on the ingress
@@ -96,7 +139,7 @@ func TestServedPanelRoutesNeedTheAdministratorAndTheToken(t *testing.T) {
 			"administrator, no token":      {"admin-user-id", "system-admin", "", http.StatusForbidden},
 			"administrator, wrong token":   {"admin-user-id", "system-admin", token + "x", http.StatusForbidden},
 			"user with the token":          {"some-user", "system-users", token, http.StatusForbidden},
-			"administrator with the token": {"admin-user-id", "system-admin", token, http.StatusOK},
+			"administrator with the token": {"admin-user-id", "system-admin", token, cmp.Or(routeStatus[route.Path], http.StatusOK)},
 		} {
 			if got := r.apiRequest(t, route.Method, route.Path+query[route.Path], c.user, c.groups, c.token); got.status != c.want {
 				t.Errorf("%s %s, %s: status %d, want %d: %s", route.Method, route.Path, name, got.status, c.want, got.body)

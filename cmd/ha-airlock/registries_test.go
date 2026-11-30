@@ -186,14 +186,13 @@ func TestRegistryObjectsAreChangedOnlyAfterApprovalAndAreJournalledAndUndone(t *
 			}
 
 			before := len(r.sentCore(c.undo))
-			shown = r.asAdmin(t, http.MethodGet, "/", nil).body
-			undoID, token := undoIDRE.FindStringSubmatch(shown), formTokenRE.FindStringSubmatch(shown)
-			if undoID == nil || token == nil {
-				t.Fatalf("the sidebar page offers no undo:\n%s", shown)
+			made := r.changes(t)
+			if len(made) != 1 || !made[0].Undoable || made[0].Tool != c.tool {
+				t.Fatalf("the sidebar page offers no undo: %+v", made)
 			}
-			got := r.asAdmin(t, http.MethodPost, "/undo", url.Values{"csrf": {token[1]}, "id": {undoID[1]}})
+			got := r.undo(t, made[0].ID)
 			undone := r.sentCore(c.undo)
-			if got.status != http.StatusOK || !strings.Contains(got.body, "Undone.") || len(undone) != before+1 {
+			if got.status != http.StatusOK || len(undone) != before+1 {
 				t.Fatalf("undo: status %d, sent %v:\n%s", got.status, undone, got.body)
 			}
 			for _, want := range c.undoMessage {
