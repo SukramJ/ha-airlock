@@ -5,11 +5,13 @@ package panel
 
 import (
 	"cmp"
+	"context"
 	"log/slog"
 	"net/http"
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/gate"
@@ -17,6 +19,11 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
+
+// readTimeout bounds what one request reads from Home Assistant, as the
+// gate bounds a tool call: a Core that never answers does not hold the
+// request.
+const readTimeout = 30 * time.Second
 
 // Client is an approved MCP client as the page offers it: the id the
 // rules select on, the name it gave itself, and the profile its grant
@@ -159,7 +166,8 @@ func (a *API) inForce(w http.ResponseWriter, r *http.Request, _ string) {
 	if !ok {
 		return
 	}
-	ctx := r.Context()
+	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
+	defer cancel()
 	ids, err := resolve.Entities(ctx, a.core)
 	if err != nil {
 		a.unreadable(w, r, err)
@@ -234,7 +242,9 @@ func (a *API) explain(w http.ResponseWriter, r *http.Request, _ string) {
 	if !ok {
 		return
 	}
-	snap, err := resolve.ReadSnapshot(r.Context(), a.core, a.app, []string{id})
+	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
+	defer cancel()
+	snap, err := resolve.ReadSnapshot(ctx, a.core, a.app, []string{id})
 	if err != nil {
 		a.unreadable(w, r, err)
 		return

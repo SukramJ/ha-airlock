@@ -103,8 +103,8 @@ func rule(id, clients, subject, class, effect string) string {
 // call of a tool on that entity, the stops before the rules included.
 func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 	t.Parallel()
-	entry := func(platform, device string) string {
-		return `{"entity_id":"switch.x","labels":["airlock"],"device_id":` + device + `,"area_id":null,"platform":"` + platform +
+	entry := func(id, platform, device string) string {
+		return `{"entity_id":"` + id + `","labels":["airlock"],"device_id":` + device + `,"area_id":null,"platform":"` + platform +
 			`","name":null,"original_name":"X","device_class":null,"original_device_class":null,"entity_category":null}`
 	}
 	const (
@@ -121,6 +121,7 @@ func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 	rename := map[string]string{"entity_id": "switch.x", "name": "Y"}
 	for name, c := range map[string]struct {
 		rules            []string
+		entity           string // switch.x where empty
 		platform, device string
 		devices          string
 		class, tool      string
@@ -165,6 +166,11 @@ func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 			rules: []string{readAll, opens("entity", switches)}, class: "configure:entity", tool: "entity_update", args: rename,
 			want: shownCell{Effect: "ask", Rules: []string{"open-entity"}},
 		},
+		"helper configuration asked": {
+			rules: []string{readAll, opens("helper", `{"domains":["input_boolean"]}`)}, entity: "input_boolean.x",
+			class: "configure:helper", tool: "input_boolean_update", args: map[string]string{"entity_id": "input_boolean.x", "name": "Y"},
+			want: shownCell{Effect: "ask", Rules: []string{"open-helper"}},
+		},
 		"configuration no rule": {
 			rules: []string{readAll}, class: "configure:entity", tool: "entity_update", args: rename,
 			want: shownCell{Effect: "deny", NoMatch: true},
@@ -173,13 +179,14 @@ func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			platform, device, devices := cmpOr(c.platform, "demo"), cmpOr(c.device, "null"), cmpOr(c.devices, "[]")
-			e := entry(platform, device)
+			id := cmpOr(c.entity, "switch.x")
+			e := entry(id, platform, device)
 			r := startRegistryServer(t, c.rules, map[string]string{
 				"config/device_registry/list":        devices,
 				"config/entity_registry/get":         e,
-				"config/entity_registry/get_entries": `{"switch.x":` + e + `}`,
+				"config/entity_registry/get_entries": `{"` + id + `":` + e + `}`,
 				"config/entity_registry/list":        `[` + e + `]`,
-				"get_states":                         `[{"entity_id":"switch.x","state":"off","attributes":{}}]`,
+				"get_states":                         `[{"entity_id":"` + id + `","state":"off","attributes":{}}]`,
 			}, nil)
 			accessToken := r.authorize(t, "local")
 
@@ -191,7 +198,7 @@ func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 			}
 
 			status, shown, body := r.inForce(t, "")
-			if status != http.StatusOK || len(shown.Rows) != 1 || shown.Rows[0].EntityID != "switch.x" {
+			if status != http.StatusOK || len(shown.Rows) != 1 || shown.Rows[0].EntityID != id {
 				t.Fatalf("in-force: status %d: %s", status, body)
 			}
 			cell := shown.Rows[0].Classes[c.class]
@@ -201,6 +208,14 @@ func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 			if cell.Effect != c.want.Effect || cell.Stop != c.want.Stop || cell.NoMatch != c.want.NoMatch ||
 				!slices.Equal(cell.Rules, append([]string{}, c.want.Rules...)) {
 				t.Fatalf("the page shows %+v, want %+v", cell, c.want)
+			}
+			// Every set here allows reading, so lists run; the gate names no
+			// rule for that, the filter names those that decided the items.
+			if lr := shown.ListRuns; lr.Effect != "allow" || lr.NoMatch {
+				t.Fatalf("list_runs is %+v", lr)
+			}
+			if _, ok := shown.Rows[0].Classes["configure:helper"]; ok != strings.HasPrefix(id, "input_boolean.") {
+				t.Fatalf("configure:helper shown for %s: %t", id, ok)
 			}
 			if shown.Client.ID != testClientID || shown.Client.Profile != "local" || shown.RulesHash == "" {
 				t.Fatalf("the view is not the client's: %+v", shown.Client)
