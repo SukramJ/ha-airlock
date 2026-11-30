@@ -37,8 +37,8 @@ approval, an undo on `input_boolean.ha_airlock_test`, halt and release, a
 client approved from the wait page, a revoke; plus the open measurements
 of 0.19–0.24.0-dev below.
 
-**Next:** slice 4 is complete. Step 6 slice 5 (German and English,
-plan "Slices" 5) — plan it with Fable first. CLAUDE.md's reference table now
+**Next:** slice 5 is planned and decided (`notes/adr0007-step6-plan.md`, "Slice 5"); start with sub-PR 5-1.
+CLAUDE.md's reference table now
 lists `../supervisor/` (owner, 2026-11-30). The owner kept
 `form-action 'none'` (2026-11-30).
 
