@@ -26,12 +26,17 @@ export class AirlockChanges extends LitElement {
   static override properties = {
     made: { state: true },
     error: { state: true },
+    failure: { state: true },
     message: { state: true },
     busy: { state: true },
   };
 
   declare made: MadeChange[] | undefined;
+  // error is why the list could not be read, failure why the last
+  // undo failed. A reload clears only the first, so that a failed
+  // press stays on the page.
   declare error: string;
+  declare failure: string;
   // message is the answer to the last undo.
   declare message: string;
   // busy is the change an undo is waiting for; no other is sent meanwhile.
@@ -44,6 +49,7 @@ export class AirlockChanges extends LitElement {
     super();
     this.made = undefined;
     this.error = "";
+    this.failure = "";
     this.message = "";
     this.busy = "";
   }
@@ -154,10 +160,10 @@ export class AirlockChanges extends LitElement {
     try {
       await postUndo(id);
       this.message = "Undone. The object is as it was before the change.";
-      this.error = "";
+      this.failure = "";
     } catch (err) {
       this.message = "";
-      this.error = err instanceof Error ? err.message : String(err);
+      this.failure = err instanceof Error ? err.message : String(err);
     } finally {
       this.busy = "";
       await this.load();
@@ -167,6 +173,7 @@ export class AirlockChanges extends LitElement {
   override render() {
     return html`
       ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
+      ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}
       ${this.message ? html`<div class="done" role="status">${this.message}</div>` : nothing}
       ${this.made ? this.renderList(this.made) : nothing}
     `;

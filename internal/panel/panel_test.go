@@ -21,6 +21,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/panel"
+	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
@@ -68,8 +69,9 @@ var (
 		"/api/v1/explain":  "?client=c&entity=light.desk",
 	}
 	routeBody = map[string]string{
-		"/api/v1/what-if":      `{"client":"c","tool":"states_get","arguments":{}}`,
-		"/api/v1/changes/undo": `{"id":"c1"}`,
+		"/api/v1/what-if":          `{"client":"c","tool":"states_get","arguments":{}}`,
+		"/api/v1/changes/undo":     `{"id":"c1"}`,
+		"/api/v1/approvals/decide": `{"id":"a1","approve":false}`,
 	}
 )
 
@@ -104,6 +106,7 @@ type fixture struct {
 	api      *panel.API
 	audit    *fakeAudit
 	changes  *fakeChanges
+	waiting  *fakeApprovals
 	forecast *fakeForecaster
 	server   *httptest.Server
 	log      *bytes.Buffer
@@ -111,7 +114,13 @@ type fixture struct {
 
 func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 	t.Helper()
-	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, forecast: &fakeForecaster{}, log: &bytes.Buffer{}}
+	return newFixtureOn(t, view, halted, oneLight)
+}
+
+// newFixtureOn is newFixture over the Home Assistant given.
+func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.Core) *fixture {
+	t.Helper()
+	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, waiting: &fakeApprovals{}, forecast: &fakeForecaster{}, log: &bytes.Buffer{}}
 	logger := slog.New(slog.NewTextHandler(f.log, nil))
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
@@ -120,8 +129,8 @@ func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 	f.guard = guard
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: "1.2.3-test", Halted: func() bool { return halted },
-		Rules: fakeRules{view}, Audit: f.audit, Core: oneLight, Clients: oneClient, Changes: f.changes,
-		Forecaster: f.forecast, Tools: catalog.All(), Logger: logger,
+		Rules: fakeRules{view}, Audit: f.audit, Core: core, Clients: oneClient, Changes: f.changes,
+		Approvals: f.waiting, Forecaster: f.forecast, Tools: catalog.All(), Logger: logger,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -390,7 +399,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}
 	full := panel.Config{
 		Guard: guard, Version: "v", Halted: func() bool { return false }, Rules: fakeRules{}, Audit: &fakeAudit{},
-		Core: noCore{}, Clients: noClients, Changes: &fakeChanges{}, Forecaster: &fakeForecaster{}, Tools: catalog.All(), Logger: logger,
+		Core: noCore{}, Clients: noClients, Changes: &fakeChanges{}, Approvals: &fakeApprovals{}, Forecaster: &fakeForecaster{}, Tools: catalog.All(), Logger: logger,
 	}
 	for name, change := range map[string]func(*panel.Config){
 		"guard":      func(c *panel.Config) { c.Guard = nil },
@@ -400,6 +409,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		"core":       func(c *panel.Config) { c.Core = nil },
 		"clients":    func(c *panel.Config) { c.Clients = nil },
 		"changes":    func(c *panel.Config) { c.Changes = nil },
+		"approvals":  func(c *panel.Config) { c.Approvals = nil },
 		"forecaster": func(c *panel.Config) { c.Forecaster = nil },
 		"tools":      func(c *panel.Config) { c.Tools = nil },
 		"logger":     func(c *panel.Config) { c.Logger = nil },

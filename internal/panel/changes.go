@@ -53,9 +53,9 @@ type ChangeRow struct {
 	Changed  bool `json:"changed"`
 }
 
-// ViewOf lays a difference out field by field. Two states that are JSON
+// viewOf lays a difference out field by field. Two states that are JSON
 // objects are compared key by key; anything else is one row.
-func ViewOf(d *approval.Difference) *ChangeView {
+func viewOf(d *approval.Difference) *ChangeView {
 	v := &ChangeView{
 		Kind: d.Kind, Object: d.Object, Name: d.Name, Note: d.Note,
 		Creation: len(d.Before) == 0, Deletion: len(d.After) == 0,
@@ -144,7 +144,7 @@ func (a *API) changeList(w http.ResponseWriter, _ *http.Request, _ string) {
 		out = append(out, madeChange{
 			ID: m.ID, Time: m.Time.UTC(), Client: m.Client, ClientName: names[m.Client], Tool: m.Tool,
 			Failed: m.Failed, Undone: undone, Undoable: m.Failed == "" && m.Undone == nil,
-			Change: ViewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held()}),
+			Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held()}),
 		})
 	}
 	writeJSON(w, struct {

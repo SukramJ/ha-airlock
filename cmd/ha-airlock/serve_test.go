@@ -469,7 +469,7 @@ func TestSidebarRequestsThatAreNotReadsAreLoggedWithTheirAnswer(t *testing.T) {
 		status       int
 		line         string
 	}{
-		{http.MethodPost, "/action", http.StatusForbidden, `level=INFO msg="sidebar request" method=POST path=/action status=403 user=admin-user-id`},
+		{http.MethodPost, "/halt", http.StatusForbidden, `level=INFO msg="sidebar request" method=POST path=/halt status=403 user=admin-user-id`},
 		{http.MethodPost, "/nowhere", http.StatusNotFound, `level=WARN msg="sidebar request" method=POST path=/nowhere status=404`},
 		{http.MethodPost, "/", http.StatusMethodNotAllowed, `level=WARN msg="sidebar request" method=POST path=/ status=405`},
 	} {
@@ -610,8 +610,6 @@ func TestAuditViewInTheSidebarShowsTheServedToolCall(t *testing.T) {
 	}
 }
 
-var actionIDRE = regexp.MustCompile(`name="id" value="([0-9a-f]+)"`)
-
 // The approval of an action on the server as main builds it: the gate the
 // MCP endpoint calls and the page the Supervisor reaches share one store.
 // A call the default policy wants approved does not reach Home Assistant
@@ -669,15 +667,19 @@ func TestActionRunsOnlyAfterApprovalInTheSidebar(t *testing.T) {
 		t.Fatalf("the owner was not told that an approval waits: %d notices created, %d dismissed", created(), notices())
 	}
 
-	shown := r.asAdmin(t, http.MethodGet, "/", nil).body
-	id := actionIDRE.FindStringSubmatch(shown)
-	token := formTokenRE.FindStringSubmatch(shown)
-	if id == nil || token == nil || !strings.Contains(shown, "Turn on light.desk") || !strings.Contains(shown, "Desk &lt;lamp&gt;") ||
-		!strings.Contains(shown, "<dt>State now</dt><dd>off</dd>") {
-		t.Fatalf("the sidebar page does not show the waiting action:\n%s", shown)
+	waiting := r.approvals(t)
+	if len(waiting) != 1 || waiting[0].Summary != "Turn on light.desk" ||
+		string(waiting[0].Entities) != `[{"id":"light.desk","name":"Desk \u003clamp\u003e","state":"off","known":true}]` {
+		t.Fatalf("the sidebar page does not show the waiting action: %+v", waiting)
 	}
-	if got := r.asAdmin(t, http.MethodPost, "/action", url.Values{"csrf": {token[1]}, "id": {id[1]}, "action": {"approve"}}); got.status != http.StatusOK {
-		t.Fatalf("approve: status %d", got.status)
+	if old := r.asAdmin(t, http.MethodPost, "/action", url.Values{"csrf": {r.pageToken(t)}, "id": {waiting[0].ID}, "action": {"approve"}}); old.status != http.StatusNotFound {
+		t.Fatalf("the form page's decision: status %d, want 404", old.status)
+	}
+	if got := r.decide(t, waiting[0].ID, true); got.status != http.StatusOK {
+		t.Fatalf("approve: status %d: %s", got.status, got.body)
+	}
+	if again := r.decide(t, waiting[0].ID, true); again.status != http.StatusNotFound {
+		t.Fatalf("a second decision: status %d, want 404", again.status)
 	}
 
 	if created() != 1 || notices() != 1 {
@@ -697,11 +699,22 @@ func TestActionRunsOnlyAfterApprovalInTheSidebar(t *testing.T) {
 
 	audited := r.auditText(t)
 	for _, want := range []string{
-		`"decision":"ask","rules":["control-airlock"]`, `"result":"waiting for approval"`, `"event":"action_approved"`, `"approver":"admin-user-id"`,
+		`"decision":"ask","rules":["control-airlock"]`, `"result":"waiting for approval"`,
 	} {
 		if !strings.Contains(audited, want) {
 			t.Errorf("audit log lacks %s:\n%s", want, audited)
 		}
+	}
+	// The approval's own record names the administrator the guard named;
+	// other records name the same user, so only that line counts.
+	var approved string
+	for line := range strings.SplitSeq(audited, "\n") {
+		if strings.Contains(line, `"event":"action_approved"`) {
+			approved = line
+		}
+	}
+	if !strings.Contains(approved, `"approver":"admin-user-id"`) {
+		t.Errorf("the audit log does not record the approval by the administrator:\n%s", audited)
 	}
 }
 
@@ -811,23 +824,18 @@ func TestHelperIsChangedOnlyAfterApprovalAndIsJournalled(t *testing.T) {
 	if isError || !strings.HasPrefix(text, "NOT RUN YET") || updates() != 0 {
 		t.Fatalf("call before the approval: isError = %t, %d updates, %s", isError, updates(), text)
 	}
-	shown := r.asAdmin(t, http.MethodGet, "/", nil).body
-	for _, want := range []string{
-		"Change the toggle helper input_boolean.guests",
-		"<dt>Changes</dt><dd>helper input_boolean.guests — Guests &lt;here&gt;</dd>",
-		`<tr class="changed"><td>icon</td><td><code>&#34;mdi:account&#34;</code></td><td></td></tr>`,
-		`<tr class="changed"><td>name</td><td><code>&#34;Guest mode&#34;</code></td><td><code>&#34;Visitors&#34;</code></td></tr>`,
-	} {
-		if !strings.Contains(shown, want) {
-			t.Fatalf("the sidebar page lacks %q:\n%s", want, shown)
-		}
+	waiting := r.approvals(t)
+	if len(waiting) != 1 || waiting[0].Change == nil {
+		t.Fatalf("the sidebar page does not show the change: %+v", waiting)
 	}
-	id, token := actionIDRE.FindStringSubmatch(shown), formTokenRE.FindStringSubmatch(shown)
-	if id == nil || token == nil {
-		t.Fatalf("the sidebar page has no form for the change:\n%s", shown)
+	if c := waiting[0].Change; waiting[0].Summary != "Change the toggle helper input_boolean.guests" ||
+		c.Kind != "helper" || c.Object != "input_boolean.guests" || c.Name != "Guests <here>" || len(c.Rows) != 2 ||
+		string(c.Rows[0]) != `{"field":"icon","before":"\"mdi:account\"","after":"","in_before":true,"in_after":false,"changed":true}` ||
+		string(c.Rows[1]) != `{"field":"name","before":"\"Guest mode\"","after":"\"Visitors\"","in_before":true,"in_after":true,"changed":true}` {
+		t.Fatalf("the sidebar page does not show the change field by field: %s %+v", waiting[0].Summary, waiting[0].Change)
 	}
-	if got := r.asAdmin(t, http.MethodPost, "/action", url.Values{"csrf": {token[1]}, "id": {id[1]}, "action": {"approve"}}); got.status != http.StatusOK {
-		t.Fatalf("approve: status %d", got.status)
+	if got := r.decide(t, waiting[0].ID, true); got.status != http.StatusOK {
+		t.Fatalf("approve: status %d: %s", got.status, got.body)
 	}
 
 	text, isError = r.callToolWith(t, accessToken, "input_boolean_update", args)

@@ -51,6 +51,8 @@ type Config struct {
 	Clients func() []Client
 	// Changes is the journal of configuration changes, with undo.
 	Changes Changes
+	// Approvals are the calls that wait for an administrator's decision.
+	Approvals Approvals
 	// Forecaster foresees a call for the what-if; Tools are the tools the
 	// gate is given, which the page offers for it.
 	Forecaster Forecaster
@@ -69,6 +71,9 @@ type API struct {
 	app     string
 	clients func() []Client
 	changes Changes
+	// approvals are the waiting calls; their entities' states are read
+	// from core.
+	approvals Approvals
 	// forecaster and tools serve the what-if.
 	forecaster Forecaster
 	tools      []catalog.Tool
@@ -94,6 +99,8 @@ func New(cfg Config) (*API, error) {
 		return nil, errors.New("panel: no clients")
 	case cfg.Changes == nil:
 		return nil, errors.New("panel: no journal of changes")
+	case cfg.Approvals == nil:
+		return nil, errors.New("panel: no waiting calls")
 	case cfg.Forecaster == nil:
 		return nil, errors.New("panel: no forecaster")
 	case len(cfg.Tools) == 0:
@@ -107,7 +114,7 @@ func New(cfg Config) (*API, error) {
 	}
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halted: cfg.Halted, rules: cfg.Rules, audit: cfg.Audit,
-		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, forecaster: cfg.Forecaster, tools: cfg.Tools,
+		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools,
 		logger: cfg.Logger, bundle: b,
 	}, nil
 }
@@ -138,6 +145,8 @@ func table() []route {
 		{Route{http.MethodPost, "/api/v1/what-if"}, (*API).whatIf},
 		{Route{http.MethodGet, "/api/v1/changes"}, (*API).changeList},
 		{Route{http.MethodPost, "/api/v1/changes/undo"}, (*API).undo},
+		{Route{http.MethodGet, "/api/v1/approvals"}, (*API).approvalList},
+		{Route{http.MethodPost, "/api/v1/approvals/decide"}, (*API).decide},
 	}
 }
 

@@ -308,7 +308,7 @@ func TestServedWhatIfRunsNothing(t *testing.T) {
 	if after := r.auditText(t); after != before {
 		t.Fatalf("what-ifs wrote to the audit log:\n%s", strings.TrimPrefix(after, before))
 	}
-	if actionIDRE.MatchString(r.asAdmin(t, http.MethodGet, "/", nil).body) {
+	if len(r.approvals(t)) != 0 {
 		t.Fatal("a what-if waits on the sidebar page")
 	}
 	r.home.Mu.Lock()
