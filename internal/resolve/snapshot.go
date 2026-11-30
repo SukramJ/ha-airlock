@@ -89,3 +89,7 @@ func (s *Snapshot) Area(id string) (rules.Target, error) { return s.reg.Area(id)
 // OwnApp reports whether the entity lies on a device of ha-airlock's own
 // App, as Registries.OwnApp does.
 func (s *Snapshot) OwnApp(t rules.Target) (bool, error) { return s.reg.OwnApp(t) }
+
+// Forwards reports whether the entity passes control on to others, as
+// Registries.Forwards does.
+func (s *Snapshot) Forwards(t rules.Target) bool { return s.reg.Forwards(t) }

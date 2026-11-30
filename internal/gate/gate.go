@@ -282,7 +282,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	caller := rules.Caller{Profile: principal.Profile, Client: principal.Client}
 	v := g.decide(runCtx, set, caller, &tool, args)
 	if v.refused(entry) {
-		return Outcome{Message: v.message}
+		return Outcome{Message: v.Message}
 	}
 
 	if tool.Tier == catalog.R2 {
@@ -309,7 +309,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		return Outcome{Message: "the tool does not declare what it does"}
 	}
 
-	if v.effect == rules.Ask {
+	if v.Effect == rules.Ask {
 		key, err := approval.Key(request.Client, request.Tool, args)
 		if err != nil {
 			entry.Result = "refused: the arguments are not JSON"
@@ -367,39 +367,44 @@ func (g *Gate) filterList(ctx context.Context, set []rules.Rule, caller rules.Ca
 
 const rulesBroken = "ha-airlock refuses every call: its rules are not the ones last recorded; an administrator must accept or reset them on the ha-airlock page"
 
-// verdict is what the rules decided about one call.
-type verdict struct {
-	effect rules.Effect
+// Verdict is what the rules decided about one call.
+type Verdict struct {
+	Effect rules.Effect
+	// Decision and Deciding go into the audit record. Decision is the
+	// effect, or the reason the call stopped before the rules were asked,
+	// such as "forwards" or "own_app".
+	Decision string
+	Deciding []string
+	// NoMatch and Raised are the engine's, as rules.Decision has them;
+	// false where the call stopped before the rules.
+	NoMatch, Raised bool
+	// Refusal is the reason for the audit record; empty when the call may
+	// go on. Message is what the client is told.
+	Refusal, Message string
 	// named are the subjects the arguments name, for a tool whose
 	// arguments name them.
 	named []string
-	// decision and deciding go into the audit record.
-	decision string
-	deciding []string
-	// refusal is the reason for the audit record; empty when the call may
-	// go on. message is what the client is told.
-	refusal, message string
 }
 
 // refused notes the verdict in the audit entry and reports whether the
 // call stops here.
-func (v *verdict) refused(entry *audit.Entry) bool {
-	entry.Decision, entry.Rules = v.decision, v.deciding
-	if v.refusal == "" {
+func (v *Verdict) refused(entry *audit.Entry) bool {
+	entry.Decision, entry.Rules = v.Decision, v.Deciding
+	if v.Refusal == "" {
 		return false
 	}
-	entry.Result = "refused: " + v.refusal
+	entry.Result = "refused: " + v.Refusal
 	return true
 }
 
-func stop(decision, refusal, message string) verdict {
-	return verdict{effect: rules.Deny, decision: decision, refusal: refusal, message: message}
+func stop(decision, refusal, message string) Verdict {
+	return Verdict{Effect: rules.Deny, Decision: decision, Refusal: refusal, Message: message}
 }
 
 // decide decides a call by the owner's rules over the subjects the tool
 // declares, as Home Assistant's registries place them now. Nothing of it
 // is cached: a later call reads again.
-func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool, args json.RawMessage) verdict {
+func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool, args json.RawMessage) Verdict {
 	s := tool.Subjects
 	undeclared := stop("undeclared_subjects", "the tool does not declare what it is about", "the tool does not declare what it is about")
 	reads := tool.Class == rules.Read || tool.Class == rules.Diagnose
@@ -409,10 +414,7 @@ func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller
 		return stop("own_app_unknown", "the App's own entities cannot be told apart: "+resolve.ErrAppUnknown.Error(),
 			"ha-airlock cannot tell its own entities apart, so it controls and changes none")
 	}
-	var (
-		targets []rules.Target
-		named   []string
-	)
+	var targets []rules.Target
 	switch s.Source {
 	case catalog.SourceListed:
 		if !reads {
@@ -452,46 +454,73 @@ func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller
 		if err != nil {
 			return unreadable(err)
 		}
-		for _, id := range ids {
-			before, err := target(ctx, reg, s.Of, id, resolve.Placement{})
-			if err != nil {
-				return unreadable(err)
+		return Decide(set, caller, tool.Class, s.Of, reg, ids, func(id string) (rules.Target, *rules.Target, error) {
+			now, err := target(ctx, reg, s.Of, id, resolve.Placement{})
+			if err != nil || (place.Area == nil && place.Floor == nil) {
+				return now, nil, err
 			}
-			targets = append(targets, before)
-			// A call that moves its subject is decided where it leaves it
-			// as well (ADR 0007, Deciding a call).
-			if place.Area != nil || place.Floor != nil {
-				after, err := target(ctx, reg, s.Of, id, place)
-				if err != nil {
-					return unreadable(err)
-				}
-				targets = append(targets, after)
-			}
-			// An entity that passes control on to others, such as a
-			// group, would act on entities no rule was asked about.
-			if tool.Class == rules.Control && reg.Forwards(before) {
-				return stop("forwards", id+" acts on other entities when it is controlled",
-					"ha-airlock does not control groups or other entities that act on further entities")
-			}
-			// No rule opens ha-airlock's own App to control or
-			// configuration (ADR 0007, What no rule opens).
-			if s.Of == rules.TargetEntity && !reads {
-				own, err := reg.OwnApp(before)
-				switch {
-				case err != nil:
-					return stop("own_app_unknown", "the App's own entities cannot be told apart: "+err.Error(),
-						"ha-airlock cannot tell its own entities apart, so it controls and changes none")
-				case own:
-					return stop("own_app", id+" belongs to ha-airlock's own App",
-						"ha-airlock does not control or change its own App")
-				}
-			}
-		}
-		named = ids
+			moved, err := target(ctx, reg, s.Of, id, place)
+			return now, &moved, err
+		})
 	default:
 		return undeclared
 	}
-	return judged(rules.Decide(set, caller, tool.Class, targets), named)
+	return judged(rules.Decide(set, caller, tool.Class, targets), nil)
+}
+
+// Registry is what deciding a named subject reads besides the rules:
+// whether an entity passes control on to others, and whether it lies on
+// ha-airlock's own App. resolve.Registries is one, for a call;
+// resolve.Snapshot is one, for a page that shows what a call would meet.
+type Registry interface {
+	Forwards(t rules.Target) bool
+	OwnApp(t rules.Target) (bool, error)
+}
+
+// Resolver places one named subject: where it is now and, for a call that
+// moves it, where the call would leave it; nil where it is not moved.
+type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
+
+// Decide decides a call of the class on the subjects of the kind its
+// arguments name, in their order: each is placed, then stopped where no
+// rule may open it, and the rules decide over every place. It is the one
+// decision of a named call; whatever shows a decision to the owner asks
+// it too, so that it shows what the gate does.
+func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.TargetKind, reg Registry, ids []string, locate Resolver) Verdict {
+	reads := class == rules.Read || class == rules.Diagnose
+	var targets []rules.Target
+	for _, id := range ids {
+		before, moved, err := locate(id)
+		if err != nil {
+			return unreadable(err)
+		}
+		targets = append(targets, before)
+		// A call that moves its subject is decided where it leaves it as
+		// well (ADR 0007, Deciding a call).
+		if moved != nil {
+			targets = append(targets, *moved)
+		}
+		// An entity that passes control on to others, such as a group,
+		// would act on entities no rule was asked about.
+		if class == rules.Control && reg.Forwards(before) {
+			return stop("forwards", id+" acts on other entities when it is controlled",
+				"ha-airlock does not control groups or other entities that act on further entities")
+		}
+		// No rule opens ha-airlock's own App to control or configuration
+		// (ADR 0007, What no rule opens).
+		if of == rules.TargetEntity && !reads {
+			own, err := reg.OwnApp(before)
+			switch {
+			case err != nil:
+				return stop("own_app_unknown", "the App's own entities cannot be told apart: "+err.Error(),
+					"ha-airlock cannot tell its own entities apart, so it controls and changes none")
+			case own:
+				return stop("own_app", id+" belongs to ha-airlock's own App",
+					"ha-airlock does not control or change its own App")
+			}
+		}
+	}
+	return judged(rules.Decide(set, caller, class, targets), ids)
 }
 
 // listVerdict decides a listed read before it runs, from the rules alone:
@@ -500,37 +529,40 @@ func (g *Gate) decide(ctx context.Context, set []rules.Rule, caller rules.Caller
 // one; without such a rule it is refused. A list whose items are not one
 // subject each runs only where nothing would be left out (ADR 0007,
 // Deciding a call).
-func listVerdict(set []rules.Rule, caller rules.Caller, tool *catalog.Tool) verdict {
+func listVerdict(set []rules.Rule, caller rules.Caller, tool *catalog.Tool) Verdict {
 	if tool.Result.Whole {
 		return judged(rules.Unfiltered(set, caller, tool.Class), nil)
 	}
 	if d := rules.Readable(set, caller, tool.Class); d.Effect == rules.Deny {
 		return judged(d, nil)
 	}
-	return verdict{effect: rules.Allow, decision: string(rules.Allow)}
+	return Verdict{Effect: rules.Allow, Decision: string(rules.Allow)}
 }
 
 // judged turns the engine's decision into a verdict.
-func judged(d rules.Decision, named []string) verdict {
-	v := verdict{effect: d.Effect, named: named, decision: string(d.Effect), deciding: d.Deciding}
+func judged(d rules.Decision, named []string) Verdict {
+	v := Verdict{
+		Effect: d.Effect, Decision: string(d.Effect), Deciding: d.Deciding,
+		NoMatch: d.NoMatch, Raised: d.Raised, named: named,
+	}
 	if d.Effect != rules.Deny {
 		return v
 	}
-	v.message = "the owner's rules do not allow this call"
+	v.Message = "the owner's rules do not allow this call"
 	if d.NoMatch {
-		v.refusal = "no rule allows it"
+		v.Refusal = "no rule allows it"
 	} else {
-		v.refusal = "denied by " + strings.Join(d.Deciding, ", ")
+		v.Refusal = "denied by " + strings.Join(d.Deciding, ", ")
 	}
 	return v
 }
 
-func refusedArguments(err error) verdict {
+func refusedArguments(err error) Verdict {
 	message, _ := redact.String(err.Error())
 	return stop("invalid_arguments", message, message)
 }
 
-func unreadable(err error) verdict {
+func unreadable(err error) Verdict {
 	message, _ := redact.String(err.Error())
 	return stop("unresolved", "the subjects could not be read: "+message,
 		"what this call is about could not be read in Home Assistant, so it was not decided")
@@ -592,7 +624,7 @@ func finish(result json.RawMessage, entry *audit.Entry) Outcome {
 // check that the plan changes the subject that was decided; the approval,
 // bound to the state that was read; the journal; the change itself. A change of configuration always waits for an approval
 // (ADR 0006), whatever effect a rule has.
-func (g *Gate) change(ctx, runCtx context.Context, caller rules.Caller, tool *catalog.Tool, args json.RawMessage, v *verdict, entry *audit.Entry) Outcome {
+func (g *Gate) change(ctx, runCtx context.Context, caller rules.Caller, tool *catalog.Tool, args json.RawMessage, v *Verdict, entry *audit.Entry) Outcome {
 	if g.journal == nil {
 		entry.Result = "refused: there is no journal of changes"
 		return Outcome{Message: "this server cannot record configuration changes, so it makes none"}

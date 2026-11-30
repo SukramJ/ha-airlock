@@ -384,3 +384,10 @@ func TestAGroupIsNotControlled(t *testing.T) {
 		t.Fatalf("a switch that is no group: %+v", out)
 	}
 }
+
+// What decides a call and what shows the decision on the page read the
+// same two facts; both sources of them must stay a Registry.
+var (
+	_ gate.Registry = (*resolve.Registries)(nil)
+	_ gate.Registry = (*resolve.Snapshot)(nil)
+)
