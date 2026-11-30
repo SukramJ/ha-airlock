@@ -7,14 +7,14 @@ rules are not the ones last recorded.
 
 The policy file `policy.json` of earlier versions is not read any more and
 not carried over. If one is still in the App's configuration folder or in
-its data directory, the page and the App's log say so until it is
-removed.
+its data directory, the page's first card and the App's log say so until
+it is removed.
 
 ## Where they are kept
 
 The rules are the file `rules.json` in the App's data directory. No tool
 reaches it. They are changed only on the ha-airlock page in Home
-Assistant's sidebar (`app`), by an administrator, through requests that
+Assistant's sidebar, by an administrator, through requests that
 carry the page's token.
 
 The first start creates one rule, "Read everything" (`read` and `diagnose`
@@ -190,7 +190,7 @@ effect. Which rule set was in force is the last `rules` record before it.
 
 ## Seeing what is in force
 
-The new page (`app`, "Rules in force") shows, for one approved client,
+The page's card "Rules in force" shows, for one approved client,
 what the gate decides for every entity Home Assistant knows: those with a
 registry entry, disabled ones included, and those that have only a state.
 The client's profile is the one its grant was approved with; a client
@@ -224,7 +224,7 @@ rows.
 
 ## Asking what if
 
-"What if" on the new page takes an approved client, a tool of the
+The card "What if" takes an approved client, a tool of the
 catalogue and its arguments as JSON, and says what the gate would do with
 that call now. The gate passes the call's own steps up to the approval:
 the tool, the rules over the subjects as Home Assistant's registries

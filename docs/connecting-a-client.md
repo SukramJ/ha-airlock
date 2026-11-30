@@ -39,8 +39,8 @@ The address a client connects to is `public_url` followed by `/mcp`.
 1. Add the MCP address to your client. It opens a browser window.
 2. The window shows **Waiting for approval** and a code such as
    `K7QM-2XHD`.
-3. In Home Assistant, open **ha-airlock** in the sidebar and then the new
-   page (`app`). The card **Applications** lists the request under
+3. In Home Assistant, open **ha-airlock** in the sidebar. The card
+   **Applications** lists the request under
    "Waiting for your approval" with the code, the application's name, the
    host that identifies it, the host its answer goes to, and how long it
    has waited. It reads the list again every ten seconds.
@@ -67,8 +67,8 @@ assign it when you approve: `local` or `remote`. The rules a first start
 creates let every client read and diagnose, and nothing else.
 
 The policy file `policy.json` of earlier versions is not read any more; if
-one is left in the App's configuration folder or data directory, the page
-says so until you remove it.
+one is left in the App's configuration folder or data directory, the
+page's first card says so until you remove it.
 
 ## Revoking
 

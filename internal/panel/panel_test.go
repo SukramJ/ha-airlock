@@ -326,6 +326,10 @@ func TestStatusNamesVersionHaltAndRules(t *testing.T) {
 		if _, ok := got["rules_broken"]; ok {
 			t.Errorf("rules in force are reported broken: %s", data)
 		}
+		// Without a notice the list is empty, never null.
+		if !strings.Contains(string(data), `"notices":[]`) {
+			t.Errorf("no empty list of notices: %s", data)
+		}
 	}
 	f := newFixture(t, rulestore.View{Hash: "abc", Broken: "changed outside the page"}, false)
 	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/status", "", nil)

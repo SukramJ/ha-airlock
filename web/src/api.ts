@@ -14,6 +14,9 @@ export interface Status {
   rules_hash: string;
   rules_broken?: string;
   bundle_hash: string;
+  // notices are what the owner must know about the App's files, such as a
+  // policy file an earlier version read; usually none.
+  notices: string[];
 }
 
 export class ApiError extends Error {

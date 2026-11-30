@@ -315,6 +315,17 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- **The sidebar opens the page directly.** The page that is drawn by a
+  script of the binary (`web/`) is now served at the address Ingress
+  opens; its files stay under `app/`, and the old address `app` answers
+  404. The server-rendered page that showed counts and linked to it is
+  removed (`internal/oauth/consent.go`), and with it the last answer on
+  the Ingress listener whose policy allowed inline style: no answer there
+  carries `'unsafe-inline'`. The page's policy now sends no form anywhere
+  (`form-action 'none'`, before `'self'`): its forms are read by its
+  script, never submitted. A notice about a policy file of an earlier
+  version is now in `GET api/v1/status` (`notices`, never null) and shown
+  as an alert in the page's first card (step 6, slice 4-6).
 - **New dependencies of the sidebar page** (`web/`, exact versions,
   installed with `--ignore-scripts`): Lit 3.3.3 (BSD-3-Clause), the
   page's only runtime dependency and bundled into the binary, its notice

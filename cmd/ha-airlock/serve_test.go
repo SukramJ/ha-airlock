@@ -224,10 +224,7 @@ func (r *running) asAdmin(t *testing.T, method, path string, form url.Values) pa
 	return fetchPage(t, http.DefaultClient, req)
 }
 
-var (
-	userCodeRE = regexp.MustCompile(`[A-Z2-9]{4}-[A-Z2-9]{4}`)
-	appTokenRE = regexp.MustCompile(`<meta name="airlock-token" content="([^"]+)">`)
-)
+var userCodeRE = regexp.MustCompile(`[A-Z2-9]{4}-[A-Z2-9]{4}`)
 
 // authorize plays a client and its owner through the whole OAuth flow and
 // returns an access token. The owner approves on the sidebar page's API,
@@ -445,7 +442,7 @@ func TestPublicListenerAnswersUnderThePublicHostOnlyAndRequiresAToken(t *testing
 	}
 }
 
-func TestConsentPageIsServedToTheSupervisorOnly(t *testing.T) {
+func TestSidebarPageIsServedToTheSupervisorOnly(t *testing.T) {
 	t.Parallel()
 	r := startServer(t, `{"public_url":"`+publicURL+`"}`, netip.MustParseAddr("172.30.32.2"))
 
@@ -453,7 +450,7 @@ func TestConsentPageIsServedToTheSupervisorOnly(t *testing.T) {
 	got := r.asAdmin(t, http.MethodGet, "/", nil)
 
 	if got.status != http.StatusForbidden {
-		t.Fatalf("consent page for another peer: status %d, want 403", got.status)
+		t.Fatalf("sidebar page for another peer: status %d, want 403", got.status)
 	}
 	if log := r.log.String(); !strings.Contains(log, `level=WARN msg="sidebar request from a peer that is not the Supervisor"`) ||
 		!strings.Contains(log, "peer=127.0.0.1:") {
@@ -521,7 +518,7 @@ func TestPublicListenerStaysClosedWithoutAUsablePublicURL(t *testing.T) {
 			t.Errorf("%s: the public listener is open", name)
 		}
 		if got := r.asAdmin(t, http.MethodGet, "/", nil); got.status != http.StatusOK {
-			t.Errorf("%s: consent page status %d, want 200", name, got.status)
+			t.Errorf("%s: sidebar page status %d, want 200", name, got.status)
 		}
 		if !strings.Contains(r.log.String(), "no MCP access") {
 			t.Errorf("%s: the log does not say why there is no MCP access", name)
@@ -746,8 +743,8 @@ func TestEntityNoRuleSelectsIsNotControlled(t *testing.T) {
 	if !isError || !strings.Contains(text, "rules do not allow") {
 		t.Fatalf("isError = %t, %s", isError, text)
 	}
-	if shown := r.asAdmin(t, http.MethodGet, "/", nil).body; !strings.Contains(shown, "No action is waiting") {
-		t.Fatalf("the refused call waits for approval:\n%s", shown)
+	if waiting := r.approvals(t); len(waiting) != 0 {
+		t.Fatalf("the refused call waits for approval: %+v", waiting)
 	}
 	r.home.Mu.Lock()
 	defer r.home.Mu.Unlock()
@@ -903,8 +900,8 @@ func TestHelperIsChangedOnlyAfterApprovalAndIsJournalled(t *testing.T) {
 }
 
 // A policy file an earlier version read is not read: the rules decide. The
-// server starts, and the log and the sidebar page say so, where the file
-// lies, until the owner removes it.
+// server starts, and the log and the sidebar page's status say so, where
+// the file lies, until the owner removes it.
 func TestAPolicyFileIsNotReadAndThePageSaysSo(t *testing.T) {
 	t.Parallel()
 	var configDir, dataDir string
@@ -916,11 +913,21 @@ func TestAPolicyFileIsNotReadAndThePageSaysSo(t *testing.T) {
 			}
 		}
 	})
-	page := r.asAdmin(t, http.MethodGet, "/", nil).body
+	got := r.apiRequest(t, http.MethodGet, "/api/v1/status", "admin-user-id", "system-admin", r.pageToken(t))
+	var status struct {
+		Notices []string `json:"notices"`
+	}
+	if err := json.Unmarshal([]byte(got.body), &status); err != nil {
+		t.Fatalf("status %d: %v: %s", got.status, err, got.body)
+	}
+	if len(status.Notices) != 2 {
+		t.Errorf("notices %q, want one per file", status.Notices)
+	}
 	for _, dir := range []string{configDir, dataDir} {
 		want := "The policy file " + filepath.Join(dir, "policy.json") + " is no longer read"
-		if !strings.Contains(page, want) || !strings.Contains(r.log.String(), want) {
-			t.Errorf("neither the page nor the log says %q:\n%s", want, page)
+		shown := slices.ContainsFunc(status.Notices, func(n string) bool { return strings.HasPrefix(n, want) })
+		if !shown || !strings.Contains(r.log.String(), want) {
+			t.Errorf("the status or the log does not say %q: %q", want, status.Notices)
 		}
 	}
 	// The files deny the remote profile everything; the preset lets every

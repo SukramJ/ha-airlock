@@ -15,6 +15,7 @@ import (
 	"net/http"
 	"path"
 	"slices"
+	"strings"
 	"time"
 )
 
@@ -30,14 +31,20 @@ const distDir = "dist"
 
 // ContentSecurityPolicy is the policy of the application's shell and
 // files: scripts, styles and requests from the page's own origin only, no
-// inline script or style, no plugin, no base element, forms only to the
-// origin. The origin is Home Assistant's, which also serves the frontend
-// and every other App's page (ADR 0007, the same-origin limit).
+// inline script or style, no plugin, no base element, and no form sent
+// anywhere: the page's forms are read by its script, never submitted
+// (form-action has no fallback to default-src, so it is named). The
+// origin is Home Assistant's, which also serves the frontend and every
+// other App's page (ADR 0007, the same-origin limit).
 const ContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
-	"img-src 'self' data:; base-uri 'none'; form-action 'self'"
+	"img-src 'self' data:; base-uri 'none'; form-action 'none'"
 
-// AppPath is where the application's shell is served; its files are served
-// under AppPath + "/".
+// ShellPath is where the application's shell is served: the address
+// Ingress opens. The shell names its files and the API relative to it.
+const ShellPath = "/"
+
+// AppPath is the directory the application's files are served under, as
+// AppPath + "/" + name.
 const AppPath = "/app"
 
 // entryFile is the module the shell loads.
@@ -114,9 +121,9 @@ func embedded() (*bundle, error) {
 func Pages() []string {
 	b, err := embedded()
 	if err != nil {
-		return []string{AppPath}
+		return []string{ShellPath}
 	}
-	out := []string{AppPath}
+	out := []string{ShellPath}
 	for _, name := range b.names {
 		out = append(out, AppPath+"/"+name)
 	}
@@ -151,11 +158,11 @@ func pageHeaders(h http.Header) {
 // administrator check. The files carry no secret; the shell carries the
 // token and is never cached.
 func (a *API) registerApp(mux *http.ServeMux) {
-	mux.Handle("GET "+AppPath, a.guard.Page(func(w http.ResponseWriter, r *http.Request) {
+	mux.Handle("GET "+ShellPath+"{$}", a.guard.Page(func(w http.ResponseWriter, r *http.Request) {
 		pageHeaders(w.Header())
 		w.Header().Set("Cache-Control", "no-store")
 		var out bytes.Buffer
-		err := shell.Execute(&out, struct{ Token, Entry string }{a.guard.Token(), path.Base(AppPath) + "/" + entryFile})
+		err := shell.Execute(&out, struct{ Token, Entry string }{a.guard.Token(), strings.TrimPrefix(AppPath, "/") + "/" + entryFile})
 		if err != nil {
 			a.logger.ErrorContext(r.Context(), "app shell", "error", err)
 			http.Error(w, "The page could not be drawn.", http.StatusInternalServerError)

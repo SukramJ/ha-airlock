@@ -1197,6 +1197,7 @@ var W=globalThis,j=W.ShadowRoot&&(W.ShadyCSS===void 0||W.ShadyCSS.nativeShadow)&
       <airlock-card header="Configuration changes"><airlock-changes></airlock-changes></airlock-card>
       <airlock-card header="Audit log"><airlock-audit></airlock-audit></airlock-card>
     </main>`}renderStatus(e){return a`<airlock-card header="ha-airlock">
+      ${e.notices.map(t=>a`<div class="alert" role="alert">${t}</div>`)}
       <dl>
         <dt>State</dt>
         <dd>

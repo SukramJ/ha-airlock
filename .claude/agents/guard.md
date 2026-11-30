@@ -16,7 +16,7 @@ Every guard in your brief names three things. If one is missing, ask before
 writing code:
 
 - **the entry point** — the real constructor or path the test goes through
-  (`run` in `cmd/ha-airlock`, `gate.New`, `oauth.NewConsent`)
+  (`run` in `cmd/ha-airlock`, `gate.New`, `panel.New`)
 - **the observable effect** — the audit record, the page content, the
   service call the stand-in Home Assistant received, the refusal text
 - **the bite line** — the production line whose removal must turn the test

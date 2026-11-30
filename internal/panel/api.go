@@ -66,7 +66,11 @@ type Config struct {
 	// gate is given, which the page offers for it.
 	Forecaster Forecaster
 	Tools      []catalog.Tool
-	Logger     *slog.Logger
+	// Notices are what the owner must know about the App's files, such as
+	// a policy file an earlier version read; the status carries them.
+	// None is the usual case.
+	Notices []string
+	Logger  *slog.Logger
 }
 
 // API is the sidebar page's JSON interface under api/v1.
@@ -86,6 +90,7 @@ type API struct {
 	// forecaster and tools serve the what-if.
 	forecaster Forecaster
 	tools      []catalog.Tool
+	notices    []string
 	logger     *slog.Logger
 	bundle     *bundle
 }
@@ -124,7 +129,7 @@ func New(cfg Config) (*API, error) {
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halt: cfg.Halt, rules: cfg.Rules, audit: cfg.Audit,
 		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools,
-		logger: cfg.Logger, bundle: b,
+		notices: append([]string{}, cfg.Notices...), logger: cfg.Logger, bundle: b,
 	}, nil
 }
 
@@ -204,7 +209,9 @@ func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 		RulesHash   string `json:"rules_hash"`
 		RulesBroken string `json:"rules_broken,omitempty"`
 		BundleHash  string `json:"bundle_hash"`
-	}{a.version, a.halt.Engaged(), view.Hash, view.Broken, a.bundle.hash})
+		// Notices is never null, so the page need not tell null from none.
+		Notices []string `json:"notices"`
+	}{a.version, a.halt.Engaged(), view.Hash, view.Broken, a.bundle.hash, a.notices})
 }
 
 func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {

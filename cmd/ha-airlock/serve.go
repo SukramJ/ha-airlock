@@ -143,7 +143,7 @@ func policyFiles(configDir, dataDir string) []string {
 }
 
 // runServe is the server: it makes sure ha-airlock has its Home Assistant
-// user, then serves the consent page to the Supervisor and, if a public URL
+// user, then serves the sidebar page to the Supervisor and, if a public URL
 // is configured, the authorization server and the MCP endpoint.
 func runServe(ctx context.Context, env environment, logger *slog.Logger) int {
 	if env.supervisorToken == "" {
@@ -313,8 +313,9 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	return a, nil
 }
 
-// newSidebar builds the sidebar page: its forms and its JSON interface,
-// behind one guard, so there is one administrator check and one token.
+// newSidebar builds the sidebar page: the application and its JSON
+// interface, behind one guard, so there is one administrator check and one
+// token.
 func newSidebar(
 	st state, auditLog *audit.Log, approvals *approval.Store, made panel.Changes,
 	core resolve.Core, app string, forecaster panel.Forecaster, tools []catalog.Tool, notices []string, logger *slog.Logger,
@@ -323,19 +324,15 @@ func newSidebar(
 	if err != nil {
 		return nil, err
 	}
-	consent, err := oauth.NewConsent(st.grants, st.halt, approvals, st.rules, guard, notices, logger)
-	if err != nil {
-		return nil, err
-	}
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: build.Version, Halt: st.halt, Rules: st.rules, Audit: auditLog,
-		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools, Logger: logger,
+		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools,
+		Notices: notices, Logger: logger,
 	})
 	if err != nil {
 		return nil, err
 	}
 	mux := http.NewServeMux()
-	consent.Register(mux)
 	api.Register(mux)
 	return mux, nil
 }
@@ -432,7 +429,7 @@ func onlyFrom(allowed []netip.Addr, next http.Handler, logger *slog.Logger) http
 // read, and for every path or method the page does not serve. A press of a
 // button then leaves a line with its answer; no line at all means the
 // request did not reach the App. The line names the method, the path, the
-// status and the user, never the query or the form.
+// status and the user, never the query or the body.
 func logged(next http.Handler, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
