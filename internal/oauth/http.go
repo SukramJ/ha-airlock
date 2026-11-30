@@ -17,6 +17,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/oauthex"
 
 	"github.com/SukramJ/ha-airlock/internal/mcpserver"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 )
 
 // MetadataFetcher retrieves a client's metadata document.
@@ -107,7 +108,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	for name, values := range q {
 		if len(values) > 1 {
-			s.errorPage(w, "The request repeats the parameter "+name+".")
+			s.errorPage(w, r, phrase.Refusal{Reason: phrase.RepeatedParameter, Parameter: name})
 			return
 		}
 	}
@@ -117,7 +118,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	meta, err := s.fetcher.Fetch(r.Context(), q.Get("client_id"))
 	if err != nil {
 		s.logger.WarnContext(r.Context(), "authorization request refused", slog.Any("error", err))
-		s.errorPage(w, "The application that sent you here could not be identified.")
+		s.errorPage(w, r, phrase.Refusal{Reason: phrase.UnknownClient})
 		return
 	}
 	redirectURI := q.Get("redirect_uri")
@@ -125,7 +126,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		redirectURI = meta.RedirectURIs[0]
 	}
 	if !MatchRedirect(meta.RedirectURIs, redirectURI) {
-		s.errorPage(w, "The application asked to be answered at an address it has not registered.")
+		s.errorPage(w, r, phrase.Refusal{Reason: phrase.UnregisteredRedirect})
 		return
 	}
 
@@ -160,7 +161,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 func (s *Server) wait(w http.ResponseWriter, r *http.Request) {
 	pending, code, err := s.store.Collect(r.URL.Query().Get("request"))
 	if err != nil {
-		s.errorPage(w, "This request has expired or was already completed. Start again from the application.")
+		s.errorPage(w, r, phrase.Refusal{Reason: phrase.RequestGone})
 		return
 	}
 	switch pending.Status {
@@ -175,8 +176,11 @@ func (s *Server) wait(w http.ResponseWriter, r *http.Request) {
 		securityHeaders(w)
 		w.Header().Set("Refresh", "3")
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		if err := waitPage.Execute(w, map[string]string{
-			"Code": pending.UserCode, "Client": pending.Request.ClientName, "ClientHost": hostOf(pending.Request.ClientID),
+		w.Header().Set("Vary", "Accept-Language")
+		lang := pageLanguage(r)
+		if err := waitPage.Execute(w, waitView{
+			Lang: lang, Words: phrase.AuthorizeWordsIn(lang),
+			Code: pending.UserCode, Client: pending.Request.ClientName, ClientHost: hostOf(pending.Request.ClientID),
 		}); err != nil {
 			s.logger.WarnContext(r.Context(), "waiting page could not be written", slog.Any("error", err))
 		}
@@ -249,11 +253,36 @@ func (s *Server) redirect(w http.ResponseWriter, r *http.Request, target string)
 	http.Redirect(w, r, target, http.StatusFound) //nolint:gosec // see above
 }
 
-func (s *Server) errorPage(w http.ResponseWriter, message string) {
+func (s *Server) errorPage(w http.ResponseWriter, r *http.Request, refusal phrase.Refusal) {
 	securityHeaders(w)
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
+	w.Header().Set("Vary", "Accept-Language")
 	w.WriteHeader(http.StatusBadRequest)
-	_ = errorPage.Execute(w, message)
+	lang := pageLanguage(r)
+	_ = errorPage.Execute(w, errorView{Lang: lang, Words: phrase.AuthorizeWordsIn(lang), Message: refusal.In(lang)})
+}
+
+// pageLanguage is the language of a page of the authorization server: the
+// browser's Accept-Language matched against the languages the server
+// speaks. These pages are reached from the client's browser through the
+// owner's reverse proxy, not through Ingress, so there is no Home
+// Assistant user whose stored choice could come first.
+func pageLanguage(r *http.Request) phrase.Language {
+	return phrase.Match(r.Header.Get("Accept-Language"))
+}
+
+// waitView and errorView are what the pages are drawn from. Lang is always
+// one of phrase.Languages, never a part of the request.
+type waitView struct {
+	Lang                     phrase.Language
+	Words                    phrase.AuthorizeWords
+	Code, Client, ClientHost string
+}
+
+type errorView struct {
+	Lang    phrase.Language
+	Words   phrase.AuthorizeWords
+	Message string
 }
 
 // securityHeaders are set on every page and redirect of the authorization
@@ -309,15 +338,15 @@ html,body{background:var(--bg);color:var(--fg)}a{color:var(--link)}small{color:v
 const pageStyle = `<style>` + colours + `body{font-family:system-ui,sans-serif;max-width:34rem;margin:3rem auto;padding:0 1rem;line-height:1.5}
 .code{font-size:2rem;letter-spacing:.15em;font-weight:600;margin:1rem 0}</style>`
 
-var waitPage = template.Must(template.New("wait").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>ha-airlock: waiting for approval</title>` + pageStyle + `</head><body>
-<h1>Waiting for approval</h1>
-<p><strong>{{.Client}}</strong> ({{.ClientHost}}) asks for access to Home Assistant through ha-airlock.</p>
-<p>Open <strong>ha-airlock</strong> in the Home Assistant sidebar and approve the request that shows this code:</p>
+var waitPage = template.Must(template.New("wait").Parse(`<!doctype html><html lang="{{.Lang}}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Words.WaitTitle}}</title>` + pageStyle + `</head><body>
+<h1>{{.Words.WaitHeading}}</h1>
+<p><strong>{{.Client}}</strong> ({{.ClientHost}}) {{.Words.Asks}}</p>
+<p>{{.Words.OpenBefore}} <strong>ha-airlock</strong> {{.Words.OpenAfter}}</p>
 <p class="code">{{.Code}}</p>
-<p><small>Approve only if you started this yourself and the code matches. This page continues on its own once you have decided. The request expires after ten minutes.</small></p>
+<p><small>{{.Words.WaitNote}}</small></p>
 </body></html>`))
 
-var errorPage = template.Must(template.New("error").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><title>ha-airlock: request refused</title>` + pageStyle + `</head><body>
-<h1>Request refused</h1><p>{{.}}</p></body></html>`))
+var errorPage = template.Must(template.New("error").Parse(`<!doctype html><html lang="{{.Lang}}"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>{{.Words.RefusedTitle}}</title>` + pageStyle + `</head><body>
+<h1>{{.Words.RefusedHeading}}</h1><p>{{.Message}}</p></body></html>`))

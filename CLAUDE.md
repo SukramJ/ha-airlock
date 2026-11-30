@@ -221,7 +221,7 @@ ha-airlock/
 │   ├── hacore/          — client for Core's WebSocket API (hacoretest: its stand-in for tests)
 │   ├── mcpserver/       — the catalogue over MCP; every call goes to the gate
 │   ├── oauth/           — the authorization server (ADR 0004) and its public wait and error pages
-│   ├── phrase/          — the approval sentence: a form, a declared noun and an identifier, rendered in English (audit) or the reader's language (page)
+│   ├── phrase/          — the server's words: the approval sentence (a form, a declared noun and an identifier) and the authorization pages, rendered in English (audit) or the reader's language (page); the one Accept-Language match
 │   ├── panel/           — the sidebar page: its guard (administrator, token), its JSON interface, the application's shell and embedded bundle (dist/, written by `make web` only)
 │   ├── prefs/           — what each administrator chose for the page (its language), one file in the data directory
 │   ├── probe/           — reachability probe (Supervisor proxy and its identity, Core directly)
