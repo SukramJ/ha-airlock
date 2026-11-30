@@ -19,13 +19,24 @@ appended to; the history is in git.
   not foreseen (documented); `object` and `halted` pinned only against a
   fake forecaster; `decide` using `g.core` not pinned (from 3b-1).
 - ADR 0007 "What if" bullet amended; `docs/rules.md` "Asking what if".
+- Measured on the instance (2026-11-30, rules hash `d1074aa8…`): the
+  App runs 0.17.0-dev, `bundle_hash` equals `make web-hash`
+  (`5aea8df3…`). For the owner's Claude Code client on
+  `input_boolean.ha_airlock_test`: what-if `input_boolean_turn_off` (and
+  `_turn_on`) = deny, `no_match`, refusal "refused: no rule allows it";
+  the real call was refused with the same text (record 115, deny).
+  What-if `states_get` = allow, `filtered: true`, no rules named; the
+  real call returned the state (record 114, allow, `allow-read-all`).
+  The audit log stayed at 113 records over three what-ifs and grew by
+  exactly the two real calls; the chain verifies (115). A what-if that
+  answered allow for control, or that wrote a record, would have shown
+  here. Not measured: an `ask` forecast, a forecast after a rule change.
+  Seen: for a list the what-if names no rules where the record names
+  `allow-read-all` (by design: the filter decides the items after the
+  run); the owner may want the page to say so.
 
 **Next steps.**
-1. Measure 0.17.0-dev on the instance once the owner updated the App
-   (`api/v1/status` version first): a what-if for
-   `input_boolean_turn_off` on `input_boolean.ha_airlock_test` against
-   the real call's audit record (control = deny under the current rules),
-   and that the audit log does not grow from what-ifs.
+1. (Measured 2026-11-30, see above.)
 2. The owner judges the two points of the earlier list (ADR 0007 "not
    taken from a cache" wording; rules hash on each tool_call record).
 3. Step 6, slice 4 (forms out of `internal/oauth`), per the plan.
