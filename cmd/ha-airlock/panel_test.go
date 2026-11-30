@@ -473,7 +473,7 @@ func TestServedPageEditsTheRules(t *testing.T) {
 // English catalogue's text for it. The text alone would still be found in a
 // bundle whose catalogue outlived the element that drew it.
 func drawsText(bundle, key, english string) bool {
-	called := regexp.MustCompile(`\w+\("` + regexp.QuoteMeta(key) + `"`).MatchString(bundle)
+	called := regexp.MustCompile(`[\w$]+\("` + regexp.QuoteMeta(key) + `"`).MatchString(bundle)
 	return called && strings.Contains(bundle, `"`+key+`":`+english)
 }
 
@@ -493,6 +493,7 @@ func TestServedShellSpeaksTheBrowsersLanguage(t *testing.T) {
 		"de;q=0,en;q=0.1":         "en",
 		"DE-at":                   "de",
 		"en;q=0.5,de;q=0.5":       "en",
+		"de;q=0.5,en;q=0.5":       "de",
 		"de;q=2":                  "en",
 		"*":                       "en",
 	} {
@@ -509,6 +510,9 @@ func TestServedShellSpeaksTheBrowsersLanguage(t *testing.T) {
 		}
 		if !strings.Contains(got.body, `<html lang="`+want+`">`) {
 			t.Errorf("Accept-Language %q: want lang %q in\n%s", header, want, got.body)
+		}
+		if strings.Contains(got.body, "x</script") || strings.Contains(got.body, "x&lt;/script") {
+			t.Errorf("Accept-Language %q is written into the page:\n%s", header, got.body)
 		}
 	}
 }

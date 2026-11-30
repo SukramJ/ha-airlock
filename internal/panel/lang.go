@@ -14,10 +14,12 @@ var languages = []string{"en", "de"}
 // pageLanguage chooses the page's language from the browser's
 // Accept-Language header: the supported language with the highest weight,
 // matched on the primary subtag, the earlier one on a tie; English when
-// none matches. Core's Ingress forwards the header to the App
+// none matches. Core's Ingress forwards the header to the Supervisor
 // (core/homeassistant/components/hassio/ingress.py:28-37, :263-267 at
-// 78677c03648). The answer is always one of languages, never a part of
-// the header, so nothing the browser sends is written into the page.
+// 78677c03648), and the Supervisor's Ingress to the App
+// (supervisor/supervisor/api/ingress.py:47-58, :400-409 at 9fd4135). The
+// answer is always one of languages, never a part of the header, so
+// nothing the browser sends is written into the page.
 //
 // A setting the administrator stores comes before the header; it is not
 // built yet.
