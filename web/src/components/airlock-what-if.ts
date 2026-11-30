@@ -3,7 +3,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { getClients, getTools, postWhatIf, type Client, type Tool, type WhatIf } from "../api.js";
+import { getCallers, getTools, postWhatIf, type Client, type Tool, type WhatIf } from "../api.js";
 import { cellStyles, renderCell } from "./cell.js";
 
 // A placeholder for each JSON Schema type, so that the arguments start as an
@@ -163,7 +163,7 @@ export class AirlockWhatIf extends LitElement {
   private async load(): Promise<void> {
     const id = ++this.request;
     try {
-      const [clients, tools] = await Promise.all([getClients(), getTools()]);
+      const [clients, tools] = await Promise.all([getCallers(), getTools()]);
       if (id !== this.request) {
         return;
       }

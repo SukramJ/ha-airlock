@@ -8,6 +8,7 @@ import "./components/airlock-approvals.js";
 import "./components/airlock-audit.js";
 import "./components/airlock-card.js";
 import "./components/airlock-changes.js";
+import "./components/airlock-clients.js";
 import "./components/airlock-in-force.js";
 import "./components/airlock-what-if.js";
 import { tokens } from "./theme.js";
@@ -97,6 +98,7 @@ export class AirlockApp extends LitElement {
       ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : null}
       ${this.status ? this.renderStatus(this.status) : null}
       <airlock-card header="Waiting for your approval"><airlock-approvals></airlock-approvals></airlock-card>
+      <airlock-card header="Applications"><airlock-clients></airlock-clients></airlock-card>
       <airlock-card header="Rules in force"><airlock-in-force></airlock-in-force></airlock-card>
       <airlock-card header="What if"><airlock-what-if></airlock-what-if></airlock-card>
       <airlock-card header="Configuration changes"><airlock-changes></airlock-changes></airlock-card>

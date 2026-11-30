@@ -5,7 +5,7 @@ import { LitElement, css, html, nothing } from "lit";
 
 import {
   classNames,
-  getClients,
+  getCallers,
   getExplain,
   getInForce,
   type Client,
@@ -192,7 +192,7 @@ export class AirlockInForce extends LitElement {
   private async loadClients(): Promise<void> {
     const id = ++this.request;
     try {
-      const list = await getClients();
+      const list = await getCallers();
       if (id !== this.request) {
         return;
       }

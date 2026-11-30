@@ -53,6 +53,8 @@ var (
 	// ErrUnknownRequest reports a parked request that does not exist or has
 	// expired.
 	ErrUnknownRequest = errors.New("unknown or expired authorization request")
+	// ErrUnknownGrant reports a grant that does not exist, or no longer.
+	ErrUnknownGrant = errors.New("oauth: no such grant")
 	// ErrTooManyPending reports that no further request can be parked.
 	ErrTooManyPending = errors.New("too many authorization requests are waiting")
 	// ErrInvalidToken reports an access token that is not valid.
@@ -414,7 +416,7 @@ func (s *Store) Revoke(ctx context.Context, grantID, revokedBy string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.grants[grantID]; !ok {
-		return errors.New("oauth: no such grant")
+		return ErrUnknownGrant
 	}
 	s.revokeLocked(ctx, grantID, "revoked by "+revokedBy)
 	return s.saveLocked()

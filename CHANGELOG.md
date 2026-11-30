@@ -233,6 +233,21 @@ All notable changes to ha-airlock are recorded here. The format follows
   counts the waiting calls and links to the new page; its `POST /action`
   is removed and that address answers 404 (step 6, slice 4-3).
 
+- The new sidebar page decides and revokes applications: a card
+  "Applications" lists the requests that wait for approval (the code the
+  application's browser shows, its name, the hosts, how long it has
+  waited) and every grant (profile, approved, last used). It reads
+  `api/v1/clients/waiting` and `api/v1/clients`, decides through
+  `POST api/v1/clients/decide {code, approve, profile}` (an approval
+  needs a profile; **Approve** stays disabled until one is chosen) and
+  revokes through `POST api/v1/clients/revoke {grant}`, after a second
+  press. A request that no longer waits and a grant that does not exist
+  answer 404. `api/v1/clients` now lists every grant with its id and
+  times, where it listed each client and profile once. The form page
+  only counts the waiting requests and links to the new page; its
+  `POST /decide` and `POST /revoke` are removed and answer 404 (step 6,
+  slice 4-4).
+
 ### Fixed
 
 - The sidebar page said the rules did not decide tool calls yet, "the

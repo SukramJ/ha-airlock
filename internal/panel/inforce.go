@@ -4,7 +4,6 @@
 package panel
 
 import (
-	"cmp"
 	"context"
 	"log/slog"
 	"net/http"
@@ -24,38 +23,6 @@ import (
 // gate bounds a tool call: a Core that never answers does not hold the
 // request.
 const readTimeout = 30 * time.Second
-
-// Client is an approved MCP client as the page offers it: the id the
-// rules select on, the name it gave itself, and the profile its grant
-// was approved with. Name is the client's own text and untrusted.
-type Client struct {
-	ID      string `json:"id"`
-	Name    string `json:"name"`
-	Profile string `json:"profile"`
-}
-
-// clientsOf lists the approved clients, one entry per id and profile,
-// ordered by id.
-func (a *API) clientsOf() []Client {
-	var out []Client
-	for _, c := range a.clients() {
-		if !slices.ContainsFunc(out, func(o Client) bool { return o.ID == c.ID && o.Profile == c.Profile }) {
-			out = append(out, c)
-		}
-	}
-	slices.SortFunc(out, func(x, y Client) int { return cmp.Or(cmp.Compare(x.ID, y.ID), cmp.Compare(x.Profile, y.Profile)) })
-	return out
-}
-
-func (a *API) clientList(w http.ResponseWriter, _ *http.Request, _ string) {
-	out := a.clientsOf()
-	if out == nil {
-		out = []Client{}
-	}
-	writeJSON(w, struct {
-		Clients []Client `json:"clients"`
-	}{out})
-}
 
 // caller is the caller a view is decided for: the client the query names,
 // with the profile of its grant. The browser names the client only; the

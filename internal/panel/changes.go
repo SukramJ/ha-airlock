@@ -130,7 +130,7 @@ type madeChange struct {
 // changeList returns every change the journal holds, newest first.
 func (a *API) changeList(w http.ResponseWriter, _ *http.Request, _ string) {
 	names := map[string]string{}
-	for _, c := range a.clients() {
+	for _, c := range a.clients.Approved() {
 		names[c.ID] = c.Name
 	}
 	made := a.changes.List()

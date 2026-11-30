@@ -9,8 +9,6 @@ import (
 	"html/template"
 	"log/slog"
 	"net/http"
-	"strings"
-	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/panel"
@@ -18,8 +16,9 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
 
-// Consent is the page in Home Assistant's sidebar on which an administrator
-// approves, denies and revokes clients.
+// Consent is the form page in Home Assistant's sidebar on which an
+// administrator operates the kill switch and edits the rules. Clients and
+// tool calls are decided on the new page.
 //
 // It trusts the user headers through its guard, and so must be served only
 // to the Supervisor: the listener it is mounted on accepts no other peer.
@@ -81,8 +80,6 @@ func NewConsent(
 // address Ingress gives the App.
 func (c *Consent) Register(mux *http.ServeMux) {
 	mux.HandleFunc("GET /{$}", c.page)
-	mux.HandleFunc("POST /decide", c.decide)
-	mux.HandleFunc("POST /revoke", c.revoke)
 	mux.HandleFunc("POST /halt", c.setHalt)
 	mux.HandleFunc("POST /rules", c.applyRules)
 	mux.HandleFunc("POST /rules/accept", c.acceptRules)
@@ -98,46 +95,17 @@ func (c *Consent) page(w http.ResponseWriter, r *http.Request) {
 }
 
 func (c *Consent) render(w http.ResponseWriter, r *http.Request, message string) {
-	type pendingView struct {
-		Code, Client, ClientHost, RedirectHost string
-		Loopback                               bool
-		Age                                    string
-	}
-	type grantView struct {
-		ID, Client, ClientHost, Profile, Created, LastUsed string
-	}
 	view := struct {
 		CSRF, Message string
 		Halted        bool
 		Rules         rulestore.View
-		// Waiting is the number of tool calls waiting for a decision.
-		Waiting  int
-		Pending  []pendingView
-		Grants   []grantView
-		Profiles []string
-		Notices  []string
+		// Waiting is the number of tool calls waiting for a decision,
+		// Clients the number of client requests.
+		Waiting, Clients int
+		Notices          []string
 	}{
-		CSRF: c.guard.Token(), Message: message, Halted: c.halt.Engaged(), Rules: c.rules.View(),
-		Profiles: []string{rules.ProfileLocal, rules.ProfileRemote}, Notices: c.notices,
-	}
-	now := time.Now()
-	view.Waiting = len(c.action.Pending())
-	pending := c.store.PendingRequests()
-	for i := range pending {
-		p := &pending[i]
-		view.Pending = append(view.Pending, pendingView{
-			Code: p.UserCode, Client: p.Request.ClientName, ClientHost: hostOf(p.Request.ClientID),
-			RedirectHost: hostOf(p.Request.RedirectURI), Loopback: strings.HasPrefix(p.Request.RedirectURI, "http://"),
-			Age: now.Sub(p.CreatedAt).Round(time.Second).String(),
-		})
-	}
-	grants := c.store.Grants()
-	for i := range grants {
-		g := &grants[i]
-		view.Grants = append(view.Grants, grantView{
-			ID: g.ID, Client: g.ClientName, ClientHost: hostOf(g.ClientID), Profile: g.Profile,
-			Created: g.CreatedAt.Format("2006-01-02 15:04"), LastUsed: g.LastUsed.Format("2006-01-02 15:04"),
-		})
+		CSRF: c.guard.Token(), Message: message, Halted: c.halt.Engaged(), Rules: c.rules.View(), Notices: c.notices,
+		Waiting: len(c.action.Pending()), Clients: len(c.store.PendingRequests()),
 	}
 	c.write(w, r, consentPage, view)
 }
@@ -193,26 +161,6 @@ func (c *Consent) checkedWithin(w http.ResponseWriter, r *http.Request, limit in
 func (c *Consent) refused(r *http.Request, reason, userID string) {
 	c.logger.WarnContext(r.Context(), "form refused",
 		slog.String("reason", reason), slog.String("path", r.URL.Path), slog.String("user", userID))
-}
-
-func (c *Consent) decide(w http.ResponseWriter, r *http.Request) {
-	userID, ok := c.checked(w, r)
-	if !ok {
-		return
-	}
-	approve := r.PostForm.Get("action") == "approve"
-	err := c.store.Decide(r.Context(), r.PostForm.Get("code"), approve, r.PostForm.Get("profile"), userID)
-	switch {
-	case errors.Is(err, ErrUnknownRequest):
-		c.render(w, r, "That request has expired or was already decided.")
-	case err != nil:
-		c.logger.ErrorContext(r.Context(), "decision failed", slog.Any("error", err))
-		c.render(w, r, "The decision could not be recorded and did not take effect.")
-	case approve:
-		c.render(w, r, "Approved. The application continues on its own.")
-	default:
-		c.render(w, r, "Denied.")
-	}
 }
 
 func (c *Consent) setHalt(w http.ResponseWriter, r *http.Request) {
@@ -282,18 +230,6 @@ func (c *Consent) renderRules(w http.ResponseWriter, r *http.Request, err error,
 	}
 }
 
-func (c *Consent) revoke(w http.ResponseWriter, r *http.Request) {
-	userID, ok := c.checked(w, r)
-	if !ok {
-		return
-	}
-	if err := c.store.Revoke(r.Context(), r.PostForm.Get("grant"), "user "+userID); err != nil {
-		c.render(w, r, "That client is not approved any more.")
-		return
-	}
-	c.render(w, r, "Access revoked.")
-}
-
 var consentPage = template.Must(template.New("consent").Parse(`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><title>ha-airlock</title>
 <style>` + colours + `body{font-family:system-ui,sans-serif;max-width:46rem;margin:2rem auto;padding:0 1rem;line-height:1.5}
@@ -303,7 +239,7 @@ dt{font-weight:600}dd{margin:0 0 .4rem 0}table{border-collapse:collapse;width:10
 th,td{border:1px solid var(--line);padding:.25rem .5rem;text-align:left;vertical-align:top;overflow-wrap:anywhere}
 tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospace;overflow-wrap:anywhere;white-space:pre-wrap}</style></head><body>
 <h1>ha-airlock</h1>
-<p><a href="./">Reload</a> · <a href="app">New page (preview)</a>: actions waiting for approval, rules in force, what if, audit log, configuration changes</p>
+<p><a href="./">Reload</a> · <a href="app">New page (preview)</a>: actions and applications waiting for approval, approved applications, rules in force, what if, audit log, configuration changes</p>
 {{if .Message}}<p class="msg">{{.Message}}</p>{{end}}
 {{range .Notices}}<p class="warn">{{.}}</p>{{end}}
 <section><h2>Kill switch</h2>
@@ -328,21 +264,7 @@ tr.changed td{background:var(--note)}textarea,pre{width:100%;font-family:monospa
 </section>
 <h2>Actions waiting for your approval</h2>
 {{if .Waiting}}<p class="warn"><strong>{{.Waiting}} waiting.</strong> <a href="app">Open the new page</a> to see and decide them.</p>{{else}}<p>No action is waiting.</p>{{end}}
-<h2>Applications waiting for your approval</h2>
-{{range .Pending}}<section>
-<p class="code">{{.Code}}</p>
-<dl><dt>Application</dt><dd>{{.Client}}</dd>
-<dt>Identified by</dt><dd>{{.ClientHost}}</dd>
-<dt>Answer goes to</dt><dd>{{.RedirectHost}}{{if .Loopback}} <span class="warn">— an address on the computer running the application. Any program on that computer can claim to be this application.</span>{{end}}</dd>
-<dt>Waiting since</dt><dd>{{.Age}}</dd></dl>
-<p><small>Approve only if you started this yourself just now and the code above is the one your browser shows.</small></p>
-<form method="post" action="decide"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="code" value="{{.Code}}">
-<label>Profile <select name="profile">{{range $.Profiles}}<option>{{.}}</option>{{end}}</select></label>
-<button name="action" value="approve">Approve</button><button name="action" value="deny">Deny</button></form>
-</section>{{else}}<p>No application is waiting.</p>{{end}}
-<h2>Approved applications</h2>
-{{range .Grants}}<section><dl><dt>Application</dt><dd>{{.Client}} ({{.ClientHost}})</dd>
-<dt>Profile</dt><dd>{{.Profile}}</dd><dt>Approved</dt><dd>{{.Created}}</dd><dt>Last used</dt><dd>{{.LastUsed}}</dd></dl>
-<form method="post" action="revoke"><input type="hidden" name="csrf" value="{{$.CSRF}}"><input type="hidden" name="grant" value="{{.ID}}">
-<button>Revoke access</button></form></section>{{else}}<p>No application is approved.</p>{{end}}
+<h2>Applications</h2>
+{{if .Clients}}<p class="warn"><strong>{{.Clients}} waiting.</strong> <a href="app">Open the new page</a> to see and decide them.</p>{{else}}<p>No application is waiting.</p>{{end}}
+<p><a href="app">The new page</a> lists the approved applications, where their access is revoked.</p>
 </body></html>`))

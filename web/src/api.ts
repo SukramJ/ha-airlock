@@ -63,11 +63,16 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
 
 export const getStatus = (): Promise<Status> => getJSON<Status>("api/v1/status");
 
-// An MCP client the administrator approved.
+// A grant: an MCP client the administrator approved, with the profile it
+// was approved with. The server lists every grant, newest first; two grants
+// of one client are two entries, each revoked on its own.
 export interface Client {
   id: string;
   name: string;
   profile: string;
+  grant: string;
+  created: string;
+  last_used: string;
 }
 
 export interface ClientList {
@@ -136,6 +141,52 @@ export interface Explain {
 }
 
 export const getClients = (): Promise<ClientList> => getJSON<ClientList>("api/v1/clients");
+
+// getCallers lists the clients the views decide for: one entry per id and
+// profile, ordered by id, as the server decides for them.
+export async function getCallers(): Promise<ClientList> {
+  const list = await getClients();
+  const out: Client[] = [];
+  for (const c of list.clients ?? []) {
+    if (!out.some((o) => o.id === c.id && o.profile === c.profile)) {
+      out.push(c);
+    }
+  }
+  out.sort((x, y) => (x.id === y.id ? x.profile.localeCompare(y.profile) : x.id < y.id ? -1 : 1));
+  return { clients: out };
+}
+
+// A client's authorization request that waits for the administrator. The
+// code is the one the client's browser shows; name and hosts are the
+// client's own.
+export interface WaitingClient {
+  code: string;
+  client_id: string;
+  name: string;
+  client_host: string;
+  redirect_host: string;
+  loopback: boolean;
+  created: string;
+  waiting_seconds: number;
+}
+
+export interface WaitingClientList {
+  waiting: WaitingClient[];
+  profiles: string[];
+}
+
+export const getWaitingClients = (): Promise<WaitingClientList> =>
+  getJSON<WaitingClientList>("api/v1/clients/waiting");
+
+// postClientDecision decides a waiting request; an approval names the
+// profile it grants.
+export function postClientDecision(code: string, approve: boolean, profile: string): Promise<{ approved: boolean }> {
+  return postJSON<{ approved: boolean }>("api/v1/clients/decide", { code, approve, profile });
+}
+
+export function postRevoke(grant: string): Promise<{ grant: string; revoked: boolean }> {
+  return postJSON<{ grant: string; revoked: boolean }>("api/v1/clients/revoke", { grant });
+}
 
 // The filters go to the server, which decides what a row is; an empty filter
 // is not sent.

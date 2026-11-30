@@ -28,14 +28,19 @@ var routeBody = map[string]string{
 	"/api/v1/what-if":          `{"client":"` + testClientID + `","tool":"states_get","arguments":{"entity_ids":["light.desk"]}}`,
 	"/api/v1/changes/undo":     `{"id":"no-such-change"}`,
 	"/api/v1/approvals/decide": `{"id":"no-such-call","approve":false}`,
+	"/api/v1/clients/decide":   `{"code":"AAAA-AAAA","approve":false}`,
+	"/api/v1/clients/revoke":   `{"grant":"no-such-grant"}`,
 }
 
 // routeStatus is what a route answers an administrator with the token
 // where that is not 200: the walk's undo names a change the journal does
-// not hold, its decision a call that does not wait.
+// not hold, its decisions a call and a client that do not wait, its
+// revoke a grant that does not exist.
 var routeStatus = map[string]int{
 	"/api/v1/changes/undo":     http.StatusNotFound,
 	"/api/v1/approvals/decide": http.StatusNotFound,
+	"/api/v1/clients/decide":   http.StatusNotFound,
+	"/api/v1/clients/revoke":   http.StatusNotFound,
 }
 
 // shownChange is a change as api/v1/changes lists it, with what the
@@ -283,6 +288,30 @@ func TestServedPageMountsTheApprovalsCardThatDecides(t *testing.T) {
 	for _, want := range []string{
 		`<airlock-approvals></airlock-approvals>`, `customElements.define("airlock-approvals"`,
 		`"api/v1/approvals"`, `"api/v1/approvals/decide",{id:`, `,approve:`,
+	} {
+		if !strings.Contains(got.body, want) {
+			t.Errorf("the served page lacks %s", want)
+		}
+	}
+}
+
+// The page the server hands out is the only production caller of the
+// client routes: it mounts the applications card, which lists the waiting
+// requests and the grants, sends the code, the verdict and the profile,
+// and the grant to revoke. Without this a bundle that lost the card would
+// leave every new client undecidable and every grant unrevocable, with
+// every Go test green.
+func TestServedPageMountsTheClientsCardThatDecidesAndRevokes(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	got := r.apiRequest(t, http.MethodGet, panel.AppPath+"/app.js", "admin-user-id", "system-admin", "")
+	if got.status != http.StatusOK {
+		t.Fatalf("app.js: status %d", got.status)
+	}
+	for _, want := range []string{
+		`<airlock-clients></airlock-clients>`, `customElements.define("airlock-clients"`,
+		`"api/v1/clients/waiting"`, `"api/v1/clients"`, `"api/v1/clients/decide",{code:`, `,approve:`, `,profile:`,
+		`"api/v1/clients/revoke",{grant:`,
 	} {
 		if !strings.Contains(got.body, want) {
 			t.Errorf("the served page lacks %s", want)
