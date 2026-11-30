@@ -3,37 +3,42 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 5-2 merged (server keys, #107, 0.27.0-dev)
+## 2026-11-30 — step 6, slice 5-3 merged (language choice, #109, 0.28.0-dev)
 
-- Plan: `notes/adr0007-step6-plan.md`, "Slice 5". 5-1 #105, 5-2 #107.
-- `internal/panel/messages.go`: `type Key`, 50 constants, `english` map
-  (single English source). Error answers `{key, params, error, detail}`
-  via `writeError(w, status, Key)` / `writeErrorWith(..., params,
-  detail)`; `beyond(err, sentinel)` keeps only the wrapped cause.
-  `Notice{Key, Params}`; `serve.go` logs `notice.English()`.
-  `rulestore.MaxFile` exported for `{limit}`.
-- Page: `known()` in `i18n/index.ts`; `api.ts` `errorText`, `noticeText`,
-  `stopText` (`stop.<decision>`, 18 gate tokens); `common.error.detail`.
-- Guards: `internal/repoguard/page_text_test.go` (keys = en.ts with the
-  same text; key arguments only constants, also elided `[]Notice` and
-  `.Key =`; every gate decision literal has `stop.*`) and
-  `TestServedErrorAnswersNameAKeyThePageKnows` (route walk). A new error
-  site uses a Key constant plus its en/de text, or repoguard fails.
-- Fable read: no high; mediums fixed in the PR. Left (low): apply's
-  too-long no longer says "Nothing changed"; the route walk reaches no
-  5xx; the decision walk misses a named constant or `Sprintf` token.
-- Still English by design: the plain-text 403 for non-administrators
-  (`guard.go`, `bundle.go`), approval sentence (5-4), audit records.
+- Plan: `notes/adr0007-step6-plan.md`, "Slice 5". 5-1 #105, 5-2 #107, 5-3 #109.
+- `internal/prefs`: `Store` with `Get`/`Set` per HA user id,
+  `dataDir/preferences.json`, atomic write, `MaxFile` enforced on read and
+  write; a damaged file stops the start (like the other stores).
+- `internal/panel/prefs.go`: `Preferences` interface, `Config.Prefs`
+  (nil → `panel.New` errors), `GET`/`POST api/v1/preferences`
+  `{language: ""|en|de}` → `{language, resolved}`; keys
+  `error.preferences.language_unknown`, `error.preferences.unstored`.
+  `API.language(r, user)`: stored (only if in `languages`) →
+  `pageLanguage(Accept-Language)` → `en`. `Guard.Page` now hands the
+  user id to its handler.
+- Page: language select on the status card (`app.label.language`,
+  `app.language.*`), reload after a stored choice, reverts on failure.
+- Guard: `TestServedShellSpeaksEachAdministratorsStoredLanguage`
+  (`cmd/ha-airlock/panel_test.go`), bite proven twice (no `Prefs` in
+  `newSidebar`; shell on `pageLanguage` alone).
+- Fable read: no high/medium. Left (low): read-modify-write outside the
+  lock in `setPreferences` (harmless with one field); typed-nil `Prefs`
+  not caught (same as `Halt`, `Rules`); choice not audited (by design).
+- From 5-2 (`internal/panel/messages.go`, repoguard
+  `page_text_test.go`): a new error site uses a `Key` constant plus its
+  en/de text. Still English by design: the plain-text 403 for
+  non-administrators, the approval sentence (5-4), audit records.
+- ADR 0007 decision 7 still says "following the browser's language";
+  the stored choice is not added there.
 
-**Measure on the instance (0.27.0-dev):** a German browser sees German
-errors (e.g. what-if without a tool), the policy-file notice and stops
-in the in-force view; plus the open measurements of 5-1 (German page,
-local times, companion app's `Accept-Language`).
+**Measure on the instance (0.28.0-dev):** choose Deutsch → reload →
+German; survives an App restart; a second administrator keeps the
+browser's language; plus the open measurements of 5-1 and 5-2.
 
-**Next:** sub-PR 5-3 — `internal/prefs` (`dataDir/preferences.json`),
-`GET`/`POST api/v1/preferences`, the language switch on the page, the
-stored setting before `Accept-Language` in `pageLanguage`; guard: stored
-`de` for user A → `lang="de"` for A, `en` for B.
+**Next:** sub-PR 5-4 — the approval sentence rendered by the server: the
+catalogue declares a form plus nouns, Go renders `en` (audit, MCP) and
+`de` (page); guard: a parked call under `de` shows German, the audit
+`Result` stays English, argument text never changes the sentence.
 
 ## 2026-11-30 — step 6, slice 4-6 merged (closing, #101, 0.25.0-dev)
 
