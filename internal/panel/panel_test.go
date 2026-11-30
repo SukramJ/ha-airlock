@@ -79,6 +79,7 @@ var (
 		"/api/v1/clients/decide":   `{"code":"ABCD-EFGH","approve":false}`,
 		"/api/v1/clients/revoke":   `{"grant":"g1"}`,
 		"/api/v1/halt":             `{"engage":false}`,
+		"/api/v1/preferences":      `{"language":""}`,
 		"/api/v1/rules/check":      `{"base":"h","rules":"{\"version\":1,\"rules\":[]}"}`,
 		"/api/v1/rules":            `{"base":"h","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
 		"/api/v1/rules/accept":     `{"shown":"h"}`,
@@ -121,6 +122,7 @@ type fixture struct {
 	clients  *fakeClients
 	halt     *fakeSwitch
 	forecast *fakeForecaster
+	prefs    *fakePrefs
 	server   *httptest.Server
 	log      *bytes.Buffer
 }
@@ -133,7 +135,7 @@ func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 // newFixtureOn is newFixture over the Home Assistant given.
 func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.Core) *fixture {
 	t.Helper()
-	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, waiting: &fakeApprovals{}, clients: oneClient(), halt: &fakeSwitch{engaged: halted}, forecast: &fakeForecaster{}, log: &bytes.Buffer{}}
+	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, waiting: &fakeApprovals{}, clients: oneClient(), halt: &fakeSwitch{engaged: halted}, forecast: &fakeForecaster{}, prefs: &fakePrefs{}, log: &bytes.Buffer{}}
 	logger := slog.New(slog.NewTextHandler(f.log, nil))
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
@@ -143,7 +145,7 @@ func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.C
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: "1.2.3-test", Halt: f.halt,
 		Rules: fakeRules{view}, Audit: f.audit, Core: core, Clients: f.clients, Changes: f.changes,
-		Approvals: f.waiting, Forecaster: f.forecast, Tools: catalog.All(), Logger: logger,
+		Approvals: f.waiting, Forecaster: f.forecast, Tools: catalog.All(), Prefs: f.prefs, Logger: logger,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -416,7 +418,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}
 	full := panel.Config{
 		Guard: guard, Version: "v", Halt: &fakeSwitch{}, Rules: fakeRules{}, Audit: &fakeAudit{},
-		Core: noCore{}, Clients: &fakeClients{}, Changes: &fakeChanges{}, Approvals: &fakeApprovals{}, Forecaster: &fakeForecaster{}, Tools: catalog.All(), Logger: logger,
+		Core: noCore{}, Clients: &fakeClients{}, Changes: &fakeChanges{}, Approvals: &fakeApprovals{}, Forecaster: &fakeForecaster{}, Tools: catalog.All(), Prefs: &fakePrefs{}, Logger: logger,
 	}
 	for name, change := range map[string]func(*panel.Config){
 		"guard":      func(c *panel.Config) { c.Guard = nil },
@@ -429,6 +431,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		"approvals":  func(c *panel.Config) { c.Approvals = nil },
 		"forecaster": func(c *panel.Config) { c.Forecaster = nil },
 		"tools":      func(c *panel.Config) { c.Tools = nil },
+		"prefs":      func(c *panel.Config) { c.Prefs = nil },
 		"logger":     func(c *panel.Config) { c.Logger = nil },
 	} {
 		cfg := full

@@ -29,6 +29,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/mcpserver"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/panel"
+	"github.com/SukramJ/ha-airlock/internal/prefs"
 	"github.com/SukramJ/ha-airlock/internal/provision"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
@@ -182,10 +183,11 @@ type state struct {
 	halt    *halt.Switch
 	journal *changes.Journal
 	rules   *rulestore.Store
+	prefs   *prefs.Store
 }
 
-// openState opens the grants, the kill switch, the journal of changes and
-// the owner's rules.
+// openState opens the grants, the kill switch, the journal of changes, the
+// owner's rules and what each administrator chose for the page.
 func openState(ctx context.Context, env environment, auditLog *audit.Log, logger *slog.Logger) (state, error) {
 	var st state
 	var err error
@@ -199,6 +201,9 @@ func openState(ctx context.Context, env environment, auditLog *audit.Log, logger
 		return state{}, err
 	}
 	if st.rules, err = openRules(ctx, env.dataDir, auditLog, logger); err != nil {
+		return state{}, err
+	}
+	if st.prefs, err = prefs.Open(filepath.Join(env.dataDir, "preferences.json")); err != nil {
 		return state{}, err
 	}
 	return st, nil
@@ -326,7 +331,7 @@ func newSidebar(
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: build.Version, Halt: st.halt, Rules: st.rules, Audit: auditLog,
 		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools,
-		Notices: notices, Logger: logger,
+		Notices: notices, Prefs: st.prefs, Logger: logger,
 	})
 	if err != nil {
 		return nil, err

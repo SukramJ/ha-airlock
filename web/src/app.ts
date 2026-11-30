@@ -3,7 +3,7 @@
 
 import { LitElement, css, html } from "lit";
 
-import { getStatus, noticeText, postHalt, type Status } from "./api.js";
+import { getPreferences, getStatus, noticeText, postHalt, postPreferences, type Preferences, type Status } from "./api.js";
 import "./components/airlock-approvals.js";
 import "./components/airlock-audit.js";
 import "./components/airlock-card.js";
@@ -25,9 +25,14 @@ export class AirlockApp extends LitElement {
     failure: { state: true },
     confirm: { state: true },
     busy: { state: true },
+    language: { state: true },
+    languageFailure: { state: true },
   };
 
   declare status: Status | undefined;
+  // language is what the administrator chose, undefined until it is read.
+  declare language: Preferences["language"] | undefined;
+  declare languageFailure: string;
   // error is why the status could not be read, failure why the last press
   // of the kill switch did not do what it asked; a reload keeps it.
   declare error: string;
@@ -45,6 +50,8 @@ export class AirlockApp extends LitElement {
     this.failure = "";
     this.confirm = false;
     this.busy = false;
+    this.language = undefined;
+    this.languageFailure = "";
   }
 
   static override styles = [
@@ -119,6 +126,29 @@ export class AirlockApp extends LitElement {
   override connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+    void this.loadLanguage();
+  }
+
+  private async loadLanguage(): Promise<void> {
+    try {
+      this.language = (await getPreferences()).language;
+      this.languageFailure = "";
+    } catch (err) {
+      this.languageFailure = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  // setLanguage stores the choice and loads the page again: the server
+  // writes the language into the shell, and every text is drawn from it.
+  // A choice that was not stored leaves the select on the stored one.
+  private async setLanguage(select: HTMLSelectElement): Promise<void> {
+    try {
+      await postPreferences(select.value as Preferences["language"]);
+      location.reload();
+    } catch (err) {
+      select.value = this.language ?? "";
+      this.languageFailure = err instanceof Error ? err.message : String(err);
+    }
   }
 
   private async load(): Promise<void> {
@@ -190,8 +220,27 @@ export class AirlockApp extends LitElement {
           : null}
         <dt>${t("app.label.page")}</dt>
         <dd><code>${s.bundle_hash}</code></dd>
+        <dt>${t("app.label.language")}</dt>
+        <dd>${this.renderLanguage()}</dd>
       </dl>
     </airlock-card>`;
+  }
+
+  private renderLanguage() {
+    const options: [Preferences["language"], string][] = [
+      ["", t("app.language.browser")],
+      ["en", t("app.language.en")],
+      ["de", t("app.language.de")],
+    ];
+    return html`<select
+        aria-label=${t("app.label.language")}
+        ?disabled=${this.language === undefined}
+        @change=${(e: Event) =>
+          void this.setLanguage(e.target as HTMLSelectElement)}
+      >
+        ${options.map(([value, label]) => html`<option value=${value} ?selected=${this.language === value}>${label}</option>`)}
+      </select>
+      ${this.languageFailure ? html`<div class="alert" role="alert">${this.languageFailure}</div>` : null}`;
   }
 
   private renderSwitch(halted: boolean) {

@@ -70,7 +70,10 @@ type Config struct {
 	// a policy file an earlier version read; the status carries them.
 	// None is the usual case.
 	Notices []Notice
-	Logger  *slog.Logger
+	// Prefs is what each administrator chose for the page, such as its
+	// language.
+	Prefs  Preferences
+	Logger *slog.Logger
 }
 
 // API is the sidebar page's JSON interface under api/v1.
@@ -91,6 +94,7 @@ type API struct {
 	forecaster Forecaster
 	tools      []catalog.Tool
 	notices    []Notice
+	prefs      Preferences
 	logger     *slog.Logger
 	bundle     *bundle
 }
@@ -119,6 +123,8 @@ func New(cfg Config) (*API, error) {
 		return nil, errors.New("panel: no forecaster")
 	case len(cfg.Tools) == 0:
 		return nil, errors.New("panel: no tools")
+	case cfg.Prefs == nil:
+		return nil, errors.New("panel: no preferences")
 	case cfg.Logger == nil:
 		return nil, errors.New("panel: no logger")
 	}
@@ -129,7 +135,7 @@ func New(cfg Config) (*API, error) {
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halt: cfg.Halt, rules: cfg.Rules, audit: cfg.Audit,
 		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools,
-		notices: append([]Notice{}, cfg.Notices...), logger: cfg.Logger, bundle: b,
+		notices: append([]Notice{}, cfg.Notices...), prefs: cfg.Prefs, logger: cfg.Logger, bundle: b,
 	}, nil
 }
 
@@ -173,6 +179,8 @@ func table() []route {
 		{Route{http.MethodGet, "/api/v1/approvals"}, (*API).approvalList, 0},
 		{Route{http.MethodPost, "/api/v1/approvals/decide"}, (*API).decide, 0},
 		{Route{http.MethodPost, "/api/v1/halt"}, (*API).setHalt, 0},
+		{Route{http.MethodGet, "/api/v1/preferences"}, (*API).preferences, 0},
+		{Route{http.MethodPost, "/api/v1/preferences"}, (*API).setPreferences, 0},
 	}
 }
 

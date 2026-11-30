@@ -76,6 +76,8 @@ const (
 	KeyWhatIfShape         Key = "error.what_if.shape"
 	KeyWhatIfToolUnnamed   Key = "error.what_if.tool_unnamed"
 	KeyWhatIfArgsNotObject Key = "error.what_if.arguments_not_object"
+	KeyLanguageUnknown     Key = "error.preferences.language_unknown"
+	KeyPreferenceUnstored  Key = "error.preferences.unstored"
 )
 
 // The notices.
@@ -140,6 +142,8 @@ var english = map[Key]string{
 	KeyWhatIfShape:         "The request is not a what-if: send client, tool and arguments.",
 	KeyWhatIfToolUnnamed:   "Name the tool.",
 	KeyWhatIfArgsNotObject: "The arguments must be a JSON object.",
+	KeyLanguageUnknown:     "Choose English, German or the browser's language.",
+	KeyPreferenceUnstored:  "The choice could not be stored. Check the App's log.",
 
 	KeyNoticePolicyFile: "The policy file {path} is no longer read: the rules on this page decide what an " +
 		"application may do. Remove the file once your rules are set.",

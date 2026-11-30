@@ -31,6 +31,7 @@ var routeBody = map[string]string{
 	"/api/v1/clients/decide":   `{"code":"AAAA-AAAA","approve":false}`,
 	"/api/v1/clients/revoke":   `{"grant":"no-such-grant"}`,
 	"/api/v1/halt":             `{"engage":false}`,
+	"/api/v1/preferences":      `{"language":""}`,
 	"/api/v1/rules/check":      `{"base":"","rules":"{\"version\":1,\"rules\":[]}"}`,
 	"/api/v1/rules":            `{"base":"","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
 	"/api/v1/rules/accept":     `{"shown":"none"}`,
@@ -514,6 +515,49 @@ func TestServedShellSpeaksTheBrowsersLanguage(t *testing.T) {
 		if strings.Contains(got.body, "x</script") || strings.Contains(got.body, "x&lt;/script") {
 			t.Errorf("Accept-Language %q is written into the page:\n%s", header, got.body)
 		}
+	}
+}
+
+// The server as main builds it speaks to each administrator in the
+// language that administrator chose, before the browser's: a choice
+// stored by A gives A German under an English browser and leaves B, with
+// the same browser, in English. The choice is kept in the App's data
+// directory, so it outlives the process.
+func TestServedShellSpeaksEachAdministratorsStoredLanguage(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	shellLang := func(user string) string {
+		t.Helper()
+		req, err := http.NewRequestWithContext(context.Background(), http.MethodGet, r.ingress+panel.ShellPath, http.NoBody)
+		if err != nil {
+			t.Fatal(err)
+		}
+		req.Header.Set("X-Remote-User-Id", user)
+		req.Header.Set("X-Remote-User-Groups", "system-admin")
+		req.Header.Set("Accept-Language", "en-US,en;q=0.9")
+		got := fetchPage(t, http.DefaultClient, req)
+		m := regexp.MustCompile(`<html lang="([^"]*)">`).FindStringSubmatch(got.body)
+		if got.status != http.StatusOK || m == nil {
+			t.Fatalf("%s: status %d:\n%s", user, got.status, got.body)
+		}
+		return m[1]
+	}
+	if got := shellLang("user-a"); got != "en" {
+		t.Fatalf("before a choice: lang %q, want en", got)
+	}
+	got := r.apiSend(t, http.MethodPost, "/api/v1/preferences", `{"language":"de"}`, "user-a", "system-admin", r.pageToken(t))
+	if got.status != http.StatusOK || !strings.Contains(got.body, `"resolved":"de"`) {
+		t.Fatalf("choose de: status %d: %s", got.status, got.body)
+	}
+	if got := shellLang("user-a"); got != "de" {
+		t.Errorf("user A after choosing de: lang %q", got)
+	}
+	if got := shellLang("user-b"); got != "en" {
+		t.Errorf("user B, who chose nothing: lang %q", got)
+	}
+	stored, err := os.ReadFile(filepath.Join(r.dataDir, "preferences.json"))
+	if err != nil || !strings.Contains(string(stored), `"user-a"`) || !strings.Contains(string(stored), `"de"`) {
+		t.Errorf("the choice is not in the data directory: %v\n%s", err, stored)
 	}
 }
 
