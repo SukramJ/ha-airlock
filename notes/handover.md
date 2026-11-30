@@ -3,7 +3,7 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — 0.30.0-dev measured; next: ADR 0008 (configuration that acts)
+## 2026-11-30 — 0.30.0-dev measured; ADR 0008 written; next: its step 1
 
 - The owner updated the App to 0.30.0-dev. Measured on the instance over
   the public origin and over Ingress (session from
@@ -65,14 +65,25 @@ appended to; the history is in git.
     deleted after use.
   - R2 tool calls do not block: they park and return.
 
-**Next:** ADR 0008.
+**ADR 0008 written** (`docs/adr/0008-…`), from Fable's fact note
+`notes/adr0008-fact-note.md`; Fable read the ADR once against the note
+and its 13 findings are in.
 
-- Fable writes the fact note: the open reads in the brief's "Unverified",
-  and the brief's citations re-read at the pin.
-- Opus writes the ADR.
-- Fable reads the ADR once against its note.
-- Then slice 1 (a REST call kind and confinement to the declared
-  endpoints).
+- The owner decided four more points on 2026-11-30, all as recommended:
+  - the indirect domains `script`, `automation`, `scene` and `group` are
+    refused in code;
+  - no template in the first cut; the entities that triggers and
+    conditions name are decided for `read`;
+  - triggers: `state`, `numeric_state`, `time`, `time_pattern`, `sun`,
+    `zone` and `homeassistant` only;
+  - deleting comes later, after a measured delete and undo.
+- The brief's slice cut is superseded by the ADR's *Order of building*.
+- Open reads are under the ADR's *Unverified*. Before step 3 is built,
+  Fable reads `CONDITION_SCHEMA` and the full trigger schemas.
+
+**Next:** step 1 of ADR 0008 in a fresh session: a REST call kind in
+`hacore`, and a connection confined to each tool's declared `Endpoints`,
+guarded through the composition root.
 
 ## Before: 2026-11-30 — step 6, slice 5-5 merged (OAuth pages, #113, 0.30.0-dev): slice 5 complete
 
