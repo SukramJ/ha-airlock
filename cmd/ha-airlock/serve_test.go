@@ -859,8 +859,17 @@ func TestHelperIsChangedOnlyAfterApprovalAndIsJournalled(t *testing.T) {
 	if got.status != http.StatusOK || updates() != 2 {
 		t.Fatalf("undo: status %d, %d updates:\n%s", got.status, updates(), got.body)
 	}
-	if audited := r.auditText(t); !strings.Contains(audited, `"event":"change_undone"`) || !strings.Contains(audited, `"approver":"admin-user-id"`) {
-		t.Errorf("the audit log does not record the undo:\n%s", audited)
+	// The undo's own record names the administrator the guard named; the
+	// approval before it names the same user, so only that line counts.
+	audited := r.auditText(t)
+	var undoLine string
+	for line := range strings.SplitSeq(audited, "\n") {
+		if strings.Contains(line, `"event":"change_undone"`) {
+			undoLine = line
+		}
+	}
+	if !strings.Contains(undoLine, `"approver":"admin-user-id"`) {
+		t.Errorf("the audit log does not record the undo by the administrator:\n%s", audited)
 	}
 	if again := r.changes(t); again[0].Undoable {
 		t.Error("a change that was undone can be undone again")

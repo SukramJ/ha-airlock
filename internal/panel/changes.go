@@ -181,9 +181,9 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 		errors.Is(err, gate.ErrChangedSince), errors.Is(err, gate.ErrRuleLabel):
 		writeError(w, http.StatusConflict, "Not undone: "+err.Error())
 	default:
-		writeError(w, http.StatusInternalServerError, "The undo did not complete: "+err.Error())
+		writeError(w, http.StatusInternalServerError, "The undo reported a problem: "+err.Error())
 	}
-	a.logger.WarnContext(r.Context(), "undo", slog.Any("error", err))
+	a.logger.WarnContext(r.Context(), "undo", slog.String("change", asked.ID), slog.String("user", userID), slog.Any("error", err))
 }
 
 // readBody decodes a request that is exactly one JSON value into v. A

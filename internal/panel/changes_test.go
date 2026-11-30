@@ -105,6 +105,24 @@ func TestChangesAreListedFieldByField(t *testing.T) {
 	}
 }
 
+// A caller the guard refuses never reaches the journal.
+func TestARefusedCallerUndoesNothing(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	for name, c := range map[string]caller{
+		"nobody":                  {},
+		"administrator, no token": {admin: true, user: "admin-id"},
+		"user with the token":     {user: "user-id", token: f.guard.Token()},
+	} {
+		if status, _, _ := f.do(t, c, http.MethodPost, "/api/v1/changes/undo", "application/json", strings.NewReader(`{"id":"c3"}`)); status != http.StatusForbidden {
+			t.Errorf("%s: status %d", name, status)
+		}
+	}
+	if len(f.changes.undone) != 0 {
+		t.Fatalf("a refused caller undid %v", f.changes.undone)
+	}
+}
+
 func TestAnEmptyJournalIsAnEmptyList(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, rulestore.View{}, false)

@@ -108,8 +108,12 @@ that is the case is checked when you press the button.
 
 Only an administrator can undo, on this page. An application cannot: if
 it wants a change back, it asks for the opposite change and waits for your
-approval. Undo also works while the kill switch is engaged. Every undo,
-and every refused one, is in the audit log with your user.
+approval. Undo also works while the kill switch is engaged. Every undo
+that reached Home Assistant, and every one refused because the object
+has changed since or is a label the rules name, is in the audit log with
+your user. An undo of a change the journal does not hold, that was not
+made or was undone already is refused without an audit record; the App's
+log notes it with your user.
 
 A change whose write failed is listed as "not made" and has nothing to
 undo.
