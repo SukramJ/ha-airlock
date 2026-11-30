@@ -818,7 +818,7 @@ func TestRuleSetThatIsNotTheOneRecordedRefusesEveryCallAndRecordsIt(t *testing.T
 		t.Fatalf("%d audit records, want %d", len(records), len(catalog.Tiers()))
 	}
 	for _, r := range records {
-		if r["decision"] != "rules_broken" || r["result"] != "refused" {
+		if r["decision"] != "rules_broken" || r["result"] != "refused" || r["rules_hash"] != nil {
 			t.Errorf("audit record = %v", r)
 		}
 	}

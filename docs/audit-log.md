@@ -34,12 +34,14 @@ App the file is `/data/audit.jsonl`.
   `rules_hash` the SHA-256 of the rule file after the change
   (`docs/rules.md`).
 - An entry with `event` `tool_call` carries the `rules_hash` of the rule
-  set the call was decided under: the hash the last `rules` entry before
-  it names, and the one a what-if of the same call on the sidebar page
-  names. A call refused before the rules are read — `unauthenticated`,
-  `halted`, `rate_limited`, `rules_broken` — carries none. An entry with
-  `event` `change_undone` carries it where the undo read the rules: the
-  undo of a change to a label.
+  set the call was decided under, the one a what-if of the same call on
+  the sidebar page names. The set is read once, when the call begins: a
+  `rules` entry for a change made while the call ran can stand before the
+  call's own entry, which still names the set it ran under. A call
+  refused before the rules are read — `unauthenticated`, `halted`,
+  `rate_limited`, `rules_broken` — carries none. An entry with `event`
+  `change_undone` carries it where the undo decided by the rules: the
+  undo of a change to a label, while the rules can be read.
 
 The file is created readable and writable by its owner only, and every line
 is flushed to stable storage before the append returns.

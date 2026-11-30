@@ -865,7 +865,10 @@ func (g *Gate) Undo(ctx context.Context, id, by string) error {
 	if tool.Kind == catalog.KindLabel {
 		set, hash, err := g.rules.InForce()
 		entry.RulesHash = hash
-		if err != nil || slices.Contains(labelsNamed(set), change.Object) {
+		if err != nil {
+			return fail("not undone: change "+change.ID+": the owner's rules cannot be read, so no label is changed back", ErrRuleLabel)
+		}
+		if slices.Contains(labelsNamed(set), change.Object) {
 			return fail("not undone: change "+change.ID+": the object is a label the owner's rules name", ErrRuleLabel)
 		}
 	}

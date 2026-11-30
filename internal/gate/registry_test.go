@@ -231,7 +231,7 @@ func TestUndoOfAChangeToALabelARuleNowNamesIsRefused(t *testing.T) {
 	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); !errors.Is(err, gate.ErrRuleLabel) {
 		t.Fatalf("undo while the rules are broken: %v", err)
 	}
-	if r := lastRecord(t, f); r["rules_hash"] != nil {
+	if r := lastRecord(t, f); r["rules_hash"] != nil || !strings.Contains(r["result"].(string), "rules cannot be read") {
 		t.Fatalf("an undo refused while the rules are broken names a set: %v", r)
 	}
 	f.rules.broken.Store(false)
