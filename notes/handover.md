@@ -3,10 +3,10 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — step 6, slice 1 built (0.14.0-dev)
+## 2026-11-30 — step 6, slice 1 merged and measured (0.14.0-dev)
 
 **State.** Step 6 slice 1 of ADR 0007 (`notes/adr0007-step6-plan.md`)
-is built on `feature/panel-json-api`: `internal/panel` holds the guard
+is merged (#65): `internal/panel` holds the guard
 (administrator from the Supervisor's headers, one token per process) and
 the JSON routes `GET api/v1/status` (version, halted, rules hash, rules
 broken), `api/v1/rules`, `api/v1/audit?before=` (records as the file
@@ -15,23 +15,28 @@ behind `Guard.Protect`; a non-GET must be JSON ≤ 64 KiB. The forms carry
 the same token (`newSidebar` in `cmd/ha-airlock/serve.go`). The stale
 "policy still does" sentence is replaced; the audit page shows
 "filtered · N omitted". The bundle hash in the status comes with slice 2,
-when there is a bundle. Neither the list refusal (0.13.0-dev) nor this
-slice is measured on the instance yet.
+when there is a bundle.
+
+**Measured on the instance (2026-11-30, App 0.14.0-dev).** Through an
+ingress session opened over Core's WebSocket (`supervisor/ingress/info`,
+`supervisor/api` `/ingress/session`): `GET api/v1/status` with the
+page's token 200 (version, `halted:false`, rules hash); without the
+header and with a wrong token 403 — the control. `api/v1/rules` and
+`api/v1/audit` 200. List refusal: `input_boolean_list` returned three
+helpers with `allow-read-all` on (control, audit seq 104 `allow`); with
+the rule disabled through the rules form it was refused (seq 106,
+`deny`, "refused: no rule allows it"); restored, the hash is back at
+`d1074aa8…` and the list returns the three helpers again.
 
 **Next steps, in order.**
 
-1. Measure on the instance: the list refusal (disable `allow-read-all`
-   for a moment), then the API — in the browser's console on the
-   sidebar page, `fetch("api/v1/status", {headers: {"X-Airlock-Token":
-   document.querySelector("[name=csrf]").value}})` answers 200, without
-   the header 403.
-2. Before slice 2: a Fable read of the same-origin limit (plan,
+1. Before slice 2: a Fable read of the same-origin limit (plan,
    *Inferred, not measured*), and its sentence in ADR 0007.
-3. Slice 2 (bundle and pipeline), per the plan.
-4. Owner to judge: the reworded ADR 0007 bullet "For a write, the
+2. Slice 2 (bundle and pipeline), per the plan.
+3. Owner to judge: the reworded ADR 0007 bullet "For a write, the
    decision is not taken from a cache"; whether each tool_call record
    carries the rules hash.
-5. Later: decide the members of groups / switch_as_x / template
+4. Later: decide the members of groups / switch_as_x / template
    entities instead of refusing them (ADR 0007 amendment, Fable read of
    Core first).
 
@@ -47,8 +52,8 @@ refused undo on a running system; the state of an
 state-reading tools. Not built: the sidebar page showing the rules in
 force; `remote` profile redaction; audit log rotation; repair of a torn
 audit line; moving the forms out of `internal/oauth` (step 6, slice 4). The owner:
-revoke the two tokens pasted in chat (2026-11-15 and 2026-11-29; not
-confirmed).
+revoke the three tokens pasted in chat (2026-11-15, 2026-11-29 and
+2026-11-30; not confirmed).
 
 **How to work with the instance.** Writes need the owner's approval and a
 target the owner names (`CLAUDE.md`). A parked call waits five minutes; the
@@ -63,6 +68,12 @@ that token is not there**: the owner provides one, kept outside the
 repository.
 
 **Lessons.**
+
+- The panel can be measured without a browser: with an admin token, open
+  an ingress session over Core's WebSocket and call
+  `/api/hassio_ingress/<entry>/` with the cookie `ingress_session`; the
+  page's `csrf` field is the API token. The App's `info` is not on Core's
+  REST proxy; `supervisor/ingress/info` gives the version.
 
 - The rules page replaces the whole set: give the owner the full file,
   `{"version": 1, "rules": [...]}`, never a fragment. A rule's selector
