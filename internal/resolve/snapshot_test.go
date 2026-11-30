@@ -32,7 +32,10 @@ func snapshot(t *testing.T, h *home, app string, ids []string) *resolve.Snapshot
 
 // A filtered read decides each item by the target the snapshot gives it;
 // that target must be the one a named call is decided by, or a rule would
-// deny an entity in one tool and let it through in another.
+// deny an entity in one tool and let it through in another. The same holds
+// for whether it is the App's own and whether it acts on others: the page
+// that shows the rules in force decides from a snapshot what the gate
+// decides from the registries.
 func TestSnapshotResolvesLikeEntity(t *testing.T) {
 	const app = "816cd011_ha_airlock"
 	r := read(t, house(), app)
@@ -52,6 +55,9 @@ func TestSnapshotResolvesLikeEntity(t *testing.T) {
 		ownWant, _ := r.OwnApp(want)
 		if own, err := s.OwnApp(got); err != nil || own != ownWant {
 			t.Errorf("%s: own %t, %v; want %t", id, own, err, ownWant)
+		}
+		if got, want := s.Forwards(got), r.Forwards(want); got != want {
+			t.Errorf("%s: forwards %t, want %t", id, got, want)
 		}
 	}
 	for _, id := range []string{"hallway", "cellar", "attic"} {
