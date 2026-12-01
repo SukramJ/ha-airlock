@@ -505,11 +505,11 @@ func TestReadFiltersTheWholeLog(t *testing.T) {
 		before uint64
 		want   string
 	}{
-		"decision":               {audit.Filter{Decision: "deny"}, 0, "[151 3]"},
-		"decision and client":    {audit.Filter{Decision: "deny", Client: "client-a"}, 0, "[3]"},
-		"tool":                   {audit.Filter{Tool: "light_turn_on"}, 0, "[3]"},
-		"older than a match":     {audit.Filter{Decision: "deny"}, 151, "[3]"},
-		"a value never recorded": {audit.Filter{Decision: "ask"}, 0, "[]"},
+		"decision":               {audit.Filter{Decision: []string{"deny"}}, 0, "[151 3]"},
+		"decision and client":    {audit.Filter{Decision: []string{"deny"}, Client: []string{"client-a"}}, 0, "[3]"},
+		"tool":                   {audit.Filter{Tool: []string{"light_turn_on"}}, 0, "[3]"},
+		"older than a match":     {audit.Filter{Decision: []string{"deny"}}, 151, "[3]"},
+		"a value never recorded": {audit.Filter{Decision: []string{"ask"}}, 0, "[]"},
 	} {
 		page, err := log.Read(context.Background(), tc.before, 25, tc.filter)
 		if err != nil {
@@ -523,6 +523,62 @@ func TestReadFiltersTheWholeLog(t *testing.T) {
 
 // A filter narrows what is returned, never what is checked: a changed line
 // the filter does not select still breaks the chain.
+func TestReadCountsTheWholeLogByFacetAndQuery(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	log, err := audit.Open(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	for i := range 300 {
+		entry := audit.Entry{Event: "tool_call", Client: "client-a", Tool: "states_get", Decision: "allow", Rules: []string{"read-all"}}
+		switch i {
+		case 2:
+			entry.Decision, entry.Tool, entry.Rules = "deny", "light_turn_on", nil
+			entry.Arguments = json.RawMessage(`{"entity_id":"light.Kitchen"}`)
+		case 150:
+			entry.Decision, entry.Client = "deny", "client-b"
+		case 200:
+			entry.Decision = "ask"
+		}
+		if _, err := log.Append(context.Background(), entry); err != nil {
+			t.Fatalf("append %d: %v", i, err)
+		}
+	}
+
+	for name, tc := range map[string]struct {
+		filter audit.Filter
+		before uint64
+		want   string
+		total  int
+		facets string
+	}{
+		// A page of one: the total and the counts still speak of every record.
+		"no filter": {audit.Filter{}, 0, "[300]", 300, "decision map[allow:297 ask:1 deny:2] client map[client-a:299 client-b:1]"},
+		// Several values of one facet: either is selected. The decision
+		// facet ignores its own selection, the client facet does not.
+		"two decisions":       {audit.Filter{Decision: []string{"deny", "ask"}}, 0, "[201]", 3, "decision map[allow:297 ask:1 deny:2] client map[client-a:2 client-b:1]"},
+		"decision and client": {audit.Filter{Decision: []string{"deny"}, Client: []string{"client-a"}}, 0, "[3]", 1, "decision map[allow:297 ask:1 deny:1] client map[client-a:1 client-b:1]"},
+		// The query reads the arguments, letter case aside.
+		"query in the arguments": {audit.Filter{Query: "LIGHT.kitchen"}, 0, "[3]", 1, "decision map[deny:1] client map[client-a:1]"},
+		"a page further back":    {audit.Filter{Decision: []string{"deny"}}, 151, "[3]", 2, "decision map[allow:297 ask:1 deny:2] client map[client-a:1 client-b:1]"},
+		"a value never recorded": {audit.Filter{Decision: []string{"never"}}, 0, "[]", 0, "decision map[allow:297 ask:1 deny:2] client map[]"},
+	} {
+		page, err := log.Read(context.Background(), tc.before, 1, tc.filter)
+		if err != nil {
+			t.Fatalf("%s: read: %v", name, err)
+		}
+		facets := fmt.Sprintf("decision %v client %v", page.Facets[audit.FacetDecision], page.Facets[audit.FacetClient])
+		if more := page.Total > len(page.Records) && tc.before == 0; page.More != more {
+			t.Errorf("%s: more %t, want %t", name, page.More, more)
+		}
+		if got := fmt.Sprint(seqs(page.Records)); got != tc.want || page.Total != tc.total || facets != tc.facets || page.Verified != 300 {
+			t.Errorf("%s: page %s, total %d, %s, verified %d;\nwant %s, %d, %s, 300", name, got, page.Total, facets, page.Verified, tc.want, tc.total, tc.facets)
+		}
+	}
+}
+
 func TestReadReportsABreakTheFilterDoesNotSelect(t *testing.T) {
 	t.Parallel()
 	log, path := openLog(t, 4)
@@ -530,7 +586,7 @@ func TestReadReportsABreakTheFilterDoesNotSelect(t *testing.T) {
 	lines[1] = strings.Replace(lines[1], "tool_1", "tool_x", 1)
 	writeLines(t, path, lines)
 
-	page, err := log.Read(context.Background(), 0, 10, audit.Filter{Tool: "tool_0"})
+	page, err := log.Read(context.Background(), 0, 10, audit.Filter{Tool: []string{"tool_0"}})
 	if !errors.Is(err, audit.ErrBroken) || !strings.Contains(err.Error(), "line 2") {
 		t.Fatalf("read error = %v, want ErrBroken at line 2", err)
 	}

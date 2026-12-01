@@ -380,16 +380,30 @@ export interface AuditFilter {
   tool: string;
 }
 
+// The answer of api/v1/audit: the list shape with the chain's state.
+interface AuditList {
+  items: AuditRecord[];
+  total: number;
+  next?: string;
+  verified: number;
+  broken?: string;
+}
+
 // getAudit reads the records older than before that match the filter; 0
 // reads the newest.
-export function getAudit(before: number, filter: AuditFilter): Promise<AuditPage> {
+export async function getAudit(before: number, filter: AuditFilter): Promise<AuditPage> {
   const query = new URLSearchParams();
   if (before > 0) {
-    query.set("before", String(before));
+    query.set("after", String(before));
   }
   setFilled(query, filter);
   const text = query.toString();
-  return getJSON<AuditPage>(text ? `api/v1/audit?${text}` : "api/v1/audit");
+  const list = await getJSON<AuditList>(text ? `api/v1/audit?${text}` : "api/v1/audit");
+  const page: AuditPage = { records: list.items, verified: list.verified, older: Number(list.next ?? 0) };
+  if (list.broken !== undefined) {
+    page.broken = list.broken;
+  }
+  return page;
 }
 
 // One field of a changed object, before and after, each as the JSON it is.

@@ -25,6 +25,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"time"
 )
@@ -242,24 +243,167 @@ type Page struct {
 	// Verified is the number of lines, counted from the start of the log,
 	// whose chain holds.
 	Verified uint64
+	// Total is the number of records in the whole log the filter selects,
+	// whatever page was asked for.
+	Total int
+	// More reports whether records older than the page's oldest are
+	// selected too.
+	More bool
+	// Facets counts, for each facet, the records of the whole log by their
+	// value: those the filter selects when the facet's own selection is
+	// left out, so a facet shows what choosing another of its values would
+	// find. A record with no value for a facet is not counted under it.
+	Facets map[Facet]map[string]int
 }
 
 // maxPage bounds the number of records one Read returns.
 const maxPage = 500
 
-// Filter selects records by what the gate recorded. An empty field selects
-// every value; a set field selects records that carry exactly that value.
+// Facet names a field of an entry by which records are selected and
+// counted.
+type Facet string
+
+// The facets of the log.
+const (
+	FacetDecision Facet = "decision"
+	FacetClient   Facet = "client"
+	FacetTool     Facet = "tool"
+	FacetEvent    Facet = "event"
+	FacetRule     Facet = "rule"
+)
+
+// Facets are every facet of the log, in the order they are shown.
+var Facets = []Facet{FacetDecision, FacetClient, FacetTool, FacetEvent, FacetRule}
+
+// values returns what the entry records for the facet: one value, or for
+// rules every rule that set the effect.
+func (e *Entry) values(f Facet) []string {
+	var one string
+	switch f {
+	case FacetDecision:
+		one = e.Decision
+	case FacetClient:
+		one = e.Client
+	case FacetTool:
+		one = e.Tool
+	case FacetEvent:
+		one = e.Event
+	case FacetRule:
+		return e.Rules
+	}
+	if one == "" {
+		return nil
+	}
+	return []string{one}
+}
+
+// Filter selects records by what the gate recorded. Within a facet a record
+// is selected when it carries any of the values; across facets, when every
+// facet selects it. A facet with no values selects every record.
 type Filter struct {
-	Decision string
-	Client   string
-	Tool     string
+	Decision []string
+	Client   []string
+	Tool     []string
+	Event    []string
+	Rule     []string
+	// Query selects records whose text holds it, letter case aside: the
+	// event, client, tool, decision, rules, approver, result and the
+	// arguments as they were recorded (redacted before they were written).
+	// Empty selects every record.
+	Query string
+}
+
+// selection returns the filter's values for the facet.
+func (f *Filter) selection(facet Facet) []string {
+	switch facet {
+	case FacetDecision:
+		return f.Decision
+	case FacetClient:
+		return f.Client
+	case FacetTool:
+		return f.Tool
+	case FacetEvent:
+		return f.Event
+	case FacetRule:
+		return f.Rule
+	}
+	return nil
+}
+
+// selects reports whether the facet's selection takes the entry.
+func (f *Filter) selects(facet Facet, e *Entry) bool {
+	want := f.selection(facet)
+	if len(want) == 0 {
+		return true
+	}
+	for _, v := range e.values(facet) {
+		for _, w := range want {
+			if v == w {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// holds reports whether the entry's text holds the query, which is folded
+// to lower case already.
+func holds(e *Entry, query string) bool {
+	if query == "" {
+		return true
+	}
+	for _, field := range []string{e.Event, e.Client, e.Tool, e.Decision, e.Approver, e.Result, string(e.Arguments)} {
+		if strings.Contains(strings.ToLower(field), query) {
+			return true
+		}
+	}
+	for _, rule := range e.Rules {
+		if strings.Contains(strings.ToLower(rule), query) {
+			return true
+		}
+	}
+	return false
 }
 
 // Matches reports whether the record's entry is one the filter selects.
 func (f Filter) Matches(e *Entry) bool {
-	return (f.Decision == "" || e.Decision == f.Decision) &&
-		(f.Client == "" || e.Client == f.Client) &&
-		(f.Tool == "" || e.Tool == f.Tool)
+	if !holds(e, strings.ToLower(f.Query)) {
+		return false
+	}
+	for _, facet := range Facets {
+		if !f.selects(facet, e) {
+			return false
+		}
+	}
+	return true
+}
+
+// count adds the entry to the facets and reports whether the filter selects
+// it. A facet counts the entry when every other part of the filter selects
+// it.
+func (f *Filter) count(e *Entry, query string, facets map[Facet]map[string]int) bool {
+	if !holds(e, query) {
+		return false
+	}
+	missed, miss := 0, Facet("")
+	for _, facet := range Facets {
+		if !f.selects(facet, e) {
+			missed++
+			miss = facet
+			if missed > 1 {
+				return false
+			}
+		}
+	}
+	for _, facet := range Facets {
+		if missed == 1 && facet != miss {
+			continue
+		}
+		for _, v := range e.values(facet) {
+			facets[facet][v]++
+		}
+	}
+	return missed == 0
 }
 
 // Read returns up to limit records older than the one numbered before that
@@ -292,15 +436,28 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 	// ring holds the last limit records seen, oldest at next.
 	ring := make([]Record, 0, limit)
 	next := 0
+	query := strings.ToLower(filter.Query)
+	facets := make(map[Facet]map[string]int, len(Facets))
+	for _, facet := range Facets {
+		facets[facet] = map[string]int{}
+	}
+	total, older := 0, 0
 	summary, err := walk(io.LimitReader(file, info.Size()), func(r Record) error {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("read audit log: %w", err)
 		}
 		// The chain is verified over every line whatever the filter: a
-		// filter narrows what is returned, never what is checked.
-		if (before != 0 && r.Seq >= before) || !filter.Matches(&r.Entry) {
+		// filter narrows what is returned, never what is checked. The total
+		// and the facets speak of the whole log, the page only of what is
+		// older than before.
+		if !filter.count(&r.Entry, query, facets) {
 			return nil
 		}
+		total++
+		if before != 0 && r.Seq >= before {
+			return nil
+		}
+		older++
 		if len(ring) < limit {
 			ring = append(ring, r)
 			return nil
@@ -309,7 +466,7 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 		next = (next + 1) % limit
 		return nil
 	})
-	page := Page{Verified: summary.Records, Records: make([]Record, 0, len(ring))}
+	page := Page{Verified: summary.Records, Total: total, More: older > len(ring), Facets: facets, Records: make([]Record, 0, len(ring))}
 	for i := range ring {
 		page.Records = append(page.Records, ring[(next+len(ring)-1-i)%len(ring)])
 	}

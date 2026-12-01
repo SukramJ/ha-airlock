@@ -86,12 +86,21 @@ filtered shows its count beside the decision: "filtered · 3 omitted";
 the rules that set a decision are named below it.
 
 The page reads the same records as JSON from `api/v1/audit`, newest
-first: `?limit=` records at a time (25 when it names none, at most 200),
-`?before=N` returns the ones older than record `N`, and `older` names the
-`N` of the next page (0 when there is none). `?decision=`, `?client=` and
-`?tool=` return only the records with exactly that value. The whole chain
-is checked whatever the filter: a break is reported even when the
-filter selects none of the records around it.
+first, in the shape every list of the page answers in: `items`, `total`,
+`next` and `facets`, beside `verified` and `broken`. `?limit=` sets the
+records of one page (25 when it names none, at most 200); `?after=N`
+returns the ones older than record `N`, and `next` names the `N` of the
+next page (absent on the last). `?decision=`, `?client=`, `?tool=`,
+`?event=` and `?rule=` select by a field; each may be repeated, and a
+record with any of the values is selected, while different fields must
+all select it. `?q=` selects the records whose text holds it, letter case
+aside: the event, client, tool, decision, rules, approver, result and the
+arguments as they were written (redacted before). `total` counts every
+record of the log the request selects, whatever the page; `facets` counts
+the records of the whole log by decision, client, tool, event and rule,
+each leaving out its own selection, so it shows what choosing another
+value would find. The whole chain is checked whatever the filter: a break
+is reported even when the filter selects none of the records around it.
 Each record holds `seq`, `time`, `hash` and the fields of `entry` above,
 in full. The route answers only an administrator, through Ingress, with
 the token the page carries.

@@ -253,37 +253,42 @@ type record struct {
 	audit.Entry
 }
 
-// auditLog returns up to limit records older than before that the filters
-// decision, client and tool select, newest first. The log applies the
-// filters to all of itself, so an empty page says no record matches, not
-// that none matches among those one page would hold. Older is the before of
-// the next page, or 0 when there is none. A log whose chain breaks returns
-// the records before the break and says where it broke, whatever the
-// filters.
+// auditLog returns up to limit records older than after that the filter
+// selects, newest first, in the page's list shape. The facets decision,
+// client, tool, event and rule each take several values (any of them
+// selects a record), q searches the records' text, arguments included.
+// The log applies the filter to all of itself: total and the facets count
+// the whole log, and an empty page says no record matches. Next is the
+// after of the next page, empty when there is none. A log whose chain
+// breaks returns the records before the break and says where it broke,
+// whatever the filter.
 func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	query := r.URL.Query()
-	var before uint64
-	if raw := query.Get("before"); raw != "" {
+	var after uint64
+	if raw := query.Get("after"); raw != "" {
 		n, err := strconv.ParseUint(raw, 10, 64)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, KeyAuditRecordNumber)
 			return
 		}
-		before = n
+		after = n
 	}
 	limit, ok := pageLimit(query.Get("limit"), auditPageSize, auditPageMax)
 	if !ok {
 		writeError(w, http.StatusBadRequest, KeyPageLimit)
 		return
 	}
-	filter := audit.Filter{Decision: query.Get("decision"), Client: query.Get("client"), Tool: query.Get("tool")}
-	page, err := a.audit.Read(r.Context(), before, limit, filter)
+	filter := audit.Filter{
+		Decision: selected(query, string(audit.FacetDecision)), Client: selected(query, string(audit.FacetClient)),
+		Tool: selected(query, string(audit.FacetTool)), Event: selected(query, string(audit.FacetEvent)),
+		Rule: selected(query, string(audit.FacetRule)), Query: query.Get("q"),
+	}
+	page, err := a.audit.Read(r.Context(), after, limit, filter)
 	out := struct {
-		Records  []record `json:"records"`
-		Verified uint64   `json:"verified"`
-		Broken   string   `json:"broken,omitempty"`
-		Older    uint64   `json:"older"`
-	}{Records: make([]record, 0, len(page.Records)), Verified: page.Verified}
+		list[record]
+		Verified uint64 `json:"verified"`
+		Broken   string `json:"broken,omitempty"`
+	}{list: list[record]{Items: make([]record, 0, len(page.Records)), Total: page.Total, Facets: map[string][]facetValue{}}, Verified: page.Verified}
 	switch {
 	case errors.Is(err, audit.ErrBroken):
 		out.Broken = err.Error()
@@ -294,10 +299,13 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	for i := range page.Records {
 		rec := &page.Records[i]
-		out.Records = append(out.Records, record{Seq: rec.Seq, Time: rec.Time.UTC(), Hash: rec.Hash, Entry: rec.Entry})
+		out.Items = append(out.Items, record{Seq: rec.Seq, Time: rec.Time.UTC(), Hash: rec.Hash, Entry: rec.Entry})
 	}
-	if n := len(page.Records); n == limit && page.Records[n-1].Seq > 1 {
-		out.Older = page.Records[n-1].Seq
+	for _, facet := range audit.Facets {
+		out.Facets[string(facet)] = facetValues(page.Facets[facet], nil)
+	}
+	if n := len(page.Records); page.More && n > 0 {
+		out.Next = strconv.FormatUint(page.Records[n-1].Seq, 10)
 	}
 	writeJSON(w, out)
 }
