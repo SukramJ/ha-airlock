@@ -62,6 +62,22 @@ func (k Kind) Acts() bool {
 	return k == KindScene || k == KindScript || k == KindAutomation
 }
 
+// EditorPlatform returns the platform of the entities that stand for
+// configuration of the kind's editor, whose unique id is the editor's key,
+// and false for a kind without such an editor.
+func (k Kind) EditorPlatform() (string, bool) {
+	switch k {
+	case KindScene:
+		return scenePlatform, true
+	case KindScript:
+		return scriptPlatform, true
+	case KindAutomation:
+		return automationPlatform, true
+	case KindHelper, KindArea, KindLabel, KindEntity, KindDashboard:
+	}
+	return "", false
+}
+
 // Kinds returns every kind of configuration.
 func Kinds() []Kind {
 	return []Kind{KindHelper, KindArea, KindLabel, KindEntity, KindScene, KindScript, KindAutomation, KindDashboard}

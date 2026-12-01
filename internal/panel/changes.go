@@ -33,7 +33,7 @@ const (
 // if the object is still as the change left it and records what it did.
 type Changes interface {
 	List() []changes.Change
-	Undo(ctx context.Context, id, by string) error
+	Undo(ctx context.Context, id string, by changes.Admin) error
 }
 
 // ChangeView is a configuration change laid out field by field, as the
@@ -205,7 +205,7 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 		m := &made[i]
 		var undone *changes.Undo
 		if m.Undone != nil {
-			undone = &changes.Undo{By: m.Undone.By, Time: m.Undone.Time.UTC()}
+			undone = &changes.Undo{By: m.Undone.By, ByName: m.Undone.ByName, Time: m.Undone.Time.UTC()}
 		}
 		out = append(out, madeChange{
 			ID: m.ID, Time: m.Time.UTC(), Client: m.Client, ClientName: names[m.Client], Tool: m.Tool,
@@ -238,7 +238,7 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 		writeError(w, http.StatusBadRequest, KeyChangeUnnamed)
 		return
 	}
-	err := a.changes.Undo(r.Context(), asked.ID, userID)
+	err := a.changes.Undo(r.Context(), asked.ID, changes.Admin{ID: userID, Name: r.Header.Get(HeaderUserDisplayName)})
 	switch {
 	case err == nil:
 		writeJSON(w, struct {

@@ -477,14 +477,23 @@ All notable changes to ha-airlock are recorded here. The format follows
 - A change is titled by its object's names, before and after, read from
   the recorded states: "automation A → B changed (automation.x)"
   (0.37.0-dev).
+- An undo records the name Home Assistant shows for the administrator
+  (the Supervisor's `X-Remote-User-Display-Name`) beside the user id; the
+  changes card shows the name. Undos recorded before keep the id
+  (0.37.0-dev).
 
 ### Fixed
 
-- A standing change of a scene, script or automation the editor no
-  longer holds was listed as undecided when another object had since taken
-  its entity id. The entity's unique id must now be the change's editor
-  key, else the object is gone and the change is not listed. Measured on
-  the owner's instance with 0.36.0-dev (0.37.0-dev).
+- The card "What ha-airlock wrote that acts" found a scene, script or
+  automation by the entity id its change recorded. Once that id belonged
+  to another object, the card judged the wrong object: a change whose
+  object the editor no longer held was listed as undecided (measured on the
+  owner's instance with 0.36.0-dev), and an object whose entity the owner
+  had renamed was decided on the entity that took its old id. The object
+  is now found by its editor key, the entity's unique id in the entity
+  registry: under its new id once renamed, left out when neither the
+  editor nor an entity holds the key, undecided when the editor holds it
+  but no entity does (0.37.0-dev).
 - The card "What ha-airlock wrote that acts" showed an allowed item's
   entities as empty bullets: `api/v1/written` sent their fields as `ID`,
   `Name`, `Rules` and `Use`, the page reads `id`, `name`, `rules` and

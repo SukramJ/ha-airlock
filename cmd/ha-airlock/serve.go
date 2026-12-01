@@ -55,7 +55,9 @@ type changeLog struct {
 
 func (c changeLog) List() []changes.Change { return c.journal.List() }
 
-func (c changeLog) Undo(ctx context.Context, id, by string) error { return c.gate.Undo(ctx, id, by) }
+func (c changeLog) Undo(ctx context.Context, id string, by changes.Admin) error {
+	return c.gate.Undo(ctx, id, by)
+}
 
 // approvalNotice returns what tells the owner, in Home Assistant, that an
 // approval is waiting, and takes the notice away when none is. The notice

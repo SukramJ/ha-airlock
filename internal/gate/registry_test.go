@@ -14,6 +14,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
@@ -222,14 +223,14 @@ func TestUndoOfAChangeToALabelARuleNowNamesIsRefused(t *testing.T) {
 		ID: "others", Enabled: false, Subject: rules.Selector{Labels: []string{"other"}}, Classes: []rules.Class{rules.Control}, Effect: rules.Deny,
 	})
 	f.rules.put(naming)
-	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); !errors.Is(err, gate.ErrRuleLabel) || states["other"] != `{"name":"Others"}` {
+	if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); !errors.Is(err, gate.ErrRuleLabel) || states["other"] != `{"name":"Others"}` {
 		t.Fatalf("undo: %v, state %s", err, states["other"])
 	}
 	if r := lastRecord(t, f); r["event"] != "change_undone" || r["rules_hash"] != setHash(naming) {
 		t.Fatalf("the refused undo does not name the set it was decided under: %v", r)
 	}
 	f.rules.broken.Store(true)
-	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); !errors.Is(err, gate.ErrRuleLabel) {
+	if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); !errors.Is(err, gate.ErrRuleLabel) {
 		t.Fatalf("undo while the rules are broken: %v", err)
 	}
 	if r := lastRecord(t, f); r["rules_hash"] != nil || !strings.Contains(r["result"].(string), "rules cannot be read") {
@@ -237,7 +238,7 @@ func TestUndoOfAChangeToALabelARuleNowNamesIsRefused(t *testing.T) {
 	}
 	f.rules.broken.Store(false)
 	f.rules.put(registryRules())
-	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil || states["other"] != `{"name":"Other"}` {
+	if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); err != nil || states["other"] != `{"name":"Other"}` {
 		t.Fatalf("undo once no rule names it: %v, state %s", err, states["other"])
 	}
 	if r := lastRecord(t, f); r["rules_hash"] != setHash(registryRules()) {

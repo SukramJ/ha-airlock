@@ -199,6 +199,7 @@ func (f *fixture) do(t *testing.T, c caller, method, path, contentType string, b
 	}
 	if c.user != "" {
 		req.Header.Set("X-Remote-User-Id", c.user)
+		req.Header.Set("X-Remote-User-Display-Name", "Ada Admin")
 		if c.admin {
 			req.Header.Set("X-Remote-User-Groups", "system-users, system-admin")
 		} else {

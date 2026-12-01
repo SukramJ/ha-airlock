@@ -430,7 +430,7 @@ export interface MadeChange {
   failed?: string;
   // Why a write Home Assistant accepted was not confirmed; it was made.
   unconfirmed?: string;
-  undone?: { by: string; time: string };
+  undone?: { by: string; by_name?: string; time: string };
   undoable: boolean;
   change: ChangeView;
 }

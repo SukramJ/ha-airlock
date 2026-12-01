@@ -29,8 +29,8 @@ type fakeChanges struct {
 
 func (f *fakeChanges) List() []changes.Change { return f.list }
 
-func (f *fakeChanges) Undo(_ context.Context, id, by string) error {
-	f.undone = append(f.undone, id+" by "+by)
+func (f *fakeChanges) Undo(_ context.Context, id string, by changes.Admin) error {
+	f.undone = append(f.undone, id+" by "+by.ID+" "+by.Name)
 	return f.err
 }
 
@@ -165,7 +165,7 @@ func TestUndoAnswersWhatTheJournalSays(t *testing.T) {
 		if status != c.want {
 			t.Errorf("%s: status %d, want %d: %s", name, status, c.want, data)
 		}
-		if asked := len(f.changes.undone) == 1 && f.changes.undone[0] == "c3 by admin-id"; asked != c.undone {
+		if asked := len(f.changes.undone) == 1 && f.changes.undone[0] == "c3 by admin-id Ada Admin"; asked != c.undone {
 			t.Errorf("%s: undo asked %v", name, f.changes.undone)
 		}
 		if c.key == "" {

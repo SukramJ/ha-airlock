@@ -140,13 +140,13 @@ func TestUndoIsNotedOnceAndSurvivesReopening(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := j.MarkUndone(context.Background(), "no-such-id", "admin"); !errors.Is(err, changes.ErrUnknown) {
+	if err := j.MarkUndone(context.Background(), "no-such-id", changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrUnknown) {
 		t.Fatalf("unknown id: %v", err)
 	}
-	if err := j.MarkUndone(context.Background(), recorded.ID, "admin-user-id"); err != nil {
+	if err := j.MarkUndone(context.Background(), recorded.ID, changes.Admin{ID: "admin-user-id"}); err != nil {
 		t.Fatalf("mark undone: %v", err)
 	}
-	if err := j.MarkUndone(context.Background(), recorded.ID, "someone-else"); !errors.Is(err, changes.ErrUndone) {
+	if err := j.MarkUndone(context.Background(), recorded.ID, changes.Admin{ID: "someone-else"}); !errors.Is(err, changes.ErrUndone) {
 		t.Fatalf("second undo: %v", err)
 	}
 	got, ok := open(t, path).Get(recorded.ID)
@@ -345,7 +345,7 @@ func TestStandingChangeThatActsOutlivesTheRingUntilItNoLongerStands(t *testing.T
 
 	// Once undone, a change is cut like any other.
 	for _, id := range []string{newer.ID, standing.ID} {
-		if err := j.MarkUndone(ctx, id, "admin"); err != nil {
+		if err := j.MarkUndone(ctx, id, changes.Admin{ID: "admin"}); err != nil {
 			t.Fatal(err)
 		}
 	}

@@ -37,10 +37,19 @@ var (
 	ErrEmpty = errors.New("changes: a change needs a state before or a state after")
 )
 
-// Undo says who took a change back, and when.
+// Undo says who took a change back, and when. By is the administrator's
+// Home Assistant user id; ByName the name Home Assistant showed for them
+// then, empty in an undo recorded before names were.
 type Undo struct {
-	By   string    `json:"by"`
-	Time time.Time `json:"time"`
+	By     string    `json:"by"`
+	ByName string    `json:"by_name,omitempty"`
+	Time   time.Time `json:"time"`
+}
+
+// Admin is the administrator who takes a change back: the Home Assistant
+// user id, and the name Home Assistant shows for them, which may be empty.
+type Admin struct {
+	ID, Name string
 }
 
 // Change is one configuration change.
@@ -260,7 +269,7 @@ func (j *Journal) Settle(ctx context.Context, id, object, failed string, left js
 
 // MarkUndone notes that an administrator took the change back. Like
 // Record, it has happened only if it is on disk.
-func (j *Journal) MarkUndone(ctx context.Context, id, by string) error {
+func (j *Journal) MarkUndone(ctx context.Context, id string, by Admin) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("changes: mark undone: %w", err)
 	}
@@ -274,7 +283,7 @@ func (j *Journal) MarkUndone(ctx context.Context, id, by string) error {
 		if next[i].Undone != nil {
 			return ErrUndone
 		}
-		next[i].Undone = &Undo{By: by, Time: j.now().UTC()}
+		next[i].Undone = &Undo{By: by.ID, ByName: by.Name, Time: j.now().UTC()}
 		if err := j.save(next); err != nil {
 			return err
 		}

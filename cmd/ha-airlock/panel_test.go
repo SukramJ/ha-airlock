@@ -156,6 +156,7 @@ func (r *running) apiSend(t *testing.T, method, path, sent, userID, groups, toke
 	}
 	if userID != "" {
 		req.Header.Set("X-Remote-User-Id", userID)
+		req.Header.Set("X-Remote-User-Display-Name", "Ada Admin")
 		req.Header.Set("X-Remote-User-Groups", groups)
 	}
 	if token != "" {

@@ -468,7 +468,7 @@ var J=globalThis,V=J.ShadowRoot&&(J.ShadyCSS===void 0||J.ShadyCSS.nativeShadow)&
       <p>
         <strong>${zt(t)}</strong>
         ${e.failed?s`<span class="warn">${n("changes.not_made",{reason:e.failed})}</span>`:e.undone?s`${n("changes.undone")} <span title=${_(e.undone.time)}>${k(e.undone.time)}</span>
-                <small>${n("common.by",{name:e.undone.by})}</small>`:o}
+                <small>${n("common.by",{name:e.undone.by_name||e.undone.by})}</small>`:o}
         ${e.unconfirmed?s`<span class="warn">${n("changes.unconfirmed",{reason:e.unconfirmed})}</span>`:o}
         <br /><small
           ><span title=${_(e.time)}>${k(e.time)}</span> ·
