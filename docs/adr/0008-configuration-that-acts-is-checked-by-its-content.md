@@ -461,8 +461,10 @@ before the next begins.
   (`notes/adr0008-step2-plan.md`, *Unverified*). Not read in Core's tree.
   The content check refuses such a key anyway.
 - **A scene key escaped through Core's own app.** The library routes an
-  escaped key into one segment (`notes/adr0008-step2-plan.md` §2); Core's
-  other middlewares were not read. The new keys are 32 hexadecimal
+  escaped key into one segment (`notes/adr0008-step2-plan.md` §2), and on
+  the owner's instance `a%2Fb` reached the scene view's JSON 404 while
+  `a/b` got aiohttp's (measured 2026-12-01); Core's other middlewares
+  were not read. The new keys are 32 hexadecimal
   characters and need no escaping.
 - **What `platform.async_reset()` does to a scene activation in
   flight.**

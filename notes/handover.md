@@ -3,6 +3,50 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-01 — 0.32.0-dev measured: scenes create, refuse, update, undo
+
+- PR #119 (step 2) is merged. The App store showed 0.31.0-dev as latest
+  until the owner reloaded it (Supervisor `/addons/<slug>/info`:
+  `version` and `version_latest` 0.31.0-dev); then 0.32.0-dev. The MCP
+  client lists the new tools only after `/mcp` reconnects.
+- **Measured** (plan §7) with the owner at the sidebar, object
+  `ha-airlock test scene` (only `input_boolean.ha_airlock_test: on`),
+  two rules for every client: `measure-scene-configure`
+  (`configure:scene` ask, subject `domains: ["scene"]`) and
+  `measure-test-helper-control` (`control` allow, the test helper).
+  - Step 0: one editor scene (`scene.licht`, id `1576511890295`), two
+    MQTT scenes; none in `scenes.yaml` without `id`. `scene_list` lists
+    only `scene.licht`.
+  - Escaped key (plan §2): `a%2Fb` → `404 application/json`, the view;
+    control `a/b` → `404 text/plain`, aiohttp's.
+  - Step 1: parked (audit `ask` with both rules), approved, repeated:
+    `scene.ha_airlock_test_scene`, key `6fde69ba…64fc`, under one second
+    from the answer to the return. Core's GET equals the approved state;
+    the scene's state `unknown` (not activated), the helper unchanged.
+  - Step 2, negative control: the same create plus `scene.licht` was
+    refused before parking (`content_refused`, seq 135), "an entity of
+    the domain scene acts on configuration the check does not read"; no
+    such scene afterwards.
+  - Step 3: rename parked, approved, written; undone from the page:
+    the name is back in the stored scene and the entity.
+  - Step 4: undo of the create: GET 404, the entity is gone.
+  - Step 5: the other scenes' entity ids and `id` attributes equal
+    step 0. Audit chain verified to seq 140 (`undo` records 139, 140).
+- **Finding:** the card *Changes* titles a change by kind and object
+  only ("scene scene.ha_airlock_test_scene geändert"); the owner did not
+  find the entry by the tool's name. The owner chose a small fix PR now:
+  the title names the object's name (before → after on a rename) from
+  the rows the server already sends, for every kind.
+- The owner chose: remove both measuring rules (the owner's action in
+  the sidebar); the two open points of step 2 (created-but-failed, a
+  create without `id` in `after`) are fixed **with step 3** (scripts),
+  which runs through the same create and undo path.
+- Not measured: a scene activation; `platform.async_reset()`.
+
+**Next:** the Changes-title fix PR (page only, `web/`, a patch version),
+then ADR 0008 step 3 (scripts) with the two open points, planned by
+Fable first.
+
 ## 2026-12-01 — ADR 0008 step 2 (scenes) built, 0.32.0-dev, PR open
 
 - Branch `feature/adr0008-step2-scenes`, one PR as the owner decided.
