@@ -182,6 +182,7 @@ func table() []route {
 		{Route{http.MethodPost, "/api/v1/clients/revoke"}, (*API).revoke, 0},
 		{Route{http.MethodGet, "/api/v1/in-force"}, (*API).inForce, 0},
 		{Route{http.MethodGet, "/api/v1/explain"}, (*API).explain, 0},
+		{Route{http.MethodGet, "/api/v1/names"}, (*API).names, 0},
 		{Route{http.MethodGet, "/api/v1/tools"}, (*API).toolList, 0},
 		{Route{http.MethodPost, "/api/v1/what-if"}, (*API).whatIf, 0},
 		{Route{http.MethodGet, "/api/v1/changes"}, (*API).changeList, 0},

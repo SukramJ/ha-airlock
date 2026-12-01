@@ -238,6 +238,18 @@ and `areas` lists every area by id and name; rules decide on the id
 only. When Home Assistant or the rules cannot be read, or one entity
 cannot be placed, the answer is an error and no rows.
 
+The rule editor names the values of a selector by what Home Assistant
+calls them, read from `api/v1/names?kind=&q=&ids=&limit=`. `kind` is one
+list of a selector (`entities`, `domains`, `devices`, `areas`, `floors`,
+`labels`, `device_classes`, `integrations`, `entity_categories`); each
+value comes with its name and the number of entities a selector holding
+only that value would match, counted as a decision resolves an entity.
+`q` keeps the values whose id or name contains it; `ids` returns exactly
+those values, each marked `known` or not, so a rule that names something
+Home Assistant no longer has shows it. Floors and labels are read from
+their registries, so one that nothing carries yet is offered too. The
+names are shown only: a rule holds ids, and the decision reads ids.
+
 ## Asking what if
 
 The card "What if" takes an approved client, a tool of the

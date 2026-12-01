@@ -41,6 +41,10 @@ type device struct {
 	Identifiers [][]json.RawMessage `json:"identifiers"`
 	Labels      []string            `json:"labels"`
 	Parent      *string             `json:"parent_device_id"`
+	// Name and NameByUser are shown, never decided on
+	// (helpers/device_registry.py:846-847 @cb180946f06).
+	Name       *string `json:"name"`
+	NameByUser *string `json:"name_by_user"`
 }
 
 // area is an area as config/area_registry/list gives it. Every item
@@ -124,6 +128,12 @@ type entry struct {
 	OriginalDeviceClass *string  `json:"original_device_class"`
 	Platform            string   `json:"platform"`
 	EntityCategory      *string  `json:"entity_category"`
+	// Name and OriginalName are shown, never decided on: get_entries
+	// answers the extended dict, which carries both
+	// (components/config/entity_registry.py:174, helpers/entity_registry.py:418,
+	// :421, :428-431 @cb180946f06).
+	Name         *string `json:"name"`
+	OriginalName *string `json:"original_name"`
 	// UniqueID is kept as it came: Core declares it a string but does not
 	// enforce that (helpers/entity_registry.py:268, :1271-1287
 	// @cb180946f06), and one entry of another type must not fail the

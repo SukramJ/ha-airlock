@@ -295,6 +295,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.in_force.client_profiles": "Der Client hat Freigaben mit verschiedenen Profilen; widerrufe alle bis auf eine.",
   "error.in_force.entity_shape": "Das ist keine Entitäts-ID.",
   "error.in_force.entity_unknown": "Home Assistant kennt diese Entität nicht.",
+  "error.names.kind": "Die Seite fragte nach Namen einer Art, die die Regeln nicht kennen.",
   "error.rules.not_in_force": "ha-airlock lehnt jeden Aufruf ab: Seine Regeln sind nicht die zuletzt aufgezeichneten.",
   "error.rules.too_long": "Die Regeln sind länger als {limit} Bytes.",
   "error.rules.stale_draft": "Nichts geändert: Die Regeln haben sich geändert, seit sie gezeigt wurden. Prüfe den Entwurf erneut.",

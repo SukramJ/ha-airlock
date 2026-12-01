@@ -60,6 +60,7 @@ const (
 	KeyClientProfiles      Key = "error.in_force.client_profiles"
 	KeyEntityShape         Key = "error.in_force.entity_shape"
 	KeyEntityUnknown       Key = "error.in_force.entity_unknown"
+	KeyNameKind            Key = "error.names.kind"
 	KeyRulesNotInForce     Key = "error.rules.not_in_force"
 	KeyRulesTooLong        Key = "error.rules.too_long"
 	KeyRulesStaleDraft     Key = "error.rules.stale_draft"
@@ -128,6 +129,7 @@ var english = map[Key]string{
 	KeyClientProfiles:      "The client holds grants of different profiles; revoke all but one.",
 	KeyEntityShape:         "That is not an entity id.",
 	KeyEntityUnknown:       "Home Assistant does not know that entity.",
+	KeyNameKind:            "The page asked for names of a kind the rules do not have.",
 	KeyRulesNotInForce:     "ha-airlock refuses every call: its rules are not the ones last recorded.",
 	KeyRulesTooLong:        "The rules are longer than {limit} bytes.",
 	KeyRulesStaleDraft:     "Nothing changed: the rules changed since they were shown. Check the draft again.",

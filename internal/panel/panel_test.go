@@ -71,6 +71,7 @@ var (
 	routeQuery = map[string]string{
 		"/api/v1/in-force": "?client=c",
 		"/api/v1/explain":  "?client=c&entity=light.desk",
+		"/api/v1/names":    "?kind=areas",
 	}
 	routeBody = map[string]string{
 		"/api/v1/what-if":          `{"client":"c","tool":"states_get","arguments":{}}`,
