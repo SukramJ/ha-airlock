@@ -78,6 +78,8 @@ var (
 		"/api/v1/what-if":          `{"client":"c","tool":"states_get","arguments":{}}`,
 		"/api/v1/changes/undo":     `{"id":"c1"}`,
 		"/api/v1/approvals/decide": `{"id":"a1","approve":false}`,
+		"/api/v1/filters":          `{"view":"audit","name":"Denied","query":"decision=deny"}`,
+		"/api/v1/filters/delete":   `{"view":"audit","name":"Denied"}`,
 		"/api/v1/clients/decide":   `{"code":"ABCD-EFGH","approve":false}`,
 		"/api/v1/clients/revoke":   `{"grant":"g1"}`,
 		"/api/v1/halt":             `{"engage":false}`,

@@ -19,7 +19,7 @@ func TestChoiceSurvivesReopenPerUser(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if got := s.Get("a"); got != (prefs.Preferences{}) {
+	if got := s.Get("a"); got.Language != "" || got.Filters != nil {
 		t.Fatalf("empty store: got %+v", got)
 	}
 	if err := s.Set("a", prefs.Preferences{Language: "de"}); err != nil {
@@ -114,5 +114,42 @@ func TestOversizedFileIsNeverWritten(t *testing.T) {
 	}
 	if _, err := os.Stat(path); !os.IsNotExist(err) {
 		t.Errorf("the file exists after a refused write: %v", err)
+	}
+}
+
+// Saved filters are stored per user and survive a reopen; what a caller
+// does with a value Get returned is not the store's until it is Set; a
+// user whose last filter is removed leaves the file.
+func TestSavedFiltersAreKeptPerUserAndCopied(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "preferences.json")
+	s, err := prefs.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	saved := prefs.Preferences{Filters: map[string][]prefs.Filter{"audit": {{Name: "Denied", Query: "decision=deny"}}}}
+	if err := s.Set("a", saved); err != nil {
+		t.Fatal(err)
+	}
+	saved.Filters["audit"][0].Name = "changed after Set"
+	got := s.Get("a")
+	got.Filters["audit"] = nil
+	reopened, err := prefs.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for name, p := range map[string]prefs.Preferences{"the store": s.Get("a"), "the file": reopened.Get("a")} {
+		if len(p.Filters["audit"]) != 1 || p.Filters["audit"][0] != (prefs.Filter{Name: "Denied", Query: "decision=deny"}) {
+			t.Errorf("%s: %+v", name, p.Filters)
+		}
+	}
+	if b := s.Get("b"); b.Filters != nil {
+		t.Errorf("another user reads %+v", b.Filters)
+	}
+	if err := s.Set("a", prefs.Preferences{Filters: map[string][]prefs.Filter{"audit": {}}}); err != nil {
+		t.Fatal(err)
+	}
+	if data, _ := os.ReadFile(path); strings.Contains(string(data), `"a"`) {
+		t.Errorf("a user with nothing chosen is still in the file: %s", data)
 	}
 }

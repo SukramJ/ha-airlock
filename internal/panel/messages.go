@@ -83,6 +83,11 @@ const (
 	KeyWhatIfArgsNotObject Key = "error.what_if.arguments_not_object"
 	KeyLanguageUnknown     Key = "error.preferences.language_unknown"
 	KeyPreferenceUnstored  Key = "error.preferences.unstored"
+	KeyFilterView          Key = "error.filters.view"
+	KeyFilterName          Key = "error.filters.name"
+	KeyFilterQuery         Key = "error.filters.query"
+	KeyFilterTooMany       Key = "error.filters.too_many"
+	KeyFilterUnknown       Key = "error.filters.unknown"
 )
 
 // The notices.
@@ -154,6 +159,11 @@ var english = map[Key]string{
 	KeyWhatIfArgsNotObject: "The arguments must be a JSON object.",
 	KeyLanguageUnknown:     "Choose English, German or the browser's language.",
 	KeyPreferenceUnstored:  "The choice could not be stored. Check the App's log.",
+	KeyFilterView:          "The page asked to save a filter for a list that has none.",
+	KeyFilterName:          "A saved filter needs a name of at most 64 characters.",
+	KeyFilterQuery:         "The filter is too long, or not a list's query.",
+	KeyFilterTooMany:       "A list keeps at most 20 saved filters. Remove one first.",
+	KeyFilterUnknown:       "There is no saved filter of that name.",
 
 	KeyNoticePolicyFile: "The policy file {path} is no longer read: the rules on this page decide what an " +
 		"application may do. Remove the file once your rules are set.",

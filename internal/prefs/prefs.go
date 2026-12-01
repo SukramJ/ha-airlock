@@ -23,10 +23,44 @@ const MaxFile = 1 << 20
 
 // Preferences is what one user chose. The zero value is "nothing chosen".
 type Preferences struct {
-	// Language is the page's language the user chose, or empty to follow
-	// the browser. The store keeps what it is given; the page decides
-	// which values it accepts and ignores one it does not speak.
 	Language string `json:"language,omitempty"`
+	// Filters are the administrator's saved filters, by the page's view
+	// they belong to.
+	Filters map[string][]Filter `json:"filters,omitempty"`
+}
+
+// Filter is a saved filter: a name the administrator gave it and the query
+// of the view's list it stands for.
+type Filter struct {
+	Name  string `json:"name"`
+	Query string `json:"query"`
+}
+
+// empty reports whether nothing is chosen, so that the user is left out of
+// the file.
+func (p *Preferences) empty() bool {
+	if p.Language != "" {
+		return false
+	}
+	for _, saved := range p.Filters {
+		if len(saved) > 0 {
+			return false
+		}
+	}
+	return true
+}
+
+// clone returns a copy that shares no map or slice with p, so that what a
+// caller changes is not the store's until it is Set.
+func (p Preferences) clone() Preferences {
+	out := Preferences{Language: p.Language}
+	if p.Filters != nil {
+		out.Filters = make(map[string][]Filter, len(p.Filters))
+		for view, saved := range p.Filters {
+			out.Filters[view] = append([]Filter(nil), saved...)
+		}
+	}
+	return out
 }
 
 // Store is every user's preferences, kept in one file and keyed by the
@@ -78,7 +112,7 @@ func Open(path string) (*Store, error) {
 func (s *Store) Get(user string) Preferences {
 	s.mu.RLock()
 	defer s.mu.RUnlock()
-	return s.users[user]
+	return s.users[user].clone()
 }
 
 // Set stores what user chose. It takes effect only once the file is
@@ -93,10 +127,10 @@ func (s *Store) Set(user string, p Preferences) error {
 	for id, q := range s.users {
 		next[id] = q
 	}
-	if p == (Preferences{}) {
+	if p.empty() {
 		delete(next, user)
 	} else {
-		next[user] = p
+		next[user] = p.clone()
 	}
 	data, err := json.MarshalIndent(file{Users: next}, "", "  ")
 	if err != nil {

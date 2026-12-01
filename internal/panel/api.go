@@ -193,6 +193,9 @@ func table() []route {
 		{Route{http.MethodPost, "/api/v1/halt"}, (*API).setHalt, 0},
 		{Route{http.MethodGet, "/api/v1/preferences"}, (*API).preferences, 0},
 		{Route{http.MethodPost, "/api/v1/preferences"}, (*API).setPreferences, 0},
+		{Route{http.MethodGet, "/api/v1/filters"}, (*API).savedFilters, 0},
+		{Route{http.MethodPost, "/api/v1/filters"}, (*API).saveFilter, 0},
+		{Route{http.MethodPost, "/api/v1/filters/delete"}, (*API).deleteFilter, 0},
 	}
 }
 

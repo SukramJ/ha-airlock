@@ -29,6 +29,8 @@ var routeBody = map[string]string{
 	"/api/v1/what-if":          `{"client":"` + testClientID + `","tool":"states_get","arguments":{"entity_ids":["light.desk"]}}`,
 	"/api/v1/changes/undo":     `{"id":"no-such-change"}`,
 	"/api/v1/approvals/decide": `{"id":"no-such-call","approve":false}`,
+	"/api/v1/filters":          `{"view":"audit","name":"Denied","query":"decision=deny"}`,
+	"/api/v1/filters/delete":   `{"view":"audit","name":"Denied"}`,
 	"/api/v1/clients/decide":   `{"code":"AAAA-AAAA","approve":false}`,
 	"/api/v1/clients/revoke":   `{"grant":"no-such-grant"}`,
 	"/api/v1/halt":             `{"engage":false}`,
