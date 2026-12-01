@@ -3,7 +3,83 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — ADR 0008 step 5 (automations, triggers) built and merged, 0.34.0-dev
+## 2026-12-01 — 0.34.0-dev measured: automations create, refuse, run, update, undo
+
+- The App ran 0.34.0-dev (`update.ha_airlock_update`: installed
+  `0.34.0-dev`); the four automation tools were served after `/mcp`
+  reconnected. Measured with the owner at the sidebar, plan §7, object
+  `automation.ha_airlock_test_automation` (key
+  `84b5e246d0cdfd93a4fa1c33227107d3`). Rules for every client:
+  `measure-automation-configure` (`configure:automation` ask, subject
+  `domains: ["automation"]`), `measure-test-helper-control` (`control`
+  allow), `measure-test-helper-read` (`read` allow), both on the test
+  helper; for step 2's first control also `measure-neg-read-deny`
+  (`read` deny on `input_boolean.trockner_lauft`). The owner agreed
+  first that `automations.yaml` loses its comments and that
+  automations without an id get one.
+  - Step 0: 55 automations; `automation_list`, `entities_list
+    domain=automation` and Core's `/api/states` name the same 55. The
+    helper was `on`; switched `off`.
+  - Step 1: parked, approved, repeated: `created`. `automation_get`
+    equals the approved state (alias, `mode: single`, the trigger, the
+    delay, the `turn_off`); the entity `on`, `last_triggered` null.
+  - Step 2, negative controls, each refused before parking, with its
+    place: a webhook trigger (`triggers[0].trigger`); `{{ }}` in `for`
+    (`triggers[0].for`); `variables` on a trigger
+    (`triggers[0].variables`); an `event` trigger inside
+    `wait_for_trigger` (`actions[0].wait_for_trigger[0].trigger`); a
+    second trigger entity (`triggers[0].entity_id[1]`). The last one
+    first parked: the owner's rules let every client read
+    `input_boolean.trockner_lauft`, and a trigger entity is decided for
+    `read` — as designed, the control was ill-chosen. With the deny rule
+    added it was refused. The parked call was left to expire. The list
+    afterwards: step 0's 55 and the test automation.
+  - Step 3: the helper switched `on` at 14:03:28.6276 (UTC);
+    `last_triggered` 14:03:28.6279; `off` at 14:03:38.6292: 10.0016 s.
+    The `off` state's `context.user_id` is null with a `parent_id`
+    (`/api/states`); *control:* the `on` came from ha-airlock's user
+    (`0d7848f3…`, logbook `context_user_id`). The logbook also shows
+    ha-airlock's user as `context_user_id` on the `off` row:
+    **unverified** why (presumably the logbook carries the triggering
+    context's user over; Core's logbook source not read).
+  - Step 4: the rename parked and approved; the helper `on` at
+    14:05:24.146, triggered at .146, the write reloaded the automation
+    at .515 (`unavailable`, `on` at .519). The helper still `on` 14 s
+    later: a write stops the run — measured. *Control:* step 3.
+  - Step 5: the owner switched the automation off in the UI; the
+    rename back approved and written: `unavailable` then `off` at
+    14:08:02.39, the name back. The helper `on` at 14:08:20 stayed `on`,
+    `last_triggered` unchanged. Off stays off over a write — measured
+    (plan section 1's *Unverified* point closed). The owner switched it
+    on again.
+  - Step 6: `wait_for_trigger` on `time_pattern` `seconds: "/10"`.
+    Run 1: `on` 14:10:10.524, `off` 14:10:10.527 (3 ms: the `on` fell
+    into second :10 and the wait ended in the same second). Run 2: `on`
+    14:10:35.680, `off` 14:10:40.057 (4.38 s, on the boundary).
+    *Control:* step 3's `off` 10 s after its `on`, on no boundary. Run 1
+    is consistent with a match on the whole second: **unverified**,
+    Core's time tracking not read.
+  - Step 7: the owner undid the four changes, newest first (history:
+    reload 14:14:06, rename 14:14:26, rename back 14:14:37, removed
+    14:14:39.58). `GET /api/config/automation/config/<key>` 404, the
+    state 404, `automation_get` → `config/entity_registry/get`
+    not_found, the entity not in `entities_list`. The helper switched
+    `on` at 14:15:08 stayed `on` (read 14:15:35).
+  - Step 8: the automation entity ids equal step 0 (diff of the two
+    `/api/states` lists, empty). The helper `on`, as before step 0. The
+    four measuring rules: the owner removes them.
+- The owner pressed the kill switch once during the measurement
+  (15:01:39–15:03:09 local, `POST /api/v1/halt` by the owner's user);
+  every call answered "halted" meanwhile, reads included — as designed.
+- Not performable on the instance, as planned: a write Core stores and
+  does not load (G8 on the stand-in); a body's `id` overriding the key.
+
+**Next:** ADR 0008 step 6 (the page flags written configuration against
+today's rules), then the UX block. Two open reads for Fable, neither
+blocks: the logbook's `context_user_id` on an automation's action
+(step 3) and `time_pattern` firing in the current second (step 6).
+
+## Before: 2026-12-01 — ADR 0008 step 5 (automations, triggers) built and merged, 0.34.0-dev
 
 - PR #126 merged (squash `bb09d7f`), one PR as the owner decided, commits
   in plan §7 order: the trigger check with `wait_for_trigger` (G9);
