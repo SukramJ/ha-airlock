@@ -34,18 +34,28 @@ appended to; the history is in git.
     step 0. Audit chain verified to seq 140 (`undo` records 139, 140).
 - **Finding:** the card *Changes* titles a change by kind and object
   only ("scene scene.ha_airlock_test_scene geändert"); the owner did not
-  find the entry by the tool's name. The owner chose a small fix PR now:
-  the title names the object's name (before → after on a rename) from
-  the rows the server already sends, for every kind.
+  find the entry by the tool's name.
+- **The page's UX needs a rework** (the owner, 2026-12-01). It is its
+  own block, **after ADR 0008 is complete** (scripts, automations), and
+  the Changes title moves into it (no fix PR before). Fable plans it;
+  the owner's requirements so far:
+  - the cards' order and grouping: the audit log hangs below "Rules in
+    force";
+  - long lists: the audit log and "Rules in force" are extremely long
+    (and *Changes* grows): paging or filters;
+  - an area is shown by its name, not its id
+    (`web/src/components/airlock-in-force.ts:346`, `:367`); the area
+    filter is a free-text id field (`:296`), better a choice;
+  - the *Changes* title names the object's name (before → after on a
+    rename), for every kind.
 - The owner chose: remove both measuring rules (the owner's action in
   the sidebar); the two open points of step 2 (created-but-failed, a
   create without `id` in `after`) are fixed **with step 3** (scripts),
   which runs through the same create and undo path.
 - Not measured: a scene activation; `platform.async_reset()`.
 
-**Next:** the Changes-title fix PR (page only, `web/`, a patch version),
-then ADR 0008 step 3 (scripts) with the two open points, planned by
-Fable first.
+**Next:** ADR 0008 step 3 (scripts) with the two open points, planned
+by Fable first; then automations; then the UX block.
 
 ## 2026-12-01 — ADR 0008 step 2 (scenes) built, 0.32.0-dev, PR open
 
