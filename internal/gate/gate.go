@@ -302,11 +302,22 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		entry.Result = "error: " + message
 		return Outcome{Allowed: true, Message: message}
 	}
+	note := ""
+	if tool.Kind.Acts() {
+		if result, note = g.withholdUnreadable(runCtx, set, caller, tool, result); result == nil {
+			entry.Result = "error: " + note
+			return Outcome{Allowed: true, Message: "the configuration could not be read"}
+		}
+	}
 	result, withheld := g.filterList(runCtx, set, caller, tool, args, result, entry)
 	if withheld != nil {
 		return *withheld
 	}
-	return finish(result, entry)
+	outcome := finish(result, entry)
+	if note != "" {
+		entry.Result += "; " + note
+	}
+	return outcome
 }
 
 // cleared is a call that passed everything the gate checks before the
