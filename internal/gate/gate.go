@@ -394,7 +394,10 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 func (g *Gate) filterList(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool, args, result json.RawMessage,
 	entry *audit.Entry,
 ) (json.RawMessage, *Outcome) {
-	if tool.Subjects.Source != catalog.SourceListed {
+	listed := tool.Subjects.Source == catalog.SourceListed
+	// A named read with a shape names further entities in its items: the
+	// named subject was decided before it ran, the items are decided here.
+	if !listed && (tool.Subjects.Source != catalog.SourceNamed || tool.Result.Items == "") {
 		return result, nil
 	}
 	f, err := g.filter(ctx, set, caller, tool, args, result)
@@ -413,7 +416,12 @@ func (g *Gate) filterList(ctx context.Context, set []rules.Rule, caller rules.Ca
 	}
 	// The record counts what was left out, never which: the ids of denied
 	// subjects are not written down for anyone to read.
-	entry.Rules, entry.Omitted = f.deciding, f.omitted
+	entry.Omitted = f.omitted
+	if listed {
+		entry.Rules = f.deciding
+	} else {
+		entry.Rules = union(entry.Rules, f.deciding)
+	}
 	if f.omitted > 0 {
 		entry.Decision = "filtered"
 	}
@@ -770,6 +778,16 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		entry.Decision, entry.Result = "rule_label", "refused: "+refusal
 		return c, &Outcome{Message: "this change is refused: " + refusal}
 	}
+	// Configuration that acts is decided by every entity it names, in the
+	// state it would leave: run again when the call is parked, repeated
+	// and forecast, because all three pass here (ADR 0008, Deciding).
+	var acted []approval.Entity
+	if tool.Kind.Acts() {
+		var stopped *Outcome
+		if acted, stopped = g.decideContent(ctx, core, set, caller, tool, args, plan.After, entry); stopped != nil {
+			return c, stopped
+		}
+	}
 
 	c.request = approval.Request{
 		Client: caller.Client, Tool: tool.Name, Sentence: plan.Sentence, Arguments: entry.Arguments,
@@ -777,6 +795,10 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 	}
 	if tool.Subjects.Of == rules.TargetEntity && !creation {
 		c.request.Entities = names(ctx, core, []string{plan.Object})
+	}
+	c.request.Entities = append(c.request.Entities, acted...)
+	if tool.Kind == catalog.KindScene {
+		c.request.Change.Note = phrase.SceneWrite
 	}
 	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {
 		if place, err := tool.Subjects.Places(args); err == nil && place.Floor != nil {

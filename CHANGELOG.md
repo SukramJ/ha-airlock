@@ -356,6 +356,29 @@ All notable changes to ha-airlock are recorded here. The format follows
   catalogue, served as main builds the server, whose code sends a
   command, a service and a REST path it does not declare, is refused, and
   none of them reaches Home Assistant (ADR 0008, step 1).
+- **Scenes (ADR 0008, step 2).** `scene_list` and `scene_get` read the
+  scenes made in Home Assistant's scene editor; `scene_get` leaves out
+  every entity of the scene the client may not read, as a list does, and
+  the audit record counts them. `scene_create` and `scene_update` write a
+  scene under the class `configure:scene`, always after an approval. The
+  whole scene as the write would leave it is checked first, by a new pure
+  package `internal/content`: no key beyond id, name, icon, entities and
+  metadata, entity ids in Core's lower-case form, no entity of `script`,
+  `automation`, `scene` or `group`, a state that is a string or a
+  boolean, and no template anywhere. Then every entity it names is
+  decided for `control` by the owner's rules, when the call is parked and
+  again when it is repeated: one that is denied or that no rule allows,
+  one under the lock minimum (locks, alarm panels, garage, door and gate
+  covers), one Home Assistant does not know, a group that forwards and an
+  entity of ha-airlock's own App each refuse the whole scene; the client
+  is not told which of these it was, the audit record is. The approval
+  page lists every entity with the rules that decided it, and a note that
+  Home Assistant reloads every scene and rewrites `scenes.yaml`. A new
+  scene gets a random key of 32 hexadecimal characters; undo deletes it
+  (an endpoint declared for the way back only), and undo of an update
+  writes the recorded scene back under its key. The rules page shows
+  `configure:scene` for scene entities. A configuration kind that acts
+  and has no content check wired is refused.
 
 ### Fixed
 

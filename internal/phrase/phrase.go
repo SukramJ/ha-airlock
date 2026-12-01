@@ -155,11 +155,15 @@ const (
 	None Note = iota
 	// AreaFloorMoves is said when an area is moved to another floor.
 	AreaFloorMoves
+	// SceneWrite is said for every write of a scene: what Core does
+	// beside it (components/config/scene.py:27-29, :79-82,
+	// components/config/view.py:258-263 @78677c03648).
+	SceneWrite
 )
 
 // Notes returns every note but None, for a check that each is said in
 // every language.
-func Notes() []Note { return []Note{AreaFloorMoves} }
+func Notes() []Note { return []Note{AreaFloorMoves, SceneWrite} }
 
 // In renders the note in the language l; None renders empty.
 func (n Note) In(l Language) string {
@@ -171,6 +175,15 @@ func (n Note) In(l Language) string {
 		}
 		return "The entities of this area move to the new floor with it. A rule over a floor " +
 			"reaches them there; they are not asked about one by one."
+	case SceneWrite:
+		if l == German {
+			return "Home Assistant lädt dabei alle Szenen neu. Szenen ohne ID bekommen eine, und scenes.yaml wird " +
+				"neu geschrieben: Kommentare darin gehen verloren. Jede Entität unten wird beim Aktivieren der Szene " +
+				"in den genannten Zustand gebracht; neben ihr steht die Regel, die sie zugelassen hat."
+		}
+		return "Home Assistant reloads every scene with it. Scenes without an id get one, and scenes.yaml is " +
+			"written anew: comments in it are lost. Each entity below is set to the stated state when the scene is " +
+			"activated; beside it is the rule that allowed it."
 	case None:
 	}
 	return ""

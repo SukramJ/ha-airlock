@@ -154,6 +154,12 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		"timer":          {"name": "Tea", "duration": "0:05:00"},
 	}
 	switch {
+	case tool.Name == "scene_get":
+		return map[string]any{"entity_id": "scene.evening"}
+	case tool.Name == "scene_create":
+		return map[string]any{"name": "Evening", "entities": map[string]any{"input_boolean.guests": "on"}}
+	case tool.Name == "scene_update":
+		return map[string]any{"entity_id": "scene.evening", "name": "Late evening"}
 	case tool.Tier == catalog.R1:
 		return map[string]any{"entity_id": domain + ".guests"}
 	case tool.Tier != catalog.R2:
@@ -198,7 +204,7 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.CoreResults["config/label_registry/list"] = labels
 			r.home.Mu.Unlock()
 			r.setRules(t, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
-				opens("label", everything), opens("entity", everything))
+				opens("label", everything), opens("entity", everything), opens("scene", everything))
 			accessToken := r.authorize(t, "local")
 
 			driven := 0

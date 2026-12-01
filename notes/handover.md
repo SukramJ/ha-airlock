@@ -3,7 +3,45 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — 0.31.0-dev measured (R0 only); ADR 0008 step 2 planned and decided
+## 2026-12-01 — ADR 0008 step 2 (scenes) built, 0.32.0-dev, PR open
+
+- Branch `feature/adr0008-step2-scenes`, one PR as the owner decided.
+  `scene_list`, `scene_get` (R0, the scene's entities filtered as a
+  list), `scene_create`, `scene_update` (R2, `configure:scene`).
+  `internal/content` (pure scene check), `internal/gate/content.go`
+  (per-entity loop in `planned`: lock minimum → unknown → `Decide` for
+  control), `approval.Entity.Rules`, `phrase.SceneWrite`, the stand-in's
+  scene store (`provisiontest.Home.Scenes`). Guards G1–G4 of the plan,
+  each with its bite proof (guard agent); `make ci` green.
+- **Fable's read of the security path:** no way to post unchecked or
+  unapproved content. Fixed in the PR, test-first: (1) a refusal that
+  lies in the stored scene (an update of the name alone) no longer names
+  the stored entity to the client (`given`, `storedRefused`); (2) what-if
+  refused every scene write as `unresolved` (`readsOnly` lacked
+  `config/entity_registry/get_entries`); (3) an argument keyed `""` was
+  ignored by `scene_create`.
+- **Open (not fixed, decide at the measurement):**
+  - A creation whose POST succeeded but whose entity never appears (Core
+    does not load `scenes.yaml`, or the context ends during the wait) is
+    journalled as failed: no undo from the page; the error names the key.
+    The plan's *Unverified* already names it; medium by Fable.
+  - A creation whose `Left` fails or whose write is then refused as
+    undeclared keeps `after` without `id`: undo answers "the recorded
+    scene holds no key" (low; same class as step 1's "an undo that wrote
+    and was then refused").
+  - From step 1, unchanged: Never-list check on declarations (step 4),
+    the handler's undo flag unpinned.
+- **Measurement** (plan §7, steps 0–5) needs the owner at the sidebar:
+  apply a rule with `configure:scene` (ask) and `control` for the test
+  helper, approve, undo. The object stays the proposal
+  (`ha-airlock test scene`, only `input_boolean.ha_airlock_test: on`)
+  until the owner confirms it. Also the escaped-key live check of §2
+  (read-only).
+
+**Next:** merge the PR (auto-merge), update the App to 0.32.0-dev, measure
+with the owner at the sidebar.
+
+## 2026-12-01 (earlier) — 0.31.0-dev measured (R0 only); ADR 0008 step 2 planned and decided
 
 - PR #117 (step 1) is merged. The owner updated the App to 0.31.0-dev
   (Supervisor: `816cd011_ha_airlock`, version `0.31.0-dev`; the page's

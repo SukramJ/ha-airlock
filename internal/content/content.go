@@ -1,0 +1,258 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+// Package content reads configuration that acts — a scene now; scripts and
+// automations later — and says which entities it names, or refuses it
+// (ADR 0008, The rule this ADR adds). It is pure: no I/O, no rules. The
+// gate decides the entities it returns by the owner's rules; what this
+// package cannot read is refused, never passed on.
+//
+// It reads the state a write would leave, never the arguments of a call:
+// an update that changes a scene's name alone still posts the whole scene,
+// so the whole scene is what is checked.
+package content
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+)
+
+// Named are the entities a configuration names, by the class they are
+// decided for, each once, sorted.
+type Named struct {
+	// Control are the entities the configuration acts on: the targets of
+	// a service call, the entities of a scene.
+	Control []string
+	// Places holds, for every entity, the first place that names it, for
+	// a refusal the gate gives.
+	Places map[string]string
+}
+
+// Refusal says where a configuration cannot be read and why.
+type Refusal struct {
+	// Place is the path to the value, such as entities["light.x"].
+	Place string
+	// Reason is why it is refused.
+	Reason string
+}
+
+func (r *Refusal) Error() string {
+	if r.Place == "" {
+		return r.Reason
+	}
+	return r.Place + ": " + r.Reason
+}
+
+// entityID is an entity id as Core stores it: domain and object id in
+// lower case, with no comma and no space (ADR 0008, Throughout the
+// configuration).
+var entityID = regexp.MustCompile(`^[a-z0-9_]{1,64}\.[a-z0-9_]{1,128}$`)
+
+// indirect are the domains whose entities act through configuration the
+// check did not read: a script's or an automation's actions, a scene's
+// entities, a group's members (ADR 0008, decision 5).
+var indirect = []string{"script", "automation", "scene", "group"}
+
+// sceneKeys are the keys of a scene's configuration
+// (components/homeassistant/scene.py:97-105 @78677c03648).
+var sceneKeys = []string{"id", "name", "icon", "entities", "metadata"}
+
+// Scene reads a scene's configuration as a write would leave it. Each
+// entity of the scene is one the scene acts on: activating it reproduces
+// the stated state through the entity's domain (ADR 0008, Scenes). It
+// refuses:
+//
+//   - a value that is not an object, or a key beyond id, name, icon,
+//     entities and metadata;
+//   - entities that is not an object;
+//   - an entity id that is not domain.object_id in lower case;
+//   - an entity of script, automation, scene or group;
+//   - a state that is neither a string nor a boolean, given alone or as
+//     the state key of an object;
+//   - a template, anywhere: in a key or a value, attributes and metadata
+//     included.
+//
+// What a rule decides — the lock minimum, an entity Home Assistant does not
+// know — is the gate's, which reads the registries.
+func Scene(after json.RawMessage) (Named, *Refusal) {
+	top, err := object(after)
+	if err != nil {
+		return Named{}, &Refusal{Reason: "the scene is not a JSON object"}
+	}
+	keys := sortedKeys(top)
+	for _, key := range keys {
+		if !slices.Contains(sceneKeys, key) {
+			return Named{}, &Refusal{Place: strconv.Quote(key), Reason: "a scene has no such key; it has " + strings.Join(sceneKeys, ", ")}
+		}
+	}
+	if r := noTemplate("", after); r != nil {
+		return Named{}, r
+	}
+	raw, ok := top["entities"]
+	if !ok {
+		return Named{}, &Refusal{Place: "entities", Reason: "a scene needs its entities"}
+	}
+	entities, err := object(raw)
+	if err != nil {
+		return Named{}, &Refusal{Place: "entities", Reason: "the entities are not an object of entity ids"}
+	}
+	named := Named{Places: map[string]string{}}
+	for _, id := range sortedKeys(entities) {
+		place := "entities[" + strconv.Quote(id) + "]"
+		if !entityID.MatchString(id) {
+			return Named{}, &Refusal{Place: place, Reason: "not an entity id of the form domain.object_id in lower case"}
+		}
+		if domain, _, _ := strings.Cut(id, "."); slices.Contains(indirect, domain) {
+			return Named{}, &Refusal{Place: place, Reason: "an entity of the domain " + domain + " acts on configuration the check does not read"}
+		}
+		if r := sceneState(place, entities[id]); r != nil {
+			return Named{}, r
+		}
+		named.Control = append(named.Control, id)
+		named.Places[id] = place
+	}
+	return named, nil
+}
+
+// sceneState checks one entity's entry: a state, or an object of a state
+// and attributes. Core refuses any other state
+// (components/homeassistant/scene.py:44-68 @78677c03648).
+func sceneState(place string, raw json.RawMessage) *Refusal {
+	value := raw
+	if fields, err := object(raw); err == nil {
+		state, ok := fields["state"]
+		if !ok {
+			return &Refusal{Place: place, Reason: "the entry has no state"}
+		}
+		value, place = state, place+".state"
+	}
+	switch kind(value) {
+	case '"', 't', 'f':
+		return nil
+	}
+	return &Refusal{Place: place, Reason: "a state is a string or a boolean"}
+}
+
+// templateMarks start a template in Core
+// (helpers/template/__init__.py:202-206 @78677c03648).
+var templateMarks = []string{"{{", "{%", "{#"}
+
+// noTemplate refuses a string that holds a template, at any depth, in a
+// key or a value. place is the path to raw.
+func noTemplate(place string, raw json.RawMessage) *Refusal {
+	switch kind(raw) {
+	case '"':
+		var s string
+		if json.Unmarshal(raw, &s) != nil {
+			return &Refusal{Place: place, Reason: "not a JSON string"}
+		}
+		if isTemplate(s) {
+			return &Refusal{Place: place, Reason: "a template is not accepted"}
+		}
+	case '{':
+		fields, err := object(raw)
+		if err != nil {
+			return &Refusal{Place: place, Reason: "not a JSON object"}
+		}
+		for _, key := range sortedKeys(fields) {
+			at := child(place, key)
+			if isTemplate(key) {
+				return &Refusal{Place: at, Reason: "a template is not accepted"}
+			}
+			if r := noTemplate(at, fields[key]); r != nil {
+				return r
+			}
+		}
+	case '[':
+		var items []json.RawMessage
+		if json.Unmarshal(raw, &items) != nil {
+			return &Refusal{Place: place, Reason: "not a JSON list"}
+		}
+		for i, item := range items {
+			if r := noTemplate(place+"["+strconv.Itoa(i)+"]", item); r != nil {
+				return r
+			}
+		}
+	}
+	return nil
+}
+
+func isTemplate(s string) bool {
+	return slices.ContainsFunc(templateMarks, func(mark string) bool { return strings.Contains(s, mark) })
+}
+
+// child is the path to the key of the object at place: a bare key at the
+// top, a quoted one below.
+func child(place, key string) string {
+	if place == "" {
+		return key
+	}
+	return place + "[" + strconv.Quote(key) + "]"
+}
+
+// object decodes a JSON object; a value of another kind is an error, and
+// so is a key given twice, which a decoder would resolve silently.
+func object(raw json.RawMessage) (map[string]json.RawMessage, error) {
+	if kind(raw) != '{' {
+		return nil, errors.New("not an object")
+	}
+	if err := uniqueKeys(raw); err != nil {
+		return nil, err
+	}
+	var fields map[string]json.RawMessage
+	if err := json.Unmarshal(raw, &fields); err != nil {
+		return nil, err
+	}
+	return fields, nil
+}
+
+// uniqueKeys refuses an object that holds a key twice: the check would
+// read the last, Core might read another.
+func uniqueKeys(raw json.RawMessage) error {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if _, err := dec.Token(); err != nil {
+		return err
+	}
+	seen := map[string]bool{}
+	for dec.More() {
+		token, err := dec.Token()
+		if err != nil {
+			return err
+		}
+		key, _ := token.(string)
+		if seen[key] {
+			return fmt.Errorf("the key %q is given twice", key)
+		}
+		seen[key] = true
+		var skip json.RawMessage
+		if err := dec.Decode(&skip); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func sortedKeys(fields map[string]json.RawMessage) []string {
+	keys := make([]string, 0, len(fields))
+	for key := range fields {
+		keys = append(keys, key)
+	}
+	slices.Sort(keys)
+	return keys
+}
+
+// kind is the first byte of a JSON value: '{', '[', '"', 't', 'f', 'n' or
+// a digit or '-'; 0 for nothing.
+func kind(raw json.RawMessage) byte {
+	trimmed := bytes.TrimSpace(raw)
+	if len(trimmed) == 0 {
+		return 0
+	}
+	return trimmed[0]
+}

@@ -90,6 +90,7 @@ export const en = {
   "approvals.done.denied": "Denied. The call does not run.",
   "approvals.empty": "No call is waiting.",
   "approvals.label.state_now": "State now",
+  "approvals.label.decided_by": "Decided by",
   "approvals.state_unknown": "not known",
   "approvals.verb.creates": "Creates",
   "approvals.verb.deletes": "Deletes",
@@ -293,5 +294,9 @@ export const en = {
   "stop.filtered": "the rules left items of the list out",
   "stop.too_large": "the change is too large to put before the owner",
   "stop.rule_label": "the change touches a label the owner's rules name, or such a label cannot be checked",
+  "stop.content_unchecked": "ha-airlock cannot read what this configuration would do",
+  "stop.content_refused": "the configuration holds something ha-airlock does not write",
+  "stop.lock_minimum": "the configuration names a lock, an alarm panel, or a garage, door or gate cover",
+  "stop.unknown_entity": "the configuration names an entity Home Assistant does not know",
   "stop.undo": "an undo",
 } as const;

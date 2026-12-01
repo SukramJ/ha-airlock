@@ -83,11 +83,16 @@ type row struct {
 
 // classesOf are the classes of call that can name an entity of the
 // domain: every entity is read, controlled and configured as an entity;
-// a helper's entity is configured as a helper as well.
+// a helper's entity is configured as a helper as well, a scene's as a
+// scene. A scene of another integration has no configuration a tool
+// changes; the row shows what the rules decide all the same.
 func classesOf(domain string) []rules.Class {
 	out := []rules.Class{rules.Read, rules.Control, rules.Configure(string(catalog.KindEntity))}
 	if slices.Contains(catalog.HelperDomains(), domain) {
 		out = append(out, rules.Configure(string(catalog.KindHelper)))
+	}
+	if domain == "scene" {
+		out = append(out, rules.Configure(string(catalog.KindScene)))
 	}
 	return out
 }

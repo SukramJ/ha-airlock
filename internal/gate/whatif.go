@@ -104,9 +104,10 @@ func (r readOnly) Do(ctx context.Context, method, path, key string, body, out an
 }
 
 // readsOnly says whether a command only reads: get_states and the registries'
-// list and get commands.
+// list and get commands, and the entity registry's entries by id, which the
+// check of configuration that acts reads (resolve.ReadSnapshot).
 func readsOnly(command string) bool {
-	return command == "get_states" ||
+	return command == "get_states" || command == "config/entity_registry/get_entries" ||
 		strings.HasSuffix(command, "/list") ||
 		strings.HasSuffix(command, "/get") ||
 		strings.HasSuffix(command, "/list_composite_splits")
