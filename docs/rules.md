@@ -64,7 +64,7 @@ what the draft would change:
   force: from allowed to flagged or back, with the draft's rule and the
   place in the configuration. Both sets are decided over one reading of
   Home Assistant; when it cannot be read the page says so rather than
-  list nothing. This is shown only: it asks for no second press, and
+  list nothing, and an item it could not decide is listed with why. This is shown only: it asks for no second press, and
   Apply does not read Home Assistant for it.
 
 **Apply** is offered only for the text that was checked, unchanged. A

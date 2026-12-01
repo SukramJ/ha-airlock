@@ -230,7 +230,9 @@ The ha-airlock page in Home Assistant has a card **Configuration changes**.
 It lists every change the journal holds,
 newest first, each with what was there before and after, field by field.
 The page reads them from `api/v1/changes`; **Undo** sends the change's id
-to `api/v1/changes/undo`.
+to `api/v1/changes/undo`. It takes a second press: the first says what
+the undo does in Home Assistant (deletes what the change created, or
+restores what it changed), the second sends it.
 **Undo** writes "Before" back:
 
 - a created helper is deleted;
