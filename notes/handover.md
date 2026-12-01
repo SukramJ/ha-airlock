@@ -36,15 +36,28 @@ appended to; the history is in git.
   pattern, ONE PR (recommended three). Design canvas:
   <https://claude.ai/artifact/Em8h4gpHoCGmPSQoFW7cmS>. Branch
   `feature/page-navigation`.
-- Build state (branch `feature/page-navigation`, not pushed): commits 1–4
-  of plan §13.5 done — audit filter/facets (W1), names (W6), the list
-  shape for changes/written/in-force (W2, W3), saved filters (W5); each
-  guard with its bite proof; `go test ./...` green. The page reads the new
-  shapes through adapters in `web/src/api.ts` until commits 5–7 replace
-  the cards. Open: commits 5–7 (shell, router, `airlock-list`,
-  `rule-text.ts` + form + pickers, access, overview; W4a, W4b, W7),
-  commit 8 (version 0.38.0-dev, CHANGELOG, docs of the page incl. saved
-  filters), `make ci`, Fable read of commit 1 (audit) and the form.
+- **Built: 0.38.0-dev** on `feature/page-navigation` (plan §13, one PR):
+  server commits 1–4 (audit facets W1, names W6, list shape W2/W3, saved
+  filters W5), the page (shell + hash router, `airlock-list`, activity,
+  access, overview — built by an Opus impl agent, read by the
+  coordinator; rules as table + form + pickers, `rule-text.ts` with
+  node:test in `make web` — W4a, W4b, W7), docs and CHANGELOG. Every guard
+  bite-proven. Opus review: no high; mediums fixed (gone cursor, picker
+  kind, stale Enter). Fable read: no high; medium fixed test-first (a
+  malformed selector was replaced by `{}`); lows fixed (names timeout,
+  facet cap 100, citations, W7 counts call sites); prefs writes serialised.
+- Open lows, not fixed: in-force client/class/group are not in the
+  address or a saved filter (a saved `effect=deny` applies to the class
+  selected); in-force meta keeps an old rules hash beside a list error;
+  an open facet dropdown closes on a second click only.
+- **Measure tomorrow with the owner** (App update to 0.38.0-dev first,
+  read the version from Settings): the 0.37.0-dev points (plan §12.3 and
+  5–7 above — first read the audit for the expired approval, filter tool
+  `automation_create`), then 0.38.0-dev: navigation and addresses, each
+  list's search/facets/counts against a control count, saved filters, the
+  rules form on a copy of a rule (draft → check → discard; one apply only
+  with the owner's press), the name pickers against the area/label
+  registry, the effect counts in Access against `entities_list`.
 - Plan and the eight decisions on it: plan §13.3–13.7. Next: the build,
   commit 1 (audit filter and facets) first; measuring with the owner
   tomorrow (0.37.0-dev points first, then 0.38.0-dev).
