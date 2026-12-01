@@ -6,8 +6,8 @@ acts* and *Dashboards*, and steps 3 to 5 of its *Order of building*. The
 rest of ADR 0006 stands, its *Never* list included: the difference, the
 binding to the state before, the journal and undo. Steps 1 to 6 are
 built, each planned in `notes/adr0008-step<n>-plan.md` (step 4 with
-step 3); step 6 also keeps a standing change that acts in the journal
-beyond its ring. Step 7 is not built. The
+step 3); step 6 also keeps every change that acts, was made and is not
+undone in the journal beyond its ring. Step 7 is not built. The
 decision brief is `notes/adr0008-acting-configuration-brief.md`. The
 reference facts are in `notes/adr0008-fact-note.md`, read by Fable at
 these commits:

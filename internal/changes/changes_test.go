@@ -328,33 +328,55 @@ func TestStandingChangeThatActsOutlivesTheRingUntilItNoLongerStands(t *testing.T
 		t.Fatal("the standing change is not on disk")
 	}
 
-	// Once a newer change of the object stands, the older is cut like any
-	// other.
+	// A newer change of the object does not release the older: an undo of
+	// the newer makes the older stand again.
 	newer, err := j.Record(ctx, automation("evening"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := j.Record(ctx, update("next")); err != nil {
-		t.Fatal(err)
+	for i := range changes.Keep {
+		if _, err := j.Record(ctx, update(fmt.Sprintf("next_%d", i))); err != nil {
+			t.Fatal(err)
+		}
 	}
-	if listed(j, standing.ID) {
-		t.Fatal("a change a newer one of its object replaced was not cut")
-	}
-	if !listed(j, newer.ID) {
-		t.Fatal("the newer standing change was cut")
+	if !listed(j, standing.ID) || !listed(j, newer.ID) {
+		t.Fatal("a made change that acts and was not undone was cut while a newer one of its object stands")
 	}
 
-	// Once undone, it no longer stands.
-	if err := j.MarkUndone(ctx, newer.ID, "admin"); err != nil {
-		t.Fatal(err)
+	// Once undone, a change is cut like any other.
+	for _, id := range []string{newer.ID, standing.ID} {
+		if err := j.MarkUndone(ctx, id, "admin"); err != nil {
+			t.Fatal(err)
+		}
 	}
 	for i := range changes.Keep {
 		if _, err := j.Record(ctx, update(fmt.Sprintf("more_%d", i))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	if listed(j, newer.ID) {
+	if listed(j, newer.ID) || listed(j, standing.ID) {
 		t.Fatal("an undone change that acts was not cut")
+	}
+}
+
+// A change Record returns is in the journal, also where every older one
+// is kept because it acts and stands: the write that follows must be
+// undoable.
+func TestRecordKeepsTheChangeItRecordsWhenNothingElseCanBeCut(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	j := open(t, filepath.Join(t.TempDir(), "changes.json"))
+	for i := range changes.Keep {
+		if _, err := j.Record(ctx, automation(fmt.Sprintf("a%d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recorded, err := j.Record(ctx, update("guest_mode"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := j.Get(recorded.ID); !ok {
+		t.Fatal("Record returned a change the journal does not hold")
 	}
 }
 

@@ -313,6 +313,15 @@ func TestServedWrittenItemThatCannotBeDecidedIsNeverAllowed(t *testing.T) {
 	if item := r.oneWritten(t); item.State != "undecided" {
 		t.Fatalf("registries unreadable: %+v, want undecided", item)
 	}
+	// The entity was renamed in Home Assistant: the automation is found by
+	// its key, its recorded entity no longer exists, and a rule over its
+	// labels or area could not be asked about it.
+	r.home.Mu.Lock()
+	r.home.CoreResults["config/entity_registry/get_entries"] = strings.Replace(entries, `"automation.evening":{`, `"automation.evening":null,"x":{`, 1)
+	r.home.Mu.Unlock()
+	if item := r.oneWritten(t); item.State != "undecided" {
+		t.Fatalf("its entity renamed: %+v, want undecided", item)
+	}
 	r.home.Mu.Lock()
 	r.home.CoreResults["config/entity_registry/get_entries"] = entries
 	r.home.FailConfigGets = true

@@ -24,7 +24,8 @@ import (
 )
 
 // Keep is how many changes the journal holds. The oldest go first, except
-// a change that acts and still stands (Standing): it is kept while it does.
+// a change that acts, was made and is not undone: it stands, or stands
+// again once the newer changes of its object are undone, so it is kept.
 const Keep = 200
 
 var (
@@ -80,9 +81,10 @@ type Change struct {
 	// Undone is set once an administrator took the change back.
 	Undone *Undo `json:"undone,omitempty"`
 	// Acts says that the object is configuration that acts, such as an
-	// automation. The journal does not cut such a change while it stands:
-	// what it wrote still runs, and the page flags it against the rules of
-	// today. False in entries written before it.
+	// automation. The journal does not cut such a change while it is made
+	// and not undone: what it wrote runs, or runs again after an undo of a
+	// newer change, and the page flags it against the rules of today.
+	// False in entries written before it.
 	Acts bool `json:"acts,omitempty"`
 }
 
@@ -316,22 +318,22 @@ func (j *Journal) save(changes []Change) error {
 	return nil
 }
 
-// cut drops the oldest changes beyond Keep, but not a standing change that
-// acts: the flag of what it wrote must not disappear while it still runs.
-// More than Keep remain where more than that many stand.
+// cut drops the oldest changes beyond Keep, but not one that acts, was
+// made and is not undone: the flag of what it wrote must not disappear
+// while it runs, and an undo of a newer change of its object makes it
+// stand again. The last change, the one just recorded, is never dropped:
+// Record returns it, and the write that follows must be undoable. More
+// than Keep remain where nothing else can go.
 func cut(list []Change) []Change {
 	over := len(list) - Keep
 	if over <= 0 {
 		return list
 	}
-	pinned := map[string]bool{}
-	standing := Standing(list, func(c *Change) bool { return c.Acts })
-	for i := range standing {
-		pinned[standing[i].ID] = true
-	}
 	out := make([]Change, 0, len(list))
 	for i := range list {
-		if over > 0 && !pinned[list[i].ID] {
+		c := &list[i]
+		kept := i == len(list)-1 || (c.Acts && c.Failed == "" && c.Undone == nil)
+		if over > 0 && !kept {
 			over--
 			continue
 		}

@@ -12,6 +12,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
@@ -27,6 +28,11 @@ const presentScene = `{"name":"Evening","entities":{"light.kitchen":"on"}}`
 // sceneReader is a tool of a kind that acts whose Revert reads the present
 // state, or, where it posts, tries to write while it reads.
 func sceneReader(name string, posts bool) catalog.Tool {
+	return sceneReading(name, posts, presentScene)
+}
+
+// sceneReading is sceneReader with the present state it reads.
+func sceneReading(name string, posts bool, present string) catalog.Tool {
 	return catalog.Tool{
 		Name: name, Tier: catalog.R2, Kind: catalog.KindScene, Class: rules.Configure(string(catalog.KindScene)),
 		Subjects:  catalog.Subjects{Source: catalog.SourceCreated, Creates: "scene"},
@@ -40,7 +46,7 @@ func sceneReader(name string, posts bool) catalog.Tool {
 					return catalog.Change{}, err
 				}
 			}
-			return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Delete, Object: rec.Key}, Key: rec.Key, Before: json.RawMessage(presentScene)}, nil
+			return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Delete, Object: rec.Key}, Key: rec.Key, Before: json.RawMessage(present)}, nil
 		},
 	}
 }
@@ -132,5 +138,47 @@ func TestWrittenReadsOnlyAndFailsClosed(t *testing.T) {
 	items = byKey(g.Written(ctx, defaultRules(), localCaller))
 	if got := items["reads"]; got.State != gate.WrittenFlagged || got.Decision != "content_unchecked" {
 		t.Fatalf("a kind without a check = %+v, want flagged content_unchecked", got)
+	}
+}
+
+// What a repeated write would meet before the content is met here too: a
+// present state too large to put before the owner is flagged, and, while
+// the App's slug is unknown, an item whose entity was never learned is
+// flagged as the write of any entity would be.
+func TestWrittenMeetsWhatARepeatedWriteMeetsBeforeTheContent(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	large := `{"name":"` + strings.Repeat("x", approval.MaxDifferenceBytes/2) + `","entities":{"light.kitchen":"on"}}`
+	for name, c := range map[string]struct {
+		app, present, decision string
+	}{
+		"control":         {testSlug, presentScene, ""},
+		"too large":       {testSlug, large, "too_large"},
+		"own app unknown": {"", `{"name":"Evening","entities":{}}`, "own_app_unknown"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, defaultRules())
+			g := gate.New(gate.Config{
+				Audit: noAudit{t}, Core: &restHome{home: f.home}, Tools: append(catalog.All(), sceneReading("scene_reads", false, c.present)),
+				Timeout: 5 * time.Second, Journal: f.journal, Rules: f.rules, App: c.app,
+			})
+			if _, err := f.journal.Record(ctx, changes.Change{
+				Client: "client-a", Tool: "scene_reads", Kind: string(catalog.KindScene), Key: "k", After: json.RawMessage(c.present),
+			}); err != nil {
+				t.Fatal(err)
+			}
+			items := g.Written(ctx, defaultRules(), localCaller)
+			want := gate.WrittenFlagged
+			if c.decision == "" {
+				want = gate.WrittenAllowed
+			}
+			if len(items) != 1 || items[0].State != want || items[0].Decision != c.decision {
+				for i := range items {
+					t.Logf("item %d: %s %q", i, items[i].State, items[i].Decision)
+				}
+				t.Fatalf("%d items, want one %s %q", len(items), want, c.decision)
+			}
+		})
 	}
 }

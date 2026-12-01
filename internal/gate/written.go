@@ -117,7 +117,7 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 			items = append(items, item)
 			continue
 		case err != nil:
-			items = append(items, undecided(item, "unresolved", err))
+			items = append(items, undecided(item, err))
 			continue
 		}
 		item.Present = present
@@ -132,7 +132,7 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 			items = append(items, item)
 			continue
 		case err != nil:
-			items = append(items, undecided(item, "unresolved", err))
+			items = append(items, undecided(item, err))
 			continue
 		}
 		named, refusal := g.checkContent(catalog.Kind(c.Kind), present)
@@ -150,7 +150,7 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 		for _, p := range open {
 			item := &items[p.at]
 			if err != nil {
-				*item = undecided(*item, "unresolved", err)
+				*item = undecided(*item, err)
 				continue
 			}
 			g.judgeWritten(ctx, core, snap, set, p.caller, p.named, p.refusal, item)
@@ -191,13 +191,23 @@ func (g *Gate) present(ctx context.Context, core catalog.Core, c *changes.Change
 
 // judgeWritten decides one item that has a present state, in the order a
 // repeated write is decided: the object itself, as an update of it is,
-// then its content. An item whose entity was never learned has no object
-// to decide; its content is decided all the same.
+// the size of the difference, then its content. An item whose entity was
+// never learned has no object to decide; it still stops where the App's
+// slug is unknown, as every write does, and its content is decided all
+// the same.
 func (g *Gate) judgeWritten(ctx context.Context, core catalog.Core, snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller,
 	named content.Named, refusal *contentRefusal, item *Written,
 ) {
-	if item.Object != "" {
-		v := DecideEntity(set, caller, rules.Configure(item.Kind), g.app, snap, item.Object, func(id string) (rules.Target, *rules.Target, error) {
+	class := rules.Configure(item.Kind)
+	switch {
+	case item.Object != "" && !snap.Exists(item.Object):
+		// The object is read by its key; its recorded entity is gone, most
+		// likely renamed. Decided as an entity without a registry entry, it
+		// would escape every rule over its labels, device or area.
+		*item = undecided(*item, errors.New("the entity "+item.Object+" is no longer in Home Assistant under that id"))
+		return
+	case item.Object != "":
+		v := DecideEntity(set, caller, class, g.app, snap, item.Object, func(id string) (rules.Target, *rules.Target, error) {
 			t, err := snap.Entity(id)
 			return t, nil, err
 		})
@@ -205,6 +215,17 @@ func (g *Gate) judgeWritten(ctx context.Context, core catalog.Core, snap *resolv
 			flag(item, "", v)
 			return
 		}
+	default:
+		if v, unknown := appUnknown(g.app, class); unknown {
+			flag(item, "", v)
+			return
+		}
+	}
+	// A repeated update replaces the present state with itself: both
+	// sides of the difference are the present state.
+	if 2*len(item.Present) > approval.MaxDifferenceBytes {
+		item.State, item.Decision, item.Reason = WrittenFlagged, "too_large", "the change is too large to put before the owner"
+		return
 	}
 	if refusal != nil {
 		shown, _ := redact.String(refusal.place)
@@ -232,8 +253,8 @@ func flag(item *Written, place string, v Verdict) {
 }
 
 // undecided is an item that could not be decided, with why, redacted.
-func undecided(item Written, decision string, err error) Written {
+func undecided(item Written, err error) Written {
 	message, _ := redact.String(err.Error())
-	item.State, item.Decision, item.Reason = WrittenUndecided, decision, message
+	item.State, item.Decision, item.Reason = WrittenUndecided, "unresolved", message
 	return item
 }

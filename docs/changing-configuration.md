@@ -221,7 +221,7 @@ shown the new difference.
 - The journal of changes, `/data/changes.json`, holds the configuration
   before and after for the last 200 changes, unredacted, so that a change
   can be taken back. A change of a scene, a script or an automation that
-  still stands is kept beyond them. A change is written there before it is sent to Home
+  was made and not undone is kept beyond them. A change is written there before it is sent to Home
   Assistant; if that fails, the change is not made.
 
 ## Take a change back
@@ -278,8 +278,9 @@ names, by the same check a write passes. Each item is one of:
 - **flagged**: the rules in force would refuse it, with the rule or the
   reason and the place in the configuration. An application that is no
   longer approved has its items flagged;
-- **not decided**: Home Assistant or its registries could not be read, or
-  the application holds approvals of two profiles. Such an item is never
+- **not decided**: Home Assistant or its registries could not be read,
+  the entity it was written as is no longer there (for example renamed),
+  or the application holds approvals of two profiles. Such an item is never
   shown as allowed;
 - **gone**: Home Assistant no longer holds it.
 
@@ -294,7 +295,8 @@ The card is read when the page opens and with **Check again**, from
 `api/v1/written`. Listing reads only: nothing is written to Home
 Assistant or to the audit log, and nothing waits for approval. While a
 change of a scene, a script or an automation stands, the journal keeps
-it beyond its 200 changes.
+it, and every earlier one that was made and not undone, beyond its 200
+changes.
 
 ## Not there yet
 

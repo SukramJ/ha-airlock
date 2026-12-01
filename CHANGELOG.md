@@ -435,7 +435,9 @@ All notable changes to ha-airlock are recorded here. The format follows
   is *allowed* (with its entities and the rules that allowed each),
   *flagged* (with the decision, the rule and the place), *undecided*
   (what could not be read is never shown as allowed) or *gone*. A client
-  that is no longer approved has its items flagged (`client_unknown`). An
+  that is no longer approved has its items flagged (`client_unknown`); an
+  object whose recorded entity is no longer in Home Assistant (renamed)
+  is undecided; a state too large to put before the owner is flagged. An
   edit made in Home Assistant since shows as its rows, and the undo is
   not offered for it. The flag changes nothing in Home Assistant. The
   listing is a view: nothing is audited, asked for or counted. New route
@@ -494,9 +496,10 @@ All notable changes to ha-airlock are recorded here. The format follows
 ### Changed
 
 - The journal of changes no longer cuts a change of a scene, a script or
-  an automation while it stands (the newest of its object that was made
-  and not undone): the flag of what it wrote must not disappear while it
-  still runs. The other changes go first; the journal holds 200.
+  an automation that was made and not undone: what it wrote runs, or runs
+  again once a newer change of its object is undone, and its flag must
+  not disappear. The other changes go first; the journal holds 200 of
+  them, and never drops the change it has just recorded.
 
 - **Times on the page are local.** The audit log, the changes and the
   applications show times in the browser's time zone and in the page's
