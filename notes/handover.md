@@ -3,7 +3,48 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — ADR 0008 step 1 built (0.31.0-dev): tools confined to their declared endpoints
+## 2026-12-01 — 0.31.0-dev measured (R0 only); ADR 0008 step 2 planned and decided
+
+- PR #117 (step 1) is merged. The owner updated the App to 0.31.0-dev
+  (Supervisor: `816cd011_ha_airlock`, version `0.31.0-dev`; the page's
+  status says the same, rules `d1074aa8…`).
+- **Measured, R0 through the confinement:** over MCP, `states_get` and
+  `input_boolean_list` gave `ok` with the rule `allow-read-all` (audit
+  seq 123, 124). No `undeclared_endpoint` record.
+  - Negative control: `input_boolean_turn_on` on the test helper was
+    refused, "no rule allows it" (seq 125).
+  - `config_entries_list` was refused (seq 122): its class is `diagnose`,
+    which the owner's rules do not open. The fixed panic without a
+    domain is therefore **not observed**.
+- **Not measured: a parked R2 and its undo.** Applying a loosening rule
+  and approving over the page's API from the coordinator's session was
+  refused twice by Claude Code's auto mode as self-approval, also after
+  the owner allowed it. That is the separation the product rests on; it
+  was not worked around. It moves to step 2's measurement, which writes
+  a scene and undoes it; the owner applies the rule and approves in the
+  sidebar.
+  - Recipe that works: `supervisor/api` `/addons` → slug, `/addons/<slug>/info`
+    → `ingress_url`, `supervisor/ingress/session` → cookie; the page token
+    from `<meta name="airlock-token">`. The session expires after some
+    minutes (401): open a new one.
+- **Step 2 planned** by Fable: `notes/adr0008-step2-plan.md`, Core at
+  `78677c03648`. The owner decided on 2026-12-01 (§8): `scene_get` leaves
+  an unreadable entry out and counts it; a create is undone by DELETE,
+  undo-only; an entity Home Assistant does not know is refused in a
+  scene (ADR 0008 gets the sentence); **one PR** (`0.32.0-dev`), against
+  the recommendation of two. The measuring object stays the proposal
+  (`ha-airlock test scene`, only `input_boolean.ha_airlock_test: on`)
+  until the owner confirms it at the measurement.
+- Open from step 1, unchanged: the Never-list check on declarations
+  (step 4), the handler's undo flag unpinned, an undo that wrote and was
+  then refused (low).
+
+**Next:** build step 2 per the plan in a fresh session (Opus coordinates;
+gate, catalogue declarations and composition root in the session itself;
+Fable reads the PR's security path). Then measure with the owner at the
+sidebar: R2 park, approval, undo.
+
+## Before: 2026-12-01 — ADR 0008 step 1 built (0.31.0-dev): tools confined to their declared endpoints
 
 - Plan: `notes/adr0008-step1-plan.md` (Fable), with the owner's four
   decisions: one PR; the gate's own reads stay unconfined; the seam
