@@ -36,6 +36,15 @@ appended to; the history is in git.
   pattern, ONE PR (recommended three). Design canvas:
   <https://claude.ai/artifact/Em8h4gpHoCGmPSQoFW7cmS>. Branch
   `feature/page-navigation`.
+- Build state (branch `feature/page-navigation`, not pushed): commits 1–4
+  of plan §13.5 done — audit filter/facets (W1), names (W6), the list
+  shape for changes/written/in-force (W2, W3), saved filters (W5); each
+  guard with its bite proof; `go test ./...` green. The page reads the new
+  shapes through adapters in `web/src/api.ts` until commits 5–7 replace
+  the cards. Open: commits 5–7 (shell, router, `airlock-list`,
+  `rule-text.ts` + form + pickers, access, overview; W4a, W4b, W7),
+  commit 8 (version 0.38.0-dev, CHANGELOG, docs of the page incl. saved
+  filters), `make ci`, Fable read of commit 1 (audit) and the form.
 - Plan and the eight decisions on it: plan §13.3–13.7. Next: the build,
   commit 1 (audit filter and facets) first; measuring with the owner
   tomorrow (0.37.0-dev points first, then 0.38.0-dev).
