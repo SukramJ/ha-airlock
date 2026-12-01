@@ -66,6 +66,12 @@ func (d declaredCore) admits(match func(catalog.Endpoint) bool) bool {
 		if (!d.undo && e.Undo()) || !match(e) {
 			continue
 		}
+		// An endpoint the forward path may send counts as seen only when
+		// the forward path sends it: one that only the way back sends is
+		// declared undo only.
+		if d.undo && !e.Undo() {
+			return true
+		}
 		seen.Lock()
 		if seen.by[d.tool.Name] == nil {
 			seen.by[d.tool.Name] = map[string]bool{}
@@ -84,7 +90,10 @@ func (d declaredCore) admits(match func(catalog.Endpoint) bool) bool {
 func TestMain(m *testing.M) {
 	flag.Parse()
 	code := m.Run()
-	if code == 0 && flag.Lookup("test.run").Value.String() == "" && flag.Lookup("test.skip").Value.String() == "" {
+	// Only a run of every test can have seen every endpoint: -run, -skip
+	// and -list leave it out.
+	if code == 0 && flag.Lookup("test.run").Value.String() == "" && flag.Lookup("test.skip").Value.String() == "" &&
+		flag.Lookup("test.list").Value.String() == "" {
 		tools := catalog.All()
 		for i := range tools {
 			tool := &tools[i]

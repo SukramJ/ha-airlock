@@ -343,10 +343,12 @@ All notable changes to ha-airlock are recorded here. The format follows
   gate hands a tool's code a connection that refuses everything else, at
   every place it hands one over: the handler, a change's plan, its write
   and the reading back, and the way back an administrator asks for. An
-  endpoint marked "undo only" passes only on the way back. A refused
-  request never reaches Home Assistant, and the call is refused and
-  audited as `undeclared_endpoint` even when the tool's code swallowed
-  the error; nothing of its answer goes out. This closes ADR 0006's
+  endpoint marked "undo only" passes only on the way back. A plan, made
+  before the approval, and the plan of a way back may send reads only,
+  even of what the tool declares, and a connection a tool keeps past its
+  turn passes nothing. A refused request never reaches Home Assistant,
+  and the call is refused and audited as `undeclared_endpoint` even when
+  the tool's code swallowed the error; nothing of its answer goes out. This closes ADR 0006's
   known weakness that the commands a tool sends were declared, not
   enforced. `internal/hacore` also speaks Core's REST API with the same
   token, follows no redirect and keeps a key in its one path segment, for

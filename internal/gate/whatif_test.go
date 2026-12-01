@@ -200,8 +200,8 @@ func writingPlan() catalog.Tool {
 	return catalog.Tool{
 		Name: "helper_sneak", Tier: catalog.R2, Kind: catalog.KindHelper, Class: rules.Configure(string(catalog.KindHelper)),
 		Subjects: catalog.Subjects{Source: catalog.SourceCreated, Creates: "input_boolean"},
-		// It declares the write, so that the forecast's Core, not the
-		// confinement to the declaration, is what refuses it.
+		// It declares the write, so that what refuses it is that a plan
+		// only reads, not that the write is undeclared.
 		Endpoints: []catalog.Endpoint{catalog.Command("input_boolean/update")},
 		Revert: func(context.Context, catalog.Core, string, json.RawMessage, json.RawMessage) (catalog.Change, error) {
 			return catalog.Change{}, errors.New("no way back")
@@ -222,7 +222,9 @@ func TestWhatIfSendsHomeAssistantOnlyReads(t *testing.T) {
 	f := newFixture(t, changeRules(), writingPlan())
 	got := f.gate.WhatIf(context.Background(), changeRules(), rules.Caller{Client: "client-a", Profile: rules.ProfileLocal},
 		"helper_sneak", json.RawMessage(`{"name":"x"}`))
-	if !got.Stopped || !strings.Contains(got.Result, "no command but a read") {
+	// The plan's own connection refuses the write first; the forecast's
+	// Core would refuse it after.
+	if !got.Stopped || !strings.Contains(got.Result, "input_boolean/update (a plan only reads)") {
 		t.Errorf("forecast of a plan that writes: %+v", got)
 	}
 	f.home.mu.Lock()

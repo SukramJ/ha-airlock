@@ -32,7 +32,7 @@ func TestConfinedCoreRefusesWhatTheToolDoesNotDeclare(t *testing.T) {
 		catalog.Command("a/delete").UndoOnly(), catalog.Command("call_service"),
 	}}
 	core := &recordingCore{}
-	c := confine(core, tool, false)
+	c := confine(core, tool, forward, writes)
 	passed := []error{
 		c.Call(ctx, "a/list", nil, nil),
 		c.Call(ctx, "call_service", map[string]any{"domain": "light", "service": "turn_on"}, nil),
@@ -72,7 +72,7 @@ func TestConfinedCoreRefusesWhatTheToolDoesNotDeclare(t *testing.T) {
 		t.Errorf("first violation = %v", v)
 	}
 
-	undo := confine(core, tool, true)
+	undo := confine(core, tool, back, writes)
 	if err := undo.Call(ctx, "a/delete", nil, nil); err != nil {
 		t.Errorf("the way back may send what is declared for undo: %v", err)
 	}
@@ -81,7 +81,7 @@ func TestConfinedCoreRefusesWhatTheToolDoesNotDeclare(t *testing.T) {
 func TestConfinedCoreOfAToolThatDeclaresNothingRefusesEverything(t *testing.T) {
 	t.Parallel()
 	core := &recordingCore{}
-	c := confine(core, &catalog.Tool{Name: "t"}, true)
+	c := confine(core, &catalog.Tool{Name: "t"}, back, writes)
 	if err := c.Call(context.Background(), "get_states", nil, nil); !errors.Is(err, ErrUndeclared) {
 		t.Errorf("err = %v", err)
 	}
@@ -89,6 +89,47 @@ func TestConfinedCoreOfAToolThatDeclaresNothingRefusesEverything(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 	if len(core.sent) != 0 {
+		t.Errorf("Core received %v", core.sent)
+	}
+}
+
+// A plan is made before the approval: its connection passes reads only,
+// declared or not otherwise. And a connection a tool keeps past its turn
+// passes nothing.
+func TestConfinedCoreOfAPlanReadsOnlyAndEndsWithItsTurn(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	tool := &catalog.Tool{Name: "t", Endpoints: []catalog.Endpoint{
+		catalog.Command("a/list"), catalog.Command("a/update"), catalog.Service("light", "turn_on"),
+		catalog.REST("GET", "/api/x/{key}"), catalog.REST("POST", "/api/x/{key}"),
+	}}
+	core := &recordingCore{}
+	c := confine(core, tool, forward, reads)
+	if err := c.Call(ctx, "a/list", nil, nil); err != nil {
+		t.Errorf("a plan's read: %v", err)
+	}
+	if err := c.Do(ctx, "GET", "/api/x/{key}", "1", nil, nil); err != nil {
+		t.Errorf("a plan's REST read: %v", err)
+	}
+	for i, err := range []error{
+		c.Call(ctx, "a/update", nil, nil),
+		c.Call(ctx, "call_service", map[string]any{"domain": "light", "service": "turn_on"}, nil),
+		c.Do(ctx, "POST", "/api/x/{key}", "1", nil, nil),
+	} {
+		if !errors.Is(err, ErrUndeclared) {
+			t.Errorf("a plan's write %d: err = %v", i, err)
+		}
+	}
+	if len(core.sent) != 2 || !c.sentAny() {
+		t.Errorf("Core received %v", core.sent)
+	}
+
+	later := confine(core, tool, forward, writes)
+	later.end()
+	if err := later.Call(ctx, "a/list", nil, nil); !errors.Is(err, ErrUndeclared) || later.sentAny() {
+		t.Errorf("a request after the turn: err = %v", err)
+	}
+	if len(core.sent) != 2 {
 		t.Errorf("Core received %v", core.sent)
 	}
 }

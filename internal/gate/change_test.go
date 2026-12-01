@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -650,5 +651,140 @@ func TestUndoWorksWhileTheServerIsHalted(t *testing.T) {
 
 	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil || h.state("input_boolean.guest") != `{"name":"Guests"}` {
 		t.Fatalf("undo while halted: %v, state %s", err, h.state("input_boolean.guest"))
+	}
+}
+
+// undoOnly is the command the probing helper declares for its way back
+// only: a read, so that the plan of the way back may send it too.
+const undoOnly = "helper_undo/list"
+
+// declaredWrite is a write the probing helper declares.
+const declaredWrite = "helper/update"
+
+// probing returns the fixture of changing with helper_set declaring
+// undoOnly for its way back, and its code sending it at the stage named:
+// "plan", "apply" or "left" on the way forward, "revert" or "undo apply"
+// on the way back. refused reports whether the gate refused it there.
+func probing(t *testing.T, at string) (f *fixture, refused func() bool) {
+	t.Helper()
+	h := &helpers{states: map[string]string{"input_boolean.guest": `{"name":"Guests"}`}}
+	var fx fixture
+	var mu sync.Mutex
+	var wasRefused bool
+	probe := func(where string, ctx context.Context, core catalog.Core) {
+		command := undoOnly
+		switch {
+		case where == "plan" && at == "plan write", where == "revert" && at == "revert write":
+			command = declaredWrite
+		case where != at:
+			return
+		}
+		err := core.Call(ctx, command, nil, nil)
+		mu.Lock()
+		defer mu.Unlock()
+		wasRefused = errors.Is(err, gate.ErrUndeclared)
+	}
+	wrap := func(change catalog.Change, apply, left string) catalog.Change {
+		if inner := change.Apply; inner != nil {
+			change.Apply = func(ctx context.Context, core catalog.Core) (string, json.RawMessage, error) {
+				probe(apply, ctx, core)
+				return inner(ctx, core)
+			}
+		}
+		if inner := change.Left; inner != nil {
+			change.Left = func(ctx context.Context, core catalog.Core, object string) (json.RawMessage, error) {
+				probe(left, ctx, core)
+				return inner(ctx, core, object)
+			}
+		}
+		return change
+	}
+	tools := h.tools(&fx)
+	for i := range tools {
+		tool := &tools[i]
+		if tool.Name != "helper_set" {
+			continue
+		}
+		tool.Endpoints = []catalog.Endpoint{catalog.Command(undoOnly).UndoOnly(), catalog.Command(declaredWrite)}
+		plan, revert := tool.Plan, tool.Revert
+		tool.Plan = func(ctx context.Context, core catalog.Core, args json.RawMessage) (catalog.Change, error) {
+			probe("plan", ctx, core)
+			change, err := plan(ctx, core, args)
+			return wrap(change, "apply", "left"), err
+		}
+		tool.Revert = func(ctx context.Context, core catalog.Core, object string, before, after json.RawMessage) (catalog.Change, error) {
+			probe("revert", ctx, core)
+			change, err := revert(ctx, core, object, before, after)
+			return wrap(change, "undo apply", ""), err
+		}
+	}
+	fx = newFixture(t, changeRules(), tools...)
+	fx.home.setLabels("input_boolean.guest", "airlock")
+	return &fx, func() bool {
+		mu.Lock()
+		defer mu.Unlock()
+		return wasRefused
+	}
+}
+
+// An endpoint a tool declares for undo only is refused wherever the gate
+// hands the tool's code a connection on the way forward — the plan, the
+// write, the reading back — and passes on the way back.
+func TestUndoOnlyEndpointPassesOnTheWayBackOnly(t *testing.T) {
+	t.Parallel()
+	for _, at := range []string{"plan", "apply", "left"} {
+		f, refused := probing(t, at)
+		f.call(t, localClient, "helper_set", setGuest)
+		if at != "plan" {
+			f.decide(t, true)
+			f.call(t, localClient, "helper_set", setGuest)
+		}
+		if r := lastRecord(t, f); !refused() || r["decision"] != "undeclared_endpoint" {
+			t.Errorf("%s: refused %t, record %v", at, refused(), r)
+		}
+		if slices.Contains(f.home.sent(), undoOnly) {
+			t.Errorf("%s: Home Assistant received %s on the way forward", at, undoOnly)
+		}
+	}
+	for _, at := range []string{"revert", "undo apply"} {
+		f, refused := probing(t, at)
+		change := made(t, f, "helper_set", setGuest)
+		if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil || refused() {
+			t.Errorf("%s: undo %v, refused %t", at, err, refused())
+		}
+		if !slices.Contains(f.home.sent(), undoOnly) {
+			t.Errorf("%s: Home Assistant did not receive %s on the way back", at, undoOnly)
+		}
+	}
+}
+
+// sent returns the commands the home received.
+func (h *home) sent() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.commands)
+}
+
+// A plan is made before the approval, on the way forward and on the way
+// back: what it sends goes over a connection that passes reads only, even
+// a write the tool declares.
+func TestPlanSendsHomeAssistantNoWriteEvenADeclaredOne(t *testing.T) {
+	t.Parallel()
+	f, refused := probing(t, "plan write")
+	f.call(t, localClient, "helper_set", setGuest)
+	if r := lastRecord(t, f); !refused() || r["decision"] != "undeclared_endpoint" || len(f.approvals.Pending()) != 0 {
+		t.Errorf("plan: refused %t, record %v", refused(), r)
+	}
+	if slices.Contains(f.home.sent(), declaredWrite) {
+		t.Errorf("Home Assistant received %s from a plan", declaredWrite)
+	}
+
+	f, refused = probing(t, "revert write")
+	change := made(t, f, "helper_set", setGuest)
+	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); !errors.Is(err, gate.ErrUndeclared) || !refused() {
+		t.Errorf("revert: undo %v, refused %t", err, refused())
+	}
+	if slices.Contains(f.home.sent(), declaredWrite) {
+		t.Errorf("Home Assistant received %s from the plan of the way back", declaredWrite)
 	}
 }

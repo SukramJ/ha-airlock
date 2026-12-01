@@ -21,8 +21,8 @@ import (
 // key.
 const KeySegment = "{key}"
 
-// restTimeout bounds one REST request when the context carries no earlier
-// deadline.
+// restTimeout bounds one REST request; a deadline of the context that comes
+// earlier ends it first.
 const restTimeout = 30 * time.Second
 
 // messageLimit bounds the message of an error answer that is kept.

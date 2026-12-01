@@ -83,9 +83,13 @@ func (h *registryHome) Call(_ context.Context, command string, params, out any) 
 		}
 		return errors.New("home assistant command failed: not_found: Entity not found")
 	case "config/area_registry/create":
-		return answer(map[string]any{"area_id": "den", "name": p["name"]})
+		created := map[string]any{"area_id": "den", "name": p["name"]}
+		h.areas = append(h.areas, created)
+		return answer(created)
 	case "config/label_registry/create":
-		return answer(map[string]any{"label_id": "fresh", "name": p["name"]})
+		created := map[string]any{"label_id": "fresh", "name": p["name"]}
+		h.labels = append(h.labels, created)
+		return answer(created)
 	case "config/area_registry/update", "config/label_registry/update", "config/entity_registry/update",
 		"config/area_registry/delete", "config/label_registry/delete":
 		return answer(nil)
@@ -182,6 +186,15 @@ func TestRegistryCreationIsPlannedFromTheArgumentsAndWritesOnlyWhenApplied(t *te
 		object, _, err := change.Apply(context.Background(), home)
 		if err != nil || object != c.object || len(home.writes()) != 1 || home.writes()[0] != c.message {
 			t.Errorf("%s: applied %v, object %s, %v", c.tool, home.writes(), object, err)
+		}
+		// What Home Assistant holds after the write is read back, as the
+		// gate does for the journal.
+		if change.Left == nil {
+			t.Errorf("%s: a creation that cannot be read back", c.tool)
+			continue
+		}
+		if _, err := change.Left(context.Background(), home, object); err != nil {
+			t.Errorf("%s: read back: %v", c.tool, err)
 		}
 	}
 }

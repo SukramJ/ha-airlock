@@ -89,7 +89,7 @@ type readOnly struct {
 
 // Call passes a reading command on and refuses every other.
 func (r readOnly) Call(ctx context.Context, command string, params, out any) error { //nolint:revive // command-specific JSON: any is the encoding/json contract
-	if !reads(command) {
+	if !readsOnly(command) {
 		return fmt.Errorf("%w: %s", errNotRead, command)
 	}
 	return r.core.Call(ctx, command, params, out)
@@ -103,9 +103,9 @@ func (r readOnly) Do(ctx context.Context, method, path, key string, body, out an
 	return r.core.Do(ctx, method, path, key, body, out)
 }
 
-// reads says whether a command only reads: get_states and the registries'
+// readsOnly says whether a command only reads: get_states and the registries'
 // list and get commands.
-func reads(command string) bool {
+func readsOnly(command string) bool {
 	return command == "get_states" ||
 		strings.HasSuffix(command, "/list") ||
 		strings.HasSuffix(command, "/get") ||
