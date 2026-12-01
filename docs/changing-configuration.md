@@ -302,7 +302,9 @@ object. An object deleted in Home Assistant (no longer in the editor's
 file and no entity holds its key) is not listed: it acts no more. One the
 editor's file no longer holds while an entity still holds its key (moved
 into a package, for example) may still run and is **not decided**;
-neither is one the editor holds while no entity holds its key. The change stays in the
+neither is one the editor holds while no entity holds its key. A scene
+changed by ha-airlock 0.32.0, whose change recorded no key, is still
+found by the entity id it recorded. The change stays in the
 journal either way, so an object that comes back, for example from a
 restored backup, is listed and decided again.
 

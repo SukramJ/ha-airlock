@@ -3,47 +3,46 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — 0.36.0-dev measured (plan §9); one defect, for PR 2
+## 2026-12-01 — PR 2 (0.37.0-dev) built: page requirements, key lookup, undo name
 
-- #134 merged; the App ran 0.36.0-dev after the App store reload. The
-  owner's rule set had only `allow-read-all`; `measure-automation-configure`
-  (`configure:automation` ask, `domains: ["automation"]`) and
-  `measure-test-helper-control` (`control` allow on the test helper) were
-  added again. Object: `automation.ha_airlock_test_automation` (time 03:17,
-  delay 1 s, `input_boolean.turn_on` the helper), created 18:39:11.
-- Plan §9, measured with the owner at the sidebar:
-  0 card empty, helper `off` ✅ · 1 *allowed*, helper "to switch" by
-  `measure-test-helper-control` ✅ · 2 negative control (control deny on
-  `input_boolean.trockner_lauft`): the new automation not listed; with
-  control deny on the helper: allowed → flagged at
-  `actions[1].target.entity_id` ✅ · 3 applied: flagged without a reload,
-  header "· 1 markiert" (undecided items do not count) ✅ · 4 deny removed:
-  allowed without a reload, count gone ✅ · 5 undo: deleted
-  (`automation_get`: `Entity not found`), changes card shows it undone
-  without a reload ✅. **Not measured:** the state after the first press
-  (the owner pressed twice before the read) — measure with PR 2.
-- **Defect (measured, with its control):** a standing `automation_create`
-  of an earlier measurement (17:21:40, another editor key, its automation
-  long deleted) is listed as *undecided* — "Home Assistant's editor no
-  longer holds it, but its entity … is still there" — in the written card
-  and in the draft check, while a *new* automation holds the same entity
-  id. Control: once the new automation was undone, the entity was gone and
-  the old item left the list. Cause: `settleVanished`
-  (`internal/gate/written.go`) asks only whether the entity exists, not
-  whether it is still the object of this key. Fix direction: the entity's
-  `unique_id` (the editor key for automations and scripts,
-  `automationKey` in `internal/catalog/automations.go`) must equal the
-  change's `Key`, else the item is gone. `resolve.Snapshot` does not carry
-  `unique_id` today; which Core command gives it in the snapshot read is
-  Fable's to read first. Scenes: same question for their key. Owner
-  decided: the fix goes into **PR 2** (recommended: its own 0.36.1-dev; the
-  owner chose to save the round). Reproducer on the instance: create the
-  test automation again — the 17:21:40 change still stands.
-- Page note for PR 2: the changes card shows "rückgängig gemacht … von
-  380e0763…" — a user id, not a name.
-- The owner keeps the two measuring rules until PR 2 is measured.
-- Next: PR 2 (0.37.0-dev, plan §12 plus §12.6) in a fresh session — the
-  two reads of §12 first, and Fable's read for the `unique_id`.
+- PR #136 (`feature/page-requirements`): plan §12 and §12.6, plus two
+  points the owner added to it on 2026-12-01 (wizard): **(a)** the written
+  card finds a scene/script/automation by its editor key (registry
+  `unique_id`, read once per reading via `config/entity_registry/list`),
+  never by the recorded entity id — Fable's medium finding of the first
+  read (renamed entity, old id taken by another object); **(b)** an undo
+  records the administrator's display name (`X-Remote-User-Display-Name`,
+  set by the Supervisor after stripping the browser's) beside the id; the
+  changes card shows it.
+- Built: three page groups, long lists collapsed; server paging and
+  filters (audit `limit` 25/200, `decision`/`client`/`tool` over the whole
+  log, chain checked whatever the filter; in-force `after`/`limit`
+  50/200/`q`/`total`/`areas`/`area_name`; changes `before`/`limit`
+  25/200/`older`); area shown as "Name (id)"; changes titled by names
+  from the recorded states (`nameOf` per `catalog.Kind`).
+- Guards with bite proofs: V1 (`TestServedInForceNamesTheAreaAndDecidesByItsId`),
+  V2 (nameOf per kind), V3 (paging, `paging_test.go`), V4
+  (`TestReadFiltersTheWholeLog`, `TestReadReportsABreakTheFilterDoesNotSelect`),
+  §12.6 reproducer in `TestServedWrittenListsTheStandingChangeOfEachObject`,
+  key lookup `TestServedWrittenFindsTheObjectByItsKey`, undo name in
+  `TestServedAutomationWritePostsTheApprovedStateAndIsUndone`. The
+  `keyLost` line in `settleVanished` is backed by `StandsFor` (both bite
+  the same case; redundant defence).
+- Fable read the first commit (no high; medium → (a); area id shown;
+  citations fixed) and the addition (see the PR).
+- **Measure 0.37.0-dev** (plan §12.3 plus): 5. the 17:21:40
+  `automation_create` no longer listed while the new test automation
+  holds the entity id (§12.6 reproducer: create the test automation
+  again); 6. undo shows the owner's name, not `380e0763…`; 7. the state
+  after the first undo press (not measured with 0.36.0-dev). The owner
+  keeps the two measuring rules until this is measured.
+- Fable's second read (cc045f0): no high/medium. Lows left open: a
+  0.32.0 scene change without a key is still decided on its recorded id
+  (documented); an object the editor holds with no entity for its key is
+  undecided when the change recorded an id, decided by content only when
+  it recorded none (unconfirmed write) — deliberate, inconsistent.
+- Not done: the audit decision filter offers raw values (as the table
+  shows them); floors by name (decision e, not in this block).
 
 ## Before: 2026-12-01 — UX block PR 1 built (#134, 0.36.0-dev)
 

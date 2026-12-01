@@ -355,10 +355,11 @@ func settleVanished(items []Written, vanished []int, snap *resolve.Snapshot, err
 		case item.keyLost || item.Object == "" || !snap.Exists(item.Object):
 			gone[at] = true
 		case item.Key != "" && !snap.StandsFor(item.Object, item.Key):
-			// The entity id stands, but for another object: one created
-			// since under another key, or one without a key at all, as a
-			// YAML automation without an id has no registry entry
-			// (helpers/entity_platform.py:1171 @cb180946f06).
+			// Defence behind locate: the entity found by the key stands for
+			// it unless the registry changed between the two reads, and
+			// then the entity is another object's, or one without a key
+			// at all, as a YAML automation without an id has no registry
+			// entry (helpers/entity_platform.py:1171 @cb180946f06).
 			gone[at] = true
 		default:
 			*item = undecided(*item, errors.New("Home Assistant's editor no longer holds it, but its entity "+item.Object+" is still there"))
