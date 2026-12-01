@@ -3,7 +3,44 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — PR 2 (0.37.0-dev) built: page requirements, key lookup, undo name
+## 2026-12-01 — 0.37.0-dev: measurement started, cut short; redesign decided
+
+- #136 merged; the owner updated the App (restart 19:43:55 in the App
+  log; version not read from `api/v1/status`: unverified that it is
+  0.37.0-dev).
+- **Not measured, a finding:** `automation_create` of the test
+  automation (`ha-airlock test automation`, time 03:17, delay 1 s,
+  `input_boolean.turn_on` the helper, mode single) was parked three times
+  with the same arguments; the owner approved once (App log
+  `approvals/decide` 200 at 19:54:21); the repeat that followed within two
+  minutes was answered "NOT RUN YET" again, and no automation entity
+  exists (`entities_list domain=automation`). The key is
+  `KeyBoundTo(client, tool, args, Hash(plan.Before))` and a create's
+  `Before` is empty, so the three calls should share one key. Cause
+  unverified: which request the owner approved, and the audit records of
+  19:4x–19:56, are the first read tomorrow (audit card, filter tool
+  `automation_create`). Negative control for any fix: a create approved
+  and repeated runs once.
+- Fable's hunt (read only): no path makes the key differ for identical
+  calls (`approval.go` and `automations.go` unchanged since 0.34.0-dev).
+  Most likely: the approval lives two minutes from the decision
+  (`approval.go:39`, `:346`) — decided 19:54:21, so it expired 19:56:21;
+  call 3 was sent after the owner's long reply and before the `date` of
+  19:57:12, so at or after the expiry is likely, not measured. Controls:
+  an `action_expired` record "approved, but the call was not repeated in
+  time" and call 3's `tool_call` time ≥ 19:56:21; else compare `client`
+  and `arguments` of `action_approved` with call 3. Lesson: after an
+  approval the owner answers in one word, the repeat goes first.
+- The owner then asked for the page redesign (plan §13) and decided it
+  in the wizard: side navigation, form + text rules editor, the full list
+  pattern, ONE PR (recommended three). Design canvas:
+  <https://claude.ai/artifact/Em8h4gpHoCGmPSQoFW7cmS>. Branch
+  `feature/page-navigation`.
+- Plan and the eight decisions on it: plan §13.3–13.7. Next: the build,
+  commit 1 (audit filter and facets) first; measuring with the owner
+  tomorrow (0.37.0-dev points first, then 0.38.0-dev).
+
+## Before: 2026-12-01 — PR 2 (0.37.0-dev) built: page requirements, key lookup, undo name
 
 - PR #136 (`feature/page-requirements`): plan §12 and §12.6, plus two
   points the owner added to it on 2026-12-01 (wizard): **(a)** the written

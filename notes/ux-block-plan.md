@@ -285,3 +285,150 @@ resolver's area answer, the journal's states), so no new path reaches
 Core around the gate's view. Is it the best architecture? Yes; the one
 open respect is the same as PR 1's: the page's behaviour has no test
 runner (decision 6).
+
+## 13. The page redesign (PR 3, 0.38.0-dev)
+
+Asked by the owner on 2026-12-01 after the measurement of 0.37.0-dev was
+cut short: "the unclear UI makes working very hard; the lists are
+extremely long and must be filterable very well; the rules editor is
+important." The design was shown as a canvas
+(<https://claude.ai/artifact/Em8h4gpHoCGmPSQoFW7cmS>, four screens:
+overview and navigation, rules editor, activity as the list pattern,
+access).
+
+### 13.1 Decisions of the owner (2026-12-01, wizard)
+
+a. **Layout:** a side navigation with one view per area (overview,
+   approvals, activity, rules, access, applications, settings); the
+   overview shows counts, the waiting approval and the latest calls; each
+   view has its own address. As recommended.
+b. **Rules editor:** a table of the rules with search and filters, a form
+   beside it (selectors picked by name: areas, floors, labels, entities,
+   devices, domains), a draft over several rules with a sticky bar
+   (check, discard, apply; loosening takes a second press), the server's
+   effect check under the form, the text mode kept as a switch. The form
+   produces the same rule-set text; check and apply stay the server's,
+   bound to the hash. As recommended.
+c. **Lists:** one list pattern for activity (audit, changes, written),
+   access and rules: search, filter chips, facet columns with counts,
+   saved filters, counter, expandable rows, pages; filters on the server;
+   the filter state in the address. As recommended.
+d. **Cut:** ONE pull request (recommended: three — A navigation and the
+   list component, B the rules editor with the name pickers, C access
+   facets — each measurable alone). The owner chose one to save rounds;
+   the reasons for three are on record here.
+
+### 13.2 Open before the build
+
+- Fable's plan: the routes the pickers and facets need (a registry read
+  for the page behind the guard: areas, floors, labels, devices,
+  entities by name), where saved filters live (per administrator, beside
+  `internal/prefs`?), facet counts on the server, the guards and their
+  bite lines, and the address scheme.
+- The measurement of 0.37.0-dev (§12.3 plus handover points 5–7) is still
+  open, see `notes/handover.md`.
+
+### 13.3 Server (Fable's plan, 2026-12-01; Core at `cb180946f06`)
+
+One list envelope for the four lists: `{items, total, next,
+facets:{<name>:[{value,name?,count}]}}`, cursor `after`, `limit` capped by
+`pageLimit` (`internal/panel/api.go:308`). Filter parameters repeat (OR
+within one, AND across). A facet is counted over the whole filtered list,
+without its own selection.
+
+| Route | Change | Source | Security path |
+| --- | --- | --- | --- |
+| `GET /api/v1/audit` | params `decision, client, tool, event, rule, q`; adds `total, facets`; envelope; `verified, broken` stay | the one walk of `Log.Read` (`internal/audit/audit.go:295-311`); `audit.Filter` (`:252`) takes lists; counting in the callback | **audit**: coordinator; verification stays ahead of the filter (`:299-301`) |
+| `GET /api/v1/changes` | params `kind, client, tool, state, q`; envelope | `a.changes.List()` (`internal/panel/changes.go:188`) | no |
+| `GET /api/v1/written` | paged (unpaged today, `internal/panel/written.go:146-171`); params `state, kind, client, q`; adds `flagged` | `Writer.Written`, unchanged | shows gate decisions; none changes |
+| `GET /api/v1/in-force` | params `class` (default `control`), `effect, label, floor, group`; rows gain `labels, floor`; facets effect, area, domain, label | same reads (`internal/panel/inforce.go:165-176`); every matching entity decided for `class` through `gate.DecideItem/DecideEntity` (`:126-128`); today only the page's rows (`:207-211`) | mirrors the gate: Fable read |
+| `GET /api/v1/names` (new) | `kind` (the nine `Selector` lists, `internal/rules/rules.go:168-176`), `q`, `ids`, `limit` → `{items:[{id,name,count?,known}], total}` | see below | no; names are untrusted text, shown only |
+| `GET`, `POST /api/v1/filters`, `POST /api/v1/filters/delete` (new) | `{view,name,query}` | `prefs.Store` | no |
+| `GET /api/v1/rules` | adds `classes:[{class,effects}]` | `Class.Accepts` (`rules.go:105`) | no (read) |
+
+`rules/check`, `rules`, `rules/accept`, `rules/reset` (`api.go:173-176`)
+are unchanged. The form posts the same `{base,rules,shown}`
+(`internal/panel/draft.go:148-152`); there is no second apply path.
+
+**Names.** A new `resolve.ReadNames`, through the panel's `resolve.Core`
+(`api.go:60`). Areas: held (`internal/resolve/resolve.go:50-55`). Devices:
+`config/device_registry/list` already read (`:85`); keep `name`,
+`name_by_user` (Core `helpers/device_registry.py:846-847`). Entities:
+`config/entity_registry/list` already read (`internal/resolve/snapshot.go:138`);
+keep `name`, `original_name` (Core `helpers/entity_registry.py:418-421`).
+Floors and labels: two commands resolve does not send yet,
+`config/floor_registry/list` and `config/label_registry/list` (Core
+`components/config/floor_registry.py:158-168`, `label_registry.py:129-139`);
+the catalogue already sends both (`internal/catalog/registries.go:128`,
+`:147`). Domains, integrations, device classes, entity categories:
+distinct values of the snapshot's targets, with counts (Core's list item
+carries no `device_class`, `helpers/entity_registry.py:393-425`). A failed
+read answers 502 with no items. Rule text holds ids only.
+
+**Saved filters.** `prefs.Preferences` gains `Filters`, keyed by the
+guard's user id (`internal/panel/guard.go:76-87`), never the body. View
+from a fixed set, 20 per view, name ≤ 64 runes, query ≤ 512 bytes;
+bounded by `MaxFile` (`internal/prefs/prefs.go:22`). `Set` compares the
+struct with `==` (`prefs.go:96`): needs an `empty()` method.
+
+### 13.4 Page
+
+- `app.ts`: shell with side navigation, router on `location.hash`
+  (`#/activity/audit?decision=deny`); status, kill switch, draft, badges.
+- `components/airlock-list.ts`: the one list. A view supplies
+  `fetch(query)` and `renderRow`.
+- Views: overview, approvals, activity (three tabs), rules, access,
+  clients, settings.
+- `rules/rule-text.ts`: pure; `parse(text)`, `write(model)`; the form
+  edits the parsed object in place, unknown keys stay (a form that drops
+  `except` or `enabled` would loosen a rule silently; the server refuses
+  unknown fields, `internal/rulestore/rulestore.go:398`).
+- `airlock-rule-form.ts`, `airlock-name-picker.ts`; the sticky bar calls
+  `postCheck`/`postApply` (`web/src/api.ts:616-622`).
+- Deleted: the card groups (`web/src/app.ts:212-240`), the per-card list
+  and pager code, `renderPager` (`web/src/components/cell.ts:133`), the
+  textarea-only editor, the event relay (`app.ts:213-215`).
+
+### 13.5 Guards
+
+| # | Test | Asserts | Bite line |
+| --- | --- | --- | --- |
+| W1 | `TestServedAuditFacetsCountTheWholeLog` (root) | counts and `total` cover records beyond the page; a break is reported under any filter | the count in the walk's callback |
+| W2 | `TestServedInForceFacetsCountEveryEntity` (root) | with `limit=1` the effect counts sum to `total` and equal the gate's decisions | the decision loop over `matching` |
+| W3 | `TestChangesAndWrittenFiltersSpeakOfTheWholeList` | a match beyond page one is listed; facets ignore their own selection | the filter before the cut |
+| W4a | `rule-text.test.ts` (`node --test`, in `make web`) | `write(parse(in))` equals `out`; an unknown key is kept | the object spread in `write` |
+| W4b | `TestFormFixturesCheckToTheSameRuleSet` (root, real `rules/check`) | `in` and `out` give one hash; the unknown-key fixture is refused | `DisallowUnknownFields` (`rulestore.go:398`) |
+| W5 | `TestSavedFiltersBelongToTheirAdministrator` | B reads none of A's, cannot delete them; the 21st refused | `prefs.Get(userID)`; the count check |
+| W6 | `TestServedNamesNeedTheGuardAndSendOnlyListCommands` (root) | 403 without admin or token; only list commands reach Core | `ProtectWithin` (`api.go:217`) |
+| W7 | `TestServedPageEditsTheRules` extended (`cmd/ha-airlock/panel_test.go:505`) | one call site posts to `api/v1/rules` | a second `postApply` |
+
+Commits: 1 audit filter and facets (coordinator; reviewable alone) · 2
+names in `resolve` · 3 envelope, changes, written, in-force · 4 filters in
+`prefs` · 5 shell, router, list · 6 `rule-text`, form, pickers · 7 access
+and overview · 8 `config.yaml` 0.38.0-dev, CHANGELOG, docs, bundle.
+
+### 13.6 Better than before, the right cut
+
+- Better than before: one list instead of four; counts over the whole
+  list; rules edited by Home Assistant's names, stored by id.
+- Right cut: the browser edits, the server parses, checks and applies;
+  names from reads resolve already makes, plus two.
+- Best architecture: yes for the server; for the page only with W4a.
+- Objections on record: one PR puts the audit read (a security path)
+  inside a large page diff — commit 1 reviewable alone; the effect facet
+  decides every entity per request (measure on the instance); whether
+  Home Assistant's address carries the frame's hash is unverified;
+  entity names are not unique, a picker shows name and id.
+
+### 13.7 Decisions of the owner on the plan (2026-12-01, wizard), all as recommended
+
+1. Page test runner: `node:test` now, no dependency, in `make web` (W4a).
+2. Envelope: unified for the four lists (`items, total, next, facets`).
+3. Access: a class selector, default `control`.
+4. Draft on navigation: kept in the shell while the page is open, with a
+   badge on Rules; nothing stored that was not applied.
+5. Audit search includes the (redacted) arguments.
+6. Saved filters in `preferences.json`, per administrator, 20 per view.
+7. Facet selection: several values (OR within a facet, AND across).
+8. Overview: composed from the lists (`limit` small, `total`, `flagged`);
+   no route of its own.
