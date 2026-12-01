@@ -3,7 +3,33 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — 0.34.0-dev measured: automations create, refuse, run, update, undo
+## 2026-12-01 — ADR 0008 step 6 (the page flags what was written) planned
+
+- Fable's plan is `notes/adr0008-step6-plan.md`. The owner decided its
+  five points, all as recommended: a standing change that acts is not
+  cut from the journal's 200; what flags is the whole decision a
+  repeated write would get (the object's `configure:<kind>` and the
+  content); a client no longer approved flags its items
+  (`client_unknown`); a card of its own above the changes; one pull
+  request, 0.35.0-dev.
+- The shape: an item is one object, found in the journal by its
+  standing change; its present state is read by the tool's `Revert`
+  (the undo's reader) over `readOnly`; the content decision is the
+  write's own function, shared, not a second one; three outcomes
+  (allowed, flagged, undecided) and gone. Guards G1–G8 with their bite
+  lines are in the plan's section 5.
+- No new Home Assistant fact enters with the step.
+
+**Next:** build step 6 in a fresh session (Opus coordinates; the gate
+and journal parts are the coordinator's, the Fable read before the
+merge), then measure the plan's section 6 with the owner at the sidebar
+(the four measuring rules of step 5 are needed again). After that the UX
+block; the plan's section 9 names one thing for it: the rules card's
+check listing what a draft would flag. Still open for Fable, neither
+blocks: the logbook's `context_user_id` on an automation's action and
+`time_pattern` firing in the current second (section below).
+
+## Before: 2026-12-01 — 0.34.0-dev measured: automations create, refuse, run, update, undo
 
 - The App ran 0.34.0-dev (`update.ha_airlock_update`: installed
   `0.34.0-dev`); the four automation tools were served after `/mcp`
