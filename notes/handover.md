@@ -3,7 +3,41 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — ADR 0008 step 6 (the page flags what was written) planned
+## 2026-12-01 — ADR 0008 step 6 built and merged (#130), 0.35.0-dev
+
+- Built as planned: `Change.Acts`, `gate.Written` (present state by the
+  tool's `Revert` over `readOnly` + `confine(back, reads)`; the object
+  under `configure:<kind>`, then `checkContent` and `judgeNamed`, shared
+  with `decideContent`), `GET api/v1/written`, card `airlock-written`
+  above the changes. Guards G1–G8 with bite proofs.
+- **Deviations from the plan, all from Fable's read before the merge:**
+  - The journal keeps *every* change that acts, was made and is not
+    undone, not only the standing one: with the plan's rule the
+    predecessor was cut, and an undo of the newer left a running
+    automation unlisted. The change just recorded is never cut (with 200
+    pinned, `Record` returned an id the journal no longer held). The
+    journal can now hold more than 200.
+  - An object whose recorded entity is gone (renamed in Home Assistant)
+    is undecided, not decided as an unregistered entity.
+  - `too_large` and, for an item without an entity, `own_app_unknown`
+    are mirrored from the write.
+- Guard notes: G6's bite is the gate test (both read-only layers must
+  go; each alone is caught by the other); G5's "newer client" is pinned
+  by change id (one client in the stand-in).
+- Left open: a 0.32.0 keyless scene change and a later keyed one list as
+  two items (fail-closed noise; none stands on the owner's instance).
+
+**Next:** the owner updates the App (reload the App store if 0.35.0-dev
+does not show), then the measurement of the plan's section 6 with the
+owner at the sidebar, on `automation.ha_airlock_test_automation` and
+`input_boolean.ha_airlock_test`; the four measuring rules of step 5 are
+needed again, and the owner removes them after step 6 of the
+measurement. Then the UX block (plan section 9: the rules card's check
+listing what a draft would flag). Still open for Fable, neither blocks:
+the logbook's `context_user_id` on an automation's action and
+`time_pattern` firing in the current second (section below).
+
+## Before: 2026-12-01 — ADR 0008 step 6 (the page flags what was written) planned
 
 - Fable's plan is `notes/adr0008-step6-plan.md`. The owner decided its
   five points, all as recommended: a standing change that acts is not
