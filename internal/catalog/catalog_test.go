@@ -95,7 +95,7 @@ func TestLookupFindsDeclaredToolsOnly(t *testing.T) {
 func runSystemLog(t *testing.T, core *fakeCore, args string) (int, error) {
 	t.Helper()
 	tool, _ := catalog.Lookup("system_log_list")
-	raw, err := tool.Handler(context.Background(), core, json.RawMessage(args))
+	raw, err := tool.Handler(context.Background(), declared(t, "system_log_list", core, false), json.RawMessage(args))
 	if err != nil {
 		return 0, err
 	}
@@ -159,4 +159,9 @@ func TestSystemLogListReportsAFailureOfCore(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "system_log/list") {
 		t.Fatalf("error = %v, want one naming the command", err)
 	}
+}
+
+// Do refuses: this stand-in speaks no REST.
+func (*fakeCore) Do(context.Context, string, string, string, any, any) error {
+	return errors.New("this stand-in speaks no REST")
 }

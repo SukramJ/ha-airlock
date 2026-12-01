@@ -38,7 +38,7 @@ func entitiesList() Tool {
 			Items: "entities", ID: "entity_id", Flags: []string{"truncated"}, Registered: true,
 			Limit: Limit{Arg: "limit", Default: entitiesDefaultLimit, Flag: "truncated"},
 		},
-		Endpoints: []string{"websocket: config/entity_registry/list"},
+		Endpoints: []Endpoint{Command("config/entity_registry/list")},
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -153,7 +153,7 @@ func statesGet() Tool {
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
 		Result:    Shape{Items: "states", ID: "entity_id", Absent: "missing"},
-		Endpoints: []string{"websocket: get_states"},
+		Endpoints: []Endpoint{Command("get_states")},
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {

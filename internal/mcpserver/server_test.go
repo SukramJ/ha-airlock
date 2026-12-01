@@ -6,6 +6,7 @@ package mcpserver_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -382,4 +383,9 @@ func (soundRules) InForce() ([]rules.Rule, string, error) {
 			Classes: []rules.Class{rules.Control}, Effect: rules.Ask,
 		},
 	}, "sound", nil
+}
+
+// Do refuses: this stand-in speaks no REST.
+func (*fakeCore) Do(context.Context, string, string, string, any, any) error {
+	return errors.New("this stand-in speaks no REST")
 }

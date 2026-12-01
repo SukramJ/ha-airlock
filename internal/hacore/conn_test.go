@@ -277,3 +277,28 @@ func TestCallRejectsParametersThatAreNotAnObject(t *testing.T) {
 		t.Fatal("call accepted parameters that are not a JSON object")
 	}
 }
+
+// A typed nil, such as a map a tool leaves unset because the client gave
+// no filter, encodes as JSON null: the command carries no fields of its
+// own, as with nil.
+func TestCallSendsANilMapAsNoParameters(t *testing.T) {
+	t.Parallel()
+	f := newFakeCore(t, func(ws *websocket.Conn, cmd command) bool {
+		result(ws, cmd.ID, `[]`)
+		return true
+	})
+	conn, err := dial(t, f, goodToken)
+	if err != nil {
+		t.Fatalf("dial: %v", err)
+	}
+
+	var params map[string]string
+	if err := conn.Call(context.Background(), "config_entries/get", params, nil); err != nil {
+		t.Fatalf("call: %v", err)
+	}
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if len(f.seen) != 1 || f.seen[0].Type != "config_entries/get" {
+		t.Fatalf("fake core saw %+v", f.seen)
+	}
+}

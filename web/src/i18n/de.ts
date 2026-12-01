@@ -285,6 +285,7 @@ export const de: Record<keyof typeof en, string> = {
   "stop.unknown_tool": "dieses Tool gibt es nicht",
   "stop.undeclared_change": "das Tool erklärt nicht, was es ändert",
   "stop.undeclared_action": "das Tool erklärt nicht, was es tut",
+  "stop.undeclared_endpoint": "das Tool wollte Home Assistant eine Anfrage senden, die es nicht erklärt",
   "stop.undeclared_subjects": "das Tool erklärt nicht, worum es geht",
   "stop.own_app_unknown": "die eigenen Entitäten der App lassen sich nicht unterscheiden",
   "stop.own_app": "die Entität gehört zur App von ha-airlock selbst",

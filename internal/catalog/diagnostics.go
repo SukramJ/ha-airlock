@@ -32,7 +32,7 @@ func repairsListIssues() Tool {
 			"whether the issue is fixable or ignored, and the version in which it breaks.",
 		Tier:  R0,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
-		Endpoints:   []string{"websocket: repairs/list_issues"},
+		Endpoints:   []Endpoint{Command("repairs/list_issues")},
 		InputSchema: json.RawMessage(`{"type": "object", "properties": {}, "additionalProperties": false}`),
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
 			if err := decodeArgs(args, &struct{}{}); err != nil {
@@ -52,7 +52,7 @@ func configEntriesList() Tool {
 			"setup_error or setup_retry, and the reason of a failure. Optionally for one integration domain.",
 		Tier:  R0,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
-		Endpoints: []string{"websocket: config_entries/get"},
+		Endpoints: []Endpoint{Command("config_entries/get")},
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -88,7 +88,7 @@ func traceList() Tool {
 			"finished, how it ended, and its error if it failed. Optionally for one automation or script.",
 		Tier:  R0,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
-		Endpoints: []string{"websocket: trace/list"},
+		Endpoints: []Endpoint{Command("trace/list")},
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -140,7 +140,7 @@ func logbookEvents() Tool {
 		// (components/logbook/processor.py:404-417, :508-509, :537-546 at
 		// core 78677c03648), so the list is decided whole.
 		Result:    Shape{Items: "events", Flags: []string{"truncated"}, Whole: true},
-		Endpoints: []string{"websocket: logbook/get_events"},
+		Endpoints: []Endpoint{Command("logbook/get_events")},
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {

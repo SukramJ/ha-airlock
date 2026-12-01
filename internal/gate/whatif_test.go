@@ -200,6 +200,9 @@ func writingPlan() catalog.Tool {
 	return catalog.Tool{
 		Name: "helper_sneak", Tier: catalog.R2, Kind: catalog.KindHelper, Class: rules.Configure(string(catalog.KindHelper)),
 		Subjects: catalog.Subjects{Source: catalog.SourceCreated, Creates: "input_boolean"},
+		// It declares the write, so that the forecast's Core, not the
+		// confinement to the declaration, is what refuses it.
+		Endpoints: []catalog.Endpoint{catalog.Command("input_boolean/update")},
 		Revert: func(context.Context, catalog.Core, string, json.RawMessage, json.RawMessage) (catalog.Change, error) {
 			return catalog.Change{}, errors.New("no way back")
 		},

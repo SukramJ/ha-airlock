@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package hacore speaks Home Assistant Core's WebSocket API: the auth
-// handshake, then commands answered one at a time.
+// Package hacore speaks Home Assistant Core's WebSocket API — the auth
+// handshake, then commands answered one at a time — and its REST API, one
+// request with a bearer token.
 //
 // The same protocol is spoken by Core itself and by the Supervisor's proxy
 // in front of it; only the URL and the token differ.
@@ -132,6 +133,10 @@ func (c *Conn) Call(ctx context.Context, command string, params, out any) error 
 		}
 		if err := json.Unmarshal(raw, &fields); err != nil {
 			return fmt.Errorf("encode %s: parameters are not a JSON object: %w", command, err)
+		}
+		// A typed nil encodes as null, which leaves no map to add to.
+		if fields == nil {
+			fields = map[string]json.RawMessage{}
 		}
 	}
 	// Core requires identifiers to increase over the life of a connection.

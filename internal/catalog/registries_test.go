@@ -112,7 +112,8 @@ func registryPlan(t *testing.T, home *registryHome, name, args string) (catalog.
 	if !ok {
 		t.Fatalf("no tool %s", name)
 	}
-	return tool.Plan(context.Background(), home, json.RawMessage(args))
+	change, err := tool.Plan(context.Background(), declared(t, name, home, false), json.RawMessage(args))
+	return declaredChange(t, name, change, false), err
 }
 
 func registryRevert(t *testing.T, home *registryHome, name, object, before, after string) (catalog.Change, error) {
@@ -121,7 +122,8 @@ func registryRevert(t *testing.T, home *registryHome, name, object, before, afte
 	if !ok {
 		t.Fatalf("no tool %s", name)
 	}
-	return tool.Revert(context.Background(), home, object, json.RawMessage(before), json.RawMessage(after))
+	change, err := tool.Revert(context.Background(), declared(t, name, home, true), object, json.RawMessage(before), json.RawMessage(after))
+	return declaredChange(t, name, change, true), err
 }
 
 func TestRegistryListsGiveEachEntryWithoutTimestampsAndSetsSorted(t *testing.T) {
@@ -139,7 +141,7 @@ func TestRegistryListsGiveEachEntryWithoutTimestampsAndSetsSorted(t *testing.T) 
 	for name, want := range cases {
 		tool, _ := catalog.Lookup(name)
 		home := newRegistryHome()
-		out, err := tool.Handler(context.Background(), home, json.RawMessage(`{}`))
+		out, err := tool.Handler(context.Background(), declared(t, name, home, false), json.RawMessage(`{}`))
 		if err != nil || string(out) != want {
 			t.Errorf("%s = %s, %v\nwant %s", name, out, err, want)
 		}
@@ -440,4 +442,9 @@ func TestRegistryToolsNeverSendLabelsOrTheEntityRegistrysOtherKeys(t *testing.T)
 			t.Errorf("%s: the undo of a creation deleted nothing: %v", c.tool, writes)
 		}
 	}
+}
+
+// Do refuses: this stand-in speaks no REST.
+func (*registryHome) Do(context.Context, string, string, string, any, any) error {
+	return errors.New("this stand-in speaks no REST")
 }

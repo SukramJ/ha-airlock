@@ -26,6 +26,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/build"
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/probe"
 	"github.com/SukramJ/ha-airlock/internal/provision"
@@ -62,6 +63,10 @@ type environment struct {
 	// the server looks for expired ones.
 	now        func() time.Time
 	sweepEvery time.Duration
+	// tools is the catalogue the server offers: catalog.All() in every
+	// server main starts. A test sets it to show what the gate does with a
+	// tool that misbehaves.
+	tools []catalog.Tool
 }
 
 const (
@@ -86,6 +91,7 @@ func main() {
 		clientMetadata: oauth.NewFetcher(),
 		now:            time.Now,
 		sweepEvery:     sweepEvery,
+		tools:          catalog.All(),
 	}
 	code := run(ctx, os.Args[1:], env, os.Stdout)
 	stop()

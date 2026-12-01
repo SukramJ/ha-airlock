@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
@@ -80,7 +81,7 @@ var errNotRead = errors.New("a forecast sends Home Assistant no command but a re
 
 // readOnly is Home Assistant's Core for a forecast. It passes the reading
 // commands the preflight sends — the states and the registries' lists and
-// entries — and refuses every other, so that "nothing ran" does not rest
+// entries — and REST GETs, and refuses every other, so that "nothing ran" does not rest
 // on every tool's plan keeping to reading.
 type readOnly struct {
 	core catalog.Core
@@ -92,6 +93,14 @@ func (r readOnly) Call(ctx context.Context, command string, params, out any) err
 		return fmt.Errorf("%w: %s", errNotRead, command)
 	}
 	return r.core.Call(ctx, command, params, out)
+}
+
+// Do passes a REST GET on and refuses every other method.
+func (r readOnly) Do(ctx context.Context, method, path, key string, body, out any) error { //nolint:revive // endpoint-specific JSON: any is the encoding/json contract
+	if method != http.MethodGet {
+		return fmt.Errorf("%w: %s %s", errNotRead, method, path)
+	}
+	return r.core.Do(ctx, method, path, key, body, out)
 }
 
 // reads says whether a command only reads: get_states and the registries'

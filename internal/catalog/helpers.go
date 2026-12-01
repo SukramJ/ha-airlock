@@ -698,7 +698,7 @@ func (d helperDomain) list() Tool {
 		// A helper whose entity is not registered is listed with an empty
 		// entity_id.
 		Result:      Shape{Items: "helpers", ID: "entity_id", NoID: true, Registered: true},
-		Endpoints:   []string{"websocket: " + d.domain + "/list", "websocket: config/entity_registry/list"},
+		Endpoints:   []Endpoint{Command(d.domain + "/list"), Command("config/entity_registry/list")},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {},\n  \"additionalProperties\": false\n}"),
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
 			if given, err := decodeFields(args); err != nil || len(given) != 0 {
@@ -759,9 +759,9 @@ func (d helperDomain) create() Tool {
 		Tier:        R2,
 		Class:       rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceCreated, Creates: d.domain},
 		Kind: KindHelper,
-		Endpoints: []string{
-			"websocket: " + d.domain + "/create", "websocket: config/entity_registry/list",
-			"websocket: config/entity_registry/get", "websocket: config/entity_registry/update (labels of the new entity)",
+		Endpoints: []Endpoint{
+			Command(d.domain + "/create"), Command("config/entity_registry/list"),
+			Command("config/entity_registry/get"), Command(d.domain + "/list"), Command(d.domain + "/delete").UndoOnly(),
 		},
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n%s\n  },\n"+
 			"  \"required\": [%s],\n  \"additionalProperties\": false\n}", d.properties(), d.required())),
@@ -900,7 +900,7 @@ func (d helperDomain) update() Tool {
 		Tier:  R2,
 		Class: rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
 		Kind:      KindHelper,
-		Endpoints: []string{"websocket: config/entity_registry/get", "websocket: " + d.domain + "/list", "websocket: " + d.domain + "/update"},
+		Endpoints: []Endpoint{Command("config/entity_registry/get"), Command(d.domain + "/list"), Command(d.domain + "/update")},
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n    %s,\n%s\n  },\n"+
 			"  \"required\": [%s],\n  \"additionalProperties\": false\n}", d.entitySchema(), d.properties(), d.required("entity_id"))),
 		Plan: func(ctx context.Context, core Core, args json.RawMessage) (Change, error) {
@@ -937,8 +937,11 @@ func (d helperDomain) remove() Tool {
 			changeNote,
 		Tier:  R2,
 		Class: rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
-		Kind:      KindHelper,
-		Endpoints: []string{"websocket: config/entity_registry/get", "websocket: " + d.domain + "/list", "websocket: " + d.domain + "/delete"},
+		Kind: KindHelper,
+		Endpoints: []Endpoint{
+			Command("config/entity_registry/get"), Command(d.domain + "/list"), Command(d.domain + "/delete"),
+			Command(d.domain + "/create").UndoOnly(), Command("config/entity_registry/list").UndoOnly(),
+		},
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n    %s\n  },\n"+
 			"  \"required\": [\"entity_id\"],\n  \"additionalProperties\": false\n}", d.entitySchema())),
 		Plan: func(ctx context.Context, core Core, args json.RawMessage) (Change, error) {

@@ -413,6 +413,11 @@ before anything below them was measured.
   enforces the declaration, a test applies every registry tool and its
   undo against a recording stand-in and refuses any message that carries
   `labels`, `new_entity_id`, `disabled_by` or `hidden_by`.
+  *Amended by ADR 0008, step 1:* the gate now enforces the declaration.
+  It hands a tool a connection that refuses every command, service and
+  REST path the tool does not declare, and refuses the call. What it does
+  not check is a message's keys: the test against `labels` and the other
+  keys stays, and remains the only guard of them.
 - **An undo does not ask for the release again.** The administrator
   who takes a change back in the sidebar page can write an entity whose
   label the owner removed since; an area's labels are part of its state,

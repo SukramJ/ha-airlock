@@ -31,6 +31,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
@@ -121,6 +122,7 @@ func startServerIn(t *testing.T, optionsJSON string, change func(*environment), 
 		onListening:     func(addrs map[string]net.Addr) { listening <- addrs },
 		now:             time.Now,
 		sweepEvery:      sweepEvery,
+		tools:           catalog.All(),
 	}
 	if change != nil {
 		change(&env)
@@ -1091,4 +1093,9 @@ func TestAuthorizationPagesSpeakTheBrowsersLanguage(t *testing.T) {
 			t.Errorf("Accept-Language %q: Vary %q", c.header, got.header.Get("Vary"))
 		}
 	}
+}
+
+// Do refuses: this stand-in speaks no REST.
+func (*noticeCore) Do(context.Context, string, string, string, any, any) error {
+	return errors.New("this stand-in speaks no REST")
 }

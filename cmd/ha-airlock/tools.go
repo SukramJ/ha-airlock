@@ -20,8 +20,10 @@ func writeToolsDoc(w io.Writer) error {
 	b.WriteString("Generated from the tool catalogue by `ha-airlock tools`. Do not edit; a test\n")
 	b.WriteString("fails when this file and the catalogue differ.\n\n")
 	b.WriteString("Every tool belongs to one risk tier and touches only the Home Assistant\n")
-	b.WriteString("endpoints listed for it. There are no other tools, and none can be added\n")
-	b.WriteString("at run time.\n\n")
+	b.WriteString("endpoints listed for it: the gate refuses whatever a tool sends outside\n")
+	b.WriteString("them, and an endpoint marked \"undo only\" passes only when an\n")
+	b.WriteString("administrator takes a change back. There are no other tools, and none can\n")
+	b.WriteString("be added at run time.\n\n")
 	b.WriteString("Each tool also declares its action class, by which the owner's rules\n")
 	b.WriteString("govern it (ADR 0007). A list holds only the items the rules allow its\n")
 	b.WriteString("client to read; what they leave out, the gate counts in the audit record.\n\n")
@@ -31,7 +33,7 @@ func writeToolsDoc(w io.Writer) error {
 	for i := range tools {
 		tool := &tools[i]
 		endpoints := make([]string, 0, len(tool.Endpoints))
-		for _, e := range tool.Endpoints {
+		for _, e := range catalog.Strings(tool.Endpoints) {
 			endpoints = append(endpoints, "`"+e+"`")
 		}
 		fmt.Fprintf(&b, "| `%s` | %s | `%s` | %s | %s |\n", tool.Name, tool.Tier, tool.Class, tool.Description, strings.Join(endpoints, ", "))

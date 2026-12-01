@@ -57,7 +57,7 @@ func entityService(domain, service, title string, form phrase.Form) Tool {
 			}
 			return []string{entity}, nil
 		}},
-		Endpoints: []string{fmt.Sprintf("websocket: call_service (%s.%s)", domain, service)},
+		Endpoints: []Endpoint{Service(domain, service)},
 		InputSchema: json.RawMessage(fmt.Sprintf(`{
   "type": "object",
   "properties": {

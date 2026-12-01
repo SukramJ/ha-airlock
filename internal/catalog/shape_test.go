@@ -6,6 +6,7 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
@@ -144,7 +145,7 @@ func TestListedResultsMatchTheirDeclaredShape(t *testing.T) {
 			a = `{}`
 		}
 		home := listedHome{entities: r.Limit.Default + 1}
-		out, err := tool.Handler(context.Background(), home, json.RawMessage(a))
+		out, err := tool.Handler(context.Background(), declared(t, tool.Name, home, false), json.RawMessage(a))
 		if err != nil {
 			t.Errorf("tool %q: %v", tool.Name, err)
 			continue
@@ -244,4 +245,9 @@ func TestEveryListTellsTheClientHowTheRulesShapeIt(t *testing.T) {
 			t.Errorf("ListNote(%+v) = %q, want %q", want, got, shape)
 		}
 	}
+}
+
+// Do refuses: this stand-in speaks no REST.
+func (listedHome) Do(context.Context, string, string, string, any, any) error {
+	return errors.New("this stand-in speaks no REST")
 }

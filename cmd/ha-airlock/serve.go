@@ -278,7 +278,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	notice(ctx, false)
 	approvals := approval.New(auditLog, notice, env.now)
 	a.sweep = approvals.Sweep
-	tools := catalog.All()
+	tools := env.tools
 	g := gate.New(gate.Config{
 		Audit: auditLog, Core: core, Tools: tools,
 		Timeout: toolTimeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
