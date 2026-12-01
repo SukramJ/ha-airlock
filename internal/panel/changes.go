@@ -11,7 +11,6 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
-	"slices"
 	"sort"
 	"time"
 
@@ -22,10 +21,9 @@ import (
 )
 
 // changesPageSize is the number of changes a list request returns when it
-// names no limit; changesPageMax bounds the limit it may name.
+// names no limit; pageMax bounds every list.
 const (
 	changesPageSize = 25
-	changesPageMax  = 200
 )
 
 // Changes are the configuration changes that were made, newest first, and
@@ -174,53 +172,86 @@ type madeChange struct {
 	Change   *ChangeView `json:"change"`
 }
 
-// changeList returns the changes the journal holds, newest first, one page
-// at a time: the page after the change named by before, at most limit
-// long. A change the journal does not hold cannot be paged from and
-// answers 400; older names the last change listed when more follow.
+// changeState is a change's state as its facet names it.
+func changeState(m *madeChange) string {
+	switch {
+	case m.Failed != "":
+		return "failed"
+	case m.Undone != nil:
+		return "undone"
+	case m.Unconfirmed != "":
+		return "unconfirmed"
+	}
+	return "made"
+}
+
+// changeLister cuts the journal for the page: facets kind, client, tool and
+// state; the search reads the tool, the client, the object and its names.
+func changeLister(names map[string]string) lister[madeChange] {
+	return lister[madeChange]{
+		facets: []string{"kind", "client", "tool", "state"},
+		values: func(m *madeChange, facet string) []string {
+			switch facet {
+			case "kind":
+				return []string{m.Change.Kind}
+			case "client":
+				return []string{m.Client}
+			case "tool":
+				return []string{m.Tool}
+			case "state":
+				return []string{changeState(m)}
+			}
+			return nil
+		},
+		text: func(m *madeChange) []string {
+			return []string{m.Tool, m.Client, m.ClientName, m.Change.Kind, m.Change.Object, m.Change.Name, m.Change.NameBefore, m.Change.NameAfter}
+		},
+		key: func(m *madeChange) string { return m.ID },
+		name: func(facet, value string) string {
+			if facet == "client" {
+				return names[value]
+			}
+			return ""
+		},
+	}
+}
+
+// changeList returns the changes the journal holds, newest first, in the
+// page's list shape: the facets kind, client, tool and state each take
+// several values, q searches the tool, client and object; the page follows
+// the change after names. Total and facets speak of the whole journal. A
+// cursor that names no change the filter selects answers 400.
 func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 	q := r.URL.Query()
-	limit, ok := pageLimit(q.Get("limit"), changesPageSize, changesPageMax)
+	limit, ok := pageLimit(q.Get("limit"), changesPageSize)
 	if !ok {
 		writeError(w, http.StatusBadRequest, KeyPageLimit)
 		return
 	}
-	made := a.changes.List()
-	start := 0
-	if before := q.Get("before"); before != "" {
-		i := slices.IndexFunc(made, func(c changes.Change) bool { return c.ID == before })
-		if i < 0 {
-			writeError(w, http.StatusBadRequest, KeyChangeCursor)
-			return
-		}
-		start = i + 1
-	}
-	end := min(start+limit, len(made))
 	names := map[string]string{}
 	for _, c := range a.clients.Approved() {
 		names[c.ID] = c.Name
 	}
-	out := make([]madeChange, 0, end-start)
-	for i := start; i < end; i++ {
+	made := a.changes.List()
+	all := make([]madeChange, 0, len(made))
+	for i := range made {
 		m := &made[i]
 		var undone *changes.Undo
 		if m.Undone != nil {
 			undone = &changes.Undo{By: m.Undone.By, ByName: m.Undone.ByName, Time: m.Undone.Time.UTC()}
 		}
-		out = append(out, madeChange{
+		all = append(all, madeChange{
 			ID: m.ID, Time: m.Time.UTC(), Client: m.Client, ClientName: names[m.Client], Tool: m.Tool,
 			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Undone: undone, Undoable: m.Failed == "" && m.Undone == nil,
 			Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held()}),
 		})
 	}
-	older := ""
-	if end < len(made) && end > start {
-		older = made[end-1].ID
+	out, ok := changeLister(names).cut(all, q, limit)
+	if !ok {
+		writeError(w, http.StatusBadRequest, KeyChangeCursor)
+		return
 	}
-	writeJSON(w, struct {
-		Changes []madeChange `json:"changes"`
-		Older   string       `json:"older"`
-	}{out, older})
+	writeJSON(w, out)
 }
 
 // undo takes a change back for the administrator the guard names. A change

@@ -1,0 +1,4 @@
+{"version":1,"rules":[
+{"id":"read-everything","name":"Read everything","enabled":true,"clients":{},"subject":{"all":true},"except":{},"classes":["read"],"effect":"allow"},
+{"id":"lights","name":"Lights","enabled":false,"clients":{"client":"https://client.test/metadata.json"},"subject":{"domains":["light"]},"except":{"labels":["kritisch"]},"classes":["read","control"],"effect":"deny"}
+]}

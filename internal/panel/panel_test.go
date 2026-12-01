@@ -63,6 +63,7 @@ var oneLight = cannedCore{
 	"config/device_registry/list": `[]`, "config/area_registry/list": `[]`,
 	"config/device_registry/list_composite_splits": `{}`, "config/entity_registry/list": `[]`,
 	"get_states": `[{"entity_id":"light.desk","attributes":{}}]`, "config/entity_registry/get_entries": `{"light.desk":null}`,
+	"config/floor_registry/list": `[]`, "config/label_registry/list": `[]`,
 }
 
 // routeQuery is the query each route needs to answer an administrator,
@@ -71,11 +72,14 @@ var (
 	routeQuery = map[string]string{
 		"/api/v1/in-force": "?client=c",
 		"/api/v1/explain":  "?client=c&entity=light.desk",
+		"/api/v1/names":    "?kind=areas",
 	}
 	routeBody = map[string]string{
 		"/api/v1/what-if":          `{"client":"c","tool":"states_get","arguments":{}}`,
 		"/api/v1/changes/undo":     `{"id":"c1"}`,
 		"/api/v1/approvals/decide": `{"id":"a1","approve":false}`,
+		"/api/v1/filters":          `{"view":"audit","name":"Denied","query":"decision=deny"}`,
+		"/api/v1/filters/delete":   `{"view":"audit","name":"Denied"}`,
 		"/api/v1/clients/decide":   `{"code":"ABCD-EFGH","approve":false}`,
 		"/api/v1/clients/revoke":   `{"grant":"g1"}`,
 		"/api/v1/halt":             `{"engage":false}`,
@@ -367,8 +371,8 @@ func TestRulesAreTheStoredSet(t *testing.T) {
 	view := rulestore.View{Text: `{"version":1,"rules":[]}`, Hash: "abc", Rules: 0, Broken: "b", Acceptable: true}
 	f := newFixture(t, view, false)
 	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/rules", "", nil)
-	want := `{"text":"{\"version\":1,\"rules\":[]}","hash":"abc","count":0,"broken":"b","acceptable":true}`
-	if strings.TrimSpace(string(data)) != want {
+	want := `{"text":"{\"version\":1,\"rules\":[]}","hash":"abc","count":0,"broken":"b","acceptable":true,"classes":[`
+	if !strings.HasPrefix(strings.TrimSpace(string(data)), want) {
 		t.Errorf("rules:\n%s\nwant\n%s", data, want)
 	}
 }
@@ -377,7 +381,7 @@ func TestAuditCarriesTheRecordsAsLogged(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, rulestore.View{}, false)
 	at := time.Date(2026, 11, 30, 8, 0, 0, 0, time.UTC)
-	f.audit.page = audit.Page{Verified: 250, Records: make([]audit.Record, 100)}
+	f.audit.page = audit.Page{Verified: 250, More: true, Records: make([]audit.Record, 100)}
 	for i := range f.audit.page.Records {
 		f.audit.page.Records[i] = audit.Record{Seq: uint64(250 - i), Time: at, Entry: audit.Entry{Event: "tool_call"}}
 	}
@@ -386,23 +390,23 @@ func TestAuditCarriesTheRecordsAsLogged(t *testing.T) {
 		Arguments: json.RawMessage(`{"a":1}`), Result: "ok", DurationMS: 7, Omitted: 3,
 	}
 
-	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?before=251&limit=100", "", nil)
+	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?after=251&limit=100", "", nil)
 
 	if f.audit.before != 251 || f.audit.limit != 100 {
 		t.Errorf("read before %d, limit %d", f.audit.before, f.audit.limit)
 	}
 	var got struct {
-		Records  []map[string]any `json:"records"` // wire-decoded JSON
+		Items    []map[string]any `json:"items"` // wire-decoded JSON
 		Verified uint64           `json:"verified"`
-		Older    uint64           `json:"older"`
+		Next     string           `json:"next"`
 		Broken   string           `json:"broken"`
 	}
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatalf("%s: %v", data, err)
 	}
-	first := got.Records[0]
-	if got.Verified != 250 || got.Older != 151 || len(got.Records) != 100 || got.Broken != "" {
-		t.Errorf("page: verified %d, older %d, %d records", got.Verified, got.Older, len(got.Records))
+	first := got.Items[0]
+	if got.Verified != 250 || got.Next != "151" || len(got.Items) != 100 || got.Broken != "" {
+		t.Errorf("page: verified %d, next %q, %d records", got.Verified, got.Next, len(got.Items))
 	}
 	if first["seq"] != float64(250) || first["decision"] != "filtered" || first["omitted"] != float64(3) ||
 		first["time"] != "2026-11-30T08:00:00Z" || fmt.Sprint(first["arguments"]) != "map[a:1]" {
@@ -415,11 +419,22 @@ func TestAuditPassesTheFiltersAndBoundsTheLimit(t *testing.T) {
 	f := newFixture(t, rulestore.View{}, false)
 	f.audit.page = audit.Page{Verified: 3, Records: []audit.Record{{Seq: 2, Entry: audit.Entry{Event: "tool_call", Decision: "deny"}}}}
 
-	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?decision=deny&client=c1&tool=light_turn_on", "", nil)
-	if f.audit.limit != 25 || f.audit.filter != (audit.Filter{Decision: "deny", Client: "c1", Tool: "light_turn_on"}) {
-		t.Errorf("read limit %d, filter %+v; want 25 and the three filters", f.audit.limit, f.audit.filter)
+	f.audit.page.Total = 7
+	f.audit.page.Facets = map[audit.Facet]map[string]int{audit.FacetDecision: {"deny": 7, "allow": 40}}
+	_, _, data := f.do(t, f.admin(), http.MethodGet,
+		"/api/v1/audit?decision=deny&decision=ask&client=c1&tool=light_turn_on&event=tool_call&rule=r1&q=Kitchen", "", nil)
+	want := audit.Filter{
+		Decision: []string{"deny", "ask"}, Client: []string{"c1"}, Tool: []string{"light_turn_on"},
+		Event: []string{"tool_call"}, Rule: []string{"r1"}, Query: "Kitchen",
 	}
-	if !strings.Contains(string(data), `"older":0`) {
+	if f.audit.limit != 25 || fmt.Sprintf("%+v", f.audit.filter) != fmt.Sprintf("%+v", want) {
+		t.Errorf("read limit %d, filter %+v; want 25 and %+v", f.audit.limit, f.audit.filter, want)
+	}
+	if !strings.Contains(string(data), `"total":7`) ||
+		!strings.Contains(string(data), `"decision":[{"value":"allow","count":40},{"value":"deny","count":7}]`) {
+		t.Errorf("the answer carries the log's total and facets, most frequent first: %s", data)
+	}
+	if strings.Contains(string(data), `"next"`) {
 		t.Errorf("a page with fewer records than the limit has no older page: %s", data)
 	}
 	f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?limit=100000", "", nil)
@@ -447,7 +462,7 @@ func TestAuditSaysWhenTheLogIsNotIntact(t *testing.T) {
 	if status, _, data = f.do(t, f.admin(), http.MethodGet, "/api/v1/audit", "", nil); status != http.StatusInternalServerError || strings.Contains(string(data), "disk") {
 		t.Errorf("unreadable log: status %d: %s", status, data)
 	}
-	if status, _, _ = f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?before=newest", "", nil); status != http.StatusBadRequest {
+	if status, _, _ = f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?after=newest", "", nil); status != http.StatusBadRequest {
 		t.Errorf("bad before: status %d", status)
 	}
 }
@@ -498,5 +513,23 @@ func TestAGuardWithoutATokenAcceptsNone(t *testing.T) {
 	var g panel.Guard
 	if g.Matches("") || g.Matches("x") {
 		t.Fatal("a guard without a token accepts a request")
+	}
+}
+
+// The rule set names every class a rule can govern with the effects it
+// may have, as the engine accepts them: the form offers no effect the
+// server would refuse for the class.
+func TestRuleSetOffersEveryClassWithItsEffects(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{Hash: "h"}, false)
+	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/rules", "", nil)
+	for _, want := range []string{
+		`{"class":"read","effects":["allow","deny"]}`,
+		`{"class":"control","effects":["allow","ask","deny"]}`,
+		`{"class":"configure:automation","effects":["ask","deny"]}`,
+	} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("the rule set lacks %s: %s", want, data)
+		}
 	}
 }

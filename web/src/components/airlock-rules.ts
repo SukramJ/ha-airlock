@@ -4,6 +4,7 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import {
+  getClients,
   getPresets,
   getRuleSet,
   postAccept,
@@ -16,8 +17,13 @@ import {
   type Rule,
   type RuleSet,
   type WrittenWould,
+  type Client,
 } from "../api.js";
 import { t } from "../i18n/index.js";
+import { getClasses, type ClassOffered } from "../rules/api.js";
+import * as rt from "../rules/rule-text.js";
+
+import "./airlock-rule-form.js";
 
 // resetRule is the name of the one rule a reset leaves, as the server
 // names it; it is the server's text, so it is not translated.
@@ -37,6 +43,11 @@ function summary(r: Rule): string {
       : t("rules.whom.every");
   const line = t("rules.summary", { name: r.name, id: r.id, effect: r.effect, classes: r.classes.join(", "), whom });
   return r.enabled ? line : t("rules.summary.off", { summary: line });
+}
+
+// listKey names a selector list in the page's language.
+function listKey(list: rt.SelectorList): Parameters<typeof t>[0] {
+  return `rules.form.list.${list}` as Parameters<typeof t>[0];
 }
 
 // The owner's rules: the set in force as text, a draft, and what the
@@ -59,6 +70,14 @@ export class AirlockRules extends LitElement {
     message: { state: true },
     confirm: { state: true },
     busy: { state: true },
+    mode: { state: true },
+    selected: { state: true },
+    search: { state: true },
+    effectShown: { state: true },
+    classShown: { state: true },
+    changedOnly: { state: true },
+    offered: { state: true },
+    clients: { state: true },
   };
 
   declare set: RuleSet | undefined;
@@ -78,6 +97,22 @@ export class AirlockRules extends LitElement {
   declare confirm: string;
   // busy is set while a press waits for its answer; no other is sent.
   declare busy: boolean;
+  // mode is how the draft is edited: as a form over its rules, or as
+  // text. Both edit the one draft text.
+  declare mode: "form" | "text";
+  // selected is the id of the rule the form shows, "" for none.
+  declare selected: string;
+  // search, effectShown, classShown and changedOnly narrow the table of
+  // rules; they change nothing in the draft.
+  declare search: string;
+  declare effectShown: string;
+  declare classShown: string;
+  declare changedOnly: boolean;
+  declare offered: ClassOffered[];
+  declare clients: Client[];
+  // wasDraft is what the page was last told about the draft, so that it is
+  // told only of a change.
+  private wasDraft = false;
 
   constructor() {
     super();
@@ -91,6 +126,14 @@ export class AirlockRules extends LitElement {
     this.message = "";
     this.confirm = "";
     this.busy = false;
+    this.mode = "form";
+    this.selected = "";
+    this.search = "";
+    this.effectShown = "";
+    this.classShown = "";
+    this.changedOnly = false;
+    this.offered = [];
+    this.clients = [];
   }
 
   static override styles = css`
@@ -189,12 +232,157 @@ export class AirlockRules extends LitElement {
     code {
       font-size: var(--ha-font-size-s);
     }
+    .toolbar,
+    .filters,
+    .bar {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: var(--ha-space-2, 8px);
+    }
+    .grow {
+      flex: 1;
+    }
+    .filters {
+      margin: var(--ha-space-2, 8px) 0;
+    }
+    .filters input {
+      flex: 1 1 220px;
+      max-width: 360px;
+    }
+    .filters input,
+    .filters select {
+      font: inherit;
+      padding: 6px 8px;
+      border: 1px solid var(--divider-color);
+      border-radius: 8px;
+      background: var(--card-background-color);
+      color: var(--primary-text-color);
+    }
+    .check {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .seg {
+      display: inline-flex;
+      border: 1px solid var(--divider-color);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .seg button {
+      border: 0;
+      border-right: 1px solid var(--divider-color);
+      border-radius: 0;
+      margin: 0;
+    }
+    .seg button:last-child {
+      border-right: 0;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--secondary-background-color);
+      font-weight: var(--ha-font-weight-medium, 500);
+    }
+    .split {
+      display: flex;
+      flex-wrap: wrap;
+      gap: var(--ha-space-4, 16px);
+      align-items: flex-start;
+    }
+    .table {
+      flex: 999 1 480px;
+      min-width: 0;
+    }
+    .form {
+      flex: 1 1 340px;
+      max-width: 520px;
+      border: 1px solid var(--divider-color);
+      border-radius: 12px;
+      padding: var(--ha-space-3, 12px);
+    }
+    tr.selected {
+      background: var(--secondary-background-color);
+    }
+    tr.off {
+      opacity: 0.65;
+    }
+    button.link {
+      border: 0;
+      background: none;
+      padding: 0;
+      color: var(--primary-color);
+      font: inherit;
+      font-weight: var(--ha-font-weight-medium, 500);
+      cursor: pointer;
+      text-align: left;
+    }
+    .id {
+      font-family: var(--ha-font-family-code, monospace);
+      font-size: 12px;
+      color: var(--secondary-text-color);
+    }
+    .draft {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 0 8px;
+      font-size: 12px;
+      background: color-mix(in srgb, var(--warning-color) 20%, transparent);
+    }
+    .effect {
+      display: inline-block;
+      border-radius: 999px;
+      padding: 0 8px;
+      font-size: 12px;
+    }
+    .effect.allow {
+      background: color-mix(in srgb, var(--success-color) 20%, transparent);
+    }
+    .effect.ask {
+      background: color-mix(in srgb, var(--warning-color) 20%, transparent);
+    }
+    .effect.deny {
+      background: color-mix(in srgb, var(--error-color) 20%, transparent);
+    }
+    .bar {
+      position: sticky;
+      bottom: 0;
+      z-index: 1;
+      margin-top: var(--ha-space-3, 12px);
+      padding: var(--ha-space-2, 8px) var(--ha-space-3, 12px);
+      background: var(--card-background-color);
+      border: 1px solid var(--divider-color);
+      border-radius: 12px;
+      box-shadow: 0 -2px 8px rgb(0 0 0 / 8%);
+    }
   `;
 
   override connectedCallback(): void {
     super.connectedCallback();
     void this.load(true);
     void this.loadPresets();
+    void this.loadForm();
+  }
+
+  // loadForm reads what the form offers: the classes with their effects,
+  // and the approved clients a rule may name.
+  private async loadForm(): Promise<void> {
+    try {
+      this.offered = await getClasses();
+      this.clients = (await getClients()).clients;
+    } catch (err) {
+      this.error = message(err);
+    }
+  }
+
+  // updated tells the page whether a draft differs from the rules in
+  // force, for the navigation's mark: the draft lives here, while the page
+  // is open, and is never stored.
+  override updated(): void {
+    const draft = this.set !== undefined && !this.set.broken && this.draft !== this.set.text;
+    if (draft !== this.wasDraft) {
+      this.wasDraft = draft;
+      this.dispatchEvent(new CustomEvent<boolean>("airlock-rules-draft", { detail: draft, bubbles: true, composed: true }));
+    }
   }
 
   // load reads the rules; fresh puts the set in force into the draft.
@@ -369,23 +557,44 @@ export class AirlockRules extends LitElement {
 
   private renderEditor(s: RuleSet) {
     const changed = this.draft !== s.text;
+    let parsed: rt.RuleSet | undefined;
+    let unreadable = "";
+    try {
+      parsed = rt.parse(this.draft);
+    } catch (err) {
+      unreadable = message(err);
+    }
+    const form = this.mode === "form" && parsed !== undefined;
     return html`
-      <p>${t("rules.in_force", { count: s.count })}</p>
-      <label for="draft" class="note">${t("rules.label.draft")}</label>
-      <textarea id="draft" rows="18" spellcheck="false" .value=${this.draft} @input=${this.edit}></textarea>
-      <div>
+      <div class="toolbar">
+        <p>${t("rules.in_force", { count: s.count })}</p>
+        <span class="grow"></span>
+        <div class="seg" role="group" aria-label=${t("rules.mode.label")}>
+          <button aria-pressed=${this.mode === "form"} @click=${() => (this.mode = "form")}>${t("rules.mode.form")}</button>
+          <button aria-pressed=${this.mode === "text"} @click=${() => (this.mode = "text")}>${t("rules.mode.text")}</button>
+        </div>
+        ${parsed ? html`<button @click=${() => this.addRule()}>${t("rules.button.new")}</button>` : nothing}
+      </div>
+      ${this.mode === "form" && unreadable
+        ? html`<div class="alert" role="alert">${t("rules.form.unreadable", { error: unreadable })}</div>`
+        : nothing}
+      ${form && parsed ? this.renderForm(s, parsed) : this.renderText()}
+      <div class="bar" role="region" aria-label=${t("rules.bar.label")}>
+        ${changed
+          ? html`<span class="draft">${t("rules.bar.draft")}</span>
+              <span>${parsed ? this.draftSummary(s, parsed) : t("rules.bar.text_only")}</span>`
+          : html`<span class="note">${t("rules.bar.none")}</span>`}
+        <span class="grow"></span>
+        <button ?disabled=${this.busy || !changed} @click=${() => void this.load(true)}>${t("rules.button.discard")}</button>
         <button ?disabled=${this.busy} @click=${() => void this.check()}>${t("rules.button.check")}</button>
         <button
-          class=${this.checked?.loosens ? "stop" : ""}
+          class=${this.checked?.loosens ? "stop" : "primary"}
           ?disabled=${this.busy || !this.applicable()}
           @click=${() => void this.apply()}
         >
           ${this.confirm === "apply" ? t("rules.button.apply_confirm") : t("rules.button.apply")}
         </button>
         ${this.confirm ? html`<button @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>` : nothing}
-        <button ?disabled=${this.busy} @click=${() => void this.load(true)}>
-          ${changed ? t("rules.button.discard") : t("rules.button.reread")}
-        </button>
       </div>
       <p class="note">
         ${t("rules.note.apply")}
@@ -393,6 +602,176 @@ export class AirlockRules extends LitElement {
       </p>
       ${this.checked ? this.renderChecked(this.checked) : nothing} ${this.renderPresets()}
     `;
+  }
+
+  private renderText() {
+    return html`<label for="draft" class="note">${t("rules.label.draft")}</label>
+      <textarea id="draft" rows="18" spellcheck="false" .value=${this.draft} @input=${this.edit}></textarea>`;
+  }
+
+  // inForceRules are the rules in force by id, as their text: the table
+  // marks a rule of the draft that differs.
+  private inForceRules(s: RuleSet): Map<string, string> {
+    const out = new Map<string, string>();
+    try {
+      for (const r of rt.parse(s.text).rules) {
+        out.set(rt.text(r, "id"), JSON.stringify(r));
+      }
+    } catch {
+      // A rule set in force that does not parse is shown as broken.
+    }
+    return out;
+  }
+
+  private draftSummary(s: RuleSet, parsed: rt.RuleSet): string {
+    const before = this.inForceRules(s);
+    const ids = new Set(parsed.rules.map((r) => rt.text(r, "id")));
+    let changed = 0;
+    for (const r of parsed.rules) {
+      if (before.get(rt.text(r, "id")) !== JSON.stringify(r)) {
+        changed++;
+      }
+    }
+    const removed = [...before.keys()].filter((id) => !ids.has(id)).length;
+    return t("rules.bar.summary", { changed, removed });
+  }
+
+  // rewrite writes the parsed draft back into the draft text after an edit
+  // through the form; the check of an earlier text no longer holds.
+  private rewrite(parsed: rt.RuleSet): void {
+    this.draft = rt.write(parsed) + "\n";
+    this.confirm = "";
+  }
+
+  private addRule(): void {
+    let parsed: rt.RuleSet;
+    try {
+      parsed = rt.parse(this.draft);
+    } catch {
+      return;
+    }
+    const rule = rt.newRule(parsed, t("rules.form.new_name"));
+    parsed.rules.push(rule);
+    this.rewrite(parsed);
+    this.selected = rt.text(rule, "id");
+    this.mode = "form";
+  }
+
+  private renderForm(s: RuleSet, parsed: rt.RuleSet) {
+    const before = this.inForceRules(s);
+    const q = this.search.trim().toLowerCase();
+    const shown = parsed.rules.filter((r) => {
+      if (q && !JSON.stringify(r).toLowerCase().includes(q)) {
+        return false;
+      }
+      if (this.effectShown && rt.text(r, "effect") !== this.effectShown) {
+        return false;
+      }
+      if (this.classShown && !rt.classes(r).includes(this.classShown)) {
+        return false;
+      }
+      return !this.changedOnly || before.get(rt.text(r, "id")) !== JSON.stringify(r);
+    });
+    const rule = parsed.rules.find((r) => rt.text(r, "id") === this.selected);
+    return html`
+      <div class="filters">
+        <input
+          aria-label=${t("rules.filter.search")}
+          placeholder=${t("rules.filter.search")}
+          .value=${this.search}
+          @input=${(e: Event) => (this.search = (e.target as HTMLInputElement).value)}
+        />
+        <select aria-label=${t("rules.filter.effect")} @change=${(e: Event) => (this.effectShown = (e.target as HTMLSelectElement).value)}>
+          <option value="">${t("rules.filter.effect_all")}</option>
+          ${rt.effects.map((e) => html`<option value=${e} ?selected=${this.effectShown === e}>${e}</option>`)}
+        </select>
+        <select aria-label=${t("rules.filter.class")} @change=${(e: Event) => (this.classShown = (e.target as HTMLSelectElement).value)}>
+          <option value="">${t("rules.filter.class_all")}</option>
+          ${this.offered.map((c) => html`<option value=${c.class} ?selected=${this.classShown === c.class}>${c.class}</option>`)}
+        </select>
+        <label class="check">
+          <input type="checkbox" .checked=${this.changedOnly} @change=${(e: Event) => (this.changedOnly = (e.target as HTMLInputElement).checked)} />
+          ${t("rules.filter.changed")}
+        </label>
+        <span class="note">${t("rules.filter.count", { shown: shown.length, total: parsed.rules.length })}</span>
+      </div>
+      <div class="split">
+        <div class="scroll table">
+          <table>
+            <thead>
+              <tr>
+                <th>${t("rules.column.on")}</th>
+                <th>${t("rules.column.rule")}</th>
+                <th>${t("rules.column.selects")}</th>
+                <th>${t("rules.column.classes")}</th>
+                <th>${t("rules.column.effect")}</th>
+              </tr>
+            </thead>
+            <tbody>
+              ${shown.map((r) => this.renderRuleRow(r, before, parsed))}
+            </tbody>
+          </table>
+        </div>
+        <div class="form">
+          <airlock-rule-form
+            .rule=${rule}
+            .classes=${this.offered}
+            .clients=${this.clients}
+            @rule-edit=${() => this.rewrite(parsed)}
+            @rule-remove=${() => {
+              parsed.rules = parsed.rules.filter((r) => r !== rule);
+              this.selected = "";
+              this.rewrite(parsed);
+            }}
+          ></airlock-rule-form>
+        </div>
+      </div>
+    `;
+  }
+
+  private renderRuleRow(r: rt.JsonObject, before: Map<string, string>, parsed: rt.RuleSet) {
+    const id = rt.text(r, "id");
+    const was = before.get(id);
+    const mark = was === undefined ? t("rules.mark.added") : was !== JSON.stringify(r) ? t("rules.mark.changed") : "";
+    const w = rt.whom(r);
+    const whom =
+      w.kind === "client"
+        ? t("rules.whom.client", { client: this.clients.find((c) => c.id === w.client)?.name || w.client })
+        : w.kind === "profile"
+          ? t("rules.whom.profile", { profile: w.profile })
+          : t("rules.whom.every");
+    const selects = (part: rt.SelectorPart) => {
+      const parts = rt.selectsAll(r, part) ? [t("rules.form.all")] : [];
+      for (const list of rt.selectorLists) {
+        const v = rt.values(r, part, list);
+        if (v.length > 0) {
+          parts.push(`${t(listKey(list))}: ${v.join(", ")}`);
+        }
+      }
+      return parts.join(" · ");
+    };
+    const except = selects("except");
+    return html`<tr class=${id === this.selected ? "selected" : r["enabled"] === true ? "" : "off"}>
+      <td>
+        <input
+          type="checkbox"
+          aria-label=${t("rules.column.on")}
+          .checked=${r["enabled"] === true}
+          @change=${(e: Event) => {
+            r["enabled"] = (e.target as HTMLInputElement).checked;
+            this.rewrite(parsed);
+          }}
+        />
+      </td>
+      <td>
+        <button class="link" @click=${() => (this.selected = id)}>${rt.text(r, "name") || id}</button>
+        ${mark ? html`<span class="draft">${mark}</span>` : nothing}
+        <div class="id">${id} · ${whom}</div>
+      </td>
+      <td>${selects("subject") || "—"}${except ? html`<div class="note">${t("rules.column.except", { except })}</div>` : nothing}</td>
+      <td>${rt.classes(r).join(", ")}</td>
+      <td><span class="effect ${rt.text(r, "effect")}">${rt.text(r, "effect")}</span></td>
+    </tr>`;
   }
 
   private renderChecked(c: Checked) {

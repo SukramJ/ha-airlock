@@ -62,6 +62,8 @@ func (a *API) setPreferences(w http.ResponseWriter, r *http.Request, userID stri
 		writeError(w, http.StatusBadRequest, KeyLanguageUnknown)
 		return
 	}
+	a.prefsMu.Lock()
+	defer a.prefsMu.Unlock()
 	p := a.prefs.Get(userID)
 	p.Language = *asked.Language
 	if err := a.prefs.Set(userID, p); err != nil {

@@ -72,7 +72,7 @@ func TestChangesAreListedFieldByField(t *testing.T) {
 				Deletion bool              `json:"deletion"`
 				Rows     []json.RawMessage `json:"rows"`
 			} `json:"change"`
-		} `json:"changes"`
+		} `json:"items"`
 	}
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatalf("%s: %v", data, err)
@@ -128,7 +128,7 @@ func TestAnEmptyJournalIsAnEmptyList(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, rulestore.View{}, false)
 	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/changes", "", nil)
-	if strings.TrimSpace(string(data)) != `{"changes":[],"older":""}` {
+	if strings.TrimSpace(string(data)) != `{"items":[],"total":0,"facets":{"client":[],"kind":[],"state":[],"tool":[]}}` {
 		t.Fatalf("got %s", data)
 	}
 }

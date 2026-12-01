@@ -107,6 +107,33 @@ async function send<T>(path: string, init: RequestInit): Promise<T> {
 
 export const getStatus = (): Promise<Status> => getJSON<Status>("api/v1/status");
 
+// One value of a facet: the value the filter sends, the name Home Assistant
+// gives it where it is an id that has one, and how many items carry it
+// among those the rest of the filter selects.
+export interface FacetValue {
+  value: string;
+  name?: string;
+  count: number;
+}
+
+// The one shape every list of the page is answered in: the page's items,
+// how many the filter selects in the whole list, the cursor of the next
+// page (absent on the last) and the facets counted over the whole list.
+// The server filters and counts; the page only shows what it answered.
+export interface ListAnswer<T> {
+  items: T[] | null;
+  total: number;
+  next?: string;
+  facets: Record<string, FacetValue[] | null> | null;
+}
+
+// listPath is a list's route with the query, or the route alone where the
+// query is empty.
+function listPath(path: string, query?: URLSearchParams): string {
+  const text = query?.toString() ?? "";
+  return text ? `${path}?${text}` : path;
+}
+
 // A grant: an MCP client the administrator approved, with the profile it
 // was approved with. The server lists every grant, newest first; two grants
 // of one client are two entries, each revoked on its own.
@@ -151,9 +178,13 @@ export type ClassName = (typeof classNames)[number];
 
 export interface Row {
   entity_id: string;
+  // name is the entity's name in Home Assistant, absent where it has none.
+  name?: string;
   area: string;
   // area_name is the area's name in Home Assistant, absent where it has none.
   area_name?: string;
+  floor?: string;
+  labels?: string[] | null;
   domain: string;
   classes: Partial<Record<ClassName, Cell>>;
 }
@@ -170,16 +201,13 @@ export interface Area {
   name: string;
 }
 
-// One page of the rules in force. total counts the rows the filters match
-// over all pages; next is the cursor of the following page, "" when this
-// is the last; areas fills the area filter.
-export interface InForce {
+// One page of the rules in force, in the list shape: class is the class
+// the effect facet decided, list_runs what the list tools meet.
+export interface InForce extends ListAnswer<Row> {
   rules_hash: string;
   client: ClientRef;
+  class: ClassName;
   list_runs: Cell;
-  rows: Row[] | null;
-  total: number;
-  next: string;
   areas: Area[] | null;
 }
 
@@ -278,31 +306,11 @@ export function postRevoke(grant: string): Promise<{ grant: string; revoked: boo
   return postJSON<{ grant: string; revoked: boolean }>("api/v1/clients/revoke", { grant });
 }
 
-// The filters of the rules in force: area is an area id, q a part of an
-// entity id.
-export interface InForceFilter {
-  area: string;
-  domain: string;
-  q: string;
-}
-
-// setFilled sets each filter that is not empty; an empty filter is not sent.
-function setFilled(query: URLSearchParams, filter: object): void {
-  for (const [name, value] of Object.entries(filter)) {
-    if (typeof value === "string" && value !== "") {
-      query.set(name, value);
-    }
-  }
-}
-
-// The filters go to the server, which decides what a row is and applies
-// them to the whole list before it cuts a page; after is the cursor of the
-// page, "" for the first.
-export function getInForce(client: string, filter: InForceFilter, after: string): Promise<InForce> {
-  const query = new URLSearchParams({ client });
-  setFilled(query, { ...filter, after });
-  return getJSON<InForce>(`api/v1/in-force?${query.toString()}`);
-}
+// The query names the client, the class, the grouping, the facets and the
+// page; the server decides every entity and applies the filter to the
+// whole list before it cuts a page.
+export const getInForce = (query: URLSearchParams): Promise<InForce> =>
+  getJSON<InForce>(listPath("api/v1/in-force", query));
 
 export function getExplain(entity: string, client: string): Promise<Explain> {
   const query = new URLSearchParams({ entity, client });
@@ -363,34 +371,16 @@ export interface AuditRecord {
   rules_hash?: string;
 }
 
-// A page of the audit log, newest first. older is the before of the next
-// page, 0 when there is none; broken says where the chain breaks, and the
-// records are then the ones before the break.
-export interface AuditPage {
-  records: AuditRecord[];
+// A page of the audit log, newest first, in the list shape with the
+// chain's state: verified counts the records the chain holds for, broken
+// says where it breaks, and the records are then the ones before the break.
+export interface AuditList extends ListAnswer<AuditRecord> {
   verified: number;
   broken?: string;
-  older: number;
 }
 
-// The filters of the audit log; the server applies them to the whole log.
-export interface AuditFilter {
-  decision: string;
-  client: string;
-  tool: string;
-}
-
-// getAudit reads the records older than before that match the filter; 0
-// reads the newest.
-export function getAudit(before: number, filter: AuditFilter): Promise<AuditPage> {
-  const query = new URLSearchParams();
-  if (before > 0) {
-    query.set("before", String(before));
-  }
-  setFilled(query, filter);
-  const text = query.toString();
-  return getJSON<AuditPage>(text ? `api/v1/audit?${text}` : "api/v1/audit");
-}
+export const getAudit = (query?: URLSearchParams): Promise<AuditList> =>
+  getJSON<AuditList>(listPath("api/v1/audit", query));
 
 // One field of a changed object, before and after, each as the JSON it is.
 // in_before and in_after say whether the state has the field at all.
@@ -435,18 +425,9 @@ export interface MadeChange {
   change: ChangeView;
 }
 
-// A page of the journal, newest first. older is the before of the next
-// page, "" when there is none.
-export interface ChangeList {
-  changes: MadeChange[];
-  older: string;
-}
-
-// getChanges reads the changes older than the change before; "" reads the
-// newest.
-export function getChanges(before: string): Promise<ChangeList> {
-  return getJSON<ChangeList>(before ? `api/v1/changes?${new URLSearchParams({ before }).toString()}` : "api/v1/changes");
-}
+// A page of the journal, newest first.
+export const getChanges = (query?: URLSearchParams): Promise<ListAnswer<MadeChange>> =>
+  getJSON<ListAnswer<MadeChange>>(listPath("api/v1/changes", query));
 
 export function postUndo(id: string): Promise<{ id: string; undone: boolean }> {
   return postJSON<{ id: string; undone: boolean }>("api/v1/changes/undo", { id });
@@ -477,12 +458,37 @@ export interface WrittenItem {
   view?: ChangeView;
 }
 
-export interface WrittenList {
+// A page of what ha-airlock wrote, flagged first. flagged counts the
+// flagged items of the whole list, whatever the filter.
+export interface WrittenList extends ListAnswer<WrittenItem> {
   rules_hash: string;
-  written: WrittenItem[];
+  flagged: number;
 }
 
-export const getWritten = (): Promise<WrittenList> => getJSON<WrittenList>("api/v1/written");
+export const getWritten = (query?: URLSearchParams): Promise<WrittenList> =>
+  getJSON<WrittenList>(listPath("api/v1/written", query));
+
+// A filter an administrator saved for one list: its name and the list's
+// query as the page holds it in its address. The server keeps them per
+// administrator and never runs them.
+export interface SavedFilter {
+  name: string;
+  query: string;
+}
+
+export interface SavedFilters {
+  filters: Record<string, SavedFilter[] | null>;
+}
+
+export const getFilters = (): Promise<SavedFilters> => getJSON<SavedFilters>("api/v1/filters");
+
+export function saveFilter(view: string, name: string, query: string): Promise<SavedFilters> {
+  return postJSON<SavedFilters>("api/v1/filters", { view, name, query });
+}
+
+export function deleteFilter(view: string, name: string): Promise<SavedFilters> {
+  return postJSON<SavedFilters>("api/v1/filters/delete", { view, name });
+}
 
 // An entity a waiting call acts on, with the state Home Assistant gives it
 // now; known is false when it gave none.
@@ -546,6 +552,9 @@ export interface RuleSet {
   count: number;
   broken: string;
   acceptable: boolean;
+  // classes are the classes a rule can govern, each with the effects a
+  // rule governing it may have: what the rule form offers.
+  classes: { class: string; effects: string[] }[];
 }
 
 export const getRuleSet = (): Promise<RuleSet> => getJSON<RuleSet>("api/v1/rules");

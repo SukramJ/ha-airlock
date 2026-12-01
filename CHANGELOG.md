@@ -481,6 +481,26 @@ All notable changes to ha-airlock are recorded here. The format follows
   (the Supervisor's `X-Remote-User-Display-Name`) beside the user id; the
   changes card shows the name. Undos recorded before keep the id
   (0.37.0-dev).
+- The page in views with a side navigation: overview (what waits, what is
+  flagged, the latest calls), approvals, activity (audit log, changes,
+  what was written), rules, access (what applies, what if), applications,
+  settings. Each view has its own address in the page, filters included,
+  and keeps its state while another is shown (0.38.0-dev).
+- One list for every long list: search, filters with several values and
+  their counts over the whole list, saved filters per administrator
+  (`api/v1/filters`, at most 20 per list), a counter and pages. The
+  server answers every list in one shape (`items`, `total`, `next`,
+  `facets`); the audit log is filtered by decision, client, tool, event
+  and rule and searched in its arguments; what applies is decided for a
+  chosen class over every entity, filtered by effect, area, floor, domain
+  and label, and grouped by area or domain (0.38.0-dev).
+- The rules editor as a form: the rules as a table with search and
+  filters, a form beside it whose areas, floors, labels, devices and
+  entities are picked by Home Assistant's names (`api/v1/names`) and
+  stored by id, a draft bar with check, discard and apply, and the text
+  as a switch. The form edits the draft text and keeps every field it
+  does not know; the server checks and applies the text as before
+  (0.38.0-dev).
 
 ### Fixed
 
@@ -556,6 +576,13 @@ All notable changes to ha-airlock are recorded here. The format follows
   declaration, and every declaration to code that sends it.
 
 ### Changed
+
+- The page's lists answer in one shape: `api/v1/audit` takes `after` and
+  answers `items` and `next` (was `before`, `records`, `older`);
+  `api/v1/changes` likewise (was `before`, `changes`, `older`);
+  `api/v1/written` answers `items` and is paged; `api/v1/in-force`
+  answers `items` (was `rows`). `make web` runs the page's tests with
+  Node's own test runner, without a new dependency (0.38.0-dev).
 
 - The journal of changes no longer cuts a change of a scene, a script or
   an automation that was made and not undone: what it wrote runs, or runs

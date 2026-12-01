@@ -420,6 +420,7 @@ var emptyRegistries = map[string]string{
 	"config/device_registry/list_composite_splits": `{}`,
 	"config/area_registry/list":                    `[]`,
 	"config/label_registry/list":                   `[]`,
+	"config/floor_registry/list":                   `[]`,
 	"get_states":                                   `[]`,
 }
 

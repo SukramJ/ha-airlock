@@ -78,9 +78,10 @@ tidy: ## tidy go.mod / go.sum
 WEB_DIST := internal/panel/dist
 
 .PHONY: web
-web: ## install the page's pinned packages, type-check and build the bundle
+web: ## install the page's pinned packages, type-check, test (node:test) and build the bundle
 	cd web && npm ci --ignore-scripts --no-audit --no-fund
 	cd web && npm run --silent check
+	cd web && npm run --silent test
 	cd web && npm run --silent build
 
 .PHONY: web-check

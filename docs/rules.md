@@ -7,7 +7,7 @@ rules are not the ones last recorded.
 
 The policy file `policy.json` of earlier versions is not read any more and
 not carried over. If one is still in the App's configuration folder or in
-its data directory, the page's first card and the App's log say so until
+its data directory, the page (above every view) and the App's log say so until
 it is removed.
 
 ## Where they are kept
@@ -22,7 +22,28 @@ for every client), and records it.
 
 ## Changing them
 
-The card **Rules** of the page shows the rule set as JSON, as a draft:
+The view **Rules** of the page shows the rules as a table: each rule
+with its name, whom it is for, what it applies to, its classes and its
+effect, switched on or off. A search and filters by effect, class and
+"only what the draft changes" narrow the table; they change nothing.
+Choosing a rule opens it in a form beside the table: its name, whether
+it is switched on, whom it is for (every application, a profile or one
+application), what it applies to and what it leaves out, its classes and
+its effect. Areas, floors, labels, devices, entities, domains,
+integrations, device classes and categories are picked by what Home
+Assistant calls them, each with the number of entities it would match;
+the rule stores their ids. A value Home Assistant does not know is
+marked, and one can be typed as an id. An effect a chosen class does not
+take is marked, and the check refuses it. **New rule** adds a rule that
+is switched off and denies, so an unfinished rule opens nothing.
+
+Every edit in the form is an edit of one draft, the rule set as JSON,
+which **Text** shows and edits directly; the form keeps every field it
+does not know, so the server refuses it instead of the form dropping
+it. The draft lives in the page while it is open, is marked in the
+navigation and is never stored; a bar below the table says what it
+changes and offers **Discard**, **Check** and **Apply**. The draft as
+text:
 
 ```json
 {
@@ -198,7 +219,7 @@ effect. Which rule set was in force is the last `rules` record before it.
 
 ## Seeing what is in force
 
-The page's card "Rules in force" shows, for one approved client,
+The view **Access → What applies** shows, for one approved client,
 what the gate decides for every entity Home Assistant knows: those with a
 registry entry, disabled ones included, and those that have only a state.
 The client's profile is the one its grant was approved with; a client
@@ -227,20 +248,39 @@ floor, labels, device class, integration and category.
 
 The page reads it as JSON from `api/v1/clients` (every grant; the view
 offers each client and profile once),
-`api/v1/in-force?client=&area=&domain=&q=&after=&limit=` and
-`api/v1/explain?client=&entity=`. The in-force view is paged: `limit`
-rows (50 when it names none, at most 200) in the order of the entity ids,
-after the id `after`, with `next` naming the cursor of the next page and
-`total` the number of rows that match. `area` (an area's id), `domain`
-and `q` (a text the entity id contains) narrow the whole list, not one
-page. Each row and the explanation carry the area's name beside its id,
-and `areas` lists every area by id and name; rules decide on the id
-only. When Home Assistant or the rules cannot be read, or one entity
+`api/v1/in-force?client=&class=&effect=&area=&floor=&domain=&label=&q=&group=&after=&limit=`
+and `api/v1/explain?client=&entity=`. The in-force view answers in the
+shape every list of the page answers in: `items` (the rows), `total`,
+`next` and `facets`. Every entity is decided for `class` (`control` when
+it names none; `read`, `control` or `configure:<kind>`), so the `effect`
+facet counts allow, ask and deny over the whole list; an entity the class
+cannot name has no effect there. `effect`, `area`, `floor`, `domain` and
+`label` select rows, each repeatable (any value of one selects, all of
+them must); `q` searches the entity id and its name; `group` (`area` or
+`domain`) orders the list by that value first, entities without an area
+last. `limit` rows (50 when it names none, at most 200) follow the entity
+`after`, with `next` naming the cursor of the next page. The facets name
+areas, floors and labels beside their ids. Each row carries the entity's
+name, area with its name, floor, labels and the decision for every class
+that can name it; `areas` lists every area by id and name. Rules decide
+on ids only. When Home Assistant or the rules cannot be read, or one entity
 cannot be placed, the answer is an error and no rows.
+
+The rule editor names the values of a selector by what Home Assistant
+calls them, read from `api/v1/names?kind=&q=&ids=&limit=`. `kind` is one
+list of a selector (`entities`, `domains`, `devices`, `areas`, `floors`,
+`labels`, `device_classes`, `integrations`, `entity_categories`); each
+value comes with its name and the number of entities a selector holding
+only that value would match, counted as a decision resolves an entity.
+`q` keeps the values whose id or name contains it; `ids` returns exactly
+those values, each marked `known` or not, so a rule that names something
+Home Assistant no longer has shows it. Floors and labels are read from
+their registries, so one that nothing carries yet is offered too. The
+names are shown only: a rule holds ids, and the decision reads ids.
 
 ## Asking what if
 
-The card "What if" takes an approved client, a tool of the
+The view **Access → What if** takes an approved client, a tool of the
 catalogue and its arguments as JSON, and says what the gate would do with
 that call now. The gate passes the call's own steps up to the approval:
 the tool, the rules over the subjects as Home Assistant's registries

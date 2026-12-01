@@ -102,43 +102,6 @@ export function renderUndo(u: Undo) {
     <button @click=${u.cancel}>${t("common.cancel")}</button>`;
 }
 
-// How the pager is drawn in the cards that show a long list a page at a
-// time.
-export const pagerStyles = css`
-  .pager {
-    display: flex;
-    flex-wrap: wrap;
-    gap: var(--ha-space-2);
-    margin: var(--ha-space-3) 0;
-  }
-`;
-
-// A long list the server hands out a page at a time. first names the way
-// back to the first page, next the way on; atFirst says the first page is
-// shown, which makes the first button a reload; more says the server named
-// a following page. toFirst and toNext ask the server, which alone knows
-// where a page begins.
-export interface Pager {
-  first: string;
-  next: string;
-  atFirst: boolean;
-  more: boolean;
-  loading: boolean;
-  toFirst: () => void;
-  toNext: () => void;
-}
-
-// renderPager draws the one pager of the page: back to the first page, and
-// on to the page the server's cursor names.
-export function renderPager(p: Pager) {
-  return html`<div class="pager">
-    <button type="button" ?disabled=${p.loading} @click=${p.toFirst}>
-      ${p.atFirst ? t("pager.reload") : p.first}
-    </button>
-    <button type="button" ?disabled=${p.loading || !p.more} @click=${p.toNext}>${p.next}</button>
-  </div>`;
-}
-
 // changeTitle names what a change did to which object, by the object's
 // names in the recorded states where the server read them: "automation
 // A → B changed (automation.x)" for a rename, the one name otherwise. A

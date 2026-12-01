@@ -4,6 +4,7 @@
 package panel
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -26,10 +27,9 @@ import (
 const readTimeout = 30 * time.Second
 
 // inForcePageSize is the number of rows an in-force request returns when
-// it names no limit; inForcePageMax bounds the limit it may name.
+// it names no limit; pageMax bounds every list.
 const (
 	inForcePageSize = 50
-	inForcePageMax  = 200
 )
 
 // caller is the caller a view is decided for: the client the query names,
@@ -79,9 +79,13 @@ func cellOf(v gate.Verdict) cell {
 // that can name it. AreaName is shown beside the area's id; every rule
 // decides on the id.
 type row struct {
-	EntityID string               `json:"entity_id"`
+	EntityID string `json:"entity_id"`
+	// Name is what Home Assistant calls the entity: shown, never decided on.
+	Name     string               `json:"name,omitempty"`
 	Area     string               `json:"area"`
 	AreaName string               `json:"area_name,omitempty"`
+	Floor    string               `json:"floor,omitempty"`
+	Labels   []string             `json:"labels"`
 	Domain   string               `json:"domain"`
 	Classes  map[rules.Class]cell `json:"classes"`
 }
@@ -118,18 +122,77 @@ func (a *API) decideRow(set []rules.Rule, caller rules.Caller, snap *resolve.Sna
 		now, err := snap.Entity(id)
 		return now, nil, err
 	}
-	r := row{EntityID: t.ID, Area: t.Area, Domain: t.Domain(), Classes: map[rules.Class]cell{}}
+	r := row{
+		EntityID: t.ID, Name: snap.Name(t.ID), Area: t.Area, Floor: t.Floor, Labels: slices.Clone(t.Labels),
+		Domain: t.Domain(), Classes: map[rules.Class]cell{},
+	}
+	if r.Labels == nil {
+		r.Labels = []string{}
+	}
 	r.AreaName, _ = snap.AreaName(t.Area)
 	for _, class := range classesOf(r.Domain) {
-		var v gate.Verdict
-		if class == rules.Read {
-			v = gate.DecideItem(set, caller, class, t, false)
-		} else {
-			v = gate.DecideEntity(set, caller, class, a.app, snap, t.ID, locate)
-		}
-		r.Classes[class] = cellOf(v)
+		r.Classes[class] = cellOf(a.decideClass(set, caller, snap, t, class, locate))
 	}
 	return r
+}
+
+// decideClass decides one class for the entity, through the gate's own
+// decisions: a read as the filter decides an item of the states list, which
+// is not read from the entity registry, and every other class as the gate
+// decides a tool that names the entity.
+func (a *API) decideClass(set []rules.Rule, caller rules.Caller, snap *resolve.Snapshot, t rules.Target, class rules.Class,
+	locate func(string) (rules.Target, *rules.Target, error),
+) gate.Verdict {
+	if class == rules.Read {
+		return gate.DecideItem(set, caller, class, t, false)
+	}
+	return gate.DecideEntity(set, caller, class, a.app, snap, t.ID, locate)
+}
+
+// inForceClasses are the classes the in-force view can be asked about:
+// every class some entity can be named in.
+func inForceClasses() []rules.Class {
+	return []rules.Class{
+		rules.Read, rules.Control,
+		rules.Configure(string(catalog.KindEntity)), rules.Configure(string(catalog.KindHelper)),
+		rules.Configure(string(catalog.KindScene)), rules.Configure(string(catalog.KindScript)),
+		rules.Configure(string(catalog.KindAutomation)),
+	}
+}
+
+// placed is one entity of the in-force list before its row is built: what
+// the facets and the search read, and the effect of the class asked for
+// ("" where the class cannot name the entity).
+type placed struct {
+	target rules.Target
+	name   string
+	effect string
+}
+
+// inForceLister cuts the in-force list: facets effect, area, floor, domain
+// and label; the search reads the entity id and its name.
+func inForceLister(names func(facet, value string) string) lister[placed] {
+	return lister[placed]{
+		facets: []string{"effect", "area", "floor", "domain", "label"},
+		values: func(p *placed, facet string) []string {
+			switch facet {
+			case "effect":
+				return []string{p.effect}
+			case "area":
+				return []string{p.target.Area}
+			case "floor":
+				return []string{p.target.Floor}
+			case "domain":
+				return []string{p.target.Domain()}
+			case "label":
+				return p.target.Labels
+			}
+			return nil
+		},
+		text: func(p *placed) []string { return []string{p.target.ID, p.name} },
+		key:  func(p *placed) string { return p.target.ID },
+		name: names,
+	}
 }
 
 type clientShown struct {
@@ -139,17 +202,31 @@ type clientShown struct {
 
 // inForce shows, for one client, what the gate decides for every entity
 // Home Assistant knows, by the rules in force and the registries as they
-// are now: nothing is cached. The query may narrow it to one area, one
-// domain and the ids that contain a text; the filters apply to the whole
-// list, so the total and an empty page speak of every entity, and only
-// the rows of the page asked for are decided. A page follows the entity
-// id named by after, in the order of the ids. A read that fails answers
-// with an error and no rows.
+// are now: nothing is cached. class (control when it names none) is the
+// class the effect facet decides; every entity is decided for it, so the
+// counts speak of the whole list. The facets effect, area, floor, domain
+// and label each take several values, q searches the entity id and its
+// name; group (area or domain) orders the list by that value first. A page
+// follows the entity named by after. Only the rows of the page are decided
+// for every class. A read that fails answers with an error and no rows.
 func (a *API) inForce(w http.ResponseWriter, r *http.Request, _ string) {
 	q := r.URL.Query()
-	limit, ok := pageLimit(q.Get("limit"), inForcePageSize, inForcePageMax)
+	limit, ok := pageLimit(q.Get("limit"), inForcePageSize)
 	if !ok {
 		writeError(w, http.StatusBadRequest, KeyPageLimit)
+		return
+	}
+	class := rules.Control
+	if raw := q.Get("class"); raw != "" {
+		class = rules.Class(raw)
+	}
+	if !slices.Contains(inForceClasses(), class) {
+		writeError(w, http.StatusBadRequest, KeyInForceClass)
+		return
+	}
+	group := q.Get("group")
+	if group != "" && group != "area" && group != "domain" {
+		writeError(w, http.StatusBadRequest, KeyInForceGroup)
 		return
 	}
 	caller, ok := a.caller(w, q.Get("client"))
@@ -162,56 +239,22 @@ func (a *API) inForce(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
 	defer cancel()
-	ids, err := resolve.Entities(ctx, a.core)
+	all, snap, names, err := a.placeAll(ctx, set, caller, class)
 	if err != nil {
 		a.unreadable(w, r, err)
 		return
 	}
-	if domain := q.Get("domain"); domain != "" {
-		ids = slices.DeleteFunc(ids, func(id string) bool { return !strings.HasPrefix(id, domain+".") })
+	if group != "" {
+		groupBy(all, group, snap)
 	}
-	if text := strings.ToLower(q.Get("q")); text != "" {
-		ids = slices.DeleteFunc(ids, func(id string) bool { return !strings.Contains(strings.ToLower(id), text) })
-	}
-	snap, err := resolve.ReadSnapshot(ctx, a.core, a.app, ids)
-	if err != nil {
-		a.unreadable(w, r, err)
+	page, ok := inForceLister(names).cut(all, q, limit)
+	if !ok {
+		writeError(w, http.StatusBadRequest, KeyListCursor)
 		return
 	}
-	area := q.Get("area")
-	matching := make([]rules.Target, 0, len(ids))
-	for _, id := range ids {
-		t, err := snap.Entity(id)
-		if err != nil {
-			a.unreadable(w, r, err)
-			return
-		}
-		if area != "" && t.Area != area {
-			continue
-		}
-		matching = append(matching, t)
-	}
-	// The ids come sorted from resolve.Entities, so the page after an id
-	// starts at the first id above it.
-	after := q.Get("after")
-	start := 0
-	if after != "" {
-		// The first id above after: the ids are sorted.
-		start, _ = slices.BinarySearchFunc(matching, after, func(t rules.Target, id string) int {
-			if t.ID <= id {
-				return -1
-			}
-			return 1
-		})
-	}
-	end := min(start+limit, len(matching))
-	rows := make([]row, 0, end-start)
-	for i := start; i < end; i++ {
-		rows = append(rows, a.decideRow(set, caller, snap, matching[i]))
-	}
-	next := ""
-	if end < len(matching) && end > start {
-		next = matching[end-1].ID
+	rows := list[row]{Items: make([]row, 0, len(page.Items)), Total: page.Total, Next: page.Next, Facets: page.Facets}
+	for i := range page.Items {
+		rows.Items = append(rows.Items, a.decideRow(set, caller, snap, page.Items[i].target))
 	}
 	areas := snap.Areas()
 	if areas == nil {
@@ -219,14 +262,13 @@ func (a *API) inForce(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	listRuns := cellOf(gate.DecideList(set, caller, rules.Read))
 	writeJSON(w, struct {
+		list[row]
 		RulesHash string             `json:"rules_hash"`
 		Client    clientShown        `json:"client"`
+		Class     rules.Class        `json:"class"`
 		ListRuns  cell               `json:"list_runs"`
-		Rows      []row              `json:"rows"`
-		Total     int                `json:"total"`
-		Next      string             `json:"next"`
 		Areas     []resolve.AreaName `json:"areas"`
-	}{hash, clientShown{caller.Client, caller.Profile}, listRuns, rows, len(matching), next, areas})
+	}{rows, hash, clientShown{caller.Client, caller.Profile}, class, listRuns, areas})
 }
 
 // entityShape is an entity id in the form Core keeps it
@@ -335,4 +377,82 @@ func (a *API) unreadText(r *http.Request, err error) string {
 	message, _ := redact.String(err.Error())
 	a.logger.WarnContext(r.Context(), "home assistant could not be read for the page", slog.String("error", message))
 	return message
+}
+
+// empty orders an empty group value after every other.
+func empty(v string) int {
+	if v == "" {
+		return 1
+	}
+	return 0
+}
+
+// placeAll reads every entity Home Assistant knows and decides each for the
+// class, with what the facets name areas, floors and labels by. A read that
+// fails, or an entity that cannot be placed, fails the whole list.
+func (a *API) placeAll(ctx context.Context, set []rules.Rule, caller rules.Caller, class rules.Class) (
+	[]placed, *resolve.Snapshot, func(facet, value string) string, error,
+) {
+	ids, err := resolve.Entities(ctx, a.core)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	snap, err := resolve.ReadSnapshot(ctx, a.core, a.app, ids)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	floors, err := resolve.ReadRegistryNames(ctx, a.core, resolve.NameFloors)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	labels, err := resolve.ReadRegistryNames(ctx, a.core, resolve.NameLabels)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	locate := func(id string) (rules.Target, *rules.Target, error) {
+		now, err := snap.Entity(id)
+		return now, nil, err
+	}
+	all := make([]placed, 0, len(ids))
+	for _, id := range ids {
+		t, err := snap.Entity(id)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		p := placed{target: t, name: snap.Name(id)}
+		if slices.Contains(classesOf(t.Domain()), class) {
+			p.effect = string(a.decideClass(set, caller, snap, t, class, locate).Effect)
+		}
+		all = append(all, p)
+	}
+	names := func(facet, value string) string {
+		switch facet {
+		case "area":
+			name, _ := snap.AreaName(value)
+			return name
+		case "floor":
+			return floors[value]
+		case "label":
+			return labels[value]
+		}
+		return ""
+	}
+	return all, snap, names, nil
+}
+
+// groupBy orders the list by the group's value, the area by its name or the
+// domain; entities without an area come last, and ties keep the order of
+// the ids.
+func groupBy(all []placed, group string, snap *resolve.Snapshot) {
+	value := func(p *placed) string {
+		if group == "domain" {
+			return p.target.Domain()
+		}
+		name, _ := snap.AreaName(p.target.Area)
+		return strings.ToLower(cmp.Or(name, p.target.Area))
+	}
+	slices.SortStableFunc(all, func(x, y placed) int {
+		vx, vy := value(&x), value(&y)
+		return cmp.Or(cmp.Compare(empty(vx), empty(vy)), cmp.Compare(vx, vy))
+	})
 }

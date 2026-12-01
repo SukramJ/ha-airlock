@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -29,6 +30,8 @@ var routeBody = map[string]string{
 	"/api/v1/what-if":          `{"client":"` + testClientID + `","tool":"states_get","arguments":{"entity_ids":["light.desk"]}}`,
 	"/api/v1/changes/undo":     `{"id":"no-such-change"}`,
 	"/api/v1/approvals/decide": `{"id":"no-such-call","approve":false}`,
+	"/api/v1/filters":          `{"view":"audit","name":"Denied","query":"decision=deny"}`,
+	"/api/v1/filters/delete":   `{"view":"audit","name":"Denied"}`,
 	"/api/v1/clients/decide":   `{"code":"AAAA-AAAA","approve":false}`,
 	"/api/v1/clients/revoke":   `{"grant":"no-such-grant"}`,
 	"/api/v1/halt":             `{"engage":false}`,
@@ -74,7 +77,7 @@ func (r *running) changes(t *testing.T) []shownChange {
 	t.Helper()
 	got := r.apiRequest(t, http.MethodGet, "/api/v1/changes", "admin-user-id", "system-admin", r.pageToken(t))
 	var out struct {
-		Changes []shownChange `json:"changes"`
+		Changes []shownChange `json:"items"`
 	}
 	if got.status != http.StatusOK || json.Unmarshal([]byte(got.body), &out) != nil {
 		t.Fatalf("api/v1/changes: status %d: %s", got.status, got.body)
@@ -186,6 +189,7 @@ func TestServedPanelRoutesNeedTheAdministratorAndTheToken(t *testing.T) {
 	// The routes that decide for a client need one, and an entity.
 	query := map[string]string{
 		"/api/v1/in-force": "?client=" + url.QueryEscape(testClientID),
+		"/api/v1/names":    "?kind=areas",
 		"/api/v1/explain":  "?client=" + url.QueryEscape(testClientID) + "&entity=light.desk",
 	}
 	r.home.Mu.Lock()
@@ -399,7 +403,7 @@ func TestServedPageMountsTheWrittenCard(t *testing.T) {
 		t.Fatalf("app.js: status %d", got.status)
 	}
 	for _, want := range []string{
-		`<airlock-written .rulesHash=`, `customElements.define("airlock-written"`, `"api/v1/written"`,
+		`<airlock-written .rulesHash=`, `customElements.define("airlock-written"`, `"api/v1/written"`, `view="written"`,
 		`"written.state.flagged":"flagged: the rules in force would refuse it"`,
 		`"written.state.flagged":"markiert: die geltenden Regeln würden es verweigern"`,
 	} {
@@ -518,6 +522,34 @@ func TestServedPageEditsTheRules(t *testing.T) {
 		if !regexp.MustCompile(re).MatchString(got.body) {
 			t.Errorf("the served page does not %s the rules as the server takes it", name)
 		}
+	}
+	// The form edits the draft text and nothing else: the one apply the
+	// bundle sends is the one above, which carries the checked text and its
+	// hash. A second sender to api/v1/rules would be a path the check
+	// does not guard.
+	if n := len(regexp.MustCompile(`"api/v1/rules"`).FindAllString(got.body, -1)); n != 2 {
+		t.Errorf("the bundle names api/v1/rules %d times, want twice: the one apply and the one read", n)
+	}
+	// The bundle keeps one apply function; its call sites are counted in
+	// the source, where a second caller would show.
+	callers := 0
+	err := filepath.WalkDir(filepath.Join("..", "..", "web", "src"), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".ts") {
+			return err
+		}
+		data, err := os.ReadFile(path) //nolint:gosec // the repository's own page source
+		if err != nil {
+			return err
+		}
+		callers += len(regexp.MustCompile(`\bpostApply\(`).FindAll(data, -1))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One definition in api.ts, one call in the rules editor.
+	if callers != 2 {
+		t.Errorf("postApply appears %d times in web/src, want its definition and one call", callers)
 	}
 	for key, english := range map[string]string{
 		"rules.button.check":         `"Check"`,

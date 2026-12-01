@@ -226,14 +226,21 @@ shown the new difference.
 
 ## Take a change back
 
-The ha-airlock page in Home Assistant has a card **Configuration changes**.
+The ha-airlock page in Home Assistant shows the changes under
+**Activity → Changes**, with a search, filters by kind, client, tool and
+state, and saved filters.
 It lists every change the journal holds,
 newest first, each with what was there before and after, field by field,
 titled by the object's name before and after where the recorded states
-carry one. The page reads them from `api/v1/changes`, 25 at a time
-(`limit`, at most 200); `before` names the change after which a page
-starts and `older` the cursor of the next page (empty when there is
-none); **Undo** sends the change's id
+carry one. The page reads them from `api/v1/changes` in the shape every
+list of the page answers in (`items`, `total`, `next`, `facets`), 25 at
+a time (`limit`, at most 200); `after` names the change after which a
+page starts and `next` the cursor of the next page (absent on the last).
+`kind`, `client`, `tool` and `state` (`made`, `failed`, `undone`,
+`unconfirmed`) select changes, each repeatable, and `q` searches the
+tool, the client and the object with its names; `total` and `facets`
+count the whole journal, each facet leaving out its own selection.
+**Undo** sends the change's id
 to `api/v1/changes/undo`. It takes a second press: the first says what
 the undo does in Home Assistant (deletes what the change created, or
 restores what it changed), the second sends it.
@@ -272,7 +279,7 @@ by its key.
 
 ## What ha-airlock wrote that acts
 
-Above the changes, the card **What ha-airlock wrote that acts** lists
+Beside the changes, **Activity → What ha-airlock wrote** lists
 each scene, script and automation whose newest change through ha-airlock
 was made and not undone. It reads what Home Assistant holds of each now,
 as an undo would, and decides it as a repeated write of that state would
@@ -308,8 +315,8 @@ found by the entity id it recorded. The change stays in the
 journal either way, so an object that comes back, for example from a
 restored backup, is listed and decided again.
 
-Flagged items come first; the card's header and the status card at the
-top say how many there are. A flag changes nothing in Home Assistant: a
+Flagged items come first; the navigation, the overview, the tab and a
+notice above every view say how many there are. A flag changes nothing in Home Assistant: a
 flagged automation keeps running until you undo it or change it. Where
 the object was changed in Home Assistant since ha-airlock wrote it, the
 card says so, names the fields that differ and shows them as written and
@@ -322,7 +329,10 @@ object, or restores it as it was), the second does it.
 
 The card is read when the page opens, with **Check again**, when the
 rules in force change and after an undo in this card or the changes
-card, from `api/v1/written`. The rules check lists what a draft would
+card, from `api/v1/written`, in the same list shape: `state`, `kind` and
+`client` select items, `q` searches the object, its entities and the
+client, and `flagged` counts the flagged items of the whole list whatever
+the filter. The rules check lists what a draft would
 flag here before it is applied (`docs/rules.md`). Listing reads only: nothing is written to Home
 Assistant or to the audit log, and nothing waits for approval. While a
 change of a scene, a script or an automation stands, the journal keeps

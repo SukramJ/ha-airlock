@@ -3,8 +3,19 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { getWritten, postUndo, stopText, type ChangeRow, type WrittenItem } from "../api.js";
+import {
+  getWritten,
+  postUndo,
+  stopText,
+  type ChangeRow,
+  type FacetValue,
+  type ListAnswer,
+  type WrittenItem,
+  type WrittenList,
+} from "../api.js";
 import { formatTime, t, utcTitle } from "../i18n/index.js";
+import { clientNames } from "./airlock-audit.js";
+import { listStyles, type Facet } from "./airlock-list.js";
 import { renderUndo, undoStyles } from "./cell.js";
 
 // why says why an item is flagged or undecided: the rules that denied it,
@@ -34,17 +45,17 @@ function changedSince(w: WrittenItem): string {
 // The scenes, scripts and automations ha-airlock wrote that still stand,
 // each decided by the server as a repeated write of its present state
 // would be: flagged first, then undecided and allowed, as the server
-// orders them. The view decides nothing; undo is the changes view's, with
+// orders them, on the one list (facets state, kind and client, filtered by
+// the server). The view decides nothing; undo is the changes view's, with
 // the standing change. It reads the list again when the page's rulesHash
 // moves, so that applied rules show here, and when the page's revision
 // moves after an undo; an undo made here is announced as
-// airlock-changes-changed. Each list read announces its flagged count as
-// airlock-written-flagged, which the page shows in the card's header and
-// the top card. Lit binds every value as text, never as markup.
+// airlock-changes-changed. Each list read announces the flagged count of
+// the whole list as airlock-written-flagged, which the page shows as the
+// badge and the notice. Lit binds every value as text, never as markup.
 export class AirlockWritten extends LitElement {
   static override properties = {
-    items: { state: true },
-    error: { state: true },
+    names: { state: true },
     failure: { state: true },
     message: { state: true },
     busy: { state: true },
@@ -53,10 +64,10 @@ export class AirlockWritten extends LitElement {
     revision: { attribute: false },
   };
 
-  declare items: WrittenItem[] | undefined;
-  // error is why the list could not be read, failure why the last undo
-  // failed; message is the answer to the last undo.
-  declare error: string;
+  // names are the approved clients' names by id.
+  declare names: Map<string, string>;
+  // failure is why the last undo failed; message is the answer to the
+  // last undo.
   declare failure: string;
   declare message: string;
   // busy is the change an undo waits for; no other is sent meanwhile.
@@ -68,13 +79,11 @@ export class AirlockWritten extends LitElement {
   declare rulesHash: string | undefined;
   declare revision: number | undefined;
 
-  // An answer whose number is no longer the latest is dropped.
-  private request = 0;
+  private readonly fetchList = (query: URLSearchParams): Promise<ListAnswer<unknown>> => getWritten(query);
 
   constructor() {
     super();
-    this.items = undefined;
-    this.error = "";
+    this.names = new Map();
     this.failure = "";
     this.message = "";
     this.busy = "";
@@ -85,20 +94,13 @@ export class AirlockWritten extends LitElement {
 
   static override styles = [
     undoStyles,
+    listStyles,
     css`
     :host {
       display: block;
     }
     p {
       margin: 0 0 var(--ha-space-3);
-    }
-    section {
-      border-top: 1px solid var(--divider-color);
-      padding: var(--ha-space-3) 0;
-    }
-    section:first-of-type {
-      border-top: none;
-      padding-top: 0;
     }
     section.flagged {
       border-left: 4px solid var(--error-color);
@@ -180,7 +182,7 @@ export class AirlockWritten extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    void this.load();
+    void clientNames().then((names) => (this.names = names));
   }
 
   // The first value the page sets of either finds the list already
@@ -194,22 +196,19 @@ export class AirlockWritten extends LitElement {
     }
   }
 
-  private async load(): Promise<void> {
-    const request = ++this.request;
-    try {
-      const list = await getWritten();
-      if (request !== this.request) {
-        return;
-      }
-      this.items = list.written;
-      this.error = "";
-      const count = list.written.filter((w) => w.state === "flagged").length;
-      this.dispatchEvent(new CustomEvent("airlock-written-flagged", { detail: count, bubbles: true, composed: true }));
-    } catch (err) {
-      if (request === this.request) {
-        this.error = err instanceof Error ? err.message : String(err);
-      }
-    }
+  // load reads the shown page again.
+  private load(): void {
+    this.renderRoot.querySelector("airlock-list")?.reload();
+  }
+
+  private onAnswer(e: CustomEvent<WrittenList>): void {
+    const count = e.detail.flagged;
+    this.dispatchEvent(new CustomEvent("airlock-written-flagged", { detail: count, bubbles: true, composed: true }));
+  }
+
+  private clientLabel(id: string, name?: string): string {
+    const known = name || this.names.get(id);
+    return known ? `${known} (${id})` : id;
   }
 
   private async undo(change: string): Promise<void> {
@@ -233,29 +232,35 @@ export class AirlockWritten extends LitElement {
       this.message = "";
       this.failure = err instanceof Error ? err.message : String(err);
       this.busy = "";
-      await this.load();
+      this.load();
     }
   }
 
   override render() {
+    const facets: Facet[] = [
+      { name: "state", label: t("list.facet.state") },
+      { name: "kind", label: t("list.facet.kind") },
+      { name: "client", label: t("common.label.application") },
+    ];
     return html`
       <div class="top">
-        <button ?disabled=${this.busy !== ""} @click=${() => void this.load()}>${t("written.load")}</button>
+        <button ?disabled=${this.busy !== ""} @click=${() => this.load()}>${t("written.load")}</button>
       </div>
-      ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
       ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}
       ${this.message ? html`<div class="done" role="status">${this.message}</div>` : nothing}
-      ${this.items ? this.renderList(this.items) : nothing}
-    `;
-  }
-
-  private renderList(items: WrittenItem[]) {
-    if (items.length === 0) {
-      return html`<p>${t("written.empty")}</p>`;
-    }
-    return html`
       <p class="note">${t("written.note")}</p>
-      ${items.map((w) => this.renderItem(w))}
+      <airlock-list
+        view="written"
+        route="activity/written"
+        layout="chips"
+        .empty=${t("written.empty")}
+        .facets=${facets}
+        .fetch=${this.fetchList}
+        .key=${(w: unknown) => (w as WrittenItem).change}
+        .renderItem=${(w: unknown) => this.renderItem(w as WrittenItem)}
+        .facetLabel=${(facet: string, v: FacetValue) => (facet === "client" ? this.clientLabel(v.value, v.name) : "")}
+        @airlock-list-answer=${this.onAnswer}
+      ></airlock-list>
     `;
   }
 
@@ -271,7 +276,7 @@ export class AirlockWritten extends LitElement {
         ${w.state === "undecided" && w.reason ? html`<br /><small>${w.reason}</small>` : nothing}
         <br /><small
           ><span title=${utcTitle(w.time)}>${formatTime(w.time)}</span> ·
-          ${w.client_name ? `${w.client_name} (${w.client})` : w.client} · ${w.tool}</small
+          ${this.clientLabel(w.client, w.client_name)} · ${w.tool}</small
         >
       </p>
       ${w.object ? nothing : html`<p class="note">${t("written.object_unknown")}</p>`}

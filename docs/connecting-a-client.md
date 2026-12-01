@@ -40,7 +40,7 @@ The address a client connects to is `public_url` followed by `/mcp`.
 2. The window shows **Waiting for approval** (in German **Warten auf
    Freigabe**, when the browser asks for German first) and a code such as
    `K7QM-2XHD`.
-3. In Home Assistant, open **ha-airlock** in the sidebar. The card
+3. In Home Assistant, open **ha-airlock** in the sidebar. The view
    **Applications** lists the request under
    "Waiting for your approval" with the code, the application's name, the
    host that identifies it, the host its answer goes to, and how long it
@@ -69,11 +69,11 @@ creates let every client read and diagnose, and nothing else.
 
 The policy file `policy.json` of earlier versions is not read any more; if
 one is left in the App's configuration folder or data directory, the
-page's first card says so until you remove it.
+page says so above every view until you remove it.
 
 ## Revoking
 
-The card **Applications** lists every grant under "Approved", newest
+The view **Applications** lists every grant under "Approved", newest
 first: the application, its profile, when it was approved and when it was
 last used. An application approved twice has two grants, each listed and
 revoked on its own. **Revoke access**, confirmed with **Revoke**, ends

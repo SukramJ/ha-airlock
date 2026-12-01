@@ -1,0 +1,377 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+import { LitElement, css, html, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
+
+import type { Client } from "../api.js";
+import { t, type Key } from "../i18n/index.js";
+import type { ClassOffered } from "../rules/api.js";
+import * as rt from "../rules/rule-text.js";
+
+import "./airlock-name-picker.js";
+
+// listKey names a selector list in the page's language.
+const listKey: Record<rt.SelectorList, Key> = {
+  entities: "rules.form.list.entities",
+  domains: "rules.form.list.domains",
+  devices: "rules.form.list.devices",
+  areas: "rules.form.list.areas",
+  floors: "rules.form.list.floors",
+  labels: "rules.form.list.labels",
+  device_classes: "rules.form.list.device_classes",
+  integrations: "rules.form.list.integrations",
+  entity_categories: "rules.form.list.entity_categories",
+};
+
+// One rule of the draft, as a form. The form edits the rule object in place
+// through rule-text, which keeps every key it does not know, and tells the
+// editor after each edit with a "rule-edit" event; the editor writes the
+// draft text from it. Nothing here checks or applies: the draft is checked
+// and applied by the server as text, like a draft typed by hand.
+export class AirlockRuleForm extends LitElement {
+  static override properties = {
+    rule: { attribute: false },
+    classes: { attribute: false },
+    clients: { attribute: false },
+    adding: { state: true },
+    confirmRemove: { state: true },
+  };
+
+  declare rule: rt.JsonObject | undefined;
+  declare classes: ClassOffered[];
+  declare clients: Client[];
+  // adding holds, per selector, the lists the owner added that hold no
+  // value yet, so that their picker is shown.
+  declare adding: Record<rt.SelectorPart, rt.SelectorList[]>;
+  declare confirmRemove: boolean;
+
+  constructor() {
+    super();
+    this.rule = undefined;
+    this.classes = [];
+    this.clients = [];
+    this.adding = { subject: [], except: [] };
+    this.confirmRemove = false;
+  }
+
+  static override styles = css`
+    :host {
+      display: block;
+    }
+    fieldset {
+      border: 0;
+      margin: 0 0 var(--ha-space-3, 12px);
+      padding: 0;
+    }
+    legend,
+    label.title {
+      display: block;
+      font-size: var(--ha-font-size-s, 13px);
+      color: var(--secondary-text-color);
+      margin-bottom: 4px;
+    }
+    input[type="text"],
+    select {
+      font: inherit;
+      padding: 6px 8px;
+      border: 1px solid var(--divider-color);
+      border-radius: 8px;
+      background: var(--card-background-color);
+      color: var(--primary-text-color);
+      box-sizing: border-box;
+    }
+    input[type="text"] {
+      width: 100%;
+    }
+    .seg {
+      display: inline-flex;
+      flex-wrap: wrap;
+      border: 1px solid var(--divider-color);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .seg button {
+      border: 0;
+      border-right: 1px solid var(--divider-color);
+      background: var(--card-background-color);
+      color: var(--primary-text-color);
+      padding: 6px 12px;
+      min-height: 36px;
+      font: inherit;
+      cursor: pointer;
+    }
+    .seg button:last-child {
+      border-right: 0;
+    }
+    .seg button[aria-pressed="true"] {
+      background: var(--secondary-background-color);
+      font-weight: var(--ha-font-weight-medium, 500);
+    }
+    .seg button:disabled {
+      color: var(--disabled-text-color, #9e9e9e);
+      cursor: not-allowed;
+    }
+    .list {
+      margin-bottom: var(--ha-space-2, 8px);
+    }
+    .checks {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 4px 16px;
+    }
+    .checks label {
+      display: inline-flex;
+      gap: 6px;
+      align-items: center;
+    }
+    .note {
+      font-size: var(--ha-font-size-s, 13px);
+      color: var(--secondary-text-color);
+    }
+    .id {
+      font-family: var(--ha-font-family-code, monospace);
+      font-size: 12px;
+      color: var(--secondary-text-color);
+    }
+    .stop {
+      color: var(--error-color);
+    }
+  `;
+
+  override willUpdate(changed: Map<string, unknown>): void {
+    if (changed.has("rule")) {
+      this.adding = { subject: [], except: [] };
+      this.confirmRemove = false;
+    }
+  }
+
+  private edited(): void {
+    this.requestUpdate();
+    this.dispatchEvent(new CustomEvent("rule-edit"));
+  }
+
+  override render() {
+    const rule = this.rule;
+    if (!rule) {
+      return html`<p class="note">${t("rules.form.none")}</p>`;
+    }
+    const bad = rt.malformed(rule);
+    if (bad.length > 0) {
+      return html`<p class="stop">${t("rules.form.malformed", { fields: bad.join(", ") })}</p>`;
+    }
+    return html`
+      <fieldset>
+        <label class="title" for="name">${t("rules.form.name")}</label>
+        <input
+          id="name"
+          type="text"
+          .value=${rt.text(rule, "name")}
+          @input=${(e: Event) => {
+            rule["name"] = (e.target as HTMLInputElement).value;
+            this.edited();
+          }}
+        />
+        <div class="note">${t("rules.form.id")} <span class="id">${rt.text(rule, "id")}</span></div>
+      </fieldset>
+      <fieldset>
+        <label class="checks">
+          <input
+            type="checkbox"
+            .checked=${rule["enabled"] === true}
+            @change=${(e: Event) => {
+              rule["enabled"] = (e.target as HTMLInputElement).checked;
+              this.edited();
+            }}
+          />
+          ${t("rules.form.enabled")}
+        </label>
+      </fieldset>
+      ${this.renderWhom(rule)} ${this.renderSelector(rule, "subject")} ${this.renderSelector(rule, "except")}
+      ${this.renderClasses(rule)} ${this.renderEffect(rule)}
+      <button
+        class="stop"
+        @click=${() => {
+          if (!this.confirmRemove) {
+            this.confirmRemove = true;
+            return;
+          }
+          this.confirmRemove = false;
+          this.dispatchEvent(new CustomEvent("rule-remove"));
+        }}
+      >
+        ${this.confirmRemove ? t("rules.form.remove_confirm") : t("rules.form.remove_rule")}
+      </button>
+    `;
+  }
+
+  private renderWhom(rule: rt.JsonObject) {
+    const w = rt.whom(rule);
+    const profiles = [...new Set(this.clients.map((c) => c.profile))];
+    const ids = [...new Map(this.clients.map((c) => [c.id, c.name])).entries()];
+    return html`<fieldset>
+      <legend>${t("rules.form.whom")}</legend>
+      <div class="seg" role="group">
+        <button aria-pressed=${w.kind === "every"} @click=${() => this.setWhom({ kind: "every" })}>
+          ${t("rules.form.whom.every")}
+        </button>
+        <button
+          aria-pressed=${w.kind === "profile"}
+          @click=${() => this.setWhom({ kind: "profile", profile: w.kind === "profile" ? w.profile : (profiles[0] ?? "local") })}
+        >
+          ${t("rules.form.whom.profile")}
+        </button>
+        <button
+          aria-pressed=${w.kind === "client"}
+          @click=${() => this.setWhom({ kind: "client", client: w.kind === "client" ? w.client : (ids[0]?.[0] ?? "") })}
+        >
+          ${t("rules.form.whom.client")}
+        </button>
+      </div>
+      ${w.kind === "profile"
+        ? html`<div>
+            <select
+              aria-label=${t("rules.form.whom.profile")}
+              @change=${(e: Event) => this.setWhom({ kind: "profile", profile: (e.target as HTMLSelectElement).value })}
+            >
+              ${[...new Set([w.profile, ...profiles])].map(
+                (p) => html`<option value=${p} ?selected=${p === w.profile}>${p}</option>`,
+              )}
+            </select>
+          </div>`
+        : nothing}
+      ${w.kind === "client"
+        ? html`<div>
+            <select
+              aria-label=${t("rules.form.whom.client")}
+              @change=${(e: Event) => this.setWhom({ kind: "client", client: (e.target as HTMLSelectElement).value })}
+            >
+              ${(ids.some(([id]) => id === w.client) ? ids : [[w.client, w.client] as [string, string], ...ids]).map(
+                ([id, name]) => html`<option value=${id} ?selected=${id === w.client}>${name || id}</option>`,
+              )}
+            </select>
+          </div>`
+        : nothing}
+    </fieldset>`;
+  }
+
+  private setWhom(w: rt.Whom): void {
+    if (this.rule) {
+      rt.setWhom(this.rule, w);
+      this.edited();
+    }
+  }
+
+  private renderSelector(rule: rt.JsonObject, part: rt.SelectorPart) {
+    const shown = rt.selectorLists.filter((l) => rt.values(rule, part, l).length > 0 || this.adding[part].includes(l));
+    const free = rt.selectorLists.filter((l) => !shown.includes(l));
+    const all = rt.selectsAll(rule, part);
+    return html`<fieldset>
+      <legend>${part === "subject" ? t("rules.form.subject") : t("rules.form.except")}</legend>
+      <label class="checks">
+        <input
+          type="checkbox"
+          .checked=${all}
+          @change=${(e: Event) => {
+            rt.setAll(rule, part, (e.target as HTMLInputElement).checked);
+            this.edited();
+          }}
+        />
+        ${t("rules.form.all")}
+      </label>
+      ${repeat(
+        shown,
+        (list) => list,
+        (list) => html`<div class="list">
+          <label class="title">${t(listKey[list])}</label>
+          <airlock-name-picker
+            .kind=${list}
+            .ids=${rt.values(rule, part, list)}
+            .label=${t(listKey[list])}
+            @ids-change=${(e: CustomEvent<string[]>) => {
+              rt.setValues(rule, part, list, e.detail);
+              this.edited();
+            }}
+          ></airlock-name-picker>
+        </div>`,
+      )}
+      ${free.length > 0
+        ? html`<select
+            aria-label=${part === "subject" ? t("rules.form.add_condition") : t("rules.form.add_exception")}
+            @change=${(e: Event) => {
+              const el = e.target as HTMLSelectElement;
+              const list = el.value as rt.SelectorList;
+              el.value = "";
+              if (list) {
+                this.adding = { ...this.adding, [part]: [...this.adding[part], list] };
+              }
+            }}
+          >
+            <option value="">
+              ${part === "subject" ? t("rules.form.add_condition") : t("rules.form.add_exception")}
+            </option>
+            ${free.map((l) => html`<option value=${l}>${t(listKey[l])}</option>`)}
+          </select>`
+        : nothing}
+    </fieldset>`;
+  }
+
+  private renderClasses(rule: rt.JsonObject) {
+    const chosen = rt.classes(rule);
+    const offered = [...this.classes.map((c) => c.class), ...chosen.filter((c) => !this.classes.some((o) => o.class === c))];
+    return html`<fieldset>
+      <legend>${t("rules.form.classes")}</legend>
+      <div class="checks">
+        ${offered.map(
+          (c) => html`<label>
+            <input
+              type="checkbox"
+              .checked=${chosen.includes(c)}
+              @change=${(e: Event) => {
+                const on = (e.target as HTMLInputElement).checked;
+                rt.setClasses(rule, on ? [...chosen, c] : chosen.filter((x) => x !== c));
+                this.edited();
+              }}
+            />
+            ${c}
+          </label>`,
+        )}
+      </div>
+    </fieldset>`;
+  }
+
+  private renderEffect(rule: rt.JsonObject) {
+    const effect = rt.text(rule, "effect");
+    const chosen = rt.classes(rule);
+    // An effect one of the chosen classes does not take is offered all the
+    // same, marked: the server refuses the draft and says why.
+    const takes = (e: string) =>
+      chosen.every((c) => this.classes.find((o) => o.class === c)?.effects.includes(e) ?? true);
+    return html`<fieldset>
+      <legend>${t("rules.form.effect")}</legend>
+      <div class="seg" role="group">
+        ${rt.effects.map(
+          (e) => html`<button
+            aria-pressed=${effect === e}
+            title=${takes(e) ? "" : t("rules.form.effect_refused")}
+            @click=${() => {
+              rule["effect"] = e;
+              this.edited();
+            }}
+          >
+            ${e}${takes(e) ? "" : " *"}
+          </button>`,
+        )}
+      </div>
+      ${takes(effect) ? nothing : html`<div class="note stop">${t("rules.form.effect_refused")}</div>`}
+    </fieldset>`;
+  }
+}
+
+customElements.define("airlock-rule-form", AirlockRuleForm);
+
+declare global {
+  interface HTMLElementTagNameMap {
+    "airlock-rule-form": AirlockRuleForm;
+  }
+}

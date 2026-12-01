@@ -4,6 +4,7 @@
 package resolve
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -82,6 +83,16 @@ func (s *Snapshot) Entity(id string) (rules.Target, error) {
 		return s.reg.unregistered(id, s.states[id]), nil
 	}
 	return s.reg.registered(id, *e, Placement{})
+}
+
+// Name returns what Home Assistant calls an entity of the snapshot: its own
+// name, else its original name; empty for one without either or without a
+// registry entry. Shown only, never decided on.
+func (s *Snapshot) Name(id string) string {
+	if e := s.entries[id]; e != nil {
+		return cmp.Or(deref(e.Name), deref(e.OriginalName))
+	}
+	return ""
 }
 
 // Area resolves an area of the registry.

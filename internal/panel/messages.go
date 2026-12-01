@@ -38,6 +38,7 @@ const (
 	KeyChangeUnnamed       Key = "error.changes.unnamed"
 	KeyChangeUnknown       Key = "error.changes.unknown"
 	KeyChangeCursor        Key = "error.changes.cursor"
+	KeyListCursor          Key = "error.list.cursor"
 	KeyUndoUndone          Key = "error.changes.undone"
 	KeyUndoNotMade         Key = "error.changes.not_made"
 	KeyUndoNotUndoable     Key = "error.changes.not_undoable"
@@ -60,6 +61,9 @@ const (
 	KeyClientProfiles      Key = "error.in_force.client_profiles"
 	KeyEntityShape         Key = "error.in_force.entity_shape"
 	KeyEntityUnknown       Key = "error.in_force.entity_unknown"
+	KeyNameKind            Key = "error.names.kind"
+	KeyInForceClass        Key = "error.in_force.class"
+	KeyInForceGroup        Key = "error.in_force.group"
 	KeyRulesNotInForce     Key = "error.rules.not_in_force"
 	KeyRulesTooLong        Key = "error.rules.too_long"
 	KeyRulesStaleDraft     Key = "error.rules.stale_draft"
@@ -80,6 +84,11 @@ const (
 	KeyWhatIfArgsNotObject Key = "error.what_if.arguments_not_object"
 	KeyLanguageUnknown     Key = "error.preferences.language_unknown"
 	KeyPreferenceUnstored  Key = "error.preferences.unstored"
+	KeyFilterView          Key = "error.filters.view"
+	KeyFilterName          Key = "error.filters.name"
+	KeyFilterQuery         Key = "error.filters.query"
+	KeyFilterTooMany       Key = "error.filters.too_many"
+	KeyFilterUnknown       Key = "error.filters.unknown"
 )
 
 // The notices.
@@ -105,6 +114,7 @@ var english = map[Key]string{
 	KeyChangeUnnamed:       "Name the change.",
 	KeyChangeUnknown:       "The journal holds no such change.",
 	KeyChangeCursor:        "The journal holds no such change to list the older ones from.",
+	KeyListCursor:          "The list no longer holds the item this page started after.",
 	KeyUndoUndone:          "Not undone: the change was undone already.",
 	KeyUndoNotMade:         "Not undone: the change was not made; there is nothing to undo.",
 	KeyUndoNotUndoable:     "Not undone: this change cannot be undone by this server.",
@@ -128,6 +138,9 @@ var english = map[Key]string{
 	KeyClientProfiles:      "The client holds grants of different profiles; revoke all but one.",
 	KeyEntityShape:         "That is not an entity id.",
 	KeyEntityUnknown:       "Home Assistant does not know that entity.",
+	KeyNameKind:            "The page asked for names of a kind the rules do not have.",
+	KeyInForceClass:        "The page asked about a class of call no entity is named in.",
+	KeyInForceGroup:        "The page asked to group the list by something it cannot be grouped by.",
 	KeyRulesNotInForce:     "ha-airlock refuses every call: its rules are not the ones last recorded.",
 	KeyRulesTooLong:        "The rules are longer than {limit} bytes.",
 	KeyRulesStaleDraft:     "Nothing changed: the rules changed since they were shown. Check the draft again.",
@@ -148,6 +161,11 @@ var english = map[Key]string{
 	KeyWhatIfArgsNotObject: "The arguments must be a JSON object.",
 	KeyLanguageUnknown:     "Choose English, German or the browser's language.",
 	KeyPreferenceUnstored:  "The choice could not be stored. Check the App's log.",
+	KeyFilterView:          "The page asked to save a filter for a list that has none.",
+	KeyFilterName:          "A saved filter needs a name of at most 64 characters.",
+	KeyFilterQuery:         "The filter is too long, or not a list's query.",
+	KeyFilterTooMany:       "A list keeps at most 20 saved filters. Remove one first.",
+	KeyFilterUnknown:       "There is no saved filter of that name.",
 
 	KeyNoticePolicyFile: "The policy file {path} is no longer read: the rules on this page decide what an " +
 		"application may do. Remove the file once your rules are set.",

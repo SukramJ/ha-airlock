@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
@@ -20,10 +21,9 @@ import (
 )
 
 // auditPageSize is the number of records an audit request returns when it
-// names no limit; auditPageMax bounds the limit it may name.
+// names no limit; pageMax bounds every list.
 const (
 	auditPageSize = 25
-	auditPageMax  = 200
 )
 
 // Rules is the owner's rule set as the API shows and changes it, and the
@@ -103,8 +103,11 @@ type API struct {
 	writer     Writer
 	notices    []Notice
 	prefs      Preferences
-	logger     *slog.Logger
-	bundle     *bundle
+	// prefsMu orders the read, change and store of one administrator's
+	// choices, so that a language saved beside a filter loses neither.
+	prefsMu sync.Mutex
+	logger  *slog.Logger
+	bundle  *bundle
 }
 
 // New returns the API. A missing collaborator is an error: a route never
@@ -182,6 +185,7 @@ func table() []route {
 		{Route{http.MethodPost, "/api/v1/clients/revoke"}, (*API).revoke, 0},
 		{Route{http.MethodGet, "/api/v1/in-force"}, (*API).inForce, 0},
 		{Route{http.MethodGet, "/api/v1/explain"}, (*API).explain, 0},
+		{Route{http.MethodGet, "/api/v1/names"}, (*API).names, 0},
 		{Route{http.MethodGet, "/api/v1/tools"}, (*API).toolList, 0},
 		{Route{http.MethodPost, "/api/v1/what-if"}, (*API).whatIf, 0},
 		{Route{http.MethodGet, "/api/v1/changes"}, (*API).changeList, 0},
@@ -192,6 +196,9 @@ func table() []route {
 		{Route{http.MethodPost, "/api/v1/halt"}, (*API).setHalt, 0},
 		{Route{http.MethodGet, "/api/v1/preferences"}, (*API).preferences, 0},
 		{Route{http.MethodPost, "/api/v1/preferences"}, (*API).setPreferences, 0},
+		{Route{http.MethodGet, "/api/v1/filters"}, (*API).savedFilters, 0},
+		{Route{http.MethodPost, "/api/v1/filters"}, (*API).saveFilter, 0},
+		{Route{http.MethodPost, "/api/v1/filters/delete"}, (*API).deleteFilter, 0},
 	}
 }
 
@@ -236,12 +243,42 @@ func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {
 	view := a.rules.View()
 	writeJSON(w, struct {
-		Text       string `json:"text"`
-		Hash       string `json:"hash"`
-		Count      int    `json:"count"`
-		Broken     string `json:"broken"`
-		Acceptable bool   `json:"acceptable"`
-	}{view.Text, view.Hash, view.Rules, view.Broken, view.Acceptable})
+		Text       string         `json:"text"`
+		Hash       string         `json:"hash"`
+		Count      int            `json:"count"`
+		Broken     string         `json:"broken"`
+		Acceptable bool           `json:"acceptable"`
+		Classes    []classOffered `json:"classes"`
+	}{view.Text, view.Hash, view.Rules, view.Broken, view.Acceptable, classesOffered()})
+}
+
+// classOffered is a class of call a rule can govern, with the effects a
+// rule governing it may have, for the rule editor's form. The rule set
+// itself is still judged by the server when it is checked.
+type classOffered struct {
+	Class   rules.Class    `json:"class"`
+	Effects []rules.Effect `json:"effects"`
+}
+
+// classesOffered lists every class: read, diagnose, control and the
+// configuration of each kind of the catalogue.
+func classesOffered() []classOffered {
+	all := make([]rules.Class, 0, 3+len(catalog.Kinds()))
+	all = append(all, rules.Read, rules.Diagnose, rules.Control)
+	for _, kind := range catalog.Kinds() {
+		all = append(all, rules.Configure(string(kind)))
+	}
+	out := make([]classOffered, 0, len(all))
+	for _, c := range all {
+		offered := classOffered{Class: c, Effects: []rules.Effect{}}
+		for _, e := range []rules.Effect{rules.Allow, rules.Ask, rules.Deny} {
+			if c.Accepts(e) {
+				offered.Effects = append(offered.Effects, e)
+			}
+		}
+		out = append(out, offered)
+	}
+	return out
 }
 
 // record is an audit record in the form the log file holds it, with its
@@ -253,37 +290,42 @@ type record struct {
 	audit.Entry
 }
 
-// auditLog returns up to limit records older than before that the filters
-// decision, client and tool select, newest first. The log applies the
-// filters to all of itself, so an empty page says no record matches, not
-// that none matches among those one page would hold. Older is the before of
-// the next page, or 0 when there is none. A log whose chain breaks returns
-// the records before the break and says where it broke, whatever the
-// filters.
+// auditLog returns up to limit records older than after that the filter
+// selects, newest first, in the page's list shape. The facets decision,
+// client, tool, event and rule each take several values (any of them
+// selects a record), q searches the records' text, arguments included.
+// The log applies the filter to all of itself: total and the facets count
+// the whole log, and an empty page says no record matches. Next is the
+// after of the next page, empty when there is none. A log whose chain
+// breaks returns the records before the break and says where it broke,
+// whatever the filter.
 func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	query := r.URL.Query()
-	var before uint64
-	if raw := query.Get("before"); raw != "" {
+	var after uint64
+	if raw := query.Get("after"); raw != "" {
 		n, err := strconv.ParseUint(raw, 10, 64)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, KeyAuditRecordNumber)
 			return
 		}
-		before = n
+		after = n
 	}
-	limit, ok := pageLimit(query.Get("limit"), auditPageSize, auditPageMax)
+	limit, ok := pageLimit(query.Get("limit"), auditPageSize)
 	if !ok {
 		writeError(w, http.StatusBadRequest, KeyPageLimit)
 		return
 	}
-	filter := audit.Filter{Decision: query.Get("decision"), Client: query.Get("client"), Tool: query.Get("tool")}
-	page, err := a.audit.Read(r.Context(), before, limit, filter)
+	filter := audit.Filter{
+		Decision: selected(query, string(audit.FacetDecision)), Client: selected(query, string(audit.FacetClient)),
+		Tool: selected(query, string(audit.FacetTool)), Event: selected(query, string(audit.FacetEvent)),
+		Rule: selected(query, string(audit.FacetRule)), Query: query.Get("q"),
+	}
+	page, err := a.audit.Read(r.Context(), after, limit, filter)
 	out := struct {
-		Records  []record `json:"records"`
-		Verified uint64   `json:"verified"`
-		Broken   string   `json:"broken,omitempty"`
-		Older    uint64   `json:"older"`
-	}{Records: make([]record, 0, len(page.Records)), Verified: page.Verified}
+		list[record]
+		Verified uint64 `json:"verified"`
+		Broken   string `json:"broken,omitempty"`
+	}{list: list[record]{Items: make([]record, 0, len(page.Records)), Total: page.Total, Facets: map[string][]facetValue{}}, Verified: page.Verified}
 	switch {
 	case errors.Is(err, audit.ErrBroken):
 		out.Broken = err.Error()
@@ -294,18 +336,21 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	for i := range page.Records {
 		rec := &page.Records[i]
-		out.Records = append(out.Records, record{Seq: rec.Seq, Time: rec.Time.UTC(), Hash: rec.Hash, Entry: rec.Entry})
+		out.Items = append(out.Items, record{Seq: rec.Seq, Time: rec.Time.UTC(), Hash: rec.Hash, Entry: rec.Entry})
 	}
-	if n := len(page.Records); n == limit && page.Records[n-1].Seq > 1 {
-		out.Older = page.Records[n-1].Seq
+	for _, facet := range audit.Facets {
+		out.Facets[string(facet)] = facetValues(page.Facets[facet], nil)
+	}
+	if n := len(page.Records); page.More && n > 0 {
+		out.Next = strconv.FormatUint(page.Records[n-1].Seq, 10)
 	}
 	writeJSON(w, out)
 }
 
 // pageLimit reads the limit a list request names: def where it names none,
-// at most most. A limit that is not a positive number is refused rather
+// at most pageMax. A limit that is not a positive number is refused rather
 // than read as another.
-func pageLimit(raw string, def, most int) (int, bool) {
+func pageLimit(raw string, def int) (int, bool) {
 	if raw == "" {
 		return def, true
 	}
@@ -313,7 +358,7 @@ func pageLimit(raw string, def, most int) (int, bool) {
 	if err != nil || n < 1 {
 		return 0, false
 	}
-	return min(n, most), true
+	return min(n, pageMax), true
 }
 
 // writeJSON writes v as a successful answer. v is one of this package's own

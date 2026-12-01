@@ -15,6 +15,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
+	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
@@ -64,7 +65,7 @@ func TestEveryKindIsNamedFromItsStates(t *testing.T) {
 				NameBefore *string `json:"name_before"`
 				NameAfter  *string `json:"name_after"`
 			} `json:"change"`
-		} `json:"changes"`
+		} `json:"items"`
 	}
 	if err := json.Unmarshal(data, &got); err != nil {
 		t.Fatalf("%s: %v", data, err)
@@ -123,6 +124,7 @@ func pagedCore(entities [][2]string, areas map[string]string) cannedCore {
 		"config/device_registry/list": `[]`, "config/area_registry/list": encode(registry),
 		"config/device_registry/list_composite_splits": `{}`, "config/entity_registry/list": encode(list),
 		"get_states": `[]`, "config/entity_registry/get_entries": encode(entries),
+		"config/floor_registry/list": `[]`, "config/label_registry/list": `[]`,
 	}
 }
 
@@ -131,7 +133,7 @@ type inForcePage struct {
 		EntityID string `json:"entity_id"`
 		Area     string `json:"area"`
 		AreaName string `json:"area_name"`
-	} `json:"rows"`
+	} `json:"items"`
 	Total int    `json:"total"`
 	Next  string `json:"next"`
 	Areas []struct {
@@ -243,8 +245,8 @@ func TestInForceLimitIsBounded(t *testing.T) {
 type changesPage struct {
 	Changes []struct {
 		ID string `json:"id"`
-	} `json:"changes"`
-	Older string `json:"older"`
+	} `json:"items"`
+	Older string `json:"next"`
 }
 
 func (f *fixture) changePage(t *testing.T, query string) changesPage {
@@ -276,7 +278,7 @@ func TestChangesPagesCoverTheJournalOnce(t *testing.T) {
 		var walked []string
 		before := ""
 		for range len(want) + 1 {
-			page := f.changePage(t, fmt.Sprintf("limit=%d&before=%s", limit, before))
+			page := f.changePage(t, fmt.Sprintf("limit=%d&after=%s", limit, before))
 			for _, c := range page.Changes {
 				walked = append(walked, c.ID)
 			}
@@ -296,11 +298,80 @@ func TestChangesPagesCoverTheJournalOnce(t *testing.T) {
 		t.Errorf("limit above the cap: %d changes, older %q; want 200, c006", len(page.Changes), page.Older)
 	}
 	for query, key := range map[string]string{
-		"before=c999": "error.changes.cursor", "limit=0": "error.page.limit", "limit=ten": "error.page.limit",
+		"after=c999": "error.changes.cursor", "limit=0": "error.page.limit", "limit=ten": "error.page.limit",
 	} {
 		status, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/changes?"+query, "", nil)
 		if status != http.StatusBadRequest || !strings.Contains(string(data), `"key":"`+key+`"`) {
 			t.Errorf("%s: status %d: %s; want 400 with %s", query, status, data, key)
 		}
+	}
+}
+
+// A filter on changes and on what was written speaks of the whole list: a
+// match far beyond the first page is listed on the first page of the
+// filtered list, the total counts every match, and a facet's counts leave
+// out its own selection. The control is the unfiltered first page, which
+// does not hold that match.
+func TestChangesAndWrittenFiltersSpeakOfTheWholeList(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	for i := 205; i > 0; i-- {
+		c := changes.Change{ID: fmt.Sprintf("c%03d", i), Client: "c", Tool: "input_boolean_update", Kind: "helper", Object: "input_boolean.x", After: json.RawMessage(`{"name":"X"}`)}
+		if i == 1 {
+			c.Failed, c.Object = "Home Assistant refused it", "input_boolean.far"
+		}
+		f.changes.list = append(f.changes.list, c)
+	}
+	type answer struct {
+		Items   []map[string]any            `json:"items"` // wire-decoded JSON
+		Total   int                         `json:"total"`
+		Flagged int                         `json:"flagged"`
+		Facets  map[string][]map[string]any `json:"facets"` // wire-decoded JSON
+	}
+	read := func(path string) answer {
+		t.Helper()
+		status, _, data := f.do(t, f.admin(), http.MethodGet, path, "", nil)
+		if status != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", path, status, data)
+		}
+		var got answer
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatalf("%s: %v", path, err)
+		}
+		return got
+	}
+	first := read("/api/v1/changes?limit=5")
+	for _, item := range first.Items {
+		if item["id"] == "c001" {
+			t.Fatalf("control: the unfiltered first page holds the oldest change: %+v", first)
+		}
+	}
+	if first.Total != 205 {
+		t.Fatalf("control: total %d, want 205", first.Total)
+	}
+	failed := read("/api/v1/changes?limit=5&state=failed")
+	if failed.Total != 1 || len(failed.Items) != 1 || failed.Items[0]["id"] != "c001" {
+		t.Errorf("state=failed: %+v; want the oldest change, alone", failed)
+	}
+	if states := fmt.Sprint(failed.Facets["state"]); !strings.Contains(states, "made") {
+		t.Errorf("the state facet leaves out its own selection: %s", states)
+	}
+	if found := read("/api/v1/changes?q=FAR"); found.Total != 1 || found.Items[0]["id"] != "c001" {
+		t.Errorf("the search reads the object: %+v", found)
+	}
+
+	for i := range 60 {
+		state := gate.WrittenAllowed
+		if i == 59 {
+			state = gate.WrittenFlagged
+		}
+		f.writer.items = append(f.writer.items, gate.Written{Kind: "automation", Object: fmt.Sprintf("automation.a%02d", i), Change: fmt.Sprintf("w%02d", i), Client: "c", State: state})
+	}
+	if first := read("/api/v1/written?limit=5"); first.Total != 60 || first.Flagged != 1 {
+		t.Errorf("written: total %d, flagged %d; want 60 and the one flagged of the whole list", first.Total, first.Flagged)
+	}
+	flagged := read("/api/v1/written?limit=5&state=flagged")
+	if flagged.Total != 1 || len(flagged.Items) != 1 || flagged.Items[0]["change"] != "w59" {
+		t.Errorf("state=flagged: %+v; want the last item, alone", flagged)
 	}
 }
