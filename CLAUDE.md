@@ -40,7 +40,9 @@ Assistant App: one container beside Core.
   approval in the sidebar page where a rule says `ask` (ADR 0005). R2
   never runs without an approval and is recorded in the journal of
   changes first (ADR 0006). A list holds only what the rules allow (ADR 0007, step 5). The sidebar page
-  shows the audit log and the changes, with undo. Not built:
+  shows the audit log and the changes, with undo, and flags what
+  ha-airlock wrote that acts against the rules of today (ADR 0008,
+  step 6). Not built:
   dashboards in R2, any tier above R2. Other
   commands: `probe`, `provision`, `audit verify`.
 

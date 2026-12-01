@@ -8,6 +8,7 @@ import "./components/airlock-approvals.js";
 import "./components/airlock-audit.js";
 import "./components/airlock-card.js";
 import "./components/airlock-changes.js";
+import "./components/airlock-written.js";
 import "./components/airlock-clients.js";
 import "./components/airlock-in-force.js";
 import "./components/airlock-rules.js";
@@ -193,6 +194,7 @@ export class AirlockApp extends LitElement {
       <airlock-card .header=${t("app.card.rules")}><airlock-rules></airlock-rules></airlock-card>
       <airlock-card .header=${t("app.card.in_force")}><airlock-in-force></airlock-in-force></airlock-card>
       <airlock-card .header=${t("app.card.what_if")}><airlock-what-if></airlock-what-if></airlock-card>
+      <airlock-card .header=${t("app.card.written")}><airlock-written></airlock-written></airlock-card>
       <airlock-card .header=${t("app.card.changes")}><airlock-changes></airlock-changes></airlock-card>
       <airlock-card .header=${t("app.card.audit")}><airlock-audit></airlock-audit></airlock-card>
     </main>`;

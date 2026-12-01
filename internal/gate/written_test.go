@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package gate_test
+
+import (
+	"context"
+	"encoding/json"
+	"net/http"
+	"slices"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/changes"
+	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+// presentScene is the state the scene tools below read back: it switches
+// light.kitchen, which carries the label airlock.
+const presentScene = `{"name":"Evening","entities":{"light.kitchen":"on"}}`
+
+// sceneReader is a tool of a kind that acts whose Revert reads the present
+// state, or, where it posts, tries to write while it reads.
+func sceneReader(name string, posts bool) catalog.Tool {
+	return catalog.Tool{
+		Name: name, Tier: catalog.R2, Kind: catalog.KindScene, Class: rules.Configure(string(catalog.KindScene)),
+		Subjects:  catalog.Subjects{Source: catalog.SourceCreated, Creates: "scene"},
+		Endpoints: []catalog.Endpoint{catalog.REST(http.MethodGet, "/api/config/scene/config/{key}"), catalog.REST(http.MethodPost, "/api/config/scene/config/{key}")},
+		Plan: func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {
+			return catalog.Change{}, nil
+		},
+		Revert: func(ctx context.Context, core catalog.Core, rec catalog.Recorded) (catalog.Change, error) {
+			if posts {
+				if err := core.Do(ctx, http.MethodPost, "/api/config/scene/config/{key}", rec.Key, json.RawMessage(`{}`), nil); err != nil {
+					return catalog.Change{}, err
+				}
+			}
+			return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Delete, Object: rec.Key}, Key: rec.Key, Before: json.RawMessage(presentScene)}, nil
+		},
+	}
+}
+
+// restHome is the test's Home Assistant with a REST side that records
+// every request and answers each.
+type restHome struct {
+	*home
+	rest []string
+}
+
+func (h *restHome) Do(_ context.Context, method, path, key string, _, _ any) error {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.rest = append(h.rest, method+" "+path+"/"+key)
+	return nil
+}
+
+func (h *restHome) requests() []string {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return slices.Clone(h.rest)
+}
+
+// noAudit fails the test on any record: a listing is a view.
+type noAudit struct{ t *testing.T }
+
+func (a noAudit) Append(context.Context, audit.Entry) (audit.Receipt, error) {
+	a.t.Errorf("the listing wrote to the audit log")
+	return audit.Receipt{}, nil
+}
+
+// localCaller looks every client up as one of the local profile.
+func localCaller(client string) (rules.Caller, error) {
+	return rules.Caller{Client: client, Profile: rules.ProfileLocal}, nil
+}
+
+// The listing reads only: a tool whose Revert writes while it reads is
+// refused and its item is undecided, never allowed. A helper's change makes
+// no item. A kind whose content check is taken away flags its item.
+func TestWrittenReadsOnlyAndFailsClosed(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, defaultRules())
+	core := &restHome{home: f.home}
+	g := gate.New(gate.Config{
+		Audit: noAudit{t}, Core: core, Tools: append(catalog.All(), sceneReader("scene_reads", false), sceneReader("scene_posts", true)),
+		Timeout: 5 * time.Second, Journal: f.journal, Rules: f.rules, App: testSlug,
+	})
+	ctx := context.Background()
+	for _, c := range []changes.Change{
+		{Client: "client-a", Tool: "scene_reads", Kind: string(catalog.KindScene), Key: "reads", After: json.RawMessage(presentScene)},
+		{Client: "client-a", Tool: "scene_posts", Kind: string(catalog.KindScene), Key: "posts", After: json.RawMessage(presentScene)},
+		{Client: "client-a", Tool: "helper_set", Kind: string(catalog.KindHelper), Object: "input_boolean.guest", After: json.RawMessage(`{"name":"x"}`)},
+	} {
+		if _, err := f.journal.Record(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	byKey := func(items []gate.Written) map[string]gate.Written {
+		out := map[string]gate.Written{}
+		for _, it := range items {
+			out[it.Key] = it
+		}
+		return out
+	}
+	items := byKey(g.Written(ctx, defaultRules(), localCaller))
+	if len(items) != 2 {
+		t.Fatalf("items = %+v, want the two scenes and no helper", items)
+	}
+	// Control: the tool that only reads is decided, and allowed.
+	if got := items["reads"]; got.State != gate.WrittenAllowed || len(got.Entities) != 1 || got.Entities[0].ID != "light.kitchen" {
+		t.Fatalf("the scene read back = %+v, want allowed with light.kitchen", got)
+	}
+	if got := items["posts"]; got.State != gate.WrittenUndecided {
+		t.Fatalf("the scene whose reader posts = %+v, want undecided", got)
+	}
+	if sent := core.requests(); len(sent) != 0 {
+		t.Fatalf("Home Assistant was sent %v", sent)
+	}
+	for _, command := range f.home.sent() {
+		if !slices.Contains([]string{"get_states", "config/entity_registry/get", "config/entity_registry/get_entries"}, command) &&
+			!strings.HasSuffix(command, "/list") && !strings.HasSuffix(command, "/list_composite_splits") {
+			t.Fatalf("Home Assistant was sent the command %s", command)
+		}
+	}
+
+	g.WithoutContentCheck(catalog.KindScene)
+	items = byKey(g.Written(ctx, defaultRules(), localCaller))
+	if got := items["reads"]; got.State != gate.WrittenFlagged || got.Decision != "content_unchecked" {
+		t.Fatalf("a kind without a check = %+v, want flagged content_unchecked", got)
+	}
+}

@@ -220,7 +220,8 @@ shown the new difference.
   configuration before and after, not the configuration.
 - The journal of changes, `/data/changes.json`, holds the configuration
   before and after for the last 200 changes, unredacted, so that a change
-  can be taken back. A change is written there before it is sent to Home
+  can be taken back. A change of a scene, a script or an automation that
+  still stands is kept beyond them. A change is written there before it is sent to Home
   Assistant; if that fails, the change is not made.
 
 ## Take a change back
@@ -260,6 +261,40 @@ for example because it does not load `scenes.yaml`, `scripts.yaml` or
 `automations.yaml`, is
 listed as "written, but not confirmed": it was made, and undo deletes it
 by its key.
+
+## What ha-airlock wrote that acts
+
+Above the changes, the card **What ha-airlock wrote that acts** lists
+each scene, script and automation whose newest change through ha-airlock
+was made and not undone. It reads what Home Assistant holds of each now,
+as an undo would, and decides it as a repeated write of that state would
+be decided, up to the approval: under the rules in force, for the
+application that wrote it, the object itself (`configure:scene`,
+`configure:script`, `configure:automation`) and then every entity it
+names, by the same check a write passes. Each item is one of:
+
+- **allowed**, with the entities it names, what it does with each, and
+  the rules that allowed them;
+- **flagged**: the rules in force would refuse it, with the rule or the
+  reason and the place in the configuration. An application that is no
+  longer approved has its items flagged;
+- **not decided**: Home Assistant or its registries could not be read, or
+  the application holds approvals of two profiles. Such an item is never
+  shown as allowed;
+- **gone**: Home Assistant no longer holds it.
+
+Flagged items come first. A flag changes nothing in Home Assistant: a
+flagged automation keeps running until you undo it or change it. Where
+the object was changed in Home Assistant since ha-airlock wrote it, the
+card says so and shows the fields as written and as they are now; undo
+is not offered, because it would be refused. Otherwise **Undo** takes
+back the standing change, as in the changes card.
+
+The card is read when the page opens and with **Check again**, from
+`api/v1/written`. Listing reads only: nothing is written to Home
+Assistant or to the audit log, and nothing waits for approval. While a
+change of a scene, a script or an automation stands, the journal keeps
+it beyond its 200 changes.
 
 ## Not there yet
 

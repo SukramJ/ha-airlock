@@ -66,6 +66,9 @@ type Config struct {
 	// gate is given, which the page offers for it.
 	Forecaster Forecaster
 	Tools      []catalog.Tool
+	// Writer lists what ha-airlock wrote that acts, against the rules of
+	// today.
+	Writer Writer
 	// Notices are what the owner must know about the App's files, such as
 	// a policy file an earlier version read; the status carries them.
 	// None is the usual case.
@@ -93,6 +96,7 @@ type API struct {
 	// forecaster and tools serve the what-if.
 	forecaster Forecaster
 	tools      []catalog.Tool
+	writer     Writer
 	notices    []Notice
 	prefs      Preferences
 	logger     *slog.Logger
@@ -121,6 +125,8 @@ func New(cfg Config) (*API, error) {
 		return nil, errors.New("panel: no waiting calls")
 	case cfg.Forecaster == nil:
 		return nil, errors.New("panel: no forecaster")
+	case cfg.Writer == nil:
+		return nil, errors.New("panel: no listing of what was written")
 	case len(cfg.Tools) == 0:
 		return nil, errors.New("panel: no tools")
 	case cfg.Prefs == nil:
@@ -134,7 +140,7 @@ func New(cfg Config) (*API, error) {
 	}
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halt: cfg.Halt, rules: cfg.Rules, audit: cfg.Audit,
-		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools,
+		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools, writer: cfg.Writer,
 		notices: append([]Notice{}, cfg.Notices...), prefs: cfg.Prefs, logger: cfg.Logger, bundle: b,
 	}, nil
 }
@@ -176,6 +182,7 @@ func table() []route {
 		{Route{http.MethodPost, "/api/v1/what-if"}, (*API).whatIf, 0},
 		{Route{http.MethodGet, "/api/v1/changes"}, (*API).changeList, 0},
 		{Route{http.MethodPost, "/api/v1/changes/undo"}, (*API).undo, 0},
+		{Route{http.MethodGet, "/api/v1/written"}, (*API).written, 0},
 		{Route{http.MethodGet, "/api/v1/approvals"}, (*API).approvalList, 0},
 		{Route{http.MethodPost, "/api/v1/approvals/decide"}, (*API).decide, 0},
 		{Route{http.MethodPost, "/api/v1/halt"}, (*API).setHalt, 0},
