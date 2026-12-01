@@ -3,7 +3,37 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — 0.33.0-dev measured: scripts create, refuse, run, update, undo
+## 2026-12-01 — ADR 0008 step 5 (automations, triggers) built and merged, 0.34.0-dev
+
+- PR #126 merged (squash `bb09d7f`), one PR as the owner decided, commits
+  in plan §7 order: the trigger check with `wait_for_trigger` (G9);
+  `content.Automation` (G1–G3; G1 moved here, it needs `Automation`); the
+  gate's withholding table per kind and `KindAutomation`; the four tools,
+  `phrase.AutomationWrite`, `configure:automation` on the page, the
+  stand-in's automation store (G4–G8). Every guard has its bite proof.
+- Deviation from plan §4, judged sound by Fable: no required keys for
+  automations in the withholding table — a blueprint automation answers
+  `content_withheld`, not an error. `automation_get` hands every stored
+  key but `id` and `max_exceeded` to the gate, and a withholding keeps
+  only the kind's passive keys (Fable's medium: an old `condition`
+  beside the new keys was dropped unseen; fixed test-first in the PR).
+- The fail-closed guard of `decideContent` now takes the check away from
+  one gate instance (`Gate.WithoutContentCheck`, export_test.go).
+- Not measured: everything. Unverified until the measurement: that an
+  automation switched off stays off over a rewrite (plan §7 step 5), that
+  DELETE stops a loaded automation (step 7).
+
+**Next:** in a fresh session, measure 0.34.0-dev by plan §7 with the
+owner at the sidebar (the coordinating session cannot approve or loosen
+rules itself). Before: the owner updates the App (reload the App store if
+the version does not show), reconnects `/mcp`, and agrees that
+`automations.yaml` loses its comments and that automations without an id
+get one. Rules for every client: `configure:automation` ask (subject
+`domains: ["automation"]`), `control` allow and `read` allow on
+`input_boolean.ha_airlock_test`. After: ADR 0008 step 6 (the page flags
+written configuration against today's rules), then the UX block.
+
+## Before: 2026-12-01 — 0.33.0-dev measured: scripts create, refuse, run, update, undo
 
 - PR #123 merged; the App ran 0.33.0-dev (the four script tools were
   served after `/mcp` reconnected). Measured with the owner at the
