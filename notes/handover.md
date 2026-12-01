@@ -3,7 +3,36 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — 0.35.0-dev measured: the page flags what was written; fix 0.35.1-dev
+## 2026-12-01 — UX block planned by Fable; the owner's decisions
+
+- Fix 0.35.1-dev merged (#132), not yet measured on the instance.
+- The UX block is planned: `notes/ux-block-plan.md`. Fable's plan, the
+  owner's decisions in sections 7 and 12.4. Two pull requests:
+  - **PR 1, 0.36.0-dev** (items 1–6, one PR by the owner's choice against
+    Fable's three): the place per entity *and use* (`Places` by class
+    Control/Read; also fixes a refusal of an `actions`-only update, read,
+    not run — U3 is test-first, red today); the written card reloads on
+    `rules_hash` and on `airlock-changes-changed` (read: it does not
+    reload today, `web/src/app.ts:189`); one two-press undo control for
+    the written and the changes card; the flagged count from the card's
+    own answer; the rules check lists what a draft would flag (shown, no
+    second press); `description: ""` wording only. Guards U1–U7.
+    Items 1 and 5 are security path: the coordinator's, Fable reads
+    before merge; the page part may go to `impl`.
+  - **PR 2, 0.37.0-dev** (the owner's page requirements): three card
+    groups; server-side paging and filters for audit, in-force, changes;
+    area by name from the resolver's existing area read; the *Changes*
+    title by name from the journal's states. Guards V1–V5. Two reads
+    before building: that `config/area_registry/list` carries `name`, and
+    the state key of the name per kind.
+- Not in the block: floors by name (new read), per-key normalisation,
+  a web test runner (its own step after the block), step 7.
+- The three measuring rules of the 0.35.0-dev measurement: the owner
+  removes them (open at the time of writing).
+
+**Next:** build PR 1 (0.36.0-dev) in a fresh session, plan sections 1–9.
+
+## Before: 2026-12-01 — 0.35.0-dev measured: the page flags what was written; fix 0.35.1-dev
 
 - The App ran 0.35.0-dev (`update.ha_airlock_update`: installed
   `0.35.0-dev`). Measured with the owner at the sidebar, plan section 6,
