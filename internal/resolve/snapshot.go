@@ -116,7 +116,7 @@ func (s *Snapshot) Exists(id string) bool {
 // key: whether the entity is still the object an editor keeps under key.
 // For automations, scripts and scenes Core sets the unique id to the
 // editor's key (components/automation/entity.py:161,
-// components/script/entity.py:133, components/homeassistant/scene.py:334
+// components/script/entity.py:133, components/homeassistant/scene.py:369-371
 // @cb180946f06). An entity with no registry entry, or one the snapshot was
 // not read for, stands for no key.
 func (s *Snapshot) StandsFor(id, key string) bool {

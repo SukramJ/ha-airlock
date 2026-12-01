@@ -21,6 +21,12 @@ import { cellStyles, pagerStyles, renderCell, renderPager } from "./cell.js";
 // the effect the server decided. The browser decides nothing; it shows what
 // the server answered, and on an error it shows the error and no rows, so a
 // stale table never reads as the current one.
+// areaLabel names an area as the owner knows it and by the id every rule
+// selects on: a name may equal another area's id, so the id is always shown.
+function areaLabel(id: string, name?: string): string {
+  return name && name !== id ? `${name} (${id})` : id;
+}
+
 export class AirlockInForce extends LitElement {
   static override properties = {
     clients: { state: true },
@@ -397,7 +403,7 @@ export class AirlockInForce extends LitElement {
     const open = () => void this.loadExplain(r.entity_id);
     return html`<tr class=${selected ? "selected" : ""} @click=${open}>
       <td><button class="entity" type="button">${r.entity_id}</button></td>
-      <td>${r.area_name || r.area || html`<span class="absent">—</span>`}</td>
+      <td>${r.area ? areaLabel(r.area, r.area_name) : html`<span class="absent">—</span>`}</td>
       ${classNames.map((c) => {
         const cell = r.classes[c];
         return html`<td>
@@ -418,7 +424,7 @@ export class AirlockInForce extends LitElement {
         <dt>${t("in_force.label.devices")}</dt>
         <dd>${list(target.devices)}</dd>
         <dt>${t("common.label.area")}</dt>
-        <dd>${target.area_name || target.area || "—"}</dd>
+        <dd>${target.area ? areaLabel(target.area, target.area_name) : "—"}</dd>
         <dt>${t("in_force.label.floor")}</dt>
         <dd>${target.floor || "—"}</dd>
         <dt>${t("in_force.label.labels")}</dt>
