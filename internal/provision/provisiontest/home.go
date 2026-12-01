@@ -82,6 +82,17 @@ type Home struct {
 	Scripts map[string]string
 	// ScriptBodies are the bodies of the script POSTs, as they arrived.
 	ScriptBodies []string
+	// Automations, when not nil, is the automation store behind
+	// /api/config/automation/config/{key}, as Scenes: GET answers the item
+	// with its id (components/config/view.py:218-222), POST replaces the
+	// whole item, and an id in the body overrides the key it was posted
+	// under (components/config/automation.py:67, :85 @cb180946f06). A new
+	// automation's entity automation.<key> of the platform automation is
+	// added to config/entity_registry/list.
+	Automations map[string]string
+	// AutomationBodies are the bodies of the automation POSTs, as they
+	// arrived.
+	AutomationBodies []string
 	// RefuseConfigPost answers every POST to a configuration store 400,
 	// as Core answers a configuration that does not validate, and stores
 	// nothing.
@@ -106,8 +117,11 @@ type configStore struct {
 	// idInBody says the store holds the key as the config's id, as the
 	// scene editor does.
 	idInBody bool
-	items    func(h *Home) map[string]string
-	bodies   func(h *Home) *[]string
+	// bodyIDWins says an id in the body is the key the item is stored
+	// under, as the automation editor does.
+	bodyIDWins bool
+	items      func(h *Home) map[string]string
+	bodies     func(h *Home) *[]string
 }
 
 var configStores = []configStore{
@@ -118,6 +132,10 @@ var configStores = []configStore{
 	{
 		prefix: "/api/config/script/config/", domain: "script", platform: "script",
 		items: func(h *Home) map[string]string { return h.Scripts }, bodies: func(h *Home) *[]string { return &h.ScriptBodies },
+	},
+	{
+		prefix: "/api/config/automation/config/", domain: "automation", platform: "automation", idInBody: true, bodyIDWins: true,
+		items: func(h *Home) map[string]string { return h.Automations }, bodies: func(h *Home) *[]string { return &h.AutomationBodies },
 	},
 }
 
@@ -329,6 +347,10 @@ func (h *Home) config(w http.ResponseWriter, r *http.Request, store *configStore
 		bodies := store.bodies(h)
 		*bodies = append(*bodies, string(body))
 		value := body
+		if id, ok := fields["id"].(string); ok && store.bodyIDWins {
+			key = id
+			_, exists = items[key]
+		}
 		if store.idInBody {
 			fields["id"] = key
 			value, _ = json.Marshal(fields)

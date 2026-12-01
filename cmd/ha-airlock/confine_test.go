@@ -168,6 +168,16 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		}}}
 	case tool.Name == "script_update":
 		return map[string]any{"entity_id": "script.evening", "name": "Late evening"}
+	case tool.Name == "automation_get":
+		return map[string]any{"entity_id": "automation.evening"}
+	case tool.Name == "automation_create":
+		return map[string]any{
+			"name":     "Evening",
+			"triggers": []any{map[string]any{"trigger": "state", "entity_id": "input_boolean.guests", "to": "on"}},
+			"actions":  []any{map[string]any{"action": "input_boolean.turn_off", "target": map[string]any{"entity_id": "input_boolean.guests"}}},
+		}
+	case tool.Name == "automation_update":
+		return map[string]any{"entity_id": "automation.evening", "name": "Late evening"}
 	case tool.Tier == catalog.R1:
 		return map[string]any{"entity_id": domain + ".guests"}
 	case tool.Tier != catalog.R2:
@@ -212,7 +222,8 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.CoreResults["config/label_registry/list"] = labels
 			r.home.Mu.Unlock()
 			r.setRules(t, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
-				opens("label", everything), opens("entity", everything), opens("scene", everything), opens("script", everything))
+				opens("label", everything), opens("entity", everything), opens("scene", everything), opens("script", everything),
+				opens("automation", everything))
 			accessToken := r.authorize(t, "local")
 
 			driven := 0

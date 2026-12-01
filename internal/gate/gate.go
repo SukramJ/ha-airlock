@@ -817,6 +817,8 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		c.request.Change.Note = phrase.SceneWrite
 	case catalog.KindScript:
 		c.request.Change.Note = phrase.ScriptWrite
+	case catalog.KindAutomation:
+		c.request.Change.Note = phrase.AutomationWrite
 	default:
 	}
 	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {

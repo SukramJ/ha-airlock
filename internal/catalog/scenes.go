@@ -293,13 +293,15 @@ func sceneFields(given map[string]json.RawMessage, skip string) (map[string]json
 	return fields, nil
 }
 
-// withoutID is a scene's configuration as it is posted: Core takes the id
-// from the key (components/config/scene.py:67 @78677c03648), and an id in
-// the body would win over it (:75) and store the scene under another key.
+// withoutID is a scene's or an automation's configuration as it is
+// posted: Core takes the id from the key (components/config/scene.py:67
+// @78677c03648, components/config/automation.py:67 @cb180946f06), and an
+// id in the body would win over it (scene.py:75, automation.py:85) and
+// store the configuration under another key.
 func withoutID(state json.RawMessage) (json.RawMessage, error) {
 	var fields map[string]json.RawMessage
 	if err := json.Unmarshal(state, &fields); err != nil || fields == nil {
-		return nil, errors.New("the scene's configuration is not an object")
+		return nil, errors.New("the configuration is not an object")
 	}
 	delete(fields, "id")
 	return json.Marshal(fields)
@@ -316,15 +318,16 @@ func keyOf(state json.RawMessage) (string, error) {
 	return held.ID, nil
 }
 
-// newSceneKey is the key of a new scene: 32 hexadecimal characters, the
-// form Core gives a scene without an id (components/config/scene.py:82
-// @78677c03648). It needs no escaping, and unlike the frontend's
-// timestamp (src/panels/config/scene/ha-scene-editor.ts:1296 @9dd88a2) it
-// does not repeat within a millisecond.
-func newSceneKey() (string, error) {
+// newEditorKey is the key of a new scene or automation: 32 hexadecimal
+// characters, the form Core gives a scene without an id
+// (components/config/scene.py:82 @78677c03648). It needs no escaping, and
+// unlike the frontend's timestamp (src/panels/config/scene/ha-scene-editor.ts:1296
+// @9dd88a2, src/panels/config/automation/ha-automation-editor.ts:1073
+// @baa067c) it does not repeat within a millisecond.
+func newEditorKey(what string) (string, error) {
 	var b [16]byte
 	if _, err := rand.Read(b[:]); err != nil {
-		return "", fmt.Errorf("make a key for the scene: %w", err)
+		return "", fmt.Errorf("make a key for the %s: %w", what, err)
 	}
 	return hex.EncodeToString(b[:]), nil
 }
@@ -455,7 +458,7 @@ func sceneCreate() Tool {
 			if err != nil {
 				return Change{}, fmt.Errorf("encode the requested state: %w", err)
 			}
-			key, err := newSceneKey()
+			key, err := newEditorKey("scene")
 			if err != nil {
 				return Change{}, err
 			}

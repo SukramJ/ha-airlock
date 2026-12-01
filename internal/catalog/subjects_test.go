@@ -82,7 +82,8 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 		}
 		// A creation that makes an entity says of which domain, so that a
 		// rule for the domain can select it.
-		if s.Source == catalog.SourceCreated && (tool.Kind == catalog.KindHelper || tool.Kind == catalog.KindScene || tool.Kind == catalog.KindScript) {
+		if s.Source == catalog.SourceCreated && (tool.Kind == catalog.KindHelper || tool.Kind == catalog.KindScene || tool.Kind == catalog.KindScript ||
+			tool.Kind == catalog.KindAutomation) {
 			if s.Creates == "" || s.Creates+"_create" != tool.Name {
 				t.Errorf("tool %q creates a helper but declares the domain %q", tool.Name, s.Creates)
 			}
@@ -153,6 +154,9 @@ func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
 	if strings.HasPrefix(tool.Name, "script_") {
 		return `{"entity_id":"script.kitchen","name":"Kitchen"}`, `{"entity_id":"light.kitchen","name":"Kitchen"}`, []string{"script.kitchen"}
 	}
+	if strings.HasPrefix(tool.Name, "automation_") {
+		return `{"entity_id":"automation.kitchen","name":"Kitchen"}`, `{"entity_id":"light.kitchen","name":"Kitchen"}`, []string{"automation.kitchen"}
+	}
 	if strings.HasPrefix(tool.Name, "scene_") {
 		return `{"entity_id":"scene.kitchen","name":"Kitchen"}`, `{"entity_id":"light.kitchen","name":"Kitchen"}`, []string{"scene.kitchen"}
 	}
@@ -213,9 +217,9 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 		}
 	}
 	// The six control tools, sixteen helper updates and deletions, the
-	// area, label and entity updates, scene_get, scene_update, script_get
-	// and script_update.
-	if named != 29 {
-		t.Errorf("%d tools name their subjects, want 29", named)
+	// area, label and entity updates, scene_get, scene_update, script_get,
+	// script_update, automation_get and automation_update.
+	if named != 31 {
+		t.Errorf("%d tools name their subjects, want 31", named)
 	}
 }

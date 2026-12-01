@@ -338,7 +338,8 @@ func All() []Tool {
 	tools = append(tools, helperTools()...)
 	tools = append(tools, registryTools()...)
 	tools = append(tools, sceneTools()...)
-	return withListNotes(append(tools, scriptTools()...))
+	tools = append(tools, scriptTools()...)
+	return withListNotes(append(tools, automationTools()...))
 }
 
 // withListNotes ends the description of every list with how the owner's

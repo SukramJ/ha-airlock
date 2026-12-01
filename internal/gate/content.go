@@ -61,9 +61,11 @@ func actingOf(kind catalog.Kind) (acting, bool) {
 	case catalog.KindScript:
 		return acting{keys: []string{"sequence"}, required: []string{"sequence"}, flag: "sequence_withheld"}, true
 	case catalog.KindAutomation:
-		// components/automation/config.py:85-105 at cb180946f06: triggers
-		// and actions are required, conditions are not.
-		return acting{keys: []string{"triggers", "conditions", "actions"}, required: []string{"triggers", "actions"}, flag: "content_withheld"}, true
+		// None is required: an automation of a blueprint, or one written
+		// with the old keys trigger and action, has neither triggers nor
+		// actions in automation_get's view, and content.Automation refuses
+		// it for that, so it is withheld like any other it cannot read.
+		return acting{keys: []string{"triggers", "conditions", "actions"}, flag: "content_withheld"}, true
 	default:
 		return acting{}, false
 	}

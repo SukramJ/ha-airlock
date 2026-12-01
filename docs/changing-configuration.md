@@ -5,8 +5,9 @@ toggles (`input_boolean`), buttons (`input_button`), numbers
 (`input_number`), texts (`input_text`), dropdowns (`input_select`), dates
 and times (`input_datetime`), counters (`counter`) and timers (`timer`);
 areas, labels and entities in the registries; scenes made in Home
-Assistant's scene editor (*Scenes*, below); and scripts made in its
-script editor (*Scripts*, below). Nothing else of Home
+Assistant's scene editor (*Scenes*, below); scripts made in its
+script editor (*Scripts*, below); and automations made in its automation
+editor (*Automations*, below). Nothing else of Home
 Assistant's configuration can be changed through ha-airlock today. A text helper in the password mode holds a secret: its
 configuration is not shown to an application, it is neither changed nor
 deleted, and none is created. A change never runs without your
@@ -20,7 +21,8 @@ This is off until you switch it on.
 A rule with the class `configure:<kind>` opens a kind of configuration
 (`docs/rules.md`): `configure:helper` for the helpers, `configure:area`,
 `configure:label` and `configure:entity` for the registries,
-`configure:scene` for scenes, `configure:script` for scripts. Its effect is
+`configure:scene` for scenes, `configure:script` for scripts,
+`configure:automation` for automations. Its effect is
 `ask` or `deny`; `allow` is refused when the rules are applied, because
 configuration is never changed without your approval. For example, to let
 the `local` profile change and create toggle helpers:
@@ -105,9 +107,9 @@ the approved call is repeated:
   `mode`, `max`, `max_exceeded` and `sequence`;
 - each step is one of: a service call, a condition (`state`,
   `numeric_state`, `time`, `sun`, `zone`, `trigger`, `and`, `or`, `not`),
-  `if`, `choose`, `repeat`, `parallel`, `sequence`, `delay`, `stop`.
-  Events, devices, variables, scenes, `wait_template` and
-  `wait_for_trigger` are refused;
+  `if`, `choose`, `repeat`, `parallel`, `sequence`, `delay`, `stop`, and
+  `wait_for_trigger` with the triggers of *Automations* below. Events,
+  devices, variables, scenes and `wait_template` are refused;
 - a service call is `turn_on` or `turn_off` of `light`, `switch` or
   `input_boolean`, its entities are in `target.entity_id` or in an
   `entity_id` beside `action` (not both) and of the service's domain, and its `data` names no entity. A service ha-airlock
@@ -117,8 +119,8 @@ the approved call is repeated:
   lock, no alarm panel and no garage, door or gate cover, and no entity
   Home Assistant does not know, also not in a condition;
 - every entity a service call switches is decided for `control`, every
-  entity a condition reads for `read`, by your rules. One refusal
-  refuses the whole script.
+  entity a condition or a `wait_for_trigger` reads for `read`, by your
+  rules. One refusal refuses the whole script.
 
 The approval card lists every entity with what the script does with it
 (switch or read) and the rules that decided it. Home Assistant reloads
@@ -132,6 +134,59 @@ entity it names is one your rules let the application read; otherwise
 the sequence is left out whole and the answer says `sequence_withheld`.
 Most scripts made in the editor use templates or devices and are read
 without their sequence.
+
+## Automations
+
+`automation_create` creates an automation in Home Assistant's automation
+editor; ha-airlock chooses its key, 32 random hexadecimal characters, and
+Home Assistant names its entity after the name. `automation_update`
+changes one: its name, description, mode, or its whole list of triggers,
+conditions or actions. An automation without an id in
+`automations.yaml` is not changed, and ha-airlock has no tool that
+switches an automation on or off or triggers it. `automation_list` and
+`automation_get` read them.
+
+Once written, an automation runs by itself whenever one of its triggers
+fires, without a user and without ha-airlock, and a new one is switched
+on at once. So the whole automation, as the write would leave it, is
+checked before you are asked, and again when the approved call is
+repeated:
+
+- no key at the top beyond `alias`, `description`, `mode`, `max`,
+  `max_exceeded`, `triggers`, `conditions` and `actions`. `id` (it would
+  store the automation under another key), the old keys `trigger`,
+  `condition` and `action` (Home Assistant renames them in what it
+  stores), `use_blueprint`, `variables`, `trigger_variables` and
+  `initial_state` (whether an automation is on is yours) are refused;
+- each trigger is one of `state`, `numeric_state`, `time`,
+  `time_pattern`, `sun`, `zone` and `homeassistant`, with the keys Home
+  Assistant gives that platform, its platform under `trigger` or
+  `platform`; an object `{"triggers": [...]}` groups triggers one level
+  deep. Every other trigger — webhook, event, MQTT, device, template,
+  conversation, tag, calendar and every key with a dot such as
+  `sun.sunrise` — is refused, and so are `variables`, `options` and
+  `target` in a trigger. An entity is given by its entity id, never by
+  its registry id;
+- its conditions and actions are checked as a script's (*Scripts*,
+  above), templates refused anywhere;
+- every entity a trigger watches — `entity_id`, an entity as `above` or
+  `below`, an entity in `at`, a zone — is decided for `read`, with the
+  lock minimum; every entity an action switches for `control`. One
+  refusal refuses the whole automation.
+
+The approval card lists every entity with what the automation does with
+it and the rules that decided it, and notes that the automation runs by
+itself, that a new one is on at once, that a change stops its runs in
+progress while other automations keep running, and that
+`automations.yaml` is written anew, loses its comments and gives an id
+to every automation without one. Undo of a creation deletes the
+automation, undo of a change writes the earlier automation back.
+
+`automation_get` shows triggers, conditions and actions only where the
+check reads them and every entity they name is one your rules let the
+application read; otherwise all three are left out together and the
+answer says `content_withheld`. Most automations made in the editor use
+device triggers or templates and are read without them.
 
 ## Approve a change
 
@@ -201,13 +256,15 @@ log notes it with your user.
 
 A change whose write failed is listed as "not made" and has nothing to
 undo. A creation Home Assistant accepted whose entity has not appeared,
-for example because it does not load `scenes.yaml` or `scripts.yaml`, is
+for example because it does not load `scenes.yaml`, `scripts.yaml` or
+`automations.yaml`, is
 listed as "written, but not confirmed": it was made, and undo deletes it
 by its key.
 
 ## Not there yet
 
 - Every other kind of configuration, and the other helper domains.
-- Deleting a scene or a script; automations (ADR 0008).
+- Deleting a scene, a script or an automation; switching an automation
+  on or off or triggering it (ADR 0008).
 - ADR 0006 describes the whole design and what is still unverified;
   ADR 0008 the check of configuration that acts.

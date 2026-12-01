@@ -401,6 +401,28 @@ All notable changes to ha-airlock are recorded here. The format follows
   an entity the client may not read, and says so. The rules page shows
   `configure:script` for script entities. A declaration of a command of
   user and token management or of a Never-list service is invalid.
+- **Automations and triggers (ADR 0008, step 5).** `automation_list` and
+  `automation_get` read the automations made in Home Assistant's
+  automation editor; `automation_create` (under a key of 32 random
+  hexadecimal characters the server chooses) and `automation_update`
+  write one under the class `configure:automation`, always after an
+  approval. The whole automation is checked first by
+  `content.Automation`: its triggers are one of seven platforms —
+  `state`, `numeric_state`, `time`, `time_pattern`, `sun`, `zone`,
+  `homeassistant` — each with its closed list of keys, one level of
+  `triggers:` sublist; every other platform, a platform with a dot,
+  `variables`, `options` and `target` are refused. Its conditions and
+  actions are a script's. At the top, `id` (it would move the automation
+  to another key), the old keys `trigger`, `condition` and `action`
+  (Core renames them in what it stores), `use_blueprint`, `variables`,
+  `trigger_variables` and `initial_state` are refused. Every entity a
+  trigger watches is decided for `read`. The approval page notes that the
+  automation runs by itself without a user, that a new one is on at once,
+  that a write stops its runs and rewrites `automations.yaml`.
+  `automation_get` withholds triggers, conditions and actions together
+  where it cannot show them, and says `content_withheld`. A script may
+  now hold `wait_for_trigger` with the same triggers. The rules page
+  shows `configure:automation` for automation entities.
 
 ### Fixed
 
