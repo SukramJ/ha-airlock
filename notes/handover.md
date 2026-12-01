@@ -3,34 +3,67 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — UX block planned by Fable; the owner's decisions
+## 2026-12-01 — 0.36.0-dev measured (plan §9); one defect, for PR 2
 
-- Fix 0.35.1-dev merged (#132), not yet measured on the instance.
-- The UX block is planned: `notes/ux-block-plan.md`. Fable's plan, the
-  owner's decisions in sections 7 and 12.4. Two pull requests:
-  - **PR 1, 0.36.0-dev** (items 1–6, one PR by the owner's choice against
-    Fable's three): the place per entity *and use* (`Places` by class
-    Control/Read; also fixes a refusal of an `actions`-only update, read,
-    not run — U3 is test-first, red today); the written card reloads on
-    `rules_hash` and on `airlock-changes-changed` (read: it does not
-    reload today, `web/src/app.ts:189`); one two-press undo control for
-    the written and the changes card; the flagged count from the card's
-    own answer; the rules check lists what a draft would flag (shown, no
-    second press); `description: ""` wording only. Guards U1–U7.
-    Items 1 and 5 are security path: the coordinator's, Fable reads
-    before merge; the page part may go to `impl`.
-  - **PR 2, 0.37.0-dev** (the owner's page requirements): three card
-    groups; server-side paging and filters for audit, in-force, changes;
-    area by name from the resolver's existing area read; the *Changes*
-    title by name from the journal's states. Guards V1–V5. Two reads
-    before building: that `config/area_registry/list` carries `name`, and
-    the state key of the name per kind.
-- Not in the block: floors by name (new read), per-key normalisation,
-  a web test runner (its own step after the block), step 7.
-- The three measuring rules of the 0.35.0-dev measurement: the owner
-  removes them (open at the time of writing).
+- #134 merged; the App ran 0.36.0-dev after the App store reload. The
+  owner's rule set had only `allow-read-all`; `measure-automation-configure`
+  (`configure:automation` ask, `domains: ["automation"]`) and
+  `measure-test-helper-control` (`control` allow on the test helper) were
+  added again. Object: `automation.ha_airlock_test_automation` (time 03:17,
+  delay 1 s, `input_boolean.turn_on` the helper), created 18:39:11.
+- Plan §9, measured with the owner at the sidebar:
+  0 card empty, helper `off` ✅ · 1 *allowed*, helper "to switch" by
+  `measure-test-helper-control` ✅ · 2 negative control (control deny on
+  `input_boolean.trockner_lauft`): the new automation not listed; with
+  control deny on the helper: allowed → flagged at
+  `actions[1].target.entity_id` ✅ · 3 applied: flagged without a reload,
+  header "· 1 markiert" (undecided items do not count) ✅ · 4 deny removed:
+  allowed without a reload, count gone ✅ · 5 undo: deleted
+  (`automation_get`: `Entity not found`), changes card shows it undone
+  without a reload ✅. **Not measured:** the state after the first press
+  (the owner pressed twice before the read) — measure with PR 2.
+- **Defect (measured, with its control):** a standing `automation_create`
+  of an earlier measurement (17:21:40, another editor key, its automation
+  long deleted) is listed as *undecided* — "Home Assistant's editor no
+  longer holds it, but its entity … is still there" — in the written card
+  and in the draft check, while a *new* automation holds the same entity
+  id. Control: once the new automation was undone, the entity was gone and
+  the old item left the list. Cause: `settleVanished`
+  (`internal/gate/written.go`) asks only whether the entity exists, not
+  whether it is still the object of this key. Fix direction: the entity's
+  `unique_id` (the editor key for automations and scripts,
+  `automationKey` in `internal/catalog/automations.go`) must equal the
+  change's `Key`, else the item is gone. `resolve.Snapshot` does not carry
+  `unique_id` today; which Core command gives it in the snapshot read is
+  Fable's to read first. Scenes: same question for their key. Owner
+  decided: the fix goes into **PR 2** (recommended: its own 0.36.1-dev; the
+  owner chose to save the round). Reproducer on the instance: create the
+  test automation again — the 17:21:40 change still stands.
+- Page note for PR 2: the changes card shows "rückgängig gemacht … von
+  380e0763…" — a user id, not a name.
+- The owner keeps the two measuring rules until PR 2 is measured.
+- Next: PR 2 (0.37.0-dev, plan §12 plus §12.6) in a fresh session — the
+  two reads of §12 first, and Fable's read for the `unique_id`.
 
-**Next:** build PR 1 (0.36.0-dev) in a fresh session, plan sections 1–9.
+## Before: 2026-12-01 — UX block PR 1 built (#134, 0.36.0-dev)
+
+- PR #134 (`feature/ux-block-pr1`, auto-merge): plan items 1–6, guards
+  U1–U7 with bite proofs (U3 red before the fix with the measured
+  defect). Fable read: no high; the medium (items whose present state
+  could not be read dropped silently out of the check) fixed — the check
+  lists items the draft leaves undecided. Kept by design: a change of the
+  allowing rule on an allowed item is not in `written` (the effects show
+  it).
+- Additions beyond the plan: `creation` in `api/v1/written`, so the
+  written card's undo confirmation names its effect (deletes / restores);
+  the check answers `written_unread` beside `unread`.
+- Guard note: U6's `readOnly` line is shared with G6 (one reading
+  function); its bite is G6's gate test, as before.
+- Not measured. Next: after the merge, update the App (reload the App
+  store), measure plan §9 with the owner at the sidebar (Apply and Undo
+  are the owner's presses), then PR 2 (0.37.0-dev, plan §12) in a fresh
+  session — two reads first (§12).
+- The three measuring rules of 0.35.0-dev: still the owner's to remove.
 
 ## Before: 2026-12-01 — 0.35.0-dev measured: the page flags what was written; fix 0.35.1-dev
 
