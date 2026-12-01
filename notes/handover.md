@@ -3,7 +3,49 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — UX block PR 1 built (#134, 0.36.0-dev)
+## 2026-12-01 — 0.36.0-dev measured (plan §9); one defect, for PR 2
+
+- #134 merged; the App ran 0.36.0-dev after the App store reload. The
+  owner's rule set had only `allow-read-all`; `measure-automation-configure`
+  (`configure:automation` ask, `domains: ["automation"]`) and
+  `measure-test-helper-control` (`control` allow on the test helper) were
+  added again. Object: `automation.ha_airlock_test_automation` (time 03:17,
+  delay 1 s, `input_boolean.turn_on` the helper), created 18:39:11.
+- Plan §9, measured with the owner at the sidebar:
+  0 card empty, helper `off` ✅ · 1 *allowed*, helper "to switch" by
+  `measure-test-helper-control` ✅ · 2 negative control (control deny on
+  `input_boolean.trockner_lauft`): the new automation not listed; with
+  control deny on the helper: allowed → flagged at
+  `actions[1].target.entity_id` ✅ · 3 applied: flagged without a reload,
+  header "· 1 markiert" (undecided items do not count) ✅ · 4 deny removed:
+  allowed without a reload, count gone ✅ · 5 undo: deleted
+  (`automation_get`: `Entity not found`), changes card shows it undone
+  without a reload ✅. **Not measured:** the state after the first press
+  (the owner pressed twice before the read) — measure with PR 2.
+- **Defect (measured, with its control):** a standing `automation_create`
+  of an earlier measurement (17:21:40, another editor key, its automation
+  long deleted) is listed as *undecided* — "Home Assistant's editor no
+  longer holds it, but its entity … is still there" — in the written card
+  and in the draft check, while a *new* automation holds the same entity
+  id. Control: once the new automation was undone, the entity was gone and
+  the old item left the list. Cause: `settleVanished`
+  (`internal/gate/written.go`) asks only whether the entity exists, not
+  whether it is still the object of this key. Fix direction: the entity's
+  `unique_id` (the editor key for automations and scripts,
+  `automationKey` in `internal/catalog/automations.go`) must equal the
+  change's `Key`, else the item is gone. `resolve.Snapshot` does not carry
+  `unique_id` today; which Core command gives it in the snapshot read is
+  Fable's to read first. Scenes: same question for their key. Owner
+  decided: the fix goes into **PR 2** (recommended: its own 0.36.1-dev; the
+  owner chose to save the round). Reproducer on the instance: create the
+  test automation again — the 17:21:40 change still stands.
+- Page note for PR 2: the changes card shows "rückgängig gemacht … von
+  380e0763…" — a user id, not a name.
+- The owner keeps the two measuring rules until PR 2 is measured.
+- Next: PR 2 (0.37.0-dev, plan §12 plus §12.6) in a fresh session — the
+  two reads of §12 first, and Fable's read for the `unique_id`.
+
+## Before: 2026-12-01 — UX block PR 1 built (#134, 0.36.0-dev)
 
 - PR #134 (`feature/ux-block-pr1`, auto-merge): plan items 1–6, guards
   U1–U7 with bite proofs (U3 red before the fix with the measured

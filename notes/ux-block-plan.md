@@ -264,6 +264,18 @@ d. **Name source:** derived from the recorded states, one function per
    kind; no journal field.
 e. **Floors by name:** not in this block (a new registry read).
 
+### 12.6 Added after the measurement of 0.36.0-dev: an old key, a new object
+
+Measured on 2026-12-01 (`notes/handover.md` top section): a standing
+change whose editor key no longer exists is listed *undecided* when
+another object has since taken its entity id. It must be left out, as a
+vanished object whose entity is gone is. The owner put the fix into this
+PR. Test first: a journal with a standing create under key A, the editor
+404 for A, the entity standing with `unique_id` B → not listed; bite line
+the key comparison in `settleVanished`. Fable reads first where the
+snapshot gets `unique_id` from (Core's entity registry commands, at the
+pin) and whether scenes' key is their `unique_id` too.
+
 ### 12.5 Better than before, the right cut
 
 The page answers "what happened" and "what may happen" in separate
