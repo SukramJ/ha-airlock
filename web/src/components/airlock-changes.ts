@@ -5,11 +5,18 @@ import { LitElement, css, html, nothing } from "lit";
 
 import { getChanges, postUndo, type ChangeRow, type MadeChange } from "../api.js";
 import { formatTime, t, utcTitle } from "../i18n/index.js";
+import { renderUndo, undoStyles } from "./cell.js";
+
+// objectOf names the object a change is about.
+function objectOf(m: MadeChange): string {
+  const c = m.change;
+  return `${c.kind}${c.object ? ` ${c.object}` : ""}`;
+}
 
 // title names what a change did to which object.
 function title(m: MadeChange): string {
   const c = m.change;
-  const what = `${c.kind}${c.object ? ` ${c.object}` : ""}`;
+  const what = objectOf(m);
   if (c.creation) {
     return t("changes.title.created", { what });
   }
@@ -19,8 +26,10 @@ function title(m: MadeChange): string {
 // The configuration changes made through ha-airlock, newest first, as the
 // server laid them out field by field. Undo asks the server, which takes a
 // change back only if the object is still as the change left it; this view
-// decides nothing and shows what the server answered. Lit binds every value
-// as text, never as markup.
+// decides nothing and shows what the server answered. An undo that was
+// made is announced as airlock-changes-changed, and revision, which the
+// page raises on it, reads the list again here and in the written card.
+// Lit binds every value as text, never as markup.
 export class AirlockChanges extends LitElement {
   static override properties = {
     made: { state: true },
@@ -28,6 +37,8 @@ export class AirlockChanges extends LitElement {
     failure: { state: true },
     message: { state: true },
     busy: { state: true },
+    confirm: { state: true },
+    revision: { attribute: false },
   };
 
   declare made: MadeChange[] | undefined;
@@ -40,6 +51,11 @@ export class AirlockChanges extends LitElement {
   declare message: string;
   // busy is the change an undo is waiting for; no other is sent meanwhile.
   declare busy: string;
+  // confirm is the change whose undo waits for its second press.
+  declare confirm: string;
+  // revision is raised by the page whenever a change was undone anywhere
+  // on it; a new value reads the list again.
+  declare revision: number | undefined;
 
   // An answer whose number is no longer the latest is dropped.
   private request = 0;
@@ -51,9 +67,13 @@ export class AirlockChanges extends LitElement {
     this.failure = "";
     this.message = "";
     this.busy = "";
+    this.confirm = "";
+    this.revision = undefined;
   }
 
-  static override styles = css`
+  static override styles = [
+    undoStyles,
+    css`
     :host {
       display: block;
     }
@@ -128,11 +148,19 @@ export class AirlockChanges extends LitElement {
     code {
       font-size: var(--ha-font-size-s);
     }
-  `;
+  `,
+  ];
 
   override connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+  }
+
+  // The first revision the page sets finds the list already loading.
+  override updated(changed: Map<string, unknown>): void {
+    if (changed.has("revision") && changed.get("revision") !== undefined) {
+      void this.load();
+    }
   }
 
   private async load(): Promise<void> {
@@ -155,15 +183,22 @@ export class AirlockChanges extends LitElement {
     if (this.busy !== "") {
       return;
     }
+    if (this.confirm !== id) {
+      this.confirm = id;
+      return;
+    }
+    this.confirm = "";
     this.busy = id;
     try {
       await postUndo(id);
       this.message = t("changes.done");
       this.failure = "";
+      this.busy = "";
+      // The page raises revision on it, which reads this list again.
+      this.dispatchEvent(new CustomEvent("airlock-changes-changed", { bubbles: true, composed: true }));
     } catch (err) {
       this.message = "";
       this.failure = err instanceof Error ? err.message : String(err);
-    } finally {
       this.busy = "";
       await this.load();
     }
@@ -223,9 +258,15 @@ export class AirlockChanges extends LitElement {
         </div>
       </details>
       ${m.undoable
-        ? html`<button ?disabled=${this.busy !== ""} @click=${() => void this.undo(m.id)}>
-            ${this.busy === m.id ? t("changes.button.undoing") : t("changes.button.undo")}
-          </button>`
+        ? renderUndo({
+            id: m.id,
+            what: objectOf(m),
+            creation: c.creation,
+            busy: this.busy,
+            confirm: this.confirm,
+            press: () => void this.undo(m.id),
+            cancel: () => (this.confirm = ""),
+          })
         : nothing}
     </section>`;
   }

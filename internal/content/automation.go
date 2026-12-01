@@ -60,7 +60,7 @@ func Automation(after json.RawMessage) (Named, *Refusal) {
 	if r := eachString("", after, scriptChild, refuseTemplate); r != nil {
 		return Named{}, r
 	}
-	c := scriptCheck{places: map[string]string{}, names: map[string]bool{}}
+	c := scriptCheck{places: newPlaces(), names: map[string]bool{}}
 	if r := c.automation(top); r != nil {
 		return Named{}, r
 	}

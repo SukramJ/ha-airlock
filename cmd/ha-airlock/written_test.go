@@ -28,6 +28,7 @@ type shownWritten struct {
 	Reason       string   `json:"reason"`
 	Rules        []string `json:"rules"`
 	ChangedSince bool     `json:"changed_since"`
+	Creation     bool     `json:"creation"`
 	Entities     []struct {
 		ID    string   `json:"id"`
 		Use   string   `json:"use"`
@@ -166,7 +167,7 @@ func TestServedWrittenAutomationIsFlaggedOnceARuleDeniesItsTarget(t *testing.T) 
 	item := r.oneWritten(t)
 	want := []string{"light.allowed control control-airlock", "light.hidden read read-airlock"}
 	if item.State != "allowed" || !slices.Equal(uses(item), want) || item.Kind != "automation" || item.Object != "automation.evening" ||
-		item.Key != automationKey || item.Change != r.newestChange(t) || item.Client != testClientID || item.ChangedSince {
+		item.Key != automationKey || item.Change != r.newestChange(t) || item.Client != testClientID || item.ChangedSince || item.Creation {
 		t.Fatalf("after the write: %+v, entities %v, want allowed with %v", item, uses(item), want)
 	}
 
@@ -473,36 +474,110 @@ func TestServedWrittenListsTheStandingChangeOfEachObject(t *testing.T) {
 func TestServedWrittenOnlyReads(t *testing.T) {
 	t.Parallel()
 	r, _ := writtenAutomation(t)
+	r.onlyReads(t, "the listing", func() {
+		if item := r.oneWritten(t); item.State != "allowed" {
+			t.Fatalf("control: %+v, want allowed", item)
+		}
+	})
+}
+
+// onlyReads runs do and asserts that it sent Home Assistant nothing but
+// GETs and reading commands, and at least one; that the audit log has no
+// new record; and that nothing waits for the owner.
+func (r *running) onlyReads(t *testing.T, what string, do func()) {
+	t.Helper()
 	r.home.Mu.Lock()
 	requests, commands := len(r.home.CoreRequests), len(r.home.CoreCommands)
 	r.home.Mu.Unlock()
 	audited := r.auditText(t)
 
-	if item := r.oneWritten(t); item.State != "allowed" {
-		t.Fatalf("control: %+v, want allowed", item)
-	}
+	do()
 
 	r.home.Mu.Lock()
 	sentREST, sentCommands := slices.Clone(r.home.CoreRequests[requests:]), slices.Clone(r.home.CoreCommands[commands:])
 	r.home.Mu.Unlock()
 	if len(sentREST) == 0 {
-		t.Fatal("control: the listing read nothing from Home Assistant")
+		t.Fatalf("control: %s read nothing from Home Assistant", what)
 	}
 	for _, request := range sentREST {
 		if !strings.HasPrefix(request, http.MethodGet+" ") {
-			t.Errorf("the listing sent %s", request)
+			t.Errorf("%s sent %s", what, request)
 		}
 	}
 	for _, command := range sentCommands {
 		if command != "get_states" && command != "config/entity_registry/get_entries" && !strings.HasSuffix(command, "/list") &&
 			!strings.HasSuffix(command, "/get") && !strings.HasSuffix(command, "/list_composite_splits") {
-			t.Errorf("the listing sent the command %s", command)
+			t.Errorf("%s sent the command %s", what, command)
 		}
 	}
 	if now := r.auditText(t); now != audited {
-		t.Errorf("the listing wrote to the audit log:\n%s", strings.TrimPrefix(now, audited))
+		t.Errorf("%s wrote to the audit log:\n%s", what, strings.TrimPrefix(now, audited))
 	}
 	if waiting := r.approvals(t); len(waiting) != 0 {
-		t.Errorf("the listing parked a call: %+v", waiting)
+		t.Errorf("%s parked a call: %+v", what, waiting)
+	}
+}
+
+// The page names the place of the use a rule denies: an automation that
+// triggers on the entity it targets is flagged at the target once control
+// of it is denied, not at the trigger that names it first.
+func TestServedWrittenAutomationIsFlaggedAtTheDeniedUse(t *testing.T) {
+	t.Parallel()
+	stored := automationConfig(t, []any{lightOn("light.allowed")}, []any{map[string]any{"delay": 1}, turnOn("light.allowed")})
+	r, accessToken := startAutomationServer(t, map[string]string{automationKey: stored}, nil)
+	if text, isError := r.writeServed(t, accessToken, "automation_update", map[string]any{"entity_id": "automation.evening", "name": "Late"}); isError {
+		t.Fatalf("the served write failed: %s", text)
+	}
+	if item := r.oneWritten(t); item.State != "allowed" {
+		t.Fatalf("after the write: %+v, want allowed", item)
+	}
+	r.setRules(t, append(slices.Clone(automationRules), denyAllowedControl)...)
+	if item := r.oneWritten(t); item.State != "flagged" || item.Decision != "deny" || item.Place != "actions[1].target.entity_id" {
+		t.Fatalf("after the deny: %+v, want flagged at actions[1].target.entity_id", item)
+	}
+}
+
+// The rules check lists what the draft would flag of what ha-airlock
+// wrote, judged over one reading of Home Assistant: a draft that denies
+// the automation's target lists it, from allowed to flagged, with the
+// rule and the target's place. A draft that changes an unrelated rule,
+// and the set in force itself, list none (the negative control). Where
+// the registries cannot be read the check says so, never an empty list
+// as if nothing would change. The check only reads, as the listing does.
+func TestServedRulesCheckListsWhatTheDraftWouldFlag(t *testing.T) {
+	t.Parallel()
+	r, _ := writtenAutomation(t)
+	base := r.ruleSet(t).Hash
+	unrelated := `{"id":"deny-unrelated","name":"Deny unrelated","enabled":true,"clients":{},` +
+		`"subject":{"entities":["light.unmatched"]},"except":{},"classes":["control"],"effect":"deny"}`
+
+	var checked shownCheck
+	r.onlyReads(t, "the check", func() {
+		checked = r.checkRules(t, base, ruleText(append(slices.Clone(automationRules), denyAllowedControl)...))
+	})
+	if len(checked.Written) != 1 || checked.WrittenUnread != "" {
+		t.Fatalf("the deny draft: %+v, unread %q; want one item", checked.Written, checked.WrittenUnread)
+	}
+	if got := checked.Written[0]; got.Object != "automation.evening" || got.From != "allowed" || got.State != "flagged" || got.Decision != "deny" ||
+		got.Place != "actions[0].target.entity_id" || !slices.Equal(got.Rules, []string{"deny-allowed"}) {
+		t.Fatalf("the deny draft lists %+v, want automation.evening from allowed to flagged by deny-allowed at its target", got)
+	}
+	for name, text := range map[string]string{
+		"unrelated rule": ruleText(append(slices.Clone(automationRules), unrelated)...),
+		"the set itself": ruleText(automationRules...),
+	} {
+		if got := r.checkRules(t, base, text); got.Written == nil || len(got.Written) != 0 || got.WrittenUnread != "" {
+			t.Fatalf("%s: lists %+v, unread %q; want an empty list", name, got.Written, got.WrittenUnread)
+		}
+	}
+
+	r.home.Mu.Lock()
+	r.home.CoreResults["config/entity_registry/get_entries"] = `"unreadable"`
+	r.home.Mu.Unlock()
+	if got := r.checkRules(t, base, ruleText(append(slices.Clone(automationRules), denyAllowedControl)...)); got.WrittenUnread == "" || len(got.Written) != 0 {
+		t.Fatalf("registries unreadable: lists %+v, unread %q; want why", got.Written, got.WrittenUnread)
+	}
+	if item := r.oneWritten(t); item.State != "undecided" {
+		t.Fatalf("registries unreadable, the listing: %+v, want undecided", item)
 	}
 }

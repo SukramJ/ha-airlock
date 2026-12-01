@@ -161,8 +161,8 @@ func TestTriggerNamesEachEntityForReadAtItsFirstPlace(t *testing.T) {
 		"input_number.min": "triggers[2].above",
 		"zone.home":        "triggers[3].zone",
 	} {
-		if named.Places[id] != place {
-			t.Errorf("Places[%s] = %q, want %q", id, named.Places[id], place)
+		if named.Places.Read[id] != place {
+			t.Errorf("Places.Read[%s] = %q, want %q", id, named.Places.Read[id], place)
 		}
 	}
 }

@@ -118,7 +118,8 @@ func TestWrittenReadsOnlyAndFailsClosed(t *testing.T) {
 		t.Fatalf("items = %+v, want the two scenes and no helper", items)
 	}
 	// Control: the tool that only reads is decided, and allowed.
-	if got := items["reads"]; got.State != gate.WrittenAllowed || len(got.Entities) != 1 || got.Entities[0].ID != "light.kitchen" {
+	// Its change holds no state before: a creation, whose undo deletes.
+	if got := items["reads"]; got.State != gate.WrittenAllowed || len(got.Entities) != 1 || got.Entities[0].ID != "light.kitchen" || !got.Creation {
 		t.Fatalf("the scene read back = %+v, want allowed with light.kitchen", got)
 	}
 	if got := items["posts"]; got.State != gate.WrittenUndecided {
@@ -180,5 +181,55 @@ func TestWrittenMeetsWhatARepeatedWriteMeetsBeforeTheContent(t *testing.T) {
 				t.Fatalf("%d items, want one %s %q", len(items), want, c.decision)
 			}
 		})
+	}
+}
+
+// A draft is judged over the same reading as the set in force: an item
+// whose decision the draft changes is listed with the draft's decision
+// and the state it has now; an unchanged draft lists none but the item
+// it cannot decide (its reader posts), whose difference is unknown. The
+// reading only reads.
+func TestWrittenUnderListsWhatADraftDecidesOtherwise(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, defaultRules())
+	core := &restHome{home: f.home}
+	g := gate.New(gate.Config{
+		Audit: noAudit{t}, Core: core, Tools: append(catalog.All(), sceneReader("scene_reads", false), sceneReader("scene_posts", true)),
+		Timeout: 5 * time.Second, Journal: f.journal, Rules: f.rules, App: testSlug,
+	})
+	ctx := context.Background()
+	for _, c := range []changes.Change{
+		{Client: "client-a", Tool: "scene_reads", Kind: string(catalog.KindScene), Key: "reads", After: json.RawMessage(presentScene)},
+		{Client: "client-a", Tool: "scene_posts", Kind: string(catalog.KindScene), Key: "posts", After: json.RawMessage(presentScene)},
+	} {
+		if _, err := f.journal.Record(ctx, c); err != nil {
+			t.Fatal(err)
+		}
+	}
+	deny := append(defaultRules(), rules.Rule{
+		ID: "deny-kitchen", Enabled: true, Subject: rules.Selector{Entities: []string{"light.kitchen"}},
+		Classes: []rules.Class{rules.Control}, Effect: rules.Deny,
+	})
+
+	if same, err := g.WrittenUnder(ctx, defaultRules(), defaultRules(), localCaller); err != nil ||
+		len(same) != 1 || same[0].Key != "posts" || same[0].From != gate.WrittenUndecided || same[0].State != gate.WrittenUndecided {
+		t.Fatalf("an unchanged draft lists %+v, %v; want only the undecided scene", same, err)
+	}
+	changed, err := g.WrittenUnder(ctx, defaultRules(), deny, localCaller)
+	if err != nil {
+		t.Fatal(err)
+	}
+	changed = slices.DeleteFunc(changed, func(c gate.WrittenChange) bool { return c.Key == "posts" })
+	if len(changed) != 1 || changed[0].Key != "reads" || changed[0].From != gate.WrittenAllowed || changed[0].State != gate.WrittenFlagged ||
+		changed[0].Decision != "deny" || changed[0].Place != `entities["light.kitchen"]` || !slices.Equal(changed[0].Rules, []string{"deny-kitchen"}) {
+		t.Fatalf("the deny draft lists %+v, want the scene read back flagged by deny-kitchen at its entity", changed)
+	}
+	back, err := g.WrittenUnder(ctx, deny, defaultRules(), localCaller)
+	back = slices.DeleteFunc(back, func(c gate.WrittenChange) bool { return c.Key == "posts" })
+	if err != nil || len(back) != 1 || back[0].From != gate.WrittenFlagged || back[0].State != gate.WrittenAllowed {
+		t.Fatalf("taking the deny back lists %+v, %v; want the scene allowed again", back, err)
+	}
+	if sent := core.requests(); len(sent) != 0 {
+		t.Fatalf("Home Assistant was sent %v", sent)
 	}
 }

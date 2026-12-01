@@ -106,6 +106,13 @@ func (f *fakeForecaster) WhatIf(_ context.Context, _ []rules.Rule, caller rules.
 type fakeWriter struct {
 	items    []gate.Written
 	callerOf func(string) (rules.Caller, error)
+	would    []gate.WrittenChange
+	wouldErr error
+}
+
+func (f *fakeWriter) WrittenUnder(_ context.Context, _, _ []rules.Rule, callerOf func(string) (rules.Caller, error)) ([]gate.WrittenChange, error) {
+	f.callerOf = callerOf
+	return f.would, f.wouldErr
 }
 
 func (f *fakeWriter) Written(_ context.Context, _ []rules.Rule, callerOf func(string) (rules.Caller, error)) []gate.Written {

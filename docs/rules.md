@@ -57,7 +57,15 @@ what the draft would change:
   named. This is decided as the page's "Rules in force" decides, over one
   reading of Home Assistant; when Home Assistant cannot be read the page
   says so and shows the rules' difference alone. Tools that name no entity
-  appear in the rules' difference only.
+  appear in the rules' difference only;
+- of the scenes, scripts and automations ha-airlock wrote that still
+  stand (`docs/changing-configuration.md`, *What ha-airlock wrote that
+  acts*), each one the draft would decide otherwise than the rules in
+  force: from allowed to flagged or back, with the draft's rule and the
+  place in the configuration. Both sets are decided over one reading of
+  Home Assistant; when it cannot be read the page says so rather than
+  list nothing. This is shown only: it asks for no second press, and
+  Apply does not read Home Assistant for it.
 
 **Apply** is offered only for the text that was checked, unchanged. A
 draft that loosens the rules takes a second press, and the server applies

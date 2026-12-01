@@ -28,6 +28,8 @@ export class AirlockApp extends LitElement {
     busy: { state: true },
     language: { state: true },
     languageFailure: { state: true },
+    revision: { state: true },
+    flagged: { state: true },
   };
 
   declare status: Status | undefined;
@@ -43,6 +45,11 @@ export class AirlockApp extends LitElement {
   declare confirm: boolean;
   // busy is set while a press waits for its answer; no other is sent.
   declare busy: boolean;
+  // revision is raised on every undo a card made; the written and the
+  // changes card read their lists again when it moves.
+  declare revision: number;
+  // flagged is how many items the written card's last list flagged.
+  declare flagged: number;
 
   constructor() {
     super();
@@ -53,6 +60,8 @@ export class AirlockApp extends LitElement {
     this.busy = false;
     this.language = undefined;
     this.languageFailure = "";
+    this.revision = 0;
+    this.flagged = 0;
   }
 
   static override styles = [
@@ -186,7 +195,15 @@ export class AirlockApp extends LitElement {
   }
 
   override render() {
-    return html`<main @airlock-rules-changed=${() => void this.load()}>
+    const written =
+      this.flagged > 0
+        ? `${t("app.card.written")} · ${t("written.flagged_count", { count: this.flagged })}`
+        : t("app.card.written");
+    return html`<main
+      @airlock-rules-changed=${() => void this.load()}
+      @airlock-changes-changed=${() => this.revision++}
+      @airlock-written-flagged=${(e: CustomEvent<number>) => (this.flagged = e.detail)}
+    >
       ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : null}
       ${this.status ? this.renderStatus(this.status) : null}
       <airlock-card .header=${t("app.card.approvals")}><airlock-approvals></airlock-approvals></airlock-card>
@@ -194,8 +211,12 @@ export class AirlockApp extends LitElement {
       <airlock-card .header=${t("app.card.rules")}><airlock-rules></airlock-rules></airlock-card>
       <airlock-card .header=${t("app.card.in_force")}><airlock-in-force></airlock-in-force></airlock-card>
       <airlock-card .header=${t("app.card.what_if")}><airlock-what-if></airlock-what-if></airlock-card>
-      <airlock-card .header=${t("app.card.written")}><airlock-written></airlock-written></airlock-card>
-      <airlock-card .header=${t("app.card.changes")}><airlock-changes></airlock-changes></airlock-card>
+      <airlock-card .header=${written}
+        ><airlock-written .rulesHash=${this.status?.rules_hash} .revision=${this.revision}></airlock-written
+      ></airlock-card>
+      <airlock-card .header=${t("app.card.changes")}
+        ><airlock-changes .revision=${this.revision}></airlock-changes
+      ></airlock-card>
       <airlock-card .header=${t("app.card.audit")}><airlock-audit></airlock-audit></airlock-card>
     </main>`;
   }
@@ -203,6 +224,9 @@ export class AirlockApp extends LitElement {
   private renderStatus(s: Status) {
     return html`<airlock-card header="ha-airlock">
       ${s.notices.map((n) => html`<div class="alert" role="alert">${noticeText(n)}</div>`)}
+      ${this.flagged > 0
+        ? html`<div class="alert" role="alert">${t("app.notice.flagged", { count: this.flagged })}</div>`
+        : null}
       <dl>
         <dt>${t("app.label.state")}</dt>
         <dd>

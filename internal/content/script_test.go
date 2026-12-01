@@ -312,7 +312,7 @@ func TestScriptCheckRefusesAKeyGivenTwice(t *testing.T) {
 	}
 }
 
-func TestScriptNamesEachEntityByItsClassAndFirstPlace(t *testing.T) {
+func TestScriptNamesEachEntityByItsClassAndFirstPlacePerUse(t *testing.T) {
 	t.Parallel()
 	s := `{"sequence":[
 		{"delay":1},
@@ -330,16 +330,22 @@ func TestScriptNamesEachEntityByItsClassAndFirstPlace(t *testing.T) {
 	if want := []string{"binary_sensor.door", "light.a", "person.anna", "zone.home"}; !slices.Equal(named.Read, want) {
 		t.Errorf("Read = %v, want %v", named.Read, want)
 	}
-	want := map[string]string{
+	control := map[string]string{
+		"light.a":    "sequence[1].then[0].target.entity_id[0]",
+		"light.b":    "sequence[2].target.entity_id[0]",
+		"switch.fan": "sequence[3].choose[0].sequence[0].entity_id",
+	}
+	read := map[string]string{
 		"binary_sensor.door": "sequence[1].if[0].entity_id",
-		"light.a":            "sequence[1].then[0].target.entity_id[0]",
-		"light.b":            "sequence[2].target.entity_id[0]",
+		"light.a":            "sequence[3].choose[0].conditions[1].entity_id",
 		"person.anna":        "sequence[3].choose[0].conditions[0].entity_id",
 		"zone.home":          "sequence[3].choose[0].conditions[0].zone",
-		"switch.fan":         "sequence[3].choose[0].sequence[0].entity_id",
 	}
-	if !maps.Equal(named.Places, want) {
-		t.Errorf("Places = %v, want %v", named.Places, want)
+	if !maps.Equal(named.Places.Control, control) {
+		t.Errorf("Places.Control = %v, want %v", named.Places.Control, control)
+	}
+	if !maps.Equal(named.Places.Read, read) {
+		t.Errorf("Places.Read = %v, want %v", named.Places.Read, read)
 	}
 }
 
@@ -397,8 +403,8 @@ func TestScriptCheckFindsEveryTemplateAndEveryEntity(t *testing.T) {
 				if !slices.Contains(named.Control, entity) && !slices.Contains(named.Read, entity) {
 					t.Errorf("an entity neither refused nor named: %s gave %+v", withEntity, named)
 				}
-				if named.Places[entity] == "" {
-					t.Errorf("no place for %s in %v", entity, named.Places)
+				if named.Places.Control[entity] == "" && named.Places.Read[entity] == "" {
+					t.Errorf("no place for %s in %+v", entity, named.Places)
 				}
 			})
 		}

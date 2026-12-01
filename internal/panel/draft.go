@@ -72,19 +72,27 @@ type effectShown struct {
 // InForce is the hash of the set the difference is taken against: the
 // set in force, which Apply replaces. Stale says the draft was made from
 // another one. Unread says why the difference in effect could not be
-// read; the difference of rules is shown all the same.
+// read; the difference of rules is shown all the same. Written are the
+// items of what ha-airlock wrote that acts whose decision the draft
+// changes, WrittenUnread why they could not be read; both are shown only:
+// Apply reads nothing from Home Assistant and asks for no second press
+// for them.
 type checkShown struct {
-	Valid   bool          `json:"valid"`
-	Error   string        `json:"error,omitempty"`
-	Hash    string        `json:"hash,omitempty"`
-	Shown   string        `json:"shown,omitempty"`
-	InForce string        `json:"in_force"`
-	Stale   bool          `json:"stale"`
-	Count   int           `json:"count"`
-	Rules   ruleDiff      `json:"rules"`
-	Loosens bool          `json:"loosens"`
-	Effects []effectShown `json:"effects"`
-	Unread  string        `json:"unread,omitempty"`
+	Valid   bool           `json:"valid"`
+	Error   string         `json:"error,omitempty"`
+	Hash    string         `json:"hash,omitempty"`
+	Shown   string         `json:"shown,omitempty"`
+	InForce string         `json:"in_force"`
+	Stale   bool           `json:"stale"`
+	Count   int            `json:"count"`
+	Rules   ruleDiff       `json:"rules"`
+	Loosens bool           `json:"loosens"`
+	Effects []effectShown  `json:"effects"`
+	Unread  string         `json:"unread,omitempty"`
+	Written []writtenWould `json:"written"`
+	// WrittenUnread is never left empty beside an empty Written that
+	// could not be read.
+	WrittenUnread string `json:"written_unread,omitempty"`
 }
 
 // checkRules says what the draft would change and writes nothing: whether
@@ -103,7 +111,7 @@ func (a *API) checkRules(w http.ResponseWriter, r *http.Request, _ string) {
 	if !ok {
 		return
 	}
-	out := checkShown{InForce: hash, Stale: asked.Base != hash, Effects: []effectShown{}, Rules: emptyDiff()}
+	out := checkShown{InForce: hash, Stale: asked.Base != hash, Effects: []effectShown{}, Written: []writtenWould{}, Rules: emptyDiff()}
 	draft, draftHash, err := rulestore.Check([]byte(asked.Rules))
 	switch {
 	case errors.Is(err, rulestore.ErrTooLarge):
@@ -124,6 +132,11 @@ func (a *API) checkRules(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	for i := range effects {
 		out.Loosens = out.Loosens || effects[i].Loosens
+	}
+	if written, err := a.writtenWouldOf(r.Context(), set, draft); err != nil {
+		out.WrittenUnread = a.unreadText(r, err)
+	} else {
+		out.Written = written
 	}
 	writeJSON(w, out)
 }
