@@ -262,7 +262,7 @@ Written against `CONDITION_SCHEMA` (`helpers/config_validation.py:1903-1908`
 @cb180946f06). Core has nine built-in kinds (`:1804-1814`): `and`, `or`,
 `not`, `state`, `numeric_state`, `time`, `trigger`, `template`, `device`.
 Every other key is an integration's condition platform (`:1819-1830`,
-`helpers/condition/__init__.py:320-345`, `:617-626`); `sun` and `zone` are
+`helpers/condition/__init__.py:318-343`, `:617-626`); `sun` and `zone` are
 such platforms (`components/sun/condition.py:506-519`,
 `components/zone/condition.py:316-322`).
 

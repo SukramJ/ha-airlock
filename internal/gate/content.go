@@ -73,10 +73,7 @@ func given(args json.RawMessage, place string) bool {
 		_, ok := entities[id]
 		return ok
 	}
-	key := place
-	if end := strings.IndexAny(place, "[."); end >= 0 {
-		key = place[:end]
-	}
+	key := topKey(place)
 	if unquoted, err := strconv.Unquote(key); err == nil {
 		key = unquoted
 	}
@@ -86,6 +83,15 @@ func given(args json.RawMessage, place string) bool {
 		_, ok = top["name"]
 	}
 	return key != "" && ok
+}
+
+// topKey is the top-level key a place lies under, as written in the place:
+// bare, or quoted where it is not an identifier.
+func topKey(place string) string {
+	if end := strings.IndexAny(place, "[."); end >= 0 {
+		return place[:end]
+	}
+	return place
 }
 
 // withheldKey is the key a read of configuration that acts sets, in place
@@ -100,24 +106,34 @@ const withheldKey = "sequence_withheld"
 // the reason for the audit record only. A kind without a check withholds
 // it too: fail closed. The configuration's other fields are passed.
 func (g *Gate) withholdUnreadable(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
-	result json.RawMessage,
+	result json.RawMessage, entry *audit.Entry,
 ) (shown json.RawMessage, note string) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(result, &top); err != nil || top == nil {
 		return nil, "the result is not an object"
 	}
-	if _, ok := top["sequence"]; !ok {
-		return result, ""
-	}
 	reason := ""
+	if _, ok := top["sequence"]; !ok {
+		// What acts is under a key the gate does not know: fail closed.
+		return nil, "the result of a kind that acts holds no sequence"
+	}
 	if check := contentCheck(tool.Kind); check == nil {
 		reason = "no content check is wired for the kind " + string(tool.Kind)
 	} else if named, refusal := check(result); refusal != nil {
 		reason = refusal.Error()
-	} else if _, place, v, err := g.decideNamed(ctx, g.core, set, caller, readingAll(named)); err != nil {
+		// The field the refusal lies in goes with the sequence: it may
+		// hold an entity id or a template.
+		if key := topKey(refusal.Place); key != "" {
+			delete(top, key)
+		}
+	} else if entities, place, v, err := g.decideNamed(ctx, g.core, set, caller, readingAll(named)); err != nil {
 		reason = "the registries could not be read: " + err.Error()
 	} else if v != nil {
 		reason = place + ": " + v.Refusal
+	} else {
+		for i := range entities {
+			entry.Rules = union(entry.Rules, entities[i].Rules)
+		}
 	}
 	if reason == "" {
 		return result, ""

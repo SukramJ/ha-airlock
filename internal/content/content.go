@@ -57,6 +57,13 @@ func (r *Refusal) Error() string {
 // configuration).
 var entityID = regexp.MustCompile(`^[a-z0-9_]{1,64}\.[a-z0-9_]{1,128}$`)
 
+// entityLike is every string Core may read as an entity id: its own test
+// (VALID_ENTITY_ID, core.py:189 @cb180946f06) has no length bound and Python's \d takes
+// digits of every script. A string of this form that is not of entityID's
+// form is refused where Core may read it as an entity, never passed as a
+// literal.
+var entityLike = regexp.MustCompile(`^[\p{Nd}a-z_]+\.[\p{Nd}a-z_]+$`)
+
 // indirect are the domains whose entities act through configuration the
 // check did not read: a script's or an automation's actions, a scene's
 // entities, a group's members (ADR 0008, decision 5).

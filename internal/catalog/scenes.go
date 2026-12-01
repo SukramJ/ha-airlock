@@ -332,9 +332,25 @@ func newSceneKey() (string, error) {
 // postScene replaces, or creates, the scene under the key with body.
 func postScene(ctx context.Context, core Core, key string, body json.RawMessage) error {
 	if err := core.Do(ctx, http.MethodPost, scenePath, key, body, nil); err != nil {
-		return fmt.Errorf("write the scene %s: %w", key, err)
+		return unanswered(fmt.Errorf("write the scene %s: %w", key, err))
 	}
 	return nil
+}
+
+// unanswered is the error of a write to an editor's configuration: one
+// Home Assistant answered with a status wrote nothing, since Core
+// validates before it stores (components/config/view.py:118-130
+// @cb180946f06); one whose answer was lost — a deadline, a broken
+// connection — may have been written, because Core finishes the write in
+// an executor once it has begun (:138), so it is unconfirmed, kept as made
+// and undone by its key. An undo of what was not written finds the object
+// other than the change left it and is refused.
+func unanswered(err error) error {
+	var answered *hacore.StatusError
+	if errors.As(err, &answered) {
+		return err
+	}
+	return &Unconfirmed{Err: fmt.Errorf("no answer, it may have been written: %w", err)}
 }
 
 // sceneHeld reads the scene under the key in the form a change records it:
@@ -379,8 +395,8 @@ func sceneEntityOf(ctx context.Context, core Core, key string) (string, error) {
 }
 
 // editorEntityOf waits for the entity of the domain's configuration under
-// the key: Core reloads in a task it does not await after it answers
-// (components/config/view.py:140-143 @cb180946f06).
+// the key: Core starts the reload in a task it does not await, then
+// answers (components/config/view.py:140-143 @cb180946f06).
 func editorEntityOf(ctx context.Context, core Core, domain, platform, key string) (string, error) {
 	for attempt := 0; ; attempt++ {
 		var entries []editorEntry

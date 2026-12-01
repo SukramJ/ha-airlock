@@ -34,7 +34,7 @@ var refusedScriptKeys = map[string]string{
 var scriptModes = []string{"parallel", "queued", "restart", "single"}
 
 // maxExceeded are the values of max_exceeded, upper case as Core makes
-// them (helpers/script.py:140; components/logger/const.py:19-28).
+// them (helpers/script.py:323; components/logger/const.py:19-28).
 var maxExceeded = []string{"CRITICAL", "FATAL", "ERROR", "WARNING", "WARN", "INFO", "DEBUG", "NOTSET", "SILENT"}
 
 // actionKeys are the keys of Core's ACTIONS_MAP (cv.:2192-2214): a step
@@ -333,7 +333,7 @@ type named struct{ id, place string }
 
 // serviceTargets reads the targets of a service call: target.entity_id or
 // a top-level entity_id, never both, since the top-level one overrides the
-// other in Core (helpers/service.py:348-352); at least one.
+// other in Core (helpers/service.py:349-353); at least one.
 func serviceTargets(place string, fields map[string]json.RawMessage) ([]named, *Refusal) {
 	var targets []named
 	if raw, ok := fields["target"]; ok {
@@ -519,7 +519,7 @@ func forEach(place string, raw json.RawMessage) *Refusal {
 }
 
 // parallel reads its branches: each a step or a list of steps
-// (cv.:2145-2170).
+// (cv.:2146-2171).
 func (c *scriptCheck) parallel(place string, fields map[string]json.RawMessage) *Refusal {
 	if r := closed(place, fields, stepKeys, "parallel"); r != nil {
 		return r
@@ -622,7 +622,7 @@ func (c *scriptCheck) entity(class *[]string, e named) {
 // take entities under keys of their own (ADR 0008, A service call), in an
 // alias, a trigger id or an item of for_each.
 func (c *scriptCheck) strayEntity(place, s string, key bool) *Refusal {
-	if !entityID.MatchString(s) || (!key && c.names[place]) {
+	if !entityLike.MatchString(s) || (!key && c.names[place]) {
 		return nil
 	}
 	if inData(place) {

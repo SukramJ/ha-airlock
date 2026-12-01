@@ -511,3 +511,19 @@ func pathString(path []node) string {
 	}
 	return b.String()
 }
+
+// A state Core may read as an entity id, but not of the form the check
+// reads — longer than its bound, or with a digit of another script — is
+// refused, not passed as a literal no rule decides.
+func TestScriptCheckRefusesAStateCoreMayReadAsAnUnreadEntity(t *testing.T) {
+	t.Parallel()
+	for _, state := range []string{"input_text." + strings.Repeat("a", 129), "input_text.١"} {
+		config, _ := json.Marshal(map[string]any{"sequence": []any{
+			map[string]any{"condition": "state", "entity_id": "light.a", "state": state},
+			map[string]any{"action": "light.turn_on", "target": map[string]any{"entity_id": "light.a"}},
+		}})
+		if named, r := content.Script(config); r == nil {
+			t.Errorf("%q passed: %+v", state, named)
+		}
+	}
+}

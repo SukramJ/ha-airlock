@@ -89,6 +89,10 @@ type Home struct {
 	// NoConfigEntity stores what a POST to a configuration store carries,
 	// but adds no entity: a Home Assistant that does not load the file.
 	NoConfigEntity bool
+	// DropConfigPostAnswer stores what a POST to a configuration store
+	// carries and closes the connection without an answer: a write whose
+	// answer was lost.
+	DropConfigPostAnswer bool
 	// FailConfigReads answers this many GETs of a configuration store,
 	// after the next POST to one, with 500.
 	FailConfigReads int
@@ -333,6 +337,12 @@ func (h *Home) config(w http.ResponseWriter, r *http.Request, store *configStore
 		h.failingReads = h.FailConfigReads
 		if !exists && !h.NoConfigEntity {
 			h.register(store, key, true)
+		}
+		if h.DropConfigPostAnswer {
+			if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
+				_ = conn.Close()
+			}
+			return
 		}
 		_, _ = io.WriteString(w, `{"result":"ok"}`)
 	case http.MethodDelete:

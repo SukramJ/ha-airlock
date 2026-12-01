@@ -109,8 +109,8 @@ the approved call is repeated:
   Events, devices, variables, scenes, `wait_template` and
   `wait_for_trigger` are refused;
 - a service call is `turn_on` or `turn_off` of `light`, `switch` or
-  `input_boolean`, its entities are in `target.entity_id` and of the
-  service's domain, and its `data` names no entity. A service ha-airlock
+  `input_boolean`, its entities are in `target.entity_id` or in an
+  `entity_id` beside `action` (not both) and of the service's domain, and its `data` names no entity. A service ha-airlock
   never calls (a shell command, a Python script, the Supervisor, backups,
   restarting Home Assistant) is refused whatever the rules say;
 - it names no entity of `script`, `automation`, `scene` or `group`, no

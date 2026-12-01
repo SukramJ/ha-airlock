@@ -304,7 +304,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	}
 	note := ""
 	if tool.Kind.Acts() {
-		if result, note = g.withholdUnreadable(runCtx, set, caller, tool, result); result == nil {
+		if result, note = g.withholdUnreadable(runCtx, set, caller, tool, result, entry); result == nil {
 			entry.Result = "error: " + note
 			return Outcome{Allowed: true, Message: "the configuration could not be read"}
 		}
@@ -865,7 +865,9 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		if object == "" {
 			object = plan.Object
 		}
-		if object == "" {
+		// A creation whose key is on record is undone by it, though it
+		// never learned its entity.
+		if object == "" && plan.Key == "" {
 			_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, "", v.Error(), nil)
 			return outcome
 		}

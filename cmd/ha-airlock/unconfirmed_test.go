@@ -6,6 +6,8 @@ package main
 import (
 	"maps"
 	"net/http"
+	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 
@@ -125,6 +127,55 @@ func TestServedCreationWrittenButNotLoadedIsUndone(t *testing.T) {
 				t.Fatalf("the store holds %v", held)
 			}
 		})
+	}
+}
+
+// A creation whose answer was lost may have been written: it is kept as
+// made, unconfirmed, and undone by its key.
+func TestServedCreationWhoseAnswerWasLostIsUndoneByItsKey(t *testing.T) {
+	t.Parallel()
+	for _, k := range creationKinds() {
+		t.Run(k.tool, func(t *testing.T) {
+			t.Parallel()
+			r, accessToken := k.start(t, nil)
+			r.home.Mu.Lock()
+			r.home.DropConfigPostAnswer = true
+			r.home.Mu.Unlock()
+
+			if text, isError := r.created(t, accessToken, k); isError || !strings.Contains(text, "may have been written") {
+				t.Fatalf("the creation: isError = %t, %s", isError, text)
+			}
+			journal := r.journal(t)
+			if len(journal) != 1 || journal[0].Failed != "" || journal[0].Unconfirmed == "" {
+				t.Fatalf("the journal holds %+v, want one change made and unconfirmed", journal)
+			}
+			if got := r.undo(t, journal[0].ID); got.status != http.StatusOK {
+				t.Fatalf("undo: status %d: %s", got.status, got.body)
+			}
+			if held := r.stored(k); len(held) != 0 {
+				t.Fatalf("after the undo the store holds %v", held)
+			}
+		})
+	}
+}
+
+// A scene creation recorded by 0.32.0 holds no key beside its states but
+// the key as the id of the state read back; the page still undoes it.
+func TestServedSceneCreationRecordedWithoutKeyIsUndone(t *testing.T) {
+	t.Parallel()
+	const stored = `{"id":"legacy","name":"Night","entities":{"light.allowed":"on"}}`
+	legacy := `[{"id":"0123456789abcdef0123456789abcdef","time":"2026-12-01T08:00:00Z","client":"` + testClientID +
+		`","tool":"scene_create","kind":"scene","object":"scene.legacy","after":{"name":"Night","entities":{"light.allowed":"on"}},"left":` + stored + `}]`
+	r, _ := startSceneServer(t, map[string]string{"legacy": stored}, func(env *environment) {
+		if err := os.WriteFile(filepath.Join(env.dataDir, "changes.json"), []byte(legacy), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	})
+	if got := r.undo(t, "0123456789abcdef0123456789abcdef"); got.status != http.StatusOK {
+		t.Fatalf("undo: status %d: %s", got.status, got.body)
+	}
+	if _, kept := r.storedScene("legacy"); kept {
+		t.Fatal("the scene was not deleted")
 	}
 }
 

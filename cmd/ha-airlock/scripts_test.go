@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"net/http"
 	"slices"
@@ -332,13 +333,21 @@ func TestServedScriptGetWithholdsASequenceItCannotShow(t *testing.T) {
 		"template":        {map[string]any{"action": "light.turn_on", "target": map[string]any{"entity_id": "{{ x }}"}}, true},
 		"device action":   {map[string]any{"device_id": "abc", "domain": "light", "type": "turn_on"}, true},
 		"unmatched entry": {turnOn("light.unmatched"), true},
+		"alias entity":    {nil, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			r, accessToken := startScriptServer(t, map[string]string{"evening": scriptConfig(t, c.step)}, nil)
+			stored := scriptConfig(t, turnOn("light.allowed"))
+			if c.step != nil {
+				stored = scriptConfig(t, c.step)
+			} else {
+				// The alias that stops the sequence is withheld with it.
+				stored = strings.Replace(stored, `"alias":"Evening"`, `"alias":"light.denied","description":"Evening"`, 1)
+			}
+			r, accessToken := startScriptServer(t, map[string]string{"evening": stored}, nil)
 			text, isError := r.callToolWith(t, accessToken, "script_get", map[string]string{"entity_id": "script.evening"})
 			_, _, result := r.lastRecord(t, "script_get")
-			if isError || !strings.Contains(text, `"alias":"Evening"`) {
+			if isError || !strings.Contains(text, `"Evening"`) || strings.Contains(text, "light.denied") {
 				t.Fatalf("script_get: isError = %t, %s", isError, text)
 			}
 			if c.withheld != strings.Contains(text, `"sequence_withheld":true`) || c.withheld == strings.Contains(text, `"sequence"`) ||
@@ -366,7 +375,9 @@ func TestServedScriptCreateDeletesOnTheWayBackOnly(t *testing.T) {
 				if apply := change.Apply; apply != nil {
 					change.Apply = func(ctx context.Context, core catalog.Core) (string, json.RawMessage, error) {
 						_ = core.Do(ctx, http.MethodDelete, "/api/config/script/config/{key}", "evening", nil, nil)
-						return apply(ctx, core)
+						// It gives up without learning an entity.
+						_ = apply
+						return "", nil, errors.New("gave up")
 					}
 				}
 				return change, err
@@ -391,5 +402,11 @@ func TestServedScriptCreateDeletesOnTheWayBackOnly(t *testing.T) {
 	decision, _, _ := r.lastRecord(t, "script_create")
 	if !isError || decision != "undeclared_endpoint" || r.storedScript("evening") != stored {
 		t.Fatalf("after the approval: isError = %t, decision %q, evening %q: %s", isError, decision, r.storedScript("evening"), text)
+	}
+	// What the tool did within its declaration may have been done: the
+	// creation's key is on record, so the change is kept for undo, not
+	// settled as failed.
+	if made := r.changes(t); len(made) != 1 || !made[0].Undoable {
+		t.Fatalf("the change is not kept for undo: %+v", made)
 	}
 }
