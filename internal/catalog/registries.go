@@ -468,15 +468,15 @@ func (r registry) create() Tool {
 		},
 		// What was created is taken back by deleting it, and only while
 		// nothing refers to it: a deletion takes every assignment with it.
-		Revert: func(ctx context.Context, core Core, object string, _, _ json.RawMessage) (Change, error) {
+		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
 			if r.unused == nil {
 				return Change{}, errors.New("a creation of " + r.noun.Indefinite() + " is not undone")
 			}
-			present, name, err := r.read(ctx, core, object)
+			present, name, err := r.read(ctx, core, rec.Object)
 			if err != nil {
 				return Change{}, err
 			}
-			if err := r.unused(ctx, core, object); err != nil {
+			if err := r.unused(ctx, core, rec.Object); err != nil {
 				return Change{}, err
 			}
 			before, err := json.Marshal(present)
@@ -484,12 +484,12 @@ func (r registry) create() Tool {
 				return Change{}, fmt.Errorf("encode the present state: %w", err)
 			}
 			return Change{
-				Sentence: phrase.Sentence{Form: phrase.Delete, Noun: r.noun, Object: object}, Object: object, Name: name, Before: before,
+				Sentence: phrase.Sentence{Form: phrase.Delete, Noun: r.noun, Object: rec.Object}, Object: rec.Object, Name: name, Before: before,
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
-					if err := core.Call(ctx, r.command+"/delete", map[string]string{r.idKey: object}, nil); err != nil {
+					if err := core.Call(ctx, r.command+"/delete", map[string]string{r.idKey: rec.Object}, nil); err != nil {
 						return "", nil, fmt.Errorf("%s/delete: %w", r.command, err)
 					}
-					return object, json.RawMessage(fmt.Sprintf(`{"deleted":%q}`, object)), nil
+					return rec.Object, json.RawMessage(fmt.Sprintf(`{"deleted":%q}`, rec.Object)), nil
 				},
 			}, nil
 		},
@@ -564,9 +564,9 @@ func (r registry) update() Tool {
 		// A change is taken back by writing the fields as they were. They
 		// were read from Home Assistant, so they pass unchecked; what they
 		// name is checked again, as it may be gone since.
-		Revert: func(ctx context.Context, core Core, object string, before, _ json.RawMessage) (Change, error) {
+		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
 			var recorded map[string]json.RawMessage
-			if err := json.Unmarshal(before, &recorded); err != nil {
+			if err := json.Unmarshal(rec.Before, &recorded); err != nil {
 				return Change{}, fmt.Errorf("the recorded state is not an object: %w", err)
 			}
 			fields := map[string]json.RawMessage{}
@@ -580,7 +580,7 @@ func (r registry) update() Tool {
 					return Change{}, err
 				}
 			}
-			return r.planUpdate(ctx, core, object, fields)
+			return r.planUpdate(ctx, core, rec.Object, fields)
 		},
 	}
 }
@@ -810,9 +810,9 @@ func entityUpdate() Tool {
 		},
 		// A change is taken back by writing the three fields as they were,
 		// and only into an area that still exists.
-		Revert: func(ctx context.Context, core Core, object string, before, _ json.RawMessage) (Change, error) {
+		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
 			var recorded map[string]json.RawMessage
-			if err := json.Unmarshal(before, &recorded); err != nil {
+			if err := json.Unmarshal(rec.Before, &recorded); err != nil {
 				return Change{}, fmt.Errorf("the recorded state is not an object: %w", err)
 			}
 			fields := map[string]json.RawMessage{}
@@ -824,7 +824,7 @@ func entityUpdate() Tool {
 			if err := areaExists(ctx, core, fields["area_id"]); err != nil {
 				return Change{}, err
 			}
-			return planEntityUpdate(ctx, core, object, fields)
+			return planEntityUpdate(ctx, core, rec.Object, fields)
 		},
 	}
 }

@@ -299,7 +299,7 @@ func withoutID(state json.RawMessage) (json.RawMessage, error) {
 	return json.Marshal(fields)
 }
 
-// keyOf returns the key a recorded configuration holds.
+// keyOf returns the key a configuration recorded by 0.32.0 holds.
 func keyOf(state json.RawMessage) (string, error) {
 	var held struct {
 		ID string `json:"id"`
@@ -331,11 +331,40 @@ func postScene(ctx context.Context, core Core, key string, body json.RawMessage)
 	return nil
 }
 
+// sceneHeld reads the scene under the key in the form a change records it:
+// without its id, which is the key. The journal holds the key beside the
+// state (catalog.Change.Key), so a state read back and a state asked for
+// compare alike.
+func sceneHeld(ctx context.Context, core Core, key string) (json.RawMessage, error) {
+	config, err := sceneConfig(ctx, core, key)
+	if err != nil {
+		return nil, err
+	}
+	return withoutID(config)
+}
+
 // sceneLeft reads what Core holds under the key once a write has run.
 func sceneLeft(key string) func(ctx context.Context, core Core, _ string) (json.RawMessage, error) {
 	return func(ctx context.Context, core Core, _ string) (json.RawMessage, error) {
-		return sceneConfig(ctx, core, key)
+		return sceneHeld(ctx, core, key)
 	}
+}
+
+// sceneRecorded returns the key of a recorded scene change and the state
+// Core holds under it now, in the form the change recorded its states:
+// without the id where the key is on record, with it in a change recorded
+// by 0.32.0, whose states held the key as their id. from is that change's
+// state that holds the id.
+func sceneRecorded(ctx context.Context, core Core, rec Recorded, from json.RawMessage) (key string, present json.RawMessage, err error) {
+	if rec.Key != "" {
+		present, err = sceneHeld(ctx, core, rec.Key)
+		return rec.Key, present, err
+	}
+	if key, err = keyOf(from); err != nil {
+		return "", nil, err
+	}
+	present, err = sceneConfig(ctx, core, key)
+	return key, present, err
 }
 
 // sceneEntityOf waits for the entity of the scene under the key.
@@ -403,7 +432,7 @@ func sceneCreate() Tool {
 			}
 			return Change{
 				Sentence: phrase.Sentence{Form: phrase.Create, Noun: sceneNoun},
-				After:    after, Left: sceneLeft(key),
+				Key:      key, After: after, Left: sceneLeft(key),
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 					// A POST on a key that is taken replaces that scene.
 					var absent *hacore.StatusError
@@ -417,9 +446,11 @@ func sceneCreate() Tool {
 					if err := postScene(ctx, core, key, after); err != nil {
 						return "", nil, err
 					}
+					// Written, the scene is on record under its key and can
+					// be undone, whether or not its entity appears.
 					entity, err := sceneEntityOf(ctx, core, key)
 					if err != nil {
-						return "", nil, err
+						return "", nil, &Unconfirmed{Err: err}
 					}
 					return entity, json.RawMessage(fmt.Sprintf(`{"created":%q}`, entity)), nil
 				},
@@ -427,18 +458,19 @@ func sceneCreate() Tool {
 		},
 		// What was created is taken back by deleting it under the key the
 		// journal holds (ADR 0008, step 2, decision 2).
-		Revert: func(ctx context.Context, core Core, object string, _, after json.RawMessage) (Change, error) {
-			key, err := keyOf(after)
+		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
+			key, present, err := sceneRecorded(ctx, core, rec, rec.Held)
 			if err != nil {
 				return Change{}, err
 			}
-			present, err := sceneConfig(ctx, core, key)
-			if err != nil {
-				return Change{}, err
+			// A creation whose entity never appeared is named by its key.
+			object := rec.Object
+			if object == "" {
+				object = key
 			}
 			return Change{
 				Sentence: phrase.Sentence{Form: phrase.Delete, Noun: sceneNoun, Object: object},
-				Object:   object, Before: present,
+				Object:   rec.Object, Key: key, Before: present,
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 					if err := core.Do(ctx, http.MethodDelete, scenePath, key, nil, nil); err != nil {
 						return "", nil, fmt.Errorf("delete the scene %s: %w", key, err)
@@ -484,7 +516,7 @@ func sceneUpdate() Tool {
 			if err != nil {
 				return Change{}, err
 			}
-			before, err := sceneConfig(ctx, core, key)
+			before, err := sceneHeld(ctx, core, key)
 			if err != nil {
 				return Change{}, err
 			}
@@ -495,17 +527,13 @@ func sceneUpdate() Tool {
 			return planScene(entity, name, key, before, after)
 		},
 		// A change is taken back by posting the recorded state again,
-		// under the key it holds: the entity may have been renamed since.
-		Revert: func(ctx context.Context, core Core, object string, before, _ json.RawMessage) (Change, error) {
-			key, err := keyOf(before)
+		// under the recorded key: the entity may have been renamed since.
+		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
+			key, present, err := sceneRecorded(ctx, core, rec, rec.Before)
 			if err != nil {
 				return Change{}, err
 			}
-			present, err := sceneConfig(ctx, core, key)
-			if err != nil {
-				return Change{}, err
-			}
-			return planScene(object, "", key, present, before)
+			return planScene(rec.Object, "", key, present, rec.Before)
 		},
 	}
 }
@@ -541,8 +569,8 @@ func sceneReplaced(before json.RawMessage, fields map[string]json.RawMessage) (j
 }
 
 // planScene plans replacing the scene under the key: before is what Core
-// holds, after what the write leaves, id included; the body posted is
-// after without its id.
+// holds, after what the write leaves; the body posted is after without an
+// id, which only a change recorded by 0.32.0 still holds.
 func planScene(entity, name, key string, before, after json.RawMessage) (Change, error) {
 	body, err := withoutID(after)
 	if err != nil {
@@ -550,7 +578,7 @@ func planScene(entity, name, key string, before, after json.RawMessage) (Change,
 	}
 	return Change{
 		Sentence: phrase.Sentence{Form: phrase.Change, Noun: sceneNoun, Object: entity},
-		Object:   entity, Name: name, Before: before, After: after, Left: sceneLeft(key),
+		Object:   entity, Name: name, Key: key, Before: before, After: after, Left: sceneLeft(key),
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 			if err := postScene(ctx, core, key, body); err != nil {
 				return "", nil, err

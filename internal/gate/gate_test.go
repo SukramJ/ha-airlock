@@ -53,7 +53,7 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 		tool.Handler, tool.Kind = nil, catalog.KindHelper
 		tool.Class = rules.Configure(string(catalog.KindHelper))
 		tool.Subjects = catalog.Subjects{Source: catalog.SourceCreated, Creates: "input_boolean"}
-		tool.Revert = func(context.Context, catalog.Core, string, json.RawMessage, json.RawMessage) (catalog.Change, error) {
+		tool.Revert = func(context.Context, catalog.Core, catalog.Recorded) (catalog.Change, error) {
 			return catalog.Change{}, errors.New("the probe has no way back")
 		}
 		tool.Plan = func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {

@@ -777,8 +777,8 @@ func (d helperDomain) create() Tool {
 			return d.planCreate(state)
 		},
 		// What was created is taken back by deleting it.
-		Revert: func(ctx context.Context, core Core, object string, _, _ json.RawMessage) (Change, error) {
-			return d.planDelete(ctx, core, object)
+		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
+			return d.planDelete(ctx, core, rec.Object)
 		},
 	}
 }
@@ -919,12 +919,12 @@ func (d helperDomain) update() Tool {
 			return d.planUpdate(ctx, core, entity, state)
 		},
 		// A change is taken back by writing the recorded state again.
-		Revert: func(ctx context.Context, core Core, object string, before, _ json.RawMessage) (Change, error) {
-			state, err := d.recorded(before)
+		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
+			state, err := d.recorded(rec.Before)
 			if err != nil {
 				return Change{}, err
 			}
-			return d.planUpdate(ctx, core, object, state)
+			return d.planUpdate(ctx, core, rec.Object, state)
 		},
 	}
 }
@@ -960,8 +960,8 @@ func (d helperDomain) remove() Tool {
 		},
 		// A deletion is taken back by creating the helper again. The
 		// entity it gets is Home Assistant's choice.
-		Revert: func(ctx context.Context, core Core, object string, before, _ json.RawMessage) (Change, error) {
-			state, err := d.recorded(before)
+		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
+			state, err := d.recorded(rec.Before)
 			if err != nil {
 				return Change{}, err
 			}
@@ -972,8 +972,8 @@ func (d helperDomain) remove() Tool {
 				return Change{}, fmt.Errorf("config/entity_registry/list: %w", err)
 			}
 			for i := range entries {
-				if entries[i].EntityID == object {
-					return Change{}, fmt.Errorf("%s exists again", object)
+				if entries[i].EntityID == rec.Object {
+					return Change{}, fmt.Errorf("%s exists again", rec.Object)
 				}
 			}
 			return d.planCreate(state)

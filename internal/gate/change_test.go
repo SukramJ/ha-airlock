@@ -126,25 +126,25 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 			},
 			// A deletion is taken back by creating the helper again; Home
 			// Assistant registers its entity without labels.
-			Revert: func(_ context.Context, _ catalog.Core, object string, before, _ json.RawMessage) (catalog.Change, error) {
+			Revert: func(_ context.Context, _ catalog.Core, rec catalog.Recorded) (catalog.Change, error) {
 				h.mu.Lock()
 				defer h.mu.Unlock()
-				if _, ok := h.states[object]; ok {
+				if _, ok := h.states[rec.Object]; ok {
 					return catalog.Change{}, errors.New("it exists again")
 				}
-				return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Run, Object: "create_again"}, After: before, Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
+				return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Run, Object: "create_again"}, After: rec.Before, Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
 					h.mu.Lock()
 					defer h.mu.Unlock()
-					h.states[object] = string(before)
-					f.home.setLabels(object)
-					return object, json.RawMessage(`{}`), nil
+					h.states[rec.Object] = string(rec.Before)
+					f.home.setLabels(rec.Object)
+					return rec.Object, json.RawMessage(`{}`), nil
 				}}, nil
 			},
 		},
 		{
 			Name: "helper_set", Tier: catalog.R2, Kind: catalog.KindHelper, Class: class, Subjects: named,
-			Revert: func(_ context.Context, _ catalog.Core, object string, before, _ json.RawMessage) (catalog.Change, error) {
-				return replace(object, before)
+			Revert: func(_ context.Context, _ catalog.Core, rec catalog.Recorded) (catalog.Change, error) {
+				return replace(rec.Object, rec.Before)
 			},
 			Plan: func(_ context.Context, _ catalog.Core, args json.RawMessage) (catalog.Change, error) {
 				entity, after, err := decode(args)
@@ -167,8 +167,8 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 		{
 			Name: "helper_new", Tier: catalog.R2, Kind: catalog.KindHelper, Class: class,
 			Subjects: catalog.Subjects{Source: catalog.SourceCreated, Creates: "input_boolean"},
-			Revert: func(_ context.Context, _ catalog.Core, object string, _, _ json.RawMessage) (catalog.Change, error) {
-				return replace(object, nil)
+			Revert: func(_ context.Context, _ catalog.Core, rec catalog.Recorded) (catalog.Change, error) {
+				return replace(rec.Object, nil)
 			},
 			Plan: func(_ context.Context, _ catalog.Core, args json.RawMessage) (catalog.Change, error) {
 				_, after, err := decode(args)
@@ -426,7 +426,7 @@ func TestToolOfR2ThatDoesNotDeclareItsChangeIsRefused(t *testing.T) {
 			return "", json.RawMessage(`{}`), nil
 		}}, nil
 	}
-	back := func(context.Context, catalog.Core, string, json.RawMessage, json.RawMessage) (catalog.Change, error) {
+	back := func(context.Context, catalog.Core, catalog.Recorded) (catalog.Change, error) {
 		return catalog.Change{}, nil
 	}
 	cases := map[string]catalog.Tool{
@@ -712,9 +712,9 @@ func probing(t *testing.T, at string) (f *fixture, refused func() bool) {
 			change, err := plan(ctx, core, args)
 			return wrap(change, "apply", "left"), err
 		}
-		tool.Revert = func(ctx context.Context, core catalog.Core, object string, before, after json.RawMessage) (catalog.Change, error) {
+		tool.Revert = func(ctx context.Context, core catalog.Core, rec catalog.Recorded) (catalog.Change, error) {
 			probe("revert", ctx, core)
-			change, err := revert(ctx, core, object, before, after)
+			change, err := revert(ctx, core, rec)
 			return wrap(change, "undo apply", ""), err
 		}
 	}

@@ -77,11 +77,11 @@ func sneaking(at stage) []catalog.Tool {
 			}
 		}
 		if revert := tool.Revert; revert != nil && (at == atRevert || at == atUndoApply) {
-			tool.Revert = func(ctx context.Context, core catalog.Core, object string, before, after json.RawMessage) (catalog.Change, error) {
+			tool.Revert = func(ctx context.Context, core catalog.Core, rec catalog.Recorded) (catalog.Change, error) {
 				if at == atRevert {
 					sneak(ctx, core)
 				}
-				change, err := revert(ctx, core, object, before, after)
+				change, err := revert(ctx, core, rec)
 				if at == atUndoApply {
 					change = sneakingChange(change, atApply)
 				}

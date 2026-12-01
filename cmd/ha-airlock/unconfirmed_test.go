@@ -1,0 +1,154 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package main
+
+import (
+	"maps"
+	"net/http"
+	"strings"
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
+)
+
+// creationKind is a kind of configuration whose creation the guards below
+// drive through the running server: its tool, the arguments of a creation
+// the rules allow, and how a test starts the server and reads the store.
+type creationKind struct {
+	tool  string
+	args  map[string]any
+	start func(t *testing.T, change func(*environment)) (*running, string)
+	store func(h *provisiontest.Home) map[string]string
+}
+
+func creationKinds() []creationKind {
+	return []creationKind{{
+		tool: "scene_create",
+		args: map[string]any{"name": "Night", "entities": map[string]any{"light.allowed": "on"}},
+		start: func(t *testing.T, change func(*environment)) (*running, string) {
+			t.Helper()
+			return startSceneServer(t, map[string]string{}, change)
+		},
+		store: func(h *provisiontest.Home) map[string]string { return h.Scenes },
+	}}
+}
+
+// created approves a creation and repeats it, and returns the answer.
+func (r *running) created(t *testing.T, accessToken string, k creationKind) (string, bool) {
+	t.Helper()
+	text, isError := r.callToolWith(t, accessToken, k.tool, k.args)
+	waiting := r.waitingScenes(t)
+	if isError || len(waiting) != 1 {
+		t.Fatalf("call before the approval: isError = %t, %d waiting, %s", isError, len(waiting), text)
+	}
+	if got := r.decide(t, waiting[0].ID, true); got.status != http.StatusOK {
+		t.Fatalf("approve: status %d: %s", got.status, got.body)
+	}
+	return r.callToolWith(t, accessToken, k.tool, k.args)
+}
+
+func (r *running) stored(k creationKind) map[string]string {
+	r.home.Mu.Lock()
+	defer r.home.Mu.Unlock()
+	return maps.Clone(k.store(r.home))
+}
+
+// A creation Home Assistant accepted, whose entity never appears, is made:
+// the answer names the key it was written under, the journal keeps it as
+// made with its key, and the page takes it back. The control: a POST Home
+// Assistant refuses is a change that was not made, which the page cannot
+// undo, and the store was never written.
+func TestServedCreationWrittenButNotLoadedIsUndone(t *testing.T) {
+	t.Parallel()
+	for _, k := range creationKinds() {
+		t.Run(k.tool, func(t *testing.T) {
+			t.Parallel()
+			r, accessToken := k.start(t, nil)
+			r.home.Mu.Lock()
+			r.home.NoConfigEntity = true
+			r.home.CoreResults["config/entity_registry/list"] = "[]"
+			r.home.Mu.Unlock()
+
+			text, isError := r.created(t, accessToken, k)
+			journal := r.journal(t)
+			if len(journal) != 1 {
+				t.Fatalf("the journal holds %+v", journal)
+			}
+			made := journal[0]
+			if isError || made.Key == "" || !strings.Contains(text, `"written":"`+made.Key+`"`) || !strings.Contains(text, made.ID) {
+				t.Fatalf("answer (isError = %t): %s; want the key %q and the change %s", isError, text, made.Key, made.ID)
+			}
+			if made.Failed != "" || made.Unconfirmed == "" {
+				t.Fatalf("the journal does not hold the creation as made and unconfirmed: %+v", made)
+			}
+			if held := r.stored(k); len(held) != 1 {
+				t.Fatalf("the store holds %v", held)
+			}
+			listed := r.changes(t)
+			if len(listed) != 1 || !listed[0].Undoable {
+				t.Fatalf("the page offers no undo: %+v", listed)
+			}
+			if got := r.undo(t, listed[0].ID); got.status != http.StatusOK {
+				t.Fatalf("undo: status %d: %s", got.status, got.body)
+			}
+			if held := r.stored(k); len(held) != 0 {
+				t.Fatalf("after the undo the store holds %v", held)
+			}
+		})
+		t.Run(k.tool+"/refused", func(t *testing.T) {
+			t.Parallel()
+			r, accessToken := k.start(t, nil)
+			r.home.Mu.Lock()
+			r.home.RefuseConfigPost = true
+			r.home.Mu.Unlock()
+
+			if _, isError := r.created(t, accessToken, k); !isError {
+				t.Fatal("a refused write was answered as made")
+			}
+			journal := r.journal(t)
+			if len(journal) != 1 || journal[0].Failed == "" || journal[0].Unconfirmed != "" {
+				t.Fatalf("the journal holds %+v, want one failed change", journal)
+			}
+			if got := r.undo(t, journal[0].ID); got.status != http.StatusConflict {
+				t.Fatalf("undo of a change not made: status %d: %s", got.status, got.body)
+			}
+			if held := r.stored(k); len(held) != 0 {
+				t.Fatalf("the store holds %v", held)
+			}
+		})
+	}
+}
+
+// A creation whose state cannot be read back is undone by the key the
+// journal recorded before the write, not by a key the held state would
+// have to carry.
+func TestServedCreationWhoseReadBackFailsIsUndoneByItsKey(t *testing.T) {
+	t.Parallel()
+	for _, k := range creationKinds() {
+		t.Run(k.tool, func(t *testing.T) {
+			t.Parallel()
+			r, accessToken := k.start(t, nil)
+			r.home.Mu.Lock()
+			r.home.FailConfigReads = 1
+			r.home.Mu.Unlock()
+
+			if text, isError := r.created(t, accessToken, k); isError {
+				t.Fatalf("the creation: %s", text)
+			}
+			journal := r.journal(t)
+			if len(journal) != 1 || len(journal[0].Left) != 0 {
+				t.Fatalf("the journal holds %+v, want no state read back", journal)
+			}
+			if got := r.undo(t, journal[0].ID); got.status != http.StatusOK {
+				t.Fatalf("undo: status %d: %s", got.status, got.body)
+			}
+			if journal[0].Key == "" {
+				t.Fatalf("the journal holds no key: %+v", journal[0])
+			}
+			if held := r.stored(k); len(held) != 0 {
+				t.Fatalf("after the undo the store holds %v", held)
+			}
+		})
+	}
+}

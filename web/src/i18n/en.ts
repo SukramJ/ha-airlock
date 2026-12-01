@@ -79,6 +79,7 @@ export const en = {
   "changes.title.deleted": "Deleted {what}",
   "changes.title.changed": "Changed {what}",
   "changes.not_made": "— not made: {reason}",
+  "changes.unconfirmed": "— written, but not confirmed: {reason}",
   "changes.undone": "— undone",
   "changes.details": "Before and after",
   "changes.column.before": "Before",

@@ -15,6 +15,7 @@ import (
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
 )
 
@@ -123,19 +124,13 @@ func (r *running) putScene(key, stored string) {
 }
 
 // journal reads the journal of changes of the running server.
-func (r *running) journal(t *testing.T) []struct {
-	Tool  string          `json:"tool"`
-	After json.RawMessage `json:"after"`
-} {
+func (r *running) journal(t *testing.T) []changes.Change {
 	t.Helper()
 	data, err := os.ReadFile(filepath.Join(r.dataDir, "changes.json")) //nolint:gosec // test file below t.TempDir
 	if err != nil {
 		t.Fatalf("the journal of changes: %v", err)
 	}
-	var out []struct {
-		Tool  string          `json:"tool"`
-		After json.RawMessage `json:"after"`
-	}
+	var out []changes.Change
 	if err := json.Unmarshal(data, &out); err != nil {
 		t.Fatalf("the journal of changes: %v", err)
 	}
@@ -325,11 +320,9 @@ func TestServedSceneWritePostsTheApprovedStateAndIsUndone(t *testing.T) {
 			approved := journal[0].After
 			if c.tool == "scene_update" {
 				var fields map[string]json.RawMessage
-				if err := json.Unmarshal(approved, &fields); err != nil || string(fields["id"]) != `"s1"` {
-					t.Fatalf("the approved state after: %s", approved)
+				if err := json.Unmarshal(approved, &fields); err != nil || fields["id"] != nil || journal[0].Key != "s1" {
+					t.Fatalf("the approved state after: %s, key %q; want no id in it and the key s1 beside it", approved, journal[0].Key)
 				}
-				delete(fields, "id")
-				approved, _ = json.Marshal(fields)
 			}
 			if posted[0] != string(approved) {
 				t.Fatalf("Home Assistant was sent\n%s\nthe owner approved\n%s", posted[0], approved)

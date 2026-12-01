@@ -79,6 +79,7 @@ export const de: Record<keyof typeof en, string> = {
   "changes.title.deleted": "{what} gelöscht",
   "changes.title.changed": "{what} geändert",
   "changes.not_made": "— nicht ausgeführt: {reason}",
+  "changes.unconfirmed": "— geschrieben, aber nicht bestätigt: {reason}",
   "changes.undone": "— rückgängig gemacht",
   "changes.details": "Vorher und nachher",
   "changes.column.before": "Vorher",

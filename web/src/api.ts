@@ -371,6 +371,8 @@ export interface MadeChange {
   client_name?: string;
   tool: string;
   failed?: string;
+  // Why a write Home Assistant accepted was not confirmed; it was made.
+  unconfirmed?: string;
   undone?: { by: string; time: string };
   undoable: boolean;
   change: ChangeView;

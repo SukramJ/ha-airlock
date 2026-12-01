@@ -253,3 +253,27 @@ func TestSettleNotesTheObjectOrTheFailure(t *testing.T) {
 		t.Fatalf("failed change after settling: %+v", got)
 	}
 }
+
+// A key recorded with the change and a write noted as unconfirmed are on
+// disk, and an unconfirmed change is not a failed one.
+func TestKeyAndUnconfirmedAreKeptOnDisk(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "changes.json")
+	j := open(t, path)
+	creation := update("")
+	creation.Before, creation.Key = nil, "evening"
+	created, err := j.Record(context.Background(), creation)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Unconfirm(context.Background(), created.ID, "no entity yet"); err != nil {
+		t.Fatalf("unconfirm: %v", err)
+	}
+	if err := j.Unconfirm(context.Background(), "no-such-id", "x"); !errors.Is(err, changes.ErrUnknown) {
+		t.Fatalf("unknown id: %v", err)
+	}
+	got, _ := open(t, path).Get(created.ID)
+	if got.Key != "evening" || got.Unconfirmed != "no entity yet" || got.Failed != "" {
+		t.Fatalf("after reopening: %+v", got)
+	}
+}

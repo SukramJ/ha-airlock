@@ -115,13 +115,16 @@ func fieldsOf(state json.RawMessage) (map[string]json.RawMessage, bool) {
 // what the object was, After what Home Assistant held after the write (read
 // back where it was), which is what an undo compares the present with.
 type madeChange struct {
-	ID         string        `json:"id"`
-	Time       time.Time     `json:"time"`
-	Client     string        `json:"client"`
-	ClientName string        `json:"client_name,omitempty"`
-	Tool       string        `json:"tool"`
-	Failed     string        `json:"failed,omitempty"`
-	Undone     *changes.Undo `json:"undone,omitempty"`
+	ID         string    `json:"id"`
+	Time       time.Time `json:"time"`
+	Client     string    `json:"client"`
+	ClientName string    `json:"client_name,omitempty"`
+	Tool       string    `json:"tool"`
+	Failed     string    `json:"failed,omitempty"`
+	// Unconfirmed says why a write Home Assistant accepted could not be
+	// confirmed; the change was made and can be undone.
+	Unconfirmed string        `json:"unconfirmed,omitempty"`
+	Undone      *changes.Undo `json:"undone,omitempty"`
 	// Undoable says the change was made and not taken back; whether the
 	// object is still as it left it is checked when the undo is asked.
 	Undoable bool        `json:"undoable"`
@@ -144,7 +147,7 @@ func (a *API) changeList(w http.ResponseWriter, _ *http.Request, _ string) {
 		}
 		out = append(out, madeChange{
 			ID: m.ID, Time: m.Time.UTC(), Client: m.Client, ClientName: names[m.Client], Tool: m.Tool,
-			Failed: m.Failed, Undone: undone, Undoable: m.Failed == "" && m.Undone == nil,
+			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Undone: undone, Undoable: m.Failed == "" && m.Undone == nil,
 			Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held()}),
 		})
 	}

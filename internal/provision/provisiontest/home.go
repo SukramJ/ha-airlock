@@ -73,6 +73,48 @@ type Home struct {
 	Scenes map[string]string
 	// SceneBodies are the bodies of the scene POSTs, as they arrived.
 	SceneBodies []string
+	// Scripts, when not nil, is the script store behind
+	// /api/config/script/config/{key}, as Scenes, but a POST stores the
+	// body as it came, without the key, and GET answers it so
+	// (components/config/view.py:184-188, config/script.py:56-64
+	// @cb180946f06). A new script's entity script.<key> of the platform
+	// script is added to config/entity_registry/list.
+	Scripts map[string]string
+	// ScriptBodies are the bodies of the script POSTs, as they arrived.
+	ScriptBodies []string
+	// RefuseConfigPost answers every POST to a configuration store 400,
+	// as Core answers a configuration that does not validate, and stores
+	// nothing.
+	RefuseConfigPost bool
+	// NoConfigEntity stores what a POST to a configuration store carries,
+	// but adds no entity: a Home Assistant that does not load the file.
+	NoConfigEntity bool
+	// FailConfigReads answers this many GETs of a configuration store,
+	// after the next POST to one, with 500.
+	FailConfigReads int
+	// failingReads counts down FailConfigReads once a POST has run.
+	failingReads int
+}
+
+// configStore is one of Core's configuration editors the stand-in keeps.
+type configStore struct {
+	prefix, domain, platform string
+	// idInBody says the store holds the key as the config's id, as the
+	// scene editor does.
+	idInBody bool
+	items    func(h *Home) map[string]string
+	bodies   func(h *Home) *[]string
+}
+
+var configStores = []configStore{
+	{
+		prefix: "/api/config/scene/config/", domain: "scene", platform: "homeassistant", idInBody: true,
+		items: func(h *Home) map[string]string { return h.Scenes }, bodies: func(h *Home) *[]string { return &h.SceneBodies },
+	},
+	{
+		prefix: "/api/config/script/config/", domain: "script", platform: "script",
+		items: func(h *Home) map[string]string { return h.Scripts }, bodies: func(h *Home) *[]string { return &h.ScriptBodies },
+	},
 }
 
 // NewHome starts the stand-in; it stops with the test.
@@ -229,12 +271,17 @@ func (h *Home) coreREST(w http.ResponseWriter, r *http.Request) {
 	h.Mu.Lock()
 	h.CoreRequests = append(h.CoreRequests, request)
 	canned, ok := h.CoreREST[request]
-	scenes := h.Scenes != nil
 	h.Mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
-	if key, scene := strings.CutPrefix(r.URL.Path, scenePrefix); scene && scenes && !ok {
-		h.scene(w, r, key)
-		return
+	for i := range configStores {
+		store := &configStores[i]
+		h.Mu.Lock()
+		kept := store.items(h) != nil
+		h.Mu.Unlock()
+		if key, in := strings.CutPrefix(r.URL.Path, store.prefix); in && kept && !ok {
+			h.config(w, r, store, key)
+			return
+		}
 	}
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
@@ -244,21 +291,24 @@ func (h *Home) coreREST(w http.ResponseWriter, r *http.Request) {
 	_, _ = io.WriteString(w, canned)
 }
 
-// scenePrefix is the path of Core's scene configuration, before the key.
-const scenePrefix = "/api/config/scene/config/"
-
-// scene answers the scene store for the key, unescaped as Core's router
+// config answers the store for the key, unescaped as Core's router
 // unescapes it.
-func (h *Home) scene(w http.ResponseWriter, r *http.Request, key string) {
+func (h *Home) config(w http.ResponseWriter, r *http.Request, store *configStore, key string) {
 	h.Mu.Lock()
 	defer h.Mu.Unlock()
 	notFound := func() {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"message":"Resource not found"}`)
 	}
-	stored, exists := h.Scenes[key]
+	items := store.items(h)
+	stored, exists := items[key]
 	switch r.Method {
 	case http.MethodGet:
+		if h.failingReads > 0 {
+			h.failingReads--
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		if !exists {
 			notFound()
 			return
@@ -267,17 +317,22 @@ func (h *Home) scene(w http.ResponseWriter, r *http.Request, key string) {
 	case http.MethodPost:
 		body, err := io.ReadAll(r.Body)
 		var fields map[string]any
-		if err != nil || json.Unmarshal(body, &fields) != nil || fields == nil {
+		if err != nil || json.Unmarshal(body, &fields) != nil || fields == nil || h.RefuseConfigPost {
 			w.WriteHeader(http.StatusBadRequest)
 			_, _ = io.WriteString(w, `{"message":"Invalid JSON specified."}`)
 			return
 		}
-		h.SceneBodies = append(h.SceneBodies, string(body))
-		fields["id"] = key
-		value, _ := json.Marshal(fields)
-		h.Scenes[key] = string(value)
-		if !exists {
-			h.registerScene(key, true)
+		bodies := store.bodies(h)
+		*bodies = append(*bodies, string(body))
+		value := body
+		if store.idInBody {
+			fields["id"] = key
+			value, _ = json.Marshal(fields)
+		}
+		items[key] = string(value)
+		h.failingReads = h.FailConfigReads
+		if !exists && !h.NoConfigEntity {
+			h.register(store, key, true)
 		}
 		_, _ = io.WriteString(w, `{"result":"ok"}`)
 	case http.MethodDelete:
@@ -285,17 +340,17 @@ func (h *Home) scene(w http.ResponseWriter, r *http.Request, key string) {
 			notFound()
 			return
 		}
-		delete(h.Scenes, key)
-		h.registerScene(key, false)
+		delete(items, key)
+		h.register(store, key, false)
 		_, _ = io.WriteString(w, `{"result":"ok"}`)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
 }
 
-// registerScene adds the entity of the scene under the key to the canned
-// entity registry list, or takes it out. Called with Mu held.
-func (h *Home) registerScene(key string, add bool) {
+// register adds the entity of the store's object under the key to the
+// canned entity registry list, or takes it out. Called with Mu held.
+func (h *Home) register(store *configStore, key string, add bool) {
 	if h.CoreResults == nil {
 		h.CoreResults = map[string]string{}
 	}
@@ -305,14 +360,14 @@ func (h *Home) registerScene(key string, add bool) {
 	}
 	kept := entries[:0]
 	for _, e := range entries {
-		if e["platform"] == "homeassistant" && e["unique_id"] == key {
+		if e["platform"] == store.platform && e["unique_id"] == key {
 			continue
 		}
 		kept = append(kept, e)
 	}
 	if add {
 		kept = append(kept, map[string]any{
-			"entity_id": "scene." + key, "platform": "homeassistant", "unique_id": key, "name": nil, "original_name": key,
+			"entity_id": store.domain + "." + key, "platform": store.platform, "unique_id": key, "name": nil, "original_name": key,
 			"labels": []string{},
 		})
 	}
