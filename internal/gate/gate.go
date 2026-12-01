@@ -164,6 +164,9 @@ type Gate struct {
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
+	// unchecked are kinds whose content check a test took away; empty in
+	// production.
+	unchecked map[catalog.Kind]bool
 }
 
 // bucket is one client's allowance of calls: it holds at most a minute's

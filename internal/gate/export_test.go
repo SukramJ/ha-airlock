@@ -23,6 +23,17 @@ func (g *Gate) SetLimit(profile string, perMinute int) {
 	g.limits[profile] = perMinute
 }
 
+// WithoutContentCheck takes the content check of the kind away from this
+// gate, so that a test reaches the branch a kind without one takes.
+func (g *Gate) WithoutContentCheck(kind catalog.Kind) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.unchecked == nil {
+		g.unchecked = map[catalog.Kind]bool{}
+	}
+	g.unchecked[kind] = true
+}
+
 // ContentChecked reports whether the gate has a content check wired for
 // configuration of the kind.
 func ContentChecked(kind catalog.Kind) bool { return contentCheck(kind) != nil }

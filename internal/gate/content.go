@@ -28,8 +28,44 @@ func contentCheck(kind catalog.Kind) func(json.RawMessage) (content.Named, *cont
 		return content.Scene
 	case catalog.KindScript:
 		return content.Script
+	case catalog.KindAutomation:
+		return content.Automation
 	default:
 		return nil
+	}
+}
+
+// check is the content check the gate uses for the kind: contentCheck,
+// unless a test took it away to reach the fail-closed branch.
+func (g *Gate) check(kind catalog.Kind) func(json.RawMessage) (content.Named, *content.Refusal) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.unchecked[kind] {
+		return nil
+	}
+	return contentCheck(kind)
+}
+
+// acting is what a read of configuration of a kind that acts holds of what
+// acts: the keys, those of them that are always there, and the flag a read
+// sets in their place when it cannot show them.
+type acting struct {
+	keys, required []string
+	flag           string
+}
+
+// actingOf returns the keys that act for the kind; a kind that acts and is
+// not here has every read withheld whole (fail closed).
+func actingOf(kind catalog.Kind) (acting, bool) {
+	switch kind {
+	case catalog.KindScript:
+		return acting{keys: []string{"sequence"}, required: []string{"sequence"}, flag: "sequence_withheld"}, true
+	case catalog.KindAutomation:
+		// components/automation/config.py:85-105 at cb180946f06: triggers
+		// and actions are required, conditions are not.
+		return acting{keys: []string{"triggers", "conditions", "actions"}, required: []string{"triggers", "actions"}, flag: "content_withheld"}, true
+	default:
+		return acting{}, false
 	}
 }
 
@@ -94,17 +130,18 @@ func topKey(place string) string {
 	return place
 }
 
-// withheldKey is the key a read of configuration that acts sets, in place
-// of the configuration's sequence, when it cannot show that sequence.
-const withheldKey = "sequence_withheld"
-
 // withholdUnreadable passes a read of configuration that acts through the
-// check of its kind, as a write is (ADR 0008 step 3 plan, section 4). A
-// sequence is not a list the filter can drop items of: where the check
-// refuses the configuration, or one entity it names is not one the client
-// may read, the sequence is left out whole and the result says so, with
-// the reason for the audit record only. A kind without a check withholds
-// it too: fail closed. The configuration's other fields are passed.
+// check of its kind, as a write is (ADR 0008 step 3 plan, section 4; step 5
+// plan, section 4). What acts — a script's sequence, an automation's
+// triggers, conditions and actions — is not a list the filter can drop
+// items of: where the check refuses the configuration, or one entity it
+// names is not one the client may read, every key that acts is left out
+// and the result says so under the kind's flag, with the reason for the
+// audit record only. The check stops at its first refusal, so it vouches
+// for no part it did not reach. A kind without a check withholds them too,
+// and a kind whose keys the gate does not know, or a result without the
+// keys that are always there, is not shown at all: fail closed. The
+// configuration's other fields are passed.
 func (g *Gate) withholdUnreadable(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
 	result json.RawMessage, entry *audit.Entry,
 ) (shown json.RawMessage, note string) {
@@ -113,16 +150,22 @@ func (g *Gate) withholdUnreadable(ctx context.Context, set []rules.Rule, caller 
 		return nil, "the result is not an object"
 	}
 	reason := ""
-	if _, ok := top["sequence"]; !ok {
-		// What acts is under a key the gate does not know: fail closed.
-		return nil, "the result of a kind that acts holds no sequence"
+	keys, ok := actingOf(tool.Kind)
+	if !ok {
+		return nil, "the gate does not know which keys of the kind " + string(tool.Kind) + " act"
 	}
-	if check := contentCheck(tool.Kind); check == nil {
+	for _, key := range keys.required {
+		if _, ok := top[key]; !ok {
+			// What acts is under a key the gate does not know: fail closed.
+			return nil, "the result of a kind that acts holds no " + key
+		}
+	}
+	if check := g.check(tool.Kind); check == nil {
 		reason = "no content check is wired for the kind " + string(tool.Kind)
 	} else if named, refusal := check(result); refusal != nil {
 		reason = refusal.Error()
-		// The field the refusal lies in goes with the sequence: it may
-		// hold an entity id or a template.
+		// The field the refusal lies in goes with what acts: it may hold
+		// an entity id or a template.
 		if key := topKey(refusal.Place); key != "" {
 			delete(top, key)
 		}
@@ -138,14 +181,16 @@ func (g *Gate) withholdUnreadable(ctx context.Context, set []rules.Rule, caller 
 	if reason == "" {
 		return result, ""
 	}
-	delete(top, "sequence")
-	top[withheldKey] = json.RawMessage("true")
+	for _, key := range keys.keys {
+		delete(top, key)
+	}
+	top[keys.flag] = json.RawMessage("true")
 	out, err := json.Marshal(top)
 	if err != nil {
 		return nil, "the result could not be encoded"
 	}
 	message, _ := redact.String(reason)
-	return out, "sequence withheld: " + message
+	return out, strings.Join(keys.keys, ", ") + " withheld: " + message
 }
 
 // readingAll is what a read of configuration does with the entities it
@@ -171,7 +216,7 @@ func readingAll(named content.Named) content.Named {
 func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
 	args, after json.RawMessage, entry *audit.Entry,
 ) ([]approval.Entity, *Outcome) {
-	check := contentCheck(tool.Kind)
+	check := g.check(tool.Kind)
 	if check == nil {
 		entry.Decision, entry.Result = "content_unchecked", "refused: no content check is wired for the kind "+string(tool.Kind)
 		return nil, &Outcome{Message: "ha-airlock cannot read what this configuration would do, so it writes none"}

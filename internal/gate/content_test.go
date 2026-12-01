@@ -34,7 +34,9 @@ func TestEveryCatalogueToolOfAKindThatActsHasAContentCheck(t *testing.T) {
 
 // A tool that writes configuration of a kind that acts, but for which the
 // gate has no content check, is refused even where the rules would ask:
-// nothing waits for the owner and nothing is written (fail closed).
+// nothing waits for the owner and nothing is written (fail closed). Every
+// kind that acts has its check, so this gate has the automation's taken
+// away.
 func TestConfigurationThatActsWithoutAContentCheckIsRefused(t *testing.T) {
 	t.Parallel()
 	var runs atomic.Int32
@@ -42,10 +44,8 @@ func TestConfigurationThatActsWithoutAContentCheckIsRefused(t *testing.T) {
 	script.Name, script.Kind = "automation_probe", catalog.KindAutomation
 	script.Class = rules.Configure(string(catalog.KindAutomation))
 	script.Subjects = catalog.Subjects{Source: catalog.SourceCreated, Creates: "automation"}
-	if gate.ContentChecked(catalog.KindAutomation) {
-		t.Fatal("the gate has a check for automations; this test needs a kind that acts without one")
-	}
 	f := newFixture(t, with(changeRules(), rules.Ask, script.Class), script)
+	f.gate.WithoutContentCheck(catalog.KindAutomation)
 
 	out := f.call(t, localClient, "automation_probe", `{}`)
 
