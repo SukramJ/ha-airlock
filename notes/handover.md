@@ -43,9 +43,13 @@ appended to; the history is in git.
     `on`, as before step 0.
 - Not performable on the instance: open point 1 (G7 is its proof).
 
-**Next:** remove the two measuring rules (the owner's choice after the
-scene measurement); then ADR 0008 step 5 (automations, triggers):
-Fable plans it in a fresh session.
+**Next:** the owner removes the two measuring rules (the owner's choice
+after the scene measurement). ADR 0008 step 5 (automations, triggers)
+is planned by Fable in `notes/adr0008-step5-plan.md`; the owner decided
+all five points as recommended (section 8): one PR `0.34.0-dev`, server
+key of 32 hex characters, `automation_get` withholds all three lists,
+no `initial_state`, the test automation created switched on. Build it in
+a fresh session, commits in the plan's section 7 order.
 
 ## Before: 2026-12-01 — ADR 0008 step 3 (scripts) built, 0.33.0-dev
 
