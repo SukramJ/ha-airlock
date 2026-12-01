@@ -3,7 +3,51 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — ADR 0008 step 3 (scripts) built, 0.33.0-dev
+## 2026-12-01 — 0.33.0-dev measured: scripts create, refuse, run, update, undo
+
+- PR #123 merged; the App ran 0.33.0-dev (the four script tools were
+  served after `/mcp` reconnected). Measured with the owner at the
+  sidebar, plan §8, object `script.ha_airlock_test_script`; rules for
+  every client: `measure-script-configure` (`configure:script` ask,
+  subject `domains: ["script"]`) and `measure-test-helper-control`
+  (`control` allow, the test helper). The owner was told first that
+  `scripts.yaml` loses its comments, and agreed.
+  - Step 0: twelve editor scripts; `script_list` and `entities_list
+    domain=script` list the same twelve. The helper was `on`; switched
+    `off` before step 1 so that the run in step 3 shows.
+  - Step 1: parked; the owner saw the sentence, the difference, the
+    entity with its rule and use, and the note. Approved, repeated:
+    `created`. `script_get` equals the approved state (alias, `mode:
+    single`, the two steps); state `off`, `last_triggered` null.
+  - Step 2, negative controls, each refused before parking with its
+    place, none of the four keys exists afterwards: a second target
+    `input_boolean.trockner_lauft` (`sequence[0].target.entity_id[1]`,
+    rules); `{{ }}` in `data` (`sequence[0].data["x"]`, template); a
+    `script.turn_on` step (`sequence[0].target.entity_id`, domain
+    script); a `shell_command` step (`sequence[0].action`, never).
+  - Step 3 and the control of step 4: the owner ran the script from
+    Home Assistant's UI. `last_triggered` 11:01:23.195, the helper `on`
+    at 11:01:23.197, the script `off` at 11:02:23.199: 60.004 s.
+  - Step 4: the rename parked first, approved, then the owner started
+    the script and the call was repeated: `last_triggered`
+    11:03:46.767, `unavailable` then `off` at 11:03:56.35: 9.59 s. A
+    write stops the running instances (ADR 0008) — measured.
+  - Step 5: the owner undid the rename and then the create before the
+    rename's undo could be read on its own. Core's history
+    (`/api/history/period`) carries it: at 11:06:19.626 the entity is
+    back to `ha-airlock test script`; at 11:06:25.473 it is removed.
+    Afterwards `GET /api/config/script/config/ha_airlock_test_script`
+    → 404, `script_get` → `config/entity_registry/get` not_found, the
+    entity is in neither the states nor the registry.
+  - Step 6: the twelve script entity ids equal step 0. The helper is
+    `on`, as before step 0.
+- Not performable on the instance: open point 1 (G7 is its proof).
+
+**Next:** remove the two measuring rules (the owner's choice after the
+scene measurement); then ADR 0008 step 5 (automations, triggers):
+Fable plans it in a fresh session.
+
+## Before: 2026-12-01 — ADR 0008 step 3 (scripts) built, 0.33.0-dev
 
 - Branch `feature/adr0008-step3-scripts`, one PR as the owner decided:
   the shared path first (key on record, `catalog.Recorded`,
