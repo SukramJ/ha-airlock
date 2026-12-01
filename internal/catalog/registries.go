@@ -380,7 +380,7 @@ func (r registry) list() Tool {
 		Tier:        R0,
 		Class:       rules.Read, Subjects: Subjects{Source: SourceListed, Of: r.target},
 		Result:      Shape{Items: r.plural, ID: r.idKey},
-		Endpoints:   []string{"websocket: " + r.command + "/list"},
+		Endpoints:   []Endpoint{Command(r.command + "/list")},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {},\n  \"additionalProperties\": false\n}"),
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
 			if given, err := decodeFields(args); err != nil || len(given) != 0 {
@@ -407,21 +407,21 @@ func (r registry) list() Tool {
 
 func (r registry) create() Tool {
 	name := strings.TrimSuffix(r.idKey, "_id")
-	endpoints := []string{"websocket: " + r.command + "/create", "websocket: " + r.command + "/list"}
+	endpoints := []Endpoint{Command(r.command + "/create"), Command(r.command + "/list")}
 	note, subjects := "", Subjects{Source: SourceCreated}
 	switch r.kind {
 	case KindArea:
-		endpoints = append(endpoints, "websocket: config/floor_registry/list")
+		endpoints = append(endpoints, Command("config/floor_registry/list"))
 		subjects = Subjects{Source: SourceCreated, Of: rules.TargetArea, Places: placeFloor}
 	case KindLabel:
 		note = " Home Assistant gives the label its id from the name; no label is created while a label one of the owner's rules names is missing."
 		// The undo of a label's creation also reads which areas carry it.
-		endpoints = append(endpoints, "websocket: config/area_registry/list (undo only)")
+		endpoints = append(endpoints, Command("config/area_registry/list").UndoOnly())
 	default:
 	}
 	if r.unused != nil {
-		endpoints = append(endpoints, "websocket: "+r.command+"/delete (undo only)",
-			"websocket: config/entity_registry/list (undo only)", "websocket: config/device_registry/list (undo only)")
+		endpoints = append(endpoints, Command(r.command+"/delete").UndoOnly(),
+			Command("config/entity_registry/list").UndoOnly(), Command("config/device_registry/list").UndoOnly())
 	}
 	return Tool{
 		Name:        name + "_create",
@@ -520,11 +520,11 @@ func (r registry) named(args json.RawMessage) ([]string, error) {
 
 func (r registry) update() Tool {
 	name := strings.TrimSuffix(r.idKey, "_id")
-	endpoints := []string{"websocket: " + r.command + "/list", "websocket: " + r.command + "/update"}
+	endpoints := []Endpoint{Command(r.command + "/list"), Command(r.command + "/update")}
 	release, subjects := " The owner's rules decide which "+name+"s may be changed.", Subjects{Source: SourceNamed, Of: r.target, Named: r.named}
 	switch r.kind {
 	case KindArea:
-		endpoints = append(endpoints, "websocket: config/floor_registry/list")
+		endpoints = append(endpoints, Command("config/floor_registry/list"))
 		subjects.Places = placeFloor
 	case KindLabel:
 		release = " A label that one of the owner's rules names is not changed."
@@ -624,7 +624,7 @@ func floorList() Tool {
 		Tier:        R0,
 		Class:       rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetFloor},
 		Result:      Shape{Items: "floors", ID: "floor_id"},
-		Endpoints:   []string{"websocket: config/floor_registry/list"},
+		Endpoints:   []Endpoint{Command("config/floor_registry/list")},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {},\n  \"additionalProperties\": false\n}"),
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
 			if given, err := decodeFields(args); err != nil || len(given) != 0 {
@@ -768,8 +768,8 @@ func entityUpdate() Tool {
 		Tier:  R2,
 		Class: rules.Configure(string(KindEntity)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: namedEntity, Places: placeArea},
 		Kind: KindEntity,
-		Endpoints: []string{
-			"websocket: config/entity_registry/get", "websocket: config/area_registry/list", "websocket: config/entity_registry/update",
+		Endpoints: []Endpoint{
+			Command("config/entity_registry/get"), Command("config/area_registry/list"), Command("config/entity_registry/update"),
 		},
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n    "+
 			`"entity_id": {"type": "string", "pattern": "^[a-z0-9_]{1,64}\\.[a-z0-9_]{1,128}$", "description": "The entity, for example light.kitchen."}`+

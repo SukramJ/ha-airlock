@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"strings"
 	"testing"
 
@@ -72,6 +73,9 @@ type helperHome struct {
 	items    []map[string]any
 	registry []map[string]any
 	sent     []string
+	// stateful makes create, update and delete change the stored items,
+	// as Home Assistant does.
+	stateful bool
 }
 
 func newHelperHome() *helperHome {
@@ -133,13 +137,46 @@ func (h *helperHome) Call(_ context.Context, command string, params, out any) er
 			domain = h.domain
 		}
 		h.registry = append(h.registry, map[string]any{"entity_id": domain + ".movie_night", "platform": domain, "unique_id": "movie_night"})
+		if h.stateful {
+			item := map[string]any{}
+			_ = json.Unmarshal(raw, &item)
+			item["id"] = "movie_night"
+			h.items = append(h.items, item)
+		}
 		return answer(map[string]any{"id": "movie_night", "name": "Movie night"})
 	case "input_boolean/update", "input_boolean/delete":
+		if h.stateful {
+			item := map[string]any{}
+			_ = json.Unmarshal(raw, &item)
+			id := item[h.itemKey()]
+			delete(item, h.itemKey())
+			for i := range h.items {
+				if h.items[i]["id"] == id {
+					if strings.HasSuffix(command, "/delete") {
+						h.items = append(h.items[:i], h.items[i+1:]...)
+						h.registry = slices.DeleteFunc(h.registry, func(e map[string]any) bool { return e["unique_id"] == id && e["platform"] == h.domainOr() })
+					} else {
+						item["id"] = id
+						h.items[i] = item
+					}
+					break
+				}
+			}
+		}
 		return answer(nil)
 	default:
 		return errors.New("unexpected command " + command)
 	}
 }
+
+func (h *helperHome) domainOr() string {
+	if h.domain != "" {
+		return h.domain
+	}
+	return "input_boolean"
+}
+
+func (h *helperHome) itemKey() string { return h.domainOr() + "_id" }
 
 // writes returns what the home was sent that changes something.
 func (h *helperHome) writes() []string {
@@ -159,7 +196,8 @@ func plan(t *testing.T, home *helperHome, name, args string) (catalog.Change, er
 	if !ok {
 		t.Fatalf("no tool %s", name)
 	}
-	return tool.Plan(context.Background(), home, json.RawMessage(args))
+	change, err := tool.Plan(context.Background(), declared(t, name, home, false), json.RawMessage(args))
+	return declaredChange(t, name, change, false), err
 }
 
 func TestHelperListGivesEachHelperWithItsEntity(t *testing.T) {
@@ -167,7 +205,7 @@ func TestHelperListGivesEachHelperWithItsEntity(t *testing.T) {
 	home := newHelperHome()
 	tool, _ := catalog.Lookup("input_boolean_list")
 
-	out, err := tool.Handler(context.Background(), home, nil)
+	out, err := tool.Handler(context.Background(), declared(t, "input_boolean_list", home, false), nil)
 
 	want := `{"helpers":[{"entity_id":"input_boolean.guests","configuration":{"icon":"mdi:account","name":"Guest mode"}},` +
 		`{"entity_id":"input_boolean.party","configuration":{"name":"Party"}}]}`
@@ -294,7 +332,8 @@ func TestHelperToolsPlanTheWayBack(t *testing.T) {
 	t.Parallel()
 	revert := func(home *helperHome, name, object, before, after string) (catalog.Change, error) {
 		tool, _ := catalog.Lookup(name)
-		return tool.Revert(context.Background(), home, object, json.RawMessage(before), json.RawMessage(after))
+		change, err := tool.Revert(context.Background(), declared(t, name, home, true), object, json.RawMessage(before), json.RawMessage(after))
+		return declaredChange(t, name, change, true), err
 	}
 
 	home := newHelperHome()
@@ -439,7 +478,7 @@ func TestTextHelperThatHoldsASecretIsWithheldAndNotChanged(t *testing.T) {
 	}
 
 	tool, _ := catalog.Lookup("input_text_list")
-	out, err := tool.Handler(context.Background(), home, json.RawMessage(`{}`))
+	out, err := tool.Handler(context.Background(), declared(t, "input_text_list", home, false), json.RawMessage(`{}`))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -461,5 +500,86 @@ func TestTextHelperThatHoldsASecretIsWithheldAndNotChanged(t *testing.T) {
 	}
 	if got := home.writes(); len(got) != 0 {
 		t.Errorf("wrote %v", got)
+	}
+}
+
+// Do refuses: this stand-in speaks no REST.
+func (*helperHome) Do(context.Context, string, string, string, any, any) error {
+	return errors.New("this stand-in speaks no REST")
+}
+
+// homeOf is newHelperHome for the helpers of domain: its items and their
+// entities.
+func homeOf(domain string) *helperHome {
+	home := newHelperHome()
+	home.domain, home.stateful = domain, true
+	for i, id := range []string{"guest_mode", "party"} {
+		item := map[string]any{}
+		_ = json.Unmarshal([]byte(helperCases[domain]), &item)
+		item["id"], item["name"] = id, []string{"Guest mode", "Party"}[i]
+		home.items[i] = item
+	}
+	for _, entry := range home.registry {
+		if entry["platform"] == "input_boolean" {
+			entry["platform"] = domain
+			entry["entity_id"] = strings.Replace(entry["entity_id"].(string), "input_boolean.", domain+".", 1)
+		}
+	}
+	return home
+}
+
+// Every tool of every helper domain is driven through each part of its
+// code — the plan, the write, the reading back and the way back — held
+// to what it declares: the gate's confinement refuses nothing a helper
+// tool needs.
+func TestEveryHelperToolSendsOnlyWhatItDeclares(t *testing.T) {
+	t.Parallel()
+	for domain, fields := range helperCases {
+		named := strings.Replace(fields, "{", `{"entity_id":"`+domain+`.guests",`, 1)
+		steps := []struct {
+			tool, args string
+			undo       func(object string, change catalog.Change) (string, string, string)
+		}{
+			{tool: domain + "_create", args: fields, undo: func(object string, c catalog.Change) (string, string, string) {
+				return object, "", string(c.After)
+			}},
+			{tool: domain + "_update", args: named, undo: func(object string, c catalog.Change) (string, string, string) {
+				return object, string(c.Before), string(c.After)
+			}},
+			{tool: domain + "_delete", args: `{"entity_id":"` + domain + `.party"}`, undo: func(object string, c catalog.Change) (string, string, string) {
+				return object, string(c.Before), ""
+			}},
+		}
+		for _, step := range steps {
+			home := homeOf(domain)
+			change, err := plan(t, home, step.tool, step.args)
+			if err != nil {
+				t.Errorf("%s: plan: %v", step.tool, err)
+				continue
+			}
+			object, _, err := change.Apply(context.Background(), home)
+			if err != nil {
+				t.Errorf("%s: apply: %v", step.tool, err)
+				continue
+			}
+			if change.Left != nil {
+				if _, err := change.Left(context.Background(), home, object); err != nil {
+					t.Errorf("%s: left: %v", step.tool, err)
+				}
+			}
+
+			// The way back starts from what the change left.
+			tool, _ := catalog.Lookup(step.tool)
+			object, before, after := step.undo(object, change)
+			back, err := tool.Revert(context.Background(), declared(t, step.tool, home, true), object, json.RawMessage(before), json.RawMessage(after))
+			if err != nil {
+				t.Errorf("%s: revert: %v", step.tool, err)
+				continue
+			}
+			back = declaredChange(t, step.tool, back, true)
+			if _, _, err := back.Apply(context.Background(), home); err != nil {
+				t.Errorf("%s: apply the way back: %v", step.tool, err)
+			}
+		}
 	}
 }

@@ -28,6 +28,17 @@ App the file is `/data/audit.jsonl`.
   not recorded. A list for which no rule allows reading is not run: its
   `decision` is `deny`, its `result` `refused: no rule allows it`, and it
   carries no `omitted`.
+- A call whose tool tried to send Home Assistant a command, a service or a REST
+  path it does not declare (`docs/tools.md`) has the `decision`
+  `undeclared_endpoint`, and its `result` names the request — also a
+  write a plan tried to send, since a plan made before the approval only
+  reads. The request did not reach Home Assistant, and nothing of the
+  tool's answer was returned. Where requests within the declaration had
+  gone out before, the `result` says so. A change whose write was refused this way is kept in the
+  journal for undo wherever its object is known, since the tool may have
+  written within its declaration first; the `result` then names the
+  change. An undo refused for the same reason is an entry with `event`
+  `change_undone` whose `result` begins with `not undone: refused:`.
 - An entry with `event` `rules` records a change to the owner's rules:
   `decision` is `created`, `applied`, `accepted` or `reset`, `approver`
   the administrator (empty for the set the first start creates), and

@@ -6,6 +6,7 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"strings"
 	"testing"
 
@@ -37,7 +38,7 @@ func runTool(t *testing.T, name, args, result string) (out string, core *recordi
 		t.Fatalf("tool %s is not in the catalogue", name)
 	}
 	core = &recordingCore{result: result}
-	raw, err := tool.Handler(context.Background(), core, json.RawMessage(args))
+	raw, err := tool.Handler(context.Background(), declared(t, name, core, false), json.RawMessage(args))
 	return string(raw), core, err
 }
 
@@ -74,7 +75,7 @@ func TestDiagnosticToolsSendTheCommandTheyDeclare(t *testing.T) {
 			t.Errorf("%s %s: sent %v with %v, want %s with %s", tc.tool, tc.args, core.commands, core.params, tc.command, tc.params)
 		}
 		tool, _ := catalog.Lookup(tc.tool)
-		if len(tool.Endpoints) != 1 || tool.Endpoints[0] != "websocket: "+tc.command {
+		if len(tool.Endpoints) != 1 || tool.Endpoints[0] != catalog.Command(tc.command) {
 			t.Errorf("%s declares %v but sends %s", tc.tool, tool.Endpoints, tc.command)
 		}
 	}
@@ -152,4 +153,9 @@ func TestLogbookEventsLimitsWhatItReturnsAndSaysSo(t *testing.T) {
 			t.Errorf("%s: %d events, truncated %t; want %d, %t", tc.args, len(got.Events), got.Truncated, tc.want, tc.truncated)
 		}
 	}
+}
+
+// Do refuses: this stand-in speaks no REST.
+func (*recordingCore) Do(context.Context, string, string, string, any, any) error {
+	return errors.New("this stand-in speaks no REST")
 }

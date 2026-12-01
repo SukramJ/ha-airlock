@@ -5,6 +5,8 @@ package hacore_test
 
 import (
 	"context"
+	"errors"
+	"net/http"
 	"os"
 	"strings"
 	"testing"
@@ -62,4 +64,44 @@ func TestLiveCurrentUser(t *testing.T) {
 	} else {
 		t.Logf("unknown command: %v", err)
 	}
+}
+
+// TestLiveRESTReadsWithTheSameToken runs the REST client against a real
+// Home Assistant, with the variables of TestLiveCurrentUser. It only reads:
+// Core's API root, which answers only an accepted token, and the
+// configuration of a scene that does not exist, which Core answers 404.
+func TestLiveRESTReadsWithTheSameToken(t *testing.T) {
+	url, tokenFile := os.Getenv("HA_AIRLOCK_LIVE_URL"), os.Getenv("HA_AIRLOCK_LIVE_TOKEN_FILE")
+	if url == "" || tokenFile == "" {
+		t.Skip("HA_AIRLOCK_LIVE_URL and HA_AIRLOCK_LIVE_TOKEN_FILE are not set")
+	}
+	token, err := os.ReadFile(tokenFile) //nolint:gosec // the path is the developer's own setting
+	if err != nil {
+		t.Fatalf("read token file: %v", err)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+	defer cancel()
+	base := "http" + strings.TrimSuffix(strings.TrimPrefix(url, "ws"), "/api/websocket")
+
+	var root struct {
+		Message string `json:"message"`
+	}
+	if err := hacore.NewREST(base, strings.TrimSpace(string(token))).Do(ctx, http.MethodGet, "/api/", "", nil, &root); err != nil {
+		t.Fatalf("GET /api/: %v", err)
+	}
+	t.Logf("GET /api/: %q", root.Message)
+
+	// The negative control of the line above: a token Core does not
+	// accept is answered 401.
+	var status *hacore.StatusError
+	err = hacore.NewREST(base, "not-a-token").Do(ctx, http.MethodGet, "/api/", "", nil, nil)
+	if !errors.As(err, &status) || status.Status != http.StatusUnauthorized {
+		t.Fatalf("GET /api/ with a wrong token: %v", err)
+	}
+
+	err = hacore.NewREST(base, strings.TrimSpace(string(token))).Do(ctx, http.MethodGet, "/api/config/scene/config/{key}", "ha_airlock_no_such_scene", nil, nil)
+	if !errors.As(err, &status) || status.Status != http.StatusNotFound {
+		t.Fatalf("GET of a scene that does not exist: %v", err)
+	}
+	t.Logf("GET of a scene that does not exist: %v", err)
 }

@@ -27,7 +27,7 @@ func systemLogList() Tool {
 			"newest first: logger name, message, level, source, count and timestamps.",
 		Tier:  R0,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
-		Endpoints: []string{"websocket: system_log/list"},
+		Endpoints: []Endpoint{Command("system_log/list")},
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {

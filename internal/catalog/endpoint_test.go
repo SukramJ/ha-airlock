@@ -1,0 +1,114 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package catalog_test
+
+import (
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/catalog"
+)
+
+// Every tool declares what it sends in a shape the gate can enforce: no
+// endpoint that admits nothing, no command that calls any service, no
+// path that could be read as another.
+func TestEveryDeclaredEndpointIsOneTheGateCanEnforce(t *testing.T) {
+	t.Parallel()
+	for _, tool := range catalog.All() {
+		for _, e := range tool.Endpoints {
+			if !e.Valid() {
+				t.Errorf("tool %s declares %s, which is not a valid endpoint", tool.Name, e)
+			}
+		}
+	}
+}
+
+func TestEndpointValidity(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		e    catalog.Endpoint
+		want bool
+	}{
+		{catalog.Command("config/area_registry/list"), true},
+		{catalog.Command(""), false},
+		{catalog.Command("call_service"), false},
+		{catalog.Service("light", "turn_on"), true},
+		{catalog.Service("light", ""), false},
+		{catalog.Service("light.x", "turn_on"), false},
+		{catalog.REST("GET", "/api/config/scene/config/{key}"), true},
+		{catalog.REST("get", "/api/config/scene/config/{key}"), false},
+		{catalog.REST("GET", "api/config"), false},
+		{catalog.REST("GET", "/api//config"), false},
+		{catalog.REST("GET", "/api/../config"), false},
+		{catalog.REST("GET", "/api/config?x=1"), false},
+		{catalog.REST("GET", "/api/config#x"), false},
+		{catalog.REST("GET", "/api/%2e%2e/config"), false},
+		{catalog.REST("GET", "/api/{key}/{key}"), false},
+		{catalog.REST("GET", "/api/x{key}"), false},
+		{catalog.Endpoint{}, false},
+	}
+	for _, c := range cases {
+		if got := c.e.Valid(); got != c.want {
+			t.Errorf("%s: valid = %t, want %t", c.e, got, c.want)
+		}
+	}
+}
+
+func TestEndpointAdmitsExactlyWhatItDeclares(t *testing.T) {
+	t.Parallel()
+	list := catalog.Command("config/area_registry/list")
+	if !list.AdmitsCommand("config/area_registry/list", "", "") || list.AdmitsCommand("config/area_registry/update", "", "") {
+		t.Error("a command endpoint admits another command, or not its own")
+	}
+	if catalog.Command("call_service").AdmitsCommand("call_service", "homeassistant", "restart") {
+		t.Error("a command endpoint admits any service")
+	}
+	on := catalog.Service("light", "turn_on")
+	if !on.AdmitsCommand("call_service", "light", "turn_on") {
+		t.Error("a service endpoint does not admit its service")
+	}
+	for _, s := range [][2]string{{"light", "turn_off"}, {"lock", "turn_on"}, {"", ""}} {
+		if on.AdmitsCommand("call_service", s[0], s[1]) {
+			t.Errorf("light.turn_on admits %s.%s", s[0], s[1])
+		}
+	}
+	if on.AdmitsCommand("light/turn_on", "", "") {
+		t.Error("a service endpoint admits a command")
+	}
+
+	scene := catalog.REST("GET", "/api/config/scene/config/{key}")
+	if !scene.AdmitsREST("GET", "/api/config/scene/config/{key}", "1700000000") {
+		t.Error("a REST endpoint does not admit its own path with a key")
+	}
+	refused := []struct{ method, path, key string }{
+		{"POST", "/api/config/scene/config/{key}", "1"},
+		{"GET", "/api/config/script/config/{key}", "1"},
+		{"GET", "/api/config/scene/config/1", ""},
+		{"GET", "/api/config/scene/config/{key}", ""},
+		{"GET", "/api/config/scene/config/{key}", "."},
+		{"GET", "/api/config/scene/config/{key}", ".."},
+	}
+	for _, r := range refused {
+		if scene.AdmitsREST(r.method, r.path, r.key) {
+			t.Errorf("%s admits %s %s with key %q", scene, r.method, r.path, r.key)
+		}
+	}
+	if catalog.REST("GET", "/api/config").AdmitsREST("GET", "/api/config", "x") {
+		t.Error("a path without a key segment takes a key")
+	}
+}
+
+func TestEndpointsReadAsTheToolListShowsThem(t *testing.T) {
+	t.Parallel()
+	for e, want := range map[catalog.Endpoint]string{
+		catalog.Command("system_log/list"):                      "websocket: system_log/list",
+		catalog.Service("light", "turn_on"):                     "websocket: call_service (light.turn_on)",
+		catalog.REST("POST", "/api/config/scene/config/{key}"):  "rest: POST /api/config/scene/config/{key}",
+		catalog.Command("config/area_registry/list").UndoOnly(): "websocket: config/area_registry/list (undo only)",
+		catalog.Command("x/update").Noted("labels").UndoOnly():  "websocket: x/update (labels, undo only)",
+	} {
+		if got := e.String(); got != want {
+			t.Errorf("%q, want %q", got, want)
+		}
+	}
+}

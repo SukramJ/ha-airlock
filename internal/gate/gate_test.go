@@ -1225,3 +1225,8 @@ func TestClientWithTooManyWaitingCallsIsToldSo(t *testing.T) {
 		t.Fatalf("sixth call = %+v, %d waiting", last, len(f.approvals.Pending()))
 	}
 }
+
+// Do refuses: this stand-in speaks no REST.
+func (*home) Do(context.Context, string, string, string, any, any) error {
+	return errors.New("this stand-in speaks no REST")
+}

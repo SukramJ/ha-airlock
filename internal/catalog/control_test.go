@@ -57,7 +57,7 @@ func TestControlToolsCallTheirOneServiceOnTheOneEntity(t *testing.T) {
 		if err != nil || len(action.Entities) != 1 || action.Entities[0] != entity || !strings.HasSuffix(action.Sentence.In(phrase.English), " "+entity) {
 			t.Errorf("%s: action = %+v, %v", name, action, err)
 		}
-		if !strings.Contains(tool.Endpoints[0], domain+"."+service) {
+		if len(tool.Endpoints) != 1 || tool.Endpoints[0] != catalog.Service(domain, service) {
 			t.Errorf("%s declares %v, not its service", name, tool.Endpoints)
 		}
 	}

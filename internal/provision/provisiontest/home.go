@@ -56,6 +56,13 @@ type Home struct {
 	// CoreMessages are the same commands with what they carried: the
 	// type, a space, and the message as it arrived.
 	CoreMessages []string
+	// CoreREST are canned answers of Core's REST API, by method, a space
+	// and the path as it arrived. A request without one is answered 404,
+	// as Core answers a configuration it does not hold.
+	CoreREST map[string]string
+	// CoreRequests are the REST requests Core received with the access
+	// token: the method, a space and the path.
+	CoreRequests []string
 }
 
 // NewHome starts the stand-in; it stops with the test.
@@ -70,6 +77,7 @@ func NewHome(t *testing.T) *Home {
 	mux.HandleFunc("POST /auth/login_flow/flow-1", h.submitLogin)
 	mux.HandleFunc("POST /auth/token", h.token)
 	mux.Handle("/api/websocket", hacoretest.HandlerFunc(AccessToken, h.coreCommand))
+	mux.HandleFunc("/api/", h.coreREST)
 	h.Core = httptest.NewServer(mux)
 	t.Cleanup(h.Core.Close)
 
@@ -198,6 +206,27 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 	h.Services = append(h.Services, cmd.Domain+"."+cmd.Service)
 	h.Mu.Unlock()
 	return `null`, ""
+}
+
+// coreREST answers Core's REST API: the access token only, a canned answer
+// or Core's 404.
+func (h *Home) coreREST(w http.ResponseWriter, r *http.Request) {
+	if r.Header.Get("Authorization") != "Bearer "+AccessToken {
+		w.WriteHeader(http.StatusUnauthorized)
+		return
+	}
+	request := r.Method + " " + r.URL.EscapedPath()
+	h.Mu.Lock()
+	h.CoreRequests = append(h.CoreRequests, request)
+	canned, ok := h.CoreREST[request]
+	h.Mu.Unlock()
+	w.Header().Set("Content-Type", "application/json")
+	if !ok {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"message":"Resource not found"}`)
+		return
+	}
+	_, _ = io.WriteString(w, canned)
 }
 
 // AppSlug is the slug the stand-in Supervisor gives the App.

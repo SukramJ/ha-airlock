@@ -3,7 +3,55 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-11-30 — 0.30.0-dev measured; ADR 0008 written; next: its step 1
+## 2026-12-01 — ADR 0008 step 1 built (0.31.0-dev): tools confined to their declared endpoints
+
+- Plan: `notes/adr0008-step1-plan.md` (Fable), with the owner's four
+  decisions: one PR; the gate's own reads stay unconfined; the seam
+  `environment.tools`; a swallowed violation is refused anyway.
+- Built:
+  - `catalog.Endpoint`: `Command`, `Service`, `REST` (pattern plus key),
+    `.UndoOnly()`, `.Noted()`.
+  - `gate/confine.go`: at every hand-over. Plans (`Plan`, `Revert`) only
+    read. A connection ends with the tool's turn. The audit decision is
+    `undeclared_endpoint`.
+  - `hacore.REST`, `provision.Core.Do`, and the `provisiontest` REST
+    stand-in (`CoreREST`, `CoreRequests`).
+- Guards, each with its bite:
+  - `cmd/ha-airlock/confine_test.go`: every tool, and every stage;
+  - `internal/catalog` `TestMain`: every declaration is sent by some
+    code, counted per path;
+  - `gate` `TestUndoOnlyEndpointPassesOnTheWayBackOnly` and
+    `TestPlanSendsHomeAssistantNoWriteEvenADeclaredOne`.
+- Found on the way:
+  - helper undo endpoints were undeclared;
+  - an over-declared `entity_registry/update`;
+  - `config_entries_list` without a domain panicked the server
+    (`hacore.Conn.Call`, typed nil).
+- Measured live, read-only, with the admin token from `.ha.cred`:
+  - `GET /api/` gave 200; a wrong token gave 401;
+  - a missing scene gave 404 "Resource not found".
+- Reviews:
+  - Opus: no high. Fixed: settling the journal on a violation;
+    `TestMain` under `-list`; seen counted per path.
+  - Fable: no high. Fixed: the undo flag pinned; plans read only;
+    expiry; an honest record; a single encode.
+- **Open points**, each with where it goes:
+  - **Never list:** `Endpoint.Valid` admits any command except
+    `call_service`, for example `config/auth/create`. A Never-list check
+    on declarations goes to step 4 and needs a Fable fact note on the
+    list.
+  - **REST:** no tool declares it yet; step 2 (scenes) is the first. Not
+    read: how aiohttp routes an escaped key at the pinned Core. Fable
+    reads it with step 2.
+  - **The handler's undo flag:** no test pins it, because no R0 or R1
+    tool has an undo-only endpoint.
+  - **An undo that wrote and was then refused** stays unfinished (low).
+- 0.31.0-dev is not measured on the instance.
+
+**Next:** measure 0.31.0-dev (a parked R2 and its undo still work), then
+step 2 of ADR 0008 (scenes) in a fresh session.
+
+## Before: 2026-11-30 — 0.30.0-dev measured; ADR 0008 written; next: its step 1
 
 - The owner updated the App to 0.30.0-dev. Measured on the instance over
   the public origin and over Ingress (session from

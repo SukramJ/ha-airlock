@@ -1,0 +1,188 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package catalog
+
+import (
+	"strings"
+
+	"github.com/SukramJ/ha-airlock/internal/hacore"
+)
+
+// Endpoint is one thing a tool may send Home Assistant: a WebSocket
+// command, one service through call_service, or a REST method on a path.
+// A tool declares every endpoint it uses, and the gate hands it a
+// connection that refuses everything else (ADR 0008, Writing). The owner
+// reads the same value in the tool list, so what is shown and what is
+// enforced cannot drift apart.
+//
+// An Endpoint is built only by Command, Service or REST; the zero value
+// admits nothing.
+type Endpoint struct {
+	kind endpointKind
+	// command is a WebSocket command's type.
+	command string
+	// domain and service name the one service of call_service.
+	domain, service string
+	// method and path are a REST call's; a path segment "{key}" stands
+	// for one key, set in escaped.
+	method, path string
+	// undoOnly limits the endpoint to taking a change back.
+	undoOnly bool
+	// note is shown to the owner after the endpoint, and changes nothing
+	// of what it admits.
+	note string
+}
+
+type endpointKind int
+
+const (
+	endpointNone endpointKind = iota
+	endpointCommand
+	endpointService
+	endpointREST
+)
+
+// serviceCommand is the WebSocket command that calls a service. It is
+// never declared as a command: a tool declares the one service it calls.
+const serviceCommand = "call_service"
+
+// keySegment is the path segment that stands for one key.
+const keySegment = hacore.KeySegment
+
+// Command declares a WebSocket command, such as "config/area_registry/list".
+func Command(name string) Endpoint {
+	return Endpoint{kind: endpointCommand, command: name}
+}
+
+// Service declares one service, called through call_service.
+func Service(domain, service string) Endpoint {
+	return Endpoint{kind: endpointService, domain: domain, service: service}
+}
+
+// REST declares a method on a path of Core's REST API, such as
+// REST("GET", "/api/config/scene/config/{key}"). At most one segment is
+// "{key}".
+func REST(method, path string) Endpoint {
+	return Endpoint{kind: endpointREST, method: method, path: path}
+}
+
+// UndoOnly limits the endpoint to taking back a change the tool made.
+func (e Endpoint) UndoOnly() Endpoint {
+	e.undoOnly = true
+	return e
+}
+
+// Noted adds a remark for the owner. It changes nothing of what the
+// endpoint admits.
+func (e Endpoint) Noted(note string) Endpoint {
+	e.note = note
+	return e
+}
+
+// String is the endpoint as the owner reads it in the tool list.
+func (e Endpoint) String() string {
+	var s string
+	switch e.kind {
+	case endpointCommand:
+		s = "websocket: " + e.command
+	case endpointService:
+		s = "websocket: " + serviceCommand + " (" + e.domain + "." + e.service + ")"
+	case endpointREST:
+		s = "rest: " + e.method + " " + e.path
+	default:
+		return "nothing"
+	}
+	var notes []string
+	if e.note != "" {
+		notes = append(notes, e.note)
+	}
+	if e.undoOnly {
+		notes = append(notes, "undo only")
+	}
+	if len(notes) > 0 {
+		s += " (" + strings.Join(notes, ", ") + ")"
+	}
+	return s
+}
+
+// Valid reports whether the endpoint is one a tool may declare: built by a
+// constructor, with every name given, no command that calls an arbitrary
+// service, and a REST path that is absolute and has no empty segment, no
+// dot segment, no query and no fragment.
+func (e Endpoint) Valid() bool {
+	switch e.kind {
+	case endpointCommand:
+		return e.command != "" && e.command != serviceCommand
+	case endpointService:
+		return e.domain != "" && e.service != "" && !strings.ContainsAny(e.domain+e.service, ". ")
+	case endpointREST:
+		if e.method != strings.ToUpper(e.method) || e.method == "" {
+			return false
+		}
+		segments, ok := pathSegments(e.path)
+		return ok && len(segments) > 0
+	default:
+		return false
+	}
+}
+
+// Undo says whether the endpoint is for taking a change back only.
+func (e Endpoint) Undo() bool { return e.undoOnly }
+
+// AdmitsCommand reports whether e admits the WebSocket command. For
+// call_service, domain and service are the ones the call names; a Service
+// endpoint admits exactly that service, and a Command endpoint never
+// admits call_service.
+func (e Endpoint) AdmitsCommand(command, domain, service string) bool {
+	switch e.kind {
+	case endpointCommand:
+		return command != serviceCommand && command == e.command
+	case endpointService:
+		return command == serviceCommand && domain == e.domain && service == e.service
+	default:
+		return false
+	}
+}
+
+// AdmitsREST reports whether e admits the method on the path with the
+// key. path is the declared pattern itself, not a path built from it: the
+// key is set into its "{key}" segment, escaped, only after this check
+// (hacore.ExpandPath), so no key can reach another path. A pattern with a key
+// segment needs a key that is not empty, "." or ".."; a pattern without
+// one takes no key.
+func (e Endpoint) AdmitsREST(method, path, key string) bool {
+	if e.kind != endpointREST || method != e.method || path != e.path {
+		return false
+	}
+	if strings.Contains(path, keySegment) {
+		return key != "" && key != "." && key != ".."
+	}
+	return key == ""
+}
+
+// pathSegments splits an absolute path into its segments. It refuses a
+// path that is not absolute or that carries a query, a fragment, an
+// escaped character, an empty segment, a dot segment or more than one key
+// segment: none belongs in a declaration.
+func pathSegments(path string) ([]string, bool) {
+	if !strings.HasPrefix(path, "/") || strings.ContainsAny(path, "?#%\\ ") || strings.Count(path, keySegment) > 1 {
+		return nil, false
+	}
+	segments := strings.Split(path[1:], "/")
+	for _, s := range segments {
+		if s == "" || s == "." || s == ".." || (strings.Contains(s, keySegment) && s != keySegment) {
+			return nil, false
+		}
+	}
+	return segments, true
+}
+
+// Strings returns the endpoints as the owner reads them.
+func Strings(endpoints []Endpoint) []string {
+	out := make([]string, 0, len(endpoints))
+	for _, e := range endpoints {
+		out = append(out, e.String())
+	}
+	return out
+}

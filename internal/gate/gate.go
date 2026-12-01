@@ -290,7 +290,12 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		return outcome
 	}
 
-	result, err := tool.Handler(runCtx, g.core, args)
+	conn := confine(g.core, tool, forward, writes)
+	result, err := tool.Handler(runCtx, conn, args)
+	conn.end()
+	if v := conn.violation(); v != nil {
+		return undeclared(entry, conn, v)
+	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
 		entry.Result = "error: " + message
@@ -736,7 +741,13 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		return c, &Outcome{Message: "this server cannot record configuration changes, so it makes none"}
 	}
 
-	plan, err := tool.Plan(ctx, core, args)
+	conn := confine(core, tool, forward, reads)
+	plan, err := tool.Plan(ctx, conn, args)
+	conn.end()
+	if v := conn.violation(); v != nil {
+		outcome := undeclared(entry, conn, v)
+		return c, &outcome
+	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
 		entry.Result = "error: " + message
@@ -803,7 +814,27 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		entry.Result = "refused: the change could not be recorded in the journal"
 		return Outcome{Message: "the change could not be recorded for undo, so it was not made"}
 	}
-	object, result, err := plan.Apply(runCtx, g.core)
+	conn := confine(g.core, tool, forward, writes)
+	defer conn.end()
+	object, result, err := plan.Apply(runCtx, conn)
+	if v := conn.violation(); v != nil {
+		// What the tool did within its declaration may be done, whether
+		// or not it reported an error: wherever the object is known, the
+		// journal keeps the change for undo. An undo of what was not done
+		// finds the object other than the change left it and is refused.
+		// Nothing of the answer goes out.
+		outcome := undeclared(entry, conn, v)
+		if object == "" {
+			object = plan.Object
+		}
+		if object == "" {
+			_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, "", v.Error(), nil)
+			return outcome
+		}
+		_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, object, "", nil)
+		entry.Result += "; change " + recorded.ID
+		return outcome
+	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
 		_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, "", message, nil)
@@ -815,13 +846,20 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	// it cannot be read, the journal keeps the state that was asked for.
 	var left json.RawMessage
 	if plan.Left != nil {
-		if left, err = plan.Left(runCtx, g.core, object); err != nil {
+		if left, err = plan.Left(runCtx, conn, object); err != nil {
 			left = nil
 			note += "; the state after the change could not be read back"
 		}
 	}
 	if err := g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, object, "", left); err != nil {
 		note += "; the journal could not note the object"
+	}
+	// The change is made and on record for undo; a request outside the
+	// declaration while reading it back still withholds the result.
+	if v := conn.violation(); v != nil {
+		outcome := undeclared(entry, conn, v)
+		entry.Result += "; change " + recorded.ID
+		return outcome
 	}
 	outcome := finish(result, entry)
 	entry.Result += note + "; change " + recorded.ID
@@ -872,7 +910,12 @@ func (g *Gate) Undo(ctx context.Context, id, by string) error {
 			return fail("not undone: change "+change.ID+": the object is a label the owner's rules name", ErrRuleLabel)
 		}
 	}
-	plan, err := tool.Revert(runCtx, g.core, change.Object, change.Before, change.Held())
+	conn := confine(g.core, &tool, back, reads)
+	plan, err := tool.Revert(runCtx, conn, change.Object, change.Before, change.Held())
+	conn.end()
+	if v := conn.violation(); v != nil {
+		return fail("not undone: refused: "+v.Error(), v)
+	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
 		return fail("not undone: "+message, fmt.Errorf("%w: %s", ErrChangedSince, message))
@@ -885,7 +928,12 @@ func (g *Gate) Undo(ctx context.Context, id, by string) error {
 	if err != nil || present != left || plan.Apply == nil {
 		return fail("not undone: change "+change.ID+": the object has changed since", ErrChangedSince)
 	}
-	object, _, err := plan.Apply(runCtx, g.core)
+	conn = confine(g.core, &tool, back, writes)
+	object, _, err := plan.Apply(runCtx, conn)
+	conn.end()
+	if v := conn.violation(); v != nil {
+		return fail("not undone: refused: "+v.Error(), v)
+	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
 		return fail("error: "+message, errors.New(message))

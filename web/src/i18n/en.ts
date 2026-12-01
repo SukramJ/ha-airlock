@@ -282,6 +282,7 @@ export const en = {
   "stop.unknown_tool": "there is no such tool",
   "stop.undeclared_change": "the tool does not declare what it changes",
   "stop.undeclared_action": "the tool does not declare what it does",
+  "stop.undeclared_endpoint": "the tool tried to send Home Assistant a request it does not declare",
   "stop.undeclared_subjects": "the tool does not declare what it is about",
   "stop.own_app_unknown": "the App's own entities cannot be told apart",
   "stop.own_app": "the entity belongs to ha-airlock's own App",

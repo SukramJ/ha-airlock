@@ -60,10 +60,17 @@ func Kinds() []Kind {
 	return []Kind{KindHelper, KindArea, KindLabel, KindEntity, KindScene, KindScript, KindAutomation, KindDashboard}
 }
 
-// Core is the connection to Home Assistant Core a tool works with.
+// Core is the connection to Home Assistant Core a tool works with. The
+// gate hands a tool one that sends only what the tool declares in its
+// Endpoints.
 type Core interface {
 	// Call sends one WebSocket command and decodes its result into out.
 	Call(ctx context.Context, command string, params, out any) error //nolint:revive // command-specific JSON: any is the encoding/json contract
+	// Do sends one request to Core's REST API and decodes the answer into
+	// out, which may be nil. path is a declared pattern; key is set into
+	// its "{key}" segment, escaped (hacore.ExpandPath), and is empty for a path
+	// without one. body, if not nil, is sent as JSON.
+	Do(ctx context.Context, method, path, key string, body, out any) error //nolint:revive // endpoint-specific JSON: any is the encoding/json contract
 }
 
 // Handler runs a tool. args is the JSON object the client sent; the result
@@ -85,9 +92,10 @@ type Tool struct {
 	// that its items can be told apart (ADR 0007, Deciding a read). Every
 	// tool with SourceListed declares it, and no other.
 	Result Shape
-	// Endpoints names what the tool touches in Home Assistant, for the
-	// owner to read: WebSocket command types and REST paths.
-	Endpoints []string
+	// Endpoints is everything the tool may send Home Assistant: WebSocket
+	// commands, services and REST paths. The owner reads it in the tool
+	// list, and the gate refuses whatever the tool sends outside it.
+	Endpoints []Endpoint
 	// InputSchema is the JSON Schema of the arguments.
 	InputSchema json.RawMessage
 	Handler     Handler

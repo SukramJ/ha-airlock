@@ -337,6 +337,25 @@ All notable changes to ha-airlock are recorded here. The format follows
   OAuth's and stay English. Guard: the waiting page and a refusal, as the
   server is built, are German for a German browser, English for any
   other, and a header carrying markup is in neither (step 6, slice 5-5).
+- **A tool reaches Home Assistant only through what it declares.** Every
+  tool's endpoints are now a typed declaration: a WebSocket command, one
+  service, or a REST method on a path with at most one key segment. The
+  gate hands a tool's code a connection that refuses everything else, at
+  every place it hands one over: the handler, a change's plan, its write
+  and the reading back, and the way back an administrator asks for. An
+  endpoint marked "undo only" passes only on the way back. A plan, made
+  before the approval, and the plan of a way back may send reads only,
+  even of what the tool declares, and a connection a tool keeps past its
+  turn passes nothing. A refused request never reaches Home Assistant,
+  and the call is refused and audited as `undeclared_endpoint` even when
+  the tool's code swallowed the error; nothing of its answer goes out. This closes ADR 0006's
+  known weakness that the commands a tool sends were declared, not
+  enforced. `internal/hacore` also speaks Core's REST API with the same
+  token, follows no redirect and keeps a key in its one path segment, for
+  the configuration tools of ADR 0008. Guard: every tool of the
+  catalogue, served as main builds the server, whose code sends a
+  command, a service and a REST path it does not declare, is refused, and
+  none of them reaches Home Assistant (ADR 0008, step 1).
 
 ### Fixed
 
@@ -370,6 +389,15 @@ All notable changes to ha-airlock are recorded here. The format follows
   would have been refused. The journal now keeps the state read back
   after the write, and the list of changes shows it. Toggle helpers have
   no default and were not affected.
+- `config_entries_list` without a domain crashed the server: the empty
+  filter reached the WebSocket client as a typed nil, and adding the
+  command's id to it panicked. The client now treats it as no fields.
+- The helper tools' declarations did not match what they send: the undo
+  of a creation reads and deletes the helper, and the undo of a deletion
+  creates it again, but neither was declared; a creation declared a
+  write of the new entity's labels that no code makes. The declarations
+  now say exactly that, and a test holds every tool's code to its
+  declaration, and every declaration to code that sends it.
 
 ### Changed
 

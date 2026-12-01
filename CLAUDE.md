@@ -113,7 +113,12 @@ that implements it.
   a check.
 - **Static tool catalogue.** Every tool is declared at compile time with its
   risk tier and the Home Assistant endpoints it touches. No dynamic tools,
-  no generic pass-through to an arbitrary API path or service.
+  no generic pass-through to an arbitrary API path or service. The gate
+  hands a tool a connection confined to its declared endpoints. Guard:
+  `TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare` and
+  `TestServedChangeSendsHomeAssistantOnlyWhatItDeclaresWhenWrittenAndUndone`
+  (`cmd/ha-airlock`); every declaration matched by code that sends it:
+  `TestMain` of `internal/catalog`.
 - **The Never list is not policy-configurable** (`CONCEPT.md` §4): shell or
   code execution, user and token management, `secrets.yaml`,
   `.storage/auth*`, installing Apps from third-party sources.
@@ -218,7 +223,7 @@ ha-airlock/
 │   ├── changes/         — the journal of configuration changes: the state before and after, kept for undo (ADR 0006)
 │   ├── gate/            — the one enforcement point: identity, rules, tool, redaction, audit
 │   ├── halt/            — the kill switch: one persistent flag the gate obeys
-│   ├── hacore/          — client for Core's WebSocket API (hacoretest: its stand-in for tests)
+│   ├── hacore/          — client for Core's WebSocket and REST API (hacoretest: its stand-in for tests)
 │   ├── mcpserver/       — the catalogue over MCP; every call goes to the gate
 │   ├── oauth/           — the authorization server (ADR 0004) and its public wait and error pages
 │   ├── phrase/          — the server's words: the approval sentence (a form, a declared noun and an identifier) and the authorization pages, rendered in English (audit) or the reader's language (page); the one Accept-Language match
