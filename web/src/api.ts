@@ -401,7 +401,7 @@ export function postUndo(id: string): Promise<{ id: string; undone: boolean }> {
 // stands, decided by the server as a repeated write of it would be.
 // change is the standing change, which postUndo takes back. view lays the
 // state the change left (before) beside the state Home Assistant holds now
-// (after); it is absent for an object that is gone or could not be read.
+// (after); it is absent for an object that could not be read.
 export interface WrittenItem {
   kind: string;
   object?: string;
@@ -411,7 +411,7 @@ export interface WrittenItem {
   client: string;
   client_name?: string;
   tool: string;
-  state: "allowed" | "flagged" | "undecided" | "gone";
+  state: "allowed" | "flagged" | "undecided";
   decision?: string;
   place?: string;
   reason?: string;

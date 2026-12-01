@@ -310,7 +310,6 @@ export const en = {
   "written.state.allowed": "allowed by the rules in force",
   "written.state.flagged": "flagged: the rules in force would refuse it",
   "written.state.undecided": "not decided",
-  "written.state.gone": "gone: Home Assistant no longer holds it",
   "written.denied": "denied by {rules}",
   "written.no_rule": "no rule allows it",
   "written.at": "at {place}",

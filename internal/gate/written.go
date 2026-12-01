@@ -23,8 +23,8 @@ import (
 )
 
 // WrittenState is what the rules of today make of configuration ha-airlock
-// wrote that acts. There are three outcomes and gone, never two: what could
-// not be decided is never shown as allowed.
+// wrote that acts. There are three outcomes, never two: what could not be
+// decided is never shown as allowed.
 type WrittenState string
 
 const (
@@ -35,8 +35,6 @@ const (
 	WrittenFlagged WrittenState = "flagged"
 	// WrittenUndecided says it could not be decided.
 	WrittenUndecided WrittenState = "undecided"
-	// WrittenGone says Home Assistant no longer holds the object.
-	WrittenGone WrittenState = "gone"
 )
 
 // ErrClientUnknown is what a Written caller's lookup answers for a client
@@ -81,8 +79,9 @@ type Written struct {
 // reading commands, and the registries are read once for every item.
 // Nothing is audited, no approval is asked for, nothing counts against a
 // client's allowance, and the kill switch is neither obeyed nor reported:
-// the listing is a view. Flagged items come first, then undecided, allowed
-// and gone, each newest first.
+// the listing is a view. An object Home Assistant no longer holds is left
+// out. Flagged items come first, then undecided and allowed, each newest
+// first.
 func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(client string) (rules.Caller, error)) []Written {
 	if g.journal == nil {
 		return nil
@@ -113,8 +112,9 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 		var answered *hacore.StatusError
 		switch {
 		case errors.As(err, &answered) && answered.Status == http.StatusNotFound:
-			item.State = WrittenGone
-			items = append(items, item)
+			// Home Assistant no longer holds the object: it acts no more and
+			// is not listed. Its change stays in the journal, so an object
+			// that comes back (a restored backup) is listed and decided again.
 			continue
 		case err != nil:
 			items = append(items, undecided(item, err))
@@ -157,7 +157,7 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 		}
 	}
 
-	rank := map[WrittenState]int{WrittenFlagged: 0, WrittenUndecided: 1, WrittenAllowed: 2, WrittenGone: 3}
+	rank := map[WrittenState]int{WrittenFlagged: 0, WrittenUndecided: 1, WrittenAllowed: 2}
 	slices.SortStableFunc(items, func(a, b Written) int {
 		if c := cmp.Compare(rank[a.State], rank[b.State]); c != 0 {
 			return c

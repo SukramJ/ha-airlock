@@ -313,7 +313,6 @@ export const de: Record<keyof typeof en, string> = {
   "written.state.allowed": "von den geltenden Regeln erlaubt",
   "written.state.flagged": "markiert: die geltenden Regeln würden es verweigern",
   "written.state.undecided": "nicht entschieden",
-  "written.state.gone": "weg: Home Assistant enthält es nicht mehr",
   "written.denied": "verweigert durch {rules}",
   "written.no_rule": "keine Regel erlaubt es",
   "written.at": "bei {place}",

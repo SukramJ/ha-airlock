@@ -281,8 +281,11 @@ names, by the same check a write passes. Each item is one of:
 - **not decided**: Home Assistant or its registries could not be read,
   the entity it was written as is no longer there (for example renamed),
   or the application holds approvals of two profiles. Such an item is never
-  shown as allowed;
-- **gone**: Home Assistant no longer holds it.
+  shown as allowed.
+
+An object Home Assistant no longer holds (deleted there) is not listed: it
+acts no more. Its change stays in the journal, so an object that comes back,
+for example from a restored backup, is listed and decided again.
 
 Flagged items come first. A flag changes nothing in Home Assistant: a
 flagged automation keeps running until you undo it or change it. Where
