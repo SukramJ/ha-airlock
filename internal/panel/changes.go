@@ -21,10 +21,9 @@ import (
 )
 
 // changesPageSize is the number of changes a list request returns when it
-// names no limit; changesPageMax bounds the limit it may name.
+// names no limit; pageMax bounds every list.
 const (
 	changesPageSize = 25
-	changesPageMax  = 200
 )
 
 // Changes are the configuration changes that were made, newest first, and
@@ -224,7 +223,7 @@ func changeLister(names map[string]string) lister[madeChange] {
 // cursor that names no change the filter selects answers 400.
 func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 	q := r.URL.Query()
-	limit, ok := pageLimit(q.Get("limit"), changesPageSize, changesPageMax)
+	limit, ok := pageLimit(q.Get("limit"), changesPageSize)
 	if !ok {
 		writeError(w, http.StatusBadRequest, KeyPageLimit)
 		return

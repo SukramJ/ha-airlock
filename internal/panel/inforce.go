@@ -27,10 +27,9 @@ import (
 const readTimeout = 30 * time.Second
 
 // inForcePageSize is the number of rows an in-force request returns when
-// it names no limit; inForcePageMax bounds the limit it may name.
+// it names no limit; pageMax bounds every list.
 const (
 	inForcePageSize = 50
-	inForcePageMax  = 200
 )
 
 // caller is the caller a view is decided for: the client the query names,
@@ -153,11 +152,12 @@ func (a *API) decideClass(set []rules.Rule, caller rules.Caller, snap *resolve.S
 // inForceClasses are the classes the in-force view can be asked about:
 // every class some entity can be named in.
 func inForceClasses() []rules.Class {
-	out := []rules.Class{rules.Read, rules.Control}
-	for _, kind := range []catalog.Kind{catalog.KindEntity, catalog.KindHelper, catalog.KindScene, catalog.KindScript, catalog.KindAutomation} {
-		out = append(out, rules.Configure(string(kind)))
+	return []rules.Class{
+		rules.Read, rules.Control,
+		rules.Configure(string(catalog.KindEntity)), rules.Configure(string(catalog.KindHelper)),
+		rules.Configure(string(catalog.KindScene)), rules.Configure(string(catalog.KindScript)),
+		rules.Configure(string(catalog.KindAutomation)),
 	}
-	return out
 }
 
 // placed is one entity of the in-force list before its row is built: what
@@ -211,7 +211,7 @@ type clientShown struct {
 // for every class. A read that fails answers with an error and no rows.
 func (a *API) inForce(w http.ResponseWriter, r *http.Request, _ string) {
 	q := r.URL.Query()
-	limit, ok := pageLimit(q.Get("limit"), inForcePageSize, inForcePageMax)
+	limit, ok := pageLimit(q.Get("limit"), inForcePageSize)
 	if !ok {
 		writeError(w, http.StatusBadRequest, KeyPageLimit)
 		return
@@ -239,68 +239,13 @@ func (a *API) inForce(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
 	defer cancel()
-	ids, err := resolve.Entities(ctx, a.core)
+	all, snap, names, err := a.placeAll(ctx, set, caller, class)
 	if err != nil {
 		a.unreadable(w, r, err)
 		return
-	}
-	snap, err := resolve.ReadSnapshot(ctx, a.core, a.app, ids)
-	if err != nil {
-		a.unreadable(w, r, err)
-		return
-	}
-	floors, err := resolve.ReadRegistryNames(ctx, a.core, resolve.NameFloors)
-	if err != nil {
-		a.unreadable(w, r, err)
-		return
-	}
-	labels, err := resolve.ReadRegistryNames(ctx, a.core, resolve.NameLabels)
-	if err != nil {
-		a.unreadable(w, r, err)
-		return
-	}
-	locate := func(id string) (rules.Target, *rules.Target, error) {
-		now, err := snap.Entity(id)
-		return now, nil, err
-	}
-	all := make([]placed, 0, len(ids))
-	for _, id := range ids {
-		t, err := snap.Entity(id)
-		if err != nil {
-			a.unreadable(w, r, err)
-			return
-		}
-		p := placed{target: t, name: snap.Name(id)}
-		if slices.Contains(classesOf(t.Domain()), class) {
-			p.effect = string(a.decideClass(set, caller, snap, t, class, locate).Effect)
-		}
-		all = append(all, p)
 	}
 	if group != "" {
-		value := func(p *placed) string {
-			if group == "domain" {
-				return p.target.Domain()
-			}
-			name, _ := snap.AreaName(p.target.Area)
-			return strings.ToLower(cmp.Or(name, p.target.Area))
-		}
-		// Entities with no area come last; ties keep the order of the ids.
-		slices.SortStableFunc(all, func(x, y placed) int {
-			vx, vy := value(&x), value(&y)
-			return cmp.Or(cmp.Compare(empty(vx), empty(vy)), cmp.Compare(vx, vy))
-		})
-	}
-	names := func(facet, value string) string {
-		switch facet {
-		case "area":
-			name, _ := snap.AreaName(value)
-			return name
-		case "floor":
-			return floors[value]
-		case "label":
-			return labels[value]
-		}
-		return ""
+		groupBy(all, group, snap)
 	}
 	page, ok := inForceLister(names).cut(all, q, limit)
 	if !ok {
@@ -440,4 +385,74 @@ func empty(v string) int {
 		return 1
 	}
 	return 0
+}
+
+// placeAll reads every entity Home Assistant knows and decides each for the
+// class, with what the facets name areas, floors and labels by. A read that
+// fails, or an entity that cannot be placed, fails the whole list.
+func (a *API) placeAll(ctx context.Context, set []rules.Rule, caller rules.Caller, class rules.Class) (
+	[]placed, *resolve.Snapshot, func(facet, value string) string, error,
+) {
+	ids, err := resolve.Entities(ctx, a.core)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	snap, err := resolve.ReadSnapshot(ctx, a.core, a.app, ids)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	floors, err := resolve.ReadRegistryNames(ctx, a.core, resolve.NameFloors)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	labels, err := resolve.ReadRegistryNames(ctx, a.core, resolve.NameLabels)
+	if err != nil {
+		return nil, nil, nil, err
+	}
+	locate := func(id string) (rules.Target, *rules.Target, error) {
+		now, err := snap.Entity(id)
+		return now, nil, err
+	}
+	all := make([]placed, 0, len(ids))
+	for _, id := range ids {
+		t, err := snap.Entity(id)
+		if err != nil {
+			return nil, nil, nil, err
+		}
+		p := placed{target: t, name: snap.Name(id)}
+		if slices.Contains(classesOf(t.Domain()), class) {
+			p.effect = string(a.decideClass(set, caller, snap, t, class, locate).Effect)
+		}
+		all = append(all, p)
+	}
+	names := func(facet, value string) string {
+		switch facet {
+		case "area":
+			name, _ := snap.AreaName(value)
+			return name
+		case "floor":
+			return floors[value]
+		case "label":
+			return labels[value]
+		}
+		return ""
+	}
+	return all, snap, names, nil
+}
+
+// groupBy orders the list by the group's value, the area by its name or the
+// domain; entities without an area come last, and ties keep the order of
+// the ids.
+func groupBy(all []placed, group string, snap *resolve.Snapshot) {
+	value := func(p *placed) string {
+		if group == "domain" {
+			return p.target.Domain()
+		}
+		name, _ := snap.AreaName(p.target.Area)
+		return strings.ToLower(cmp.Or(name, p.target.Area))
+	}
+	slices.SortStableFunc(all, func(x, y placed) int {
+		vx, vy := value(&x), value(&y)
+		return cmp.Or(cmp.Compare(empty(vx), empty(vy)), cmp.Compare(vx, vy))
+	})
 }

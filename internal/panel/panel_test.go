@@ -371,8 +371,8 @@ func TestRulesAreTheStoredSet(t *testing.T) {
 	view := rulestore.View{Text: `{"version":1,"rules":[]}`, Hash: "abc", Rules: 0, Broken: "b", Acceptable: true}
 	f := newFixture(t, view, false)
 	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/rules", "", nil)
-	want := `{"text":"{\"version\":1,\"rules\":[]}","hash":"abc","count":0,"broken":"b","acceptable":true}`
-	if strings.TrimSpace(string(data)) != want {
+	want := `{"text":"{\"version\":1,\"rules\":[]}","hash":"abc","count":0,"broken":"b","acceptable":true,"classes":[`
+	if !strings.HasPrefix(strings.TrimSpace(string(data)), want) {
 		t.Errorf("rules:\n%s\nwant\n%s", data, want)
 	}
 }
@@ -513,5 +513,23 @@ func TestAGuardWithoutATokenAcceptsNone(t *testing.T) {
 	var g panel.Guard
 	if g.Matches("") || g.Matches("x") {
 		t.Fatal("a guard without a token accepts a request")
+	}
+}
+
+// The rule set names every class a rule can govern with the effects it
+// may have, as the engine accepts them: the form offers no effect the
+// server would refuse for the class.
+func TestRuleSetOffersEveryClassWithItsEffects(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{Hash: "h"}, false)
+	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/rules", "", nil)
+	for _, want := range []string{
+		`{"class":"read","effects":["allow","deny"]}`,
+		`{"class":"control","effects":["allow","ask","deny"]}`,
+		`{"class":"configure:automation","effects":["ask","deny"]}`,
+	} {
+		if !strings.Contains(string(data), want) {
+			t.Errorf("the rule set lacks %s: %s", want, data)
+		}
 	}
 }

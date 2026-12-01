@@ -1,0 +1,64 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+// The rule form's text round trip (guard W4a). The fixtures are shared with
+// the server's check (TestFormFixturesCheckToTheSameRuleSet): what the form
+// writes is what the server reads.
+
+import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
+import { test } from "node:test";
+
+import * as rt from "../src/rules/rule-text.ts";
+
+const fixture = (name: string): string => readFileSync(new URL(`../test/fixtures/${name}`, import.meta.url), "utf8").trimEnd();
+
+test("a rule set read and written unchanged is the committed text", () => {
+  assert.equal(rt.write(rt.parse(fixture("form-in.json"))), fixture("form-out.json"));
+});
+
+test("a key the form does not know is written back, for the server to refuse", () => {
+  const out = rt.write(rt.parse(fixture("form-unknown.json")));
+  assert.match(out, /"schedule": "nights"/);
+  assert.match(out, /"comment": "kept"/);
+});
+
+test("editing through the form keeps every field it does not edit", () => {
+  const rs = rt.parse(fixture("form-in.json"));
+  const rule = rs.rules[1];
+  assert.ok(rule);
+  rt.setValues(rule, "subject", "areas", ["kitchen", "cellar"]);
+  rt.setWhom(rule, { kind: "profile", profile: "local" });
+  rt.setClasses(rule, ["control"]);
+  rule["effect"] = "ask";
+  const back = rt.parse(rt.write(rs)).rules[1];
+  assert.ok(back);
+  assert.deepEqual(back["except"], { labels: ["kritisch"] });
+  assert.equal(back["enabled"], false);
+  assert.deepEqual(back["subject"], { domains: ["light"], areas: ["kitchen", "cellar"] });
+  assert.deepEqual(back["clients"], { profile: "local" });
+  assert.equal(back["effect"], "ask");
+});
+
+test("an empty list and a false all leave the selector as the server writes it", () => {
+  const rs = rt.parse(fixture("form-in.json"));
+  const rule = rs.rules[0];
+  assert.ok(rule);
+  rt.setAll(rule, "subject", false);
+  rt.setValues(rule, "subject", "labels", []);
+  assert.deepEqual(rule["subject"], {});
+});
+
+test("a new rule is disabled and denies, with an id no other rule has", () => {
+  const rs = rt.parse(fixture("form-in.json"));
+  const rule = rt.newRule(rs, "Read everything");
+  assert.equal(rule["id"], "read-everything-2");
+  assert.equal(rule["enabled"], false);
+  assert.equal(rule["effect"], "deny");
+});
+
+test("a text that is not a rule set is refused with a reason", () => {
+  assert.throws(() => rt.parse("[]"), rt.RuleTextError);
+  assert.throws(() => rt.parse('{"rules":[1]}'), rt.RuleTextError);
+  assert.throws(() => rt.parse("{"), rt.RuleTextError);
+});

@@ -19,7 +19,7 @@ func namedHouse() *home {
 	h.entities["switch.plug"] = strings.Replace(h.entities["switch.plug"], `"labels"`, `"name": null, "original_name": "Plug", "labels"`, 1)
 	h.entities["switch.moved"] = strings.Replace(h.entities["switch.moved"], `"labels"`, `"name": "Moved by me", "original_name": "Moved", "labels"`, 1)
 	ids := slices.Sorted(maps.Keys(h.entities))
-	var list []string
+	list := make([]string, 0, len(ids))
 	for _, id := range ids {
 		list = append(list, `{"entity_id":"`+id+`"}`)
 	}

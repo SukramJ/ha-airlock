@@ -402,7 +402,7 @@ func TestServedPageMountsTheWrittenCard(t *testing.T) {
 		t.Fatalf("app.js: status %d", got.status)
 	}
 	for _, want := range []string{
-		`<airlock-written .rulesHash=`, `customElements.define("airlock-written"`, `"api/v1/written?limit=200"`,
+		`<airlock-written .rulesHash=`, `customElements.define("airlock-written"`, `"api/v1/written"`, `view="written"`,
 		`"written.state.flagged":"flagged: the rules in force would refuse it"`,
 		`"written.state.flagged":"markiert: die geltenden Regeln würden es verweigern"`,
 	} {
@@ -521,6 +521,13 @@ func TestServedPageEditsTheRules(t *testing.T) {
 		if !regexp.MustCompile(re).MatchString(got.body) {
 			t.Errorf("the served page does not %s the rules as the server takes it", name)
 		}
+	}
+	// The form edits the draft text and nothing else: the one apply the
+	// bundle sends is the one above, which carries the checked text and its
+	// hash. A second sender to api/v1/rules would be a path the check
+	// does not guard.
+	if n := len(regexp.MustCompile(`"api/v1/rules"`).FindAllString(got.body, -1)); n != 2 {
+		t.Errorf("the bundle names api/v1/rules %d times, want twice: the one apply and the one read", n)
 	}
 	for key, english := range map[string]string{
 		"rules.button.check":         `"Check"`,

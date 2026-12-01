@@ -10,6 +10,9 @@ import (
 	"strings"
 )
 
+// pageMax bounds the limit a request to any list may name.
+const pageMax = 200
+
 // facetValue is one value of a facet and the number of items that carry it
 // among those the other parts of the filter select. Name is what Home
 // Assistant calls the value, where the value is an id that has a name.

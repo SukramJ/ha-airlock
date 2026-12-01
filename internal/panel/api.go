@@ -20,10 +20,9 @@ import (
 )
 
 // auditPageSize is the number of records an audit request returns when it
-// names no limit; auditPageMax bounds the limit it may name.
+// names no limit; pageMax bounds every list.
 const (
 	auditPageSize = 25
-	auditPageMax  = 200
 )
 
 // Rules is the owner's rule set as the API shows and changes it, and the
@@ -240,12 +239,42 @@ func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {
 	view := a.rules.View()
 	writeJSON(w, struct {
-		Text       string `json:"text"`
-		Hash       string `json:"hash"`
-		Count      int    `json:"count"`
-		Broken     string `json:"broken"`
-		Acceptable bool   `json:"acceptable"`
-	}{view.Text, view.Hash, view.Rules, view.Broken, view.Acceptable})
+		Text       string         `json:"text"`
+		Hash       string         `json:"hash"`
+		Count      int            `json:"count"`
+		Broken     string         `json:"broken"`
+		Acceptable bool           `json:"acceptable"`
+		Classes    []classOffered `json:"classes"`
+	}{view.Text, view.Hash, view.Rules, view.Broken, view.Acceptable, classesOffered()})
+}
+
+// classOffered is a class of call a rule can govern, with the effects a
+// rule governing it may have, for the rule editor's form. The rule set
+// itself is still judged by the server when it is checked.
+type classOffered struct {
+	Class   rules.Class    `json:"class"`
+	Effects []rules.Effect `json:"effects"`
+}
+
+// classesOffered lists every class: read, diagnose, control and the
+// configuration of each kind of the catalogue.
+func classesOffered() []classOffered {
+	all := make([]rules.Class, 0, 3+len(catalog.Kinds()))
+	all = append(all, rules.Read, rules.Diagnose, rules.Control)
+	for _, kind := range catalog.Kinds() {
+		all = append(all, rules.Configure(string(kind)))
+	}
+	out := make([]classOffered, 0, len(all))
+	for _, c := range all {
+		offered := classOffered{Class: c, Effects: []rules.Effect{}}
+		for _, e := range []rules.Effect{rules.Allow, rules.Ask, rules.Deny} {
+			if c.Accepts(e) {
+				offered.Effects = append(offered.Effects, e)
+			}
+		}
+		out = append(out, offered)
+	}
+	return out
 }
 
 // record is an audit record in the form the log file holds it, with its
@@ -277,7 +306,7 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		after = n
 	}
-	limit, ok := pageLimit(query.Get("limit"), auditPageSize, auditPageMax)
+	limit, ok := pageLimit(query.Get("limit"), auditPageSize)
 	if !ok {
 		writeError(w, http.StatusBadRequest, KeyPageLimit)
 		return
@@ -315,9 +344,9 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 }
 
 // pageLimit reads the limit a list request names: def where it names none,
-// at most most. A limit that is not a positive number is refused rather
+// at most pageMax. A limit that is not a positive number is refused rather
 // than read as another.
-func pageLimit(raw string, def, most int) (int, bool) {
+func pageLimit(raw string, def int) (int, bool) {
 	if raw == "" {
 		return def, true
 	}
@@ -325,7 +354,7 @@ func pageLimit(raw string, def, most int) (int, bool) {
 	if err != nil || n < 1 {
 		return 0, false
 	}
-	return min(n, most), true
+	return min(n, pageMax), true
 }
 
 // writeJSON writes v as a successful answer. v is one of this package's own

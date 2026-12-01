@@ -6,6 +6,8 @@
 
 # The page's packages, written by npm from web/package-lock.json.
 /web/node_modules/
+# The page's tests, compiled by esbuild for node:test.
+/web/.test-out/
 
 # IDE project state. GoLand writes .idea/ into any directory it opens; none
 # of it describes the module.

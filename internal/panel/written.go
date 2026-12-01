@@ -47,10 +47,9 @@ func callerIn(approved []Client, id string) (rules.Caller, error) {
 }
 
 // writtenPageSize is the number of items a request returns when it names
-// no limit; writtenPageMax bounds the limit it may name.
+// no limit; pageMax bounds every list.
 const (
 	writtenPageSize = 25
-	writtenPageMax  = 200
 )
 
 // writtenLister cuts what was written for the page: facets state, kind and
@@ -175,7 +174,7 @@ func (a *API) writtenWouldOf(ctx context.Context, base, draft []rules.Rule) ([]w
 // force for the client that wrote each, as the gate decides a repeated
 // write. Nothing is asked for, counted or written to the audit log.
 func (a *API) written(w http.ResponseWriter, r *http.Request, _ string) {
-	limit, ok := pageLimit(r.URL.Query().Get("limit"), writtenPageSize, writtenPageMax)
+	limit, ok := pageLimit(r.URL.Query().Get("limit"), writtenPageSize)
 	if !ok {
 		writeError(w, http.StatusBadRequest, KeyPageLimit)
 		return

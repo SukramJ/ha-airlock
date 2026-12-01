@@ -8,78 +8,73 @@ import {
   getCallers,
   getExplain,
   getInForce,
-  type Area,
+  type ClassName,
   type Client,
   type Explain,
   type InForce,
+  type ListAnswer,
   type Row,
 } from "../api.js";
 import { t } from "../i18n/index.js";
-import { cellStyles, pagerStyles, renderCell, renderPager } from "./cell.js";
+import { listStyles, type Facet } from "./airlock-list.js";
+import { cellStyles, renderCell } from "./cell.js";
 
-// The rules in force for one approved client: per entity and class of call,
-// the effect the server decided. The browser decides nothing; it shows what
-// the server answered, and on an error it shows the error and no rows, so a
-// stale table never reads as the current one.
 // areaLabel names an area as the owner knows it and by the id every rule
 // selects on: a name may equal another area's id, so the id is always shown.
 function areaLabel(id: string, name?: string): string {
   return name && name !== id ? `${name} (${id})` : id;
 }
 
+// The ways the list can be grouped, as the server orders it.
+const groups = ["area", "domain", ""] as const;
+type Group = (typeof groups)[number];
+
+// What applies to one approved client: per entity, the effect the server
+// decided for the chosen class of call, on the one list with its facets
+// beside it (effect, area, floor, domain, label), every count over all
+// entities. A row opens to why: every class and the rules that match,
+// read from the server. The browser decides nothing; it shows what the
+// server answered, and on an error it shows the error and no rows, so a
+// stale table never reads as the current one.
 export class AirlockInForce extends LitElement {
   static override properties = {
     clients: { state: true },
     client: { state: true },
-    area: { state: true },
-    domain: { state: true },
-    q: { state: true },
-    cursor: { state: true },
-    areas: { state: true },
-    inForce: { state: true },
-    explain: { state: true },
+    klass: { state: true },
+    group: { state: true },
+    answer: { state: true },
+    explains: { state: true },
     error: { state: true },
-    loading: { state: true },
   };
 
   declare clients: Client[] | undefined;
   declare client: string;
-  declare area: string;
-  declare domain: string;
-  // q is a part of an entity id the rows must contain.
-  declare q: string;
-  // cursor is the cursor of the shown page, "" for the first.
-  declare cursor: string;
-  // areas are the areas the last answer named; they stay while the next
-  // request is open, so the select keeps its choice.
-  declare areas: Area[];
-  declare inForce: InForce | undefined;
-  declare explain: Explain | undefined;
+  // klass is the class of call the effect facet decides.
+  declare klass: ClassName;
+  declare group: Group;
+  // answer is the last page the list accepted: its meta and its areas.
+  declare answer: InForce | undefined;
+  // explains holds, per entity whose row is open, why it is decided so,
+  // or why that could not be read.
+  declare explains: Map<string, Explain | string>;
   declare error: string;
-  declare loading: boolean;
 
-  // Each request takes the next number; an answer whose number is no longer
-  // the latest is dropped, so a slow answer cannot overwrite a newer one.
-  private request = 0;
+  private readonly fetchList = (query: URLSearchParams): Promise<ListAnswer<unknown>> => getInForce(query);
 
   constructor() {
     super();
     this.clients = undefined;
     this.client = "";
-    this.area = "";
-    this.domain = "";
-    this.q = "";
-    this.cursor = "";
-    this.areas = [];
-    this.inForce = undefined;
-    this.explain = undefined;
+    this.klass = "control";
+    this.group = "";
+    this.answer = undefined;
+    this.explains = new Map();
     this.error = "";
-    this.loading = false;
   }
 
   static override styles = [
     cellStyles,
-    pagerStyles,
+    listStyles,
     css`
     :host {
       display: block;
@@ -91,27 +86,19 @@ export class AirlockInForce extends LitElement {
       align-items: end;
       margin-bottom: var(--ha-space-3);
     }
-    label {
+    label.control {
       display: grid;
       gap: var(--ha-space-1);
       color: var(--secondary-text-color);
       font-size: var(--ha-font-size-s);
     }
-    select,
-    input,
-    button {
+    select {
       font: inherit;
       color: var(--primary-text-color);
       background: var(--card-background-color);
       border: 1px solid var(--divider-color);
       border-radius: 4px;
       padding: var(--ha-space-1) var(--ha-space-2);
-    }
-    button.apply {
-      background: var(--primary-color);
-      border-color: var(--primary-color);
-      color: #ffffff;
-      cursor: pointer;
     }
     p {
       margin: 0 0 var(--ha-space-3);
@@ -132,41 +119,20 @@ export class AirlockInForce extends LitElement {
     code {
       font-size: var(--ha-font-size-s);
     }
-    .scroll {
-      overflow-x: auto;
-    }
-    table {
-      border-collapse: collapse;
-      min-width: 100%;
+    .entity-row {
+      display: grid;
+      grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(8rem, auto);
+      gap: var(--ha-space-1) var(--ha-space-3);
+      align-items: baseline;
       font-size: var(--ha-font-size-s);
+      padding: 0 var(--ha-space-1);
     }
-    th,
-    td {
-      text-align: left;
-      vertical-align: top;
-      padding: var(--ha-space-1) var(--ha-space-2);
-      border-bottom: 1px solid var(--divider-color);
-      white-space: nowrap;
+    .entity-row > span {
+      overflow-wrap: anywhere;
     }
-    th {
+    .entity-row code {
+      display: block;
       color: var(--secondary-text-color);
-      font-weight: var(--ha-font-weight-medium);
-    }
-    tbody tr {
-      cursor: pointer;
-    }
-    tbody tr:hover,
-    tbody tr.selected {
-      background: var(--secondary-background-color);
-    }
-    button.entity {
-      border: none;
-      background: none;
-      padding: 0;
-      cursor: pointer;
-      text-align: left;
-      font-family: monospace;
-      font-size: var(--ha-font-size-s);
     }
     .absent {
       color: var(--secondary-text-color);
@@ -176,17 +142,6 @@ export class AirlockInForce extends LitElement {
       padding: var(--ha-space-2) var(--ha-space-3);
       background: var(--secondary-background-color);
       margin-bottom: var(--ha-space-3);
-    }
-    .explain {
-      margin-top: var(--ha-space-4);
-      padding-top: var(--ha-space-3);
-      border-top: 1px solid var(--divider-color);
-    }
-    h3 {
-      margin: 0 0 var(--ha-space-2);
-      font-size: var(--ha-font-size-l);
-      font-weight: var(--ha-font-weight-medium);
-      overflow-wrap: anywhere;
     }
     h4 {
       margin: var(--ha-space-3) 0 var(--ha-space-1);
@@ -205,96 +160,61 @@ export class AirlockInForce extends LitElement {
     void this.loadClients();
   }
 
-  private fail(err: unknown): void {
-    this.error = err instanceof Error ? err.message : String(err);
-    this.inForce = undefined;
-    this.explain = undefined;
-  }
-
   private async loadClients(): Promise<void> {
-    const id = ++this.request;
     try {
       const list = await getCallers();
-      if (id !== this.request) {
-        return;
-      }
       this.clients = list.clients ?? [];
       this.error = "";
       const first = this.clients[0];
-      if (first !== undefined) {
+      if (first !== undefined && this.client === "") {
         this.client = first.id;
-        await this.loadInForce("");
       }
     } catch (err) {
-      if (id === this.request) {
-        this.clients = undefined;
-        this.fail(err);
-      }
+      this.clients = undefined;
+      this.error = err instanceof Error ? err.message : String(err);
     }
   }
 
-  // loadInForce reads the page after the cursor; "" reads the first.
-  private async loadInForce(after: string): Promise<void> {
-    const id = ++this.request;
-    // The previous answer goes before the request leaves: rows of another
-    // client or filter must not stand while this one is open.
-    this.inForce = undefined;
-    this.explain = undefined;
-    if (this.client === "") {
-      return;
+  // extra are the choices outside the list's facets; a new value reads the
+  // list's first page again.
+  private extra(): URLSearchParams {
+    const query = new URLSearchParams({ client: this.client, class: this.klass });
+    if (this.group !== "") {
+      query.set("group", this.group);
     }
-    this.loading = true;
-    try {
-      const filter = { area: this.area, domain: this.domain.trim(), q: this.q.trim() };
-      const answer = await getInForce(this.client, filter, after);
-      if (id !== this.request) {
-        return;
-      }
-      this.inForce = answer;
-      this.cursor = after;
-      this.areas = answer.areas ?? [];
-      this.error = "";
-    } catch (err) {
-      if (id === this.request) {
-        this.fail(err);
-      }
-    } finally {
-      if (id === this.request) {
-        this.loading = false;
-      }
+    return query;
+  }
+
+  private onAnswer(e: CustomEvent<InForce>): void {
+    this.answer = e.detail;
+  }
+
+  private onChoice(e: Event, what: "client" | "class" | "group"): void {
+    const value = (e.target as HTMLSelectElement).value;
+    if (what === "client") {
+      this.client = value;
+    } else if (what === "class") {
+      this.klass = value as ClassName;
+    } else {
+      this.group = value as Group;
     }
+    // A why read for another client or class must not stand.
+    this.explains = new Map();
+    this.answer = undefined;
   }
 
   private async loadExplain(entity: string): Promise<void> {
-    const id = ++this.request;
     const client = this.client;
-    this.explain = undefined;
     try {
       const answer = await getExplain(entity, client);
-      if (id !== this.request) {
-        return;
+      if (client === this.client) {
+        this.explains = new Map(this.explains).set(entity, answer);
       }
-      this.explain = answer;
-      this.error = "";
     } catch (err) {
-      if (id === this.request) {
-        this.fail(err);
+      if (client === this.client) {
+        this.explains = new Map(this.explains).set(entity, err instanceof Error ? err.message : String(err));
       }
     }
-  }
-
-  private onClient(e: Event): void {
-    this.client = (e.target as HTMLSelectElement).value;
-    void this.loadInForce("");
-  }
-
-  private onSubmit(e: Event): void {
-    e.preventDefault();
-    const data = new FormData(e.target as HTMLFormElement);
-    this.area = String(data.get("area") ?? "");
-    this.domain = String(data.get("domain") ?? "");
-    this.q = String(data.get("q") ?? "");
-    void this.loadInForce("");
   }
 
   override render() {
@@ -304,11 +224,18 @@ export class AirlockInForce extends LitElement {
     if (this.clients.length === 0) {
       return html`<p>${t("in_force.no_client")}</p>`;
     }
+    const facets: Facet[] = [
+      { name: "effect", label: t("in_force.facet.effect") },
+      { name: "area", label: t("common.label.area") },
+      { name: "floor", label: t("in_force.label.floor") },
+      { name: "domain", label: t("in_force.label.domain") },
+      { name: "label", label: t("in_force.label.labels") },
+    ];
     return html`
-      <form @submit=${this.onSubmit}>
-        <label
+      <form @submit=${(e: Event) => e.preventDefault()}>
+        <label class="control"
           >${t("common.label.client")}
-          <select @change=${this.onClient}>
+          <select @change=${(e: Event) => this.onChoice(e, "client")}>
             ${this.clients.map(
               (c) =>
                 html`<option value=${c.id} ?selected=${c.id === this.client}>
@@ -317,107 +244,84 @@ export class AirlockInForce extends LitElement {
             )}
           </select>
         </label>
-        <label
-          >${t("common.label.area")}
-          <select name="area">
-            <option value="" ?selected=${this.area === ""}>${t("in_force.area.all")}</option>
-            ${this.areaOptions().map(
-              (a) => html`<option value=${a.id} ?selected=${a.id === this.area}>${a.name || a.id}</option>`,
+        <label class="control"
+          >${t("in_force.label.class")}
+          <select @change=${(e: Event) => this.onChoice(e, "class")}>
+            ${classNames.map((c) => html`<option value=${c} ?selected=${c === this.klass}>${c}</option>`)}
+          </select>
+        </label>
+        <label class="control"
+          >${t("in_force.label.group")}
+          <select @change=${(e: Event) => this.onChoice(e, "group")}>
+            ${groups.map(
+              (g) => html`<option value=${g} ?selected=${g === this.group}>${t(`in_force.group.${g || "none"}`)}</option>`,
             )}
           </select>
         </label>
-        <label
-          >${t("in_force.label.domain")}
-          <input name="domain" .value=${this.domain} placeholder=${t("in_force.placeholder.domain")} autocomplete="off" />
-        </label>
-        <label
-          >${t("in_force.label.search")}
-          <input name="q" .value=${this.q} placeholder=${t("in_force.placeholder.search")} autocomplete="off" />
-        </label>
-        <button class="apply" type="submit">${t("in_force.button.show")}</button>
       </form>
-      ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
-      ${this.loading ? html`<p>${t("in_force.loading")}</p>` : nothing}
-      ${this.inForce ? this.renderInForce(this.inForce) : nothing}
-      ${this.explain ? this.renderExplain(this.explain) : nothing}
+      ${this.answer ? this.renderMeta(this.answer) : nothing}
+      <airlock-list
+        view="in-force"
+        route="access/in-force"
+        layout="columns"
+        .empty=${t("in_force.no_entity")}
+        .facets=${facets}
+        .extra=${this.extra()}
+        .fetch=${this.fetchList}
+        .key=${(r: unknown) => (r as Row).entity_id}
+        .renderItem=${(r: unknown) => this.renderRow(r as Row)}
+        .renderDetail=${(r: unknown) => this.renderDetail(r as Row)}
+        .onExpand=${(r: unknown) => void this.loadExplain((r as Row).entity_id)}
+        .groupOf=${this.group === "" ? undefined : (r: unknown) => this.groupOf(r as Row)}
+        @airlock-list-answer=${this.onAnswer}
+      ></airlock-list>
     `;
   }
 
-  private renderInForce(f: InForce) {
-    const rows = f.items ?? [];
-    const selected = this.explain?.row.entity_id;
-    return html`
-      <dl class="meta">
-        <dt>${t("common.label.rules")}</dt>
-        <dd><code>${f.rules_hash}</code></dd>
-        <dt>${t("common.label.profile")}</dt>
-        <dd>${f.client.profile}</dd>
-        <dt>${t("in_force.label.list_tools")}</dt>
-        <dd>${renderCell(f.list_runs)}</dd>
-      </dl>
-      ${rows.length === 0
-        ? html`<p>${t("in_force.no_entity")}</p>`
-        : html`<p>${t("in_force.total", { total: f.total })}</p>
-            ${this.renderPager(f)}
-            <div class="scroll">
-            <table>
-              <thead>
-                <tr>
-                  <th>${t("common.label.entity")}</th>
-                  <th>${t("common.label.area")}</th>
-                  ${classNames.map((c) => html`<th>${c}</th>`)}
-                </tr>
-              </thead>
-              <tbody>
-                ${rows.map((r) => this.renderRow(r, r.entity_id === selected))}
-              </tbody>
-            </table>
-          </div>
-            ${this.renderPager(f)}`}
-    `;
+  private renderMeta(f: InForce) {
+    return html`<dl class="meta">
+      <dt>${t("common.label.rules")}</dt>
+      <dd><code>${f.rules_hash}</code></dd>
+      <dt>${t("common.label.profile")}</dt>
+      <dd>${f.client.profile}</dd>
+      <dt>${t("in_force.label.list_tools")}</dt>
+      <dd>${renderCell(f.list_runs)}</dd>
+    </dl>`;
   }
 
-  // areaOptions are the areas the server named, and the chosen one even if
-  // the last answer did not name it, so the select never shows a filter
-  // other than the one in force.
-  private areaOptions(): Area[] {
-    if (this.area === "" || this.areas.some((a) => a.id === this.area)) {
-      return this.areas;
+  // groupOf names the header a row falls under: its area by name, or its
+  // domain, as the server ordered the list.
+  private groupOf(r: Row): string {
+    if (this.group === "domain") {
+      return r.domain;
     }
-    return [...this.areas, { id: this.area, name: "" }];
+    return r.area ? areaLabel(r.area, r.area_name) : t("in_force.group.no_area");
   }
 
-  private renderPager(f: InForce) {
-    return renderPager({
-      first: t("in_force.button.first"),
-      next: t("in_force.button.next"),
-      atFirst: this.cursor === "",
-      more: (f.next ?? "") !== "",
-      loading: this.loading,
-      toFirst: () => void this.loadInForce(""),
-      toNext: () => void this.loadInForce(f.next ?? ""),
-    });
+  private renderRow(r: Row) {
+    const cell = r.classes[this.klass];
+    return html`<div class="entity-row">
+      <span>${r.name ? html`${r.name}<code>${r.entity_id}</code>` : html`<code>${r.entity_id}</code>`}</span>
+      <span>${r.area ? areaLabel(r.area, r.area_name) : html`<span class="absent">—</span>`}</span>
+      <span>${cell ? renderCell(cell) : html`<span class="absent">—</span>`}</span>
+    </div>`;
   }
 
-  private renderRow(r: Row, selected: boolean) {
-    const open = () => void this.loadExplain(r.entity_id);
-    return html`<tr class=${selected ? "selected" : ""} @click=${open}>
-      <td><button class="entity" type="button">${r.entity_id}</button></td>
-      <td>${r.area ? areaLabel(r.area, r.area_name) : html`<span class="absent">—</span>`}</td>
-      ${classNames.map((c) => {
-        const cell = r.classes[c];
-        return html`<td>
-          ${cell ? renderCell(cell) : html`<span class="absent">—</span>`}
-        </td>`;
-      })}
-    </tr>`;
+  private renderDetail(r: Row) {
+    const x = this.explains.get(r.entity_id);
+    if (x === undefined) {
+      return html`<p>${t("in_force.loading")}</p>`;
+    }
+    if (typeof x === "string") {
+      return html`<div class="alert" role="alert">${x}</div>`;
+    }
+    return this.renderExplain(x);
   }
 
   private renderExplain(x: Explain) {
     const target = x.target;
     const list = (v: string[] | null | undefined) => ((v ?? []).length > 0 ? (v ?? []).join(", ") : "—");
-    return html`<section class="explain">
-      <h3>${target.entity_id}</h3>
+    return html`<section>
       <dl class="meta">
         <dt>${t("in_force.label.in_registry")}</dt>
         <dd>${target.in_registry ? t("in_force.yes") : t("in_force.no")}</dd>

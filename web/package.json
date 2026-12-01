@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "check": "tsc --noEmit",
-    "build": "esbuild src/main.ts --bundle --format=esm --target=es2022 --minify --legal-comments=eof --charset=utf8 --outfile=../internal/panel/dist/app.js"
+    "build": "esbuild src/main.ts --bundle --format=esm --target=es2022 --minify --legal-comments=eof --charset=utf8 --outfile=../internal/panel/dist/app.js",
+    "test": "esbuild test/*.test.ts --bundle --platform=node --format=esm --target=node22 --outdir=.test-out --out-extension:.js=.mjs --log-level=warning && node --test .test-out/*.test.mjs"
   },
   "dependencies": {
     "lit": "3.3.3"

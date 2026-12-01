@@ -12,10 +12,9 @@ import (
 )
 
 // namesPageSize is the number of names a request returns when it names no
-// limit; namesPageMax bounds the limit it may name.
+// limit; pageMax bounds every list.
 const (
 	namesPageSize = 50
-	namesPageMax  = 200
 )
 
 // nameItem is one value a selector can hold: its id as the rule text holds
@@ -43,7 +42,7 @@ func (a *API) names(w http.ResponseWriter, r *http.Request, _ string) {
 		writeError(w, http.StatusBadRequest, KeyNameKind)
 		return
 	}
-	limit, ok := pageLimit(query.Get("limit"), namesPageSize, namesPageMax)
+	limit, ok := pageLimit(query.Get("limit"), namesPageSize)
 	if !ok {
 		writeError(w, http.StatusBadRequest, KeyPageLimit)
 		return

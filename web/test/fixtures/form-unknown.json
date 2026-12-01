@@ -1,0 +1,3 @@
+{"version":1,"comment":"kept","rules":[
+{"id":"night","name":"Night","enabled":true,"clients":{},"subject":{"all":true},"except":{},"classes":["read"],"effect":"allow","schedule":"nights"}
+]}
