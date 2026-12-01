@@ -86,11 +86,40 @@ export function text(rule: JsonObject, key: string): string {
   return typeof v === "string" ? v : "";
 }
 
-// selector returns a selector of the rule, adding an empty one where the
-// rule has none, so that the form edits the rule's own object.
-export function selector(rule: JsonObject, part: SelectorPart): JsonObject {
+// malformed names the fields of the rule whose shape the form cannot edit
+// (a selector that is not an object, classes that are not a list): such a
+// rule is edited as text, and the server's check says what is wrong. The
+// form never replaces such a field: a list where an object belongs could be
+// an exception the owner meant.
+export function malformed(rule: JsonObject): string[] {
+  const out: string[] = [];
+  for (const key of ["clients", "subject", "except"]) {
+    if (key in rule && !isObject(rule[key])) {
+      out.push(key);
+    }
+  }
+  if ("classes" in rule && !Array.isArray(rule["classes"])) {
+    out.push("classes");
+  }
+  return out;
+}
+
+// existing returns a selector of the rule as it stands, without changing
+// the rule: undefined where it has none or one that is not an object.
+function existing(rule: JsonObject, part: SelectorPart): JsonObject | undefined {
   const s = rule[part];
-  if (isObject(s)) {
+  return isObject(s) ? s : undefined;
+}
+
+// selector returns a selector of the rule for an edit, adding an empty one
+// where the rule has none. A selector that is not an object is refused,
+// never replaced.
+export function selector(rule: JsonObject, part: SelectorPart): JsonObject {
+  if (part in rule && !isObject(rule[part])) {
+    throw new RuleTextError(`${part} is not an object; edit the rule as text`);
+  }
+  const s = existing(rule, part);
+  if (s) {
     return s;
   }
   const made: JsonObject = {};
@@ -99,9 +128,10 @@ export function selector(rule: JsonObject, part: SelectorPart): JsonObject {
 }
 
 // values returns a list of a selector as strings; a value that is not a
-// string is left out of what the form shows, not out of the rule.
+// string is left out of what the form shows, not out of the rule. Reading
+// changes nothing.
 export function values(rule: JsonObject, part: SelectorPart, list: SelectorList): string[] {
-  const v = selector(rule, part)[list];
+  const v = existing(rule, part)?.[list];
   return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
 }
 
@@ -121,7 +151,7 @@ export function setValues(rule: JsonObject, part: SelectorPart, list: SelectorLi
 
 // all says whether a selector selects everything.
 export function selectsAll(rule: JsonObject, part: SelectorPart): boolean {
-  return selector(rule, part)["all"] === true;
+  return existing(rule, part)?.["all"] === true;
 }
 
 // setAll sets or clears "all" of a selector; false removes the key, as the
@@ -154,6 +184,9 @@ export function whom(rule: JsonObject): Whom {
 
 // setWhom sets whom the rule is for, keeping any other key of "clients".
 export function setWhom(rule: JsonObject, w: Whom): void {
+  if ("clients" in rule && !isObject(rule["clients"])) {
+    throw new RuleTextError("clients is not an object; edit the rule as text");
+  }
   const old = rule["clients"];
   const c: JsonObject = isObject(old) ? old : {};
   delete c["client"];
@@ -174,6 +207,9 @@ export function classes(rule: JsonObject): string[] {
 
 // setClasses sets the rule's classes; values that are not strings stay.
 export function setClasses(rule: JsonObject, cs: string[]): void {
+  if ("classes" in rule && !Array.isArray(rule["classes"])) {
+    throw new RuleTextError("classes is not a list; edit the rule as text");
+  }
   const old = rule["classes"];
   const kept = Array.isArray(old) ? old.filter((x) => typeof x !== "string") : [];
   rule["classes"] = [...kept, ...cs];

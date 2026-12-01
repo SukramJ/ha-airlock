@@ -220,7 +220,7 @@ func (a *API) written(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	page, ok := writtenLister(names).cut(out, r.URL.Query(), limit)
 	if !ok {
-		writeError(w, http.StatusBadRequest, KeyChangeCursor)
+		writeError(w, http.StatusBadRequest, KeyListCursor)
 		return
 	}
 	writeJSON(w, struct {

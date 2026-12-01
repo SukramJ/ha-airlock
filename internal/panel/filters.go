@@ -65,6 +65,8 @@ func (a *API) saveFilter(w http.ResponseWriter, r *http.Request, userID string) 
 		writeError(w, http.StatusBadRequest, KeyFilterQuery)
 		return
 	}
+	a.prefsMu.Lock()
+	defer a.prefsMu.Unlock()
 	p := a.prefs.Get(userID)
 	if p.Filters == nil {
 		p.Filters = map[string][]prefs.Filter{}
@@ -93,6 +95,8 @@ func (a *API) deleteFilter(w http.ResponseWriter, r *http.Request, userID string
 	if !readBody(w, r, &asked) {
 		return
 	}
+	a.prefsMu.Lock()
+	defer a.prefsMu.Unlock()
 	p := a.prefs.Get(userID)
 	saved := p.Filters[asked.View]
 	i := slices.IndexFunc(saved, func(f prefs.Filter) bool { return f.Name == asked.Name })

@@ -122,10 +122,30 @@ export class AirlockNamePicker extends LitElement {
     }
   `;
 
+  // offeredFor is the query the offered values were read for: Enter takes
+  // an offer only for the query as it stands.
+  private offeredFor = "";
+
+  override willUpdate(changed: Map<string, unknown>): void {
+    // A picker reused for another list must not show the old list's names:
+    // an area and a label may share an id.
+    if (changed.has("kind") && changed.get("kind") !== undefined) {
+      this.named = new Map();
+      this.offered = [];
+      this.offeredFor = "";
+      this.query = "";
+    }
+  }
+
   override updated(changed: Map<string, unknown>): void {
     if (changed.has("ids") || changed.has("kind")) {
       void this.loadNamed();
     }
+  }
+
+  override disconnectedCallback(): void {
+    super.disconnectedCallback();
+    clearTimeout(this.timer);
   }
 
   // loadNamed reads the names of the values the rule holds that the picker
@@ -165,10 +185,13 @@ export class AirlockNamePicker extends LitElement {
       const got = await getNames(this.kind, q, 20);
       if (asked === this.asked) {
         this.offered = got.items.filter((i) => !this.ids.includes(i.id));
+        this.offeredFor = q;
         this.failure = "";
       }
     } catch (err) {
-      this.failure = err instanceof Error ? err.message : String(err);
+      if (asked === this.asked) {
+        this.failure = err instanceof Error ? err.message : String(err);
+      }
     }
   }
 
@@ -190,7 +213,7 @@ export class AirlockNamePicker extends LitElement {
       return;
     }
     e.preventDefault();
-    const first = this.offered[0];
+    const first = this.offeredFor === this.query.trim() ? this.offered[0] : undefined;
     if (first) {
       this.add(first);
       return;

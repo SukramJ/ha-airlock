@@ -2,6 +2,7 @@
 // Copyright (C) 2026 SukramJ.
 
 import { LitElement, css, html, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 
 import type { Client } from "../api.js";
 import { t, type Key } from "../i18n/index.js";
@@ -155,6 +156,10 @@ export class AirlockRuleForm extends LitElement {
     if (!rule) {
       return html`<p class="note">${t("rules.form.none")}</p>`;
     }
+    const bad = rt.malformed(rule);
+    if (bad.length > 0) {
+      return html`<p class="stop">${t("rules.form.malformed", { fields: bad.join(", ") })}</p>`;
+    }
     return html`
       <fieldset>
         <label class="title" for="name">${t("rules.form.name")}</label>
@@ -274,7 +279,9 @@ export class AirlockRuleForm extends LitElement {
         />
         ${t("rules.form.all")}
       </label>
-      ${shown.map(
+      ${repeat(
+        shown,
+        (list) => list,
         (list) => html`<div class="list">
           <label class="title">${t(listKey[list])}</label>
           <airlock-name-picker

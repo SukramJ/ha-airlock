@@ -496,6 +496,13 @@ export class AirlockList extends LitElement {
         // A stale list must never read as the current one.
         this.answer = undefined;
         this.error = err instanceof Error ? err.message : String(err);
+        // A page whose cursor no longer stands in the list (the item was
+        // undone, or the rules moved it out of the filter) would fail on
+        // every reload: go back to the first page, which always exists.
+        if (after !== "") {
+          this.cursors = [""];
+          void this.load();
+        }
       }
     } finally {
       if (request === this.request) {
@@ -515,6 +522,9 @@ export class AirlockList extends LitElement {
 
   private onSearch(e: Event): void {
     this.q = (e.target as HTMLInputElement).value;
+    // The old page's cursor does not belong to the new search: a press of
+    // Older before the search is sent would mix them.
+    this.cursors = [""];
     window.clearTimeout(this.searchTimer);
     this.searchTimer = window.setTimeout(() => this.first(), searchDelay);
   }

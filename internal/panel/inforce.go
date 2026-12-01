@@ -249,7 +249,7 @@ func (a *API) inForce(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	page, ok := inForceLister(names).cut(all, q, limit)
 	if !ok {
-		writeError(w, http.StatusBadRequest, KeyChangeCursor)
+		writeError(w, http.StatusBadRequest, KeyListCursor)
 		return
 	}
 	rows := list[row]{Items: make([]row, 0, len(page.Items)), Total: page.Total, Next: page.Next, Facets: page.Facets}

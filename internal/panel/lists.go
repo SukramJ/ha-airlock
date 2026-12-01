@@ -33,8 +33,13 @@ type list[T any] struct {
 	Facets map[string][]facetValue `json:"facets"`
 }
 
+// facetMax bounds the values one facet answers: a client can name any tool,
+// and every name it sends is recorded, so the values of a facet are not
+// bounded by the catalogue.
+const facetMax = 100
+
 // facetValues orders a facet's counts for showing: the most frequent
-// first, then by value.
+// first, then by value; at most facetMax of them.
 func facetValues(counts map[string]int, name func(string) string) []facetValue {
 	out := make([]facetValue, 0, len(counts))
 	for v, n := range counts {
@@ -47,7 +52,7 @@ func facetValues(counts map[string]int, name func(string) string) []facetValue {
 	slices.SortFunc(out, func(a, b facetValue) int {
 		return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Value, b.Value))
 	})
-	return out
+	return out[:min(len(out), facetMax)]
 }
 
 // selected returns the values a list request selects for a facet: the

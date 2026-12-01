@@ -4,6 +4,7 @@
 package panel
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
@@ -47,7 +48,9 @@ func (a *API) names(w http.ResponseWriter, r *http.Request, _ string) {
 		writeError(w, http.StatusBadRequest, KeyPageLimit)
 		return
 	}
-	all, err := resolve.ReadNames(r.Context(), a.core, a.app, kind)
+	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
+	defer cancel()
+	all, err := resolve.ReadNames(ctx, a.core, a.app, kind)
 	if err != nil {
 		a.unreadable(w, r, err)
 		return

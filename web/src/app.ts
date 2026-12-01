@@ -490,10 +490,10 @@ export class AirlockApp extends LitElement {
   // another is shown.
   private tabbed(area: Area, names: Record<string, Key>, body: (tab: string) => unknown) {
     const known = tabs[area] ?? [];
-    return html`<div class="tabs" role="tablist">
+    return html`<div class="tabs">
         ${known.map(
           (tab) =>
-            html`<a role="tab" href="#/${area}/${tab}" aria-current=${this.area === area && tab === this.tab ? "page" : "false"}
+            html`<a href="#/${area}/${tab}" aria-current=${this.area === area && tab === this.tab ? "page" : "false"}
               >${t(names[tab] as Key)}${area === "activity" && tab === "written" && this.flagged > 0
                 ? html` <span class="badge warn">${this.flagged}</span>`
                 : nothing}</a

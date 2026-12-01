@@ -130,8 +130,8 @@ type entry struct {
 	EntityCategory      *string  `json:"entity_category"`
 	// Name and OriginalName are shown, never decided on: get_entries
 	// answers the extended dict, which carries both
-	// (components/config/entity_registry.py:174, helpers/entity_registry.py:418,
-	// :421, :428-431 @cb180946f06).
+	// (components/config/entity_registry.py:173, helpers/entity_registry.py:418,
+	// :421, :434 @cb180946f06).
 	Name         *string `json:"name"`
 	OriginalName *string `json:"original_name"`
 	// UniqueID is kept as it came: Core declares it a string but does not

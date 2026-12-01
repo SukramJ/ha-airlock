@@ -10,6 +10,7 @@ import (
 	"log/slog"
 	"net/http"
 	"strconv"
+	"sync"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
@@ -102,8 +103,11 @@ type API struct {
 	writer     Writer
 	notices    []Notice
 	prefs      Preferences
-	logger     *slog.Logger
-	bundle     *bundle
+	// prefsMu orders the read, change and store of one administrator's
+	// choices, so that a language saved beside a filter loses neither.
+	prefsMu sync.Mutex
+	logger  *slog.Logger
+	bundle  *bundle
 }
 
 // New returns the API. A missing collaborator is an error: a route never

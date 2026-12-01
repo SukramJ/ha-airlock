@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"io/fs"
 	"net/http"
 	"net/url"
 	"os"
@@ -528,6 +529,27 @@ func TestServedPageEditsTheRules(t *testing.T) {
 	// does not guard.
 	if n := len(regexp.MustCompile(`"api/v1/rules"`).FindAllString(got.body, -1)); n != 2 {
 		t.Errorf("the bundle names api/v1/rules %d times, want twice: the one apply and the one read", n)
+	}
+	// The bundle keeps one apply function; its call sites are counted in
+	// the source, where a second caller would show.
+	callers := 0
+	err := filepath.WalkDir(filepath.Join("..", "..", "web", "src"), func(path string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(path, ".ts") {
+			return err
+		}
+		data, err := os.ReadFile(path) //nolint:gosec // the repository's own page source
+		if err != nil {
+			return err
+		}
+		callers += len(regexp.MustCompile(`\bpostApply\(`).FindAll(data, -1))
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	// One definition in api.ts, one call in the rules editor.
+	if callers != 2 {
+		t.Errorf("postApply appears %d times in web/src, want its definition and one call", callers)
 	}
 	for key, english := range map[string]string{
 		"rules.button.check":         `"Check"`,

@@ -62,3 +62,17 @@ test("a text that is not a rule set is refused with a reason", () => {
   assert.throws(() => rt.parse('{"rules":[1]}'), rt.RuleTextError);
   assert.throws(() => rt.parse("{"), rt.RuleTextError);
 });
+
+test("reading a malformed selector changes nothing, and the rule is not offered for editing", () => {
+  const rs = rt.parse('{"version":1,"rules":[{"id":"x","except":["kritisch"],"classes":"read"}]}');
+  const rule = rs.rules[0];
+  assert.ok(rule);
+  assert.deepEqual(rt.values(rule, "except", "labels"), []);
+  assert.equal(rt.selectsAll(rule, "subject"), false);
+  assert.deepEqual(rt.malformed(rule), ["except", "classes"]);
+  assert.throws(() => rt.setValues(rule, "except", "labels", ["a"]), rt.RuleTextError);
+  const back = rt.parse(rt.write(rs)).rules[0];
+  assert.ok(back);
+  assert.deepEqual(back["except"], ["kritisch"]);
+  assert.equal("subject" in back, false);
+});
