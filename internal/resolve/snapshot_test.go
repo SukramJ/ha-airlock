@@ -6,6 +6,7 @@ package resolve_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"maps"
 	"slices"
 	"testing"
@@ -115,5 +116,42 @@ func TestSnapshotDoesNotResolveAnEntityItWasNotReadFor(t *testing.T) {
 	}
 	if _, err := s.Area("nowhere"); err == nil {
 		t.Fatal("an unknown area resolved")
+	}
+}
+
+// An entity stands for an editor's key only by its registry entry's unique
+// id. One entry whose unique id is not a string stands for no key and does
+// not fail the read of the others.
+func TestSnapshotSaysWhichKeyAnEntityStandsFor(t *testing.T) {
+	h := house()
+	h.entities["automation.a"] = `{"entity_id":"automation.a","platform":"automation","unique_id":"1700","labels":[]}`
+	h.entities["automation.b"] = `{"entity_id":"automation.b","platform":"automation","unique_id":1700,"labels":[]}`
+	s := snapshot(t, h, "", []string{"automation.a", "automation.b", "automation.unregistered"})
+	for _, tc := range []struct {
+		id, key string
+		want    bool
+	}{
+		{"automation.a", "1700", true},
+		{"automation.a", "1800", false},
+		{"automation.b", "1700", false},
+		{"automation.unregistered", "1700", false},
+		{"automation.not_read", "1700", false},
+	} {
+		if got := s.StandsFor(tc.id, tc.key); got != tc.want {
+			t.Errorf("StandsFor(%s, %s) = %v, want %v", tc.id, tc.key, got, tc.want)
+		}
+	}
+}
+
+func TestSnapshotNamesTheAreas(t *testing.T) {
+	s := snapshot(t, house(), "", nil)
+	if got := fmt.Sprint(s.Areas()); got != "[{attic Attic} {cellar Cellar} {hallway Hallway}]" {
+		t.Errorf("areas = %s, want every area sorted by name", got)
+	}
+	if name, ok := s.AreaName("cellar"); !ok || name != "Cellar" {
+		t.Errorf("AreaName(cellar) = %q, %v", name, ok)
+	}
+	if _, ok := s.AreaName("garage"); ok {
+		t.Error("an area the registry does not hold has a name")
 	}
 }

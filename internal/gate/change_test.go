@@ -497,7 +497,7 @@ func TestUndoWritesTheStateBeforeBackOnceAndIsRecorded(t *testing.T) {
 	f, h := changing(t, changeRules())
 	change := made(t, f, "helper_set", setGuest)
 
-	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil {
+	if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); err != nil {
 		t.Fatalf("undo: %v", err)
 	}
 
@@ -514,7 +514,7 @@ func TestUndoWritesTheStateBeforeBackOnceAndIsRecorded(t *testing.T) {
 	}
 
 	h.set("input_boolean.guest", `{"name":"Visitors"}`)
-	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); !errors.Is(err, changes.ErrUndone) {
+	if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); !errors.Is(err, changes.ErrUndone) {
 		t.Fatalf("second undo: %v", err)
 	}
 	if h.state("input_boolean.guest") != `{"name":"Visitors"}` {
@@ -530,7 +530,7 @@ func TestUndoWritesNothingIfTheObjectHasChangedSince(t *testing.T) {
 	change := made(t, f, "helper_set", setGuest)
 	h.set("input_boolean.guest", `{"name":"Renamed by hand"}`)
 
-	err := f.gate.Undo(context.Background(), change.ID, "admin-1")
+	err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"})
 
 	if !errors.Is(err, gate.ErrChangedSince) || h.state("input_boolean.guest") != `{"name":"Renamed by hand"}` {
 		t.Fatalf("undo: %v, state %s", err, h.state("input_boolean.guest"))
@@ -560,7 +560,7 @@ func TestUndoComparesAgainstTheStateHomeAssistantHeldAfterTheChange(t *testing.T
 	h.mu.Lock()
 	h.holds = ""
 	h.mu.Unlock()
-	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil {
+	if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); err != nil {
 		t.Fatalf("undo: %v", err)
 	}
 	if h.state("input_boolean.guest") != `{"name":"Guests"}` {
@@ -589,7 +589,7 @@ func TestUndoOfACreationDeletesWhatWasCreated(t *testing.T) {
 	f, h := changing(t, changeRules())
 	change := made(t, f, "helper_new", `{"name":"Party"}`)
 
-	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil {
+	if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); err != nil {
 		t.Fatalf("undo: %v", err)
 	}
 
@@ -607,7 +607,7 @@ func TestUndoOfADeletionCreatesTheObjectAgain(t *testing.T) {
 	f, h := changing(t, changeRules())
 	change := made(t, f, "helper_drop", `{"entity_id":"input_boolean.guest"}`)
 
-	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil {
+	if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); err != nil {
 		t.Fatalf("undo: %v", err)
 	}
 	if h.state("input_boolean.guest") != `{"name":"Guests"}` {
@@ -630,10 +630,10 @@ func TestThereIsNothingToUndoForAChangeThatWasNotMade(t *testing.T) {
 	h.mu.Unlock()
 	failed := f.journal.List()[0]
 
-	if err := f.gate.Undo(context.Background(), failed.ID, "admin-1"); !errors.Is(err, gate.ErrNotMade) {
+	if err := f.gate.Undo(context.Background(), failed.ID, changes.Admin{ID: "admin-1"}); !errors.Is(err, gate.ErrNotMade) {
 		t.Fatalf("undo of a failed change: %v", err)
 	}
-	if err := f.gate.Undo(context.Background(), "no-such-change", "admin-1"); !errors.Is(err, changes.ErrUnknown) {
+	if err := f.gate.Undo(context.Background(), "no-such-change", changes.Admin{ID: "admin-1"}); !errors.Is(err, changes.ErrUnknown) {
 		t.Fatalf("undo of an unknown change: %v", err)
 	}
 	if h.state("input_boolean.guest") != `{"name":"Guests"}` {
@@ -649,7 +649,7 @@ func TestUndoWorksWhileTheServerIsHalted(t *testing.T) {
 	change := made(t, f, "helper_set", setGuest)
 	f.halted.Store(true)
 
-	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil || h.state("input_boolean.guest") != `{"name":"Guests"}` {
+	if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); err != nil || h.state("input_boolean.guest") != `{"name":"Guests"}` {
 		t.Fatalf("undo while halted: %v, state %s", err, h.state("input_boolean.guest"))
 	}
 }
@@ -749,7 +749,7 @@ func TestUndoOnlyEndpointPassesOnTheWayBackOnly(t *testing.T) {
 	for _, at := range []string{"revert", "undo apply"} {
 		f, refused := probing(t, at)
 		change := made(t, f, "helper_set", setGuest)
-		if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); err != nil || refused() {
+		if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); err != nil || refused() {
 			t.Errorf("%s: undo %v, refused %t", at, err, refused())
 		}
 		if !slices.Contains(f.home.sent(), undoOnly) {
@@ -781,7 +781,7 @@ func TestPlanSendsHomeAssistantNoWriteEvenADeclaredOne(t *testing.T) {
 
 	f, refused = probing(t, "revert write")
 	change := made(t, f, "helper_set", setGuest)
-	if err := f.gate.Undo(context.Background(), change.ID, "admin-1"); !errors.Is(err, gate.ErrUndeclared) || !refused() {
+	if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); !errors.Is(err, gate.ErrUndeclared) || !refused() {
 		t.Errorf("revert: undo %v, refused %t", err, refused())
 	}
 	if slices.Contains(f.home.sent(), declaredWrite) {

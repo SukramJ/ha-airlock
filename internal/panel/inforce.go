@@ -25,6 +25,13 @@ import (
 // request.
 const readTimeout = 30 * time.Second
 
+// inForcePageSize is the number of rows an in-force request returns when
+// it names no limit; inForcePageMax bounds the limit it may name.
+const (
+	inForcePageSize = 50
+	inForcePageMax  = 200
+)
+
 // caller is the caller a view is decided for: the client the query names,
 // with the profile of its grant. The browser names the client only; the
 // profile is the grant's, never the browser's. A client whose grants
@@ -69,10 +76,12 @@ func cellOf(v gate.Verdict) cell {
 }
 
 // row is one entity with what the gate decides for each class of call
-// that can name it. It carries ids only.
+// that can name it. AreaName is shown beside the area's id; every rule
+// decides on the id.
 type row struct {
 	EntityID string               `json:"entity_id"`
 	Area     string               `json:"area"`
+	AreaName string               `json:"area_name,omitempty"`
 	Domain   string               `json:"domain"`
 	Classes  map[rules.Class]cell `json:"classes"`
 }
@@ -110,6 +119,7 @@ func (a *API) decideRow(set []rules.Rule, caller rules.Caller, snap *resolve.Sna
 		return now, nil, err
 	}
 	r := row{EntityID: t.ID, Area: t.Area, Domain: t.Domain(), Classes: map[rules.Class]cell{}}
+	r.AreaName, _ = snap.AreaName(t.Area)
 	for _, class := range classesOf(r.Domain) {
 		var v gate.Verdict
 		if class == rules.Read {
@@ -129,10 +139,19 @@ type clientShown struct {
 
 // inForce shows, for one client, what the gate decides for every entity
 // Home Assistant knows, by the rules in force and the registries as they
-// are now: nothing is cached. The query may narrow it to one area and one
-// domain. A read that fails answers with an error and no rows.
+// are now: nothing is cached. The query may narrow it to one area, one
+// domain and the ids that contain a text; the filters apply to the whole
+// list, so the total and an empty page speak of every entity, and only
+// the rows of the page asked for are decided. A page follows the entity
+// id named by after, in the order of the ids. A read that fails answers
+// with an error and no rows.
 func (a *API) inForce(w http.ResponseWriter, r *http.Request, _ string) {
 	q := r.URL.Query()
+	limit, ok := pageLimit(q.Get("limit"), inForcePageSize, inForcePageMax)
+	if !ok {
+		writeError(w, http.StatusBadRequest, KeyPageLimit)
+		return
+	}
 	caller, ok := a.caller(w, q.Get("client"))
 	if !ok {
 		return
@@ -151,13 +170,16 @@ func (a *API) inForce(w http.ResponseWriter, r *http.Request, _ string) {
 	if domain := q.Get("domain"); domain != "" {
 		ids = slices.DeleteFunc(ids, func(id string) bool { return !strings.HasPrefix(id, domain+".") })
 	}
+	if text := strings.ToLower(q.Get("q")); text != "" {
+		ids = slices.DeleteFunc(ids, func(id string) bool { return !strings.Contains(strings.ToLower(id), text) })
+	}
 	snap, err := resolve.ReadSnapshot(ctx, a.core, a.app, ids)
 	if err != nil {
 		a.unreadable(w, r, err)
 		return
 	}
 	area := q.Get("area")
-	rows := make([]row, 0, len(ids))
+	matching := make([]rules.Target, 0, len(ids))
 	for _, id := range ids {
 		t, err := snap.Entity(id)
 		if err != nil {
@@ -167,15 +189,44 @@ func (a *API) inForce(w http.ResponseWriter, r *http.Request, _ string) {
 		if area != "" && t.Area != area {
 			continue
 		}
-		rows = append(rows, a.decideRow(set, caller, snap, t))
+		matching = append(matching, t)
+	}
+	// The ids come sorted from resolve.Entities, so the page after an id
+	// starts at the first id above it.
+	after := q.Get("after")
+	start := 0
+	if after != "" {
+		// The first id above after: the ids are sorted.
+		start, _ = slices.BinarySearchFunc(matching, after, func(t rules.Target, id string) int {
+			if t.ID <= id {
+				return -1
+			}
+			return 1
+		})
+	}
+	end := min(start+limit, len(matching))
+	rows := make([]row, 0, end-start)
+	for i := start; i < end; i++ {
+		rows = append(rows, a.decideRow(set, caller, snap, matching[i]))
+	}
+	next := ""
+	if end < len(matching) && end > start {
+		next = matching[end-1].ID
+	}
+	areas := snap.Areas()
+	if areas == nil {
+		areas = []resolve.AreaName{}
 	}
 	listRuns := cellOf(gate.DecideList(set, caller, rules.Read))
 	writeJSON(w, struct {
-		RulesHash string      `json:"rules_hash"`
-		Client    clientShown `json:"client"`
-		ListRuns  cell        `json:"list_runs"`
-		Rows      []row       `json:"rows"`
-	}{hash, clientShown{caller.Client, caller.Profile}, listRuns, rows})
+		RulesHash string             `json:"rules_hash"`
+		Client    clientShown        `json:"client"`
+		ListRuns  cell               `json:"list_runs"`
+		Rows      []row              `json:"rows"`
+		Total     int                `json:"total"`
+		Next      string             `json:"next"`
+		Areas     []resolve.AreaName `json:"areas"`
+	}{hash, clientShown{caller.Client, caller.Profile}, listRuns, rows, len(matching), next, areas})
 }
 
 // entityShape is an entity id in the form Core keeps it
@@ -193,6 +244,7 @@ type targetShown struct {
 	InRegistry     bool     `json:"in_registry"`
 	Devices        []string `json:"devices"`
 	Area           string   `json:"area"`
+	AreaName       string   `json:"area_name,omitempty"`
 	Floor          string   `json:"floor"`
 	Labels         []string `json:"labels"`
 	DeviceClass    string   `json:"device_class"`
@@ -248,7 +300,7 @@ func (a *API) explain(w http.ResponseWriter, r *http.Request, _ string) {
 		Matches   map[rules.Class][]match `json:"matches"`
 		Target    targetShown             `json:"target"`
 	}{hash, clientShown{caller.Client, caller.Profile}, shown, matches, targetShown{
-		EntityID: t.ID, InRegistry: t.InRegistry, Devices: nonNil(t.Devices), Area: t.Area, Floor: t.Floor,
+		EntityID: t.ID, InRegistry: t.InRegistry, Devices: nonNil(t.Devices), Area: t.Area, AreaName: shown.AreaName, Floor: t.Floor,
 		Labels: nonNil(t.Labels), DeviceClass: t.DeviceClass, Integration: t.Integration, EntityCategory: t.EntityCategory,
 	}})
 }

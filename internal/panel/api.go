@@ -19,8 +19,12 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
 
-// auditPageSize is the number of records one audit request returns.
-const auditPageSize = 100
+// auditPageSize is the number of records an audit request returns when it
+// names no limit; auditPageMax bounds the limit it may name.
+const (
+	auditPageSize = 25
+	auditPageMax  = 200
+)
 
 // Rules is the owner's rule set as the API shows and changes it, and the
 // set in force with its hash, as the gate decides by it. The page is the
@@ -38,7 +42,7 @@ type Rules interface {
 
 // Journal is the audit log the API shows.
 type Journal interface {
-	Read(ctx context.Context, before uint64, limit int) (audit.Page, error)
+	Read(ctx context.Context, before uint64, limit int, filter audit.Filter) (audit.Page, error)
 }
 
 // Config is what the API is built from. Every field is required but App,
@@ -249,13 +253,17 @@ type record struct {
 	audit.Entry
 }
 
-// auditLog returns up to auditPageSize records older than before, newest
-// first. Older is the before of the next page, or 0 when there is none.
-// A log whose chain breaks returns the records before the break and says
-// where it broke.
+// auditLog returns up to limit records older than before that the filters
+// decision, client and tool select, newest first. The log applies the
+// filters to all of itself, so an empty page says no record matches, not
+// that none matches among those one page would hold. Older is the before of
+// the next page, or 0 when there is none. A log whose chain breaks returns
+// the records before the break and says where it broke, whatever the
+// filters.
 func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
+	query := r.URL.Query()
 	var before uint64
-	if raw := r.URL.Query().Get("before"); raw != "" {
+	if raw := query.Get("before"); raw != "" {
 		n, err := strconv.ParseUint(raw, 10, 64)
 		if err != nil {
 			writeError(w, http.StatusBadRequest, KeyAuditRecordNumber)
@@ -263,7 +271,13 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		before = n
 	}
-	page, err := a.audit.Read(r.Context(), before, auditPageSize)
+	limit, ok := pageLimit(query.Get("limit"), auditPageSize, auditPageMax)
+	if !ok {
+		writeError(w, http.StatusBadRequest, KeyPageLimit)
+		return
+	}
+	filter := audit.Filter{Decision: query.Get("decision"), Client: query.Get("client"), Tool: query.Get("tool")}
+	page, err := a.audit.Read(r.Context(), before, limit, filter)
 	out := struct {
 		Records  []record `json:"records"`
 		Verified uint64   `json:"verified"`
@@ -282,10 +296,24 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 		rec := &page.Records[i]
 		out.Records = append(out.Records, record{Seq: rec.Seq, Time: rec.Time.UTC(), Hash: rec.Hash, Entry: rec.Entry})
 	}
-	if n := len(page.Records); n == auditPageSize && page.Records[n-1].Seq > 1 {
+	if n := len(page.Records); n == limit && page.Records[n-1].Seq > 1 {
 		out.Older = page.Records[n-1].Seq
 	}
 	writeJSON(w, out)
+}
+
+// pageLimit reads the limit a list request names: def where it names none,
+// at most most. A limit that is not a positive number is refused rather
+// than read as another.
+func pageLimit(raw string, def, most int) (int, bool) {
+	if raw == "" {
+		return def, true
+	}
+	n, err := strconv.Atoi(raw)
+	if err != nil || n < 1 {
+		return 0, false
+	}
+	return min(n, most), true
 }
 
 // writeJSON writes v as a successful answer. v is one of this package's own

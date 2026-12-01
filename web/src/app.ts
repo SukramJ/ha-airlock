@@ -77,11 +77,21 @@ export class AirlockApp extends LitElement {
         font-family: var(--ha-font-family-body);
         font-size: var(--ha-font-size-m);
       }
-      main {
+      main,
+      section {
         max-width: 720px;
         margin: 0 auto;
         display: grid;
         gap: var(--ha-space-4);
+      }
+      section {
+        width: 100%;
+      }
+      h2 {
+        margin: var(--ha-space-4) 0 0;
+        font-size: var(--ha-font-size-l);
+        font-weight: var(--ha-font-weight-medium);
+        color: var(--secondary-text-color);
       }
       dl {
         display: grid;
@@ -204,20 +214,29 @@ export class AirlockApp extends LitElement {
       @airlock-changes-changed=${() => this.revision++}
       @airlock-written-flagged=${(e: CustomEvent<number>) => (this.flagged = e.detail)}
     >
-      ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : null}
-      ${this.status ? this.renderStatus(this.status) : null}
-      <airlock-card .header=${t("app.card.approvals")}><airlock-approvals></airlock-approvals></airlock-card>
-      <airlock-card .header=${t("app.card.clients")}><airlock-clients></airlock-clients></airlock-card>
-      <airlock-card .header=${t("app.card.rules")}><airlock-rules></airlock-rules></airlock-card>
-      <airlock-card .header=${t("app.card.in_force")}><airlock-in-force></airlock-in-force></airlock-card>
-      <airlock-card .header=${t("app.card.what_if")}><airlock-what-if></airlock-what-if></airlock-card>
-      <airlock-card .header=${written}
-        ><airlock-written .rulesHash=${this.status?.rules_hash} .revision=${this.revision}></airlock-written
-      ></airlock-card>
-      <airlock-card .header=${t("app.card.changes")}
-        ><airlock-changes .revision=${this.revision}></airlock-changes
-      ></airlock-card>
-      <airlock-card .header=${t("app.card.audit")}><airlock-audit></airlock-audit></airlock-card>
+      <section>
+        <h2>${t("app.group.waiting")}</h2>
+        ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : null}
+        ${this.status ? this.renderStatus(this.status) : null}
+        <airlock-card .header=${t("app.card.approvals")}><airlock-approvals></airlock-approvals></airlock-card>
+      </section>
+      <section>
+        <h2>${t("app.group.happened")}</h2>
+        <airlock-card .header=${written}
+          ><airlock-written .rulesHash=${this.status?.rules_hash} .revision=${this.revision}></airlock-written
+        ></airlock-card>
+        <airlock-card collapsible .header=${t("app.card.changes")}
+          ><airlock-changes .revision=${this.revision}></airlock-changes
+        ></airlock-card>
+        <airlock-card collapsible .header=${t("app.card.audit")}><airlock-audit></airlock-audit></airlock-card>
+      </section>
+      <section>
+        <h2>${t("app.group.may_happen")}</h2>
+        <airlock-card .header=${t("app.card.clients")}><airlock-clients></airlock-clients></airlock-card>
+        <airlock-card .header=${t("app.card.rules")}><airlock-rules></airlock-rules></airlock-card>
+        <airlock-card collapsible .header=${t("app.card.in_force")}><airlock-in-force></airlock-in-force></airlock-card>
+        <airlock-card .header=${t("app.card.what_if")}><airlock-what-if></airlock-what-if></airlock-card>
+      </section>
     </main>`;
   }
 

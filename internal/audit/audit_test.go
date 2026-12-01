@@ -348,7 +348,7 @@ func TestReadReturnsTheNewestRecordsFirstAndPagesBackwards(t *testing.T) {
 	t.Parallel()
 	log, _ := openLog(t, 7)
 
-	page, err := log.Read(context.Background(), 0, 3)
+	page, err := log.Read(context.Background(), 0, 3, audit.Filter{})
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -359,14 +359,14 @@ func TestReadReturnsTheNewestRecordsFirstAndPagesBackwards(t *testing.T) {
 		t.Fatalf("record = %+v, want the entry as it was appended", r)
 	}
 
-	older, err := log.Read(context.Background(), 5, 3)
+	older, err := log.Read(context.Background(), 5, 3, audit.Filter{})
 	if err != nil {
 		t.Fatalf("read older: %v", err)
 	}
 	if got := fmt.Sprint(seqs(older.Records)); got != "[4 3 2]" {
 		t.Fatalf("older page = %s, want [4 3 2]", got)
 	}
-	last, err := log.Read(context.Background(), 2, 3)
+	last, err := log.Read(context.Background(), 2, 3, audit.Filter{})
 	if err != nil {
 		t.Fatalf("read last: %v", err)
 	}
@@ -381,7 +381,7 @@ func TestReadSeesWhatWasAppendedSinceTheLogWasOpened(t *testing.T) {
 	if _, err := log.Append(context.Background(), audit.Entry{Event: "kill_switch"}); err != nil {
 		t.Fatalf("append: %v", err)
 	}
-	page, err := log.Read(context.Background(), 0, 10)
+	page, err := log.Read(context.Background(), 0, 10, audit.Filter{})
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -397,7 +397,7 @@ func TestReadDetectsLinesCutOffTheEndWhileTheServerRuns(t *testing.T) {
 	log, path := openLog(t, 3)
 	writeLines(t, path, readLines(t, path)[:2])
 
-	page, err := log.Read(context.Background(), 0, 10)
+	page, err := log.Read(context.Background(), 0, 10, audit.Filter{})
 	if !errors.Is(err, audit.ErrBroken) {
 		t.Fatalf("read error = %v, want ErrBroken", err)
 	}
@@ -413,7 +413,7 @@ func TestReadDetectsAChangedEntryAndReturnsTheRecordsBeforeIt(t *testing.T) {
 	lines[1] = strings.Replace(lines[1], "client-a", "client-b", 1)
 	writeLines(t, path, lines)
 
-	page, err := log.Read(context.Background(), 0, 10)
+	page, err := log.Read(context.Background(), 0, 10, audit.Filter{})
 	if !errors.Is(err, audit.ErrBroken) || !strings.Contains(err.Error(), "line 2") {
 		t.Fatalf("read error = %v, want ErrBroken at line 2", err)
 	}
@@ -427,7 +427,7 @@ func TestReadHonoursACancelledContext(t *testing.T) {
 	log, _ := openLog(t, 2)
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
-	if _, err := log.Read(ctx, 0, 10); !errors.Is(err, context.Canceled) {
+	if _, err := log.Read(ctx, 0, 10, audit.Filter{}); !errors.Is(err, context.Canceled) {
 		t.Fatalf("read error = %v, want context.Canceled", err)
 	}
 }
@@ -435,7 +435,7 @@ func TestReadHonoursACancelledContext(t *testing.T) {
 func TestReadBoundsThePageSize(t *testing.T) {
 	t.Parallel()
 	log, _ := openLog(t, 3)
-	page, err := log.Read(context.Background(), 0, 0)
+	page, err := log.Read(context.Background(), 0, 0, audit.Filter{})
 	if err != nil {
 		t.Fatalf("read: %v", err)
 	}
@@ -473,5 +473,68 @@ func TestLastDetectsAChangedLog(t *testing.T) {
 
 	if _, _, err := log.Last(context.Background(), "rules"); !errors.Is(err, audit.ErrBroken) {
 		t.Fatalf("last error = %v, want ErrBroken", err)
+	}
+}
+
+// A filter is applied to the whole log: a match far older than one page
+// of records is found, and a page with fewer records than asked for holds
+// every older match.
+func TestReadFiltersTheWholeLog(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	log, err := audit.Open(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	for i := range 300 {
+		entry := audit.Entry{Event: "tool_call", Client: "client-a", Tool: "states_get", Decision: "allow"}
+		switch i {
+		case 2:
+			entry.Decision, entry.Tool = "deny", "light_turn_on"
+		case 150:
+			entry.Decision, entry.Client = "deny", "client-b"
+		}
+		if _, err := log.Append(context.Background(), entry); err != nil {
+			t.Fatalf("append %d: %v", i, err)
+		}
+	}
+
+	for name, tc := range map[string]struct {
+		filter audit.Filter
+		before uint64
+		want   string
+	}{
+		"decision":               {audit.Filter{Decision: "deny"}, 0, "[151 3]"},
+		"decision and client":    {audit.Filter{Decision: "deny", Client: "client-a"}, 0, "[3]"},
+		"tool":                   {audit.Filter{Tool: "light_turn_on"}, 0, "[3]"},
+		"older than a match":     {audit.Filter{Decision: "deny"}, 151, "[3]"},
+		"a value never recorded": {audit.Filter{Decision: "ask"}, 0, "[]"},
+	} {
+		page, err := log.Read(context.Background(), tc.before, 25, tc.filter)
+		if err != nil {
+			t.Fatalf("%s: read: %v", name, err)
+		}
+		if got := fmt.Sprint(seqs(page.Records)); got != tc.want || page.Verified != 300 {
+			t.Errorf("%s: page = %s, verified %d; want %s, 300", name, got, page.Verified, tc.want)
+		}
+	}
+}
+
+// A filter narrows what is returned, never what is checked: a changed line
+// the filter does not select still breaks the chain.
+func TestReadReportsABreakTheFilterDoesNotSelect(t *testing.T) {
+	t.Parallel()
+	log, path := openLog(t, 4)
+	lines := readLines(t, path)
+	lines[1] = strings.Replace(lines[1], "tool_1", "tool_x", 1)
+	writeLines(t, path, lines)
+
+	page, err := log.Read(context.Background(), 0, 10, audit.Filter{Tool: "tool_0"})
+	if !errors.Is(err, audit.ErrBroken) || !strings.Contains(err.Error(), "line 2") {
+		t.Fatalf("read error = %v, want ErrBroken at line 2", err)
+	}
+	if got := fmt.Sprint(seqs(page.Records)); got != "[1]" {
+		t.Fatalf("page = %s, want the matching record before the break", got)
 	}
 }

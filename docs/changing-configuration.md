@@ -228,8 +228,12 @@ shown the new difference.
 
 The ha-airlock page in Home Assistant has a card **Configuration changes**.
 It lists every change the journal holds,
-newest first, each with what was there before and after, field by field.
-The page reads them from `api/v1/changes`; **Undo** sends the change's id
+newest first, each with what was there before and after, field by field,
+titled by the object's name before and after where the recorded states
+carry one. The page reads them from `api/v1/changes`, 25 at a time
+(`limit`, at most 200); `before` names the change after which a page
+starts and `older` the cursor of the next page (empty when there is
+none); **Undo** sends the change's id
 to `api/v1/changes/undo`. It takes a second press: the first says what
 the undo does in Home Assistant (deletes what the change created, or
 restores what it changed), the second sends it.
@@ -255,7 +259,9 @@ that reached Home Assistant, and every one refused because the object
 has changed since or is a label the rules name, is in the audit log with
 your user. An undo of a change the journal does not hold, that was not
 made or was undone already is refused without an audit record; the App's
-log notes it with your user.
+log notes it with your user. The journal records an undo with your user
+id and the name Home Assistant shows for you, and the card names you by
+that name.
 
 A change whose write failed is listed as "not made" and has nothing to
 undo. A creation Home Assistant accepted whose entity has not appeared,
@@ -288,10 +294,17 @@ names, by the same check a write passes. Each item is one of:
   or the application holds approvals of two profiles. Such an item is never
   shown as allowed.
 
-An object deleted in Home Assistant (no longer in the editor's file and
-its entity gone) is not listed: it acts no more. One the editor's file no
-longer holds while its entity is still there (moved into a package, for
-example) may still run and is **not decided**. The change stays in the
+A scene, script or automation is found by its key in the editor, which
+is its entity's unique id in Home Assistant's entity registry, not by the
+entity id its change recorded: an entity the owner renamed is found under
+its new id, and an entity that has since taken the old id is another
+object. An object deleted in Home Assistant (no longer in the editor's
+file and no entity holds its key) is not listed: it acts no more. One the
+editor's file no longer holds while an entity still holds its key (moved
+into a package, for example) may still run and is **not decided**;
+neither is one the editor holds while no entity holds its key. A scene
+changed by ha-airlock 0.32.0, whose change recorded no key, is still
+found by the entity id it recorded. The change stays in the
 journal either way, so an object that comes back, for example from a
 restored backup, is listed and decided again.
 

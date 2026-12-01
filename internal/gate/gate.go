@@ -83,7 +83,7 @@ type Journal interface {
 	Get(id string) (changes.Change, bool)
 	// List returns the changes, newest first.
 	List() []changes.Change
-	MarkUndone(ctx context.Context, id, by string) error
+	MarkUndone(ctx context.Context, id string, by changes.Admin) error
 }
 
 // What an undo can answer beside the journal's own errors.
@@ -964,7 +964,7 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 // tool call: no client can reach it, and it asks neither the rules nor for
 // an approval. It writes only if the object is still as the change left
 // it, and what it did is an audit record.
-func (g *Gate) Undo(ctx context.Context, id, by string) error {
+func (g *Gate) Undo(ctx context.Context, id string, by changes.Admin) error {
 	if g.journal == nil {
 		return ErrNoUndo
 	}
@@ -984,7 +984,7 @@ func (g *Gate) Undo(ctx context.Context, id, by string) error {
 	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
 
-	entry := audit.Entry{Event: "change_undone", Client: change.Client, Tool: change.Tool, Decision: "undo", Approver: by}
+	entry := audit.Entry{Event: "change_undone", Client: change.Client, Tool: change.Tool, Decision: "undo", Approver: by.ID}
 	fail := func(result string, err error) error {
 		entry.Result = result
 		if _, auditErr := g.audit.Append(context.WithoutCancel(ctx), entry); auditErr != nil {

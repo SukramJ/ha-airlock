@@ -8,8 +8,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
@@ -70,6 +72,10 @@ type Written struct {
 	// Creation says the standing change created the object: its undo
 	// deletes it.
 	Creation bool
+	// keyLost says no entity of Home Assistant holds the object's editor
+	// key: Object is then only the id the change recorded, which may be
+	// another object's now.
+	keyLost bool
 }
 
 // Written lists every object of a kind that acts that ha-airlock wrote and
@@ -160,6 +166,70 @@ type writtenRead struct {
 	vanished []int
 	snap     *resolve.Snapshot
 	err      error
+	// keys maps the entities of the editors' platforms by their key, read
+	// on the first item that has one; keysErr is why that read failed.
+	keys    map[editorKey]string
+	keysErr error
+}
+
+// locate sets the item's object to the entity that holds its editor key
+// now, found in the entity registry, read once per reading: an entity id
+// is the owner's to change and another object's to take, the key is not.
+// An item without a key (a scene recorded before keys were) keeps the
+// recorded id. Where no entity holds the key an item that recorded one is
+// marked keyLost; one that recorded none (a write Home Assistant did not
+// confirm) stays without, as before.
+func (read *writtenRead) locate(ctx context.Context, item *Written) error {
+	platform, ok := catalog.Kind(item.Kind).EditorPlatform()
+	if !ok || item.Key == "" {
+		return nil
+	}
+	if read.keys == nil && read.keysErr == nil {
+		read.keys, read.keysErr = editorEntities(ctx, read.core)
+	}
+	if read.keysErr != nil {
+		return read.keysErr
+	}
+	entity, found := read.keys[editorKey{item.Kind, platform, item.Key}]
+	switch {
+	case found:
+		item.Object = entity
+	case item.Object != "":
+		item.keyLost = true
+	}
+	return nil
+}
+
+// editorKey names an entity by what an editor keeps it under.
+type editorKey struct{ domain, platform, key string }
+
+// editorEntities reads the entity registry and maps every entity with a
+// string unique id by its domain, platform and unique id. The list holds
+// every entry's partial form, unique id included
+// (components/config/entity_registry.py:47-68,
+// helpers/entity_registry.py:424,443-447 @cb180946f06); Core declares the
+// unique id a string but does not enforce it, so an entry with another
+// type is left out rather than failing the read.
+func editorEntities(ctx context.Context, core catalog.Core) (map[editorKey]string, error) {
+	var entries []struct {
+		EntityID string          `json:"entity_id"`
+		Platform string          `json:"platform"`
+		UniqueID json.RawMessage `json:"unique_id"`
+	}
+	if err := core.Call(ctx, "config/entity_registry/list", nil, &entries); err != nil {
+		return nil, fmt.Errorf("read the entity registry: %w", err)
+	}
+	out := make(map[editorKey]string, len(entries))
+	for i := range entries {
+		e := &entries[i]
+		var unique string
+		domain, _, cut := strings.Cut(e.EntityID, ".")
+		if !cut || json.Unmarshal(e.UniqueID, &unique) != nil || unique == "" {
+			continue
+		}
+		out[editorKey{domain, e.Platform, unique}] = e.EntityID
+	}
+	return out, nil
 }
 
 // writtenPending is an item the rules decide.
@@ -189,6 +259,10 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 			Kind: c.Kind, Object: c.Object, Key: c.Key, Change: c.ID, Time: c.Time, Client: c.Client, Tool: c.Tool,
 			Held: c.Held(), Creation: len(c.Before) == 0,
 		}
+		if err := read.locate(ctx, &item); err != nil {
+			read.items = append(read.items, undecided(item, err))
+			continue
+		}
 		present, err := g.present(ctx, read.core, c)
 		var answered *hacore.StatusError
 		switch {
@@ -201,8 +275,8 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 			// it stands. Its change stays in the journal either way, so an
 			// object that comes back is listed and decided again.
 			read.vanished = append(read.vanished, len(read.items))
-			if c.Object != "" {
-				ids = append(ids, c.Object)
+			if item.Object != "" {
+				ids = append(ids, item.Object)
 			}
 			read.items = append(read.items, item)
 			continue
@@ -229,8 +303,8 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 		read.open = append(read.open, writtenPending{at: len(read.items), caller: caller, named: named, refusal: refusal})
 		ids = append(ids, named.Control...)
 		ids = append(ids, named.Read...)
-		if c.Object != "" {
-			ids = append(ids, c.Object)
+		if item.Object != "" {
+			ids = append(ids, item.Object)
 		}
 		read.items = append(read.items, item)
 	}
@@ -268,8 +342,9 @@ func (read *writtenRead) judge(g *Gate, set []rules.Rule) []Written {
 
 // settleVanished decides the items whose object the editor no longer
 // holds, by the registries read for the listing: left out where the entity
-// is gone too (or was never learned), undecided where it stands or the
-// registries could not be read.
+// is gone too (or was never learned) or now stands for another key,
+// undecided where it stands for the change's key or the registries could
+// not be read.
 func settleVanished(items []Written, vanished []int, snap *resolve.Snapshot, err error) []Written {
 	gone := map[int]bool{}
 	for _, at := range vanished {
@@ -277,7 +352,14 @@ func settleVanished(items []Written, vanished []int, snap *resolve.Snapshot, err
 		switch {
 		case err != nil:
 			*item = undecided(*item, err)
-		case item.Object == "" || !snap.Exists(item.Object):
+		case item.keyLost || item.Object == "" || !snap.Exists(item.Object):
+			gone[at] = true
+		case item.Key != "" && !snap.StandsFor(item.Object, item.Key):
+			// Defence behind locate: the entity found by the key stands for
+			// it unless the registry changed between the two reads, and
+			// then the entity is another object's, or one without a key
+			// at all, as a YAML automation without an id has no registry
+			// entry (helpers/entity_platform.py:1171 @cb180946f06).
 			gone[at] = true
 		default:
 			*item = undecided(*item, errors.New("Home Assistant's editor no longer holds it, but its entity "+item.Object+" is still there"))
@@ -325,6 +407,12 @@ func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, caller rul
 ) {
 	class := rules.Configure(item.Kind)
 	switch {
+	case item.keyLost:
+		// The editor holds the object, but no entity stands for its key:
+		// Core has not set it up, and nothing can be asked about it. The
+		// entity under the recorded id, if any, is another object.
+		*item = undecided(*item, errors.New("no entity of Home Assistant stands for its key "+item.Key))
+		return
 	case item.Object != "" && !snap.Exists(item.Object):
 		// The object is read by its key; its recorded entity is gone, most
 		// likely renamed. Decided as an entity without a registry entry, it

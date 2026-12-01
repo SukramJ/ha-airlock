@@ -87,6 +87,12 @@ func (s *Snapshot) Entity(id string) (rules.Target, error) {
 // Area resolves an area of the registry.
 func (s *Snapshot) Area(id string) (rules.Target, error) { return s.reg.Area(id) }
 
+// Areas returns every area of the registry, as Registries.Areas does.
+func (s *Snapshot) Areas() []AreaName { return s.reg.Areas() }
+
+// AreaName returns the name of the area, as Registries.AreaName does.
+func (s *Snapshot) AreaName(id string) (string, bool) { return s.reg.AreaName(id) }
+
 // OwnApp reports whether the entity lies on a device of ha-airlock's own
 // App, as Registries.OwnApp does.
 func (s *Snapshot) OwnApp(t rules.Target) (bool, error) { return s.reg.OwnApp(t) }
@@ -104,6 +110,22 @@ func (s *Snapshot) Exists(id string) bool {
 	}
 	_, ok := s.states[id]
 	return ok
+}
+
+// StandsFor reports whether the entity's registry entry has the unique id
+// key: whether the entity is still the object an editor keeps under key.
+// For automations, scripts and scenes Core sets the unique id to the
+// editor's key (components/automation/entity.py:161,
+// components/script/entity.py:133, components/homeassistant/scene.py:369-371
+// @cb180946f06). An entity with no registry entry, or one the snapshot was
+// not read for, stands for no key.
+func (s *Snapshot) StandsFor(id, key string) bool {
+	e := s.entries[id]
+	if e == nil {
+		return false
+	}
+	var unique string
+	return json.Unmarshal(e.UniqueID, &unique) == nil && unique == key
 }
 
 // Entities returns every entity Home Assistant knows, sorted: those with a

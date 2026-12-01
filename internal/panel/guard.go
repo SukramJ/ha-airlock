@@ -21,7 +21,11 @@ import (
 const (
 	HeaderUserID     = "X-Remote-User-Id"
 	headerUserGroups = "X-Remote-User-Groups"
-	adminGroup       = "system-admin"
+	// HeaderUserDisplayName is the name Home Assistant shows for the user,
+	// set only where the user has one (supervisor/api/ingress.py:59-62,
+	// :411-417 @2c41fc3). It is shown, never decided on.
+	HeaderUserDisplayName = "X-Remote-User-Display-Name"
+	adminGroup            = "system-admin"
 )
 
 // HeaderToken is the header a request to the API carries the page's token in.

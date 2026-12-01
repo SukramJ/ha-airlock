@@ -382,6 +382,14 @@ func TestServedAutomationWritePostsTheApprovedStateAndIsUndone(t *testing.T) {
 			if len(held) != 1 || !jsonEqual(back, before) {
 				t.Fatalf("after the undo the store holds %v", held)
 			}
+			// Who undid it is recorded by id and by the name Home
+			// Assistant shows for them, and the page shows the name.
+			if u := r.journal(t)[0].Undone; u == nil || u.By != "admin-user-id" || u.ByName != "Ada Admin" {
+				t.Fatalf("the journal's undo: %+v", u)
+			}
+			if listed := r.apiRequest(t, http.MethodGet, "/api/v1/changes", "admin-user-id", "system-admin", r.pageToken(t)); !strings.Contains(listed.body, `"by_name":"Ada Admin"`) {
+				t.Fatalf("the page's changes lack the name: %s", listed.body)
+			}
 		})
 	}
 }

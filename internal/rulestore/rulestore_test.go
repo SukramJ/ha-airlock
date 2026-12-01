@@ -62,7 +62,7 @@ func (p *place) restart(t *testing.T) *rulestore.Store {
 
 func (p *place) records(t *testing.T) []audit.Record {
 	t.Helper()
-	page, err := p.log.Read(context.Background(), 0, 100)
+	page, err := p.log.Read(context.Background(), 0, 100, audit.Filter{})
 	if err != nil {
 		t.Fatalf("read audit log: %v", err)
 	}

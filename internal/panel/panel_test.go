@@ -125,10 +125,11 @@ type fakeAudit struct {
 	err    error
 	before uint64
 	limit  int
+	filter audit.Filter
 }
 
-func (f *fakeAudit) Read(_ context.Context, before uint64, limit int) (audit.Page, error) {
-	f.before, f.limit = before, limit
+func (f *fakeAudit) Read(_ context.Context, before uint64, limit int, filter audit.Filter) (audit.Page, error) {
+	f.before, f.limit, f.filter = before, limit, filter
 	return f.page, f.err
 }
 
@@ -198,6 +199,7 @@ func (f *fixture) do(t *testing.T, c caller, method, path, contentType string, b
 	}
 	if c.user != "" {
 		req.Header.Set("X-Remote-User-Id", c.user)
+		req.Header.Set("X-Remote-User-Display-Name", "Ada Admin")
 		if c.admin {
 			req.Header.Set("X-Remote-User-Groups", "system-users, system-admin")
 		} else {
@@ -384,7 +386,7 @@ func TestAuditCarriesTheRecordsAsLogged(t *testing.T) {
 		Arguments: json.RawMessage(`{"a":1}`), Result: "ok", DurationMS: 7, Omitted: 3,
 	}
 
-	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?before=251", "", nil)
+	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?before=251&limit=100", "", nil)
 
 	if f.audit.before != 251 || f.audit.limit != 100 {
 		t.Errorf("read before %d, limit %d", f.audit.before, f.audit.limit)
@@ -405,6 +407,29 @@ func TestAuditCarriesTheRecordsAsLogged(t *testing.T) {
 	if first["seq"] != float64(250) || first["decision"] != "filtered" || first["omitted"] != float64(3) ||
 		first["time"] != "2026-11-30T08:00:00Z" || fmt.Sprint(first["arguments"]) != "map[a:1]" {
 		t.Errorf("first record: %v", first)
+	}
+}
+
+func TestAuditPassesTheFiltersAndBoundsTheLimit(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	f.audit.page = audit.Page{Verified: 3, Records: []audit.Record{{Seq: 2, Entry: audit.Entry{Event: "tool_call", Decision: "deny"}}}}
+
+	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?decision=deny&client=c1&tool=light_turn_on", "", nil)
+	if f.audit.limit != 25 || f.audit.filter != (audit.Filter{Decision: "deny", Client: "c1", Tool: "light_turn_on"}) {
+		t.Errorf("read limit %d, filter %+v; want 25 and the three filters", f.audit.limit, f.audit.filter)
+	}
+	if !strings.Contains(string(data), `"older":0`) {
+		t.Errorf("a page with fewer records than the limit has no older page: %s", data)
+	}
+	f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?limit=100000", "", nil)
+	if f.audit.limit != 200 {
+		t.Errorf("limit %d, want the cap 200", f.audit.limit)
+	}
+	for _, bad := range []string{"0", "-1", "ten"} {
+		if status, _, _ := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?limit="+bad, "", nil); status != http.StatusBadRequest {
+			t.Errorf("limit %s: status %d, want 400", bad, status)
+		}
 	}
 }
 

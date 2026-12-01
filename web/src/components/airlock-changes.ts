@@ -5,7 +5,7 @@ import { LitElement, css, html, nothing } from "lit";
 
 import { getChanges, postUndo, type ChangeRow, type MadeChange } from "../api.js";
 import { formatTime, t, utcTitle } from "../i18n/index.js";
-import { renderUndo, undoStyles } from "./cell.js";
+import { changeTitle, pagerStyles, renderPager, renderUndo, undoStyles } from "./cell.js";
 
 // objectOf names the object a change is about.
 function objectOf(m: MadeChange): string {
@@ -13,17 +13,8 @@ function objectOf(m: MadeChange): string {
   return `${c.kind}${c.object ? ` ${c.object}` : ""}`;
 }
 
-// title names what a change did to which object.
-function title(m: MadeChange): string {
-  const c = m.change;
-  const what = objectOf(m);
-  if (c.creation) {
-    return t("changes.title.created", { what });
-  }
-  return t(c.deletion ? "changes.title.deleted" : "changes.title.changed", { what });
-}
-
-// The configuration changes made through ha-airlock, newest first, as the
+// The configuration changes made through ha-airlock, newest first and a
+// page at a time, as the
 // server laid them out field by field. Undo asks the server, which takes a
 // change back only if the object is still as the change left it; this view
 // decides nothing and shows what the server answered. An undo that was
@@ -33,6 +24,9 @@ function title(m: MadeChange): string {
 export class AirlockChanges extends LitElement {
   static override properties = {
     made: { state: true },
+    from: { state: true },
+    older: { state: true },
+    loading: { state: true },
     error: { state: true },
     failure: { state: true },
     message: { state: true },
@@ -42,6 +36,11 @@ export class AirlockChanges extends LitElement {
   };
 
   declare made: MadeChange[] | undefined;
+  // from is the change the shown page starts before, "" for the newest;
+  // older is the server's cursor for the next page, "" when there is none.
+  declare from: string;
+  declare older: string;
+  declare loading: boolean;
   // error is why the list could not be read, failure why the last
   // undo failed. A reload clears only the first, so that a failed
   // press stays on the page.
@@ -63,6 +62,9 @@ export class AirlockChanges extends LitElement {
   constructor() {
     super();
     this.made = undefined;
+    this.from = "";
+    this.older = "";
+    this.loading = false;
     this.error = "";
     this.failure = "";
     this.message = "";
@@ -73,6 +75,7 @@ export class AirlockChanges extends LitElement {
 
   static override styles = [
     undoStyles,
+    pagerStyles,
     css`
     :host {
       display: block;
@@ -153,28 +156,36 @@ export class AirlockChanges extends LitElement {
 
   override connectedCallback(): void {
     super.connectedCallback();
-    void this.load();
+    void this.load("");
   }
 
   // The first revision the page sets finds the list already loading.
   override updated(changed: Map<string, unknown>): void {
     if (changed.has("revision") && changed.get("revision") !== undefined) {
-      void this.load();
+      void this.load(this.from);
     }
   }
 
-  private async load(): Promise<void> {
+  // load reads the page older than the change before; "" reads the newest.
+  private async load(before: string): Promise<void> {
     const request = ++this.request;
+    this.loading = true;
     try {
-      const list = await getChanges();
+      const list = await getChanges(before);
       if (request !== this.request) {
         return;
       }
       this.made = list.changes;
+      this.from = before;
+      this.older = list.older;
       this.error = "";
     } catch (err) {
       if (request === this.request) {
         this.error = err instanceof Error ? err.message : String(err);
+      }
+    } finally {
+      if (request === this.request) {
+        this.loading = false;
       }
     }
   }
@@ -200,7 +211,7 @@ export class AirlockChanges extends LitElement {
       this.message = "";
       this.failure = err instanceof Error ? err.message : String(err);
       this.busy = "";
-      await this.load();
+      await this.load(this.from);
     }
   }
 
@@ -214,12 +225,22 @@ export class AirlockChanges extends LitElement {
   }
 
   private renderList(made: MadeChange[]) {
+    const pager = renderPager({
+      first: t("changes.button.newest"),
+      next: t("changes.button.older"),
+      atFirst: this.from === "",
+      more: this.older !== "",
+      loading: this.loading,
+      toFirst: () => void this.load(""),
+      toNext: () => void this.load(this.older),
+    });
     if (made.length === 0) {
-      return html`<p>${t("changes.empty")}</p>`;
+      return html`<p>${t("changes.empty")}</p>
+        ${this.from !== "" ? pager : nothing}`;
     }
     return html`
       <p class="note">${t("changes.note")}</p>
-      ${made.map((m) => this.renderChange(m))}
+      ${pager} ${made.map((m) => this.renderChange(m))} ${pager}
     `;
   }
 
@@ -227,12 +248,12 @@ export class AirlockChanges extends LitElement {
     const c = m.change;
     return html`<section>
       <p>
-        <strong>${title(m)}</strong>
+        <strong>${changeTitle(c)}</strong>
         ${m.failed
           ? html`<span class="warn">${t("changes.not_made", { reason: m.failed })}</span>`
           : m.undone
             ? html`${t("changes.undone")} <span title=${utcTitle(m.undone.time)}>${formatTime(m.undone.time)}</span>
-                <small>${t("common.by", { name: m.undone.by })}</small>`
+                <small title=${m.undone.by}>${t("common.by", { name: m.undone.by_name || m.undone.by })}</small>`
             : nothing}
         ${m.unconfirmed ? html`<span class="warn">${t("changes.unconfirmed", { reason: m.unconfirmed })}</span>` : nothing}
         <br /><small

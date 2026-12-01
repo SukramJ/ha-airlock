@@ -227,10 +227,16 @@ floor, labels, device class, integration and category.
 
 The page reads it as JSON from `api/v1/clients` (every grant; the view
 offers each client and profile once),
-`api/v1/in-force?client=&area=&domain=` and
-`api/v1/explain?client=&entity=`. When Home Assistant or the rules cannot
-be read, or one entity cannot be placed, the answer is an error and no
-rows.
+`api/v1/in-force?client=&area=&domain=&q=&after=&limit=` and
+`api/v1/explain?client=&entity=`. The in-force view is paged: `limit`
+rows (50 when it names none, at most 200) in the order of the entity ids,
+after the id `after`, with `next` naming the cursor of the next page and
+`total` the number of rows that match. `area` (an area's id), `domain`
+and `q` (a text the entity id contains) narrow the whole list, not one
+page. Each row and the explanation carry the area's name beside its id,
+and `areas` lists every area by id and name; rules decide on the id
+only. When Home Assistant or the rules cannot be read, or one entity
+cannot be placed, the answer is an error and no rows.
 
 ## Asking what if
 

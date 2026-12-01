@@ -79,9 +79,9 @@ func house() *home {
 				{"id": "numbered", "area_id": null, "identifiers": [["hassio", 816], ["vendor", 7, "extra"], ["solo"]], "labels": []}
 			]`,
 			"config/area_registry/list": `[
-				{"area_id": "hallway", "floor_id": "ground", "labels": ["lit"]},
-				{"area_id": "cellar", "floor_id": "basement", "labels": []},
-				{"area_id": "attic", "floor_id": null, "labels": []}
+				{"area_id": "hallway", "name": "Hallway", "floor_id": "ground", "labels": ["lit"]},
+				{"area_id": "cellar", "name": "Cellar", "floor_id": "basement", "labels": []},
+				{"area_id": "attic", "name": "Attic", "floor_id": null, "labels": []}
 			]`,
 			"config/device_registry/list_composite_splits": `{"combo": {"split_ids": ["hub", "elsewhere"], "primary_id": "hub"}}`,
 			"get_states": `[{"entity_id": "sensor.loose", "attributes": {"device_class": "temperature"}},

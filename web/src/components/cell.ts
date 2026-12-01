@@ -3,7 +3,7 @@
 
 import { css, html, nothing } from "lit";
 
-import { stopText, type Cell } from "../api.js";
+import { stopText, type Cell, type ChangeView } from "../api.js";
 import { t } from "../i18n/index.js";
 
 // How a decision is drawn wherever the page shows one: the effect as a chip,
@@ -100,4 +100,70 @@ export function renderUndo(u: Undo) {
   return html`<p class="confirm" role="alert">${effect}</p>
     <button class="stop" ?disabled=${u.busy !== ""} @click=${u.press}>${t("changes.button.undo_confirm")}</button>
     <button @click=${u.cancel}>${t("common.cancel")}</button>`;
+}
+
+// How the pager is drawn in the cards that show a long list a page at a
+// time.
+export const pagerStyles = css`
+  .pager {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--ha-space-2);
+    margin: var(--ha-space-3) 0;
+  }
+`;
+
+// A long list the server hands out a page at a time. first names the way
+// back to the first page, next the way on; atFirst says the first page is
+// shown, which makes the first button a reload; more says the server named
+// a following page. toFirst and toNext ask the server, which alone knows
+// where a page begins.
+export interface Pager {
+  first: string;
+  next: string;
+  atFirst: boolean;
+  more: boolean;
+  loading: boolean;
+  toFirst: () => void;
+  toNext: () => void;
+}
+
+// renderPager draws the one pager of the page: back to the first page, and
+// on to the page the server's cursor names.
+export function renderPager(p: Pager) {
+  return html`<div class="pager">
+    <button type="button" ?disabled=${p.loading} @click=${p.toFirst}>
+      ${p.atFirst ? t("pager.reload") : p.first}
+    </button>
+    <button type="button" ?disabled=${p.loading || !p.more} @click=${p.toNext}>${p.next}</button>
+  </div>`;
+}
+
+// changeTitle names what a change did to which object, by the object's
+// names in the recorded states where the server read them: "automation
+// A → B changed (automation.x)" for a rename, the one name otherwise. A
+// change whose states name nothing, or that names no object, keeps the
+// kind and the object alone.
+export function changeTitle(v: ChangeView): string {
+  const object = v.object ?? "";
+  const before = v.name_before ?? "";
+  const after = v.name_after ?? "";
+  const what = `${v.kind}${object ? ` ${object}` : ""}`;
+  if (v.creation) {
+    return object && after
+      ? t("changes.title.created_named", { kind: v.kind, name: after, object })
+      : t("changes.title.created", { what });
+  }
+  if (v.deletion) {
+    return object && before
+      ? t("changes.title.deleted_named", { kind: v.kind, name: before, object })
+      : t("changes.title.deleted", { what });
+  }
+  if (object && before && after && before !== after) {
+    return t("changes.title.renamed", { kind: v.kind, before, after, object });
+  }
+  const name = after || before;
+  return object && name
+    ? t("changes.title.changed_named", { kind: v.kind, name, object })
+    : t("changes.title.changed", { what });
 }

@@ -8,24 +8,34 @@ import {
   getCallers,
   getExplain,
   getInForce,
+  type Area,
   type Client,
   type Explain,
   type InForce,
   type Row,
 } from "../api.js";
 import { t } from "../i18n/index.js";
-import { cellStyles, renderCell } from "./cell.js";
+import { cellStyles, pagerStyles, renderCell, renderPager } from "./cell.js";
 
 // The rules in force for one approved client: per entity and class of call,
 // the effect the server decided. The browser decides nothing; it shows what
 // the server answered, and on an error it shows the error and no rows, so a
 // stale table never reads as the current one.
+// areaLabel names an area as the owner knows it and by the id every rule
+// selects on: a name may equal another area's id, so the id is always shown.
+function areaLabel(id: string, name?: string): string {
+  return name && name !== id ? `${name} (${id})` : id;
+}
+
 export class AirlockInForce extends LitElement {
   static override properties = {
     clients: { state: true },
     client: { state: true },
     area: { state: true },
     domain: { state: true },
+    q: { state: true },
+    cursor: { state: true },
+    areas: { state: true },
     inForce: { state: true },
     explain: { state: true },
     error: { state: true },
@@ -36,6 +46,13 @@ export class AirlockInForce extends LitElement {
   declare client: string;
   declare area: string;
   declare domain: string;
+  // q is a part of an entity id the rows must contain.
+  declare q: string;
+  // cursor is the cursor of the shown page, "" for the first.
+  declare cursor: string;
+  // areas are the areas the last answer named; they stay while the next
+  // request is open, so the select keeps its choice.
+  declare areas: Area[];
   declare inForce: InForce | undefined;
   declare explain: Explain | undefined;
   declare error: string;
@@ -51,6 +68,9 @@ export class AirlockInForce extends LitElement {
     this.client = "";
     this.area = "";
     this.domain = "";
+    this.q = "";
+    this.cursor = "";
+    this.areas = [];
     this.inForce = undefined;
     this.explain = undefined;
     this.error = "";
@@ -59,6 +79,7 @@ export class AirlockInForce extends LitElement {
 
   static override styles = [
     cellStyles,
+    pagerStyles,
     css`
     :host {
       display: block;
@@ -202,7 +223,7 @@ export class AirlockInForce extends LitElement {
       const first = this.clients[0];
       if (first !== undefined) {
         this.client = first.id;
-        await this.loadInForce();
+        await this.loadInForce("");
       }
     } catch (err) {
       if (id === this.request) {
@@ -212,7 +233,8 @@ export class AirlockInForce extends LitElement {
     }
   }
 
-  private async loadInForce(): Promise<void> {
+  // loadInForce reads the page after the cursor; "" reads the first.
+  private async loadInForce(after: string): Promise<void> {
     const id = ++this.request;
     // The previous answer goes before the request leaves: rows of another
     // client or filter must not stand while this one is open.
@@ -223,11 +245,14 @@ export class AirlockInForce extends LitElement {
     }
     this.loading = true;
     try {
-      const answer = await getInForce(this.client, this.area.trim(), this.domain.trim());
+      const filter = { area: this.area, domain: this.domain.trim(), q: this.q.trim() };
+      const answer = await getInForce(this.client, filter, after);
       if (id !== this.request) {
         return;
       }
       this.inForce = answer;
+      this.cursor = after;
+      this.areas = answer.areas ?? [];
       this.error = "";
     } catch (err) {
       if (id === this.request) {
@@ -260,7 +285,7 @@ export class AirlockInForce extends LitElement {
 
   private onClient(e: Event): void {
     this.client = (e.target as HTMLSelectElement).value;
-    void this.loadInForce();
+    void this.loadInForce("");
   }
 
   private onSubmit(e: Event): void {
@@ -268,7 +293,8 @@ export class AirlockInForce extends LitElement {
     const data = new FormData(e.target as HTMLFormElement);
     this.area = String(data.get("area") ?? "");
     this.domain = String(data.get("domain") ?? "");
-    void this.loadInForce();
+    this.q = String(data.get("q") ?? "");
+    void this.loadInForce("");
   }
 
   override render() {
@@ -293,11 +319,20 @@ export class AirlockInForce extends LitElement {
         </label>
         <label
           >${t("common.label.area")}
-          <input name="area" .value=${this.area} placeholder=${t("in_force.placeholder.area")} autocomplete="off" />
+          <select name="area">
+            <option value="" ?selected=${this.area === ""}>${t("in_force.area.all")}</option>
+            ${this.areaOptions().map(
+              (a) => html`<option value=${a.id} ?selected=${a.id === this.area}>${a.name || a.id}</option>`,
+            )}
+          </select>
         </label>
         <label
           >${t("in_force.label.domain")}
           <input name="domain" .value=${this.domain} placeholder=${t("in_force.placeholder.domain")} autocomplete="off" />
+        </label>
+        <label
+          >${t("in_force.label.search")}
+          <input name="q" .value=${this.q} placeholder=${t("in_force.placeholder.search")} autocomplete="off" />
         </label>
         <button class="apply" type="submit">${t("in_force.button.show")}</button>
       </form>
@@ -322,7 +357,9 @@ export class AirlockInForce extends LitElement {
       </dl>
       ${rows.length === 0
         ? html`<p>${t("in_force.no_entity")}</p>`
-        : html`<div class="scroll">
+        : html`<p>${t("in_force.total", { total: f.total })}</p>
+            ${this.renderPager(f)}
+            <div class="scroll">
             <table>
               <thead>
                 <tr>
@@ -335,15 +372,38 @@ export class AirlockInForce extends LitElement {
                 ${rows.map((r) => this.renderRow(r, r.entity_id === selected))}
               </tbody>
             </table>
-          </div>`}
+          </div>
+            ${this.renderPager(f)}`}
     `;
+  }
+
+  // areaOptions are the areas the server named, and the chosen one even if
+  // the last answer did not name it, so the select never shows a filter
+  // other than the one in force.
+  private areaOptions(): Area[] {
+    if (this.area === "" || this.areas.some((a) => a.id === this.area)) {
+      return this.areas;
+    }
+    return [...this.areas, { id: this.area, name: "" }];
+  }
+
+  private renderPager(f: InForce) {
+    return renderPager({
+      first: t("in_force.button.first"),
+      next: t("in_force.button.next"),
+      atFirst: this.cursor === "",
+      more: f.next !== "",
+      loading: this.loading,
+      toFirst: () => void this.loadInForce(""),
+      toNext: () => void this.loadInForce(f.next),
+    });
   }
 
   private renderRow(r: Row, selected: boolean) {
     const open = () => void this.loadExplain(r.entity_id);
     return html`<tr class=${selected ? "selected" : ""} @click=${open}>
       <td><button class="entity" type="button">${r.entity_id}</button></td>
-      <td>${r.area || html`<span class="absent">—</span>`}</td>
+      <td>${r.area ? areaLabel(r.area, r.area_name) : html`<span class="absent">—</span>`}</td>
       ${classNames.map((c) => {
         const cell = r.classes[c];
         return html`<td>
@@ -364,7 +424,7 @@ export class AirlockInForce extends LitElement {
         <dt>${t("in_force.label.devices")}</dt>
         <dd>${list(target.devices)}</dd>
         <dt>${t("common.label.area")}</dt>
-        <dd>${target.area || "—"}</dd>
+        <dd>${target.area ? areaLabel(target.area, target.area_name) : "—"}</dd>
         <dt>${t("in_force.label.floor")}</dt>
         <dd>${target.floor || "—"}</dd>
         <dt>${t("in_force.label.labels")}</dt>

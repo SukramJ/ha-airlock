@@ -261,9 +261,11 @@ export class AirlockWritten extends LitElement {
 
   private renderItem(w: WrittenItem) {
     const what = w.object || w.key || "";
+    // The name as Home Assistant holds it now, else as it was written.
+    const name = w.view?.name_after || w.view?.name_before || "";
     return html`<section class=${w.state}>
       <p>
-        <strong>${t("written.title", { kind: w.kind, what })}</strong>
+        <strong>${name && what ? t("written.title_named", { kind: w.kind, name, what }) : t("written.title", { kind: w.kind, what })}</strong>
         — <span class=${w.state === "flagged" ? "warn" : ""}>${t(`written.state.${w.state}`)}</span>
         ${w.state === "flagged" || w.state === "undecided" ? html`<br />${why(w)}` : nothing}
         ${w.state === "undecided" && w.reason ? html`<br /><small>${w.reason}</small>` : nothing}

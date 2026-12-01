@@ -381,12 +381,60 @@ func TestServedWrittenItemThatCannotBeDecidedIsNeverAllowed(t *testing.T) {
 	}
 }
 
+// An object is found by its editor key, never by the entity id its change
+// recorded: once the owner renamed its entity and another automation took
+// the old id, the item is decided on the renamed entity, and when the
+// editor no longer holds it (moved to a package) it is undecided under
+// the renamed entity rather than left out.
+func TestServedWrittenFindsTheObjectByItsKey(t *testing.T) {
+	t.Parallel()
+	r, _ := writtenAutomation(t)
+	if item := r.oneWritten(t); item.State != "allowed" || item.Object != "automation.evening" {
+		t.Fatalf("control: %+v, want allowed on automation.evening", item)
+	}
+	renamed := strings.Replace(storedAutomationEntry, `"automation.evening"`, `"automation.evening_renamed"`, 1)
+	other := strings.Replace(storedAutomationEntry, `"unique_id":"`+automationKey+`"`, `"unique_id":"1800000000000"`, 1)
+	r.home.Mu.Lock()
+	r.home.CoreResults["config/entity_registry/list"] = "[" + other + "," + renamed + "]"
+	entries := r.home.CoreResults["config/entity_registry/get_entries"]
+	r.home.CoreResults["config/entity_registry/get_entries"] = strings.Replace(entries, `"automation.evening":`+storedAutomationEntry,
+		`"automation.evening":`+other+`,"automation.evening_renamed":`+renamed, 1)
+	r.home.Mu.Unlock()
+	if item := r.oneWritten(t); item.State != "allowed" || item.Object != "automation.evening_renamed" {
+		t.Fatalf("its entity renamed, the old id taken: %+v, want allowed on automation.evening_renamed", item)
+	}
+
+	r.home.Mu.Lock()
+	stored := r.home.Automations[automationKey]
+	delete(r.home.Automations, automationKey)
+	r.home.Mu.Unlock()
+	if item := r.oneWritten(t); item.State != "undecided" || item.Object != "automation.evening_renamed" {
+		t.Fatalf("moved to a package and renamed: %+v, want undecided on automation.evening_renamed", item)
+	}
+
+	// No entity holds the key any more: the editor's object has no entity,
+	// so it cannot be asked about; the entity that holds the old id is not
+	// it.
+	r.home.Mu.Lock()
+	r.home.CoreResults["config/entity_registry/list"] = "[" + other + "]"
+	r.home.Mu.Unlock()
+	if items := r.written(t); len(items) != 0 {
+		t.Fatalf("the editor holds it not and no entity holds its key: %+v, want it left out", items)
+	}
+	// The editor holds it again, still with no entity for its key: it is
+	// not decided on the other automation that holds the recorded id.
+	r.putAutomation(stored)
+	if item := r.oneWritten(t); item.State != "undecided" || !strings.Contains(item.Reason, automationKey) {
+		t.Fatalf("the editor holds it and no entity holds its key: %+v, want undecided naming the key", item)
+	}
+}
+
 // The items are the objects whose change stands: a failed write makes
 // none; of two changes of one object the newer stands, and after its undo
 // the older; an edit in Home Assistant shows as changed since, with its
 // row; an object the editor no longer holds is not decided while its
-// entity stands, left out once that is gone too, and listed again once it
-// is back; once every change is undone there is no item.
+// entity stands, left out once that is gone too or stands for another
+// editor key, and listed again once it is back; once every change is undone there is no item.
 func TestServedWrittenListsTheStandingChangeOfEachObject(t *testing.T) {
 	t.Parallel()
 	r, accessToken := startAutomationServer(t, map[string]string{automationKey: allowedAutomation(t)}, nil)
@@ -452,6 +500,14 @@ func TestServedWrittenListsTheStandingChangeOfEachObject(t *testing.T) {
 	r.home.Mu.Unlock()
 	if items := r.written(t); len(items) != 0 {
 		t.Fatalf("an automation Home Assistant no longer holds is listed: %+v", items)
+	}
+	// Another automation has since taken the entity id: the entity stands,
+	// but under another editor key, so the object of the change is gone.
+	r.home.Mu.Lock()
+	r.home.CoreResults["config/entity_registry/get_entries"] = strings.Replace(entries, `"unique_id":"`+automationKey+`"`, `"unique_id":"1800000000000"`, 1)
+	r.home.Mu.Unlock()
+	if items := r.written(t); len(items) != 0 {
+		t.Fatalf("an automation whose entity id another automation took is listed: %+v", items)
 	}
 	r.home.Mu.Lock()
 	r.home.CoreResults["config/entity_registry/get_entries"] = entries

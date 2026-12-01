@@ -89,6 +89,7 @@ func startSceneServer(t *testing.T, stored map[string]string, change func(*envir
 	r.home.Mu.Lock()
 	r.home.Scenes = stored
 	r.home.CoreResults["config/entity_registry/get"] = storedSceneEntry
+	r.home.CoreResults["config/entity_registry/list"] = "[" + storedSceneEntry + "]"
 	r.home.CoreResults["config/entity_registry/get_entries"] = sceneRegistries("null")
 	r.home.CoreResults["config/device_registry/list"] = `[{"id":"app","area_id":null,"labels":[],"parent_device_id":null,` +
 		`"identifiers":[["hassio","` + provisiontest.AppSlug + `"]]}]`

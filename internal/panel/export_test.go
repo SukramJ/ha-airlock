@@ -4,6 +4,7 @@
 package panel
 
 import (
+	"encoding/json"
 	"io/fs"
 
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -27,3 +28,6 @@ func DiffLoosens(base, draft []rules.Rule) bool {
 	_, loosens := diffRules(base, draft)
 	return loosens
 }
+
+// NameOf exposes nameOf to the external tests.
+func NameOf(kind string, state json.RawMessage) (string, bool) { return nameOf(kind, state) }
