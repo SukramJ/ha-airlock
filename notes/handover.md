@@ -3,31 +3,32 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — ADR 0008 step 3 (scripts) planned and decided
+## 2026-12-01 — ADR 0008 step 3 (scripts) built, 0.33.0-dev
 
-- Fable's plan: `notes/adr0008-step3-plan.md` (Core `cb180946f06`,
-  frontend `baa067c`). It covers ADR steps 3 and 4 for scripts (the
-  sequence check in `internal/content`, conditions included; the four
-  script tools) and the two open points of step 2 on the shared
-  create/undo path (§6: the key journalled as `Change.Key`, `Revert`
-  takes the recorded change).
-- The owner decided (§9): **one PR** `0.33.0-dev` (recommended was two);
-  `wait_for_trigger` refused, triggers with automations; a closed table
-  of services (`turn_on`/`turn_off` of light, switch, input_boolean);
-  the client gives `object_id`; `script_get` withholds an unreadable
-  sequence and says so; measurement object `script.ha_airlock_test_script`
-  (§8).
-- Findings against ADR 0008, to fold into the ADR with the PR:
-  `CONDITION_SCHEMA` has nine built-in kinds, `sun`/`zone` are platform
-  conditions; a `state` condition's `state` and `time`'s
-  `before`/`after` can name an entity; the closed service table needs
-  its sentence under *A service call*; `entity.py:470-473` is
-  `:482-485` at the pin.
-- Open point 1 (created, entity never appears) is not performable on
-  the instance; only the stand-in guard (G7) proves it.
+- Branch `feature/adr0008-step3-scripts`, one PR as the owner decided:
+  the shared path first (key on record, `catalog.Recorded`,
+  `catalog.Unconfirmed`), then `content.Script`, then the four script
+  tools. Guards G1–G9 of the plan §7 with bite proofs; G3's three
+  lookups each bite alone (each row asserts its own reason).
+- Fable read: no high. Fixed in the PR: a POST whose answer was lost is
+  unconfirmed (only a status answer means not written); a refused
+  declaration with a key is kept for undo; `script_get` fails closed
+  without a sequence and withholds the refused field with it; a string
+  Core may read as an entity beyond the check's form is refused;
+  citations corrected; a served 0.32.0 legacy undo.
+- Deviations from the plan: condition steps take no
+  `continue_on_error` (Core's `CONDITION_BASE_SCHEMA`); a string of the
+  entity-id form is refused wherever the check reads no entity (an alias
+  too); a creation's sentence names `script.<object_id>`.
+- Not built: open point 1 on the instance (not performable; G7 is its
+  proof). Unverified (Fable): whether a client's disconnect cancels the
+  call's context (`internal/mcpserver/server.go:84`).
 
-**Next:** build the PR in a fresh session (Opus coordinates; security
-paths in the coordinating session; Fable reads the result).
+**Next:** after the merge, update the App (reload the App store first),
+reconnect `/mcp`, and measure plan §8 with the owner at the sidebar
+(object `script.ha_airlock_test_script`; rules: the scene measurement's
+plus `configure:script` ask; tell the owner first that `scripts.yaml`
+loses its comments). Then ADR 0008 step 5 (automations, triggers).
 
 ## 2026-12-01 — 0.32.0-dev measured: scenes create, refuse, update, undo
 
