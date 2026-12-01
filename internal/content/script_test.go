@@ -49,7 +49,7 @@ var actionKinds = []kindCase{
 	{"scene", "cv.:2201", `{"scene":"scene.evening"}`, "sequence[0].scene"},
 	{"repeat", "cv.:2202", `{"repeat":{"count":3,"sequence":[` + svc + `]}}`, ""},
 	{"choose", "cv.:2203", `{"choose":[{"alias":"Night","note":"n","conditions":[` + cond + `],"sequence":[` + svc + `]}],"default":[{"action":"switch.turn_off","entity_id":"switch.fan"}]}`, ""},
-	{"wait_for_trigger", "cv.:2204", `{"wait_for_trigger":[{"trigger":"state","entity_id":"light.a"}]}`, "sequence[0].wait_for_trigger"},
+	{"wait_for_trigger", "cv.:2204", `{"wait_for_trigger":[{"trigger":"state","entity_id":"binary_sensor.door","to":"on"},{"triggers":[{"trigger":"time","at":"07:00"}]}],"timeout":"00:10:00","continue_on_timeout":false}`, ""},
 	{"variables", "cv.:2205", `{"variables":{"x":1}}`, "sequence[0].variables"},
 	{"if", "cv.:2206", `{"if":[` + cond + `],"then":[` + svc + `],"else":[{"action":"light.turn_off","target":{"entity_id":["light.a","light.b"]}}]}`, ""},
 	{"action", "cv.:2207", `{"action":"light.turn_on","target":{"entity_id":"light.a"},"data":{"brightness":120,"transition":2},"continue_on_error":true,"note":"n"}`, ""},
@@ -209,6 +209,9 @@ func TestScriptCheckRefusesAStepThatIsNotOneAction(t *testing.T) {
 		{"a match that is not one", `{"condition":"state","entity_id":"light.a","state":"on","match":"some"}`, "sequence[0].match"},
 		{"a sun event that is not one", `{"condition":"sun","after":"noon"}`, "sequence[0].after"},
 		{"a zone without its zone", `{"condition":"zone","entity_id":"person.a"}`, "sequence[0]"},
+		{"a platform off the list in a wait", `{"wait_for_trigger":[{"trigger":"webhook","webhook_id":"x"}]}`, "sequence[0].wait_for_trigger[0].trigger"},
+		{"a template timeout of a wait", `{"wait_for_trigger":[{"trigger":"homeassistant","event":"start"}],"timeout":"soon"}`, "sequence[0].timeout"},
+		{"a wait that is one trigger", `{"wait_for_trigger":{"trigger":"homeassistant","event":"start"}}`, "sequence[0].wait_for_trigger"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {

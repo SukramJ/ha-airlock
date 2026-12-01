@@ -41,6 +41,14 @@ func creationKinds() []creationKind {
 			return startScriptServer(t, map[string]string{}, change)
 		},
 		store: func(h *provisiontest.Home) map[string]string { return h.Scripts },
+	}, {
+		tool: "automation_create",
+		args: map[string]any{"name": "Night", "triggers": []any{lightOn("light.allowed")}, "actions": []any{turnOn("light.allowed")}},
+		start: func(t *testing.T, change func(*environment)) (*running, string) {
+			t.Helper()
+			return startAutomationServer(t, map[string]string{}, change)
+		},
+		store: func(h *provisiontest.Home) map[string]string { return h.Automations },
 	}}
 }
 

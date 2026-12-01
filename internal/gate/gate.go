@@ -164,6 +164,9 @@ type Gate struct {
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
+	// unchecked are kinds whose content check a test took away; empty in
+	// production.
+	unchecked map[catalog.Kind]bool
 }
 
 // bucket is one client's allowance of calls: it holds at most a minute's
@@ -814,6 +817,8 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		c.request.Change.Note = phrase.SceneWrite
 	case catalog.KindScript:
 		c.request.Change.Note = phrase.ScriptWrite
+	case catalog.KindAutomation:
+		c.request.Change.Note = phrase.AutomationWrite
 	default:
 	}
 	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {

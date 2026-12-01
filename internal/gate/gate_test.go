@@ -722,6 +722,9 @@ func TestEveryCatalogueToolIsDecidedByTheRules(t *testing.T) {
 			if strings.HasPrefix(tool.Name, "script_") {
 				args = `{"entity_id":"script.evening"}`
 			}
+			if strings.HasPrefix(tool.Name, "automation_") {
+				args = `{"entity_id":"automation.evening"}`
+			}
 		}
 		if out := f.call(t, localClient, tool.Name, args); out.Message == "the tool does not declare what it is about" ||
 			strings.HasPrefix(out.Message, "the owner's rules") {

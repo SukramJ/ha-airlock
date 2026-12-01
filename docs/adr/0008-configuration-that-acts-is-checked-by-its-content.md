@@ -175,7 +175,7 @@ instead.
 | Condition | `condition`, `and`, `or`, `not` | accepted, *Conditions* |
 | Flow | `choose`, `if`, `repeat`, `parallel`, `sequence` | accepted. Every nested step is checked the same way, and every condition inside them (`choose`, `if`, `repeat.while`, `repeat.until`, `helpers/config_validation.py:2056-2057`) goes through *Conditions*; `repeat` takes a literal `count` or a literal `for_each` list |
 | Delay | `delay` | accepted, literal duration |
-| Wait for a trigger | `wait_for_trigger` | refused until automations, which build *Triggers* (step 3 plan, decision 2) |
+| Wait for a trigger | `wait_for_trigger` | accepted from step 5 (0.34.0), its triggers through *Triggers*; a literal `timeout` |
 | Stop | `stop` | accepted |
 | Wait for a template | `wait_template` | refused (template) |
 | Variables | `variables` | refused: without templates it has nothing to feed |
@@ -236,7 +236,7 @@ it names is a literal entity id:
 | --- | --- |
 | `state`, `numeric_state` | they watch the entities they name, and those entities are decided for `read`. `numeric_state`'s `above` and `below` take a literal number or an entity id (`helpers/config_validation.py:1617-1620`, `components/homeassistant/triggers/numeric_state.py:89-93`); that entity is decided for `read` too |
 | `time`, `time_pattern` | they watch the clock. An entity that `time` names for `at` (`components/homeassistant/triggers/time.py:44-52`) is decided for `read` |
-| `sun`, `zone` | under their old key. A zone trigger's entity and zone (`components/zone/trigger.py:73-74`) are decided for `read` |
+| `sun`, `zone` | under their old key, with their fields at the top as the frontend writes them (`frontend/src/data/automation.ts:159-163`, `:185-190` @baa067c); Core also takes them under `options` (`components/sun/trigger.py:589-598`, `components/zone/trigger.py:104-113`, `helpers/automation.py:80-101` @cb180946f06), which the check refuses, as it refuses `target`. A zone trigger's entity and zone (`components/zone/trigger.py:73-74`) are decided for `read`; the zone is any one entity id, whose state Core reads when the trigger fires (`:160`) |
 | `homeassistant` | `start` and `shutdown` only (`components/homeassistant/triggers/homeassistant.py:16-19`) |
 
 Every other platform is refused, among them:
@@ -253,8 +253,26 @@ Every other platform is refused, among them:
   release;
 - every key the check does not know.
 
+A trigger names its platform under `trigger` or `platform`, never both
+(`helpers/config_validation.py:1932-1955` @cb180946f06), and each
+platform has a closed list of keys (the schemas at
+`components/homeassistant/triggers/state.py:64-106`, `numeric_state.py:81-105`,
+`time.py:44-91`, `time_pattern.py:53-63`, `homeassistant.py:16-21`,
+`components/sun/trigger.py:576-587`, `components/zone/trigger.py:72-84`).
+Three entity fields take registry ids in Core (`state`, `numeric_state`
+and `zone`'s `entity_id`) and four platform fields take templates (`for` of
+`state` and `numeric_state`, `value_template`, `time`'s `at`), beside the
+common `enabled` (`helpers/config_validation.py:1964`) and
+`wait_for_trigger`'s `timeout` (`:2086`); the check refuses all of them
+by their form. A string of the entity-id form in `from`,
+`to`, `id`, `alias` or `attribute` is refused: Core compares `from` and
+`to` with the state as text (`helpers/event.py:1758-1769`), and the
+check does not guess.
+
 A trigger with `variables` is refused. A nested `triggers:` list is
-checked item by item. `wait_for_trigger` follows the same rules.
+checked item by item, one level deep, which is all Core takes
+(`helpers/config_validation.py:1984-2002`). `wait_for_trigger` follows
+the same rules, in a script and in an automation.
 
 ### Conditions
 
@@ -350,7 +368,14 @@ The keys:
 
 Core validates the body but stores it as posted
 (`components/config/view.py:119-125`, `:136`). What the owner approved
-is therefore what is stored.
+is therefore what is stored. For an automation there are two exceptions
+(`components/config/automation.py:67`, `:85`,
+`components/automation/config.py:77-82`, `:409-410` @cb180946f06): an
+`id` in the body overrides the key it is posted under, and the old
+top-level keys `trigger`, `condition` and `action` are renamed to
+`triggers`, `conditions` and `actions` in the dict Core stores. The check
+refuses all four keys, so the sentence holds for everything ha-airlock
+posts.
 
 After a write, Core reloads:
 
@@ -458,7 +483,7 @@ before the next begins.
 | 2 | Scenes: list and get (R0); create and update (R2) | A scene that names a denied entity, an entity under the lock minimum or a `group.*` is refused when parked and when repeated | the loop that decides each entity |
 | 3 | The content check, a pure package: actions and conditions; triggers with step 5 | One case per `ACTIONS_MAP` key and per condition kind; an unknown key, a step with two keys and every template position are refused | the branch that refuses by default |
 | 4 | Scripts (built with step 3 in one change, 0.33.0) | A `shell_command` step, a domain mismatch, a target inside `data`, a `script.turn_on` and a service off the table are refused and audited | the lookup of the Never list, of the indirect domains and of the table |
-| 5 | Automations: the trigger check, `wait_for_trigger`, the refusal of blueprints | One end-to-end test per refusal | the trigger check |
+| 5 | Automations: the trigger check, `wait_for_trigger`, the refusal of blueprints (0.34.0) | One end-to-end test per refusal | the trigger check |
 | 6 | The page: what ha-airlock wrote that acts, flagged against today's rules | A written item shows as flagged after a rule is tightened | the flag computation |
 | 7 | Deleting, after a measured delete and undo | to be set with the step | — |
 
@@ -470,16 +495,15 @@ before the next begins.
   documentation's source at a commit (fact note, B2).
 - **That labels, area and entity id come back after a delete and a new
   creation.** Read, not measured (decision 8).
-- **`move_top_level_schema_fields_to_options`** (`helpers/automation.py:80`),
-  seen called for `sun` and `zone`, not read; nor which form of them the
-  frontend writes.
 - **Services beyond the table.** None of their schemas read; that is the
   reason for the table.
-- **The full schemas of the listed triggers.** Whether their entity
-  fields accept registry ids or templates
-  (`components/homeassistant/triggers/state.py`, `numeric_state.py`). The check
-  refuses both anyway; the read decides whether it must look in more
-  places.
+- **The schemas of the new-style triggers** (`sun.*`, `zone.*`,
+  `homeassistant.*`, `helpers/trigger/entity_trigger.py`): not read;
+  refused by the dot.
+- **That an automation switched off stays off over a rewrite.** Read to
+  the removal (`helpers/restore_state.py:445-459`,
+  `components/automation/entity.py:420-421`); the store between was not
+  read. To be measured on the owner's instance.
 - **That the inner scene schema refuses keys beyond the five.** Measured
   on `probatio` 0.13.0, Core's pin, in a copy outside Core's tree: an
   inner `Schema` under an outer `ALLOW_EXTRA` refuses an unknown key
@@ -493,8 +517,11 @@ before the next begins.
   characters and need no escaping.
 - **What `platform.async_reset()` does to a scene activation in
   flight.**
-- **`async_validate_config_item`** for automations and scripts, beyond
-  the blueprint branch. It is still unread, as ADR 0006 says.
+- **`async_validate_config_item`** for scripts, beyond the blueprint
+  branch. For automations it is read
+  (`components/automation/config.py:395-441` @cb180946f06): it raises
+  on any error and the view answers 400 with nothing written
+  (`components/config/view.py:118-130`).
 - **Group-platform entities.** A light or cover group whose entity id is
   `light.*` or `cover.*` may forward a call to its members, and whether
   it does was not read. If it does, a lock cannot hide there, because a

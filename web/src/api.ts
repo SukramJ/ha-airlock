@@ -137,7 +137,7 @@ export interface Cell {
 
 // The classes of call a decision is made for; configure:helper exists only
 // for a helper entity, configure:scene only for a scene, configure:script
-// only for a script.
+// only for a script, configure:automation only for an automation.
 export const classNames = [
   "read",
   "control",
@@ -145,6 +145,7 @@ export const classNames = [
   "configure:helper",
   "configure:scene",
   "configure:script",
+  "configure:automation",
 ] as const;
 export type ClassName = (typeof classNames)[number];
 

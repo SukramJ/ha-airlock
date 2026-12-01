@@ -151,6 +151,19 @@ func (c *scriptCheck) top(top map[string]json.RawMessage) *Refusal {
 			}
 		}
 	}
+	if r := runKeys(top); r != nil {
+		return r
+	}
+	raw, ok := top["sequence"]
+	if !ok {
+		return &Refusal{Place: "sequence", Reason: "a script needs its sequence"}
+	}
+	return c.steps("sequence", raw)
+}
+
+// runKeys checks how a script or an automation runs: mode and max
+// (helpers/script.py:306-326).
+func runKeys(top map[string]json.RawMessage) *Refusal {
 	if raw, ok := top["mode"]; ok {
 		if r := oneOf("mode", raw, scriptModes); r != nil {
 			return r
@@ -162,11 +175,7 @@ func (c *scriptCheck) top(top map[string]json.RawMessage) *Refusal {
 			return &Refusal{Place: "max", Reason: "max is a whole number of at least 2"}
 		}
 	}
-	raw, ok := top["sequence"]
-	if !ok {
-		return &Refusal{Place: "sequence", Reason: "a script needs its sequence"}
-	}
-	return c.steps("sequence", raw)
+	return nil
 }
 
 // topValue checks the string values at the top whose form Core fixes.
@@ -205,7 +214,6 @@ func (c *scriptCheck) steps(place string, raw json.RawMessage) *Refusal {
 var refusedSteps = map[string]string{
 	"service_template":          "a service named by a template is not accepted",
 	"wait_template":             "a wait for a template is not accepted",
-	"wait_for_trigger":          "the check does not read triggers yet",
 	"variables":                 "variables feed templates only, and templates are not accepted",
 	"event":                     "an event reaches whatever listens to it elsewhere",
 	"device_id":                 "a device action runs the integration's code with no entity to decide",
@@ -247,6 +255,8 @@ func (c *scriptCheck) step(place string, raw json.RawMessage) *Refusal {
 		return period(scriptChild(place, "delay"), fields["delay"], false)
 	case "stop":
 		return c.stop(place, fields)
+	case "wait_for_trigger":
+		return c.waitForTrigger(place, fields)
 	default:
 		return &Refusal{Place: place, Reason: "a step has exactly one key of Core's actions (" + strings.Join(actionKeys, ", ") + ")"}
 	}

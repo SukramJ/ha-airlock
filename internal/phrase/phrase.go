@@ -172,11 +172,18 @@ const (
 	// components/script/util.py:149-158, components/script/entity.py:482-485
 	// @cb180946f06).
 	ScriptWrite
+	// AutomationWrite is said for every write of an automation: what Core
+	// does beside it, and what an automation is once written
+	// (components/config/automation.py:91-92, components/config/view.py:140-143,
+	// :258-263, components/automation/util.py:278-282,
+	// components/automation/entity.py:433-434, :487-489, :604-610
+	// @cb180946f06).
+	AutomationWrite
 )
 
 // Notes returns every note but None, for a check that each is said in
 // every language.
-func Notes() []Note { return []Note{AreaFloorMoves, SceneWrite, ScriptWrite} }
+func Notes() []Note { return []Note{AreaFloorMoves, SceneWrite, ScriptWrite, AutomationWrite} }
 
 // In renders the note in the language l; None renders empty.
 func (n Note) In(l Language) string {
@@ -208,6 +215,20 @@ func (n Note) In(l Language) string {
 			"keep running. scripts.yaml is written anew: comments in it are lost. Once written, anyone who may run " +
 			"scripts in Home Assistant runs it, without ha-airlock. Each entity below is switched or read by the " +
 			"script; beside it is the rule that allowed that."
+	case AutomationWrite:
+		if l == German {
+			return "Einmal geschrieben, läuft die Automation von selbst, sobald einer ihrer Auslöser eintritt: ohne " +
+				"Benutzer und ohne ha-airlock. Eine neue Automation ist sofort eingeschaltet. Bei einer Änderung werden " +
+				"laufende Ausführungen dieser Automation angehalten; andere Automationen laufen weiter. automations.yaml " +
+				"wird neu geschrieben: Kommentare darin gehen verloren, und Automationen ohne ID bekommen eine. Jede " +
+				"Entität unten wird von der Automation geschaltet oder gelesen; neben ihr steht die Regel, die das " +
+				"zugelassen hat."
+		}
+		return "Once written, the automation runs by itself whenever one of its triggers fires: without a user and " +
+			"without ha-airlock. A new automation is switched on at once. On a change, runs of this automation in " +
+			"progress are stopped; other automations keep running. automations.yaml is written anew: comments in it " +
+			"are lost, and automations without an id get one. Each entity below is switched or read by the " +
+			"automation; beside it is the rule that allowed that."
 	case None:
 	}
 	return ""

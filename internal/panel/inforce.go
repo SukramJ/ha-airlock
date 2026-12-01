@@ -84,7 +84,8 @@ type row struct {
 // classesOf are the classes of call that can name an entity of the
 // domain: every entity is read, controlled and configured as an entity;
 // a helper's entity is configured as a helper as well, a scene's as a
-// scene, a script's as a script. A scene or script of another integration
+// scene, a script's as a script, an automation's as an automation. A
+// scene, script or automation of another integration
 // has no configuration a tool changes; the row shows what the rules decide
 // all the same.
 func classesOf(domain string) []rules.Class {
@@ -97,6 +98,8 @@ func classesOf(domain string) []rules.Class {
 		out = append(out, rules.Configure(string(catalog.KindScene)))
 	case "script":
 		out = append(out, rules.Configure(string(catalog.KindScript)))
+	case "automation":
+		out = append(out, rules.Configure(string(catalog.KindAutomation)))
 	}
 	return out
 }
