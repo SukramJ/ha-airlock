@@ -332,7 +332,12 @@ measurement.
 
 ## Unverified
 
-- **The escaped key through Core's app**: section 2 names the check.
+- **The escaped key through Core's app**: measured on the owner's
+  instance on 2026-12-01 (0.32.0-dev): GET of the key `a%2Fb` answered
+  `404 application/json` `{"message":"Resource not found"}`, the view's
+  answer; the control `a/b` answered `404 text/plain`, aiohttp's. The
+  escaped key reaches the scene view in one segment. Core's other
+  middlewares are still not read.
 - **`probatio`'s default for unknown keys**: measured, not read in
   Core's tree: at 0.13.0 (`pyproject.toml:85`, the copy under
   `../homematicip_local/venv`) an inner `Schema` under an outer
@@ -341,8 +346,11 @@ measurement.
 - **What `platform.async_reset()` does** to a scene's state and to an
   activation in flight: not read. Step 5 of the measurement shows the
   ids only.
-- **How long the reload takes**, and so the bound of the wait: measured
-  in step 1.
+- **How long the reload takes**: measured on 2026-12-01 with one
+  editor scene and two MQTT scenes, from the owner's answer to the
+  repeated call's return (the entity is there): under one second
+  (08:45:40.31 to 08:45:41.26 local, the MCP round trip included). One
+  instance, one measurement.
 - **An instance whose `scene:` does not include `scenes.yaml`**: the
   POST succeeds and no entity appears. Apply then fails after it wrote.
   Not solved here; the error names the key.
