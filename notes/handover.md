@@ -3,6 +3,83 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-01 — 0.35.0-dev measured: the page flags what was written; fix 0.35.1-dev
+
+- The App ran 0.35.0-dev (`update.ha_airlock_update`: installed
+  `0.35.0-dev`). Measured with the owner at the sidebar, plan section 6,
+  object `automation.ha_airlock_test_automation` and the helper
+  `input_boolean.ha_airlock_test`. Rules for every client:
+  `measure-automation-configure` (`configure:automation` ask, subject
+  `domains: ["automation"]`), `measure-test-helper-control` (`control`
+  allow) and `measure-test-helper-read` (`read` allow) on the helper;
+  for step 2 `measure-test-helper-control-deny` (`control` deny on the
+  helper). Three rules, not four: step 5's `measure-neg-read-deny` was a
+  negative control of that plan only.
+  - Step 0: 55 automations, the test automation absent; the helper was
+    `on`, switched `off`. The card empty before the approval (the
+    parked call writes nothing).
+  - Step 1: created (parked, approved, repeated). The card: the
+    automation *allowed*, the table "as written / now" equal.
+    **Defect:** the two entity bullets were empty. `api/v1/written` sent
+    `approval.Entity` (no JSON names: `ID`, `Name`, `Rules`, `Use`); the
+    page reads lowercase. The composition test missed it because
+    `encoding/json` matches names regardless of case. Fixed test-first
+    in 0.35.1-dev (the test now checks the wire keys).
+  - Control before the deny: `input_boolean_turn_on` passed; triggered
+    16:03:00.415 UTC, `off` 16:03:10.417 (10.002 s).
+  - Step 2: with the deny, `input_boolean_turn_on` refused ("the
+    owner's rules do not allow this call"). The helper switched `on`
+    with the measurement token at 16:03:49.454, triggered at .454, `off`
+    16:03:59.457 (10.003 s): the flag changes nothing in Core —
+    measured. The card: *flagged*, "verweigert durch
+    measure-test-helper-control-deny bei triggers[0].entity_id".
+    **Finding:** the place is the entity's first place
+    (`internal/content/content.go:35`, `internal/gate/content.go:317`),
+    the trigger, where the helper is read; the denied use is the action
+    `actions[1].target.entity_id`. Same in a write's refusal. The owner
+    chose: fix with the UX block (places per entity and use).
+  - Step 3: the deny removed; `input_boolean_turn_on` passed again. The
+    card still showed *flagged* until reloaded — **unverified** whether
+    it was only not reloaded after Apply (the card loads on open and
+    with "Check again" only, `web/src/components/airlock-written.ts:150`):
+    "Undo" on the card was pressed instead of "Check again" (it sits
+    right above it, one press, no confirmation). The undo worked: the
+    item gone, the entity 404, the logbook shows no removal by Core's UI.
+    That measures plan step 6 (undo from the card). The automation was
+    created again (approved, 17:21:40 local); the card: one item,
+    *allowed*.
+  - Step 4: renamed in Home Assistant's editor. The card: "changed in
+    Home Assistant since", the alias row differs, a new row
+    `description: ""` (the editor writes it), no undo button. Undo of the
+    create in the changes card refused: "Das Objekt hat sich seitdem
+    geändert". Renamed back: the alias row equal, but it stays *changed
+    since* because Core now stores `description: ""` (read:
+    `GET /api/config/automation/config/66a6d63b…`). The YAML editor
+    writes `description: ""` too. Recorded, as the plan asks.
+  - Step 5: not measured on the instance, as planned.
+  - Step 6: undo from the card measured in step 3. The second automation
+    could not be undone (changed since); the owner deleted it in Home
+    Assistant. The card: *gone*. Config 404, 55 automations, the helper
+    `off` as before step 0.
+- The owner decided: a gone item is left out of the card, its change
+  stays in the journal and an object that comes back is listed again
+  (built in 0.35.1-dev, `gate.Written`, test-first). Fable's read
+  (Core `cb180946f06`): a 404 from the editor's config endpoint says only
+  that the editor's file holds no such id (`components/config/view.py`
+  reads one file, `config.py:45-47`), while Core runs every automation of
+  its configuration, packages included (`components/automation/config.py:453`).
+  So an item is left out only where its entity is gone too (Core's
+  editor DELETE removes the registry entry, `config/automation.py:29-38`);
+  where it stands, it is undecided. Bite proof: that branch made "gone",
+  the composition test red.
+- For the UX block: the place per entity and use (above); the written
+  card reloads after the rules are applied (unverified whether it does
+  not); the card's undo sits right above "Check again" with no
+  confirmation.
+
+**Next:** merge the fix PR (0.35.1-dev), the owner removes the three
+measuring rules, then the UX block (plan section 9 and the points above).
+
 ## 2026-12-01 — ADR 0008 step 6 built and merged (#130), 0.35.0-dev
 
 - Built as planned: `Change.Acts`, `gate.Written` (present state by the
