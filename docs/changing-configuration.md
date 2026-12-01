@@ -283,9 +283,12 @@ names, by the same check a write passes. Each item is one of:
   or the application holds approvals of two profiles. Such an item is never
   shown as allowed.
 
-An object Home Assistant no longer holds (deleted there) is not listed: it
-acts no more. Its change stays in the journal, so an object that comes back,
-for example from a restored backup, is listed and decided again.
+An object deleted in Home Assistant (no longer in the editor's file and
+its entity gone) is not listed: it acts no more. One the editor's file no
+longer holds while its entity is still there (moved into a package, for
+example) may still run and is **not decided**. The change stays in the
+journal either way, so an object that comes back, for example from a
+restored backup, is listed and decided again.
 
 Flagged items come first. A flag changes nothing in Home Assistant: a
 flagged automation keeps running until you undo it or change it. Where

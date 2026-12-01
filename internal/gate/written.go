@@ -102,6 +102,8 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 	}
 	var open []pending
 	var ids []string
+	// vanished are the items whose object the editor no longer holds.
+	var vanished []int
 	for i := range standing {
 		c := &standing[i]
 		item := Written{
@@ -112,9 +114,18 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 		var answered *hacore.StatusError
 		switch {
 		case errors.As(err, &answered) && answered.Status == http.StatusNotFound:
-			// Home Assistant no longer holds the object: it acts no more and
-			// is not listed. Its change stays in the journal, so an object
-			// that comes back (a restored backup) is listed and decided again.
+			// The editor's file no longer holds the object. That alone does
+			// not say Core runs it no more: Core loads every automation,
+			// script and scene of its configuration, packages included, and
+			// the editor reads one file. Decided once the registries are
+			// read: left out where the entity is gone too, undecided where
+			// it stands. Its change stays in the journal either way, so an
+			// object that comes back is listed and decided again.
+			vanished = append(vanished, len(items))
+			if c.Object != "" {
+				ids = append(ids, c.Object)
+			}
+			items = append(items, item)
 			continue
 		case err != nil:
 			items = append(items, undecided(item, err))
@@ -145,7 +156,7 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 		items = append(items, item)
 	}
 
-	if len(open) > 0 {
+	if len(open) > 0 || len(vanished) > 0 {
 		snap, err := resolve.ReadSnapshot(ctx, core, g.app, ids)
 		for _, p := range open {
 			item := &items[p.at]
@@ -155,6 +166,7 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 			}
 			g.judgeWritten(ctx, core, snap, set, p.caller, p.named, p.refusal, item)
 		}
+		items = settleVanished(items, vanished, snap, err)
 	}
 
 	rank := map[WrittenState]int{WrittenFlagged: 0, WrittenUndecided: 1, WrittenAllowed: 2}
@@ -165,6 +177,32 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 		return b.Time.Compare(a.Time)
 	})
 	return items
+}
+
+// settleVanished decides the items whose object the editor no longer
+// holds, by the registries read for the listing: left out where the entity
+// is gone too (or was never learned), undecided where it stands or the
+// registries could not be read.
+func settleVanished(items []Written, vanished []int, snap *resolve.Snapshot, err error) []Written {
+	gone := map[int]bool{}
+	for _, at := range vanished {
+		item := &items[at]
+		switch {
+		case err != nil:
+			*item = undecided(*item, err)
+		case item.Object == "" || !snap.Exists(item.Object):
+			gone[at] = true
+		default:
+			*item = undecided(*item, errors.New("Home Assistant's editor no longer holds it, but its entity "+item.Object+" is still there"))
+		}
+	}
+	kept := items[:0]
+	for i := range items {
+		if !gone[i] {
+			kept = append(kept, items[i])
+		}
+	}
+	return kept
 }
 
 // present reads what Home Assistant holds of the object of the standing
