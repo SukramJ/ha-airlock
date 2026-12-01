@@ -55,6 +55,13 @@ const (
 	KindDashboard  Kind = "dashboard"
 )
 
+// Acts says whether configuration of the kind acts when it runs later:
+// such a write is checked by its content, and every entity it names is
+// decided by the rules (ADR 0008).
+func (k Kind) Acts() bool {
+	return k == KindScene || k == KindScript || k == KindAutomation
+}
+
 // Kinds returns every kind of configuration.
 func Kinds() []Kind {
 	return []Kind{KindHelper, KindArea, KindLabel, KindEntity, KindScene, KindScript, KindAutomation, KindDashboard}
@@ -90,7 +97,10 @@ type Tool struct {
 	Subjects Subjects
 	// Result is the shape of what a read with listed subjects returns, so
 	// that its items can be told apart (ADR 0007, Deciding a read). Every
-	// tool with SourceListed declares it, and no other.
+	// tool with SourceListed declares it. A read with a named subject may
+	// declare it too, when what it returns about that subject names other
+	// entities, such as a scene's: the gate decides the named subject,
+	// then filters the items as it filters a list.
 	Result Shape
 	// Endpoints is everything the tool may send Home Assistant: WebSocket
 	// commands, services and REST paths. The owner reads it in the tool
@@ -190,6 +200,9 @@ type Shape struct {
 	// registry. One that has no entry by the time it is decided was
 	// removed in between, and is left out.
 	Registered bool
+	// Fields are the result's other keys, of any value, that are passed
+	// through: what a named read says of its subject beside the items.
+	Fields []string
 }
 
 // Limit is an argument that bounds how many items a list holds.
@@ -211,7 +224,7 @@ func (s Shape) Check(result json.RawMessage) error {
 	if err := json.Unmarshal(result, &top); err != nil || top == nil {
 		return errors.New("the result is not a JSON object")
 	}
-	keys := append([]string{s.Items}, s.Flags...)
+	keys := slices.Concat([]string{s.Items}, s.Flags, s.Fields)
 	if s.Absent != "" {
 		keys = append(keys, s.Absent)
 	}
@@ -293,7 +306,8 @@ func All() []Tool {
 	}
 	tools = append(tools, controlTools()...)
 	tools = append(tools, helperTools()...)
-	return withListNotes(append(tools, registryTools()...))
+	tools = append(tools, registryTools()...)
+	return withListNotes(append(tools, sceneTools()...))
 }
 
 // withListNotes ends the description of every list with how the owner's

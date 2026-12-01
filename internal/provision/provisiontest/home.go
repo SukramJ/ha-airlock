@@ -63,6 +63,16 @@ type Home struct {
 	// CoreRequests are the REST requests Core received with the access
 	// token: the method, a space and the path.
 	CoreRequests []string
+	// Scenes, when not nil, is the scene store behind
+	// /api/config/scene/config/{key}: the stored configuration by key, as
+	// JSON. GET answers it or 404, POST replaces the scene whole with the
+	// body and the key as its id, as Core does
+	// (components/config/scene.py:67-89 @78677c03648), DELETE removes it.
+	// A new scene's entity scene.<key> is added to the canned answer of
+	// config/entity_registry/list, a removed one taken out.
+	Scenes map[string]string
+	// SceneBodies are the bodies of the scene POSTs, as they arrived.
+	SceneBodies []string
 }
 
 // NewHome starts the stand-in; it stops with the test.
@@ -219,14 +229,95 @@ func (h *Home) coreREST(w http.ResponseWriter, r *http.Request) {
 	h.Mu.Lock()
 	h.CoreRequests = append(h.CoreRequests, request)
 	canned, ok := h.CoreREST[request]
+	scenes := h.Scenes != nil
 	h.Mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
+	if key, scene := strings.CutPrefix(r.URL.Path, scenePrefix); scene && scenes && !ok {
+		h.scene(w, r, key)
+		return
+	}
 	if !ok {
 		w.WriteHeader(http.StatusNotFound)
 		_, _ = io.WriteString(w, `{"message":"Resource not found"}`)
 		return
 	}
 	_, _ = io.WriteString(w, canned)
+}
+
+// scenePrefix is the path of Core's scene configuration, before the key.
+const scenePrefix = "/api/config/scene/config/"
+
+// scene answers the scene store for the key, unescaped as Core's router
+// unescapes it.
+func (h *Home) scene(w http.ResponseWriter, r *http.Request, key string) {
+	h.Mu.Lock()
+	defer h.Mu.Unlock()
+	notFound := func() {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"message":"Resource not found"}`)
+	}
+	stored, exists := h.Scenes[key]
+	switch r.Method {
+	case http.MethodGet:
+		if !exists {
+			notFound()
+			return
+		}
+		_, _ = io.WriteString(w, stored)
+	case http.MethodPost:
+		body, err := io.ReadAll(r.Body)
+		var fields map[string]any
+		if err != nil || json.Unmarshal(body, &fields) != nil || fields == nil {
+			w.WriteHeader(http.StatusBadRequest)
+			_, _ = io.WriteString(w, `{"message":"Invalid JSON specified."}`)
+			return
+		}
+		h.SceneBodies = append(h.SceneBodies, string(body))
+		fields["id"] = key
+		value, _ := json.Marshal(fields)
+		h.Scenes[key] = string(value)
+		if !exists {
+			h.registerScene(key, true)
+		}
+		_, _ = io.WriteString(w, `{"result":"ok"}`)
+	case http.MethodDelete:
+		if !exists {
+			notFound()
+			return
+		}
+		delete(h.Scenes, key)
+		h.registerScene(key, false)
+		_, _ = io.WriteString(w, `{"result":"ok"}`)
+	default:
+		w.WriteHeader(http.StatusMethodNotAllowed)
+	}
+}
+
+// registerScene adds the entity of the scene under the key to the canned
+// entity registry list, or takes it out. Called with Mu held.
+func (h *Home) registerScene(key string, add bool) {
+	if h.CoreResults == nil {
+		h.CoreResults = map[string]string{}
+	}
+	var entries []map[string]any
+	if list, ok := h.CoreResults["config/entity_registry/list"]; ok {
+		_ = json.Unmarshal([]byte(list), &entries)
+	}
+	kept := entries[:0]
+	for _, e := range entries {
+		if e["platform"] == "homeassistant" && e["unique_id"] == key {
+			continue
+		}
+		kept = append(kept, e)
+	}
+	if add {
+		kept = append(kept, map[string]any{
+			"entity_id": "scene." + key, "platform": "homeassistant", "unique_id": key, "name": nil, "original_name": key,
+			"labels": []string{},
+		})
+	}
+	list, _ := json.Marshal(kept)
+	h.CoreResults["config/entity_registry/list"] = string(list)
 }
 
 // AppSlug is the slug the stand-in Supervisor gives the App.

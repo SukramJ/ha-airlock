@@ -195,8 +195,9 @@ what the gate decides for every entity Home Assistant knows: those with a
 registry entry, disabled ones included, and those that have only a state.
 The client's profile is the one its grant was approved with; a client
 whose grants differ in profile is not shown. Each entity has one cell per
-class of call that can name it: `read`, `control`, `configure:entity`, and
-`configure:helper` for the entities of the helper domains. A cell gives
+class of call that can name it: `read`, `control`, `configure:entity`,
+`configure:helper` for the entities of the helper domains, and
+`configure:scene` for scenes. A cell gives
 the effect, the rules that set it, whether no rule matched, whether the
 minimum for locks raised it, and the check that stops the call before the
 rules (`own_app`, `forwards`, `own_app_unknown`). Above the table,

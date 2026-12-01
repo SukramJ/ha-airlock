@@ -22,6 +22,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
 	"strconv"
 	"sync"
@@ -67,6 +68,9 @@ const (
 type Entity struct {
 	ID   string
 	Name string
+	// Rules are the rules that decided the entity, where the request acts
+	// on it through configuration (ADR 0008, Deciding); empty otherwise.
+	Rules []string
 }
 
 // Difference is what a configuration change would replace, as the owner is
@@ -272,6 +276,9 @@ func detached(req *Request) Request {
 	out := *req
 	out.Arguments = bytes.Clone(req.Arguments)
 	out.Entities = append([]Entity(nil), req.Entities...)
+	for i := range out.Entities {
+		out.Entities[i].Rules = slices.Clone(out.Entities[i].Rules)
+	}
 	if req.Change != nil {
 		change := *req.Change
 		change.Before, change.After = bytes.Clone(change.Before), bytes.Clone(change.After)

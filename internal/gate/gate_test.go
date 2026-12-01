@@ -716,7 +716,11 @@ func TestEveryCatalogueToolIsDecidedByTheRules(t *testing.T) {
 		if tool.Tier != catalog.R0 {
 			continue
 		}
-		if out := f.call(t, localClient, tool.Name, `{}`); out.Message == "the tool does not declare what it is about" ||
+		args := `{}`
+		if tool.Subjects.Source == catalog.SourceNamed {
+			args = `{"entity_id":"scene.evening"}`
+		}
+		if out := f.call(t, localClient, tool.Name, args); out.Message == "the tool does not declare what it is about" ||
 			strings.HasPrefix(out.Message, "the owner's rules") {
 			t.Errorf("tool %s: %+v", tool.Name, out)
 		}
@@ -965,7 +969,7 @@ func TestCallThatNeedsApprovalRunsOnceAfterAnAdministratorApprovedIt(t *testing.
 	}
 	shown := f.decide(t, true)
 	if shown.Sentence.In(phrase.English) != "Turn on light.kitchen" || shown.Client != "client-a" || shown.Tool != "light_turn_on" ||
-		len(shown.Entities) != 1 || shown.Entities[0] != (approval.Entity{ID: "light.kitchen", Name: "Kitchen ceiling"}) ||
+		len(shown.Entities) != 1 || shown.Entities[0].ID != "light.kitchen" || shown.Entities[0].Name != "Kitchen ceiling" || shown.Entities[0].Rules != nil ||
 		string(shown.Arguments) != kitchenOn {
 		t.Fatalf("the owner was shown %+v", shown)
 	}

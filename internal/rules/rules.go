@@ -454,7 +454,7 @@ func decideOne(set []Rule, c Caller, class Class, t Target) Decision {
 			d.Deciding = append(d.Deciding, m.Rule)
 		}
 	}
-	if class == Control && effect == Allow && guarded(t) {
+	if class == Control && effect == Allow && Guarded(t) {
 		d.Effect = Ask
 		d.Raised = true
 	}
@@ -514,10 +514,11 @@ func Readable(set []Rule, c Caller, class Class) Decision {
 	return Decision{Effect: Allow, Deciding: allowing}
 }
 
-// guarded says whether the target is an entity that is never controlled
-// without an approval, whatever a rule says: locks, alarm panels, and
+// Guarded says whether the target is an entity under the lock minimum:
+// never controlled without an approval, whatever a rule says, and never
+// named by configuration that acts (ADR 0008): locks, alarm panels, and
 // covers that open a garage, a door or a gate.
-func guarded(t Target) bool {
+func Guarded(t Target) bool {
 	if t.Kind != TargetEntity {
 		return false
 	}

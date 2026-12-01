@@ -4,7 +4,9 @@ Status: accepted, 2026-11-30. The owner decided eight points, named at
 the end of *Context*. Supersedes ADR 0006's sections *Configuration that
 acts* and *Dashboards*, and steps 3 to 5 of its *Order of building*. The
 rest of ADR 0006 stands, its *Never* list included: the difference, the
-binding to the state before, the journal and undo. Not built. The
+binding to the state before, the journal and undo. Steps 1 (the
+confinement to declared endpoints) and 2 (scenes, planned in
+`notes/adr0008-step2-plan.md`) are built; the others are not. The
 decision brief is `notes/adr0008-acting-configuration-brief.md`. The
 reference facts are in `notes/adr0008-fact-note.md`, read by Fable at
 these commits:
@@ -280,6 +282,13 @@ literal entity id, it is not of an indirect domain, it is not under the
 lock minimum, and it is decided for `control`. Attributes and metadata
 hold no template.
 
+An entity Home Assistant does not know — no registry entry and no
+state — is refused in a scene (decided by the owner on 2026-12-01). Its
+device class cannot be read, so a `cover.x` that appeared later as a
+garage door would be opened by a scene that passed the lock minimum.
+The client is told the same for this refusal as for a denied entity, so
+that a refusal does not tell the two apart.
+
 ### Deciding
 
 A write is the call of a tool of the class `configure:scene`,
@@ -446,8 +455,15 @@ before the next begins.
   (`components/homeassistant/triggers/state.py`, `numeric_state.py`). The check
   refuses both anyway; the read decides whether it must look in more
   places.
-- **That the inner scene schema refuses keys beyond the five.** Assumed
-  from the absence of `extra=`. The library's default was not read.
+- **That the inner scene schema refuses keys beyond the five.** Measured
+  on `probatio` 0.13.0, Core's pin, in a copy outside Core's tree: an
+  inner `Schema` under an outer `ALLOW_EXTRA` refuses an unknown key
+  (`notes/adr0008-step2-plan.md`, *Unverified*). Not read in Core's tree.
+  The content check refuses such a key anyway.
+- **A scene key escaped through Core's own app.** The library routes an
+  escaped key into one segment (`notes/adr0008-step2-plan.md` §2); Core's
+  other middlewares were not read. The new keys are 32 hexadecimal
+  characters and need no escaping.
 - **What `platform.async_reset()` does to a scene activation in
   flight.**
 - **`async_validate_config_item`** for automations and scripts, beyond

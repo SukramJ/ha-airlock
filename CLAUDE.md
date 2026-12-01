@@ -29,17 +29,18 @@ Assistant App: one container beside Core.
   App's container runs: it provisions its own Home Assistant user, serves
   the sidebar page through Ingress and, behind the owner's HTTPS reverse
   proxy, the OAuth 2.1 authorization server and the MCP endpoint. Every
-  tool call passes `internal/gate`. The catalogue holds eighteen read-only
-  tools (R0), six control tools (R1) and twenty-nine tools that change
-  configuration (R2: the eight helper domains, areas, labels and the
-  entity registry); `docs/tools.md` is generated
+  tool call passes `internal/gate`. The catalogue holds twenty read-only
+  tools (R0), six control tools (R1) and thirty-one tools that change
+  configuration (R2: the eight helper domains, areas, labels, the
+  entity registry and scenes, whose every entity is decided by the
+  rules, ADR 0008); `docs/tools.md` is generated
   from it. Every call is decided by the owner's rules over Home
   Assistant's selectors (ADR 0007): the strictest effect wins, no match
   denies, ha-airlock's own App is opened by no rule. R1 waits for an
   approval in the sidebar page where a rule says `ask` (ADR 0005). R2
   never runs without an approval and is recorded in the journal of
   changes first (ADR 0006). A list holds only what the rules allow (ADR 0007, step 5). The sidebar page
-  shows the audit log and the changes, with undo. Not built: scenes,
+  shows the audit log and the changes, with undo. Not built:
   automations, scripts and dashboards in R2, any tier above R2. Other
   commands: `probe`, `provision`, `audit verify`.
 
@@ -220,6 +221,7 @@ ha-airlock/
 │   ├── audit/           — the audit log: hash-chained JSON lines, verification
 │   ├── build/           — version
 │   ├── catalog/         — the static tool catalogue: every tool, its tier, its endpoints
+│   ├── content/         — reads configuration that acts (a scene) and names its entities, or refuses it (ADR 0008); pure, no I/O
 │   ├── changes/         — the journal of configuration changes: the state before and after, kept for undo (ADR 0006)
 │   ├── gate/            — the one enforcement point: identity, rules, tool, redaction, audit
 │   ├── halt/            — the kill switch: one persistent flag the gate obeys

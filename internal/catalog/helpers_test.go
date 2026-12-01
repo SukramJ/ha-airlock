@@ -36,6 +36,7 @@ var changeCases = func() map[string]catalog.Kind {
 		"area_create": catalog.KindArea, "area_update": catalog.KindArea,
 		"label_create": catalog.KindLabel, "label_update": catalog.KindLabel,
 		"entity_update": catalog.KindEntity,
+		"scene_create":  catalog.KindScene, "scene_update": catalog.KindScene,
 	}
 	for domain := range helperCases {
 		for _, verb := range []string{"_create", "_update", "_delete"} {

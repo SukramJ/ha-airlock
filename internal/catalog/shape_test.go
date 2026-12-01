@@ -21,12 +21,18 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 	listed := 0
 	for _, tool := range catalog.All() {
 		r := tool.Result
-		if (r.Items != "") != (tool.Subjects.Source == catalog.SourceListed) {
-			t.Errorf("tool %q: a result shape exactly for listed subjects, got items %q for source %d", tool.Name, r.Items, tool.Subjects.Source)
+		// A named read may declare a shape for the entities it returns
+		// about its subject (scene_get); every listed read declares one.
+		namedRead := tool.Subjects.Source == catalog.SourceNamed && tool.Class == rules.Read
+		if (r.Items != "") != (tool.Subjects.Source == catalog.SourceListed) && !namedRead {
+			t.Errorf("tool %q: a result shape exactly for listed subjects and named reads, got items %q for source %d", tool.Name, r.Items, tool.Subjects.Source)
 			continue
 		}
 		if r.Items == "" {
 			continue
+		}
+		if len(r.Fields) > 0 != namedRead {
+			t.Errorf("tool %q: passed-through fields %v exactly for a named read", tool.Name, r.Fields)
 		}
 		listed++
 
@@ -51,7 +57,7 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 		// entities_list and the helper lists take their entities from the
 		// entity registry; states_get from the states, where an entity need
 		// not be registered.
-		if r.Registered != (tool.Name == "entities_list" || r.Items == "helpers") {
+		if r.Registered != (tool.Name == "entities_list" || r.Items == "helpers" || tool.Name == "scene_list") {
 			t.Errorf("tool %q declares its items registered: %v", tool.Name, r.Registered)
 		}
 		if r.NoID != strings.HasSuffix(tool.Result.Items, "helpers") {
@@ -82,9 +88,9 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 		}
 	}
 	// entities_list, states_get, eight helper lists, the area, label and
-	// floor lists, and the logbook.
-	if listed != 14 {
-		t.Errorf("%d tools declare a result shape, want 14", listed)
+	// floor lists, the logbook, scene_list and scene_get.
+	if listed != 16 {
+		t.Errorf("%d tools declare a result shape, want 16", listed)
 	}
 }
 
@@ -105,7 +111,12 @@ func (h listedHome) Call(_ context.Context, command string, _, out any) error {
 		for _, domain := range domains {
 			entries = append(entries, map[string]any{"entity_id": domain + ".a", "platform": domain, "unique_id": "a", "labels": []string{}})
 		}
+		entries = append(entries,
+			map[string]any{"entity_id": "scene.a", "platform": "homeassistant", "unique_id": "1700000000", "name": nil, "original_name": "A"},
+			map[string]any{"entity_id": "scene.b", "platform": "hue", "unique_id": "x", "name": nil, "original_name": "B"})
 		answer = entries
+	case "config/entity_registry/get":
+		answer = map[string]any{"entity_id": "scene.a", "platform": "homeassistant", "unique_id": "1700000000", "name": "Evening"}
 	case "get_states":
 		answer = []map[string]any{{"entity_id": "light.l0", "state": "on", "attributes": map[string]any{}, "last_changed": "t", "last_updated": "t"}}
 	case "logbook/get_events":
@@ -134,6 +145,7 @@ func TestListedResultsMatchTheirDeclaredShape(t *testing.T) {
 	args := map[string]string{
 		"states_get":     `{"entity_ids":["light.l0","light.gone"]}`,
 		"logbook_events": `{"start_time":"2026-11-12T08:00:00Z"}`,
+		"scene_get":      `{"entity_id":"scene.a"}`,
 	}
 	for _, tool := range catalog.All() {
 		r := tool.Result
@@ -248,6 +260,11 @@ func TestEveryListTellsTheClientHowTheRulesShapeIt(t *testing.T) {
 }
 
 // Do refuses: this stand-in speaks no REST.
-func (listedHome) Do(context.Context, string, string, string, any, any) error {
-	return errors.New("this stand-in speaks no REST")
+// Do answers the configuration of the one scene the registry lists as
+// editable.
+func (listedHome) Do(_ context.Context, method, path, key string, _, out any) error {
+	if method != "GET" || path != "/api/config/scene/config/{key}" || key != "1700000000" {
+		return errors.New("this stand-in answers the scene 1700000000 only")
+	}
+	return json.Unmarshal([]byte(`{"id":"1700000000","name":"Evening","entities":{"light.l0":"on","light.l1":{"state":"on","brightness":120}},"metadata":{}}`), out)
 }

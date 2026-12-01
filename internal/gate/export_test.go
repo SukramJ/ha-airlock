@@ -3,7 +3,11 @@
 
 package gate
 
-import "time"
+import (
+	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/catalog"
+)
 
 // SetClock replaces the gate's clock in tests.
 func (g *Gate) SetClock(now func() time.Time) {
@@ -18,3 +22,7 @@ func (g *Gate) SetLimit(profile string, perMinute int) {
 	defer g.mu.Unlock()
 	g.limits[profile] = perMinute
 }
+
+// ContentChecked reports whether the gate has a content check wired for
+// configuration of the kind.
+func ContentChecked(kind catalog.Kind) bool { return contentCheck(kind) != nil }

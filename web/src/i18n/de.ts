@@ -90,6 +90,7 @@ export const de: Record<keyof typeof en, string> = {
   "approvals.done.denied": "Abgelehnt. Der Aufruf läuft nicht.",
   "approvals.empty": "Kein Aufruf wartet.",
   "approvals.label.state_now": "Zustand jetzt",
+  "approvals.label.decided_by": "Entschieden durch",
   "approvals.state_unknown": "unbekannt",
   "approvals.verb.creates": "Erstellt",
   "approvals.verb.deletes": "Löscht",
@@ -296,5 +297,9 @@ export const de: Record<keyof typeof en, string> = {
   "stop.filtered": "die Regeln haben Einträge der Liste ausgelassen",
   "stop.too_large": "die Änderung ist zu groß, um sie dem Besitzer vorzulegen",
   "stop.rule_label": "die Änderung betrifft ein Label, das die Regeln des Besitzers nennen, oder ein solches Label lässt sich nicht prüfen",
+  "stop.content_unchecked": "ha-airlock kann nicht lesen, was diese Konfiguration tun würde",
+  "stop.content_refused": "die Konfiguration enthält etwas, das ha-airlock nicht schreibt",
+  "stop.lock_minimum": "die Konfiguration nennt ein Schloss, eine Alarmanlage oder ein Garagen-, Tür- oder Tor-Cover",
+  "stop.unknown_entity": "die Konfiguration nennt eine Entität, die Home Assistant nicht kennt",
   "stop.undo": "ein Rückgängigmachen",
 };

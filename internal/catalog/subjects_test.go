@@ -49,6 +49,11 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 		if _, configures := tool.Class.Kind(); configures {
 			sources = []catalog.Source{catalog.SourceNamed, catalog.SourceCreated}
 		}
+		// A read of one named subject that returns entities it names, such
+		// as a scene's, declares the shape the gate filters them by.
+		if tool.Class == rules.Read && tool.Result.Items != "" && s.Source == catalog.SourceNamed {
+			sources = []catalog.Source{catalog.SourceNamed}
+		}
 		if !slices.Contains(sources, s.Source) {
 			t.Errorf("tool %q of class %q has subject source %d; the class allows %v", tool.Name, tool.Class, s.Source, sources)
 		}
@@ -75,7 +80,7 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 		}
 		// A creation that makes an entity says of which domain, so that a
 		// rule for the domain can select it.
-		if s.Source == catalog.SourceCreated && tool.Kind == catalog.KindHelper {
+		if s.Source == catalog.SourceCreated && (tool.Kind == catalog.KindHelper || tool.Kind == catalog.KindScene) {
 			if s.Creates == "" || s.Creates+"_create" != tool.Name {
 				t.Errorf("tool %q creates a helper but declares the domain %q", tool.Name, s.Creates)
 			}
@@ -143,6 +148,9 @@ func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
 		return `{"label_id":"garden","name":"Garden"}`, `{"label_id":"Garden!"}`, []string{"garden"}
 	default:
 	}
+	if strings.HasPrefix(tool.Name, "scene_") {
+		return `{"entity_id":"scene.kitchen","name":"Kitchen"}`, `{"entity_id":"light.kitchen","name":"Kitchen"}`, []string{"scene.kitchen"}
+	}
 	if tool.Name == "entity_update" {
 		return `{"entity_id":"lock.front_door","name":"Front"}`, `{"entity_id":"front_door"}`, []string{"lock.front_door"}
 	}
@@ -191,13 +199,17 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 			if _, err := tool.Plan(context.Background(), core, json.RawMessage(invalid)); err == nil || len(core.commands) != 0 {
 				t.Errorf("tool %q plans %s (%v) or asks Home Assistant first: %v", tool.Name, invalid, err, core.commands)
 			}
+		case tool.Tier == catalog.R0:
+			if _, err := tool.Handler(context.Background(), core, json.RawMessage(invalid)); err == nil || len(core.commands) != 0 {
+				t.Errorf("tool %q reads %s (%v) or asks Home Assistant first: %v", tool.Name, invalid, err, core.commands)
+			}
 		default:
 			t.Errorf("tool %q names subjects but neither acts nor plans", tool.Name)
 		}
 	}
 	// The six control tools, sixteen helper updates and deletions, the
-	// area, label and entity updates.
-	if named != 25 {
-		t.Errorf("%d tools name their subjects, want 25", named)
+	// area, label and entity updates, and scene_get and scene_update.
+	if named != 27 {
+		t.Errorf("%d tools name their subjects, want 27", named)
 	}
 }
