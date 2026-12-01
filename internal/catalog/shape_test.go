@@ -57,7 +57,7 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 		// entities_list and the helper lists take their entities from the
 		// entity registry; states_get from the states, where an entity need
 		// not be registered.
-		if r.Registered != (tool.Name == "entities_list" || r.Items == "helpers" || tool.Name == "scene_list") {
+		if r.Registered != (tool.Name == "entities_list" || r.Items == "helpers" || tool.Name == "scene_list" || tool.Name == "script_list") {
 			t.Errorf("tool %q declares its items registered: %v", tool.Name, r.Registered)
 		}
 		if r.NoID != strings.HasSuffix(tool.Result.Items, "helpers") {
@@ -88,9 +88,9 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 		}
 	}
 	// entities_list, states_get, eight helper lists, the area, label and
-	// floor lists, the logbook, scene_list and scene_get.
-	if listed != 16 {
-		t.Errorf("%d tools declare a result shape, want 16", listed)
+	// floor lists, the logbook, scene_list, scene_get and script_list.
+	if listed != 17 {
+		t.Errorf("%d tools declare a result shape, want 17", listed)
 	}
 }
 
@@ -113,7 +113,8 @@ func (h listedHome) Call(_ context.Context, command string, _, out any) error {
 		}
 		entries = append(entries,
 			map[string]any{"entity_id": "scene.a", "platform": "homeassistant", "unique_id": "1700000000", "name": nil, "original_name": "A"},
-			map[string]any{"entity_id": "scene.b", "platform": "hue", "unique_id": "x", "name": nil, "original_name": "B"})
+			map[string]any{"entity_id": "scene.b", "platform": "hue", "unique_id": "x", "name": nil, "original_name": "B"},
+			map[string]any{"entity_id": "script.a", "platform": "script", "unique_id": "a", "name": nil, "original_name": "A"})
 		answer = entries
 	case "config/entity_registry/get":
 		answer = map[string]any{"entity_id": "scene.a", "platform": "homeassistant", "unique_id": "1700000000", "name": "Evening"}

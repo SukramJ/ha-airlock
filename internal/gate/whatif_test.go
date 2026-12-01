@@ -203,7 +203,7 @@ func writingPlan() catalog.Tool {
 		// It declares the write, so that what refuses it is that a plan
 		// only reads, not that the write is undeclared.
 		Endpoints: []catalog.Endpoint{catalog.Command("input_boolean/update")},
-		Revert: func(context.Context, catalog.Core, string, json.RawMessage, json.RawMessage) (catalog.Change, error) {
+		Revert: func(context.Context, catalog.Core, catalog.Recorded) (catalog.Change, error) {
 			return catalog.Change{}, errors.New("no way back")
 		},
 		Plan: func(ctx context.Context, core catalog.Core, _ json.RawMessage) (catalog.Change, error) {

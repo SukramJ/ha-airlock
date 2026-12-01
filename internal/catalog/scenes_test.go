@@ -213,13 +213,14 @@ func TestSceneCreationPostsTheStateAfterUnderANewKeyAndIsUndoneByDeletingIt(t *t
 	if len(key) != 32 || strings.Trim(key, "0123456789abcdef") != "" {
 		t.Fatalf("the new scene's key is %q, want 32 hexadecimal characters", key)
 	}
+	// The key is on record beside the state; no state holds it.
 	left, err := change.Left(context.Background(), home, entity)
-	if err != nil || !strings.Contains(string(left), `"id":"`+key+`"`) {
-		t.Fatalf("left = %s (%v)", left, err)
+	if err != nil || change.Key != key || strings.Contains(string(left), `"id"`) {
+		t.Fatalf("left = %s (%v), key %q, want the state without id and the key %s", left, err, change.Key, key)
 	}
 
 	tool, _ := catalog.Lookup("scene_create")
-	back, err := tool.Revert(context.Background(), declared(t, "scene_create", home, true), entity, nil, left)
+	back, err := tool.Revert(context.Background(), declared(t, "scene_create", home, true), catalog.Recorded{Object: entity, Key: change.Key, Held: left})
 	if err != nil || string(back.Before) != string(left) {
 		t.Fatalf("revert = %s (%v), want the present state %s", back.Before, err, left)
 	}
@@ -268,12 +269,13 @@ func TestSceneUpdateReplacesTheGivenFieldsAndPostsWithoutID(t *testing.T) {
 	if err := json.Unmarshal(change.After, &after); err != nil {
 		t.Fatal(err)
 	}
-	// light.b left the scene, and its metadata with it.
-	if string(after["id"]) != `"1700000000"` || string(after["entities"]) != `{"light.a":"off"}` ||
+	// light.b left the scene, and its metadata with it. The key is beside
+	// the state, not in it.
+	if _, ok := after["id"]; ok || change.Key != "1700000000" || string(after["entities"]) != `{"light.a":"off"}` ||
 		string(after["metadata"]) != `{"light.a":{"entity_only":true}}` || string(after["name"]) != `"Evening"` {
 		t.Fatalf("after = %s", change.After)
 	}
-	if string(change.Before) != before || change.Object != "scene.evening" || change.Name != "Evening" || len(home.writes()) != 0 {
+	if strings.Contains(string(change.Before), `"id"`) || !strings.Contains(before, `"id"`) || change.Object != "scene.evening" || change.Name != "Evening" || len(home.writes()) != 0 {
 		t.Fatalf("plan = %+v, writes %v", change, home.writes())
 	}
 	if _, _, err := change.Apply(context.Background(), home); err != nil {
@@ -283,7 +285,7 @@ func TestSceneUpdateReplacesTheGivenFieldsAndPostsWithoutID(t *testing.T) {
 	if err := json.Unmarshal([]byte(home.bodies[0]), &body); err != nil {
 		t.Fatal(err)
 	}
-	if _, ok := body["id"]; ok || len(body) != len(after)-1 || home.writes()[0] != "POST 1700000000" {
+	if _, ok := body["id"]; ok || len(body) != len(after) || home.writes()[0] != "POST 1700000000" {
 		t.Fatalf("posted %s, want the state after without id", home.bodies[0])
 	}
 
@@ -294,7 +296,8 @@ func TestSceneUpdateReplacesTheGivenFieldsAndPostsWithoutID(t *testing.T) {
 		t.Fatal(err)
 	}
 	tool, _ := catalog.Lookup("scene_update")
-	back, err := tool.Revert(context.Background(), declared(t, "scene_update", home, true), "scene.renamed", change.Before, left)
+	back, err := tool.Revert(context.Background(), declared(t, "scene_update", home, true),
+		catalog.Recorded{Object: "scene.renamed", Key: change.Key, Before: change.Before, Held: left})
 	if err != nil || string(back.Before) != string(left) {
 		t.Fatalf("revert = %s (%v)", back.Before, err)
 	}
@@ -342,13 +345,51 @@ func TestSceneUndoRefusesARecordWithoutKey(t *testing.T) {
 	for _, name := range []string{"scene_create", "scene_update"} {
 		tool, _ := catalog.Lookup(name)
 		home := newSceneHome()
-		_, err := tool.Revert(context.Background(), home, "scene.evening", json.RawMessage(`{"name":"x"}`), json.RawMessage(`{"name":"x"}`))
+		_, err := tool.Revert(context.Background(), home, catalog.Recorded{Object: "scene.evening", Before: json.RawMessage(`{"name":"x"}`), Held: json.RawMessage(`{"name":"x"}`)})
 		if err == nil || !slices.Equal(home.writes(), nil) {
 			t.Errorf("%s: a record without a key is taken back: %v", name, err)
 		}
 		var status *hacore.StatusError
 		if errors.As(err, &status) {
 			t.Errorf("%s: asked Home Assistant before it had a key: %v", name, err)
+		}
+	}
+}
+
+// A change recorded by 0.32.0 has no key beside its states; they hold it
+// as their id. Such a change is still taken back by that key, compared
+// with what Core holds as it holds it.
+func TestSceneUndoOfAChangeThatHoldsItsKeyInItsState(t *testing.T) {
+	t.Parallel()
+	const old = `{"id":"1700000000","name":"Old","entities":{"light.a":"on"}}`
+	for _, c := range []struct {
+		tool        string
+		rec         func(stored string) catalog.Recorded
+		write, kept string
+	}{
+		{"scene_create", func(stored string) catalog.Recorded {
+			return catalog.Recorded{Object: "scene.evening", Held: json.RawMessage(stored)}
+		}, "DELETE 1700000000", ""},
+		{"scene_update", func(stored string) catalog.Recorded {
+			return catalog.Recorded{Object: "scene.evening", Before: json.RawMessage(old), Held: json.RawMessage(stored)}
+		}, "POST 1700000000", `"name":"Old"`},
+	} {
+		home := newSceneHome()
+		stored := home.scenes["1700000000"]
+		tool, _ := catalog.Lookup(c.tool)
+		back, err := tool.Revert(context.Background(), declared(t, c.tool, home, true), c.rec(stored))
+		if err != nil || string(back.Before) != stored {
+			t.Fatalf("%s: revert = %s (%v), want the present state as Core holds it", c.tool, back.Before, err)
+		}
+		if _, _, err := declaredChange(t, c.tool, back, true).Apply(context.Background(), home); err != nil {
+			t.Fatal(err)
+		}
+		writes := home.writes()
+		if writes[len(writes)-1] != c.write || !strings.Contains(home.scenes["1700000000"], c.kept) {
+			t.Fatalf("%s: writes %v, store %v", c.tool, writes, home.scenes)
+		}
+		if c.tool == "scene_update" && strings.Contains(home.bodies[len(home.bodies)-1], `"id"`) {
+			t.Fatalf("posted %s, want no id in the body", home.bodies[len(home.bodies)-1])
 		}
 	}
 }

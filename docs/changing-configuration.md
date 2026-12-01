@@ -4,8 +4,9 @@ An approved application can ask to create, change or delete helpers:
 toggles (`input_boolean`), buttons (`input_button`), numbers
 (`input_number`), texts (`input_text`), dropdowns (`input_select`), dates
 and times (`input_datetime`), counters (`counter`) and timers (`timer`);
-areas, labels and entities in the registries; and scenes made in Home
-Assistant's scene editor (*Scenes*, below). Nothing else of Home
+areas, labels and entities in the registries; scenes made in Home
+Assistant's scene editor (*Scenes*, below); and scripts made in its
+script editor (*Scripts*, below). Nothing else of Home
 Assistant's configuration can be changed through ha-airlock today. A text helper in the password mode holds a secret: its
 configuration is not shown to an application, it is neither changed nor
 deleted, and none is created. A change never runs without your
@@ -19,7 +20,7 @@ This is off until you switch it on.
 A rule with the class `configure:<kind>` opens a kind of configuration
 (`docs/rules.md`): `configure:helper` for the helpers, `configure:area`,
 `configure:label` and `configure:entity` for the registries,
-`configure:scene` for scenes. Its effect is
+`configure:scene` for scenes, `configure:script` for scripts. Its effect is
 `ask` or `deny`; `allow` is refused when the rules are applied, because
 configuration is never changed without your approval. For example, to let
 the `local` profile change and create toggle helpers:
@@ -84,6 +85,53 @@ Assistant reloads every scene when one is written, gives an `id` to
 scenes in `scenes.yaml` that lack one, and writes the file anew, so
 comments in it are lost; the card says so. Undo of a creation deletes the
 scene, undo of a change writes the earlier scene back.
+
+## Scripts
+
+`script_create` creates a script in Home Assistant's script editor under
+the `object_id` the application gives, so the card names its entity
+`script.<object_id>` before anything is written; `script_update` changes
+one: its name, icon, description, mode or its whole sequence. A script of
+another integration is not changed, and ha-airlock has no tool that runs
+a script. `script_list` and `script_get` read them.
+
+Once written, a script runs for anyone who may run scripts in Home
+Assistant, with whatever data the caller passes. So the whole script, as
+the write would leave it, is checked before you are asked, and again when
+the approved call is repeated:
+
+- it holds no template anywhere, so the data a caller passes reaches
+  nothing, and no key at the top beyond `alias`, `icon`, `description`,
+  `mode`, `max`, `max_exceeded` and `sequence`;
+- each step is one of: a service call, a condition (`state`,
+  `numeric_state`, `time`, `sun`, `zone`, `trigger`, `and`, `or`, `not`),
+  `if`, `choose`, `repeat`, `parallel`, `sequence`, `delay`, `stop`.
+  Events, devices, variables, scenes, `wait_template` and
+  `wait_for_trigger` are refused;
+- a service call is `turn_on` or `turn_off` of `light`, `switch` or
+  `input_boolean`, its entities are in `target.entity_id` or in an
+  `entity_id` beside `action` (not both) and of the service's domain, and its `data` names no entity. A service ha-airlock
+  never calls (a shell command, a Python script, the Supervisor, backups,
+  restarting Home Assistant) is refused whatever the rules say;
+- it names no entity of `script`, `automation`, `scene` or `group`, no
+  lock, no alarm panel and no garage, door or gate cover, and no entity
+  Home Assistant does not know, also not in a condition;
+- every entity a service call switches is decided for `control`, every
+  entity a condition reads for `read`, by your rules. One refusal
+  refuses the whole script.
+
+The approval card lists every entity with what the script does with it
+(switch or read) and the rules that decided it. Home Assistant reloads
+its scripts when one is written: runs of that script in progress are
+stopped, others keep running; `scripts.yaml` is written anew and loses
+its comments. The card says so. Undo of a creation deletes the script,
+undo of a change writes the earlier script back.
+
+`script_get` shows the sequence only where the check reads it and every
+entity it names is one your rules let the application read; otherwise
+the sequence is left out whole and the answer says `sequence_withheld`.
+Most scripts made in the editor use templates or devices and are read
+without their sequence.
 
 ## Approve a change
 
@@ -152,11 +200,14 @@ made or was undone already is refused without an audit record; the App's
 log notes it with your user.
 
 A change whose write failed is listed as "not made" and has nothing to
-undo.
+undo. A creation Home Assistant accepted whose entity has not appeared,
+for example because it does not load `scenes.yaml` or `scripts.yaml`, is
+listed as "written, but not confirmed": it was made, and undo deletes it
+by its key.
 
 ## Not there yet
 
 - Every other kind of configuration, and the other helper domains.
-- Deleting a scene; scripts and automations (ADR 0008).
+- Deleting a scene or a script; automations (ADR 0008).
 - ADR 0006 describes the whole design and what is still unverified;
   ADR 0008 the check of configuration that acts.

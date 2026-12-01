@@ -118,12 +118,11 @@ type Tool struct {
 	// neither Act nor Handler: it changes something only through its plan.
 	Kind Kind
 	Plan func(ctx context.Context, core Core, args json.RawMessage) (Change, error)
-	// Revert plans the change that takes back one this tool made: object
-	// is what was changed, before and after are the states the journal
-	// holds. It reads what is there now, like Plan; the change it returns
-	// has that as Before and the journal's state before as After. Every
-	// tool of R2 has it.
-	Revert func(ctx context.Context, core Core, object string, before, after json.RawMessage) (Change, error)
+	// Revert plans the change that takes back one this tool made, as the
+	// journal recorded it. It reads what is there now, like Plan; the
+	// change it returns has that as Before and the journal's state before
+	// as After. Every tool of R2 has it.
+	Revert func(ctx context.Context, core Core, rec Recorded) (Change, error)
 }
 
 // Source says where the subjects of a call come from.
@@ -277,6 +276,12 @@ type Change struct {
 	// calls it now. Both are empty for a creation.
 	Object string
 	Name   string
+	// Key is what Home Assistant files the object under where that is not
+	// the entity, such as a scene's key in its editor. It is recorded
+	// before the write, so that an undo does not depend on a state that
+	// holds it: a creation whose entity never appeared, or whose state
+	// could not be read back, is still taken back by it.
+	Key string
 	// Before is the object as Home Assistant holds it; absent for a
 	// creation. After is the object as the call would leave it; absent for
 	// a deletion.
@@ -291,6 +296,31 @@ type Change struct {
 	// Nil for a deletion, which leaves nothing.
 	Left func(ctx context.Context, core Core, object string) (json.RawMessage, error)
 }
+
+// Recorded is a change as the journal holds it, for the tool's Revert.
+type Recorded struct {
+	// Object is what was changed; empty where a creation never learned
+	// its entity.
+	Object string
+	// Key is the Key of the change as planned; empty in a change recorded
+	// before keys were, and for kinds that have none.
+	Key string
+	// Before is the state before the change; Held what it left: the state
+	// read back, or the one asked for where none was.
+	Before json.RawMessage
+	Held   json.RawMessage
+}
+
+// Unconfirmed is the error an Apply returns when Home Assistant accepted
+// its write and only the confirmation is missing, such as the entity of a
+// creation that has not appeared. The gate keeps the change as made, so
+// that it can be undone by its Key, where any other error is a write that
+// was not made.
+type Unconfirmed struct{ Err error }
+
+func (u *Unconfirmed) Error() string { return "written, but not confirmed: " + u.Err.Error() }
+
+func (u *Unconfirmed) Unwrap() error { return u.Err }
 
 // All returns the catalogue. The slice is new on every call; the catalogue
 // itself cannot be changed.
@@ -307,7 +337,8 @@ func All() []Tool {
 	tools = append(tools, controlTools()...)
 	tools = append(tools, helperTools()...)
 	tools = append(tools, registryTools()...)
-	return withListNotes(append(tools, sceneTools()...))
+	tools = append(tools, sceneTools()...)
+	return withListNotes(append(tools, scriptTools()...))
 }
 
 // withListNotes ends the description of every list with how the owner's

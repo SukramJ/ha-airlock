@@ -79,6 +79,7 @@ type Approvals interface {
 type Journal interface {
 	Record(ctx context.Context, change changes.Change) (changes.Change, error)
 	Settle(ctx context.Context, id, object, failed string, left json.RawMessage) error
+	Unconfirm(ctx context.Context, id, reason string) error
 	Get(id string) (changes.Change, bool)
 	MarkUndone(ctx context.Context, id, by string) error
 }
@@ -301,11 +302,22 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		entry.Result = "error: " + message
 		return Outcome{Allowed: true, Message: message}
 	}
+	note := ""
+	if tool.Kind.Acts() {
+		if result, note = g.withholdUnreadable(runCtx, set, caller, tool, result, entry); result == nil {
+			entry.Result = "error: " + note
+			return Outcome{Allowed: true, Message: "the configuration could not be read"}
+		}
+	}
 	result, withheld := g.filterList(runCtx, set, caller, tool, args, result, entry)
 	if withheld != nil {
 		return *withheld
 	}
-	return finish(result, entry)
+	outcome := finish(result, entry)
+	if note != "" {
+		entry.Result += "; " + note
+	}
+	return outcome
 }
 
 // cleared is a call that passed everything the gate checks before the
@@ -797,8 +809,12 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		c.request.Entities = names(ctx, core, []string{plan.Object})
 	}
 	c.request.Entities = append(c.request.Entities, acted...)
-	if tool.Kind == catalog.KindScene {
+	switch tool.Kind {
+	case catalog.KindScene:
 		c.request.Change.Note = phrase.SceneWrite
+	case catalog.KindScript:
+		c.request.Change.Note = phrase.ScriptWrite
+	default:
 	}
 	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {
 		if place, err := tool.Subjects.Places(args); err == nil && place.Floor != nil {
@@ -829,7 +845,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	// On record first: a change that cannot be undone from the journal is
 	// not made. The record is written even if the caller has gone away.
 	recorded, err := g.journal.Record(context.WithoutCancel(ctx), changes.Change{
-		Client: caller.Client, Tool: tool.Name, Kind: string(tool.Kind), Object: plan.Object,
+		Client: caller.Client, Tool: tool.Name, Kind: string(tool.Kind), Object: plan.Object, Key: plan.Key,
 		Before: plan.Before, After: plan.After,
 	})
 	if err != nil {
@@ -849,13 +865,18 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		if object == "" {
 			object = plan.Object
 		}
-		if object == "" {
+		// A creation whose key is on record is undone by it, though it
+		// never learned its entity.
+		if object == "" && plan.Key == "" {
 			_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, "", v.Error(), nil)
 			return outcome
 		}
 		_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, object, "", nil)
 		entry.Result += "; change " + recorded.ID
 		return outcome
+	}
+	if unconfirmed := (*catalog.Unconfirmed)(nil); errors.As(err, &unconfirmed) {
+		return g.unconfirmed(ctx, conn, plan, recorded.ID, unconfirmed, entry)
 	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
@@ -885,6 +906,50 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	}
 	outcome := finish(result, entry)
 	entry.Result += note + "; change " + recorded.ID
+	return outcome
+}
+
+// unconfirmed settles a write Home Assistant accepted whose confirmation is
+// missing, such as a creation whose entity has not appeared: it was made,
+// so it is kept as made and can be undone by its key, never as failed,
+// which would leave what was written beyond undo. The state is read back
+// by the key with a context of its own: the wait for the confirmation may
+// have used up the call's.
+func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Change, id string, why *catalog.Unconfirmed, entry *audit.Entry) Outcome {
+	reason, _ := redact.String(why.Err.Error())
+	note := ""
+	var left json.RawMessage
+	if plan.Left != nil {
+		leftCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
+		var err error
+		if left, err = plan.Left(leftCtx, conn, plan.Object); err != nil {
+			left = nil
+			note += "; the state after the change could not be read back"
+		}
+		cancel()
+	}
+	if err := g.journal.Settle(context.WithoutCancel(ctx), id, plan.Object, "", left); err != nil {
+		note += "; the journal could not note the object"
+	}
+	if err := g.journal.Unconfirm(context.WithoutCancel(ctx), id, reason); err != nil {
+		note += "; the journal could not note that it is unconfirmed"
+	}
+	if v := conn.violation(); v != nil {
+		outcome := undeclared(entry, conn, v)
+		entry.Result += "; change " + id
+		return outcome
+	}
+	result, err := json.Marshal(struct {
+		Written string `json:"written"`
+		Reason  string `json:"unconfirmed"`
+		Change  string `json:"change"`
+	}{plan.Key, reason, id})
+	if err != nil {
+		entry.Result = "error: the result could not be encoded; change " + id
+		return Outcome{Allowed: true, Message: "the change was written, but the answer could not be encoded"}
+	}
+	outcome := finish(result, entry)
+	entry.Result += "; unconfirmed: " + reason + note + "; change " + id
 	return outcome
 }
 
@@ -933,7 +998,7 @@ func (g *Gate) Undo(ctx context.Context, id, by string) error {
 		}
 	}
 	conn := confine(g.core, &tool, back, reads)
-	plan, err := tool.Revert(runCtx, conn, change.Object, change.Before, change.Held())
+	plan, err := tool.Revert(runCtx, conn, catalog.Recorded{Object: change.Object, Key: change.Key, Before: change.Before, Held: change.Held()})
 	conn.end()
 	if v := conn.violation(); v != nil {
 		return fail("not undone: refused: "+v.Error(), v)

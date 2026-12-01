@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-// Package content reads configuration that acts — a scene now; scripts and
+// Package content reads configuration that acts — a scene and a script now;
 // automations later — and says which entities it names, or refuses it
 // (ADR 0008, The rule this ADR adds). It is pure: no I/O, no rules. The
 // gate decides the entities it returns by the owner's rules; what this
@@ -29,6 +29,9 @@ type Named struct {
 	// Control are the entities the configuration acts on: the targets of
 	// a service call, the entities of a scene.
 	Control []string
+	// Read are the entities the configuration reads without acting on
+	// them: the entities of a condition. An entity may be in both.
+	Read []string
 	// Places holds, for every entity, the first place that names it, for
 	// a refusal the gate gives.
 	Places map[string]string
@@ -53,6 +56,13 @@ func (r *Refusal) Error() string {
 // lower case, with no comma and no space (ADR 0008, Throughout the
 // configuration).
 var entityID = regexp.MustCompile(`^[a-z0-9_]{1,64}\.[a-z0-9_]{1,128}$`)
+
+// entityLike is every string Core may read as an entity id: its own test
+// (VALID_ENTITY_ID, core.py:189 @cb180946f06) has no length bound and Python's \d takes
+// digits of every script. A string of this form that is not of entityID's
+// form is refused where Core may read it as an entity, never passed as a
+// literal.
+var entityLike = regexp.MustCompile(`^[\p{Nd}a-z_]+\.[\p{Nd}a-z_]+$`)
 
 // indirect are the domains whose entities act through configuration the
 // check did not read: a script's or an automation's actions, a scene's
@@ -146,26 +156,41 @@ var templateMarks = []string{"{{", "{%", "{#"}
 // noTemplate refuses a string that holds a template, at any depth, in a
 // key or a value. place is the path to raw.
 func noTemplate(place string, raw json.RawMessage) *Refusal {
+	return eachString(place, raw, child, refuseTemplate)
+}
+
+// refuseTemplate is the visit of noTemplate: a key or a value that holds a
+// template is refused where it stands.
+func refuseTemplate(place, s string, _ bool) *Refusal {
+	if isTemplate(s) {
+		return &Refusal{Place: place, Reason: "a template is not accepted"}
+	}
+	return nil
+}
+
+// eachString calls visit for every key (key true) and every string value
+// under raw, at any depth, in key order, with its place; the first refusal
+// ends the walk. at writes the place of a key below a place, so each kind
+// of configuration names its places in its own notation.
+func eachString(place string, raw json.RawMessage, at func(place, key string) string, visit func(place, s string, key bool) *Refusal) *Refusal {
 	switch kind(raw) {
 	case '"':
 		var s string
 		if json.Unmarshal(raw, &s) != nil {
 			return &Refusal{Place: place, Reason: "not a JSON string"}
 		}
-		if isTemplate(s) {
-			return &Refusal{Place: place, Reason: "a template is not accepted"}
-		}
+		return visit(place, s, false)
 	case '{':
 		fields, err := object(raw)
 		if err != nil {
 			return &Refusal{Place: place, Reason: "not a JSON object"}
 		}
 		for _, key := range sortedKeys(fields) {
-			at := child(place, key)
-			if isTemplate(key) {
-				return &Refusal{Place: at, Reason: "a template is not accepted"}
+			below := at(place, key)
+			if r := visit(below, key, true); r != nil {
+				return r
 			}
-			if r := noTemplate(at, fields[key]); r != nil {
+			if r := eachString(below, fields[key], at, visit); r != nil {
 				return r
 			}
 		}
@@ -175,12 +200,17 @@ func noTemplate(place string, raw json.RawMessage) *Refusal {
 			return &Refusal{Place: place, Reason: "not a JSON list"}
 		}
 		for i, item := range items {
-			if r := noTemplate(place+"["+strconv.Itoa(i)+"]", item); r != nil {
+			if r := eachString(index(place, i), item, at, visit); r != nil {
 				return r
 			}
 		}
 	}
 	return nil
+}
+
+// index is the path to the item i of the list at place.
+func index(place string, i int) string {
+	return place + "[" + strconv.Itoa(i) + "]"
 }
 
 func isTemplate(s string) bool {

@@ -26,6 +26,8 @@ func contentCheck(kind catalog.Kind) func(json.RawMessage) (content.Named, *cont
 	switch kind {
 	case catalog.KindScene:
 		return content.Scene
+	case catalog.KindScript:
+		return content.Script
 	default:
 		return nil
 	}
@@ -47,8 +49,9 @@ const storedRefused = "this configuration is refused: what Home Assistant holds 
 
 // given says whether the call's arguments gave the value at place, a path
 // content.Refusal and content.Named use: an entity of entities that the
-// arguments' entities name, or a top-level key the arguments hold. What
-// cannot be read is not given.
+// arguments' entities name, or a top-level key the arguments hold, such as
+// a sequence, which the arguments replace whole. What cannot be read is
+// not given.
 func given(args json.RawMessage, place string) bool {
 	var top map[string]json.RawMessage
 	if json.Unmarshal(args, &top) != nil {
@@ -70,22 +73,97 @@ func given(args json.RawMessage, place string) bool {
 		_, ok := entities[id]
 		return ok
 	}
-	key, _, _ := strings.Cut(place, "[")
+	key := topKey(place)
 	if unquoted, err := strconv.Unquote(key); err == nil {
 		key = unquoted
 	}
 	_, ok := top[key]
+	if key == "alias" && !ok {
+		// A script's tools take its alias as name.
+		_, ok = top["name"]
+	}
 	return key != "" && ok
+}
+
+// topKey is the top-level key a place lies under, as written in the place:
+// bare, or quoted where it is not an identifier.
+func topKey(place string) string {
+	if end := strings.IndexAny(place, "[."); end >= 0 {
+		return place[:end]
+	}
+	return place
+}
+
+// withheldKey is the key a read of configuration that acts sets, in place
+// of the configuration's sequence, when it cannot show that sequence.
+const withheldKey = "sequence_withheld"
+
+// withholdUnreadable passes a read of configuration that acts through the
+// check of its kind, as a write is (ADR 0008 step 3 plan, section 4). A
+// sequence is not a list the filter can drop items of: where the check
+// refuses the configuration, or one entity it names is not one the client
+// may read, the sequence is left out whole and the result says so, with
+// the reason for the audit record only. A kind without a check withholds
+// it too: fail closed. The configuration's other fields are passed.
+func (g *Gate) withholdUnreadable(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
+	result json.RawMessage, entry *audit.Entry,
+) (shown json.RawMessage, note string) {
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(result, &top); err != nil || top == nil {
+		return nil, "the result is not an object"
+	}
+	reason := ""
+	if _, ok := top["sequence"]; !ok {
+		// What acts is under a key the gate does not know: fail closed.
+		return nil, "the result of a kind that acts holds no sequence"
+	}
+	if check := contentCheck(tool.Kind); check == nil {
+		reason = "no content check is wired for the kind " + string(tool.Kind)
+	} else if named, refusal := check(result); refusal != nil {
+		reason = refusal.Error()
+		// The field the refusal lies in goes with the sequence: it may
+		// hold an entity id or a template.
+		if key := topKey(refusal.Place); key != "" {
+			delete(top, key)
+		}
+	} else if entities, place, v, err := g.decideNamed(ctx, g.core, set, caller, readingAll(named)); err != nil {
+		reason = "the registries could not be read: " + err.Error()
+	} else if v != nil {
+		reason = place + ": " + v.Refusal
+	} else {
+		for i := range entities {
+			entry.Rules = union(entry.Rules, entities[i].Rules)
+		}
+	}
+	if reason == "" {
+		return result, ""
+	}
+	delete(top, "sequence")
+	top[withheldKey] = json.RawMessage("true")
+	out, err := json.Marshal(top)
+	if err != nil {
+		return nil, "the result could not be encoded"
+	}
+	message, _ := redact.String(reason)
+	return out, "sequence withheld: " + message
+}
+
+// readingAll is what a read of configuration does with the entities it
+// names: it reads each, whether the configuration acts on it or reads it.
+func readingAll(named content.Named) content.Named {
+	return content.Named{Read: union(named.Control, named.Read), Places: named.Places}
 }
 
 // decideContent decides configuration that acts by its content (ADR 0008,
 // Deciding), in the state after the write: the check of its kind reads
-// which entities it names, or refuses it; then each entity is decided for
-// control with Home Assistant's registries as they are now, read once
-// through core, the gate's own connection. In this order per entity: the
-// lock minimum, an entity Home Assistant does not know, and the rules,
-// which also stop an entity that forwards and one of ha-airlock's own App.
-// One refusal refuses the write. What allows or asks is absorbed by the
+// which entities it names, or refuses it; then each entity is decided, for
+// control where the configuration acts on it and for read where a
+// condition reads it, with Home Assistant's registries as they are now,
+// read once through core, the gate's own connection. In this order per
+// entity and use: the lock minimum, which holds in a reading position too
+// (ADR 0008, Throughout the configuration), an entity Home Assistant does
+// not know, and the rules, which also stop an entity that forwards and one
+// of ha-airlock's own App. One refusal refuses the write. What allows or asks is absorbed by the
 // approval the write needs anyway; the entities come back with the rules
 // that decided them, for the owner.
 //
@@ -107,52 +185,78 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 		}
 		return nil, &Outcome{Message: "this configuration is refused: " + message}
 	}
-	snap, err := resolve.ReadSnapshot(ctx, core, g.app, named.Control)
-	if err != nil {
-		v := unreadable(err)
-		v.refused(entry)
-		return nil, &Outcome{Message: v.Message}
+	entities, place, v, err := g.decideNamed(ctx, core, set, caller, named)
+	switch {
+	case err != nil:
+		u := unreadable(err)
+		u.refused(entry)
+		return nil, &Outcome{Message: u.Message}
+	case v != nil:
+		// Each reason is a verdict built by stop or by the rules, so that
+		// the page has a word for every decision.
+		shown, _ := redact.String(place)
+		entry.Decision, entry.Result = v.Decision, "refused: "+shown+": "+v.Refusal
+		if !given(args, place) {
+			return nil, &Outcome{Message: storedRefused}
+		}
+		return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + entityRefused}
 	}
-	// Each reason is a verdict built by stop or by the rules, so that the
-	// page has a word for every decision.
-	refuse := func(id string, v Verdict) *Outcome {
-		place, _ := redact.String(named.Places[id])
-		entry.Decision, entry.Result = v.Decision, "refused: "+place+": "+v.Refusal
-		if !given(args, named.Places[id]) {
-			return &Outcome{Message: storedRefused}
-		}
-		return &Outcome{Message: "this configuration is refused: " + place + ": " + entityRefused}
-	}
-	entities := make([]approval.Entity, 0, len(named.Control))
-	var deciding []string
-	for _, id := range named.Control {
-		t, err := snap.Entity(id)
-		if err != nil {
-			message, _ := redact.String(err.Error())
-			return nil, refuse(id, stop("unresolved", "the entity could not be read: "+message, ""))
-		}
-		switch {
-		case rules.Guarded(t):
-			return nil, refuse(id, stop("lock_minimum", "a lock, an alarm panel, or a garage, door or gate cover is never named by configuration that acts", ""))
-		case !snap.Exists(id):
-			return nil, refuse(id, stop("unknown_entity", "Home Assistant does not know the entity, so its device class cannot be read", ""))
-		}
-		v := Decide(set, caller, rules.Control, rules.TargetEntity, snap, []string{id}, func(string) (rules.Target, *rules.Target, error) {
-			return t, nil, nil
-		})
-		if v.Refusal != "" {
-			return nil, refuse(id, v)
-		}
-		deciding = union(deciding, v.Deciding)
-		entities = append(entities, approval.Entity{ID: id, Rules: v.Deciding})
-	}
-	entry.Rules = union(entry.Rules, deciding)
-	// The names are Home Assistant's, for the page; one that cannot be
-	// read decides nothing.
-	for i, n := range names(ctx, core, named.Control) {
-		entities[i].Name = n.Name
+	for i := range entities {
+		entry.Rules = union(entry.Rules, entities[i].Rules)
 	}
 	return entities, nil
+}
+
+// decideNamed decides every entity the check of a configuration found, for
+// each use: its targets for control, what its conditions read for read.
+// It returns the entities with the rules that decided each, or the first
+// refusal with the place of its entity, or the error of a registry that
+// could not be read. An entity named both ways is decided for both.
+func (g *Gate) decideNamed(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, named content.Named,
+) (entities []approval.Entity, place string, refusal *Verdict, err error) {
+	ids := union(named.Control, named.Read)
+	snap, err := resolve.ReadSnapshot(ctx, core, g.app, ids)
+	if err != nil {
+		return nil, "", nil, err
+	}
+	refuse := func(id string, v Verdict) ([]approval.Entity, string, *Verdict, error) {
+		return nil, named.Places[id], &v, nil
+	}
+	for _, use := range []struct {
+		class rules.Class
+		ids   []string
+	}{{rules.Control, named.Control}, {rules.Read, named.Read}} {
+		for _, id := range use.ids {
+			t, err := snap.Entity(id)
+			if err != nil {
+				message, _ := redact.String(err.Error())
+				return refuse(id, stop("unresolved", "the entity could not be read: "+message, ""))
+			}
+			switch {
+			case rules.Guarded(t):
+				return refuse(id, stop("lock_minimum", "a lock, an alarm panel, or a garage, door or gate cover is never named by configuration that acts", ""))
+			case !snap.Exists(id):
+				return refuse(id, stop("unknown_entity", "Home Assistant does not know the entity, so its device class cannot be read", ""))
+			}
+			v := Decide(set, caller, use.class, rules.TargetEntity, snap, []string{id}, func(string) (rules.Target, *rules.Target, error) {
+				return t, nil, nil
+			})
+			if v.Refusal != "" {
+				return refuse(id, v)
+			}
+			entities = append(entities, approval.Entity{ID: id, Rules: v.Deciding, Use: string(use.class)})
+		}
+	}
+	// The names are Home Assistant's, for the page; one that cannot be
+	// read decides nothing.
+	shown := map[string]string{}
+	for _, n := range names(ctx, core, ids) {
+		shown[n.ID] = n.Name
+	}
+	for i := range entities {
+		entities[i].Name = shown[entities[i].ID]
+	}
+	return entities, "", nil, nil
 }
 
 // union returns the ids of a and b, each once, sorted.

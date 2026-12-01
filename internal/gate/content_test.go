@@ -39,15 +39,15 @@ func TestConfigurationThatActsWithoutAContentCheckIsRefused(t *testing.T) {
 	t.Parallel()
 	var runs atomic.Int32
 	script := probeTool(catalog.R2, &runs)
-	script.Name, script.Kind = "script_probe", catalog.KindScript
-	script.Class = rules.Configure(string(catalog.KindScript))
-	script.Subjects = catalog.Subjects{Source: catalog.SourceCreated, Creates: "script"}
-	if gate.ContentChecked(catalog.KindScript) {
-		t.Fatal("the gate has a check for scripts; this test needs a kind that acts without one")
+	script.Name, script.Kind = "automation_probe", catalog.KindAutomation
+	script.Class = rules.Configure(string(catalog.KindAutomation))
+	script.Subjects = catalog.Subjects{Source: catalog.SourceCreated, Creates: "automation"}
+	if gate.ContentChecked(catalog.KindAutomation) {
+		t.Fatal("the gate has a check for automations; this test needs a kind that acts without one")
 	}
 	f := newFixture(t, with(changeRules(), rules.Ask, script.Class), script)
 
-	out := f.call(t, localClient, "script_probe", `{}`)
+	out := f.call(t, localClient, "automation_probe", `{}`)
 
 	if out.Allowed || out.Waiting || runs.Load() != 0 || len(f.approvals.Pending()) != 0 || len(f.journal.List()) != 0 {
 		t.Fatalf("the call was not refused: %+v, %d runs, %d waiting", out, runs.Load(), len(f.approvals.Pending()))

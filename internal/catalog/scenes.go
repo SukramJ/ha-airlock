@@ -61,9 +61,10 @@ func sceneTools() []Tool {
 	return []Tool{sceneList(), sceneGet(), sceneCreate(), sceneUpdate()}
 }
 
-// sceneEntry is the registry entry of a scene's entity, as far as the
-// tools read it.
-type sceneEntry struct {
+// editorEntry is the registry entry of an entity that stands for
+// configuration of one of Home Assistant's editors — a scene, a script — as
+// far as the tools read it.
+type editorEntry struct {
 	EntityID     string  `json:"entity_id"`
 	Platform     string  `json:"platform"`
 	UniqueID     string  `json:"unique_id"`
@@ -71,7 +72,7 @@ type sceneEntry struct {
 	OriginalName *string `json:"original_name"`
 }
 
-func (e *sceneEntry) name() string {
+func (e *editorEntry) name() string {
 	switch {
 	case e.Name != nil && *e.Name != "":
 		return *e.Name
@@ -81,14 +82,19 @@ func (e *sceneEntry) name() string {
 	return ""
 }
 
-func (e *sceneEntry) editable() bool {
-	return strings.HasPrefix(e.EntityID, "scene.") && e.Platform == scenePlatform && e.UniqueID != ""
+func (e *editorEntry) editable() bool { return e.of("scene", scenePlatform) }
+
+// of says whether the entry stands for configuration of the domain's
+// editor: an entity of the domain, of the editor's platform, with the key
+// as its unique id.
+func (e *editorEntry) of(domain, platform string) bool {
+	return strings.HasPrefix(e.EntityID, domain+".") && e.Platform == platform && e.UniqueID != ""
 }
 
 // sceneKey returns the key of the scene an entity stands for, and the
 // entity's name.
 func sceneKey(ctx context.Context, core Core, entity string) (key, name string, err error) {
-	var e sceneEntry
+	var e editorEntry
 	if err := core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": entity}, &e); err != nil {
 		return "", "", fmt.Errorf("config/entity_registry/get: %w", err)
 	}
@@ -145,7 +151,7 @@ func sceneList() Tool {
 			if given, err := decodeFields(args); err != nil || len(given) != 0 {
 				return nil, errors.New("invalid arguments: this tool takes none")
 			}
-			var entries []sceneEntry
+			var entries []editorEntry
 			if err := core.Call(ctx, "config/entity_registry/list", nil, &entries); err != nil {
 				return nil, fmt.Errorf("config/entity_registry/list: %w", err)
 			}
@@ -299,7 +305,7 @@ func withoutID(state json.RawMessage) (json.RawMessage, error) {
 	return json.Marshal(fields)
 }
 
-// keyOf returns the key a recorded configuration holds.
+// keyOf returns the key a configuration recorded by 0.32.0 holds.
 func keyOf(state json.RawMessage) (string, error) {
 	var held struct {
 		ID string `json:"id"`
@@ -326,32 +332,84 @@ func newSceneKey() (string, error) {
 // postScene replaces, or creates, the scene under the key with body.
 func postScene(ctx context.Context, core Core, key string, body json.RawMessage) error {
 	if err := core.Do(ctx, http.MethodPost, scenePath, key, body, nil); err != nil {
-		return fmt.Errorf("write the scene %s: %w", key, err)
+		return unanswered(fmt.Errorf("write the scene %s: %w", key, err))
 	}
 	return nil
+}
+
+// unanswered is the error of a write to an editor's configuration: one
+// Home Assistant answered with a status wrote nothing, since Core
+// validates before it stores (components/config/view.py:118-130
+// @cb180946f06); one whose answer was lost — a deadline, a broken
+// connection — may have been written, because Core finishes the write in
+// an executor once it has begun (:138), so it is unconfirmed, kept as made
+// and undone by its key. An undo of what was not written finds the object
+// other than the change left it and is refused.
+func unanswered(err error) error {
+	var answered *hacore.StatusError
+	if errors.As(err, &answered) {
+		return err
+	}
+	return &Unconfirmed{Err: fmt.Errorf("no answer, it may have been written: %w", err)}
+}
+
+// sceneHeld reads the scene under the key in the form a change records it:
+// without its id, which is the key. The journal holds the key beside the
+// state (catalog.Change.Key), so a state read back and a state asked for
+// compare alike.
+func sceneHeld(ctx context.Context, core Core, key string) (json.RawMessage, error) {
+	config, err := sceneConfig(ctx, core, key)
+	if err != nil {
+		return nil, err
+	}
+	return withoutID(config)
 }
 
 // sceneLeft reads what Core holds under the key once a write has run.
 func sceneLeft(key string) func(ctx context.Context, core Core, _ string) (json.RawMessage, error) {
 	return func(ctx context.Context, core Core, _ string) (json.RawMessage, error) {
-		return sceneConfig(ctx, core, key)
+		return sceneHeld(ctx, core, key)
 	}
+}
+
+// sceneRecorded returns the key of a recorded scene change and the state
+// Core holds under it now, in the form the change recorded its states:
+// without the id where the key is on record, with it in a change recorded
+// by 0.32.0, whose states held the key as their id. from is that change's
+// state that holds the id.
+func sceneRecorded(ctx context.Context, core Core, rec Recorded, from json.RawMessage) (key string, present json.RawMessage, err error) {
+	if rec.Key != "" {
+		present, err = sceneHeld(ctx, core, rec.Key)
+		return rec.Key, present, err
+	}
+	if key, err = keyOf(from); err != nil {
+		return "", nil, err
+	}
+	present, err = sceneConfig(ctx, core, key)
+	return key, present, err
 }
 
 // sceneEntityOf waits for the entity of the scene under the key.
 func sceneEntityOf(ctx context.Context, core Core, key string) (string, error) {
+	return editorEntityOf(ctx, core, "scene", scenePlatform, key)
+}
+
+// editorEntityOf waits for the entity of the domain's configuration under
+// the key: Core starts the reload in a task it does not await, then
+// answers (components/config/view.py:140-143 @cb180946f06).
+func editorEntityOf(ctx context.Context, core Core, domain, platform, key string) (string, error) {
 	for attempt := 0; ; attempt++ {
-		var entries []sceneEntry
+		var entries []editorEntry
 		if err := core.Call(ctx, "config/entity_registry/list", nil, &entries); err != nil {
 			return "", fmt.Errorf("config/entity_registry/list: %w", err)
 		}
 		for i := range entries {
-			if entries[i].editable() && entries[i].UniqueID == key {
+			if entries[i].of(domain, platform) && entries[i].UniqueID == key {
 				return entries[i].EntityID, nil
 			}
 		}
 		if attempt == sceneWaitAttempts-1 {
-			return "", fmt.Errorf("the new scene %s was written, but has no entity yet; Home Assistant may not load scenes.yaml", key)
+			return "", fmt.Errorf("the new %s %s was written, but has no entity yet; Home Assistant may not load %ss.yaml", domain, key, domain)
 		}
 		select {
 		case <-ctx.Done():
@@ -403,7 +461,7 @@ func sceneCreate() Tool {
 			}
 			return Change{
 				Sentence: phrase.Sentence{Form: phrase.Create, Noun: sceneNoun},
-				After:    after, Left: sceneLeft(key),
+				Key:      key, After: after, Left: sceneLeft(key),
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 					// A POST on a key that is taken replaces that scene.
 					var absent *hacore.StatusError
@@ -417,9 +475,11 @@ func sceneCreate() Tool {
 					if err := postScene(ctx, core, key, after); err != nil {
 						return "", nil, err
 					}
+					// Written, the scene is on record under its key and can
+					// be undone, whether or not its entity appears.
 					entity, err := sceneEntityOf(ctx, core, key)
 					if err != nil {
-						return "", nil, err
+						return "", nil, &Unconfirmed{Err: err}
 					}
 					return entity, json.RawMessage(fmt.Sprintf(`{"created":%q}`, entity)), nil
 				},
@@ -427,18 +487,19 @@ func sceneCreate() Tool {
 		},
 		// What was created is taken back by deleting it under the key the
 		// journal holds (ADR 0008, step 2, decision 2).
-		Revert: func(ctx context.Context, core Core, object string, _, after json.RawMessage) (Change, error) {
-			key, err := keyOf(after)
+		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
+			key, present, err := sceneRecorded(ctx, core, rec, rec.Held)
 			if err != nil {
 				return Change{}, err
 			}
-			present, err := sceneConfig(ctx, core, key)
-			if err != nil {
-				return Change{}, err
+			// A creation whose entity never appeared is named by its key.
+			object := rec.Object
+			if object == "" {
+				object = key
 			}
 			return Change{
 				Sentence: phrase.Sentence{Form: phrase.Delete, Noun: sceneNoun, Object: object},
-				Object:   object, Before: present,
+				Object:   rec.Object, Key: key, Before: present,
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 					if err := core.Do(ctx, http.MethodDelete, scenePath, key, nil, nil); err != nil {
 						return "", nil, fmt.Errorf("delete the scene %s: %w", key, err)
@@ -484,7 +545,7 @@ func sceneUpdate() Tool {
 			if err != nil {
 				return Change{}, err
 			}
-			before, err := sceneConfig(ctx, core, key)
+			before, err := sceneHeld(ctx, core, key)
 			if err != nil {
 				return Change{}, err
 			}
@@ -495,17 +556,13 @@ func sceneUpdate() Tool {
 			return planScene(entity, name, key, before, after)
 		},
 		// A change is taken back by posting the recorded state again,
-		// under the key it holds: the entity may have been renamed since.
-		Revert: func(ctx context.Context, core Core, object string, before, _ json.RawMessage) (Change, error) {
-			key, err := keyOf(before)
+		// under the recorded key: the entity may have been renamed since.
+		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
+			key, present, err := sceneRecorded(ctx, core, rec, rec.Before)
 			if err != nil {
 				return Change{}, err
 			}
-			present, err := sceneConfig(ctx, core, key)
-			if err != nil {
-				return Change{}, err
-			}
-			return planScene(object, "", key, present, before)
+			return planScene(rec.Object, "", key, present, rec.Before)
 		},
 	}
 }
@@ -541,8 +598,8 @@ func sceneReplaced(before json.RawMessage, fields map[string]json.RawMessage) (j
 }
 
 // planScene plans replacing the scene under the key: before is what Core
-// holds, after what the write leaves, id included; the body posted is
-// after without its id.
+// holds, after what the write leaves; the body posted is after without an
+// id, which only a change recorded by 0.32.0 still holds.
 func planScene(entity, name, key string, before, after json.RawMessage) (Change, error) {
 	body, err := withoutID(after)
 	if err != nil {
@@ -550,7 +607,7 @@ func planScene(entity, name, key string, before, after json.RawMessage) (Change,
 	}
 	return Change{
 		Sentence: phrase.Sentence{Form: phrase.Change, Noun: sceneNoun, Object: entity},
-		Object:   entity, Name: name, Before: before, After: after, Left: sceneLeft(key),
+		Object:   entity, Name: name, Key: key, Before: before, After: after, Left: sceneLeft(key),
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 			if err := postScene(ctx, core, key, body); err != nil {
 				return "", nil, err

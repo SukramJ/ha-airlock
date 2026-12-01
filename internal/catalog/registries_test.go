@@ -126,7 +126,7 @@ func registryRevert(t *testing.T, home *registryHome, name, object, before, afte
 	if !ok {
 		t.Fatalf("no tool %s", name)
 	}
-	change, err := tool.Revert(context.Background(), declared(t, name, home, true), object, json.RawMessage(before), json.RawMessage(after))
+	change, err := tool.Revert(context.Background(), declared(t, name, home, true), catalog.Recorded{Object: object, Before: json.RawMessage(before), Held: json.RawMessage(after)})
 	return declaredChange(t, name, change, true), err
 }
 

@@ -52,6 +52,12 @@ type Change struct {
 	// Kind is the kind of object, Object its identifier in Home Assistant.
 	Kind   string `json:"kind"`
 	Object string `json:"object"`
+	// Key is what Home Assistant files the object under where that is not
+	// its entity: a scene's or a script's key in its editor. It is on
+	// record before the write, so that a creation whose entity never
+	// appears, or whose state could not be read back, is still undone by
+	// it. Empty for every other kind, and in entries written before it.
+	Key string `json:"key,omitempty"`
 	// Before is the object as it was; absent for a creation. After is the
 	// object as the change leaves it; absent for a deletion.
 	Before json.RawMessage `json:"before,omitempty"`
@@ -66,6 +72,10 @@ type Change struct {
 	// Failed says why the write did not happen, if it did not. The change
 	// stays in the journal: it was approved and attempted.
 	Failed string `json:"failed,omitempty"`
+	// Unconfirmed says why a write Home Assistant accepted could not be
+	// confirmed, such as a creation whose entity has not appeared. The
+	// change was made and can be undone.
+	Unconfirmed string `json:"unconfirmed,omitempty"`
 	// Undone is set once an administrator took the change back.
 	Undone *Undo `json:"undone,omitempty"`
 }
@@ -145,6 +155,28 @@ func (j *Journal) List() []Change {
 		out = append(out, clone(&j.changes[i]))
 	}
 	return out
+}
+
+// Unconfirm notes why a write that was made could not be confirmed.
+func (j *Journal) Unconfirm(ctx context.Context, id, reason string) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("changes: unconfirm: %w", err)
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	next := append([]Change{}, j.changes...)
+	for i := range next {
+		if next[i].ID != id {
+			continue
+		}
+		next[i].Unconfirmed = reason
+		if err := j.save(next); err != nil {
+			return err
+		}
+		j.changes = next
+		return nil
+	}
+	return ErrUnknown
 }
 
 // Get returns one change.

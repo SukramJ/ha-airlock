@@ -51,7 +51,9 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 		}
 		// A read of one named subject that returns entities it names, such
 		// as a scene's, declares the shape the gate filters them by.
-		if tool.Class == rules.Read && tool.Result.Items != "" && s.Source == catalog.SourceNamed {
+		// So does a read of configuration that acts, which the gate passes
+		// through the check of its kind.
+		if tool.Class == rules.Read && (tool.Result.Items != "" || tool.Kind.Acts()) && s.Source == catalog.SourceNamed {
 			sources = []catalog.Source{catalog.SourceNamed}
 		}
 		if !slices.Contains(sources, s.Source) {
@@ -80,7 +82,7 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 		}
 		// A creation that makes an entity says of which domain, so that a
 		// rule for the domain can select it.
-		if s.Source == catalog.SourceCreated && (tool.Kind == catalog.KindHelper || tool.Kind == catalog.KindScene) {
+		if s.Source == catalog.SourceCreated && (tool.Kind == catalog.KindHelper || tool.Kind == catalog.KindScene || tool.Kind == catalog.KindScript) {
 			if s.Creates == "" || s.Creates+"_create" != tool.Name {
 				t.Errorf("tool %q creates a helper but declares the domain %q", tool.Name, s.Creates)
 			}
@@ -148,6 +150,9 @@ func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
 		return `{"label_id":"garden","name":"Garden"}`, `{"label_id":"Garden!"}`, []string{"garden"}
 	default:
 	}
+	if strings.HasPrefix(tool.Name, "script_") {
+		return `{"entity_id":"script.kitchen","name":"Kitchen"}`, `{"entity_id":"light.kitchen","name":"Kitchen"}`, []string{"script.kitchen"}
+	}
 	if strings.HasPrefix(tool.Name, "scene_") {
 		return `{"entity_id":"scene.kitchen","name":"Kitchen"}`, `{"entity_id":"light.kitchen","name":"Kitchen"}`, []string{"scene.kitchen"}
 	}
@@ -208,8 +213,9 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 		}
 	}
 	// The six control tools, sixteen helper updates and deletions, the
-	// area, label and entity updates, and scene_get and scene_update.
-	if named != 27 {
-		t.Errorf("%d tools name their subjects, want 27", named)
+	// area, label and entity updates, scene_get, scene_update, script_get
+	// and script_update.
+	if named != 29 {
+		t.Errorf("%d tools name their subjects, want 29", named)
 	}
 }

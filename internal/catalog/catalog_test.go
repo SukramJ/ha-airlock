@@ -59,8 +59,15 @@ func TestEveryToolIsFullyDeclared(t *testing.T) {
 		// has nothing else to run; every other tool has a handler, and
 		// states its action exactly when it is above R0.
 		changes := tool.Tier == catalog.R2
-		if (tool.Plan != nil) != changes || (tool.Revert != nil) != changes || (tool.Kind != "") != changes || (tool.Handler == nil) != changes {
-			t.Errorf("tool %q (tier %s): a plan, a way back and a kind, and no handler, exactly for a tool of R2", tool.Name, tool.Tier)
+		if (tool.Plan != nil) != changes || (tool.Revert != nil) != changes || (tool.Handler == nil) != changes {
+			t.Errorf("tool %q (tier %s): a plan and a way back, and no handler, exactly for a tool of R2", tool.Name, tool.Tier)
+		}
+		// A kind is declared by every tool of R2, and by a named read of
+		// configuration that acts, which the gate passes through the
+		// check of that kind; by no other tool.
+		readsActing := tool.Tier == catalog.R0 && tool.Kind.Acts() && tool.Subjects.Source == catalog.SourceNamed
+		if (tool.Kind != "") != (changes || readsActing) {
+			t.Errorf("tool %q (tier %s): a kind exactly for a tool of R2 or a named read of configuration that acts", tool.Name, tool.Tier)
 		}
 		if tool.Kind != "" && !slices.Contains(catalog.Kinds(), tool.Kind) {
 			t.Errorf("tool %q has kind %q, which is not a kind", tool.Name, tool.Kind)

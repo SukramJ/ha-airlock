@@ -175,7 +175,7 @@ instead.
 | Condition | `condition`, `and`, `or`, `not` | accepted, *Conditions* |
 | Flow | `choose`, `if`, `repeat`, `parallel`, `sequence` | accepted. Every nested step is checked the same way, and every condition inside them (`choose`, `if`, `repeat.while`, `repeat.until`, `helpers/config_validation.py:2056-2057`) goes through *Conditions*; `repeat` takes a literal `count` or a literal `for_each` list |
 | Delay | `delay` | accepted, literal duration |
-| Wait for a trigger | `wait_for_trigger` | accepted, *Triggers* |
+| Wait for a trigger | `wait_for_trigger` | refused until automations, which build *Triggers* (step 3 plan, decision 2) |
 | Stop | `stop` | accepted |
 | Wait for a template | `wait_template` | refused (template) |
 | Variables | `variables` | refused: without templates it has nothing to feed |
@@ -218,6 +218,13 @@ A service call is accepted when all of these hold:
   they have no target, or one of another domain.
   The list stays as a second floor, for a service from a custom
   integration whose domain matches.
+- The service is on the table of services the check knows. Its first
+  cut is `turn_on` and `turn_off` of `light`, `switch` and
+  `input_boolean`, the services the control tools call (owner's decision
+  of 2026-12-01). A rule's `control` then means inside a script what it
+  means for a control tool, and what the check does not know it refuses
+  for services too. Each further service is an entry with a read of its
+  schema.
 - Every target is decided for `control` by the client's rules (below).
 
 ### Triggers
@@ -251,21 +258,30 @@ checked item by item. `wait_for_trigger` follows the same rules.
 
 ### Conditions
 
-The kinds accepted mirror the triggers: `state`, `numeric_state` without
-`value_template` and with `above` and `below` as for the trigger,
-`time`, `sun`, `zone`, `trigger` (by id), and `and`,
-`or` and `not` over accepted conditions. Every entity named is decided
-for `read`.
+Written against `CONDITION_SCHEMA` (`helpers/config_validation.py:1903-1908`
+@cb180946f06). Core has nine built-in kinds (`:1804-1814`): `and`, `or`,
+`not`, `state`, `numeric_state`, `time`, `trigger`, `template`, `device`.
+Every other key is an integration's condition platform (`:1819-1830`,
+`helpers/condition/__init__.py:318-343`, `:617-626`); `sun` and `zone` are
+such platforms (`components/sun/condition.py:506-519`,
+`components/zone/condition.py:316-322`).
 
-Refused:
+| Kind | Verdict | Entities, all decided for `read` |
+| --- | --- | --- |
+| `and`, `or`, `not` | accepted in the forms `condition: and` with `conditions`, the key `and:`, and `condition:` holding a list (`:1832-1849`) | those of their children |
+| `state` | accepted: `entity_id`, `state`, `attribute`, `match`, `for` (a literal period) | `entity_id` (`:1650`), and a `state` of the entity-id form: Core reads an `input_*` id there as that entity's state (`:1643-1645`, `helpers/condition/conditions.py:265`) |
+| `numeric_state` | accepted without `value_template` (`:1637`) | `entity_id`; `above`, `below` when not a number (`:1617-1620`) |
+| `time` | accepted: `before`, `after`, `weekday` | `before`, `after` when of the entity-id form (`:1715-1722`) |
+| `sun` | accepted in its form with the keys at the top (`components/sun/condition.py:66-80`) | none |
+| `zone` | accepted in its form with the keys at the top (`components/zone/condition.py:48-52`) | `entity_id` and `zone` |
+| `trigger` | accepted: `id` (`:1729-1735`) | none |
+| the shorthand template (a string, `:1795-1802`), `template`, `device`, any other key | refused | — |
 
-- `template` and the shorthand template condition (they are templates);
-- `device`;
-- every other kind.
-
-The list is written against `CONDITION_SCHEMA`
-(`helpers/config_validation.py:1903`) when the content check is built.
-That schema was not read for this ADR (*Unverified*).
+The rule behind the table: where Core takes an entity or a literal, a
+string of the entity-id form is an entity. A registry id
+(`entity_ids_or_uuids`, `:1633`, `:1650`) is refused. A string of the
+entity-id form at any place the check does not read as an entity is
+refused.
 
 ### Scenes
 
@@ -298,7 +314,12 @@ decides every configuration: `ask` or `deny`, never `allow`. The content
 adds subjects:
 
 - every target and every entity of a scene, decided for `control`;
-- every entity a trigger or a condition names, decided for `read`.
+- every entity a trigger or a condition names, decided for `read`, in
+  the same order as for `control`: the lock minimum, an entity Home
+  Assistant does not know, which is refused in a reading position too
+  because its device class cannot be read (the reason the owner gave for
+  scenes on 2026-12-01), then the rules. The page says for each entity
+  whether the configuration switches or reads it.
 
 The strictest effect wins over all of them (ADR 0007): one `deny` denies
 the write, and no match denies it. `ask` and `allow` from the content are
@@ -338,7 +359,8 @@ After a write, Core reloads:
   stops and recreates only the scripts whose configuration changed
   (`components/script/util.py:97-100`, `:135-158`). A script that is
   running when it is rewritten is stopped
-  (`components/script/entity.py:470-473`);
+  (`components/script/entity.py:482-485` @cb180946f06; `:470-473` at
+  the earlier pin);
 - every scene, through `scene.reload`
   (`components/homeassistant/scene.py:186-215`).
 
@@ -434,9 +456,9 @@ before the next begins.
 | --- | --- | --- | --- |
 | 1 | A REST call kind in `hacore`; the gate hands a tool a connection confined to its declared `Endpoints` | Built through the composition root: an undeclared command or path is refused, for every tool | the confinement check |
 | 2 | Scenes: list and get (R0); create and update (R2) | A scene that names a denied entity, an entity under the lock minimum or a `group.*` is refused when parked and when repeated | the loop that decides each entity |
-| 3 | The content check, a pure package | One case per `ACTIONS_MAP` key, per trigger platform on the list and per condition kind; an unknown key, a step with two keys and every template position are refused | the branch that refuses by default |
-| 4 | Scripts | A `shell_command` step, a domain mismatch, a target inside `data` and a `script.turn_on` are refused and audited | the lookup of the Never list and of the indirect domains |
-| 5 | Automations: the trigger list, the refusal of blueprints | One end-to-end test per refusal | the trigger check |
+| 3 | The content check, a pure package: actions and conditions; triggers with step 5 | One case per `ACTIONS_MAP` key and per condition kind; an unknown key, a step with two keys and every template position are refused | the branch that refuses by default |
+| 4 | Scripts (built with step 3 in one change, 0.33.0) | A `shell_command` step, a domain mismatch, a target inside `data`, a `script.turn_on` and a service off the table are refused and audited | the lookup of the Never list, of the indirect domains and of the table |
+| 5 | Automations: the trigger check, `wait_for_trigger`, the refusal of blueprints | One end-to-end test per refusal | the trigger check |
 | 6 | The page: what ha-airlock wrote that acts, flagged against today's rules | A written item shows as flagged after a rule is tightened | the flag computation |
 | 7 | Deleting, after a measured delete and undo | to be set with the step | — |
 
@@ -448,8 +470,11 @@ before the next begins.
   documentation's source at a commit (fact note, B2).
 - **That labels, area and entity id come back after a delete and a new
   creation.** Read, not measured (decision 8).
-- **`CONDITION_SCHEMA`** and the new condition platforms. The list under
-  *Conditions* is an intention until they are read.
+- **`move_top_level_schema_fields_to_options`** (`helpers/automation.py:80`),
+  seen called for `sun` and `zone`, not read; nor which form of them the
+  frontend writes.
+- **Services beyond the table.** None of their schemas read; that is the
+  reason for the table.
 - **The full schemas of the listed triggers.** Whether their entity
   fields accept registry ids or templates
   (`components/homeassistant/triggers/state.py`, `numeric_state.py`). The check

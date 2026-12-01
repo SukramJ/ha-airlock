@@ -6,8 +6,17 @@ package catalog
 import (
 	"strings"
 
+	"github.com/SukramJ/ha-airlock/internal/content"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
 )
+
+// neverCommands are the prefixes of the WebSocket commands of user and
+// token management, which no tool declares whatever the rules say (the
+// Never list, CONCEPT.md §4): components/config/auth.py:23-112,
+// components/config/auth_provider_homeassistant.py:33-131,
+// components/auth/__init__.py:599-801 @cb180946f06. A floor, not the whole
+// Never list as commands.
+var neverCommands = []string{"auth/", "config/auth/", "config/auth_provider/"}
 
 // Endpoint is one thing a tool may send Home Assistant: a WebSocket
 // command, one service through call_service, or a REST method on a path.
@@ -108,13 +117,22 @@ func (e Endpoint) String() string {
 
 // Valid reports whether the endpoint is one a tool may declare: built by a
 // constructor, with every name given, no command that calls an arbitrary
-// service, and a REST path that is absolute and has no empty segment, no
-// dot segment, no query and no fragment.
+// service, no command of user and token management and no service of the
+// Never list, and a REST path that is absolute and has no empty segment,
+// no dot segment, no query and no fragment.
 func (e Endpoint) Valid() bool {
 	switch e.kind {
 	case endpointCommand:
+		for _, prefix := range neverCommands {
+			if strings.HasPrefix(e.command, prefix) {
+				return false
+			}
+		}
 		return e.command != "" && e.command != serviceCommand
 	case endpointService:
+		if content.NeverService(e.domain + "." + e.service) {
+			return false
+		}
 		return e.domain != "" && e.service != "" && !strings.ContainsAny(e.domain+e.service, ". ")
 	case endpointREST:
 		if e.method != strings.ToUpper(e.method) || e.method == "" {

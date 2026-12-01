@@ -37,6 +37,7 @@ var changeCases = func() map[string]catalog.Kind {
 		"label_create": catalog.KindLabel, "label_update": catalog.KindLabel,
 		"entity_update": catalog.KindEntity,
 		"scene_create":  catalog.KindScene, "scene_update": catalog.KindScene,
+		"script_create": catalog.KindScript, "script_update": catalog.KindScript,
 	}
 	for domain := range helperCases {
 		for _, verb := range []string{"_create", "_update", "_delete"} {
@@ -333,7 +334,7 @@ func TestHelperToolsPlanTheWayBack(t *testing.T) {
 	t.Parallel()
 	revert := func(home *helperHome, name, object, before, after string) (catalog.Change, error) {
 		tool, _ := catalog.Lookup(name)
-		change, err := tool.Revert(context.Background(), declared(t, name, home, true), object, json.RawMessage(before), json.RawMessage(after))
+		change, err := tool.Revert(context.Background(), declared(t, name, home, true), catalog.Recorded{Object: object, Before: json.RawMessage(before), Held: json.RawMessage(after)})
 		return declaredChange(t, name, change, true), err
 	}
 
@@ -572,7 +573,7 @@ func TestEveryHelperToolSendsOnlyWhatItDeclares(t *testing.T) {
 			// The way back starts from what the change left.
 			tool, _ := catalog.Lookup(step.tool)
 			object, before, after := step.undo(object, change)
-			back, err := tool.Revert(context.Background(), declared(t, step.tool, home, true), object, json.RawMessage(before), json.RawMessage(after))
+			back, err := tool.Revert(context.Background(), declared(t, step.tool, home, true), catalog.Recorded{Object: object, Before: json.RawMessage(before), Held: json.RawMessage(after)})
 			if err != nil {
 				t.Errorf("%s: revert: %v", step.tool, err)
 				continue

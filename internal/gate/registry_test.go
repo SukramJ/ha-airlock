@@ -95,12 +95,12 @@ func registryTools(states map[string]string) []catalog.Tool {
 			}, nil
 		}
 	}
-	back := func(_ context.Context, _ catalog.Core, object string, before, _ json.RawMessage) (catalog.Change, error) {
+	back := func(_ context.Context, _ catalog.Core, rec catalog.Recorded) (catalog.Change, error) {
 		return catalog.Change{
-			Sentence: phrase.Sentence{Form: phrase.Run, Object: "take_back"}, Object: object, Before: json.RawMessage(states[object]), After: before,
+			Sentence: phrase.Sentence{Form: phrase.Run, Object: "take_back"}, Object: rec.Object, Before: json.RawMessage(states[rec.Object]), After: rec.Before,
 			Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
-				states[object] = string(before)
-				return object, json.RawMessage(`{}`), nil
+				states[rec.Object] = string(rec.Before)
+				return rec.Object, json.RawMessage(`{}`), nil
 			},
 		}, nil
 	}

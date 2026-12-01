@@ -24,6 +24,7 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 		{phrase.Sentence{Form: phrase.Create, Noun: area}, "Create an area", "Einen Bereich anlegen"},
 		{phrase.Sentence{Form: phrase.Create, Noun: entity}, "Create an entity", "Eine Entität anlegen"},
 		{phrase.Sentence{Form: phrase.Create, Noun: label}, "Create a label", "Ein Label anlegen"},
+		{phrase.Sentence{Form: phrase.Create, Noun: label, Object: "spare"}, "Create the label spare", "Das Label spare anlegen"},
 		{phrase.Sentence{Form: phrase.Change, Noun: area, Object: "kitchen"}, "Change the area kitchen", "Den Bereich kitchen ändern"},
 		{phrase.Sentence{Form: phrase.Change, Noun: entity, Object: "light.desk"}, "Change the entity light.desk", "Die Entität light.desk ändern"},
 		{phrase.Sentence{Form: phrase.Delete, Noun: label, Object: "spare"}, "Delete the label spare", "Das Label spare löschen"},

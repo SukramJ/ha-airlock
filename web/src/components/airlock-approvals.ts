@@ -240,7 +240,11 @@ export class AirlockApprovals extends LitElement {
               <dd>${e.known ? e.state : t("approvals.state_unknown")}</dd>
               ${e.rules?.length
                 ? html`<dt>${t("approvals.label.decided_by")}</dt>
-                    <dd>${e.rules.join(", ")}</dd>`
+                    <dd>
+                      ${e.use === "control" ? `${t("approvals.use.control")}: ` : ""}${e.use === "read"
+                        ? `${t("approvals.use.read")}: `
+                        : ""}${e.rules.join(", ")}
+                    </dd>`
                 : nothing}`,
         )}
         ${change
