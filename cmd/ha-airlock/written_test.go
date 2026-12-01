@@ -47,7 +47,7 @@ func (r *running) written(t *testing.T) []shownWritten {
 	t.Helper()
 	var out struct {
 		RulesHash string         `json:"rules_hash"`
-		Written   []shownWritten `json:"written"`
+		Written   []shownWritten `json:"items"`
 	}
 	r.listed(t, "/api/v1/written", &out)
 	if out.RulesHash == "" {
@@ -66,7 +66,7 @@ func (r *running) entityKeysAsThePageReadsThem(t *testing.T) {
 	var raw struct {
 		Written []struct {
 			Entities []map[string]json.RawMessage `json:"entities"`
-		} `json:"written"`
+		} `json:"items"`
 	}
 	r.listed(t, "/api/v1/written", &raw)
 	read := []string{"id", "name", "rules", "use"}

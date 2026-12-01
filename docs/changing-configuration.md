@@ -230,10 +230,15 @@ The ha-airlock page in Home Assistant has a card **Configuration changes**.
 It lists every change the journal holds,
 newest first, each with what was there before and after, field by field,
 titled by the object's name before and after where the recorded states
-carry one. The page reads them from `api/v1/changes`, 25 at a time
-(`limit`, at most 200); `before` names the change after which a page
-starts and `older` the cursor of the next page (empty when there is
-none); **Undo** sends the change's id
+carry one. The page reads them from `api/v1/changes` in the shape every
+list of the page answers in (`items`, `total`, `next`, `facets`), 25 at
+a time (`limit`, at most 200); `after` names the change after which a
+page starts and `next` the cursor of the next page (absent on the last).
+`kind`, `client`, `tool` and `state` (`made`, `failed`, `undone`,
+`unconfirmed`) select changes, each repeatable, and `q` searches the
+tool, the client and the object with its names; `total` and `facets`
+count the whole journal, each facet leaving out its own selection.
+**Undo** sends the change's id
 to `api/v1/changes/undo`. It takes a second press: the first says what
 the undo does in Home Assistant (deletes what the change created, or
 restores what it changed), the second sends it.
@@ -322,7 +327,10 @@ object, or restores it as it was), the second does it.
 
 The card is read when the page opens, with **Check again**, when the
 rules in force change and after an undo in this card or the changes
-card, from `api/v1/written`. The rules check lists what a draft would
+card, from `api/v1/written`, in the same list shape: `state`, `kind` and
+`client` select items, `q` searches the object, its entities and the
+client, and `flagged` counts the flagged items of the whole list whatever
+the filter. The rules check lists what a draft would
 flag here before it is applied (`docs/rules.md`). Listing reads only: nothing is written to Home
 Assistant or to the audit log, and nothing waits for approval. While a
 change of a scene, a script or an automation stands, the journal keeps

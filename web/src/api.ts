@@ -177,9 +177,9 @@ export interface InForce {
   rules_hash: string;
   client: ClientRef;
   list_runs: Cell;
-  rows: Row[] | null;
+  items: Row[] | null;
   total: number;
-  next: string;
+  next?: string;
   areas: Area[] | null;
 }
 
@@ -458,8 +458,11 @@ export interface ChangeList {
 
 // getChanges reads the changes older than the change before; "" reads the
 // newest.
-export function getChanges(before: string): Promise<ChangeList> {
-  return getJSON<ChangeList>(before ? `api/v1/changes?${new URLSearchParams({ before }).toString()}` : "api/v1/changes");
+export async function getChanges(before: string): Promise<ChangeList> {
+  const list = await getJSON<{ items: MadeChange[]; next?: string }>(
+    before ? `api/v1/changes?${new URLSearchParams({ after: before }).toString()}` : "api/v1/changes",
+  );
+  return { changes: list.items, older: list.next ?? "" };
 }
 
 export function postUndo(id: string): Promise<{ id: string; undone: boolean }> {
@@ -496,7 +499,10 @@ export interface WrittenList {
   written: WrittenItem[];
 }
 
-export const getWritten = (): Promise<WrittenList> => getJSON<WrittenList>("api/v1/written");
+export async function getWritten(): Promise<WrittenList> {
+  const list = await getJSON<{ rules_hash: string; items: WrittenItem[] }>("api/v1/written?limit=200");
+  return { rules_hash: list.rules_hash, written: list.items };
+}
 
 // An entity a waiting call acts on, with the state Home Assistant gives it
 // now; known is false when it gave none.

@@ -63,6 +63,7 @@ var oneLight = cannedCore{
 	"config/device_registry/list": `[]`, "config/area_registry/list": `[]`,
 	"config/device_registry/list_composite_splits": `{}`, "config/entity_registry/list": `[]`,
 	"get_states": `[{"entity_id":"light.desk","attributes":{}}]`, "config/entity_registry/get_entries": `{"light.desk":null}`,
+	"config/floor_registry/list": `[]`, "config/label_registry/list": `[]`,
 }
 
 // routeQuery is the query each route needs to answer an administrator,

@@ -227,15 +227,22 @@ floor, labels, device class, integration and category.
 
 The page reads it as JSON from `api/v1/clients` (every grant; the view
 offers each client and profile once),
-`api/v1/in-force?client=&area=&domain=&q=&after=&limit=` and
-`api/v1/explain?client=&entity=`. The in-force view is paged: `limit`
-rows (50 when it names none, at most 200) in the order of the entity ids,
-after the id `after`, with `next` naming the cursor of the next page and
-`total` the number of rows that match. `area` (an area's id), `domain`
-and `q` (a text the entity id contains) narrow the whole list, not one
-page. Each row and the explanation carry the area's name beside its id,
-and `areas` lists every area by id and name; rules decide on the id
-only. When Home Assistant or the rules cannot be read, or one entity
+`api/v1/in-force?client=&class=&effect=&area=&floor=&domain=&label=&q=&group=&after=&limit=`
+and `api/v1/explain?client=&entity=`. The in-force view answers in the
+shape every list of the page answers in: `items` (the rows), `total`,
+`next` and `facets`. Every entity is decided for `class` (`control` when
+it names none; `read`, `control` or `configure:<kind>`), so the `effect`
+facet counts allow, ask and deny over the whole list; an entity the class
+cannot name has no effect there. `effect`, `area`, `floor`, `domain` and
+`label` select rows, each repeatable (any value of one selects, all of
+them must); `q` searches the entity id and its name; `group` (`area` or
+`domain`) orders the list by that value first, entities without an area
+last. `limit` rows (50 when it names none, at most 200) follow the entity
+`after`, with `next` naming the cursor of the next page. The facets name
+areas, floors and labels beside their ids. Each row carries the entity's
+name, area with its name, floor, labels and the decision for every class
+that can name it; `areas` lists every area by id and name. Rules decide
+on ids only. When Home Assistant or the rules cannot be read, or one entity
 cannot be placed, the answer is an error and no rows.
 
 The rule editor names the values of a selector by what Home Assistant

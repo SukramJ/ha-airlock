@@ -61,6 +61,8 @@ const (
 	KeyEntityShape         Key = "error.in_force.entity_shape"
 	KeyEntityUnknown       Key = "error.in_force.entity_unknown"
 	KeyNameKind            Key = "error.names.kind"
+	KeyInForceClass        Key = "error.in_force.class"
+	KeyInForceGroup        Key = "error.in_force.group"
 	KeyRulesNotInForce     Key = "error.rules.not_in_force"
 	KeyRulesTooLong        Key = "error.rules.too_long"
 	KeyRulesStaleDraft     Key = "error.rules.stale_draft"
@@ -130,6 +132,8 @@ var english = map[Key]string{
 	KeyEntityShape:         "That is not an entity id.",
 	KeyEntityUnknown:       "Home Assistant does not know that entity.",
 	KeyNameKind:            "The page asked for names of a kind the rules do not have.",
+	KeyInForceClass:        "The page asked about a class of call no entity is named in.",
+	KeyInForceGroup:        "The page asked to group the list by something it cannot be grouped by.",
 	KeyRulesNotInForce:     "ha-airlock refuses every call: its rules are not the ones last recorded.",
 	KeyRulesTooLong:        "The rules are longer than {limit} bytes.",
 	KeyRulesStaleDraft:     "Nothing changed: the rules changed since they were shown. Check the draft again.",

@@ -74,7 +74,7 @@ func (r *running) changes(t *testing.T) []shownChange {
 	t.Helper()
 	got := r.apiRequest(t, http.MethodGet, "/api/v1/changes", "admin-user-id", "system-admin", r.pageToken(t))
 	var out struct {
-		Changes []shownChange `json:"changes"`
+		Changes []shownChange `json:"items"`
 	}
 	if got.status != http.StatusOK || json.Unmarshal([]byte(got.body), &out) != nil {
 		t.Fatalf("api/v1/changes: status %d: %s", got.status, got.body)
@@ -186,6 +186,7 @@ func TestServedPanelRoutesNeedTheAdministratorAndTheToken(t *testing.T) {
 	// The routes that decide for a client need one, and an entity.
 	query := map[string]string{
 		"/api/v1/in-force": "?client=" + url.QueryEscape(testClientID),
+		"/api/v1/names":    "?kind=areas",
 		"/api/v1/explain":  "?client=" + url.QueryEscape(testClientID) + "&entity=light.desk",
 	}
 	r.home.Mu.Lock()
@@ -399,7 +400,7 @@ func TestServedPageMountsTheWrittenCard(t *testing.T) {
 		t.Fatalf("app.js: status %d", got.status)
 	}
 	for _, want := range []string{
-		`<airlock-written .rulesHash=`, `customElements.define("airlock-written"`, `"api/v1/written"`,
+		`<airlock-written .rulesHash=`, `customElements.define("airlock-written"`, `"api/v1/written?limit=200"`,
 		`"written.state.flagged":"flagged: the rules in force would refuse it"`,
 		`"written.state.flagged":"markiert: die geltenden Regeln würden es verweigern"`,
 	} {

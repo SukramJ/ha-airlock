@@ -64,7 +64,7 @@ func TestServedNamesNeedTheGuardAndSendOnlyListCommands(t *testing.T) {
 	}
 
 	r.home.Mu.Lock()
-	delete(r.home.CoreResults, "config/floor_registry/list")
+	r.home.CoreResults["config/floor_registry/list"] = `{"not":"a list"}`
 	r.home.Mu.Unlock()
 	failed := r.apiRequest(t, http.MethodGet, "/api/v1/names?kind=floors", "admin-user-id", "system-admin", r.pageToken(t))
 	if failed.status != http.StatusBadGateway || strings.Contains(failed.body, `"items"`) {

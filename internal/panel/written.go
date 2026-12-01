@@ -46,6 +46,49 @@ func callerIn(approved []Client, id string) (rules.Caller, error) {
 	return rules.Caller{}, errProfiles
 }
 
+// writtenPageSize is the number of items a request returns when it names
+// no limit; writtenPageMax bounds the limit it may name.
+const (
+	writtenPageSize = 25
+	writtenPageMax  = 200
+)
+
+// writtenLister cuts what was written for the page: facets state, kind and
+// client; the search reads the object, its name, the tool and the client.
+func writtenLister(names map[string]string) lister[writtenItem] {
+	return lister[writtenItem]{
+		facets: []string{"state", "kind", "client"},
+		values: func(it *writtenItem, facet string) []string {
+			switch facet {
+			case "state":
+				return []string{string(it.State)}
+			case "kind":
+				return []string{it.Kind}
+			case "client":
+				return []string{it.Client}
+			}
+			return nil
+		},
+		text: func(it *writtenItem) []string {
+			out := []string{it.Object, it.Key, it.Tool, it.Client, it.ClientName, it.Kind}
+			if it.View != nil {
+				out = append(out, it.View.Name, it.View.NameBefore, it.View.NameAfter)
+			}
+			for _, e := range it.Entities {
+				out = append(out, e.ID, e.Name)
+			}
+			return out
+		},
+		key: func(it *writtenItem) string { return it.Change },
+		name: func(facet, value string) string {
+			if facet == "client" {
+				return names[value]
+			}
+			return ""
+		},
+	}
+}
+
 // writtenItem is one object as the page lists it. Change is the standing
 // change, which the changes view's undo takes back; View lays the state
 // the change left beside the one Home Assistant holds now, so that an edit
@@ -132,6 +175,11 @@ func (a *API) writtenWouldOf(ctx context.Context, base, draft []rules.Rule) ([]w
 // force for the client that wrote each, as the gate decides a repeated
 // write. Nothing is asked for, counted or written to the audit log.
 func (a *API) written(w http.ResponseWriter, r *http.Request, _ string) {
+	limit, ok := pageLimit(r.URL.Query().Get("limit"), writtenPageSize, writtenPageMax)
+	if !ok {
+		writeError(w, http.StatusBadRequest, KeyPageLimit)
+		return
+	}
 	set, hash, ok := a.ruleSetInForce(w)
 	if !ok {
 		return
@@ -165,8 +213,22 @@ func (a *API) written(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		out = append(out, item)
 	}
+	flagged := 0
+	for i := range out {
+		if out[i].State == gate.WrittenFlagged {
+			flagged++
+		}
+	}
+	page, ok := writtenLister(names).cut(out, r.URL.Query(), limit)
+	if !ok {
+		writeError(w, http.StatusBadRequest, KeyChangeCursor)
+		return
+	}
 	writeJSON(w, struct {
-		RulesHash string        `json:"rules_hash"`
-		Written   []writtenItem `json:"written"`
-	}{hash, out})
+		list[writtenItem]
+		RulesHash string `json:"rules_hash"`
+		// Flagged counts the flagged items of the whole list, whatever the
+		// filter: the page's badge.
+		Flagged int `json:"flagged"`
+	}{page, hash, flagged})
 }

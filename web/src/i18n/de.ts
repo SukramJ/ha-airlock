@@ -296,6 +296,8 @@ export const de: Record<keyof typeof en, string> = {
   "error.in_force.entity_shape": "Das ist keine Entitäts-ID.",
   "error.in_force.entity_unknown": "Home Assistant kennt diese Entität nicht.",
   "error.names.kind": "Die Seite fragte nach Namen einer Art, die die Regeln nicht kennen.",
+  "error.in_force.class": "Die Seite fragte nach einer Aufrufklasse, in der keine Entität genannt wird.",
+  "error.in_force.group": "Die Seite wollte die Liste nach etwas gruppieren, wonach sie sich nicht gruppieren lässt.",
   "error.rules.not_in_force": "ha-airlock lehnt jeden Aufruf ab: Seine Regeln sind nicht die zuletzt aufgezeichneten.",
   "error.rules.too_long": "Die Regeln sind länger als {limit} Bytes.",
   "error.rules.stale_draft": "Nichts geändert: Die Regeln haben sich geändert, seit sie gezeigt wurden. Prüfe den Entwurf erneut.",

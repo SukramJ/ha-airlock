@@ -34,7 +34,7 @@ type shownInForce struct {
 	Rows     []struct {
 		EntityID string               `json:"entity_id"`
 		Classes  map[string]shownCell `json:"classes"`
-	} `json:"rows"`
+	} `json:"items"`
 }
 
 // inForce asks the running server's page what is in force for the test
@@ -284,7 +284,7 @@ func TestServedInForceNamesTheAreaAndDecidesByItsId(t *testing.T) {
 		Rows []struct {
 			Area     string `json:"area"`
 			AreaName string `json:"area_name"`
-		} `json:"rows"`
+		} `json:"items"`
 		Areas []struct {
 			ID   string `json:"id"`
 			Name string `json:"name"`

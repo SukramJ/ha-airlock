@@ -291,6 +291,8 @@ export const en = {
   "error.in_force.entity_shape": "That is not an entity id.",
   "error.in_force.entity_unknown": "Home Assistant does not know that entity.",
   "error.names.kind": "The page asked for names of a kind the rules do not have.",
+  "error.in_force.class": "The page asked about a class of call no entity is named in.",
+  "error.in_force.group": "The page asked to group the list by something it cannot be grouped by.",
   "error.rules.not_in_force": "ha-airlock refuses every call: its rules are not the ones last recorded.",
   "error.rules.too_long": "The rules are longer than {limit} bytes.",
   "error.rules.stale_draft": "Nothing changed: the rules changed since they were shown. Check the draft again.",

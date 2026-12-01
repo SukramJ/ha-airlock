@@ -74,22 +74,8 @@ func ReadNames(ctx context.Context, core Core, app string, kind NameKind) ([]Nam
 			names[d.ID] = cmp.Or(deref(d.NameByUser), deref(d.Name))
 		}
 	case NameFloors, NameLabels:
-		command, key := "config/floor_registry/list", "floor_id"
-		if kind == NameLabels {
-			command, key = "config/label_registry/list", "label_id"
-		}
-		// Every item carries its id and name (components/config/floor_registry.py:163-166,
-		// label_registry.py:136-137 @cb180946f06).
-		var items []map[string]any // wire-decoded JSON before the two fields are taken
-		if err := core.Call(ctx, command, nil, &items); err != nil {
-			return nil, fmt.Errorf("read %s: %w", command, err)
-		}
-		for _, item := range items {
-			id, _ := item[key].(string)
-			name, _ := item["name"].(string)
-			if id != "" {
-				names[id] = name
-			}
+		if names, err = ReadRegistryNames(ctx, core, kind); err != nil {
+			return nil, err
 		}
 	case NameEntities:
 		for _, id := range ids {
@@ -152,4 +138,32 @@ func valuesOf(kind NameKind, t rules.Target) []string {
 		return []string{t.EntityCategory}
 	}
 	return nil
+}
+
+// ReadRegistryNames reads the floors or the labels Home Assistant knows,
+// each id with its name. Every item carries both
+// (components/config/floor_registry.py:163-166, label_registry.py:136-137
+// @cb180946f06).
+func ReadRegistryNames(ctx context.Context, core Core, kind NameKind) (map[string]string, error) {
+	command, key := "config/floor_registry/list", "floor_id"
+	switch kind {
+	case NameFloors:
+	case NameLabels:
+		command, key = "config/label_registry/list", "label_id"
+	default:
+		return nil, fmt.Errorf("no registry of names for %q", kind)
+	}
+	var items []map[string]any // wire-decoded JSON before the two fields are taken
+	if err := core.Call(ctx, command, nil, &items); err != nil {
+		return nil, fmt.Errorf("read %s: %w", command, err)
+	}
+	names := make(map[string]string, len(items))
+	for _, item := range items {
+		id, _ := item[key].(string)
+		name, _ := item["name"].(string)
+		if id != "" {
+			names[id] = name
+		}
+	}
+	return names, nil
 }

@@ -344,7 +344,7 @@ export class AirlockInForce extends LitElement {
   }
 
   private renderInForce(f: InForce) {
-    const rows = f.rows ?? [];
+    const rows = f.items ?? [];
     const selected = this.explain?.row.entity_id;
     return html`
       <dl class="meta">
@@ -392,10 +392,10 @@ export class AirlockInForce extends LitElement {
       first: t("in_force.button.first"),
       next: t("in_force.button.next"),
       atFirst: this.cursor === "",
-      more: f.next !== "",
+      more: (f.next ?? "") !== "",
       loading: this.loading,
       toFirst: () => void this.loadInForce(""),
-      toNext: () => void this.loadInForce(f.next),
+      toNext: () => void this.loadInForce(f.next ?? ""),
     });
   }
 
