@@ -226,7 +226,9 @@ shown the new difference.
 
 ## Take a change back
 
-The ha-airlock page in Home Assistant has a card **Configuration changes**.
+The ha-airlock page in Home Assistant shows the changes under
+**Activity → Changes**, with a search, filters by kind, client, tool and
+state, and saved filters.
 It lists every change the journal holds,
 newest first, each with what was there before and after, field by field,
 titled by the object's name before and after where the recorded states
@@ -277,7 +279,7 @@ by its key.
 
 ## What ha-airlock wrote that acts
 
-Above the changes, the card **What ha-airlock wrote that acts** lists
+Beside the changes, **Activity → What ha-airlock wrote** lists
 each scene, script and automation whose newest change through ha-airlock
 was made and not undone. It reads what Home Assistant holds of each now,
 as an undo would, and decides it as a repeated write of that state would
@@ -313,8 +315,8 @@ found by the entity id it recorded. The change stays in the
 journal either way, so an object that comes back, for example from a
 restored backup, is listed and decided again.
 
-Flagged items come first; the card's header and the status card at the
-top say how many there are. A flag changes nothing in Home Assistant: a
+Flagged items come first; the navigation, the overview, the tab and a
+notice above every view say how many there are. A flag changes nothing in Home Assistant: a
 flagged automation keeps running until you undo it or change it. Where
 the object was changed in Home Assistant since ha-airlock wrote it, the
 card says so, names the fields that differ and shows them as written and

@@ -39,8 +39,9 @@ When an application asks to switch an entity a rule opens with `ask`,
 the call does not run. The application is told to ask you, and to repeat the call after you
 approved.
 
-Open ha-airlock in Home Assistant's sidebar. Its card **Waiting for your
-approval** shows one box per call, oldest first:
+Open ha-airlock in Home Assistant's sidebar. Its view **Approvals** (and
+the overview, while a call waits; the navigation counts them) shows one
+box per call, oldest first:
 
 - the action in one line, for example "Turn on light.desk" — written by
   ha-airlock from the call, not by the application;

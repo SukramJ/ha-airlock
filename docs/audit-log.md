@@ -75,11 +75,16 @@ to a log that fails it.
 
 ## Reading the log in Home Assistant
 
-The ha-airlock page in Home Assistant has a card "Audit log". It shows the records newest first, 25 at a
-time, to administrators only, with "Older records" and "Newest" to page
-through them, and filters by decision, client and tool. A filter is
-applied by the server to the whole log, so a page with nothing on it
-means no record matches, not that none matches on that page. Times are shown in the browser's time zone, the UTC time
+The ha-airlock page in Home Assistant shows the log under **Activity →
+Audit log**, to administrators only: newest first, 25 at a time (50 or
+200 on request), with "Newer" and "Older" to page through it. A search
+reads the records' text, arguments included; filters by decision,
+client, tool, event and rule take several values each and show how many
+records each value would find. A filter is applied by the server to the
+whole log, so a page with nothing on it means no record matches, not that
+none matches on that page. A filter can be saved under a name; saved
+filters belong to the administrator who saved them, and the page's
+address carries the filter, so a link opens the same view. Times are shown in the browser's time zone, the UTC time
 the log holds when the pointer rests on one. Arguments longer than 400 characters are
 shortened on the page; the file holds them in full. A list the rules
 filtered shows its count beside the decision: "filtered · 3 omitted";
