@@ -71,7 +71,8 @@ type Sentence struct {
 	// Noun is set for Create, Change and Delete.
 	Noun Noun
 	// Object is the tool's name for Run, an identifier of a checked shape
-	// otherwise; empty for Create.
+	// otherwise. For Create it is empty, or the identifier the new object
+	// will have where the client chose it, such as a script's entity.
 	Object string
 }
 
@@ -92,6 +93,9 @@ func (s Sentence) english() string {
 	case TurnOff:
 		return "Turn off " + s.Object
 	case Create:
+		if s.Object != "" {
+			return "Create the " + s.Noun.English + " " + s.Object
+		}
 		return "Create " + s.Noun.Article + " " + s.Noun.English
 	case Change:
 		return "Change the " + s.Noun.English + " " + s.Object
@@ -110,6 +114,9 @@ func (s Sentence) german() string {
 	case TurnOff:
 		return s.Object + " ausschalten"
 	case Create:
+		if s.Object != "" {
+			return capitalized(definite(s.Noun.Gender)) + " " + s.Noun.German + " " + s.Object + " anlegen"
+		}
 		return capitalized(indefinite(s.Noun.Gender)) + " " + s.Noun.German + " anlegen"
 	case Change:
 		return capitalized(definite(s.Noun.Gender)) + " " + s.Noun.German + " " + s.Object + " ändern"
@@ -159,11 +166,17 @@ const (
 	// beside it (components/config/scene.py:27-29, :79-82,
 	// components/config/view.py:258-263 @78677c03648).
 	SceneWrite
+	// ScriptWrite is said for every write of a script: what Core does
+	// beside it, and what a script is once written
+	// (components/config/view.py:136-143, :258-263,
+	// components/script/util.py:149-158, components/script/entity.py:482-485
+	// @cb180946f06).
+	ScriptWrite
 )
 
 // Notes returns every note but None, for a check that each is said in
 // every language.
-func Notes() []Note { return []Note{AreaFloorMoves, SceneWrite} }
+func Notes() []Note { return []Note{AreaFloorMoves, SceneWrite, ScriptWrite} }
 
 // In renders the note in the language l; None renders empty.
 func (n Note) In(l Language) string {
@@ -184,6 +197,17 @@ func (n Note) In(l Language) string {
 		return "Home Assistant reloads every scene with it. Scenes without an id get one, and scenes.yaml is " +
 			"written anew: comments in it are lost. Each entity below is set to the stated state when the scene is " +
 			"activated; beside it is the rule that allowed it."
+	case ScriptWrite:
+		if l == German {
+			return "Home Assistant lädt dabei seine Skripte neu: Läufe dieses Skripts werden angehalten, andere Skripte " +
+				"laufen weiter. scripts.yaml wird neu geschrieben: Kommentare darin gehen verloren. Einmal geschrieben, " +
+				"führt jeder das Skript aus, der in Home Assistant Skripte ausführen darf, ohne ha-airlock. Jede Entität " +
+				"unten wird vom Skript geschaltet oder gelesen; neben ihr steht die Regel, die das zugelassen hat."
+		}
+		return "Home Assistant reloads its scripts with it: runs of this script in progress are stopped, other scripts " +
+			"keep running. scripts.yaml is written anew: comments in it are lost. Once written, anyone who may run " +
+			"scripts in Home Assistant runs it, without ha-airlock. Each entity below is switched or read by the " +
+			"script; beside it is the rule that allowed that."
 	case None:
 	}
 	return ""

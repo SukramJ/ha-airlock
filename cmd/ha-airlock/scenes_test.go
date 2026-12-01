@@ -144,6 +144,7 @@ type waitingScene struct {
 	Entities []struct {
 		ID    string   `json:"id"`
 		Rules []string `json:"rules"`
+		Use   string   `json:"use"`
 	} `json:"entities"`
 	Change *struct {
 		Note string `json:"note"`

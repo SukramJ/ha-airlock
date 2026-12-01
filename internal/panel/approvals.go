@@ -38,6 +38,8 @@ type waitingEntity struct {
 	// Rules are the rules that decided the entity, for an entity named by
 	// configuration that acts.
 	Rules []string `json:"rules,omitempty"`
+	// Use is what the configuration does with it: control or read.
+	Use string `json:"use,omitempty"`
 }
 
 // waitingCall is a call as the page shows it for a decision. Every field
@@ -90,7 +92,7 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, user string) 
 		}
 		for _, e := range p.Entities {
 			state, known := states[e.ID]
-			call.Entities = append(call.Entities, waitingEntity{ID: e.ID, Name: e.Name, State: state, Known: known, Rules: e.Rules})
+			call.Entities = append(call.Entities, waitingEntity{ID: e.ID, Name: e.Name, State: state, Known: known, Rules: e.Rules, Use: e.Use})
 		}
 		if p.Change != nil {
 			call.Change = viewOf(p.Change)

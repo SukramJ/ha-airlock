@@ -379,9 +379,39 @@ All notable changes to ha-airlock are recorded here. The format follows
   writes the recorded scene back under its key. The rules page shows
   `configure:scene` for scene entities. A configuration kind that acts
   and has no content check wired is refused.
+- **Scripts (ADR 0008, steps 3 and 4).** `script_list` and `script_get`
+  read the scripts made in Home Assistant's script editor; `script_create`
+  (under an `object_id` the client gives, so the approval names
+  `script.<object_id>`) and `script_update` write one under the class
+  `configure:script`, always after an approval. The whole script is
+  checked first by `content.Script`: no template anywhere, every step one
+  known action with its closed list of keys, a service call only to
+  `turn_on`/`turn_off` of `light`, `switch` and `input_boolean` with its
+  targets in `target.entity_id` and of the service's domain, no entity id
+  in `data`, conditions `state`, `numeric_state`, `time`, `sun`, `zone`,
+  `trigger`, `and`, `or`, `not`; events, devices, variables, scenes,
+  `wait_template` and `wait_for_trigger` refused, and the Never list's
+  services refused whatever the rules say. Every entity a call switches
+  is decided for `control`, every entity a condition reads for `read`,
+  each under the lock minimum and refused when Home Assistant does not
+  know it. The approval page says for each entity whether the script
+  switches or reads it, and notes that Home Assistant reloads its scripts,
+  stops the runs of the one written and rewrites `scripts.yaml`.
+  `script_get` withholds a sequence the check cannot read or that names
+  an entity the client may not read, and says so. The rules page shows
+  `configure:script` for script entities. A declaration of a command of
+  user and token management or of a Never-list service is invalid.
 
 ### Fixed
 
+- A configuration change Home Assistant accepted but could not confirm —
+  a scene whose entity did not appear — was journalled as failed and
+  could not be undone; one whose state could not be read back could not
+  be undone because its key lived only in that state. The key is now
+  recorded with the change before the write, a scene's states no longer
+  carry it, and such a write is kept as made, shown as "written, but not
+  confirmed" and undone by its key. Changes recorded by 0.32.0 are still
+  undone by the key their states hold.
 - The sidebar page said the rules did not decide tool calls yet, "the
   policy still does". They have decided every call since step 4; the
   page now says so.

@@ -92,6 +92,8 @@ export const de: Record<keyof typeof en, string> = {
   "approvals.empty": "Kein Aufruf wartet.",
   "approvals.label.state_now": "Zustand jetzt",
   "approvals.label.decided_by": "Entschieden durch",
+  "approvals.use.control": "zum Schalten",
+  "approvals.use.read": "zum Lesen",
   "approvals.state_unknown": "unbekannt",
   "approvals.verb.creates": "Erstellt",
   "approvals.verb.deletes": "Löscht",

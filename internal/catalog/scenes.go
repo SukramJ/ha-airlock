@@ -61,9 +61,10 @@ func sceneTools() []Tool {
 	return []Tool{sceneList(), sceneGet(), sceneCreate(), sceneUpdate()}
 }
 
-// sceneEntry is the registry entry of a scene's entity, as far as the
-// tools read it.
-type sceneEntry struct {
+// editorEntry is the registry entry of an entity that stands for
+// configuration of one of Home Assistant's editors — a scene, a script — as
+// far as the tools read it.
+type editorEntry struct {
 	EntityID     string  `json:"entity_id"`
 	Platform     string  `json:"platform"`
 	UniqueID     string  `json:"unique_id"`
@@ -71,7 +72,7 @@ type sceneEntry struct {
 	OriginalName *string `json:"original_name"`
 }
 
-func (e *sceneEntry) name() string {
+func (e *editorEntry) name() string {
 	switch {
 	case e.Name != nil && *e.Name != "":
 		return *e.Name
@@ -81,14 +82,19 @@ func (e *sceneEntry) name() string {
 	return ""
 }
 
-func (e *sceneEntry) editable() bool {
-	return strings.HasPrefix(e.EntityID, "scene.") && e.Platform == scenePlatform && e.UniqueID != ""
+func (e *editorEntry) editable() bool { return e.of("scene", scenePlatform) }
+
+// of says whether the entry stands for configuration of the domain's
+// editor: an entity of the domain, of the editor's platform, with the key
+// as its unique id.
+func (e *editorEntry) of(domain, platform string) bool {
+	return strings.HasPrefix(e.EntityID, domain+".") && e.Platform == platform && e.UniqueID != ""
 }
 
 // sceneKey returns the key of the scene an entity stands for, and the
 // entity's name.
 func sceneKey(ctx context.Context, core Core, entity string) (key, name string, err error) {
-	var e sceneEntry
+	var e editorEntry
 	if err := core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": entity}, &e); err != nil {
 		return "", "", fmt.Errorf("config/entity_registry/get: %w", err)
 	}
@@ -145,7 +151,7 @@ func sceneList() Tool {
 			if given, err := decodeFields(args); err != nil || len(given) != 0 {
 				return nil, errors.New("invalid arguments: this tool takes none")
 			}
-			var entries []sceneEntry
+			var entries []editorEntry
 			if err := core.Call(ctx, "config/entity_registry/list", nil, &entries); err != nil {
 				return nil, fmt.Errorf("config/entity_registry/list: %w", err)
 			}
@@ -369,18 +375,25 @@ func sceneRecorded(ctx context.Context, core Core, rec Recorded, from json.RawMe
 
 // sceneEntityOf waits for the entity of the scene under the key.
 func sceneEntityOf(ctx context.Context, core Core, key string) (string, error) {
+	return editorEntityOf(ctx, core, "scene", scenePlatform, key)
+}
+
+// editorEntityOf waits for the entity of the domain's configuration under
+// the key: Core reloads in a task it does not await after it answers
+// (components/config/view.py:140-143 @cb180946f06).
+func editorEntityOf(ctx context.Context, core Core, domain, platform, key string) (string, error) {
 	for attempt := 0; ; attempt++ {
-		var entries []sceneEntry
+		var entries []editorEntry
 		if err := core.Call(ctx, "config/entity_registry/list", nil, &entries); err != nil {
 			return "", fmt.Errorf("config/entity_registry/list: %w", err)
 		}
 		for i := range entries {
-			if entries[i].editable() && entries[i].UniqueID == key {
+			if entries[i].of(domain, platform) && entries[i].UniqueID == key {
 				return entries[i].EntityID, nil
 			}
 		}
 		if attempt == sceneWaitAttempts-1 {
-			return "", fmt.Errorf("the new scene %s was written, but has no entity yet; Home Assistant may not load scenes.yaml", key)
+			return "", fmt.Errorf("the new %s %s was written, but has no entity yet; Home Assistant may not load %ss.yaml", domain, key, domain)
 		}
 		select {
 		case <-ctx.Done():

@@ -809,8 +809,12 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		c.request.Entities = names(ctx, core, []string{plan.Object})
 	}
 	c.request.Entities = append(c.request.Entities, acted...)
-	if tool.Kind == catalog.KindScene {
+	switch tool.Kind {
+	case catalog.KindScene:
 		c.request.Change.Note = phrase.SceneWrite
+	case catalog.KindScript:
+		c.request.Change.Note = phrase.ScriptWrite
+	default:
 	}
 	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {
 		if place, err := tool.Subjects.Places(args); err == nil && place.Floor != nil {

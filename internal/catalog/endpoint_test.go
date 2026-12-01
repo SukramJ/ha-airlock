@@ -46,6 +46,17 @@ func TestEndpointValidity(t *testing.T) {
 		{catalog.REST("GET", "/api/{key}/{key}"), false},
 		{catalog.REST("GET", "/api/x{key}"), false},
 		{catalog.Endpoint{}, false},
+		// The Never list, on declarations: user and token management, and
+		// the services no rule opens.
+		{catalog.Command("auth/current_user"), false},
+		{catalog.Command("config/auth/list"), false},
+		{catalog.Command("config/auth_provider/homeassistant/create"), false},
+		{catalog.Command("config/area_registry/list"), true},
+		{catalog.Service("shell_command", "wipe"), false},
+		{catalog.Service("homeassistant", "restart"), false},
+		{catalog.Service("homeassistant", "reload_all"), false},
+		{catalog.Service("hassio", "addon_start"), false},
+		{catalog.Service("homeassistant", "turn_on"), true},
 	}
 	for _, c := range cases {
 		if got := c.e.Valid(); got != c.want {

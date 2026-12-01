@@ -101,7 +101,7 @@ const withheldKey = "sequence_withheld"
 // it too: fail closed. The configuration's other fields are passed.
 func (g *Gate) withholdUnreadable(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
 	result json.RawMessage,
-) (json.RawMessage, string) {
+) (shown json.RawMessage, note string) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(result, &top); err != nil || top == nil {
 		return nil, "the result is not an object"

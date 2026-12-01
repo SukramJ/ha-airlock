@@ -136,8 +136,16 @@ export interface Cell {
 }
 
 // The classes of call a decision is made for; configure:helper exists only
-// for a helper entity, configure:scene only for a scene.
-export const classNames = ["read", "control", "configure:entity", "configure:helper", "configure:scene"] as const;
+// for a helper entity, configure:scene only for a scene, configure:script
+// only for a script.
+export const classNames = [
+  "read",
+  "control",
+  "configure:entity",
+  "configure:helper",
+  "configure:scene",
+  "configure:script",
+] as const;
 export type ClassName = (typeof classNames)[number];
 
 export interface Row {
@@ -397,6 +405,8 @@ export interface WaitingEntity {
   known: boolean;
   // rules decided the entity, where configuration that acts names it.
   rules?: string[];
+  // use says what the configuration does with it: control or read.
+  use?: "control" | "read";
 }
 
 // A call that waits for the administrator's decision. Every field comes

@@ -71,6 +71,11 @@ type Entity struct {
 	// Rules are the rules that decided the entity, where the request acts
 	// on it through configuration (ADR 0008, Deciding); empty otherwise.
 	Rules []string
+	// Use is what the configuration does with the entity, the class it
+	// was decided for: control where it acts on it, read where a
+	// condition reads it; empty otherwise. An entity used both ways is
+	// listed once for each.
+	Use string
 }
 
 // Difference is what a configuration change would replace, as the owner is

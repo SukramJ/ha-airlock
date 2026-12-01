@@ -92,6 +92,8 @@ export const en = {
   "approvals.empty": "No call is waiting.",
   "approvals.label.state_now": "State now",
   "approvals.label.decided_by": "Decided by",
+  "approvals.use.control": "to switch it",
+  "approvals.use.read": "to read it",
   "approvals.state_unknown": "not known",
   "approvals.verb.creates": "Creates",
   "approvals.verb.deletes": "Deletes",
