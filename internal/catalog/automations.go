@@ -62,12 +62,13 @@ var automationFields = map[string]string{
 	"triggers": "triggers", "conditions": "conditions", "actions": "actions",
 }
 
-// automationViewKeys are the keys automation_get returns: the ones the
-// check of an automation reads (internal/content), without max_exceeded.
-// A key outside them — a blueprint, the old trigger, condition and action,
-// variables — is not returned; an automation that needs one has no
-// triggers or actions here, and the gate withholds what acts.
-var automationViewKeys = []string{"alias", "description", "mode", "max", "triggers", "conditions", "actions"}
+// automationHidden are the stored keys automation_get leaves out: the id,
+// which is the key, and max_exceeded, as script_get does. Every other key
+// goes to the gate, so that one the check refuses — a blueprint, an old
+// trigger, condition or action beside the new keys, which Core renames
+// each by itself (components/automation/config.py:77-82 @cb180946f06),
+// variables — withholds what acts instead of being dropped unseen.
+var automationHidden = []string{"id", "max_exceeded"}
 
 func automationTools() []Tool {
 	return []Tool{automationList(), automationGet(), automationCreate(), automationUpdate()}
@@ -213,13 +214,10 @@ func automationGet() Tool {
 			if err := json.Unmarshal(config, &stored); err != nil || stored == nil {
 				return nil, errors.New("the automation's configuration is not an object")
 			}
-			view := map[string]json.RawMessage{}
-			for _, k := range automationViewKeys {
-				if v, ok := stored[k]; ok {
-					view[k] = v
-				}
+			for _, k := range automationHidden {
+				delete(stored, k)
 			}
-			return json.Marshal(view)
+			return json.Marshal(stored)
 		},
 	}
 }

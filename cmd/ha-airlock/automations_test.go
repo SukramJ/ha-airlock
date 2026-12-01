@@ -411,6 +411,26 @@ func TestServedAutomationGetWithholdsWhatItCannotShow(t *testing.T) {
 		"readable":              {readable, false},
 		"denied trigger entity": {automationConfig(t, []any{lightOn("light.denied")}, []any{turnOn("light.allowed")}), true},
 		"device trigger":        {automationConfig(t, []any{device}, []any{turnOn("light.allowed")}), true},
+		// Core renames each old key by itself (components/automation/config.py:77-82
+		// @cb180946f06): an old condition beside triggers and actions is a
+		// condition that runs, and the automation is not shown without it.
+		"old condition beside the new keys": {
+			strings.Replace(automationConfig(t, []any{lightOn("light.allowed")}, []any{turnOn("light.allowed")}), `"alias"`,
+				`"condition":[{"condition":"state","entity_id":"light.denied","state":"on"}],"alias"`, 1),
+			true,
+		},
+		// Two keys the check refuses: the gate withholds both, not only
+		// the one the check stopped at.
+		"old condition and variables": {
+			strings.Replace(automationConfig(t, []any{lightOn("light.allowed")}, []any{turnOn("light.allowed")}), `"alias"`,
+				`"condition":[],"variables":{"x":"light.denied"},"alias"`, 1),
+			true,
+		},
+		"variables beside the new keys": {
+			strings.Replace(automationConfig(t, []any{lightOn("light.allowed")}, []any{turnOn("light.allowed")}), `"alias"`,
+				`"variables":{"x":"light.denied"},"alias"`, 1),
+			true,
+		},
 		"blueprint": {
 			`{"id":"` + automationKey + `","alias":"Evening","use_blueprint":{"path":"motion_light.yaml","input":{"light":"light.denied"}}}`,
 			true,

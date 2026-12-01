@@ -168,10 +168,11 @@ func TestAutomationListAndGetReadTheEditorsAutomationsWithoutTheirID(t *testing.
 	if err != nil || string(out) != want {
 		t.Fatalf("automation_get = %s (%v), want %s", out, err, want)
 	}
-	// A key outside the view — a blueprint — is not returned.
+	// Every other key goes to the gate, which withholds what it cannot
+	// read: a blueprint is handed on, not dropped unseen.
 	home.automations["1700000000000"] = `{"id":"1700000000000","alias":"Motion","use_blueprint":{"path":"motion_light.yaml","input":{}}}`
 	if out, err := get.Handler(context.Background(), home, json.RawMessage(`{"entity_id":"automation.porch_light"}`)); err != nil ||
-		string(out) != `{"alias":"Motion"}` {
+		string(out) != `{"alias":"Motion","use_blueprint":{"path":"motion_light.yaml","input":{}}}` {
 		t.Fatalf("automation_get of a blueprint = %s (%v)", out, err)
 	}
 

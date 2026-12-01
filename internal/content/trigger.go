@@ -194,7 +194,7 @@ func (c *scriptCheck) stateTrigger(place string, fields map[string]json.RawMessa
 			return r
 		}
 	}
-	// Each pair is Exclusive in Core (state.py:83-96).
+	// Each pair is Exclusive in Core (state.py:76-87).
 	for _, pair := range [][2]string{{"from", "not_from"}, {"to", "not_to"}} {
 		if _, a := fields[pair[0]]; a {
 			if _, b := fields[pair[1]]; b {
@@ -216,7 +216,8 @@ func (c *scriptCheck) stateTrigger(place string, fields map[string]json.RawMessa
 }
 
 // stateValue is a state trigger's from or to: a string, a list of strings
-// or null; with an attribute also a number or a boolean (state.py:83-106).
+// or null; with an attribute also a number or a boolean (state.py:76-87,
+// :93-104).
 func stateValue(place string, raw json.RawMessage, attribute bool) *Refusal {
 	switch k := kind(raw); {
 	case k == 'n':

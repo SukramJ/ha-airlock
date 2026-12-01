@@ -185,8 +185,8 @@ automation, undo of a change writes the earlier automation back.
 `automation_get` shows triggers, conditions and actions only where the
 check reads them and every entity they name is one your rules let the
 application read; otherwise all three are left out together and the
-answer says `content_withheld`. Most automations made in the editor use
-device triggers or templates and are read without them.
+answer says `content_withheld`. An automation that uses a device
+trigger, a template or a blueprint is read without them.
 
 ## Approve a change
 

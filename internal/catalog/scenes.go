@@ -416,7 +416,7 @@ func editorEntityOf(ctx context.Context, core Core, domain, platform, key string
 		}
 		select {
 		case <-ctx.Done():
-			return "", fmt.Errorf("look for the new scene's entity: %w", ctx.Err())
+			return "", fmt.Errorf("look for the new %s's entity: %w", domain, ctx.Err())
 		case <-time.After(sceneWaitStep):
 		}
 	}

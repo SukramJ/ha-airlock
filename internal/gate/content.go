@@ -47,11 +47,12 @@ func (g *Gate) check(kind catalog.Kind) func(json.RawMessage) (content.Named, *c
 }
 
 // acting is what a read of configuration of a kind that acts holds of what
-// acts: the keys, those of them that are always there, and the flag a read
-// sets in their place when it cannot show them.
+// acts: the keys, those of them that are always there, the keys that are
+// still shown when what acts is withheld, and the flag a read sets in place
+// of what it withholds.
 type acting struct {
-	keys, required []string
-	flag           string
+	keys, required, passive []string
+	flag                    string
 }
 
 // actingOf returns the keys that act for the kind; a kind that acts and is
@@ -59,13 +60,21 @@ type acting struct {
 func actingOf(kind catalog.Kind) (acting, bool) {
 	switch kind {
 	case catalog.KindScript:
-		return acting{keys: []string{"sequence"}, required: []string{"sequence"}, flag: "sequence_withheld"}, true
+		return acting{
+			keys: []string{"sequence"}, required: []string{"sequence"}, flag: "sequence_withheld",
+			passive: []string{"alias", "icon", "description", "mode", "max"},
+		}, true
 	case catalog.KindAutomation:
-		// None is required: an automation of a blueprint, or one written
-		// with the old keys trigger and action, has neither triggers nor
-		// actions in automation_get's view, and content.Automation refuses
-		// it for that, so it is withheld like any other it cannot read.
-		return acting{keys: []string{"triggers", "conditions", "actions"}, flag: "content_withheld"}, true
+		// None is required: an automation of a blueprint has neither
+		// triggers nor actions, and content.Automation refuses it for that,
+		// so it is withheld like any other it cannot read. What is withheld
+		// takes every key but the passive ones with it — the old trigger,
+		// condition and action, variables, use_blueprint — so the gate
+		// vouches for the answer whatever the view holds.
+		return acting{
+			keys: []string{"triggers", "conditions", "actions"}, flag: "content_withheld",
+			passive: []string{"alias", "description", "mode", "max"},
+		}, true
 	default:
 		return acting{}, false
 	}
@@ -183,8 +192,10 @@ func (g *Gate) withholdUnreadable(ctx context.Context, set []rules.Rule, caller 
 	if reason == "" {
 		return result, ""
 	}
-	for _, key := range keys.keys {
-		delete(top, key)
+	for key := range top {
+		if !slices.Contains(keys.passive, key) {
+			delete(top, key)
+		}
 	}
 	top[keys.flag] = json.RawMessage("true")
 	out, err := json.Marshal(top)

@@ -175,7 +175,7 @@ instead.
 | Condition | `condition`, `and`, `or`, `not` | accepted, *Conditions* |
 | Flow | `choose`, `if`, `repeat`, `parallel`, `sequence` | accepted. Every nested step is checked the same way, and every condition inside them (`choose`, `if`, `repeat.while`, `repeat.until`, `helpers/config_validation.py:2056-2057`) goes through *Conditions*; `repeat` takes a literal `count` or a literal `for_each` list |
 | Delay | `delay` | accepted, literal duration |
-| Wait for a trigger | `wait_for_trigger` | refused until automations, which build *Triggers* (step 3 plan, decision 2) |
+| Wait for a trigger | `wait_for_trigger` | accepted from step 5 (0.34.0), its triggers through *Triggers*; a literal `timeout` |
 | Stop | `stop` | accepted |
 | Wait for a template | `wait_template` | refused (template) |
 | Variables | `variables` | refused: without templates it has nothing to feed |
@@ -260,9 +260,11 @@ platform has a closed list of keys (the schemas at
 `time.py:44-91`, `time_pattern.py:53-63`, `homeassistant.py:16-21`,
 `components/sun/trigger.py:576-587`, `components/zone/trigger.py:72-84`).
 Three entity fields take registry ids in Core (`state`, `numeric_state`
-and `zone`'s `entity_id`) and four fields take templates (`for` of
-`state` and `numeric_state`, `value_template`, `time`'s `at`); the check
-refuses both by their form. A string of the entity-id form in `from`,
+and `zone`'s `entity_id`) and four platform fields take templates (`for` of
+`state` and `numeric_state`, `value_template`, `time`'s `at`), beside the
+common `enabled` (`helpers/config_validation.py:1964`) and
+`wait_for_trigger`'s `timeout` (`:2086`); the check refuses all of them
+by their form. A string of the entity-id form in `from`,
 `to`, `id`, `alias` or `attribute` is refused: Core compares `from` and
 `to` with the state as text (`helpers/event.py:1758-1769`), and the
 check does not guess.
