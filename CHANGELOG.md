@@ -434,7 +434,10 @@ All notable changes to ha-airlock are recorded here. The format follows
   every entity it names, by the very functions a write passes. An item
   is *allowed* (with its entities and the rules that allowed each),
   *flagged* (with the decision, the rule and the place), *undecided*
-  (what could not be read is never shown as allowed) or *gone*. A client
+  (what could not be read is never shown as allowed); an object deleted in
+  Home Assistant, its entity gone with it, is left out and listed again
+  once it is back, one the editor's file no longer holds while its entity
+  stands is undecided. A client
   that is no longer approved has its items flagged (`client_unknown`); an
   object whose recorded entity is no longer in Home Assistant (renamed)
   is undecided; a state too large to put before the owner is flagged. An
@@ -445,6 +448,10 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- The card "What ha-airlock wrote that acts" showed an allowed item's
+  entities as empty bullets: `api/v1/written` sent their fields as `ID`,
+  `Name`, `Rules` and `Use`, the page reads `id`, `name`, `rules` and
+  `use`. Measured on the owner's instance with 0.35.0-dev (0.35.1-dev).
 - A configuration change Home Assistant accepted but could not confirm —
   a scene whose entity did not appear — was journalled as failed and
   could not be undone; one whose state could not be read back could not

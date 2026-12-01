@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"maps"
 	"net/http"
 	"slices"
 	"strings"
@@ -51,7 +52,35 @@ func (r *running) written(t *testing.T) []shownWritten {
 	if out.RulesHash == "" {
 		t.Fatal("api/v1/written names no rule set")
 	}
+	r.entityKeysAsThePageReadsThem(t)
 	return out.Written
+}
+
+// entityKeysAsThePageReadsThem asserts that every entity of the listing
+// carries its fields under the names the page reads (web/src/api.ts):
+// encoding/json matches names regardless of case, so decoding into
+// shownWritten alone would accept "ID" for "id", which the page does not.
+func (r *running) entityKeysAsThePageReadsThem(t *testing.T) {
+	t.Helper()
+	var raw struct {
+		Written []struct {
+			Entities []map[string]json.RawMessage `json:"entities"`
+		} `json:"written"`
+	}
+	r.listed(t, "/api/v1/written", &raw)
+	read := []string{"id", "name", "rules", "use"}
+	for _, item := range raw.Written {
+		for _, e := range item.Entities {
+			if _, ok := e["id"]; !ok {
+				t.Fatalf("api/v1/written: an entity without \"id\": %v", slices.Sorted(maps.Keys(e)))
+			}
+			for k := range e {
+				if !slices.Contains(read, k) {
+					t.Fatalf("api/v1/written: an entity field %q the page does not read", k)
+				}
+			}
+		}
+	}
 }
 
 // oneWritten reads the listing and asserts it holds exactly one item.
@@ -354,8 +383,9 @@ func TestServedWrittenItemThatCannotBeDecidedIsNeverAllowed(t *testing.T) {
 // The items are the objects whose change stands: a failed write makes
 // none; of two changes of one object the newer stands, and after its undo
 // the older; an edit in Home Assistant shows as changed since, with its
-// row; an object Home Assistant no longer holds is gone; once every change
-// is undone there is no item.
+// row; an object the editor no longer holds is not decided while its
+// entity stands, left out once that is gone too, and listed again once it
+// is back; once every change is undone there is no item.
 func TestServedWrittenListsTheStandingChangeOfEachObject(t *testing.T) {
 	t.Parallel()
 	r, accessToken := startAutomationServer(t, map[string]string{automationKey: allowedAutomation(t)}, nil)
@@ -404,14 +434,31 @@ func TestServedWrittenListsTheStandingChangeOfEachObject(t *testing.T) {
 		t.Fatalf("after the newer is undone: %+v, want the older %s", item, older)
 	}
 
+	// The editor's file no longer holds the automation, but its entity is
+	// still there (moved to a package, say): it may still act, so it is
+	// not decided rather than left out.
 	r.home.Mu.Lock()
 	stored := r.home.Automations[automationKey]
 	delete(r.home.Automations, automationKey)
+	entries := r.home.CoreResults["config/entity_registry/get_entries"]
 	r.home.Mu.Unlock()
-	if item := r.oneWritten(t); item.State != "gone" {
-		t.Fatalf("an automation Home Assistant no longer holds: %+v, want gone", item)
+	if item := r.oneWritten(t); item.State != "undecided" || item.Change != older {
+		t.Fatalf("an automation the editor no longer holds whose entity stands: %+v, want the older undecided", item)
 	}
+	// Deleted the way Core's editor deletes: the entity goes with it.
+	r.home.Mu.Lock()
+	r.home.CoreResults["config/entity_registry/get_entries"] = strings.Replace(entries, `"automation.evening":`+storedAutomationEntry, `"automation.evening":null`, 1)
+	r.home.Mu.Unlock()
+	if items := r.written(t); len(items) != 0 {
+		t.Fatalf("an automation Home Assistant no longer holds is listed: %+v", items)
+	}
+	r.home.Mu.Lock()
+	r.home.CoreResults["config/entity_registry/get_entries"] = entries
+	r.home.Mu.Unlock()
 	r.putAutomation(stored)
+	if item := r.oneWritten(t); item.Change != older {
+		t.Fatalf("the automation back in Home Assistant: %+v, want the older %s listed again", item, older)
+	}
 
 	if got := r.undo(t, older); got.status != http.StatusOK {
 		t.Fatalf("undo the older: status %d: %s", got.status, got.body)

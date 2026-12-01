@@ -23,7 +23,7 @@ function why(w: WrittenItem): string {
 
 // The scenes, scripts and automations ha-airlock wrote that still stand,
 // each decided by the server as a repeated write of its present state
-// would be: flagged first, then undecided, allowed and gone, as the server
+// would be: flagged first, then undecided and allowed, as the server
 // orders them. The view decides nothing; undo is the changes view's, with
 // the standing change. Lit binds every value as text, never as markup.
 export class AirlockWritten extends LitElement {
@@ -249,7 +249,7 @@ export class AirlockWritten extends LitElement {
             </div>
           </details>`
         : nothing}
-      ${w.state !== "gone" && !w.changed_since
+      ${!w.changed_since
         ? html`<button ?disabled=${this.busy !== ""} @click=${() => void this.undo(w.change)}>
             ${this.busy === w.change ? t("changes.button.undoing") : t("changes.button.undo")}
           </button>`

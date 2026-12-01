@@ -63,9 +63,18 @@ type writtenItem struct {
 	Place        string            `json:"place,omitempty"`
 	Reason       string            `json:"reason,omitempty"`
 	Rules        []string          `json:"rules"`
-	Entities     []approval.Entity `json:"entities"`
+	Entities     []writtenEntity   `json:"entities"`
 	ChangedSince bool              `json:"changed_since"`
 	View         *ChangeView       `json:"view,omitempty"`
+}
+
+// writtenEntity is an entity an allowed item names, under the field names
+// the page reads: approval.Entity carries no JSON names of its own.
+type writtenEntity struct {
+	ID    string   `json:"id"`
+	Name  string   `json:"name,omitempty"`
+	Rules []string `json:"rules,omitempty"`
+	Use   string   `json:"use,omitempty"`
 }
 
 // written lists what ha-airlock wrote that acts, decided by the rules in
@@ -90,14 +99,15 @@ func (a *API) written(w http.ResponseWriter, r *http.Request, _ string) {
 		item := writtenItem{
 			Kind: it.Kind, Object: it.Object, Key: it.Key, Change: it.Change, Time: it.Time.UTC(),
 			Client: it.Client, ClientName: names[it.Client], Tool: it.Tool, State: it.State,
-			Decision: it.Decision, Place: it.Place, Reason: it.Reason, Rules: it.Rules, Entities: it.Entities,
+			Decision: it.Decision, Place: it.Place, Reason: it.Reason, Rules: it.Rules,
 			ChangedSince: it.ChangedSince,
 		}
 		if item.Rules == nil {
 			item.Rules = []string{}
 		}
-		if item.Entities == nil {
-			item.Entities = []approval.Entity{}
+		item.Entities = make([]writtenEntity, 0, len(it.Entities))
+		for _, e := range it.Entities {
+			item.Entities = append(item.Entities, writtenEntity{ID: e.ID, Name: e.Name, Rules: e.Rules, Use: e.Use})
 		}
 		if len(it.Present) != 0 {
 			item.View = viewOf(&approval.Difference{Kind: it.Kind, Object: it.Object, Before: it.Held, After: it.Present})
