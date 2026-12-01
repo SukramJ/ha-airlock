@@ -459,8 +459,32 @@ All notable changes to ha-airlock are recorded here. The format follows
   second press, whose text says what the undo does in Home Assistant
   (0.36.0-dev).
 
+- The page in three groups: *Waiting* (status, approvals), *What
+  happened* (what ha-airlock wrote, the changes, the audit log) and *What
+  may happen* (clients, rules, rules in force, what-if). The changes, the
+  audit log and the rules in force start collapsed (0.37.0-dev).
+- Long lists are paged by the server, with one pager on the page:
+  `api/v1/audit` takes `limit` (25 by default, at most 200) and the
+  filters `decision`, `client` and `tool`, which the server applies to the
+  whole log; the chain is checked whatever the filter. `api/v1/in-force`
+  takes `after`, `limit` (50, at most 200) and an id search `q`, and
+  answers a `total`; `api/v1/changes` takes `before` and `limit` (25, at
+  most 200) (0.37.0-dev).
+- Areas by name: the rules in force show each row's area name and offer
+  the areas by name in a select, read from the area registry the gate
+  already reads for its decisions; every filter and decision stays on the
+  area's id (0.37.0-dev).
+- A change is titled by its object's names, before and after, read from
+  the recorded states: "automation A → B changed (automation.x)"
+  (0.37.0-dev).
+
 ### Fixed
 
+- A standing change of a scene, script or automation the editor no
+  longer holds was listed as undecided when another object had since taken
+  its entity id. The entity's unique id must now be the change's editor
+  key, else the object is gone and the change is not listed. Measured on
+  the owner's instance with 0.36.0-dev (0.37.0-dev).
 - The card "What ha-airlock wrote that acts" showed an allowed item's
   entities as empty bullets: `api/v1/written` sent their fields as `ID`,
   `Name`, `Rules` and `Use`, the page reads `id`, `name`, `rules` and

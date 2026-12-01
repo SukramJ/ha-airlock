@@ -12,6 +12,7 @@
 package resolve
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -42,9 +43,13 @@ type device struct {
 	Parent      *string             `json:"parent_device_id"`
 }
 
-// area is an area as config/area_registry/list gives it.
+// area is an area as config/area_registry/list gives it. Every item
+// carries its name (components/config/area_registry.py:27-38,
+// helpers/area_registry.py:88-104 @cb180946f06); it is shown, never
+// decided on.
 type area struct {
 	ID      string   `json:"area_id"`
+	Name    string   `json:"name"`
 	FloorID *string  `json:"floor_id"`
 	Labels  []string `json:"labels"`
 }
@@ -119,6 +124,11 @@ type entry struct {
 	OriginalDeviceClass *string  `json:"original_device_class"`
 	Platform            string   `json:"platform"`
 	EntityCategory      *string  `json:"entity_category"`
+	// UniqueID is kept as it came: Core declares it a string but does not
+	// enforce that (helpers/entity_registry.py:268, :1271-1287
+	// @cb180946f06), and one entry of another type must not fail the
+	// decode of every entry beside it.
+	UniqueID json.RawMessage `json:"unique_id"`
 }
 
 // Placement is what a call sets that a selector reads. A nil field is not
@@ -297,6 +307,35 @@ func (r *Registries) Forwards(t rules.Target) bool {
 		return r.forwarding[t.ID]
 	}
 	return slices.Contains(forwardingIntegrations, t.Integration)
+}
+
+// AreaName is an area as the page names it: its id, which every rule and
+// decision uses, and the name the owner gave it.
+type AreaName struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+}
+
+// Areas returns every area of the registry, sorted by name, then id.
+func (r *Registries) Areas() []AreaName {
+	out := make([]AreaName, 0, len(r.areas))
+	for _, a := range r.areas {
+		out = append(out, AreaName{ID: a.ID, Name: a.Name})
+	}
+	slices.SortFunc(out, func(a, b AreaName) int {
+		if c := cmp.Compare(a.Name, b.Name); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.ID, b.ID)
+	})
+	return out
+}
+
+// AreaName returns the name of the area, and false for an area the
+// registry does not hold.
+func (r *Registries) AreaName(id string) (string, bool) {
+	a, ok := r.areas[id]
+	return a.Name, ok
 }
 
 // Area resolves an area of the registry.

@@ -228,8 +228,12 @@ shown the new difference.
 
 The ha-airlock page in Home Assistant has a card **Configuration changes**.
 It lists every change the journal holds,
-newest first, each with what was there before and after, field by field.
-The page reads them from `api/v1/changes`; **Undo** sends the change's id
+newest first, each with what was there before and after, field by field,
+titled by the object's name before and after where the recorded states
+carry one. The page reads them from `api/v1/changes`, 25 at a time
+(`limit`, at most 200); `before` names the change after which a page
+starts and `older` the cursor of the next page (empty when there is
+none); **Undo** sends the change's id
 to `api/v1/changes/undo`. It takes a second press: the first says what
 the undo does in Home Assistant (deletes what the change created, or
 restores what it changed), the second sends it.
@@ -289,9 +293,12 @@ names, by the same check a write passes. Each item is one of:
   shown as allowed.
 
 An object deleted in Home Assistant (no longer in the editor's file and
-its entity gone) is not listed: it acts no more. One the editor's file no
-longer holds while its entity is still there (moved into a package, for
-example) may still run and is **not decided**. The change stays in the
+its entity gone) is not listed: it acts no more. Neither is one whose
+entity id another object has taken since: the entity's unique id in Home
+Assistant's entity registry is no longer the key the change wrote under.
+One the editor's file no longer holds while its entity is still there
+under the same key (moved into a package, for example) may still run and
+is **not decided**. The change stays in the
 journal either way, so an object that comes back, for example from a
 restored backup, is listed and decided again.
 

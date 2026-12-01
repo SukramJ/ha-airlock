@@ -128,7 +128,7 @@ func TestAnEmptyJournalIsAnEmptyList(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, rulestore.View{}, false)
 	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/changes", "", nil)
-	if strings.TrimSpace(string(data)) != `{"changes":[]}` {
+	if strings.TrimSpace(string(data)) != `{"changes":[],"older":""}` {
 		t.Fatalf("got %s", data)
 	}
 }

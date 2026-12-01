@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/url"
 	"slices"
@@ -258,6 +259,58 @@ func TestServedInForceShowsALockRaisedToAsk(t *testing.T) {
 	}
 	if c := shown.Rows[0].Classes["control"]; c.Effect != "ask" || !c.Raised || !slices.Equal(c.Rules, []string{"locks"}) {
 		t.Fatalf("the lock's control cell is %+v", c)
+	}
+}
+
+// The page names an area as the owner does, from the area registry the
+// gate reads for its decisions, while every rule decides on the id: after
+// the area is renamed in Home Assistant the row shows the new name and the
+// cell decided by a rule over the area's id is unchanged.
+func TestServedInForceNamesTheAreaAndDecidesByItsId(t *testing.T) {
+	t.Parallel()
+	light := `{"entity_id":"light.cellar","labels":[],"device_id":null,"area_id":"cellar","platform":"demo","name":null,` +
+		`"original_name":"Cellar","device_class":null,"original_device_class":null,"entity_category":null}`
+	areas := func(name string) string {
+		return `[{"area_id":"cellar","name":"` + name + `","floor_id":null,"labels":[]},{"area_id":"attic","name":"Attic","floor_id":null,"labels":[]}]`
+	}
+	r := startRegistryServer(t, []string{rule("cellar", `{}`, `{"areas":["cellar"]}`, "control", "allow")}, map[string]string{
+		"config/entity_registry/get_entries": `{"light.cellar":` + light + `}`,
+		"config/entity_registry/list":        `[` + light + `]`,
+		"config/area_registry/list":          areas("Keller"),
+	}, nil)
+	r.authorize(t, "local")
+
+	type named struct {
+		Rows []struct {
+			Area     string `json:"area"`
+			AreaName string `json:"area_name"`
+		} `json:"rows"`
+		Areas []struct {
+			ID   string `json:"id"`
+			Name string `json:"name"`
+		} `json:"areas"`
+	}
+	for _, name := range []string{"Keller", "Basement"} {
+		r.home.Mu.Lock()
+		r.home.CoreResults["config/area_registry/list"] = areas(name)
+		r.home.Mu.Unlock()
+		status, shown, body := r.inForce(t, "&area=cellar")
+		if status != http.StatusOK || len(shown.Rows) != 1 {
+			t.Fatalf("%s: in-force: status %d: %s", name, status, body)
+		}
+		if c := shown.Rows[0].Classes["control"]; c.Effect != "allow" || !slices.Equal(c.Rules, []string{"cellar"}) {
+			t.Errorf("%s: the control cell is %+v, want allowed by the rule over the area's id", name, c)
+		}
+		var got named
+		if err := json.Unmarshal([]byte(body), &got); err != nil {
+			t.Fatal(err)
+		}
+		if row := got.Rows[0]; row.Area != "cellar" || row.AreaName != name {
+			t.Errorf("row area %q named %q, want cellar named %q", row.Area, row.AreaName, name)
+		}
+		if fmt.Sprint(got.Areas) != "[{attic Attic} {cellar "+name+"}]" {
+			t.Errorf("areas %v, want every area by name", got.Areas)
+		}
 	}
 }
 

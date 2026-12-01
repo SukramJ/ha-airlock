@@ -11,12 +11,21 @@ import (
 	"io"
 	"log/slog"
 	"net/http"
+	"slices"
 	"sort"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
+)
+
+// changesPageSize is the number of changes a list request returns when it
+// names no limit; changesPageMax bounds the limit it may name.
+const (
+	changesPageSize = 25
+	changesPageMax  = 200
 )
 
 // Changes are the configuration changes that were made, newest first, and
@@ -34,7 +43,11 @@ type ChangeView struct {
 	Kind   string `json:"kind"`
 	Object string `json:"object,omitempty"`
 	Name   string `json:"name,omitempty"`
-	Note   string `json:"note,omitempty"`
+	// NameBefore and NameAfter are the object's name in each state, read
+	// from the state itself; empty where the state has none.
+	NameBefore string `json:"name_before,omitempty"`
+	NameAfter  string `json:"name_after,omitempty"`
+	Note       string `json:"note,omitempty"`
 	// Creation and Deletion say that one of the two states is absent.
 	Creation bool        `json:"creation"`
 	Deletion bool        `json:"deletion"`
@@ -61,6 +74,8 @@ func viewOf(d *approval.Difference) *ChangeView {
 		Kind: d.Kind, Object: d.Object, Name: d.Name,
 		Creation: len(d.Before) == 0, Deletion: len(d.After) == 0,
 	}
+	v.NameBefore, _ = nameOf(d.Kind, d.Before)
+	v.NameAfter, _ = nameOf(d.Kind, d.After)
 	before, beforeIsObject := fieldsOf(d.Before)
 	after, afterIsObject := fieldsOf(d.After)
 	if !beforeIsObject || !afterIsObject {
@@ -90,6 +105,34 @@ func viewOf(d *approval.Difference) *ChangeView {
 		})
 	}
 	return v
+}
+
+// nameOf returns the name a recorded state of the kind carries, "" where
+// it carries none: a script or an automation is named by its alias, a
+// helper, an area, a label, a scene or an entity by its name (an entity's
+// may be null), and no tool records a dashboard's. It reports whether it
+// knows the kind, so that a kind added without a case is found by a test.
+func nameOf(kind string, state json.RawMessage) (string, bool) {
+	var key string
+	switch catalog.Kind(kind) {
+	case catalog.KindHelper, catalog.KindArea, catalog.KindLabel, catalog.KindScene, catalog.KindEntity:
+		key = "name"
+	case catalog.KindScript, catalog.KindAutomation:
+		key = "alias"
+	case catalog.KindDashboard:
+		return "", true
+	default:
+		return "", false
+	}
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(state, &fields) != nil {
+		return "", true
+	}
+	var name string
+	if json.Unmarshal(fields[key], &name) != nil {
+		return "", true
+	}
+	return name, true
 }
 
 // fieldsOf returns the fields of a state that is a JSON object, each value
@@ -131,15 +174,34 @@ type madeChange struct {
 	Change   *ChangeView `json:"change"`
 }
 
-// changeList returns every change the journal holds, newest first.
-func (a *API) changeList(w http.ResponseWriter, _ *http.Request, _ string) {
+// changeList returns the changes the journal holds, newest first, one page
+// at a time: the page after the change named by before, at most limit
+// long. A change the journal does not hold cannot be paged from and
+// answers 400; older names the last change listed when more follow.
+func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
+	q := r.URL.Query()
+	limit, ok := pageLimit(q.Get("limit"), changesPageSize, changesPageMax)
+	if !ok {
+		writeError(w, http.StatusBadRequest, KeyPageLimit)
+		return
+	}
+	made := a.changes.List()
+	start := 0
+	if before := q.Get("before"); before != "" {
+		i := slices.IndexFunc(made, func(c changes.Change) bool { return c.ID == before })
+		if i < 0 {
+			writeError(w, http.StatusBadRequest, KeyChangeCursor)
+			return
+		}
+		start = i + 1
+	}
+	end := min(start+limit, len(made))
 	names := map[string]string{}
 	for _, c := range a.clients.Approved() {
 		names[c.ID] = c.Name
 	}
-	made := a.changes.List()
-	out := make([]madeChange, 0, len(made))
-	for i := range made {
+	out := make([]madeChange, 0, end-start)
+	for i := start; i < end; i++ {
 		m := &made[i]
 		var undone *changes.Undo
 		if m.Undone != nil {
@@ -151,9 +213,14 @@ func (a *API) changeList(w http.ResponseWriter, _ *http.Request, _ string) {
 			Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held()}),
 		})
 	}
+	older := ""
+	if end < len(made) && end > start {
+		older = made[end-1].ID
+	}
 	writeJSON(w, struct {
 		Changes []madeChange `json:"changes"`
-	}{out})
+		Older   string       `json:"older"`
+	}{out, older})
 }
 
 // undo takes a change back for the administrator the guard names. A change

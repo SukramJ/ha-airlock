@@ -247,15 +247,32 @@ type Page struct {
 // maxPage bounds the number of records one Read returns.
 const maxPage = 500
 
-// Read returns up to limit records older than the one numbered before,
-// newest first; before 0 starts at the newest record.
+// Filter selects records by what the gate recorded. An empty field selects
+// every value; a set field selects records that carry exactly that value.
+type Filter struct {
+	Decision string
+	Client   string
+	Tool     string
+}
+
+// Matches reports whether the record's entry is one the filter selects.
+func (f Filter) Matches(e *Entry) bool {
+	return (f.Decision == "" || e.Decision == f.Decision) &&
+		(f.Client == "" || e.Client == f.Client) &&
+		(f.Tool == "" || e.Tool == f.Tool)
+}
+
+// Read returns up to limit records older than the one numbered before that
+// the filter selects, newest first; before 0 starts at the newest record.
+// The filter is applied to the whole log, so a page that holds fewer than
+// limit records holds every older match there is.
 //
 // Every Read verifies the whole chain and compares its end with the last
 // line this Log wrote. A file that was changed, or cut short, while the
 // server runs is therefore reported, with an error wrapped around
 // ErrBroken; the page then holds the records up to the break. Lines appended
 // while Read runs are not part of its page.
-func (l *Log) Read(ctx context.Context, before uint64, limit int) (Page, error) {
+func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter) (Page, error) {
 	limit = min(max(limit, 1), maxPage)
 	// What this Log has written is the anchor: reading stops there, so a
 	// line being written right now is never seen half.
@@ -279,7 +296,9 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int) (Page, error) 
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("read audit log: %w", err)
 		}
-		if before != 0 && r.Seq >= before {
+		// The chain is verified over every line whatever the filter: a
+		// filter narrows what is returned, never what is checked.
+		if (before != 0 && r.Seq >= before) || !filter.Matches(&r.Entry) {
 			return nil
 		}
 		if len(ring) < limit {

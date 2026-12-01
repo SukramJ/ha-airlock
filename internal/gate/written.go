@@ -268,8 +268,9 @@ func (read *writtenRead) judge(g *Gate, set []rules.Rule) []Written {
 
 // settleVanished decides the items whose object the editor no longer
 // holds, by the registries read for the listing: left out where the entity
-// is gone too (or was never learned), undecided where it stands or the
-// registries could not be read.
+// is gone too (or was never learned) or now stands for another key,
+// undecided where it stands for the change's key or the registries could
+// not be read.
 func settleVanished(items []Written, vanished []int, snap *resolve.Snapshot, err error) []Written {
 	gone := map[int]bool{}
 	for _, at := range vanished {
@@ -278,6 +279,12 @@ func settleVanished(items []Written, vanished []int, snap *resolve.Snapshot, err
 		case err != nil:
 			*item = undecided(*item, err)
 		case item.Object == "" || !snap.Exists(item.Object):
+			gone[at] = true
+		case item.Key != "" && !snap.StandsFor(item.Object, item.Key):
+			// The entity id stands, but for another object: one created
+			// since under another key, or one without a key at all, as a
+			// YAML automation without an id has no registry entry
+			// (helpers/entity_platform.py:1049 @cb180946f06).
 			gone[at] = true
 		default:
 			*item = undecided(*item, errors.New("Home Assistant's editor no longer holds it, but its entity "+item.Object+" is still there"))

@@ -75,17 +75,23 @@ to a log that fails it.
 
 ## Reading the log in Home Assistant
 
-The ha-airlock page in Home Assistant has a card "Audit log". It shows the records newest first, a hundred at a
+The ha-airlock page in Home Assistant has a card "Audit log". It shows the records newest first, 25 at a
 time, to administrators only, with "Older records" and "Newest" to page
-through them. Times are shown in the browser's time zone, the UTC time
+through them, and filters by decision, client and tool. A filter is
+applied by the server to the whole log, so a page with nothing on it
+means no record matches, not that none matches on that page. Times are shown in the browser's time zone, the UTC time
 the log holds when the pointer rests on one. Arguments longer than 400 characters are
 shortened on the page; the file holds them in full. A list the rules
 filtered shows its count beside the decision: "filtered · 3 omitted";
 the rules that set a decision are named below it.
 
-The page reads the same records as JSON from `api/v1/audit`, a hundred
-at a time, newest first; `?before=N` returns the ones older than record
-`N`, and `older` names the `N` of the next page (0 when there is none).
+The page reads the same records as JSON from `api/v1/audit`, newest
+first: `?limit=` records at a time (25 when it names none, at most 200),
+`?before=N` returns the ones older than record `N`, and `older` names the
+`N` of the next page (0 when there is none). `?decision=`, `?client=` and
+`?tool=` return only the records with exactly that value. The whole chain
+is checked whatever the filter: a break is reported even when the
+filter selects none of the records around it.
 Each record holds `seq`, `time`, `hash` and the fields of `entry` above,
 in full. The route answers only an administrator, through Ingress, with
 the token the page carries.

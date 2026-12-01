@@ -385,8 +385,8 @@ func TestServedWrittenItemThatCannotBeDecidedIsNeverAllowed(t *testing.T) {
 // none; of two changes of one object the newer stands, and after its undo
 // the older; an edit in Home Assistant shows as changed since, with its
 // row; an object the editor no longer holds is not decided while its
-// entity stands, left out once that is gone too, and listed again once it
-// is back; once every change is undone there is no item.
+// entity stands, left out once that is gone too or stands for another
+// editor key, and listed again once it is back; once every change is undone there is no item.
 func TestServedWrittenListsTheStandingChangeOfEachObject(t *testing.T) {
 	t.Parallel()
 	r, accessToken := startAutomationServer(t, map[string]string{automationKey: allowedAutomation(t)}, nil)
@@ -452,6 +452,14 @@ func TestServedWrittenListsTheStandingChangeOfEachObject(t *testing.T) {
 	r.home.Mu.Unlock()
 	if items := r.written(t); len(items) != 0 {
 		t.Fatalf("an automation Home Assistant no longer holds is listed: %+v", items)
+	}
+	// Another automation has since taken the entity id: the entity stands,
+	// but under another editor key, so the object of the change is gone.
+	r.home.Mu.Lock()
+	r.home.CoreResults["config/entity_registry/get_entries"] = strings.Replace(entries, `"unique_id":"`+automationKey+`"`, `"unique_id":"1800000000000"`, 1)
+	r.home.Mu.Unlock()
+	if items := r.written(t); len(items) != 0 {
+		t.Fatalf("an automation whose entity id another automation took is listed: %+v", items)
 	}
 	r.home.Mu.Lock()
 	r.home.CoreResults["config/entity_registry/get_entries"] = entries

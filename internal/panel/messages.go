@@ -33,9 +33,11 @@ const (
 
 	KeyAuditRecordNumber Key = "error.audit.record_number"
 	KeyAuditUnread       Key = "error.audit.unread"
+	KeyPageLimit         Key = "error.page.limit"
 
 	KeyChangeUnnamed       Key = "error.changes.unnamed"
 	KeyChangeUnknown       Key = "error.changes.unknown"
+	KeyChangeCursor        Key = "error.changes.cursor"
 	KeyUndoUndone          Key = "error.changes.undone"
 	KeyUndoNotMade         Key = "error.changes.not_made"
 	KeyUndoNotUndoable     Key = "error.changes.not_undoable"
@@ -98,9 +100,11 @@ var english = map[Key]string{
 
 	KeyAuditRecordNumber: "That is not a record number.",
 	KeyAuditUnread:       "The audit log could not be read.",
+	KeyPageLimit:         "That is not a number of entries per page.",
 
 	KeyChangeUnnamed:       "Name the change.",
 	KeyChangeUnknown:       "The journal holds no such change.",
+	KeyChangeCursor:        "The journal holds no such change to list the older ones from.",
 	KeyUndoUndone:          "Not undone: the change was undone already.",
 	KeyUndoNotMade:         "Not undone: the change was not made; there is nothing to undo.",
 	KeyUndoNotUndoable:     "Not undone: this change cannot be undone by this server.",

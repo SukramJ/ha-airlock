@@ -152,6 +152,8 @@ export type ClassName = (typeof classNames)[number];
 export interface Row {
   entity_id: string;
   area: string;
+  // area_name is the area's name in Home Assistant, absent where it has none.
+  area_name?: string;
   domain: string;
   classes: Partial<Record<ClassName, Cell>>;
 }
@@ -161,11 +163,24 @@ export interface ClientRef {
   profile: string;
 }
 
+// An area Home Assistant knows: its id, which every filter and decision
+// uses, and the name the owner knows it by.
+export interface Area {
+  id: string;
+  name: string;
+}
+
+// One page of the rules in force. total counts the rows the filters match
+// over all pages; next is the cursor of the following page, "" when this
+// is the last; areas fills the area filter.
 export interface InForce {
   rules_hash: string;
   client: ClientRef;
   list_runs: Cell;
   rows: Row[] | null;
+  total: number;
+  next: string;
+  areas: Area[] | null;
 }
 
 export interface RuleMatch {
@@ -178,6 +193,8 @@ export interface Target {
   in_registry: boolean;
   devices: string[] | null;
   area: string;
+  // area_name is the area's name in Home Assistant, absent where it has none.
+  area_name?: string;
   floor: string;
   labels: string[] | null;
   device_class: string;
@@ -261,16 +278,29 @@ export function postRevoke(grant: string): Promise<{ grant: string; revoked: boo
   return postJSON<{ grant: string; revoked: boolean }>("api/v1/clients/revoke", { grant });
 }
 
-// The filters go to the server, which decides what a row is; an empty filter
-// is not sent.
-export function getInForce(client: string, area: string, domain: string): Promise<InForce> {
+// The filters of the rules in force: area is an area id, q a part of an
+// entity id.
+export interface InForceFilter {
+  area: string;
+  domain: string;
+  q: string;
+}
+
+// setFilled sets each filter that is not empty; an empty filter is not sent.
+function setFilled(query: URLSearchParams, filter: object): void {
+  for (const [name, value] of Object.entries(filter)) {
+    if (typeof value === "string" && value !== "") {
+      query.set(name, value);
+    }
+  }
+}
+
+// The filters go to the server, which decides what a row is and applies
+// them to the whole list before it cuts a page; after is the cursor of the
+// page, "" for the first.
+export function getInForce(client: string, filter: InForceFilter, after: string): Promise<InForce> {
   const query = new URLSearchParams({ client });
-  if (area !== "") {
-    query.set("area", area);
-  }
-  if (domain !== "") {
-    query.set("domain", domain);
-  }
+  setFilled(query, { ...filter, after });
   return getJSON<InForce>(`api/v1/in-force?${query.toString()}`);
 }
 
@@ -343,9 +373,23 @@ export interface AuditPage {
   older: number;
 }
 
-// getAudit reads the records older than before; 0 reads the newest.
-export function getAudit(before: number): Promise<AuditPage> {
-  return getJSON<AuditPage>(before > 0 ? `api/v1/audit?before=${before}` : "api/v1/audit");
+// The filters of the audit log; the server applies them to the whole log.
+export interface AuditFilter {
+  decision: string;
+  client: string;
+  tool: string;
+}
+
+// getAudit reads the records older than before that match the filter; 0
+// reads the newest.
+export function getAudit(before: number, filter: AuditFilter): Promise<AuditPage> {
+  const query = new URLSearchParams();
+  if (before > 0) {
+    query.set("before", String(before));
+  }
+  setFilled(query, filter);
+  const text = query.toString();
+  return getJSON<AuditPage>(text ? `api/v1/audit?${text}` : "api/v1/audit");
 }
 
 // One field of a changed object, before and after, each as the JSON it is.
@@ -364,6 +408,10 @@ export interface ChangeView {
   kind: string;
   object?: string;
   name?: string;
+  // The object's name in the state before and after the change, read by the
+  // server from the recorded states; absent where a state names none.
+  name_before?: string;
+  name_after?: string;
   note?: string;
   creation: boolean;
   deletion: boolean;
@@ -387,11 +435,18 @@ export interface MadeChange {
   change: ChangeView;
 }
 
+// A page of the journal, newest first. older is the before of the next
+// page, "" when there is none.
 export interface ChangeList {
   changes: MadeChange[];
+  older: string;
 }
 
-export const getChanges = (): Promise<ChangeList> => getJSON<ChangeList>("api/v1/changes");
+// getChanges reads the changes older than the change before; "" reads the
+// newest.
+export function getChanges(before: string): Promise<ChangeList> {
+  return getJSON<ChangeList>(before ? `api/v1/changes?${new URLSearchParams({ before }).toString()}` : "api/v1/changes");
+}
 
 export function postUndo(id: string): Promise<{ id: string; undone: boolean }> {
   return postJSON<{ id: string; undone: boolean }>("api/v1/changes/undo", { id });
