@@ -423,6 +423,25 @@ All notable changes to ha-airlock are recorded here. The format follows
   where it cannot show them, and says `content_withheld`. A script may
   now hold `wait_for_trigger` with the same triggers. The rules page
   shows `configure:automation` for automation entities.
+- **The page flags what ha-airlock wrote that acts (ADR 0008, step 6).**
+  A card **What ha-airlock wrote that acts**, above the changes, lists
+  every scene, script and automation whose newest change through
+  ha-airlock was made and not undone, read from Home Assistant now by the
+  reader the undo uses, over a connection that passes reads only. Each is
+  decided as a repeated write of its present state would be, up to the
+  approval, under the rules in force and for the client that wrote it:
+  the object itself under `configure:<kind>`, then the content check and
+  every entity it names, by the very functions a write passes. An item
+  is *allowed* (with its entities and the rules that allowed each),
+  *flagged* (with the decision, the rule and the place), *undecided*
+  (what could not be read is never shown as allowed) or *gone*. A client
+  that is no longer approved has its items flagged (`client_unknown`); an
+  object whose recorded entity is no longer in Home Assistant (renamed)
+  is undecided; a state too large to put before the owner is flagged. An
+  edit made in Home Assistant since shows as its rows, and the undo is
+  not offered for it. The flag changes nothing in Home Assistant. The
+  listing is a view: nothing is audited, asked for or counted. New route
+  `GET api/v1/written`.
 
 ### Fixed
 
@@ -475,6 +494,12 @@ All notable changes to ha-airlock are recorded here. The format follows
   declaration, and every declaration to code that sends it.
 
 ### Changed
+
+- The journal of changes no longer cuts a change of a scene, a script or
+  an automation that was made and not undone: what it wrote runs, or runs
+  again once a newer change of its object is undone, and its flag must
+  not disappear. The other changes go first; the journal holds 200 of
+  them, and never drops the change it has just recorded.
 
 - **Times on the page are local.** The audit log, the changes and the
   applications show times in the browser's time zone and in the page's

@@ -101,6 +101,18 @@ func (f *fakeForecaster) WhatIf(_ context.Context, _ []rules.Rule, caller rules.
 	return f.forecast
 }
 
+// fakeWriter answers the listing of what was written with its items and
+// keeps the caller lookup it was given.
+type fakeWriter struct {
+	items    []gate.Written
+	callerOf func(string) (rules.Caller, error)
+}
+
+func (f *fakeWriter) Written(_ context.Context, _ []rules.Rule, callerOf func(string) (rules.Caller, error)) []gate.Written {
+	f.callerOf = callerOf
+	return f.items
+}
+
 type fakeAudit struct {
 	page   audit.Page
 	err    error
@@ -122,6 +134,7 @@ type fixture struct {
 	clients  *fakeClients
 	halt     *fakeSwitch
 	forecast *fakeForecaster
+	writer   *fakeWriter
 	prefs    *fakePrefs
 	server   *httptest.Server
 	log      *bytes.Buffer
@@ -135,7 +148,7 @@ func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 // newFixtureOn is newFixture over the Home Assistant given.
 func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.Core) *fixture {
 	t.Helper()
-	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, waiting: &fakeApprovals{}, clients: oneClient(), halt: &fakeSwitch{engaged: halted}, forecast: &fakeForecaster{}, prefs: &fakePrefs{}, log: &bytes.Buffer{}}
+	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, waiting: &fakeApprovals{}, clients: oneClient(), halt: &fakeSwitch{engaged: halted}, forecast: &fakeForecaster{}, writer: &fakeWriter{}, prefs: &fakePrefs{}, log: &bytes.Buffer{}}
 	logger := slog.New(slog.NewTextHandler(f.log, nil))
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
@@ -145,7 +158,7 @@ func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.C
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: "1.2.3-test", Halt: f.halt,
 		Rules: fakeRules{view}, Audit: f.audit, Core: core, Clients: f.clients, Changes: f.changes,
-		Approvals: f.waiting, Forecaster: f.forecast, Tools: catalog.All(), Prefs: f.prefs, Logger: logger,
+		Approvals: f.waiting, Forecaster: f.forecast, Writer: f.writer, Tools: catalog.All(), Prefs: f.prefs, Logger: logger,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -418,7 +431,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}
 	full := panel.Config{
 		Guard: guard, Version: "v", Halt: &fakeSwitch{}, Rules: fakeRules{}, Audit: &fakeAudit{},
-		Core: noCore{}, Clients: &fakeClients{}, Changes: &fakeChanges{}, Approvals: &fakeApprovals{}, Forecaster: &fakeForecaster{}, Tools: catalog.All(), Prefs: &fakePrefs{}, Logger: logger,
+		Core: noCore{}, Clients: &fakeClients{}, Changes: &fakeChanges{}, Approvals: &fakeApprovals{}, Forecaster: &fakeForecaster{}, Writer: &fakeWriter{}, Tools: catalog.All(), Prefs: &fakePrefs{}, Logger: logger,
 	}
 	for name, change := range map[string]func(*panel.Config){
 		"guard":      func(c *panel.Config) { c.Guard = nil },
@@ -430,6 +443,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		"changes":    func(c *panel.Config) { c.Changes = nil },
 		"approvals":  func(c *panel.Config) { c.Approvals = nil },
 		"forecaster": func(c *panel.Config) { c.Forecaster = nil },
+		"writer":     func(c *panel.Config) { c.Writer = nil },
 		"tools":      func(c *panel.Config) { c.Tools = nil },
 		"prefs":      func(c *panel.Config) { c.Prefs = nil },
 		"logger":     func(c *panel.Config) { c.Logger = nil },

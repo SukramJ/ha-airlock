@@ -229,19 +229,17 @@ func readingAll(named content.Named) content.Named {
 func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
 	args, after json.RawMessage, entry *audit.Entry,
 ) ([]approval.Entity, *Outcome) {
-	check := g.check(tool.Kind)
-	if check == nil {
-		entry.Decision, entry.Result = "content_unchecked", "refused: no content check is wired for the kind "+string(tool.Kind)
+	named, refusal := g.checkContent(tool.Kind, after)
+	switch {
+	case refusal != nil && refusal.decision == "content_unchecked":
+		entry.Decision, entry.Result = refusal.decision, "refused: "+refusal.reason
 		return nil, &Outcome{Message: "ha-airlock cannot read what this configuration would do, so it writes none"}
-	}
-	named, refusal := check(after)
-	if refusal != nil {
-		message, _ := redact.String(refusal.Error())
-		entry.Decision, entry.Result = "content_refused", "refused: "+message
-		if !given(args, refusal.Place) {
+	case refusal != nil:
+		entry.Decision, entry.Result = refusal.decision, "refused: "+refusal.reason
+		if !given(args, refusal.place) {
 			return nil, &Outcome{Message: storedRefused}
 		}
-		return nil, &Outcome{Message: "this configuration is refused: " + message}
+		return nil, &Outcome{Message: "this configuration is refused: " + refusal.reason}
 	}
 	entities, place, v, err := g.decideNamed(ctx, core, set, caller, named)
 	switch {
@@ -265,6 +263,29 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 	return entities, nil
 }
 
+// contentRefusal is why the check of a kind stops configuration: the
+// decision, the place the reason lies in, and the reason, redacted.
+type contentRefusal struct {
+	decision, place, reason string
+}
+
+// checkContent is the first part of deciding configuration that acts by
+// its content: the check of its kind reads which entities it names, or
+// refuses it. A kind without a check is refused: fail closed. A write and
+// the page's listing of what was written both pass it.
+func (g *Gate) checkContent(kind catalog.Kind, state json.RawMessage) (content.Named, *contentRefusal) {
+	check := g.check(kind)
+	if check == nil {
+		return content.Named{}, &contentRefusal{decision: "content_unchecked", reason: "no content check is wired for the kind " + string(kind)}
+	}
+	named, refusal := check(state)
+	if refusal != nil {
+		message, _ := redact.String(refusal.Error())
+		return content.Named{}, &contentRefusal{decision: "content_refused", place: refusal.Place, reason: message}
+	}
+	return named, nil
+}
+
 // decideNamed decides every entity the check of a configuration found, for
 // each use: its targets for control, what its conditions read for read.
 // It returns the entities with the rules that decided each, or the first
@@ -277,8 +298,23 @@ func (g *Gate) decideNamed(ctx context.Context, core catalog.Core, set []rules.R
 	if err != nil {
 		return nil, "", nil, err
 	}
-	refuse := func(id string, v Verdict) ([]approval.Entity, string, *Verdict, error) {
-		return nil, named.Places[id], &v, nil
+	if entities, place, refusal = judgeNamed(snap, set, caller, named); refusal != nil {
+		return nil, place, refusal, nil
+	}
+	nameEntities(ctx, core, entities)
+	return entities, "", nil, nil
+}
+
+// judgeNamed is the second part of deciding configuration that acts by its
+// content: every entity the check named, decided in a snapshot read for
+// them, in this order per entity and use: the lock minimum, an entity Home
+// Assistant does not know, the rules. It returns the entities with the
+// rules that decided each, or the first refusal with its place. A write
+// and the page's listing of what was written both pass it.
+func judgeNamed(snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller, named content.Named,
+) (entities []approval.Entity, place string, refusal *Verdict) {
+	refuse := func(id string, v Verdict) ([]approval.Entity, string, *Verdict) {
+		return nil, named.Places[id], &v
 	}
 	for _, use := range []struct {
 		class rules.Class
@@ -305,16 +341,23 @@ func (g *Gate) decideNamed(ctx context.Context, core catalog.Core, set []rules.R
 			entities = append(entities, approval.Entity{ID: id, Rules: v.Deciding, Use: string(use.class)})
 		}
 	}
-	// The names are Home Assistant's, for the page; one that cannot be
-	// read decides nothing.
+	return entities, "", nil
+}
+
+// nameEntities gives the entities the names Home Assistant shows, for the
+// page; one that cannot be read decides nothing.
+func nameEntities(ctx context.Context, core catalog.Core, entities []approval.Entity) {
+	ids := make([]string, 0, len(entities))
+	for i := range entities {
+		ids = append(ids, entities[i].ID)
+	}
 	shown := map[string]string{}
-	for _, n := range names(ctx, core, ids) {
+	for _, n := range names(ctx, core, union(ids, nil)) {
 		shown[n.ID] = n.Name
 	}
 	for i := range entities {
 		entities[i].Name = shown[entities[i].ID]
 	}
-	return entities, "", nil, nil
 }
 
 // union returns the ids of a and b, each once, sorted.

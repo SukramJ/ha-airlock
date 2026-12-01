@@ -4,9 +4,10 @@ Status: accepted, 2026-11-30. The owner decided eight points, named at
 the end of *Context*. Supersedes ADR 0006's sections *Configuration that
 acts* and *Dashboards*, and steps 3 to 5 of its *Order of building*. The
 rest of ADR 0006 stands, its *Never* list included: the difference, the
-binding to the state before, the journal and undo. Steps 1 (the
-confinement to declared endpoints) and 2 (scenes, planned in
-`notes/adr0008-step2-plan.md`) are built; the others are not. The
+binding to the state before, the journal and undo. Steps 1 to 6 are
+built, each planned in `notes/adr0008-step<n>-plan.md` (step 4 with
+step 3); step 6 also keeps every change that acts, was made and is not
+undone in the journal beyond its ring. Step 7 is not built. The
 decision brief is `notes/adr0008-acting-configuration-brief.md`. The
 reference facts are in `notes/adr0008-fact-note.md`, read by Fable at
 these commits:
@@ -484,7 +485,7 @@ before the next begins.
 | 3 | The content check, a pure package: actions and conditions; triggers with step 5 | One case per `ACTIONS_MAP` key and per condition kind; an unknown key, a step with two keys and every template position are refused | the branch that refuses by default |
 | 4 | Scripts (built with step 3 in one change, 0.33.0) | A `shell_command` step, a domain mismatch, a target inside `data`, a `script.turn_on` and a service off the table are refused and audited | the lookup of the Never list, of the indirect domains and of the table |
 | 5 | Automations: the trigger check, `wait_for_trigger`, the refusal of blueprints (0.34.0) | One end-to-end test per refusal | the trigger check |
-| 6 | The page: what ha-airlock wrote that acts, flagged against today's rules | A written item shows as flagged after a rule is tightened | the flag computation |
+| 6 | The page: what ha-airlock wrote that acts, flagged against today's rules (0.35.0) | A written item shows as flagged after a rule is tightened; its decision and place are those of a repeated write | the call of the shared content decision |
 | 7 | Deleting, after a measured delete and undo | to be set with the step | — |
 
 ## Unverified

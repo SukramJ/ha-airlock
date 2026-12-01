@@ -5,6 +5,7 @@ package panel
 
 import (
 	"context"
+	"errors"
 	"log/slog"
 	"net/http"
 	"regexp"
@@ -33,21 +34,16 @@ func (a *API) caller(w http.ResponseWriter, id string) (rules.Caller, bool) {
 		writeError(w, http.StatusBadRequest, KeyClientUnnamed)
 		return rules.Caller{}, false
 	}
-	var profiles []string
-	for _, c := range a.clientsOf() {
-		if c.ID == id {
-			profiles = append(profiles, c.Profile)
-		}
-	}
-	switch len(profiles) {
-	case 0:
+	caller, err := callerIn(a.clientsOf(), id)
+	switch {
+	case errors.Is(err, gate.ErrClientUnknown):
 		writeError(w, http.StatusNotFound, KeyClientUnknown)
 		return rules.Caller{}, false
-	case 1:
-		return rules.Caller{Profile: profiles[0], Client: id}, true
+	case err != nil:
+		writeError(w, http.StatusConflict, KeyClientProfiles)
+		return rules.Caller{}, false
 	}
-	writeError(w, http.StatusConflict, KeyClientProfiles)
-	return rules.Caller{}, false
+	return caller, true
 }
 
 // cell is what the gate decides for one class of call on one entity.

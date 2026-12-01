@@ -397,6 +397,37 @@ export function postUndo(id: string): Promise<{ id: string; undone: boolean }> {
   return postJSON<{ id: string; undone: boolean }>("api/v1/changes/undo", { id });
 }
 
+// An object of a kind that acts that ha-airlock wrote and that still
+// stands, decided by the server as a repeated write of it would be.
+// change is the standing change, which postUndo takes back. view lays the
+// state the change left (before) beside the state Home Assistant holds now
+// (after); it is absent for an object that is gone or could not be read.
+export interface WrittenItem {
+  kind: string;
+  object?: string;
+  key?: string;
+  change: string;
+  time: string;
+  client: string;
+  client_name?: string;
+  tool: string;
+  state: "allowed" | "flagged" | "undecided" | "gone";
+  decision?: string;
+  place?: string;
+  reason?: string;
+  rules: string[];
+  entities: { id: string; name?: string; rules?: string[]; use?: "control" | "read" }[];
+  changed_since: boolean;
+  view?: ChangeView;
+}
+
+export interface WrittenList {
+  rules_hash: string;
+  written: WrittenItem[];
+}
+
+export const getWritten = (): Promise<WrittenList> => getJSON<WrittenList>("api/v1/written");
+
 // An entity a waiting call acts on, with the state Home Assistant gives it
 // now; known is false when it gave none.
 export interface WaitingEntity {

@@ -386,6 +386,32 @@ func TestServedPageMountsTheApprovalsCardThatDecides(t *testing.T) {
 }
 
 // The page the server hands out is the only production caller of the
+// listing of what was written: it mounts its card, which reads
+// api/v1/written, and holds its words in both languages. Without this a
+// bundle that lost the card would leave a flag no one can see, with every
+// Go test green.
+func TestServedPageMountsTheWrittenCard(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	got := r.apiRequest(t, http.MethodGet, panel.AppPath+"/app.js", "admin-user-id", "system-admin", "")
+	if got.status != http.StatusOK {
+		t.Fatalf("app.js: status %d", got.status)
+	}
+	for _, want := range []string{
+		`<airlock-written></airlock-written>`, `customElements.define("airlock-written"`, `"api/v1/written"`,
+		`"written.state.flagged":"flagged: the rules in force would refuse it"`,
+		`"written.state.flagged":"markiert: die geltenden Regeln würden es verweigern"`,
+	} {
+		if !strings.Contains(got.body, want) {
+			t.Errorf("the served page lacks %s", want)
+		}
+	}
+	if !drawsText(got.body, "written.note", `"Scenes, scripts and automations ha-airlock wrote that still stand`) {
+		t.Error("the served page does not draw written.note")
+	}
+}
+
+// The page the server hands out is the only production caller of the
 // client routes: it mounts the applications card, which lists the waiting
 // requests and the grants, sends the code, the verdict and the profile,
 // and the grant to revoke. Without this a bundle that lost the card would

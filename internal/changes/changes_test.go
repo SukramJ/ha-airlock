@@ -277,3 +277,128 @@ func TestKeyAndUnconfirmedAreKeptOnDisk(t *testing.T) {
 		t.Fatalf("after reopening: %+v", got)
 	}
 }
+
+func automation(key string) changes.Change {
+	return changes.Change{
+		Client: "https://client.test/metadata.json", Tool: "automation_update", Kind: "automation",
+		Object: "automation." + key, Key: key, Acts: true,
+		Before: json.RawMessage(`{"alias":"Old"}`), After: json.RawMessage(`{"alias":"New"}`),
+	}
+}
+
+func listed(j *changes.Journal, id string) bool {
+	list := j.List()
+	for i := range list {
+		if list[i].ID == id {
+			return true
+		}
+	}
+	return false
+}
+
+func TestStandingChangeThatActsOutlivesTheRingUntilItNoLongerStands(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "changes.json")
+	j := open(t, path)
+	standing, err := j.Record(ctx, automation("evening"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Control: a change of a helper recorded at the same time is cut.
+	helper, err := j.Record(ctx, update("guest_mode"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range changes.Keep {
+		if _, err := j.Record(ctx, update(fmt.Sprintf("other_%d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !listed(j, standing.ID) {
+		t.Fatal("a standing change that acts was cut after Keep later changes")
+	}
+	if listed(j, helper.ID) {
+		t.Fatal("control: a helper's change was not cut after Keep later changes")
+	}
+	if n := len(j.List()); n != changes.Keep {
+		t.Fatalf("the journal holds %d changes, want Keep: %d", n, changes.Keep)
+	}
+	if !listed(open(t, path), standing.ID) {
+		t.Fatal("the standing change is not on disk")
+	}
+
+	// A newer change of the object does not release the older: an undo of
+	// the newer makes the older stand again.
+	newer, err := j.Record(ctx, automation("evening"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for i := range changes.Keep {
+		if _, err := j.Record(ctx, update(fmt.Sprintf("next_%d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if !listed(j, standing.ID) || !listed(j, newer.ID) {
+		t.Fatal("a made change that acts and was not undone was cut while a newer one of its object stands")
+	}
+
+	// Once undone, a change is cut like any other.
+	for _, id := range []string{newer.ID, standing.ID} {
+		if err := j.MarkUndone(ctx, id, "admin"); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for i := range changes.Keep {
+		if _, err := j.Record(ctx, update(fmt.Sprintf("more_%d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if listed(j, newer.ID) || listed(j, standing.ID) {
+		t.Fatal("an undone change that acts was not cut")
+	}
+}
+
+// A change Record returns is in the journal, also where every older one
+// is kept because it acts and stands: the write that follows must be
+// undoable.
+func TestRecordKeepsTheChangeItRecordsWhenNothingElseCanBeCut(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	j := open(t, filepath.Join(t.TempDir(), "changes.json"))
+	for i := range changes.Keep {
+		if _, err := j.Record(ctx, automation(fmt.Sprintf("a%d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	recorded, err := j.Record(ctx, update("guest_mode"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, ok := j.Get(recorded.ID); !ok {
+		t.Fatal("Record returned a change the journal does not hold")
+	}
+}
+
+func TestStandingIsTheNewestMadeChangeOfEachObject(t *testing.T) {
+	t.Parallel()
+	acts := func(c *changes.Change) bool { return c.Kind == "automation" }
+	at := func(c changes.Change, id string) changes.Change { c.ID = id; return c }
+	failed := at(automation("a"), "3")
+	failed.Failed = "refused"
+	undone := at(automation("b"), "5")
+	undone.Undone = &changes.Undo{By: "admin"}
+	list := []changes.Change{
+		at(automation("a"), "1"), at(automation("a"), "2"), failed,
+		at(automation("b"), "4"), undone,
+		at(update("guest_mode"), "6"),
+	}
+	standing := changes.Standing(list, acts)
+	got := make([]string, 0, len(standing))
+	for i := range standing {
+		got = append(got, standing[i].ID)
+	}
+	if fmt.Sprint(got) != "[2 4]" {
+		t.Fatalf("standing = %v, want [2 4]: the newest made change of a, the change before b's undone one", got)
+	}
+}

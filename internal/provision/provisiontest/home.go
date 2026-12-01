@@ -109,6 +109,8 @@ type Home struct {
 	FailConfigReads int
 	// failingReads counts down FailConfigReads once a POST has run.
 	failingReads int
+	// FailConfigGets answers every GET of a configuration store 500.
+	FailConfigGets bool
 }
 
 // configStore is one of Core's configuration editors the stand-in keeps.
@@ -326,8 +328,8 @@ func (h *Home) config(w http.ResponseWriter, r *http.Request, store *configStore
 	stored, exists := items[key]
 	switch r.Method {
 	case http.MethodGet:
-		if h.failingReads > 0 {
-			h.failingReads--
+		if h.failingReads > 0 || h.FailConfigGets {
+			h.failingReads = max(h.failingReads-1, 0)
 			w.WriteHeader(http.StatusInternalServerError)
 			return
 		}

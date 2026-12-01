@@ -81,6 +81,8 @@ type Journal interface {
 	Settle(ctx context.Context, id, object, failed string, left json.RawMessage) error
 	Unconfirm(ctx context.Context, id, reason string) error
 	Get(id string) (changes.Change, bool)
+	// List returns the changes, newest first.
+	List() []changes.Change
 	MarkUndone(ctx context.Context, id, by string) error
 }
 
@@ -851,7 +853,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	// not made. The record is written even if the caller has gone away.
 	recorded, err := g.journal.Record(context.WithoutCancel(ctx), changes.Change{
 		Client: caller.Client, Tool: tool.Name, Kind: string(tool.Kind), Object: plan.Object, Key: plan.Key,
-		Before: plan.Before, After: plan.After,
+		Before: plan.Before, After: plan.After, Acts: tool.Kind.Acts(),
 	})
 	if err != nil {
 		entry.Result = "refused: the change could not be recorded in the journal"
