@@ -16,9 +16,11 @@ import (
 
 // Writer lists the configuration that acts ha-airlock wrote and that still
 // stands, each decided as a repeated write of it would be by the rules
-// given. It reads only. *gate.Gate is one.
+// given, and says which of it a draft set would decide otherwise. It reads
+// only. *gate.Gate is one.
 type Writer interface {
 	Written(ctx context.Context, set []rules.Rule, callerOf func(client string) (rules.Caller, error)) []gate.Written
+	WrittenUnder(ctx context.Context, base, draft []rules.Rule, callerOf func(client string) (rules.Caller, error)) ([]gate.WrittenChange, error)
 }
 
 // errProfiles is a client whose grants differ in profile: what it wrote,
@@ -65,6 +67,7 @@ type writtenItem struct {
 	Rules        []string          `json:"rules"`
 	Entities     []writtenEntity   `json:"entities"`
 	ChangedSince bool              `json:"changed_since"`
+	Creation     bool              `json:"creation"`
 	View         *ChangeView       `json:"view,omitempty"`
 }
 
@@ -75,6 +78,54 @@ type writtenEntity struct {
 	Name  string   `json:"name,omitempty"`
 	Rules []string `json:"rules,omitempty"`
 	Use   string   `json:"use,omitempty"`
+}
+
+// writtenWould is an item of what ha-airlock wrote that a draft would
+// decide otherwise, as the rules check shows it: the state the set in force
+// gives it (From) and the one the draft gives it, with the draft's
+// decision, place and rules.
+type writtenWould struct {
+	Kind       string            `json:"kind"`
+	Object     string            `json:"object,omitempty"`
+	Key        string            `json:"key,omitempty"`
+	Change     string            `json:"change"`
+	Client     string            `json:"client"`
+	ClientName string            `json:"client_name,omitempty"`
+	From       gate.WrittenState `json:"from"`
+	State      gate.WrittenState `json:"state"`
+	Decision   string            `json:"decision,omitempty"`
+	Place      string            `json:"place,omitempty"`
+	Reason     string            `json:"reason,omitempty"`
+	Rules      []string          `json:"rules"`
+}
+
+// writtenWouldOf says what the draft would make of what ha-airlock wrote,
+// for every approved client's items, or why it could not be read.
+func (a *API) writtenWouldOf(ctx context.Context, base, draft []rules.Rule) ([]writtenWould, error) {
+	approved := a.clientsOf()
+	names := map[string]string{}
+	for _, c := range approved {
+		names[c.ID] = c.Name
+	}
+	ctx, cancel := context.WithTimeout(ctx, readTimeout)
+	defer cancel()
+	changed, err := a.writer.WrittenUnder(ctx, base, draft, func(id string) (rules.Caller, error) { return callerIn(approved, id) })
+	if err != nil {
+		return nil, err
+	}
+	out := make([]writtenWould, 0, len(changed))
+	for i := range changed {
+		it := &changed[i]
+		item := writtenWould{
+			Kind: it.Kind, Object: it.Object, Key: it.Key, Change: it.Change, Client: it.Client, ClientName: names[it.Client],
+			From: it.From, State: it.State, Decision: it.Decision, Place: it.Place, Reason: it.Reason, Rules: it.Rules,
+		}
+		if item.Rules == nil {
+			item.Rules = []string{}
+		}
+		out = append(out, item)
+	}
+	return out, nil
 }
 
 // written lists what ha-airlock wrote that acts, decided by the rules in
@@ -100,7 +151,7 @@ func (a *API) written(w http.ResponseWriter, r *http.Request, _ string) {
 			Kind: it.Kind, Object: it.Object, Key: it.Key, Change: it.Change, Time: it.Time.UTC(),
 			Client: it.Client, ClientName: names[it.Client], Tool: it.Tool, State: it.State,
 			Decision: it.Decision, Place: it.Place, Reason: it.Reason, Rules: it.Rules,
-			ChangedSince: it.ChangedSince,
+			ChangedSince: it.ChangedSince, Creation: it.Creation,
 		}
 		if item.Rules == nil {
 			item.Rules = []string{}

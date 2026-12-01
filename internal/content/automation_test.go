@@ -70,8 +70,8 @@ func TestAutomationCheckFindsEveryTemplateAndEveryEntity(t *testing.T) {
 				if !slices.Contains(named.Control, entity) && !slices.Contains(named.Read, entity) {
 					t.Errorf("an entity neither refused nor named: %s gave %+v", withEntity, named)
 				}
-				if named.Places[entity] == "" {
-					t.Errorf("no place for %s in %v", entity, named.Places)
+				if named.Places.Control[entity] == "" && named.Places.Read[entity] == "" {
+					t.Errorf("no place for %s in %+v", entity, named.Places)
 				}
 			})
 		}
@@ -137,7 +137,7 @@ func TestAutomationCheckRefusesWhatItCannotReadAtTheTop(t *testing.T) {
 	}
 }
 
-func TestAutomationNamesEachEntityByItsClass(t *testing.T) {
+func TestAutomationNamesEachEntityByItsClassAndPlacePerUse(t *testing.T) {
 	t.Parallel()
 	a := `{"triggers":[{"trigger":"state","entity_id":"input_boolean.t","to":"on"}],
 		"conditions":[{"condition":"state","entity_id":"binary_sensor.door","state":"off"}],
@@ -153,7 +153,15 @@ func TestAutomationNamesEachEntityByItsClass(t *testing.T) {
 	if want := []string{"binary_sensor.door", "input_boolean.t", "sensor.temp"}; !slices.Equal(named.Read, want) {
 		t.Errorf("Read = %v, want %v", named.Read, want)
 	}
-	if got := named.Places["sensor.temp"]; got != "actions[0].wait_for_trigger[0].entity_id" {
-		t.Errorf("Places[sensor.temp] = %q", got)
+	if got := named.Places.Read["sensor.temp"]; got != "actions[0].wait_for_trigger[0].entity_id" {
+		t.Errorf("Places.Read[sensor.temp] = %q", got)
+	}
+	// The helper is triggered on and targeted: a refusal for control
+	// names the target, one for read the trigger.
+	if got := named.Places.Control["input_boolean.t"]; got != "actions[1].target.entity_id" {
+		t.Errorf("Places.Control[input_boolean.t] = %q, want the target", got)
+	}
+	if got := named.Places.Read["input_boolean.t"]; got != "triggers[0].entity_id" {
+		t.Errorf("Places.Read[input_boolean.t] = %q, want the trigger", got)
 	}
 }

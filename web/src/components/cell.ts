@@ -57,3 +57,47 @@ export function renderCell(cell: Cell) {
         ? html`<span class="rules">${rules.join(", ")}</span>`
         : nothing}`;
 }
+
+// How the undo control is drawn in the cards that offer one.
+export const undoStyles = css`
+  .confirm {
+    color: var(--error-color);
+    margin: var(--ha-space-2) 0;
+  }
+  button.stop {
+    color: var(--error-color);
+    border-color: var(--error-color);
+  }
+`;
+
+// An undo the page offers: the change, the object it names, and whether
+// the change created that object, undefined where the card cannot tell.
+// busy is the change an undo waits for, confirm the one waiting for its
+// second press; press is both presses, cancel drops the first.
+export interface Undo {
+  id: string;
+  what: string;
+  creation: boolean;
+  busy: string;
+  confirm: string;
+  press: () => void;
+  cancel: () => void;
+}
+
+// renderUndo draws the one undo control of the page. The first press only
+// shows what the undo would do in Home Assistant, the second sends it, as
+// the kill switch's release and the rules' Apply do: an undo of a creation
+// deletes the object, which a single stray press must not do.
+export function renderUndo(u: Undo) {
+  if (u.confirm !== u.id) {
+    return html`<button ?disabled=${u.busy !== ""} @click=${u.press}>
+      ${u.busy === u.id ? t("changes.button.undoing") : t("changes.button.undo")}
+    </button>`;
+  }
+  const effect = u.creation
+    ? t("changes.undo.deletes", { what: u.what })
+    : t("changes.undo.restores", { what: u.what });
+  return html`<p class="confirm" role="alert">${effect}</p>
+    <button class="stop" ?disabled=${u.busy !== ""} @click=${u.press}>${t("changes.button.undo_confirm")}</button>
+    <button @click=${u.cancel}>${t("common.cancel")}</button>`;
+}

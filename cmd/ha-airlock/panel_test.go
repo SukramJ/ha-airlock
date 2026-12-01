@@ -398,7 +398,7 @@ func TestServedPageMountsTheWrittenCard(t *testing.T) {
 		t.Fatalf("app.js: status %d", got.status)
 	}
 	for _, want := range []string{
-		`<airlock-written></airlock-written>`, `customElements.define("airlock-written"`, `"api/v1/written"`,
+		`<airlock-written .rulesHash=`, `customElements.define("airlock-written"`, `"api/v1/written"`,
 		`"written.state.flagged":"flagged: the rules in force would refuse it"`,
 		`"written.state.flagged":"markiert: die geltenden Regeln würden es verweigern"`,
 	} {
@@ -408,6 +408,46 @@ func TestServedPageMountsTheWrittenCard(t *testing.T) {
 	}
 	if !drawsText(got.body, "written.note", `"Scenes, scripts and automations ha-airlock wrote that still stand`) {
 		t.Error("the served page does not draw written.note")
+	}
+}
+
+// The page the server hands out draws what the UX block added around the
+// written card: the rules check's list of what ha-airlock wrote that a
+// draft decides otherwise, the undo's confirming second press, and the
+// flagged count in the card's header, in both languages. The written card
+// is bound to the rules hash and to the page's undo revision, so that it
+// reads its list again when either moves. Without this a bundle that lost
+// one of them would bring back an undo on one press or a card that stays
+// flagged after the rules were applied, with every Go test green.
+func TestServedPageDrawsTheWrittenChecksUndoConfirmationAndFlaggedCount(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, "")
+	got := r.apiRequest(t, http.MethodGet, panel.AppPath+"/app.js", "admin-user-id", "system-admin", "")
+	if got.status != http.StatusOK {
+		t.Fatalf("app.js: status %d", got.status)
+	}
+	for _, want := range []string{
+		`<airlock-written .rulesHash=${this.status?.rules_hash} .revision=${this.revision}`,
+		`<airlock-changes .revision=${this.revision}`,
+		`"airlock-changes-changed"`, `"airlock-written-flagged"`,
+		`"changes.undo.deletes":"Rückgängig machen löscht {what} in Home Assistant."`,
+	} {
+		if !strings.Contains(got.body, want) {
+			t.Errorf("the served page lacks %s", want)
+		}
+	}
+	for key, english := range map[string]string{
+		"rules.written.some":          `"What ha-airlock wrote that this draft decides otherwise:"`,
+		"rules.written.unread":        `"What ha-airlock wrote could not be decided under this draft`,
+		"rules.written.undecided":     `"could not be decided: {reason}"`,
+		"changes.undo.deletes":        `"Undo deletes {what} in Home Assistant."`,
+		"changes.button.undo_confirm": `"Confirm undo"`,
+		"written.flagged_count":       `"{count} flagged"`,
+		"app.notice.flagged":          `"{count} of what ha-airlock wrote would be refused`,
+	} {
+		if !drawsText(got.body, key, english) {
+			t.Errorf("the served page does not draw %s", key)
+		}
 	}
 }
 

@@ -418,6 +418,7 @@ export interface WrittenItem {
   rules: string[];
   entities: { id: string; name?: string; rules?: string[]; use?: "control" | "read" }[];
   changed_since: boolean;
+  creation: boolean;
   view?: ChangeView;
 }
 
@@ -518,8 +519,28 @@ export interface EffectShown {
   loosens: boolean;
 }
 
+// An object ha-airlock wrote that a draft decides otherwise: the state the
+// rules in force give it (from) and the one the draft gives it, with the
+// draft's decision, place and rules.
+export interface WrittenWould {
+  kind: string;
+  object?: string;
+  key?: string;
+  change: string;
+  client: string;
+  client_name?: string;
+  from: WrittenItem["state"];
+  state: WrittenItem["state"];
+  decision?: string;
+  place?: string;
+  reason?: string;
+  rules: string[];
+}
+
 // What the server says a draft would change. hash is the hash the draft
-// would be recorded with; an apply names it as shown.
+// would be recorded with; an apply names it as shown. written are the
+// objects ha-airlock wrote that the draft decides otherwise; written_unread
+// says why they could not be read, and then written is empty.
 export interface Checked {
   valid: boolean;
   error?: string;
@@ -532,6 +553,8 @@ export interface Checked {
   loosens: boolean;
   effects: EffectShown[];
   unread?: string;
+  written: WrittenWould[];
+  written_unread?: string;
 }
 
 // postCheck asks what the draft would change; the server writes nothing.

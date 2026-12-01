@@ -445,6 +445,19 @@ All notable changes to ha-airlock are recorded here. The format follows
   not offered for it. The flag changes nothing in Home Assistant. The
   listing is a view: nothing is audited, asked for or counted. New route
   `GET api/v1/written`.
+- The rules check lists what the draft would decide otherwise of what
+  ha-airlock wrote that acts: each scene, script or automation whose
+  state moves (from allowed to flagged, or back), with the draft's rule
+  and place. Both rule sets judge one reading of Home Assistant; where it
+  cannot be read the page says so instead of listing nothing. Shown only:
+  Apply reads nothing from Home Assistant and asks no second press for it
+  (0.36.0-dev).
+- The page: the card "What ha-airlock wrote that acts" is read again when
+  the rules in force change and after an undo in either card, and its
+  header and the status card show how many items are flagged, from the
+  card's own answer. Undo in that card and in the changes card takes a
+  second press, whose text says what the undo does in Home Assistant
+  (0.36.0-dev).
 
 ### Fixed
 
@@ -452,6 +465,15 @@ All notable changes to ha-airlock are recorded here. The format follows
   entities as empty bullets: `api/v1/written` sent their fields as `ID`,
   `Name`, `Rules` and `Use`, the page reads `id`, `name`, `rules` and
   `use`. Measured on the owner's instance with 0.35.0-dev (0.35.1-dev).
+- An entity a script or an automation both reads and acts on was refused
+  at the first place that named it: a denied control of a helper an
+  automation also triggers on was reported at `triggers[0].entity_id`,
+  where it is only read (measured on the owner's instance with
+  0.35.0-dev). An update that gave only the actions was then told the
+  stored configuration was refused, because the place was not in what it
+  gave. Each entity now has its place per use: a refusal for control
+  names where it is acted on, one for read where it is read, and a read
+  of the configuration withholds at the place it is read (0.36.0-dev).
 - A configuration change Home Assistant accepted but could not confirm —
   a scene whose entity did not appear — was journalled as failed and
   could not be undone; one whose state could not be read back could not

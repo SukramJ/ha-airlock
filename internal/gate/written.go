@@ -67,6 +67,9 @@ type Written struct {
 	// change left. ChangedSince says they differ: an undo would be refused.
 	Present, Held json.RawMessage
 	ChangedSince  bool
+	// Creation says the standing change created the object: its undo
+	// deletes it.
+	Creation bool
 }
 
 // Written lists every object of a kind that acts that ha-airlock wrote and
@@ -83,6 +86,94 @@ type Written struct {
 // out. Flagged items come first, then undecided and allowed, each newest
 // first.
 func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(client string) (rules.Caller, error)) []Written {
+	read := g.readWritten(ctx, callerOf)
+	if read == nil {
+		return nil
+	}
+	items := read.judge(g, set)
+	for i := range items {
+		if items[i].State == WrittenAllowed {
+			nameEntities(ctx, read.core, items[i].Entities)
+		}
+	}
+	return items
+}
+
+// WrittenChange is an item whose decision a draft set changes: the item as
+// the draft decides it, and the state the set in force gives it.
+type WrittenChange struct {
+	Written
+	From WrittenState
+}
+
+// WrittenUnder says what a draft set would make of what ha-airlock wrote:
+// every item whose state, decision, place or refusing rules differ between
+// base and draft, as the draft decides it, and every item the draft leaves
+// undecided, whose difference is unknown. Both sets judge one reading of
+// Home Assistant, made as Written makes it and with its guarantees: it
+// only reads, audits nothing and asks for nothing. The error says the
+// registries could not be read, so the difference is unknown for all:
+// never an empty list in its place. An allowed item stays unlisted when
+// only the rules that allow its entities change: the check's effects show
+// that.
+func (g *Gate) WrittenUnder(ctx context.Context, base, draft []rules.Rule, callerOf func(client string) (rules.Caller, error),
+) ([]WrittenChange, error) {
+	out := []WrittenChange{}
+	read := g.readWritten(ctx, callerOf)
+	if read == nil {
+		return out, nil
+	}
+	if read.err != nil {
+		return nil, read.err
+	}
+	before := map[string]*Written{}
+	was := read.judge(g, base)
+	for i := range was {
+		before[was[i].Change] = &was[i]
+	}
+	judged := read.judge(g, draft)
+	for i := range judged {
+		now := &judged[i]
+		then, ok := before[now.Change]
+		if !ok {
+			continue
+		}
+		if now.State != WrittenUndecided &&
+			then.State == now.State && then.Decision == now.Decision && then.Place == now.Place && slices.Equal(then.Rules, now.Rules) {
+			continue
+		}
+		out = append(out, WrittenChange{Written: *now, From: then.State})
+	}
+	return out, nil
+}
+
+// writtenRead is one reading of Home Assistant for what ha-airlock wrote:
+// the items with their present states, what the check named in each, and
+// the registries, read once; judge decides it under a rule set.
+type writtenRead struct {
+	core  catalog.Core
+	items []Written
+	// open are the items with a present state that the rules decide,
+	// with their caller and what the check named.
+	open []writtenPending
+	// vanished are the items whose object the editor no longer holds.
+	vanished []int
+	snap     *resolve.Snapshot
+	err      error
+}
+
+// writtenPending is an item the rules decide.
+type writtenPending struct {
+	at      int
+	caller  rules.Caller
+	named   content.Named
+	refusal *contentRefusal
+}
+
+// readWritten reads, through a Core that passes reading commands only,
+// what Home Assistant holds of every standing change of a kind that acts,
+// and the registries for all of them. Nil where no journal is wired.
+func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (rules.Caller, error)) *writtenRead {
 	if g.journal == nil {
 		return nil
 	}
@@ -90,27 +181,15 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 	slices.Reverse(list) // oldest first, as Standing reads it
 	standing := changes.Standing(list, func(c *changes.Change) bool { return catalog.Kind(c.Kind).Acts() })
 
-	core := readOnly{core: g.core}
-	items := make([]Written, 0, len(standing))
-	// pending are the items with a present state that the rules decide,
-	// with their caller and what the check named.
-	type pending struct {
-		at      int
-		caller  rules.Caller
-		named   content.Named
-		refusal *contentRefusal
-	}
-	var open []pending
+	read := &writtenRead{core: readOnly{core: g.core}, items: make([]Written, 0, len(standing))}
 	var ids []string
-	// vanished are the items whose object the editor no longer holds.
-	var vanished []int
 	for i := range standing {
 		c := &standing[i]
 		item := Written{
 			Kind: c.Kind, Object: c.Object, Key: c.Key, Change: c.ID, Time: c.Time, Client: c.Client, Tool: c.Tool,
-			Held: c.Held(),
+			Held: c.Held(), Creation: len(c.Before) == 0,
 		}
-		present, err := g.present(ctx, core, c)
+		present, err := g.present(ctx, read.core, c)
 		var answered *hacore.StatusError
 		switch {
 		case errors.As(err, &answered) && answered.Status == http.StatusNotFound:
@@ -121,14 +200,14 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 			// read: left out where the entity is gone too, undecided where
 			// it stands. Its change stays in the journal either way, so an
 			// object that comes back is listed and decided again.
-			vanished = append(vanished, len(items))
+			read.vanished = append(read.vanished, len(read.items))
 			if c.Object != "" {
 				ids = append(ids, c.Object)
 			}
-			items = append(items, item)
+			read.items = append(read.items, item)
 			continue
 		case err != nil:
-			items = append(items, undecided(item, err))
+			read.items = append(read.items, undecided(item, err))
 			continue
 		}
 		item.Present = present
@@ -140,35 +219,43 @@ func (g *Gate) Written(ctx context.Context, set []rules.Rule, callerOf func(clie
 		switch {
 		case errors.Is(err, ErrClientUnknown):
 			item.State, item.Decision, item.Reason = WrittenFlagged, "client_unknown", "the client that wrote it has no approved grant"
-			items = append(items, item)
+			read.items = append(read.items, item)
 			continue
 		case err != nil:
-			items = append(items, undecided(item, err))
+			read.items = append(read.items, undecided(item, err))
 			continue
 		}
 		named, refusal := g.checkContent(catalog.Kind(c.Kind), present)
-		open = append(open, pending{at: len(items), caller: caller, named: named, refusal: refusal})
+		read.open = append(read.open, writtenPending{at: len(read.items), caller: caller, named: named, refusal: refusal})
 		ids = append(ids, named.Control...)
 		ids = append(ids, named.Read...)
 		if c.Object != "" {
 			ids = append(ids, c.Object)
 		}
-		items = append(items, item)
+		read.items = append(read.items, item)
 	}
+	if len(read.open) > 0 || len(read.vanished) > 0 {
+		read.snap, read.err = resolve.ReadSnapshot(ctx, read.core, g.app, ids)
+	}
+	return read
+}
 
-	if len(open) > 0 || len(vanished) > 0 {
-		snap, err := resolve.ReadSnapshot(ctx, core, g.app, ids)
-		for _, p := range open {
-			item := &items[p.at]
-			if err != nil {
-				*item = undecided(*item, err)
-				continue
-			}
-			g.judgeWritten(ctx, core, snap, set, p.caller, p.named, p.refusal, item)
+// judge decides the reading under set, on a copy of its items, and sorts
+// them: flagged first, then undecided and allowed, each newest first. It
+// reads nothing from Home Assistant.
+func (read *writtenRead) judge(g *Gate, set []rules.Rule) []Written {
+	items := slices.Clone(read.items)
+	for _, p := range read.open {
+		item := &items[p.at]
+		if read.err != nil {
+			*item = undecided(*item, read.err)
+			continue
 		}
-		items = settleVanished(items, vanished, snap, err)
+		g.judgeWritten(read.snap, set, p.caller, p.named, p.refusal, item)
 	}
-
+	if len(read.open) > 0 || len(read.vanished) > 0 {
+		items = settleVanished(items, read.vanished, read.snap, read.err)
+	}
 	rank := map[WrittenState]int{WrittenFlagged: 0, WrittenUndecided: 1, WrittenAllowed: 2}
 	slices.SortStableFunc(items, func(a, b Written) int {
 		if c := cmp.Compare(rank[a.State], rank[b.State]); c != 0 {
@@ -233,7 +320,7 @@ func (g *Gate) present(ctx context.Context, core catalog.Core, c *changes.Change
 // never learned has no object to decide; it still stops where the App's
 // slug is unknown, as every write does, and its content is decided all
 // the same.
-func (g *Gate) judgeWritten(ctx context.Context, core catalog.Core, snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller,
+func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller,
 	named content.Named, refusal *contentRefusal, item *Written,
 ) {
 	class := rules.Configure(item.Kind)
@@ -275,7 +362,6 @@ func (g *Gate) judgeWritten(ctx context.Context, core catalog.Core, snap *resolv
 		flag(item, place, *v)
 		return
 	}
-	nameEntities(ctx, core, entities)
 	item.State, item.Entities = WrittenAllowed, entities
 }
 

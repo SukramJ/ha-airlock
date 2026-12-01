@@ -230,7 +230,9 @@ The ha-airlock page in Home Assistant has a card **Configuration changes**.
 It lists every change the journal holds,
 newest first, each with what was there before and after, field by field.
 The page reads them from `api/v1/changes`; **Undo** sends the change's id
-to `api/v1/changes/undo`.
+to `api/v1/changes/undo`. It takes a second press: the first says what
+the undo does in Home Assistant (deletes what the change created, or
+restores what it changed), the second sends it.
 **Undo** writes "Before" back:
 
 - a created helper is deleted;
@@ -276,8 +278,11 @@ names, by the same check a write passes. Each item is one of:
 - **allowed**, with the entities it names, what it does with each, and
   the rules that allowed them;
 - **flagged**: the rules in force would refuse it, with the rule or the
-  reason and the place in the configuration. An application that is no
-  longer approved has its items flagged;
+  reason and the place in the configuration. The place is that of the
+  use the rule refuses: an automation that triggers on a helper and
+  switches it is flagged at the action once control of the helper is
+  denied, and at the trigger once reading it is. An application that is
+  no longer approved has its items flagged;
 - **not decided**: Home Assistant or its registries could not be read,
   the entity it was written as is no longer there (for example renamed),
   or the application holds approvals of two profiles. Such an item is never
@@ -290,15 +295,22 @@ example) may still run and is **not decided**. The change stays in the
 journal either way, so an object that comes back, for example from a
 restored backup, is listed and decided again.
 
-Flagged items come first. A flag changes nothing in Home Assistant: a
+Flagged items come first; the card's header and the status card at the
+top say how many there are. A flag changes nothing in Home Assistant: a
 flagged automation keeps running until you undo it or change it. Where
 the object was changed in Home Assistant since ha-airlock wrote it, the
-card says so and shows the fields as written and as they are now; undo
-is not offered, because it would be refused. Otherwise **Undo** takes
-back the standing change, as in the changes card.
+card says so, names the fields that differ and shows them as written and
+as they are now; undo is not offered, because it would be refused. Home
+Assistant's editor, for example, saves an empty `description` where none
+was set, so a rename there and back still counts as changed. Otherwise
+**Undo** takes back the standing change, as in the changes card: the
+first press says what the undo does in Home Assistant (deletes the
+object, or restores it as it was), the second does it.
 
-The card is read when the page opens and with **Check again**, from
-`api/v1/written`. Listing reads only: nothing is written to Home
+The card is read when the page opens, with **Check again**, when the
+rules in force change and after an undo in this card or the changes
+card, from `api/v1/written`. The rules check lists what a draft would
+flag here before it is applied (`docs/rules.md`). Listing reads only: nothing is written to Home
 Assistant or to the audit log, and nothing waits for approval. While a
 change of a scene, a script or an automation stands, the journal keeps
 it, and every earlier one that was made and not undone, beyond its 200

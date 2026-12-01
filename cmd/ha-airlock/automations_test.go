@@ -498,3 +498,56 @@ func TestServedAutomationCreateDeletesOnTheWayBackOnly(t *testing.T) {
 		t.Fatalf("after the approval: isError = %t, decision %q, store %v: %s", isError, decision, held, text)
 	}
 }
+
+// denyAllowedControl denies control of light.allowed; its read stays
+// allowed by readAirlock.
+const denyAllowedControl = `{"id":"deny-allowed","name":"Deny allowed","enabled":true,"clients":{},` +
+	`"subject":{"entities":["light.allowed"]},"except":{},"classes":["control"],"effect":"deny"}`
+
+// An entity an automation triggers on and targets is refused for control
+// at the target, not at the trigger that names it first: the audit record
+// names actions[1].target.entity_id. An update that gives only the actions
+// is told that place; one that gives only the triggers, over stored
+// actions that hold the denied target, is told the stored refusal, as the
+// place is not in what it gave.
+func TestServedAutomationControlDenyNamesTheTargetNotTheTrigger(t *testing.T) {
+	t.Parallel()
+	const place = "actions[1].target.entity_id"
+	triggers := []any{lightOn("light.allowed")}
+	denied := []any{map[string]any{"delay": 1}, turnOn("light.allowed")}
+	plain := automationConfig(t, triggers, []any{turnOn("light.hidden")})
+	holding := automationConfig(t, triggers, denied)
+	for _, way := range []automationWay{
+		{"update of the actions", "automation_update", plain, map[string]any{"entity_id": "automation.evening", "actions": denied}, true},
+		{"update of the triggers", "automation_update", holding, map[string]any{"entity_id": "automation.evening", "triggers": triggers}, false},
+	} {
+		t.Run(way.name, func(t *testing.T) {
+			t.Parallel()
+			r, accessToken := startAutomationServer(t, map[string]string{automationKey: way.stored}, nil)
+			r.setRules(t, append(slices.Clone(automationRules), denyAllowedControl)...)
+			text, isError := r.callToolWith(t, accessToken, way.tool, way.args)
+			r.refusedAutomation(t, way, "deny", place, "", text, isError)
+			if !way.named && !strings.Contains(text, "what Home Assistant holds of it already") {
+				t.Errorf("the client is told %q, want the stored refusal", text)
+			}
+		})
+	}
+}
+
+// A read of an automation decides every entity for read, at the place it
+// is read: an entity an action targets first and a later condition reads
+// is withheld at the condition, the place a read rule is about.
+func TestServedAutomationGetWithholdsAtTheReadPlace(t *testing.T) {
+	t.Parallel()
+	stored := automationConfig(t, []any{lightOn("light.allowed")},
+		[]any{turnOn("light.denied"), map[string]any{"condition": "state", "entity_id": "light.denied", "state": "on"}})
+	r, accessToken := startAutomationServer(t, map[string]string{automationKey: stored}, nil)
+	text, isError := r.callToolWith(t, accessToken, "automation_get", map[string]string{"entity_id": "automation.evening"})
+	_, _, result := r.lastRecord(t, "automation_get")
+	if isError || !strings.Contains(text, `"content_withheld":true`) {
+		t.Fatalf("automation_get: isError = %t, %s", isError, text)
+	}
+	if !strings.Contains(result, "withheld: actions[1].entity_id: ") || strings.Contains(result, "actions[0]") {
+		t.Fatalf("the record says %q, want the read place actions[1].entity_id", result)
+	}
+}

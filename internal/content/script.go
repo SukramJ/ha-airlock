@@ -110,7 +110,7 @@ func Script(after json.RawMessage) (Named, *Refusal) {
 	if r := eachString("", after, scriptChild, refuseTemplate); r != nil {
 		return Named{}, r
 	}
-	c := scriptCheck{places: map[string]string{}, names: map[string]bool{}}
+	c := scriptCheck{places: newPlaces(), names: map[string]bool{}}
 	if r := c.top(top); r != nil {
 		return Named{}, r
 	}
@@ -125,7 +125,7 @@ func Script(after json.RawMessage) (Named, *Refusal) {
 // scriptCheck collects what a script names while it is read.
 type scriptCheck struct {
 	control, read []string
-	places        map[string]string
+	places        Places
 	// names are the places the check read as a name — an entity or a
 	// service — and nothing else may hold a string of that form.
 	names map[string]bool
@@ -616,12 +616,17 @@ func textFields(place string, fields map[string]json.RawMessage, keys ...string)
 	return nil
 }
 
-// entity records an entity the check read at its place.
+// entity records an entity the check read at its place, in the class it
+// is named for — c.control or c.read — and its first place for that use.
 func (c *scriptCheck) entity(class *[]string, e named) {
 	*class = append(*class, e.id)
 	c.names[e.place] = true
-	if _, ok := c.places[e.id]; !ok {
-		c.places[e.id] = e.place
+	places := c.places.Read
+	if class == &c.control {
+		places = c.places.Control
+	}
+	if _, ok := places[e.id]; !ok {
+		places[e.id] = e.place
 	}
 }
 

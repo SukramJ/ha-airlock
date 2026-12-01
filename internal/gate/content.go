@@ -6,6 +6,7 @@ package gate
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"slices"
 	"strconv"
 	"strings"
@@ -208,8 +209,15 @@ func (g *Gate) withholdUnreadable(ctx context.Context, set []rules.Rule, caller 
 
 // readingAll is what a read of configuration does with the entities it
 // names: it reads each, whether the configuration acts on it or reads it.
+// An entity's place is where the configuration reads it, else where it
+// acts on it.
 func readingAll(named content.Named) content.Named {
-	return content.Named{Read: union(named.Control, named.Read), Places: named.Places}
+	read := maps.Clone(named.Places.Control)
+	if read == nil {
+		read = map[string]string{}
+	}
+	maps.Copy(read, named.Places.Read)
+	return content.Named{Read: union(named.Control, named.Read), Places: content.Places{Read: read}}
 }
 
 // decideContent decides configuration that acts by its content (ADR 0008,
@@ -313,8 +321,12 @@ func (g *Gate) decideNamed(ctx context.Context, core catalog.Core, set []rules.R
 // and the page's listing of what was written both pass it.
 func judgeNamed(snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller, named content.Named,
 ) (entities []approval.Entity, place string, refusal *Verdict) {
-	refuse := func(id string, v Verdict) ([]approval.Entity, string, *Verdict) {
-		return nil, named.Places[id], &v
+	refuse := func(class rules.Class, id string, v Verdict) ([]approval.Entity, string, *Verdict) {
+		places := named.Places.Read
+		if class == rules.Control {
+			places = named.Places.Control
+		}
+		return nil, places[id], &v
 	}
 	for _, use := range []struct {
 		class rules.Class
@@ -324,19 +336,19 @@ func judgeNamed(snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller, n
 			t, err := snap.Entity(id)
 			if err != nil {
 				message, _ := redact.String(err.Error())
-				return refuse(id, stop("unresolved", "the entity could not be read: "+message, ""))
+				return refuse(use.class, id, stop("unresolved", "the entity could not be read: "+message, ""))
 			}
 			switch {
 			case rules.Guarded(t):
-				return refuse(id, stop("lock_minimum", "a lock, an alarm panel, or a garage, door or gate cover is never named by configuration that acts", ""))
+				return refuse(use.class, id, stop("lock_minimum", "a lock, an alarm panel, or a garage, door or gate cover is never named by configuration that acts", ""))
 			case !snap.Exists(id):
-				return refuse(id, stop("unknown_entity", "Home Assistant does not know the entity, so its device class cannot be read", ""))
+				return refuse(use.class, id, stop("unknown_entity", "Home Assistant does not know the entity, so its device class cannot be read", ""))
 			}
 			v := Decide(set, caller, use.class, rules.TargetEntity, snap, []string{id}, func(string) (rules.Target, *rules.Target, error) {
 				return t, nil, nil
 			})
 			if v.Refusal != "" {
-				return refuse(id, v)
+				return refuse(use.class, id, v)
 			}
 			entities = append(entities, approval.Entity{ID: id, Rules: v.Deciding, Use: string(use.class)})
 		}

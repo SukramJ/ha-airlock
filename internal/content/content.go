@@ -32,9 +32,24 @@ type Named struct {
 	// Read are the entities the configuration reads without acting on
 	// them: the entities of a condition. An entity may be in both.
 	Read []string
-	// Places holds, for every entity, the first place that names it, for
-	// a refusal the gate gives.
-	Places map[string]string
+	// Places holds, for every entity and use, the first place that names
+	// it that way, for a refusal the gate gives.
+	Places Places
+}
+
+// Places are the first place of every entity, by the use it is named for.
+// An entity a trigger reads and an action targets has two: a refusal for
+// control names the target, not the trigger.
+type Places struct {
+	// Control holds the first place an entity of Named.Control is acted on.
+	Control map[string]string
+	// Read holds the first place an entity of Named.Read is read.
+	Read map[string]string
+}
+
+// newPlaces returns empty places for both uses.
+func newPlaces() Places {
+	return Places{Control: map[string]string{}, Read: map[string]string{}}
 }
 
 // Refusal says where a configuration cannot be read and why.
@@ -112,7 +127,7 @@ func Scene(after json.RawMessage) (Named, *Refusal) {
 	if err != nil {
 		return Named{}, &Refusal{Place: "entities", Reason: "the entities are not an object of entity ids"}
 	}
-	named := Named{Places: map[string]string{}}
+	named := Named{Places: newPlaces()}
 	for _, id := range sortedKeys(entities) {
 		place := "entities[" + strconv.Quote(id) + "]"
 		if !entityID.MatchString(id) {
@@ -125,7 +140,7 @@ func Scene(after json.RawMessage) (Named, *Refusal) {
 			return Named{}, r
 		}
 		named.Control = append(named.Control, id)
-		named.Places[id] = place
+		named.Places.Control[id] = place
 	}
 	return named, nil
 }

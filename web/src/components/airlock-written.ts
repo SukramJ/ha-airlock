@@ -5,6 +5,7 @@ import { LitElement, css, html, nothing } from "lit";
 
 import { getWritten, postUndo, stopText, type ChangeRow, type WrittenItem } from "../api.js";
 import { formatTime, t, utcTitle } from "../i18n/index.js";
+import { renderUndo, undoStyles } from "./cell.js";
 
 // why says why an item is flagged or undecided: the rules that denied it,
 // or the stop the server named, and the place in the configuration.
@@ -21,11 +22,25 @@ function why(w: WrittenItem): string {
   return text;
 }
 
+// changedSince says that an item changed in Home Assistant since it was
+// written, naming the fields whose rows differ between as written and now.
+function changedSince(w: WrittenItem): string {
+  const fields = (w.view?.rows ?? []).filter((r) => r.changed).map((r) => r.field);
+  return fields.length > 0
+    ? t("written.changed_since_fields", { fields: fields.join(", ") })
+    : t("written.changed_since");
+}
+
 // The scenes, scripts and automations ha-airlock wrote that still stand,
 // each decided by the server as a repeated write of its present state
 // would be: flagged first, then undecided and allowed, as the server
 // orders them. The view decides nothing; undo is the changes view's, with
-// the standing change. Lit binds every value as text, never as markup.
+// the standing change. It reads the list again when the page's rulesHash
+// moves, so that applied rules show here, and when the page's revision
+// moves after an undo; an undo made here is announced as
+// airlock-changes-changed. Each list read announces its flagged count as
+// airlock-written-flagged, which the page shows in the card's header and
+// the top card. Lit binds every value as text, never as markup.
 export class AirlockWritten extends LitElement {
   static override properties = {
     items: { state: true },
@@ -33,6 +48,9 @@ export class AirlockWritten extends LitElement {
     failure: { state: true },
     message: { state: true },
     busy: { state: true },
+    confirm: { state: true },
+    rulesHash: { attribute: false },
+    revision: { attribute: false },
   };
 
   declare items: WrittenItem[] | undefined;
@@ -43,6 +61,12 @@ export class AirlockWritten extends LitElement {
   declare message: string;
   // busy is the change an undo waits for; no other is sent meanwhile.
   declare busy: string;
+  // confirm is the change whose undo waits for its second press.
+  declare confirm: string;
+  // rulesHash is the hash of the rules in force as the page last read it;
+  // revision is raised by the page whenever a change was undone on it.
+  declare rulesHash: string | undefined;
+  declare revision: number | undefined;
 
   // An answer whose number is no longer the latest is dropped.
   private request = 0;
@@ -54,9 +78,14 @@ export class AirlockWritten extends LitElement {
     this.failure = "";
     this.message = "";
     this.busy = "";
+    this.confirm = "";
+    this.rulesHash = undefined;
+    this.revision = undefined;
   }
 
-  static override styles = css`
+  static override styles = [
+    undoStyles,
+    css`
     :host {
       display: block;
     }
@@ -143,11 +172,26 @@ export class AirlockWritten extends LitElement {
     code {
       font-size: var(--ha-font-size-s);
     }
-  `;
+    .top {
+      margin-bottom: var(--ha-space-3);
+    }
+  `,
+  ];
 
   override connectedCallback(): void {
     super.connectedCallback();
     void this.load();
+  }
+
+  // The first value the page sets of either finds the list already
+  // loading; only a later one reads it again.
+  override updated(changed: Map<string, unknown>): void {
+    if (
+      (changed.has("rulesHash") && changed.get("rulesHash") !== undefined) ||
+      (changed.has("revision") && changed.get("revision") !== undefined)
+    ) {
+      void this.load();
+    }
   }
 
   private async load(): Promise<void> {
@@ -159,6 +203,8 @@ export class AirlockWritten extends LitElement {
       }
       this.items = list.written;
       this.error = "";
+      const count = list.written.filter((w) => w.state === "flagged").length;
+      this.dispatchEvent(new CustomEvent("airlock-written-flagged", { detail: count, bubbles: true, composed: true }));
     } catch (err) {
       if (request === this.request) {
         this.error = err instanceof Error ? err.message : String(err);
@@ -170,15 +216,22 @@ export class AirlockWritten extends LitElement {
     if (this.busy !== "") {
       return;
     }
+    if (this.confirm !== change) {
+      this.confirm = change;
+      return;
+    }
+    this.confirm = "";
     this.busy = change;
     try {
       await postUndo(change);
       this.message = t("changes.done");
       this.failure = "";
+      this.busy = "";
+      // The page raises revision on it, which reads this list again.
+      this.dispatchEvent(new CustomEvent("airlock-changes-changed", { bubbles: true, composed: true }));
     } catch (err) {
       this.message = "";
       this.failure = err instanceof Error ? err.message : String(err);
-    } finally {
       this.busy = "";
       await this.load();
     }
@@ -186,11 +239,13 @@ export class AirlockWritten extends LitElement {
 
   override render() {
     return html`
+      <div class="top">
+        <button ?disabled=${this.busy !== ""} @click=${() => void this.load()}>${t("written.load")}</button>
+      </div>
       ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
       ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}
       ${this.message ? html`<div class="done" role="status">${this.message}</div>` : nothing}
       ${this.items ? this.renderList(this.items) : nothing}
-      <button ?disabled=${this.busy !== ""} @click=${() => void this.load()}>${t("written.load")}</button>
     `;
   }
 
@@ -218,7 +273,7 @@ export class AirlockWritten extends LitElement {
         >
       </p>
       ${w.object ? nothing : html`<p class="note">${t("written.object_unknown")}</p>`}
-      ${w.changed_since ? html`<p class="warn">${t("written.changed_since")}</p>` : nothing}
+      ${w.changed_since ? html`<p class="warn">${changedSince(w)}</p>` : nothing}
       ${w.state === "allowed" && w.entities.length > 0
         ? html`<ul>
             ${w.entities.map(
@@ -250,9 +305,15 @@ export class AirlockWritten extends LitElement {
           </details>`
         : nothing}
       ${!w.changed_since
-        ? html`<button ?disabled=${this.busy !== ""} @click=${() => void this.undo(w.change)}>
-            ${this.busy === w.change ? t("changes.button.undoing") : t("changes.button.undo")}
-          </button>`
+        ? renderUndo({
+            id: w.change,
+            what: `${w.kind} ${what}`.trim(),
+            creation: w.creation,
+            busy: this.busy,
+            confirm: this.confirm,
+            press: () => void this.undo(w.change),
+            cancel: () => (this.confirm = ""),
+          })
         : nothing}
     </section>`;
   }

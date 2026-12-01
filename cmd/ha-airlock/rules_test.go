@@ -78,7 +78,20 @@ type shownCheck struct {
 		Examples []string `json:"examples"`
 		Loosens  bool     `json:"loosens"`
 	} `json:"effects"`
-	Unread string `json:"unread"`
+	Unread        string       `json:"unread"`
+	Written       []shownWould `json:"written"`
+	WrittenUnread string       `json:"written_unread"`
+}
+
+// shownWould is an item of what was written that the draft decides
+// otherwise, as the check shows it.
+type shownWould struct {
+	Object   string   `json:"object"`
+	From     string   `json:"from"`
+	State    string   `json:"state"`
+	Decision string   `json:"decision"`
+	Place    string   `json:"place"`
+	Rules    []string `json:"rules"`
 }
 
 // ruleSet reads the rule set as the page does.

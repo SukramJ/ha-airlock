@@ -48,6 +48,7 @@ export const de: Record<keyof typeof en, string> = {
   "app.button.halt": "Alle Tool-Aufrufe anhalten",
   "app.button.release": "Fortsetzen",
   "app.button.release_confirm": "Zum Fortsetzen erneut drücken: Tools laufen wieder",
+  "app.notice.flagged": "{count} von dem, was ha-airlock geschrieben hat, würden die geltenden Regeln verweigern. Es läuft weiter: siehe „Was ha-airlock geschrieben hat, das wirkt“ unten.",
 
   "cell.no_rule": "keine Regel",
   "cell.raised": "verschärft",
@@ -87,6 +88,9 @@ export const de: Record<keyof typeof en, string> = {
   "changes.column.after": "Nachher",
   "changes.button.undo": "Rückgängig machen",
   "changes.button.undoing": "Wird rückgängig gemacht …",
+  "changes.button.undo_confirm": "Rückgängig machen bestätigen",
+  "changes.undo.deletes": "Rückgängig machen löscht {what} in Home Assistant.",
+  "changes.undo.restores": "Rückgängig machen stellt {what} in Home Assistant so wieder her, wie es vor der Änderung war.",
 
   "approvals.done.approved": "Freigegeben. Der Aufruf läuft, wenn die Anwendung ihn wiederholt.",
   "approvals.done.denied": "Abgelehnt. Der Aufruf läuft nicht.",
@@ -184,6 +188,14 @@ export const de: Record<keyof typeof en, string> = {
   "rules.effects.column.entities": "Entitäten",
   "rules.effects.more": "{count}: {examples} und {more} weitere",
   "rules.effects.note": "Tools, die keine Entität nennen, werden nur anhand der Regeln oben verglichen.",
+  "rules.written.some": "Was ha-airlock geschrieben hat und dieser Entwurf anders entscheidet:",
+  "rules.written.none": "Nichts, was ha-airlock geschrieben hat, wird von diesem Entwurf anders entschieden.",
+  "rules.written.unread": "Was ha-airlock geschrieben hat, konnte unter diesem Entwurf nicht entschieden werden: Home Assistant war nicht lesbar: {reason}. Ob der Entwurf es anders entscheidet, ist nicht bekannt.",
+  "rules.written.state.allowed": "erlaubt",
+  "rules.written.state.flagged": "markiert",
+  "rules.written.state.undecided": "nicht entschieden",
+  "rules.written.undecided": "konnte nicht entschieden werden: {reason}",
+  "rules.written.rules": "Regeln: {rules}",
   "rules.presets.heading": "Vorlagen",
   "rules.presets.note":
     "Eine Vorlage wird dem Entwurf hinzugefügt; den Entwurf prüfen und anwenden, damit sie gilt.",
@@ -322,5 +334,7 @@ export const de: Record<keyof typeof en, string> = {
   "written.column.written": "Wie geschrieben",
   "written.column.now": "Jetzt",
   "written.load": "Erneut prüfen",
+  "written.changed_since_fields": "In Home Assistant geändert, seit ha-airlock es geschrieben hat (Felder: {fields}); ein Rückgängigmachen würde verweigert.",
+  "written.flagged_count": "{count} markiert",
   "stop.client_unknown": "die Anwendung, die es geschrieben hat, ist nicht mehr zugelassen",
 };

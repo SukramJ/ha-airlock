@@ -15,6 +15,7 @@ import {
   type Preset,
   type Rule,
   type RuleSet,
+  type WrittenWould,
 } from "../api.js";
 import { t } from "../i18n/index.js";
 
@@ -434,8 +435,47 @@ export class AirlockRules extends LitElement {
               )}
             </ul>`
         : nothing}
-      ${this.renderEffects(c)}
+      ${this.renderEffects(c)} ${this.renderWritten(c)}
     `;
+  }
+
+  // renderWritten shows what ha-airlock wrote that the draft decides
+  // otherwise. It is shown only: Apply asks for no second press for it.
+  // A list that could not be read says so, never that nothing changes.
+  private renderWritten(c: Checked) {
+    if (c.written_unread) {
+      return html`<p class="note">${t("rules.written.unread", { reason: c.written_unread })}</p>`;
+    }
+    if (c.written.length === 0) {
+      return html`<p class="note">${t("rules.written.none")}</p>`;
+    }
+    return html`<p>${t("rules.written.some")}</p>
+      <ul>
+        ${c.written.map((w) => this.renderWrittenLine(w))}
+      </ul>`;
+  }
+
+  private renderWrittenLine(w: WrittenWould) {
+    const what = w.object || w.key || "";
+    const to = w.state === "flagged" ? "loosens" : "";
+    // An item the draft leaves undecided has no known difference: its
+    // reason is shown in place of a move from one state to another.
+    if (w.state === "undecided") {
+      return html`<li>
+        ${t("written.title", { kind: w.kind, what })}:
+        ${t("rules.written.undecided", { reason: w.reason ?? "" })}
+        ${w.place ? html`<br /><small>${t("written.at", { place: w.place })}</small>` : nothing}
+        <br /><small>${w.client_name ? `${w.client_name} (${w.client})` : w.client}</small>
+      </li>`;
+    }
+    return html`<li>
+      ${t("written.title", { kind: w.kind, what })}: ${t(`rules.written.state.${w.from}`)} →
+      <span class=${to}>${t(`rules.written.state.${w.state}`)}</span>
+      ${w.rules.length > 0 ? html`<br /><small>${t("rules.written.rules", { rules: w.rules.join(", ") })}</small>` : nothing}
+      ${w.place ? html`<br /><small>${t("written.at", { place: w.place })}</small>` : nothing}
+      ${w.reason ? html`<br /><small>${w.reason}</small>` : nothing}
+      <br /><small>${w.client_name ? `${w.client_name} (${w.client})` : w.client}</small>
+    </li>`;
   }
 
   private renderLine(text: string, loosens: boolean) {
