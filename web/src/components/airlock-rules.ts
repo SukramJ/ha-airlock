@@ -229,7 +229,7 @@ export class AirlockRules extends LitElement {
     .filters {
       margin: var(--ha-space-2, 8px) 0;
     }
-    .filters input {
+    .filters input:not([type="checkbox"]) {
       flex: 1 1 220px;
       max-width: 360px;
     }
