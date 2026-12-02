@@ -313,8 +313,10 @@ floor and label registries and says which entity such a change opened.
   what ha-airlock wrote, lists each opened entity with the
   client, its profile, the class, the effect before and now and the
   rules that decide it now, read afresh when the card loads. An entity
-  that opens nothing any more (moved back, or a deny added) leaves the
-  list by itself. The first time an entity is found opened, the audit log
+  moved back to where it was leaves the list by itself. One the rules
+  open nothing of any more (a deny added, a rule switched off) is hidden
+  while they do, and comes back with a rule that opens it again: a
+  change in Home Assistant is accepted only by an acknowledgment. The first time an entity is found opened, the audit log
   records `registry_opened`, and Home Assistant shows one notification,
   *ha-airlock*, that names nothing and goes away when nothing is pending.
 - **Acknowledging.** Per entity or all shown. Each names the state it was
@@ -323,7 +325,9 @@ floor and label registries and says which entity such a change opened.
   the baseline and is recorded as `registry_acknowledged` with the
   administrator.
 - **When it cannot tell.** The card says "nothing opened" only while the
-  subscription holds and the last read succeeded. Otherwise it shows
+  subscription holds and the last read succeeded. While ha-airlock cannot
+  tell its own App's entities apart (the Supervisor did not name its
+  slug), nothing is compared and nothing accepted: the card says so. Otherwise it shows
   whether the connection is lost (since when) or the registries could not
   be read, with the reason. A first start, or a baseline file that cannot
   be read, takes Home Assistant as it is as the baseline and records

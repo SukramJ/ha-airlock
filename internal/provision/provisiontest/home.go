@@ -54,6 +54,8 @@ type Home struct {
 	// CoreResults are canned results of Core's own WebSocket commands, by
 	// command type, as JSON.
 	CoreResults map[string]string
+	// NoAppSlug makes the Supervisor fail to say the App's slug.
+	NoAppSlug bool
 	// CoreFail answers each command it names with that error code
 	// instead of a result.
 	CoreFail map[string]string
@@ -184,6 +186,13 @@ func NewHome(t *testing.T) *Home {
 		_, _ = io.WriteString(w, `{"result":"ok","data":{"port":`+corePort+`,"ssl":false}}`)
 	})
 	sup.HandleFunc("GET /addons/self/info", func(w http.ResponseWriter, r *http.Request) {
+		h.Mu.Lock()
+		noSlug := h.NoAppSlug
+		h.Mu.Unlock()
+		if noSlug {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer "+SupervisorToken {
 			w.WriteHeader(http.StatusUnauthorized)
 			return

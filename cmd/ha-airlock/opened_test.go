@@ -484,3 +484,54 @@ func TestServedPageMountsTheOpenedCard(t *testing.T) {
 		}
 	}
 }
+
+// An entity whose opening a rule change hid comes back with the rule: a
+// change in Home Assistant is accepted only by an acknowledgment, never by
+// a rule that happened to be off when it was read. It is recorded once.
+func TestServedOpeningHiddenByARuleComesBackWithIt(t *testing.T) {
+	t.Parallel()
+	r := startWatched(t, kitchen, []string{kitchenOn}, lamp{id: "light.a", entry: "e-a"})
+	r.put(registryOf(kitchen, lamp{id: "light.a", entry: "e-a", area: "kitchen"}))
+	r.fire(t, entityRegistryEv, `{"action":"update","entity_id":"light.a","changes":{"area_id":null}}`)
+	if got := r.opened(t); len(got.Items) != 1 {
+		t.Fatalf("after the move: %+v", got)
+	}
+
+	r.setRules(t, readEverything)
+	r.waitWatch(t, "cleared", func(w watchState) bool { return w.Pending == 0 })
+	// A pass while the rule is off must not accept the move either.
+	r.fire(t, entityRegistryEv, `{"action":"update","entity_id":"light.a","changes":{}}`)
+	if got := r.opened(t); len(got.Items) != 0 {
+		t.Fatalf("with the rule off: %+v", got)
+	}
+
+	r.setRules(t, readEverything, kitchenOn)
+	r.waitWatch(t, "listing light.a again", func(w watchState) bool { return w.Pending == 1 })
+	if got := r.opened(t); len(got.Items) != 1 || got.Items[0].EntityID != "light.a" {
+		t.Fatalf("with the rule on again: %+v", got)
+	}
+	if n := len(r.auditEvents(t, "registry_opened")); n != 1 {
+		t.Fatalf("recorded %d times", n)
+	}
+}
+
+// Without the App's slug every call but a read is stopped on both sides of
+// a comparison, so nothing could be seen as opened: the watcher says it
+// cannot decide and accepts nothing, rather than take Home Assistant as
+// read for the baseline.
+func TestServedWatcherWithoutTheAppsSlugAcceptsNothing(t *testing.T) {
+	t.Parallel()
+	r := launch(t, launchSpec{prepare: func(r *running) {
+		r.home.NoAppSlug = true
+		r.home.CoreResults = registryOf(kitchen, lamp{id: "light.a", entry: "e-a"})
+	}})
+	if w := r.watched(t); w.State != "unreadable" || !strings.Contains(w.Error, "own entities") {
+		t.Fatalf("state %+v", w)
+	}
+	if _, err := os.Stat(filepath.Join(r.dataDir, "registry-baseline.json")); !os.IsNotExist(err) {
+		t.Fatalf("a baseline was taken: %v", err)
+	}
+	if n := len(r.auditEvents(t, "registry_baseline")); n != 0 {
+		t.Fatalf("recorded %d baselines", n)
+	}
+}

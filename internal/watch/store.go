@@ -84,11 +84,13 @@ func (r *record) hash(id string) string {
 }
 
 // before is what an entity was as the baseline holds it, for Opened: nil
-// where there is none, and nil where the registry entry is another one
-// now, a new object under an old entity id.
+// where there is none, and nil where the baseline's registry entry is not
+// the entity's now — another entry, or none — a new object under an old
+// entity id. An entity that had no entry and has one now is the same
+// object, registered since.
 func before(id string, base map[string]record, now *record) *gate.Held {
 	b, ok := base[id]
-	if !ok || (b.EntryID != "" && now.EntryID != "" && b.EntryID != now.EntryID) {
+	if !ok || (b.EntryID != "" && b.EntryID != now.EntryID) {
 		return nil
 	}
 	h := b.held(id)

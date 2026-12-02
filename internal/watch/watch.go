@@ -402,6 +402,12 @@ type opening struct {
 func (w *Watcher) compare(ctx context.Context) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, passTimeout)
 	defer cancel()
+	// Without the App's slug every call but a read is stopped on both
+	// sides of a comparison: nothing could be seen as opened, and a
+	// baseline advanced now would hide what a start with the slug opens.
+	if w.cfg.App == "" {
+		return 0, fmt.Errorf("the App's own entities cannot be told apart, so nothing is compared: %w", resolve.ErrAppUnknown)
+	}
 	set, rulesHash, err := w.cfg.Rules.InForce()
 	if err != nil {
 		return 0, fmt.Errorf("the rules are not in force: %w", err)
@@ -430,6 +436,13 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 		was := before(id, base, &now)
 		openings := gate.Opened(set, callers, w.cfg.App, was, now.held(id))
 		if len(openings) == 0 {
+			// An entity once found opened is accepted by an
+			// acknowledgment only: while the rules open nothing of it,
+			// it is hidden, and it comes back with a rule that opens it.
+			if h, ok := noted[id]; ok {
+				nextNoted[id] = h
+				continue
+			}
 			next[id] = now
 			continue
 		}
@@ -496,24 +509,26 @@ func (w *Watcher) rebuildFrom(ctx context.Context, present map[string]record, re
 	return nil
 }
 
-// recheck decides the pending entities again under the rules in force and
-// advances the baseline for each that opens nothing now. Every other
-// entity is left to the passes. A recheck that fails advances nothing.
+// recheck decides again, under the rules in force, every entity a pass
+// found opened and no administrator acknowledged: one the rules open no
+// more leaves the list, one they open again comes back. Nothing is
+// accepted into the baseline here; every other entity is left to the
+// passes. A recheck that fails changes nothing.
 func (w *Watcher) recheck(ctx context.Context) {
 	w.work.Lock()
 	defer w.work.Unlock()
-	if err := w.recheckPending(ctx); err != nil {
+	if err := w.recheckNoted(ctx); err != nil {
 		message, _ := redact.String(err.Error())
 		w.cfg.Logger.WarnContext(ctx, "the pending entities could not be decided again", slog.String("error", message))
 	}
 }
 
-func (w *Watcher) recheckPending(ctx context.Context) error {
+func (w *Watcher) recheckNoted(ctx context.Context) error {
 	ctx, cancel := context.WithTimeout(ctx, passTimeout)
 	defer cancel()
 	w.mu.Lock()
-	ids := slices.Sorted(maps.Keys(w.pending))
-	base, noted, pending, since := maps.Clone(w.base), maps.Clone(w.noted), maps.Clone(w.pending), w.since
+	ids := slices.Sorted(maps.Keys(w.noted))
+	base := maps.Clone(w.base)
 	w.mu.Unlock()
 	if len(ids) == 0 {
 		return nil
@@ -527,13 +542,9 @@ func (w *Watcher) recheckPending(ctx context.Context) error {
 		return err
 	}
 	callers := w.cfg.Callers()
-	changed := false
+	pending := map[string]string{}
 	for _, id := range ids {
 		if !snap.Exists(id) {
-			// Gone: nothing of it is open; the baseline keeps what it was.
-			delete(pending, id)
-			delete(noted, id)
-			changed = true
 			continue
 		}
 		now, err := recordOf(snap, id)
@@ -541,21 +552,11 @@ func (w *Watcher) recheckPending(ctx context.Context) error {
 			return err
 		}
 		if len(gate.Opened(set, callers, w.cfg.App, before(id, base, &now), now.held(id))) > 0 {
-			continue
+			pending[id] = now.hash(id)
 		}
-		base[id] = now
-		delete(pending, id)
-		delete(noted, id)
-		changed = true
-	}
-	if !changed {
-		return nil
-	}
-	if err := save(w.cfg.Path, &file{Version: fileVersion, Since: since, Entities: base, Noted: noted}); err != nil {
-		return err
 	}
 	w.mu.Lock()
-	w.base, w.noted, w.pending = base, noted, pending
+	w.pending = pending
 	shown := len(pending) > 0
 	notify := w.notified == nil || *w.notified != shown
 	w.notified = &shown
