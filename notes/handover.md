@@ -3,26 +3,50 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-02 — ADR 0007 step 7 planned and decided
+## 2026-12-02 — ADR 0007 step 7 built (0.41.0-dev, #151) and 0.41.1-dev
 
-- The owner chose ADR 0007 step 7 (registry subscription, the notice of
-  a new match) as the next block, over step 8, ADR 0008's delete and a
-  dashboards ADR.
-- Fable's plan: `notes/adr0007-step7-plan.md`. Core's registry events
-  are a trigger only; a full read is compared with a persisted baseline;
-  the gate keeps reading per decision and never reads the watcher.
-- The owner decided all seven points of plan §8 as recommended: opened
-  only; approved changes through ha-airlock are noticed too; one
-  persistent notification naming nothing; a lost baseline is rebuilt and
-  audited; acknowledge per entity and "all shown", bound to the shown
-  state; ONE PR 0.41.0-dev; 2 s quiet, 30 s cap, hourly pass.
-- Open reads before building are under the plan's *Unverified*
-  (`extended_dict` carries `id`; token expiry on an open WebSocket).
-- Next: build in a fresh session, branch `feature/registry-watch`. The
-  coordinator implements `gate/opened.go` and the composition root;
-  `hacore.Listen`, the `watch` store and the card may go to `impl`.
-  Guards G1–G11 with bite proofs; Fable reads the gate part and `Listen`
-  before the merge. Measurement: plan §6 with the owner at the page.
+- **Built and merged**: #151 (`8cbec6a`), 0.41.0-dev. `hacore.Listen`
+  hands on the event type only. `internal/watch` holds the baseline
+  `registry-baseline.json`, passes after 2 s of quiet / 30 s at most /
+  hourly, rebuilds after reconnect. `gate.Opened`, `DecideClass` and
+  `ClassesOf` give one verdict with in-force. The panel has
+  `GET /api/v1/opened`, `POST /api/v1/opened/acknowledge` and
+  `status.watch`. The card `airlock-opened` sits above the written card.
+  The notice `ha_airlock_opened` names nothing.
+- **Guards** G1–G11 in `cmd/ha-airlock/opened_test.go`,
+  `internal/gate/opened_test.go`, `internal/hacore/listen_test.go`,
+  `internal/repoguard/watch_import_test.go` and
+  `internal/watch/*_test.go`, all bite-proven. G9's first half (a
+  loosened rule raises nothing) holds by construction (both sides under
+  one set) and has no bite line. The readOnly wiring in `watch.Open` has
+  none either (no code sends a write); the read-only table itself is
+  bitten.
+- **Deliberate departures from the plan** (in the PR text): two
+  profiles are decided per profile, not "undecided". A rule change
+  re-decides only the noted entities. Acknowledging several is all or
+  nothing. An opening is accepted **only** by an acknowledgment and is
+  hidden while the rules open nothing of it. The plan's §3 ("none
+  opened: the baseline advances") contradicted its own measurement
+  step 3; Fable found it. No App slug: nothing is compared or accepted.
+- **Owner decision 2026-12-02** (wizard): a new entity is noticed for
+  control and configuration only, not for read
+  (read-everything would list every new entity). Built as 0.41.1-dev on
+  `fix/new-entity-read`.
+- **Test harness**: `launch()` in `serve_test.go` (shared home and data
+  directory for a restart, `stop`). `settle` waits for the first pass
+  by log line and then clears `CoreCommands`. The stand-in has
+  `Events` (Fire/Drop), `CoreFail`, `NoAppSlug`, and records `Services`
+  with " ha_airlock_opened" for the opened notice.
+- **Accepted low** (Fable): an acknowledgment is audited before the
+  save. If the save fails, the log says acknowledged and the entity
+  stays pending. Unverified: whether Core keeps label order across
+  restarts (otherwise a pending entity is recorded again once).
+- **Next**: the owner updates the App to 0.41.1-dev. Measure plan §6
+  with the owner at the page. Step 6 now needs a rule that opens
+  control or `configure:helper` for the helper's domain: read alone
+  lists nothing. Step 7 is the pass time from the log line "the
+  registries were compared with the baseline" (`took`, `entities`).
+  Writes (a)–(d) of plan §6 need the owner's yes each time.
 
 ## Before: 2026-12-02 — 0.40.0-dev (PR 2, controls) merged and measured
 

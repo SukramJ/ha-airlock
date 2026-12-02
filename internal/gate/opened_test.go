@@ -40,7 +40,11 @@ func TestOpenedSaysWhatTheGateDecidesNow(t *testing.T) {
 	}{
 		"new entity": {
 			now:  gate.Held{Target: light},
-			want: map[rules.Class]rules.Effect{rules.Read: rules.Allow, rules.Control: rules.Allow, rules.Configure("entity"): rules.Ask},
+			want: map[rules.Class]rules.Effect{rules.Control: rules.Allow, rules.Configure("entity"): rules.Ask},
+		},
+		"new entity, read only": {
+			now:  gate.Held{Target: rules.Target{Kind: rules.TargetEntity, ID: "sensor.t", InRegistry: true}},
+			want: map[rules.Class]rules.Effect{rules.Control: rules.Allow, rules.Configure("entity"): rules.Ask},
 		},
 		"unchanged": {before: &gate.Held{Target: light}, now: gate.Held{Target: light}, want: map[rules.Class]rules.Effect{}},
 		"group no longer forwards": {
@@ -49,15 +53,15 @@ func TestOpenedSaysWhatTheGateDecidesNow(t *testing.T) {
 		},
 		"new group": {
 			now:  gate.Held{Target: light, Forwards: true},
-			want: map[rules.Class]rules.Effect{rules.Read: rules.Allow, rules.Configure("entity"): rules.Ask},
+			want: map[rules.Class]rules.Effect{rules.Configure("entity"): rules.Ask},
 		},
 		"own App": {
 			now:  gate.Held{Target: light, OwnApp: true},
-			want: map[rules.Class]rules.Effect{rules.Read: rules.Allow},
+			want: map[rules.Class]rules.Effect{},
 		},
 		"lock minimum": {
 			now:  gate.Held{Target: lock},
-			want: map[rules.Class]rules.Effect{rules.Read: rules.Allow, rules.Control: rules.Ask, rules.Configure("entity"): rules.Ask},
+			want: map[rules.Class]rules.Effect{rules.Control: rules.Ask, rules.Configure("entity"): rules.Ask},
 		},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -101,5 +105,20 @@ func TestOpenedComparesUnderOneRuleSet(t *testing.T) {
 	}
 	if got := gate.Opened(kitchen, []rules.Caller{caller}, "app", &gate.Held{Target: out}, gate.Held{Target: in}); len(got) != 1 {
 		t.Fatalf("a move into the kitchen opened %v", got)
+	}
+}
+
+// A moved entity is noticed for read as well: only a new one is not.
+func TestOpenedNoticesAMoveForRead(t *testing.T) {
+	t.Parallel()
+	caller := rules.Caller{Client: "c", Profile: rules.ProfileLocal}
+	readKitchen := []rules.Rule{{
+		ID: "k", Name: "k", Enabled: true, Subject: rules.Selector{Areas: []string{"kitchen"}}, Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	}}
+	in := rules.Target{Kind: rules.TargetEntity, ID: "camera.a", InRegistry: true, Area: "kitchen"}
+	out := rules.Target{Kind: rules.TargetEntity, ID: "camera.a", InRegistry: true}
+	got := gate.Opened(readKitchen, []rules.Caller{caller}, "app", &gate.Held{Target: out}, gate.Held{Target: in})
+	if len(got) != 1 || got[0].Class != rules.Read {
+		t.Fatalf("a move into a read rule opened %v", got)
 	}
 }
