@@ -3,64 +3,61 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-01 — 0.37.0-dev: measurement started, cut short; redesign decided
+## 2026-12-02 — 0.37.0-dev measured; 0.38.0-dev measured server side, the page open
 
-- #136 merged; the owner updated the App (restart 19:43:55 in the App
-  log; version not read from `api/v1/status`: unverified that it is
-  0.37.0-dev).
-- **Not measured, a finding:** `automation_create` of the test
-  automation (`ha-airlock test automation`, time 03:17, delay 1 s,
-  `input_boolean.turn_on` the helper, mode single) was parked three times
-  with the same arguments; the owner approved once (App log
-  `approvals/decide` 200 at 19:54:21); the repeat that followed within two
-  minutes was answered "NOT RUN YET" again, and no automation entity
-  exists (`entities_list domain=automation`). The key is
-  `KeyBoundTo(client, tool, args, Hash(plan.Before))` and a create's
-  `Before` is empty, so the three calls should share one key. Cause
-  unverified: which request the owner approved, and the audit records of
-  19:4x–19:56, are the first read tomorrow (audit card, filter tool
-  `automation_create`). Negative control for any fix: a create approved
-  and repeated runs once.
-- Fable's hunt (read only): no path makes the key differ for identical
-  calls (`approval.go` and `automations.go` unchanged since 0.34.0-dev).
-  Most likely: the approval lives two minutes from the decision
-  (`approval.go:39`, `:346`) — decided 19:54:21, so it expired 19:56:21;
-  call 3 was sent after the owner's long reply and before the `date` of
-  19:57:12, so at or after the expiry is likely, not measured. Controls:
-  an `action_expired` record "approved, but the call was not repeated in
-  time" and call 3's `tool_call` time ≥ 19:56:21; else compare `client`
-  and `arguments` of `action_approved` with call 3. Lesson: after an
-  approval the owner answers in one word, the repeat goes first.
-- The owner then asked for the page redesign (plan §13) and decided it
-  in the wizard: side navigation, form + text rules editor, the full list
-  pattern, ONE PR (recommended three). Design canvas:
-  <https://claude.ai/artifact/Em8h4gpHoCGmPSQoFW7cmS>. Branch
-  `feature/page-navigation`.
-- **Built: 0.38.0-dev** on `feature/page-navigation` (plan §13, one PR):
-  server commits 1–4 (audit facets W1, names W6, list shape W2/W3, saved
-  filters W5), the page (shell + hash router, `airlock-list`, activity,
-  access, overview — built by an Opus impl agent, read by the
-  coordinator; rules as table + form + pickers, `rule-text.ts` with
-  node:test in `make web` — W4a, W4b, W7), docs and CHANGELOG. Every guard
-  bite-proven. Opus review: no high; mediums fixed (gone cursor, picker
-  kind, stale Enter). Fable read: no high; medium fixed test-first (a
-  malformed selector was replaced by `{}`); lows fixed (names timeout,
-  facet cap 100, citations, W7 counts call sites); prefs writes serialised.
-- Open lows, not fixed: in-force client/class/group are not in the
-  address or a saved filter (a saved `effect=deny` applies to the class
-  selected); in-force meta keeps an old rules hash beside a list error;
-  an open facet dropdown closes on a second click only.
-- **Measure tomorrow with the owner** (App update to 0.38.0-dev first,
-  read the version from Settings): the 0.37.0-dev points (plan §12.3 and
-  5–7 above — first read the audit for the expired approval, filter tool
-  `automation_create`), then 0.38.0-dev: navigation and addresses, each
-  list's search/facets/counts against a control count, saved filters, the
-  rules form on a copy of a rule (draft → check → discard; one apply only
-  with the owner's press), the name pickers against the area/label
-  registry, the effect counts in Access against `entities_list`.
-- Plan and the eight decisions on it: plan §13.3–13.7. Next: the build,
-  commit 1 (audit filter and facets) first; measuring with the owner
-  tomorrow (0.37.0-dev points first, then 0.38.0-dev).
+- The App runs **0.38.0-dev** (Supervisor `version` = `version_latest`);
+  `bundle_hash` `46bb2f04…` equals `sha256sum * | sha256sum` of
+  `internal/panel/dist` at `ddfef1c`. The 0.37.0-dev points were measured
+  before the update, the writes after it (same server paths).
+- **The expired approval of 2026-12-01 is no defect** (audit, measured):
+  seq 249/251/254 carry the same arguments; approved seq 252 at
+  18:54:21Z, `action_expired` "approved, but the call was not repeated in
+  time" seq 253 at 18:56:35Z, the repeat seq 254 at 18:56:58Z.
+- **0.37.0-dev, plan §12.3 and points 5–7, all pass:**
+  1 in-force by area: the 22 areas' totals equal the registry (entity
+  area, else its device's, else up the `parent_device_id` chain,
+  `internal/resolve/resolve.go:200-224`). Control: without the parent
+  chain Dachboden counts 124, not 136 — a first control that followed
+  `via_device_id` was wrong, not the server. · 2 audit paging 25/page:
+  seq 1–256 without gap or double; `decision=deny` only deny; an unknown
+  decision an empty list, no error. · 3 alias update parked, approved,
+  title "ha-airlock test automation → … renamed"; undo restored the alias
+  (`automation_get`). · 4 changes pager (5/page) reaches the oldest
+  (2026-11-13), equal to the unpaged list. · 5 after the new create
+  (change `be2b7cd7…`, 03:02:07Z) the written list holds it alone; the old
+  standing create `5de8380d…` is not listed (0.36.0-dev listed it
+  undecided). · 6 the undo shows the owner's display name (`by_name`). ·
+  7 the first undo press only shows the warning and confirm/cancel; the
+  server unchanged (`undone` none).
+- **0.38.0-dev, server side, all pass** (limit=1 reads, so a page-only
+  count would read 1): audit total and facets decision/event/tool/client/
+  rule equal a walk of all 266; `decision=ask&tool=automation_create` 16
+  = control, the tool facet ignores its own selection; changes facets
+  equal all 23; in-force (6958) effect for control and read, domain,
+  area, label, floor equal the rows of a full walk, floor equals the area
+  registry; control is not denied for `input_boolean.ha_airlock_test`
+  only (rule `measure-test-helper-control`); names areas 22, labels 4,
+  floors 3 equal Core's registries.
+- **Low, page:** the undo warning names "automation
+  automation.ha_airlock_test_automation" (kind + object), not the name
+  the title shows (`web/src/components/cell.ts:97-99`).
+- **Open: the owner's browser points of 0.38.0-dev** (asked 2026-12-02,
+  not yet answered): 1 navigation and addresses (`#/activity/audit?
+  decision=deny` survives a reload); 2 saved filter save/apply/delete;
+  3 rules form on a copy of `measure-test-helper-control` → `deny` →
+  check → discard (never apply); 4 name pickers, search "Dach".
+- Standing on the instance: `automation.ha_airlock_test_automation`
+  (create `be2b7cd7…`, undoable) and the rules `measure-automation-configure`,
+  `measure-test-helper-control`. After the browser points: the owner
+  undoes the create (two presses), then removes the two measuring rules.
+- Open lows of 0.38.0-dev, unchanged: in-force client/class/group not in
+  the address or a saved filter; in-force meta keeps an old rules hash
+  beside a list error; an open facet dropdown closes on a second click
+  only.
+- Measuring helper: `.measure/main.go` (untracked, in `.git/info/exclude`):
+  `go run ./.measure <page path>…` reads the page API over a fresh
+  Ingress session; `ws:<command> <json>` sends a Core command with the
+  admin token. Delete it when the measurement is done.
 
 ## Before: 2026-12-01 — PR 2 (0.37.0-dev) built: page requirements, key lookup, undo name
 
