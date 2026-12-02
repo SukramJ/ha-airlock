@@ -520,6 +520,22 @@ All notable changes to ha-airlock are recorded here. The format follows
   trigger only; a lost connection, missed events and a restart end in the
   same full read. The gate never reads the watcher. See
   `docs/rules.md` (0.41.0-dev).
+- `scene_delete`, `script_delete` and `automation_delete` (ADR 0008,
+  step 7): a client may delete what it could have written. The rule on
+  the object decides the call, and the stored configuration is decided
+  as a write of it is: every entity it names, with the lock minimum; an
+  object the check cannot read (a template, a device trigger, a
+  blueprint) is refused without saying where. A deletion always waits
+  for an approval, which shows the stored configuration, the entities it
+  names with their rules, what Home Assistant keeps beside the object
+  (entity id, labels, area, name, icon, whether an automation is on) and
+  what refers to it. Undo posts the recorded configuration under its key
+  and lets Home Assistant give the rest back; it writes no label and no
+  entity id, says which field Home Assistant did not give back, and is
+  offered for 29 days, 6 for an automation recorded off (new undo state
+  `expired`). What ha-airlock deleted leaves the card of what it wrote,
+  and a deletion takes the object's earlier changes out of the journal
+  when it leaves it. The catalogue holds 38 tools of R2 (0.42.0-dev).
 
 ### Fixed
 

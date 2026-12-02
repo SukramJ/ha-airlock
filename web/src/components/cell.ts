@@ -3,7 +3,7 @@
 
 import { css, html, nothing } from "lit";
 
-import { stopText, type Cell, type ChangeView } from "../api.js";
+import { stopText, type Cell, type ChangeView, type Undone } from "../api.js";
 import { t } from "../i18n/index.js";
 import { effectLabel, kindLabel, named } from "../labels.js";
 
@@ -145,4 +145,45 @@ export function changeTitle(v: ChangeView): string {
   return object && name
     ? t("changes.title.changed_named", { kind, name, object })
     : t("changes.title.changed", { what });
+}
+
+// undoneText is the success notice of an undo: the plain one, or the
+// fields of a deleted object's kept entry Home Assistant did not give
+// back, as the server named them.
+export function undoneText(answer: Undone): string {
+  return answer.differs?.length ? t("changes.done_differs", { fields: answer.differs.join(", ") }) : t("changes.done");
+}
+
+// renderKept draws, for a deletion, what Home Assistant keeps beside the
+// object and gives back on undo, field by field, and which entities refer
+// to it, which the deletion leaves as they are. Anything else draws
+// nothing. The host supplies the table, code and .note styles.
+export function renderKept(v: ChangeView) {
+  if (!v.deletion) {
+    return nothing;
+  }
+  const attached = v.attached ?? [];
+  const referrers = v.referrers ?? [];
+  return html`${attached.length
+      ? html`<p class="note">${t("changes.kept.title")}</p>
+          <div class="scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>${t("common.column.field")}</th>
+                  <th>${t("changes.kept.column.value")}</th>
+                </tr>
+              </thead>
+              <tbody>
+                ${attached.map((r) => html`<tr><td>${r.field}</td><td><code>${r.value}</code></td></tr>`)}
+              </tbody>
+            </table>
+          </div>`
+      : nothing}
+    <p class="note">${t("changes.referrers.title")}</p>
+    ${referrers.length
+      ? html`<ul class="note">
+          ${referrers.map((id) => html`<li><code>${id}</code></li>`)}
+        </ul>`
+      : html`<p class="note">${t("changes.referrers.none")}</p>`}`;
 }

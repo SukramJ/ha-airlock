@@ -69,7 +69,7 @@ var scriptFields = map[string]string{
 var scriptViewKeys = []string{"alias", "icon", "description", "mode", "max", "sequence"}
 
 func scriptTools() []Tool {
-	return []Tool{scriptList(), scriptGet(), scriptCreate(), scriptUpdate()}
+	return []Tool{scriptList(), scriptGet(), scriptCreate(), scriptUpdate(), scriptEditor().remove()}
 }
 
 // scriptKey returns the key of the script an entity stands for, and the

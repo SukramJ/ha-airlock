@@ -7,6 +7,7 @@ import { getApprovals, postDecision, type ChangeRow, type WaitingCall } from "..
 import { alert, controls } from "../controls.js";
 import { t } from "../i18n/index.js";
 import { kindLabel } from "../labels.js";
+import { renderKept } from "./cell.js";
 
 // refreshEvery is how often the list is read again while the view is on
 // the page: a call parked after the page was opened appears without a
@@ -254,7 +255,8 @@ export class AirlockApprovals extends LitElement {
                     : "approvals.note.update",
               )}
               ${change.note ?? ""}
-            </p>`
+            </p>
+            ${renderKept(change)}`
         : nothing}
       <p class="note">${t("approvals.note.summary")}</p>
       <button class="accent" ?disabled=${this.busy !== ""} @click=${() => void this.decide(c.id, true)}>

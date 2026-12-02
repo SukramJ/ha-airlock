@@ -411,6 +411,12 @@ export interface ChangeView {
   creation: boolean;
   deletion: boolean;
   rows: ChangeRow[];
+  // For a deletion: what Home Assistant keeps beside the deleted object
+  // (its registry entry), each value as the JSON it is, which an undo
+  // gives back; and the entities that refer to the object, which the
+  // deletion does not change.
+  attached?: { field: string; value: string }[];
+  referrers?: string[];
 }
 
 // A change from the journal. after is what Home Assistant held after the
@@ -438,8 +444,16 @@ export interface MadeChange {
 export const getChanges = (query?: URLSearchParams): Promise<ListAnswer<MadeChange>> =>
   getJSON<ListAnswer<MadeChange>>(listPath("api/v1/changes", query));
 
-export function postUndo(id: string): Promise<{ id: string; undone: boolean }> {
-  return postJSON<{ id: string; undone: boolean }>("api/v1/changes/undo", { id });
+// An undo's answer. differs names what Home Assistant did not give back
+// of a deleted object's kept fields; absent where it gave back everything.
+export interface Undone {
+  id: string;
+  undone: boolean;
+  differs?: string[];
+}
+
+export function postUndo(id: string): Promise<Undone> {
+  return postJSON<Undone>("api/v1/changes/undo", { id });
 }
 
 // An object of a kind that acts that ha-airlock wrote and that still

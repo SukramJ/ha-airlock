@@ -58,7 +58,7 @@ const (
 )
 
 func sceneTools() []Tool {
-	return []Tool{sceneList(), sceneGet(), sceneCreate(), sceneUpdate()}
+	return []Tool{sceneList(), sceneGet(), sceneCreate(), sceneUpdate(), sceneEditor().remove()}
 }
 
 // editorEntry is the registry entry of an entity that stands for

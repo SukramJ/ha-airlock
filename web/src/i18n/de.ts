@@ -135,6 +135,11 @@ export const de: Record<keyof typeof en, string> = {
   "audit.label.tool": "Tool",
 
   "changes.done": "Rückgängig gemacht. Das Objekt ist wieder so wie vor der Änderung.",
+  "changes.done_differs": "Rückgängig gemacht. Home Assistant hat nicht zurückgegeben: {fields}.",
+  "changes.kept.title": "Von Home Assistant behalten, beim Rückgängigmachen zurückgegeben",
+  "changes.kept.column.value": "Wert",
+  "changes.referrers.title": "Verweist darauf (wird nicht geändert)",
+  "changes.referrers.none": "Nichts verweist darauf.",
   "changes.empty": "Über ha-airlock wurde keine Konfiguration geändert.",
   "changes.note":
     "Zeiten werden in der Zeitzone dieses Browsers angezeigt; beim Daraufzeigen erscheint die Zeit in UTC. „Nachher“ ist das, was Home Assistant nach der Änderung enthielt, von ha-airlock zurückgelesen. Rückgängig machen schreibt „Vorher“ zurück, und nur, wenn das Objekt noch so ist, wie „Nachher“ es zeigt; das wird beim Drücken geprüft.",
@@ -163,6 +168,8 @@ export const de: Record<keyof typeof en, string> = {
   "changes.check.gone": "Rückgängig machen nicht angeboten: Home Assistant findet das Objekt nicht mehr.",
   "changes.check.rules_unread": "Rückgängig machen nicht angeboten: Die Regeln des Besitzers können nicht gelesen werden; kein Label wird zurückgeändert.",
   "changes.check.changed_since": "Rückgängig machen nicht angeboten: Das Objekt wurde seitdem in Home Assistant geändert.",
+  "changes.check.expired":
+    "Rückgängig machen nicht angeboten: Home Assistant behält nicht mehr, was zum gelöschten Objekt gehörte. Seine Konfiguration steht oben und kann von Hand wieder angelegt werden.",
 
   "approvals.done.approved": "Freigegeben. Der Aufruf läuft, wenn die Anwendung ihn wiederholt.",
   "approvals.done.denied": "Abgelehnt. Der Aufruf läuft nicht.",
@@ -388,6 +395,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.changes.unchecked": "Nicht rückgängig gemacht: Das Objekt konnte nicht aus Home Assistant gelesen werden.",
   "error.changes.in_use": "Nicht rückgängig gemacht: Das Objekt wird noch verwendet.",
   "error.changes.gone": "Nicht rückgängig gemacht: Home Assistant findet das Objekt nicht mehr.",
+  "error.changes.expired": "Nicht rückgängig gemacht: Home Assistant behält nicht mehr, was zum gelöschten Objekt gehörte.",
   "error.changes.rules_unread": "Nicht rückgängig gemacht: Die Regeln des Besitzers können nicht gelesen werden; kein Label wird zurückgeändert.",
   "error.changes.failed": "Das Rückgängigmachen meldete ein Problem.",
   "error.opened.unnamed": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",

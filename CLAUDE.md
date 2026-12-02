@@ -30,10 +30,11 @@ Assistant App: one container beside Core.
   the sidebar page through Ingress and, behind the owner's HTTPS reverse
   proxy, the OAuth 2.1 authorization server and the MCP endpoint. Every
   tool call passes `internal/gate`. The catalogue holds twenty-four read-only
-  tools (R0), six control tools (R1) and thirty-five tools that change
+  tools (R0), six control tools (R1) and thirty-eight tools that change
   configuration (R2: the eight helper domains, areas, labels, the
   entity registry, scenes, scripts and automations, whose every entity is
-  decided by the rules, ADR 0008); `docs/tools.md` is generated
+  decided by the rules, ADR 0008, and which can be deleted and the
+  deletion undone); `docs/tools.md` is generated
   from it. Every call is decided by the owner's rules over Home
   Assistant's selectors (ADR 0007): the strictest effect wins, no match
   denies, ha-airlock's own App is opened by no rule. R1 waits for an

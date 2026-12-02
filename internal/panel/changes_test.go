@@ -27,6 +27,8 @@ type fakeChanges struct {
 	asked  [][]string
 	undone []string
 	err    error
+	// differs is what UndoReport says Home Assistant did not give back.
+	differs []string
 }
 
 // CheckUndo answers what checks holds, and as left for every other change.
@@ -45,9 +47,12 @@ func (f *fakeChanges) CheckUndo(_ context.Context, ids []string) map[string]gate
 
 func (f *fakeChanges) List() []changes.Change { return f.list }
 
-func (f *fakeChanges) Undo(_ context.Context, id string, by changes.Admin) error {
+func (f *fakeChanges) UndoReport(_ context.Context, id string, by changes.Admin) ([]string, error) {
 	f.undone = append(f.undone, id+" by "+by.ID+" "+by.Name)
-	return f.err
+	if f.err != nil {
+		return nil, f.err
+	}
+	return f.differs, nil
 }
 
 // The list carries every change the journal holds, laid out field by

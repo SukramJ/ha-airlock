@@ -71,7 +71,7 @@ var automationFields = map[string]string{
 var automationHidden = []string{"id", "max_exceeded"}
 
 func automationTools() []Tool {
-	return []Tool{automationList(), automationGet(), automationCreate(), automationUpdate()}
+	return []Tool{automationList(), automationGet(), automationCreate(), automationUpdate(), automationEditor().remove()}
 }
 
 // automationKey returns the key of the automation an entity stands for,

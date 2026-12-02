@@ -179,11 +179,24 @@ const (
 	// components/automation/entity.py:433-434, :487-489, :604-610
 	// @cb180946f06).
 	AutomationWrite
+	// SceneDelete, ScriptDelete and AutomationDelete are said for a
+	// deletion: what Core does with it, and what an undo gives back
+	// (notes/adr0008-delete-plan.md §1: components/config/view.py:147-165,
+	// :258-262, config/automation.py:29-38, helpers/entity.py:1717-1738,
+	// components/automation/entity.py:603-610,
+	// components/script/entity.py:481-485,
+	// helpers/entity_registry.py:97, :1689-1712, helpers/restore_state.py:33
+	// @cb180946f06).
+	SceneDelete
+	ScriptDelete
+	AutomationDelete
 )
 
 // Notes returns every note but None, for a check that each is said in
 // every language.
-func Notes() []Note { return []Note{AreaFloorMoves, SceneWrite, ScriptWrite, AutomationWrite} }
+func Notes() []Note {
+	return []Note{AreaFloorMoves, SceneWrite, ScriptWrite, AutomationWrite, SceneDelete, ScriptDelete, AutomationDelete}
+}
 
 // In renders the note in the language l; None renders empty.
 func (n Note) In(l Language) string {
@@ -229,7 +242,63 @@ func (n Note) In(l Language) string {
 			"progress are stopped; other automations keep running. automations.yaml is written anew: comments in it " +
 			"are lost, and automations without an id get one. Each entity below is switched or read by the " +
 			"automation; beside it is the rule that allowed that."
+	case SceneDelete, ScriptDelete, AutomationDelete:
+		return n.deletion(l)
 	case None:
 	}
 	return ""
+}
+
+// deletion renders the note of a deletion.
+func (n Note) deletion(l Language) string {
+	german := l == German
+	var what string
+	switch n {
+	case SceneDelete:
+		what = "Once deleted, the scene can no longer be activated; whatever activates it fails. scenes.yaml is " +
+			"written anew: comments in it are lost."
+		if german {
+			what = "Gelöscht lässt sich die Szene nicht mehr aktivieren; was sie aktiviert, schlägt fehl. scenes.yaml " +
+				"wird neu geschrieben: Kommentare darin gehen verloren."
+		}
+	case ScriptDelete:
+		what = "Once deleted, the script no longer runs: runs in progress are stopped, and its action script.<key> " +
+			"is gone, so every automation, script or dashboard that calls it fails. scripts.yaml is written anew: " +
+			"comments in it are lost."
+		if german {
+			what = "Gelöscht läuft das Skript nicht mehr: laufende Ausführungen werden angehalten, und seine Aktion " +
+				"script.<Schlüssel> verschwindet, sodass jede Automation, jedes Skript und jedes Dashboard, das sie " +
+				"aufruft, fehlschlägt. scripts.yaml wird neu geschrieben: Kommentare darin gehen verloren."
+		}
+	case AutomationDelete:
+		what = "Once deleted, the automation no longer runs, so what it did by itself no longer happens; runs in " +
+			"progress are stopped. automations.yaml is written anew: comments in it are lost."
+		if german {
+			what = "Gelöscht läuft die Automation nicht mehr: was sie von selbst tat, geschieht nicht mehr; laufende " +
+				"Ausführungen werden angehalten. automations.yaml wird neu geschrieben: Kommentare darin gehen verloren."
+		}
+	default:
+		return ""
+	}
+	refers := " What refers to it, listed below, is not changed. Each entity below is named by it; beside it is " +
+		"the rule that allowed that."
+	kept := "entity id, labels, area, name and icon"
+	window := "29 days"
+	if n == AutomationDelete {
+		kept, window = "entity id, labels, area, name, icon, and whether it is on", "29 days, 6 if it is switched off"
+	}
+	undo := " An undo is offered for " + window + " and creates it again under its key with what Home Assistant kept " +
+		"of it: " + kept + "."
+	if german {
+		refers = " Was darauf verweist, unten aufgeführt, wird nicht geändert. Jede Entität unten wird darin genannt; " +
+			"neben ihr steht die Regel, die das zugelassen hat."
+		kept, window = "Entitäts-ID, Labels, Bereich, Name und Symbol", "29 Tage lang"
+		if n == AutomationDelete {
+			kept, window = "Entitäts-ID, Labels, Bereich, Name, Symbol und ob es eingeschaltet ist",
+				"29 Tage lang (6, wenn die Automation ausgeschaltet ist)"
+		}
+		undo = " Rückgängig machen wird " + window + " angeboten und legt das Objekt unter seinem Schlüssel " +
+			"wieder an, mit dem, was Home Assistant davon behalten hat: " + kept + "."
+	}
+	return what + refers + undo
 }

@@ -134,6 +134,11 @@ export const en = {
   "audit.label.tool": "Tool",
 
   "changes.done": "Undone. The object is as it was before the change.",
+  "changes.done_differs": "Undone. Home Assistant did not give back: {fields}.",
+  "changes.kept.title": "Kept by Home Assistant, given back on undo",
+  "changes.kept.column.value": "Value",
+  "changes.referrers.title": "Refers to it (not changed)",
+  "changes.referrers.none": "Nothing refers to it.",
   "changes.empty": "No configuration was changed through ha-airlock.",
   "changes.note":
     'Times are shown in this browser\'s time zone; point at one to see it in UTC. "After" is what Home Assistant held once the change was made, read back by ha-airlock. Undo writes "Before" back, and only if the object is still as "After" shows it; that is checked when you press it.',
@@ -162,6 +167,8 @@ export const en = {
   "changes.check.gone": "Not offered for undo: Home Assistant does not find the object any more.",
   "changes.check.rules_unread": "Not offered for undo: the owner's rules cannot be read, so no label is changed back.",
   "changes.check.changed_since": "Not offered for undo: the object has changed in Home Assistant since.",
+  "changes.check.expired":
+    "Not offered for undo: Home Assistant no longer keeps what belonged to the deleted object. Its configuration is shown above and can be created again by hand.",
 
   "approvals.done.approved": "Approved. The call runs when the application repeats it.",
   "approvals.done.denied": "Denied. The call does not run.",
@@ -387,6 +394,7 @@ export const en = {
   "error.changes.unchecked": "Not undone: the object could not be read from Home Assistant.",
   "error.changes.in_use": "Not undone: the object is still in use.",
   "error.changes.gone": "Not undone: Home Assistant does not find the object any more.",
+  "error.changes.expired": "Not undone: Home Assistant no longer keeps what belonged to the deleted object.",
   "error.changes.rules_unread": "Not undone: the owner's rules cannot be read, so no label is changed back.",
   "error.changes.failed": "The undo reported a problem.",
   "error.opened.unnamed": "The page sent an incomplete request. Reload it.",

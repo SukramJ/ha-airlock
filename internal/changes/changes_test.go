@@ -402,3 +402,97 @@ func TestStandingIsTheNewestMadeChangeOfEachObject(t *testing.T) {
 		t.Fatalf("standing = %v, want [2 4]: the newest made change of a, the change before b's undone one", got)
 	}
 }
+
+// creation and deletion are a creation and a deletion of one automation
+// under its key.
+func creation(key string) changes.Change {
+	return changes.Change{
+		Client: "https://client.test/metadata.json", Tool: "automation_create", Kind: "automation", Key: key, Acts: true,
+		After: json.RawMessage(`{"alias":"Evening"}`),
+	}
+}
+
+func deletion(key string) changes.Change {
+	return changes.Change{
+		Client: "https://client.test/metadata.json", Tool: "automation_delete", Kind: "automation", Key: key, Acts: true,
+		Object: "automation.evening", Before: json.RawMessage(`{"alias":"Evening"}`), Attached: json.RawMessage(`{"labels":[]}`),
+	}
+}
+
+func TestCutLetsAnObjectsChangesGoWithItsDeletion(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	fill := func(t *testing.T, j *changes.Journal, n int) {
+		t.Helper()
+		for i := range n {
+			if _, err := j.Record(ctx, update(fmt.Sprintf("other_%d", i))); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
+	record := func(t *testing.T, j *changes.Journal, c changes.Change) changes.Change {
+		t.Helper()
+		recorded, err := j.Record(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return recorded
+	}
+
+	t.Run("a deletion that leaves takes the creation with it", func(t *testing.T) {
+		t.Parallel()
+		j := open(t, filepath.Join(t.TempDir(), "changes.json"))
+		created, deleted := record(t, j, creation("k1")), record(t, j, deletion("k1"))
+		if got, ok := j.Get(deleted.ID); !ok || string(got.Attached) != `{"labels":[]}` {
+			t.Fatalf("the deletion's Attached is not on record: %+v", got)
+		}
+		fill(t, j, changes.Keep)
+		if listed(j, created.ID) || listed(j, deleted.ID) {
+			t.Fatal("a creation and its deletion outlived the ring")
+		}
+	})
+	t.Run("an undone deletion leaves the creation standing", func(t *testing.T) {
+		t.Parallel()
+		j := open(t, filepath.Join(t.TempDir(), "changes.json"))
+		created, deleted := record(t, j, creation("k2")), record(t, j, deletion("k2"))
+		if err := j.MarkUndone(ctx, deleted.ID, changes.Admin{ID: "admin"}); err != nil {
+			t.Fatal(err)
+		}
+		fill(t, j, changes.Keep)
+		if !listed(j, created.ID) || listed(j, deleted.ID) {
+			t.Fatal("the creation went with an undone deletion, or the undone deletion stayed")
+		}
+	})
+	t.Run("while the deletion is in the ring the creation stays", func(t *testing.T) {
+		t.Parallel()
+		j := open(t, filepath.Join(t.TempDir(), "changes.json"))
+		created := record(t, j, creation("k3"))
+		fill(t, j, changes.Keep-1)
+		deleted := record(t, j, deletion("k3"))
+		fill(t, j, 1)
+		if !listed(j, created.ID) || !listed(j, deleted.ID) {
+			t.Fatal("the creation or its deletion went while the deletion can still be undone")
+		}
+	})
+	t.Run("an unconfirmed deletion is kept with the creation", func(t *testing.T) {
+		t.Parallel()
+		j := open(t, filepath.Join(t.TempDir(), "changes.json"))
+		created, deleted := record(t, j, creation("k5")), record(t, j, deletion("k5"))
+		if err := j.Unconfirm(ctx, deleted.ID, "no answer"); err != nil {
+			t.Fatal(err)
+		}
+		fill(t, j, changes.Keep)
+		if !listed(j, created.ID) || !listed(j, deleted.ID) {
+			t.Fatal("an unconfirmed deletion, which may not have landed, left the ring")
+		}
+	})
+	t.Run("a deletion alone is not kept beyond the ring", func(t *testing.T) {
+		t.Parallel()
+		j := open(t, filepath.Join(t.TempDir(), "changes.json"))
+		deleted := record(t, j, deletion("k4"))
+		fill(t, j, changes.Keep)
+		if listed(j, deleted.ID) {
+			t.Fatal("a deletion was pinned")
+		}
+	})
+}

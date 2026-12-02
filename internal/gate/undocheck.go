@@ -29,6 +29,9 @@ var (
 	// ErrRulesUnread reports that the owner's rules cannot be read, so no
 	// label is changed back.
 	ErrRulesUnread = errors.New("the owner's rules cannot be read, so no label is changed back; nothing was undone")
+	// ErrExpired reports a deletion older than what Home Assistant keeps of
+	// the deleted object: an undo would not give it back as it was.
+	ErrExpired = errors.New("home assistant no longer keeps what belonged to the deleted object; nothing was undone")
 	// ErrUnchecked reports that what Home Assistant holds of the object
 	// could not be read, so it is not known whether it is as left.
 	ErrUnchecked = errors.New("the object could not be read from home assistant; nothing was undone")
@@ -48,6 +51,7 @@ const (
 	UndoRuleLabel    UndoState = "rule_label"
 	UndoRulesUnread  UndoState = "rules_unread"
 	UndoNotUndoable  UndoState = "not_undoable"
+	UndoExpired      UndoState = "expired"
 	UndoNotMade      UndoState = "not_made"
 	UndoUndone       UndoState = "undone"
 	UndoUnchecked    UndoState = "unchecked"
@@ -122,6 +126,7 @@ func checkOf(err error) UndoCheck {
 		{ErrGone, UndoGone},
 		{ErrInUse, UndoInUse},
 		{ErrChangedSince, UndoChangedSince},
+		{ErrExpired, UndoExpired},
 	} {
 		if errors.Is(err, s.err) {
 			state = s.state
@@ -167,7 +172,10 @@ func (g *Gate) undoPlan(ctx context.Context, core catalog.Core, change *changes.
 		rulesHash = hash
 	}
 	conn := confine(answering{core: core}, &tool, back, reads)
-	plan, err = tool.Revert(ctx, conn, catalog.Recorded{Object: change.Object, Key: change.Key, Before: change.Before, Held: change.Held()})
+	plan, err = tool.Revert(ctx, conn, catalog.Recorded{
+		Object: change.Object, Key: change.Key, Before: change.Before, Held: change.Held(), Attached: change.Attached,
+		Age: g.now().Sub(change.Time),
+	})
 	conn.end()
 	if v := conn.violation(); v != nil {
 		return catalog.Change{}, rulesHash, v
@@ -204,6 +212,8 @@ func revertRefusal(err error) error {
 		errors.As(err, &status) && status.Status == http.StatusNotFound,
 		errors.As(err, &command) && command.Code == "not_found":
 		return fmt.Errorf("%w: %s", ErrGone, message)
+	case errors.Is(err, catalog.ErrExpired):
+		return fmt.Errorf("%w: %s", ErrExpired, message)
 	case errors.Is(err, catalog.ErrInUse):
 		return fmt.Errorf("%w: %s", ErrInUse, message)
 	case errors.As(err, &failed):

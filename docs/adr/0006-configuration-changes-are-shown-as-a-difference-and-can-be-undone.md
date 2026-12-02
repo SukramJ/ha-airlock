@@ -534,8 +534,14 @@ Not measured:
 - The list of changes in the sidebar page as the owner saw it, and the
   audit record `change_undone` of the undo above; neither was read back.
 - The journal file on the instance; it is in the App's private data.
-- Undo of a deletion on a running system, and an undo refused because
-  the object was altered in between. The undo of a creation (helpers,
+- Undo of a deletion on a running system through the tools, and an undo
+  refused because the object was altered in between. For a scene, a
+  script and an automation, the Core behaviour the undo rests on was
+  measured by hand on 2026-12-02 (ADR 0008, decision 8): a POST of the
+  configuration under the same key gave back the entity id, the registry
+  id, labels, area, name and icon, and an automation deleted while off
+  came back off. The undo (0.42.0-dev) posts and compares, writes no
+  registry field, and is offered within Core's windows less a day. The undo of a creation (helpers,
   an area, a label) and of an update (an entity, an area, a label) was
   measured; the undo of a helper's update was not.
 - Why the first press of **Undo** on the area's update had no effect.
