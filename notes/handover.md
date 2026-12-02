@@ -3,7 +3,57 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-02 — ADR 0007 step 7 built (0.41.0-dev, #151) and 0.41.1-dev
+## 2026-12-02 — 0.41.1-dev measured (ADR 0007 step 7, plan §6)
+
+- **App updated by the coordinator** with the owner's yes: the store
+  did not know 0.41.1-dev (latest=0.40.0-dev) until `/store/reload`;
+  then `/store/addons/<slug>/update` (27 s). Bundle hash `7ed1aba0…` =
+  `make web-hash` at `f685fd3`.
+- **Test area** `wohnzimmer_2` („Wohnzimmer (2)“, 0 entities, so the
+  rule opened nothing real). Rules applied by the owner:
+  `measure-area-control` (control, ask, area) and
+  `measure-helper-configure` (configure:helper, ask, domain
+  `input_boolean`). Writes (b)–(d) by the coordinator with the owner's
+  yes; approvals pressed by the owner.
+- **All steps of plan §6 pass:**
+  0. After the update: `watching`, nothing listed; audit seq 270
+     `registry_baseline` (6,957 entities).
+  1. Rename of `input_boolean.ha_airlock_test` (15:17:44.7Z): a pass
+     2.6 s later with `pending=0`, nothing listed — the event reaches
+     the watcher and a rename opens nothing.
+  2. Applying the rules listed nothing (seq 271). Moving the helper into
+     the area (15:49:38.1Z): listed 3.3 s later (control deny → ask,
+     rule `measure-area-control`); audit seq 272 `registry_opened`;
+     notification `ha_airlock_opened` (15:49:40.65Z), names nothing.
+  3. Rule disabled (seq 273): list empty, `pending=0`. Enabled again
+     (seq 274): listed again.
+  4. The owner pressed „Bestätigen“: list empty, seq 275
+     `registry_acknowledged` with the owner as approver; notification
+     gone. Moving back: a pass, nothing listed.
+  5. App stopped, helper moved, App started: the first pass after the
+     start (16:22:10.4Z) listed it, seq 276. The baseline survives a
+     restart.
+  6. `input_boolean_create` (approved, seq 278/279): listed as `new`
+     2.4 s later, seq 280, with configure:helper deny → ask **only** —
+     no read opening under „Alles lesen“: the 0.41.1-dev decision holds.
+     Deleted again (approved, seq 282/283): no longer listed.
+  7. One pass over 6,957 entries: 480–541 ms (log `took`, all passes of
+     the session).
+  8. Helper back (no area, no name, label `airlock`); after the move
+     back `pending=0` (the step-5 opening is not only hidden but gone),
+     no notification.
+- Observed, not a defect: re-enabling the rule (step 3) writes no
+  second `registry_opened`; `watch.since` keeps the baseline's time
+  across the App restart.
+- Measuring helper `.measure/main.go`: the page token is now read
+  lazily, so `ws:` commands work while the App is stopped.
+- The owner removed both measuring rules (seq 284): rules hash back to
+  `a7fb472d…` (only `allow-read-all`).
+- **Next**: the owner chooses the next block (ADR 0007 step 8, ADR 0008 delete, a
+  dashboards ADR, the step-7 leftovers of plan §7).
+
+## Before: 2026-12-02 — ADR 0007 step 7 built (0.41.0-dev, #151) and 0.41.1-dev
+
 
 - **Built and merged**: #151 (`8cbec6a`), 0.41.0-dev. `hacore.Listen`
   hands on the event type only. `internal/watch` holds the baseline
