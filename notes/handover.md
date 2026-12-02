@@ -3,6 +3,23 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-02 — ADR 0008 delete: planned and decided
+
+- **Plan**: `notes/adr0008-delete-plan.md` (Fable, Core `cb180946f06`).
+  The owner decided §9 on 2026-12-02, all seven as recommended.
+- **Findings against the ADR** (plan §1, verdict): decision 8 omits the
+  automation's on/off state (restore store, 7 days; default on,
+  `components/automation/const.py:66`); entity id comes back only while
+  free, labels and area only while they exist; DELETE of an absent key
+  answers 400; as the gate stands every deletion of an acting kind is
+  refused (`plan.After` empty); `changes.cut` pins every made, not-undone
+  acting change. Inferred, for `hunt`: `script_create` under a recently
+  deleted key inherits its labels.
+- **Next**: measurement M (plan §8) on the three new test objects, by the
+  coordinator with the owner's yes for each write; then PR A
+  (`0.42.0-dev`, the three delete tools), measured; then PR B (forget a
+  gone item).
+
 ## 2026-12-02 — 0.41.1-dev measured (ADR 0007 step 7, plan §6)
 
 - **App updated by the coordinator** with the owner's yes: the store
