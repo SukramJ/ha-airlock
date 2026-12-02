@@ -68,9 +68,11 @@ appended to; the history is in git.
   the example; the lows above belong here too); **(b) elements such as
   buttons follow Home Assistant's design** (the frontend's own
   components, e.g. `src/components/ha-button.ts` at the local
-  `../frontend`, are the reference). Not planned yet: Fable reads how the
-  frontend styles its controls and what an Ingress page can take over
-  without a new dependency, and plans the block with the owner's wizard.
+  `../frontend`, are the reference). **Planned** by Fable and decided by the
+  owner on 2026-12-02: `notes/page-polish-plan.md` (all eight
+  recommendations chosen, section 5). Two PRs: wording (0.39.0-dev,
+  items 1-6), then controls with HA's tokens and an appearance setting
+  (0.40.0-dev, items 7-10). Next: build PR 1 in a fresh session.
 - **2026-12-02, after the measurement:** the owner undid the test
   automation's create (audit seq 267; the registry has no entry). The two
   measuring rules were removed in the form but **not applied** (rules
