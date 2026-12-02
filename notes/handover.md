@@ -3,7 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-02 — 0.40.0-dev (PR 2, controls) merged and measured
+## 2026-12-02 — ADR 0007 step 7 planned and decided
+
+- The owner chose ADR 0007 step 7 (registry subscription, the notice of
+  a new match) as the next block, over step 8, ADR 0008's delete and a
+  dashboards ADR.
+- Fable's plan: `notes/adr0007-step7-plan.md`. Core's registry events
+  are a trigger only; a full read is compared with a persisted baseline;
+  the gate keeps reading per decision and never reads the watcher.
+- The owner decided all seven points of plan §8 as recommended: opened
+  only; approved changes through ha-airlock are noticed too; one
+  persistent notification naming nothing; a lost baseline is rebuilt and
+  audited; acknowledge per entity and "all shown", bound to the shown
+  state; ONE PR 0.41.0-dev; 2 s quiet, 30 s cap, hourly pass.
+- Open reads before building are under the plan's *Unverified*
+  (`extended_dict` carries `id`; token expiry on an open WebSocket).
+- Next: build in a fresh session, branch `feature/registry-watch`. The
+  coordinator implements `gate/opened.go` and the composition root;
+  `hacore.Listen`, the `watch` store and the card may go to `impl`.
+  Guards G1–G11 with bite proofs; Fable reads the gate part and `Listen`
+  before the merge. Measurement: plan §6 with the owner at the page.
+
+## Before: 2026-12-02 — 0.40.0-dev (PR 2, controls) merged and measured
 
 - **#148 merged.** The coordinator reloaded the store at the owner's word
   ("Mach") and updated the App to 0.40.0-dev. `bundle_hash` `67b653a0…`
