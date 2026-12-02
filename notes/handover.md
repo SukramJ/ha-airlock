@@ -3,7 +3,44 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-02 — 0.40.0-dev (PR 2, controls) built
+## 2026-12-02 — 0.40.0-dev (PR 2, controls) merged and measured
+
+- **#148 merged.** The coordinator reloaded the store at the owner's word
+  ("Mach") and updated the App to 0.40.0-dev. `bundle_hash` `67b653a0…`
+  equals `make web-hash` at main. The rules hash is unchanged,
+  `a7fb472d…`.
+- **The page live through Ingress, headless, system light and dark.**
+  Every non-GET request was aborted, and none was sent.
+  - The halt button is 40px with radius 9999px, `rgb(220,49,70)` light
+    and `rgb(179,5,50)` dark, white text.
+  - The card has radius 12px, `rgb(255,255,255)` / `rgb(28,28,28)`. The
+    body is `rgb(250,250,250)` / `rgb(17,17,17)`.
+  - The rules' "On" is a 24px switch with the primary fill. The effect
+    chip is 20px with radius 8px.
+  - "Apply" without a draft shows the disabled loud fill.
+  - No console error, no CSP violation.
+- **Framed in Home Assistant (plan 2.2, was unverified), now measured.**
+  The frontend at `/app/816cd011_ha_airlock`, logged in with the admin
+  token in this headless profile only.
+  - The owner's stored profile theme is dark: the top document's
+    `meta[name=color-scheme]` reads `dark`, and the sidebar is dark.
+  - With the system light, inside the frame
+    `matchMedia("(prefers-color-scheme: dark)")` is **false** and the
+    page is light (`rgb(250,250,250)`).
+  - Control: with the system dark it is **true** and the page is dark
+    (`rgb(17,17,17)`).
+  - So the frame follows the system, not Home Assistant's theme.
+    Setting "Darstellung: Dunkel" in Settings is how the page matches a
+    dark profile on a light system. That is D2's reason, now measured.
+  - Not measured: a light HA profile. The headless profile's
+    `selectedTheme` did not override the stored dark theme, and the
+    owner's stored theme was not touched.
+- Not measured: choosing an appearance on the instance. It would change
+  the owner's stored preference. The Go guards and the local probe
+  cover the shell attribute and both overrides.
+- Next: the owner chooses the next block.
+
+## Before: 2026-12-02 — 0.40.0-dev (PR 2, controls) built
 
 - **Branch `feature/page-controls`**, plan items 7–10 of
   `notes/page-polish-plan.md`. `make ci` green.
