@@ -43,9 +43,13 @@ appended to; the history is in git.
   `5de8380d…` (automation create of 2026-12-01 16:21, never undone)
   while `automation.ha_airlock_test_automation` is not in the entity
   registry (`not_found`). The server would refuse the undo; the list
-  should not offer it. Owner to decide where it goes.
-- Next: PR 2 (controls with HA's tokens, appearance setting,
-  0.40.0-dev; plan items 7–10, D7's MDI licence first) in a fresh session.
+  should not offer it. **The owner decided (2026-12-02, wizard): its own
+  fix PR, 0.39.1-dev, test-first, before PR 2.** Undo is a security path:
+  the reading of why `undoable` stays true (`internal/panel/changes.go`,
+  the journal's undoable rule) and the fix's shape come from Fable first.
+- Next, in this order, each in a fresh session: (1) the undo fix
+  0.39.1-dev; (2) PR 2 (controls with HA's tokens, appearance setting,
+  0.40.0-dev; plan items 7–10, D7's MDI licence first).
 
 ## Before: 2026-12-02 — 0.37.0-dev and 0.38.0-dev measured
 
