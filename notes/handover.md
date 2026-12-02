@@ -3,7 +3,51 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-02 — 0.37.0-dev and 0.38.0-dev measured
+## 2026-12-02 — 0.39.0-dev (page polish PR 1, wording) merged and measured
+
+- **PR #142 merged** (`65e43c1`): plan `notes/page-polish-plan.md` items
+  1–6; guards W1/W2 (`web/test/i18n.test.ts`) and W3
+  (`TestPresetsAreInThePagesCatalogue`) bite-proven. CI's race job first
+  failed: `make ci` runs `go test` before `web-check` rebuilds the
+  bundle, so `cmd/ha-airlock`'s served-page tests had read the old bundle
+  locally; fixed in the PR (`0f6d9a5`). After a change under `web/`, run
+  `make web` before `go test ./...`.
+- **The App runs 0.39.0-dev**; `bundle_hash` `db20b00e…` equals
+  `make web-hash` at `65e43c1`. Rules hash now `a7fb472d…` (the owner
+  applied the removal of the measuring rules).
+- **Measured headless, German and English, plan §3 PR 1 — all pass.**
+  Recipe: `playwright-core` 1.65.2 in the scratchpad, the
+  `chromium_headless_shell-1255` binary, cookie from `go run ./.measure
+  session`; the language is set on `<html lang>` by an init script (a
+  rewritten document is blocked by Chrome's private-network rule); every
+  non-GET request aborted (none was sent).
+  1. Text scan of all seven areas and every tab (shadow DOM, titles,
+     labels, options) for W2's words: no page word. The one hit is data —
+     the MCP client's id `https://claude.ai/oauth/claude-code-client-metadata`
+     — which shows the scan reaches the server's data; positive control:
+     "Aufruf testen", "Zugriffsart", "Erlauben" (en: "Test a call",
+     "Type of access", "Allow") found by the same scan.
+  2. Picker: label "air" → "airlock · 1 Entität" (en "1 entity");
+     control: area "Dach" → "Dachboden · 136 Entitäten" ("136 entities").
+  3. Presets German ("Alles lesen", "Lichter und Schalter steuern",
+     "Helfer ändern"); control: `lang=en` English.
+  4. First undo press names kind and name: "Rückgängig machen löscht in
+     Home Assistant: Automation „ha-airlock test automation“." The
+     control (an item without a read name shows the id) is **not
+     performable**: all four undoable items carry a name.
+  5. Effect badge: one client rect at 1280 and 800 px ("Erlauben" /
+     "Allow"; the table holds one rule). The 0.38.0-dev control can no
+     longer be run (App updated); instead the same probe with the badge
+     allowed to wrap in a 1ch column counts 7 rects (en 4).
+- **Low, pre-existing (not PR 1):** Changes offers undo for
+  `5de8380d…` (automation create of 2026-12-01 16:21, never undone)
+  while `automation.ha_airlock_test_automation` is not in the entity
+  registry (`not_found`). The server would refuse the undo; the list
+  should not offer it. Owner to decide where it goes.
+- Next: PR 2 (controls with HA's tokens, appearance setting,
+  0.40.0-dev; plan items 7–10, D7's MDI licence first) in a fresh session.
+
+## Before: 2026-12-02 — 0.37.0-dev and 0.38.0-dev measured
 
 - The App runs **0.38.0-dev** (Supervisor `version` = `version_latest`);
   `bundle_hash` `46bb2f04…` equals `sha256sum * | sha256sum` of
