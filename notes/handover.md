@@ -3,7 +3,57 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-02 — ADR 0008 delete: planned and decided
+## 2026-12-02 — ADR 0008 delete: measurement M done, all claims hold
+
+- **Way** (owner, wizard): every write of M by the coordinator with the
+  admin token straight to Core (the same `POST`/`DELETE
+  /api/config/{kind}/config/{key}` ha-airlock sends), each block with
+  the owner's yes; no measuring rules, no page presses. The tools' own
+  paths are measured after PR A. Test area: a new empty area „ha-airlock
+  Messung“ (`wohnzimmer_2` no longer existed). Core at the time: the
+  owner's instance; the plan's reading is at `cb180946f06`.
+- **Objects**: scene key `9d7670f8…`, script `ha_airlock_test_script`,
+  automation key `9999890a…`; label `ha_airlock_measure`; attached to
+  each: label, area, name „M <kind>“, icon `mdi:flask`, entity id
+  `…_measured_x7`; the automation switched off.
+- **Measured (plan §8, M 0–7), all as section 1 reads:**
+  0. Before: 70 scene/script/automation entities, helper `off`, rules
+     hash `a7fb472d…`.
+  3. DELETE answers 200 `{"result":"ok"}`; then GET of the key 404, the
+     registry `not_found` (by entity id and by unique id), the state
+     404, `script.ha_airlock_test_script` gone from the services.
+  5. POST under the same key: entity id, registry id, label, area, name,
+     icon (and `disabled_by`, `hidden_by`, `categories`) byte-equal to
+     the baseline; the automation came back **off**. *Control* (the same
+     configurations under fresh keys): no label, no area, no name, no
+     icon, new registry ids, the automation **on**.
+  3b. Second pass, automation switched on: the helper went `off` 10.0 s
+     after `on` (control); after DELETE it stayed `on` for 12 s; after
+     the POST the automation came back **on** with `last_triggered`
+     of the control run (20:32:17) — the restore store in both
+     directions.
+  6. All three deleted, the label deleted, POST again: all three come
+     back **without** the label; area, name, icon, ids still restored.
+     *Control*: step 5 had it.
+  7. Entries reset (name, icon, area empty, entity id back to the
+     original — owner's choice, so the 30-day remainder carries no M
+     values), all three deleted, area deleted, helper `off`: the
+     entity ids equal step 0, rules hash and watch unchanged, no notice.
+- **Observed beside the plan:**
+  - a script's entity id comes from its key, not from its alias (the
+    control's `script.ha_airlock_test_script_control`); plan §8 step 5's
+    "an entity id from the alias" holds for scene and automation only;
+  - the key `ha_airlock_test_script` still had a deleted entry from the
+    step-3 measurement (2026-12-01): the first creation of M already
+    got its `created_at` and `last_triggered` back — Core's restore,
+    seen once more.
+- **Not performable** (as the plan says): the purge after 30 days and
+  the loss of the stored state after 7 days and a restart; the two
+  windows of plan §3 stand on read constants.
+- **Next**: PR A (`0.42.0-dev`, the three delete tools, plan §2–§7),
+  in a fresh session; measured after it as plan §8 says; then PR B.
+
+## 2026-12-02 — ADR 0008 delete: planned and decided (superseded above)
 
 - **Plan**: `notes/adr0008-delete-plan.md` (Fable, Core `cb180946f06`).
   The owner decided §9 on 2026-12-02, all seven as recommended.
