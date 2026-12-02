@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
@@ -303,6 +304,16 @@ type Change struct {
 	// a deletion.
 	Before json.RawMessage
 	After  json.RawMessage
+	// Attached is what Home Assistant keeps beside an object a deletion
+	// removes and gives back by itself on a creation under the same key:
+	// the registry entry's entity id, id, labels, area and the like, and
+	// whether an automation is on. It is shown, recorded and compared by
+	// the undo, never written. Empty for every other change.
+	Attached json.RawMessage
+	// Referrers are the entities that name the object a deletion removes,
+	// as Home Assistant's search finds them: shown to the owner, never to
+	// the client. Empty for every other change.
+	Referrers []string
 	// Apply makes exactly this change. For a creation it returns the
 	// entity that now stands for the new object.
 	Apply func(ctx context.Context, core Core) (object string, result json.RawMessage, err error)
@@ -354,6 +365,10 @@ type Recorded struct {
 	// read back, or the one asked for where none was.
 	Before json.RawMessage
 	Held   json.RawMessage
+	// Attached is the change's Attached; empty but for a deletion.
+	Attached json.RawMessage
+	// Age is how long ago the change was recorded.
+	Age time.Duration
 }
 
 // Unconfirmed is the error an Apply returns when Home Assistant accepted

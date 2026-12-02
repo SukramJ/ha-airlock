@@ -113,6 +113,18 @@ The owner decided, all eight points as recommended:
    when the same unique id is created again
    (`helpers/entity_registry.py:1689-1712`, `:1826-1862`, `:97`). That is
    read from the source, not measured, so it is not yet a basis for undo.
+   *Verdict, read at cb180946f06 and measured on the owner's instance on
+   2026-12-02* (`notes/adr0008-delete-plan.md` §1, `notes/handover.md`):
+   the sentence holds with three corrections. More comes back than it
+   names: name, icon, the registry id, `disabled_by`, `hidden_by`,
+   options, aliases, categories. Less is certain: the entity id only
+   while it is free (`:1700-1702`), a label or an area only while it
+   still exists (`:2702-2712`, `:2773-2781`). And whether an automation
+   is on is state, not registry: it comes back from the restore store by
+   the registry id (`helpers/restore_state.py:227-231`), which keeps a
+   state older than 7 days only until Core restarts (`:33`, `:294-306`).
+   The undo of step 7 is built on that and offered within the two
+   windows less a day.
 
 ## Decision
 
@@ -390,6 +402,15 @@ After a write, Core reloads:
 - every scene, through `scene.reload`
   (`components/homeassistant/scene.py:186-215`).
 
+A deletion is `DELETE` on the same path, administrators only
+(`components/config/view.py:147-165`), with no body, as the frontend
+sends it (`src/data/automation.ts:408-409` @baa067c). A key the file does
+not hold answers 400, not 404 (`:156-157`); the answer comes before the
+hook that removes the registry entry (`:162-165`,
+`components/config/automation.py:29-38`). There is no reload on a
+deletion. The tools read the key first and wait for the entry to go; an
+entry still there is a deletion made but unconfirmed.
+
 These endpoints are not documented interface. ADR 0006 is the record
 `CLAUDE.md` asks for, and this ADR keeps it.
 
@@ -412,9 +433,6 @@ automation keeps running in Core until it is taken back.
 
 ### Not in this ADR
 
-- **Deleting** a scene, a script or an automation. It comes after a
-  delete and its undo have been measured on an object the owner names
-  (decision 8).
 - **Templates**, the indirect domains, the other triggers and device
   actions. Each gets its own ADR, with a read of what it reaches.
 - **Dashboards** (decision 2).
@@ -486,7 +504,7 @@ before the next begins.
 | 4 | Scripts (built with step 3 in one change, 0.33.0) | A `shell_command` step, a domain mismatch, a target inside `data`, a `script.turn_on` and a service off the table are refused and audited | the lookup of the Never list, of the indirect domains and of the table |
 | 5 | Automations: the trigger check, `wait_for_trigger`, the refusal of blueprints (0.34.0) | One end-to-end test per refusal | the trigger check |
 | 6 | The page: what ha-airlock wrote that acts, flagged against today's rules (0.35.0) | A written item shows as flagged after a rule is tightened; its decision and place are those of a repeated write | the call of the shared content decision |
-| 7 | Deleting, after a measured delete and undo | to be set with the step | — |
+| 7 | Deleting (0.42.0): `scene_delete`, `script_delete`, `automation_delete`; the stored state is decided as a write; undo under the key, compared with what Core kept, within 29 days (6 for an automation recorded off) | `TestServedDeleteDecidesWhatTheObjectNames`, `TestServedDeletionIsUndoneUnderItsKey`, `TestServedUndoSaysWhatHomeAssistantDidNotGiveBack`, `TestServedWrittenLeavesOutWhatHaAirlockDeleted`, `TestCutLetsAnObjectsChangesGoWithItsDeletion` | the decision of the state before; the age; the comparison; the skip of a deletion on the card; the cut of an object's changes |
 
 ## Unverified
 
@@ -495,13 +513,22 @@ before the next begins.
 - **That these endpoints are documented.** That needs the developer
   documentation's source at a commit (fact note, B2).
 - **That labels, area and entity id come back after a delete and a new
-  creation.** Read, not measured (decision 8).
+  creation.** Measured on the owner's instance on 2026-12-02 by hand
+  (decision 8); through the tools of step 7 still to be measured.
+- **The 30 days and the 7 days.** Read (`helpers/entity_registry.py:97`,
+  `helpers/restore_state.py:33`); not performable on the instance, which
+  would need the clock moved.
+- **`search/related`** shows who names the object to the owner; that
+  dashboards and templates are outside it is inferred from its five calls
+  for an entity (`components/search/__init__.py:401-433`).
 - **Services beyond the table.** None of their schemas read; that is the
   reason for the table.
 - **The schemas of the new-style triggers** (`sun.*`, `zone.*`,
   `homeassistant.*`, `helpers/trigger/entity_trigger.py`): not read;
   refused by the dot.
-- **That an automation switched off stays off over a rewrite.** Read to
+- **That an automation switched off stays off over a rewrite.** Over a
+  deletion and a creation under the same key it was measured on
+  2026-12-02. Over a rewrite read to
   the removal (`helpers/restore_state.py:445-459`,
   `components/automation/entity.py:420-421`); the store between was not
   read. To be measured on the owner's instance.

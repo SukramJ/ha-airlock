@@ -93,6 +93,11 @@ type Difference struct {
 	After  json.RawMessage
 	// Note is a remark of the server on what the change brings with it.
 	Note phrase.Note
+	// Attached is what Home Assistant keeps beside an object a deletion
+	// removes and gives back on an undo; Referrers are the entities that
+	// name it. Both are for a deletion only, and shown to the owner alone.
+	Attached  json.RawMessage
+	Referrers []string
 }
 
 // MaxDifferenceBytes bounds the two states of a difference together. A

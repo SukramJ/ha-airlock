@@ -133,3 +133,32 @@ func TestConfinedCoreOfAPlanReadsOnlyAndEndsWithItsTurn(t *testing.T) {
 		t.Errorf("Core received %v", core.sent)
 	}
 }
+
+// A delete tool cannot write configuration forward, and a create tool
+// cannot delete forward: each holds the other's request for its way back
+// only (ADR 0008 delete plan §4).
+func TestDeleteToolPostsAndCreateToolDeletesOnlyOnTheWayBack(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for kind, path := range map[string]string{
+		"scene": "/api/config/scene/config/{key}", "script": "/api/config/script/config/{key}",
+		"automation": "/api/config/automation/config/{key}",
+	} {
+		for tool, method := range map[string]string{kind + "_delete": "POST", kind + "_create": "DELETE"} {
+			declared, ok := catalog.Lookup(tool)
+			if !ok {
+				t.Fatalf("no tool %s", tool)
+			}
+			if err := confine(&recordingCore{}, &declared, forward, writes).Do(ctx, method, path, "k", nil, nil); !errors.Is(err, ErrUndeclared) {
+				t.Errorf("%s sent %s forward: %v", tool, method, err)
+			}
+			if err := confine(&recordingCore{}, &declared, back, writes).Do(ctx, method, path, "k", nil, nil); err != nil {
+				t.Errorf("%s may not send %s on its way back: %v", tool, method, err)
+			}
+		}
+		deletion, _ := catalog.Lookup(kind + "_delete")
+		if err := confine(&recordingCore{}, &deletion, forward, writes).Do(ctx, "DELETE", path, "k", nil, nil); err != nil {
+			t.Errorf("%s_delete may not delete forward: %v", kind, err)
+		}
+	}
+}

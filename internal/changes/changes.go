@@ -26,6 +26,9 @@ import (
 // Keep is how many changes the journal holds. The oldest go first, except
 // a change that acts, was made and is not undone: it stands, or stands
 // again once the newer changes of its object are undone, so it is kept.
+// A deletion is not kept that way: it goes in its turn, and once a
+// deletion that was made and not undone goes, the older changes of its
+// object go with it, because nothing can make them stand again.
 const Keep = 200
 
 var (
@@ -77,6 +80,10 @@ type Change struct {
 	// back. It differs from After where Home Assistant fills in a default
 	// or stores a value in another form. Absent if it was not read.
 	Left json.RawMessage `json:"left,omitempty"`
+	// Attached is what Home Assistant kept beside an object a deletion
+	// removed, as read before it: what its undo compares against. Absent
+	// for every other change.
+	Attached json.RawMessage `json:"attached,omitempty"`
 	// Released says that the object carried the control label when it was
 	// changed. An undo that creates it again gives the label back.
 	Released bool `json:"released,omitempty"`
@@ -180,7 +187,7 @@ func (j *Journal) Record(ctx context.Context, c Change) (Change, error) { //noli
 		return Change{}, fmt.Errorf("changes: record: %w", err)
 	}
 	c.ID, c.Time, c.Undone = hex.EncodeToString(id), j.now().UTC(), nil
-	c.Before, c.After = bytes.Clone(c.Before), bytes.Clone(c.After)
+	c.Before, c.After, c.Attached = bytes.Clone(c.Before), bytes.Clone(c.After), bytes.Clone(c.Attached)
 
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -327,33 +334,58 @@ func (j *Journal) save(changes []Change) error {
 	return nil
 }
 
+// Deletion says that the change removed its object: it has a state
+// before and none after.
+func (c *Change) Deletion() bool { return len(c.Before) != 0 && len(c.After) == 0 }
+
 // cut drops the oldest changes beyond Keep, but not one that acts, was
-// made and is not undone: the flag of what it wrote must not disappear
-// while it runs, and an undo of a newer change of its object makes it
-// stand again. The last change, the one just recorded, is never dropped:
-// Record returns it, and the write that follows must be undoable. More
-// than Keep remain where nothing else can go.
+// made, is not undone and is no deletion: the flag of what it wrote must
+// not disappear while it runs, and an undo of a newer change of its object
+// makes it stand again. A deletion that was made and is not undone takes
+// the older changes of its object with it when it goes: it can no longer
+// be undone, so they can never stand again. The last change, the one just
+// recorded, is never dropped: Record returns it, and the write that
+// follows must be undoable. More than Keep remain where nothing else can
+// go.
 func cut(list []Change) []Change {
 	over := len(list) - Keep
 	if over <= 0 {
 		return list
 	}
-	out := make([]Change, 0, len(list))
+	dropped := make([]bool, len(list))
 	for i := range list {
 		c := &list[i]
-		kept := i == len(list)-1 || (c.Acts && c.Failed == "" && c.Undone == nil)
+		// An unconfirmed deletion may not have landed, so the object may
+		// run: it is kept like a write.
+		kept := i == len(list)-1 || (c.Acts && c.Failed == "" && c.Undone == nil && (!c.Deletion() || c.Unconfirmed != ""))
 		if over > 0 && !kept {
 			over--
+			dropped[i] = true
+		}
+	}
+	for i := range list {
+		c := &list[i]
+		if !dropped[i] || !c.Deletion() || c.Failed != "" || c.Undone != nil {
 			continue
 		}
-		out = append(out, list[i])
+		for j := range i {
+			if list[j].Of() == c.Of() {
+				dropped[j] = true
+			}
+		}
+	}
+	out := make([]Change, 0, len(list))
+	for i := range list {
+		if !dropped[i] {
+			out = append(out, list[i])
+		}
 	}
 	return out
 }
 
 func clone(c *Change) Change {
 	out := *c
-	out.Before, out.After, out.Left = bytes.Clone(c.Before), bytes.Clone(c.After), bytes.Clone(c.Left)
+	out.Before, out.After, out.Left, out.Attached = bytes.Clone(c.Before), bytes.Clone(c.After), bytes.Clone(c.Left), bytes.Clone(c.Attached)
 	if c.Undone != nil {
 		undone := *c.Undone
 		out.Undone = &undone

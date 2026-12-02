@@ -34,7 +34,9 @@ type Changes interface {
 	// CheckUndo reads what an undo of each named change would find now,
 	// by the check the undo itself makes; it writes and records nothing.
 	CheckUndo(ctx context.Context, ids []string) map[string]gate.UndoCheck
-	Undo(ctx context.Context, id string, by changes.Admin) error
+	// UndoReport takes a change back and says which fields of what Home
+	// Assistant kept beside a deleted object it did not give back.
+	UndoReport(ctx context.Context, id string, by changes.Admin) (differs []string, err error)
 }
 
 // ChangeView is a configuration change laid out field by field, as the
@@ -53,6 +55,18 @@ type ChangeView struct {
 	Creation bool        `json:"creation"`
 	Deletion bool        `json:"deletion"`
 	Rows     []ChangeRow `json:"rows"`
+	// Attached is what Home Assistant keeps beside an object a deletion
+	// removes and gives back on an undo, field by field, each value as
+	// the JSON it is; Referrers are the entities that name the object.
+	// Both only for a deletion.
+	Attached  []AttachedRow `json:"attached,omitempty"`
+	Referrers []string      `json:"referrers,omitempty"`
+}
+
+// AttachedRow is one field of what Home Assistant keeps beside an object.
+type AttachedRow struct {
+	Field string `json:"field"`
+	Value string `json:"value"`
 }
 
 // ChangeRow is one field of the object, before and after, each as the
@@ -74,6 +88,17 @@ func viewOf(d *approval.Difference) *ChangeView {
 	v := &ChangeView{
 		Kind: d.Kind, Object: d.Object, Name: d.Name,
 		Creation: len(d.Before) == 0, Deletion: len(d.After) == 0,
+	}
+	v.Referrers = d.Referrers
+	if fields, ok := fieldsOf(d.Attached); ok {
+		names := make([]string, 0, len(fields))
+		for name := range fields {
+			names = append(names, name)
+		}
+		sort.Strings(names)
+		for _, name := range names {
+			v.Attached = append(v.Attached, AttachedRow{Field: name, Value: string(fields[name])})
+		}
 	}
 	v.NameBefore, _ = nameOf(d.Kind, d.Before)
 	v.NameAfter, _ = nameOf(d.Kind, d.After)
@@ -252,7 +277,7 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 		all = append(all, madeChange{
 			ID: m.ID, Time: m.Time.UTC(), Client: m.Client, ClientName: names[m.Client], Tool: m.Tool,
 			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Undone: undone,
-			Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held()}),
+			Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held(), Attached: m.Attached}),
 		})
 	}
 	out, ok := changeLister(names).cut(all, q, limit)
@@ -300,13 +325,16 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 		writeError(w, http.StatusBadRequest, KeyChangeUnnamed)
 		return
 	}
-	err := a.changes.Undo(r.Context(), asked.ID, changes.Admin{ID: userID, Name: r.Header.Get(HeaderUserDisplayName)})
+	differs, err := a.changes.UndoReport(r.Context(), asked.ID, changes.Admin{ID: userID, Name: r.Header.Get(HeaderUserDisplayName)})
 	switch {
 	case err == nil:
+		// Differs names what Home Assistant did not give back of a deleted
+		// object created again: undone all the same.
 		writeJSON(w, struct {
-			ID     string `json:"id"`
-			Undone bool   `json:"undone"`
-		}{asked.ID, true})
+			ID      string   `json:"id"`
+			Undone  bool     `json:"undone"`
+			Differs []string `json:"differs,omitempty"`
+		}{asked.ID, true, differs})
 		return
 	case errors.Is(err, changes.ErrUnknown):
 		writeError(w, http.StatusNotFound, KeyChangeUnknown)
@@ -316,6 +344,8 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 		writeErrorWith(w, http.StatusConflict, KeyUndoNotMade, nil, beyond(err, gate.ErrNotMade))
 	case errors.Is(err, gate.ErrNoUndo):
 		writeErrorWith(w, http.StatusConflict, KeyUndoNotUndoable, nil, beyond(err, gate.ErrNoUndo))
+	case errors.Is(err, gate.ErrExpired):
+		writeErrorWith(w, http.StatusConflict, KeyUndoExpired, nil, beyond(err, gate.ErrExpired))
 	case errors.Is(err, gate.ErrChangedSince):
 		writeErrorWith(w, http.StatusConflict, KeyUndoChangedSince, nil, beyond(err, gate.ErrChangedSince))
 	case errors.Is(err, gate.ErrRevertRefused):

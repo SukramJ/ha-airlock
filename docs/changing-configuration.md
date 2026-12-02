@@ -182,6 +182,38 @@ progress while other automations keep running, and that
 to every automation without one. Undo of a creation deletes the
 automation, undo of a change writes the earlier automation back.
 
+### Deleting a scene, a script or an automation
+
+`scene_delete`, `script_delete` and `automation_delete` take the entity
+alone. A rule that opens the kind (`configure:scene`, `configure:script`,
+`configure:automation`) for the object decides the call, and the stored
+configuration is decided as a write of it would be: every entity it
+names, with the lock minimum, by your rules. An application deletes only
+what it could have written; an object the check cannot read — a template,
+a device trigger, a blueprint — is yours to delete in Home Assistant. A
+refusal does not tell the application where the reason lies; the audit
+log does.
+
+The approval card shows the stored configuration as rows that go, each
+entity it names with the rule that decided it, what Home Assistant keeps
+beside the object (its entity id, registry id, labels, area, name, icon
+and, for an automation, whether it is on) and what refers to it: the
+automations, scripts, scenes, groups and persons Home Assistant's search
+finds for the entity. Nothing that refers to it is changed; a script's
+callers fail once it is gone.
+
+Undo creates the object again under its key with the recorded
+configuration. Home Assistant gives the rest back by itself for 30 days:
+the entity id while it is free, the labels and the area while they still
+exist, the name and the icon, and for 7 days whether an automation was
+on. ha-airlock writes none of it: it reads what came back, and the page
+and the audit log name each field that differs. Undo is offered for 29
+days, and for 6 for an automation that was switched off, so that it
+cannot come back on; later the list says `expired` and shows the
+recorded configuration, which you can create again by hand. It is
+refused while the key is taken again or another object holds the entity
+id.
+
 `automation_get` shows triggers, conditions and actions only where the
 check reads them and every entity they name is one your rules let the
 application read; otherwise all three are left out together and the
@@ -348,12 +380,14 @@ flag here before it is applied (`docs/rules.md`). Listing reads only: nothing is
 Assistant or to the audit log, and nothing waits for approval. While a
 change of a scene, a script or an automation stands, the journal keeps
 it, and every earlier one that was made and not undone, beyond its 200
-changes.
+changes. What ha-airlock deleted is not on the card; its deletion is in
+the changes card, with its undo, and after the undo the object is on the
+card again. A deletion is not kept beyond the 200 changes, and when it
+goes, the earlier changes of its object go with it.
 
 ## Not there yet
 
 - Every other kind of configuration, and the other helper domains.
-- Deleting a scene, a script or an automation; switching an automation
-  on or off or triggering it (ADR 0008).
+- Switching an automation on or off or triggering it (ADR 0008).
 - ADR 0006 describes the whole design and what is still unverified;
   ADR 0008 the check of configuration that acts.

@@ -11,6 +11,8 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -126,6 +128,42 @@ type Home struct {
 	failingReads int
 	// FailConfigGets answers every GET of a configuration store 500.
 	FailConfigGets bool
+	// KeepEntryOnDelete says the hook did not remove the entry: a DELETE
+	// of a configuration store's item leaves its registry entry in the
+	// list and keeps no deleted entry.
+	KeepEntryOnDelete bool
+	// DropLabelsOnRestore are label ids taken out of an entry when a POST
+	// restores it: the owner removed the label in between, and Core takes
+	// a removed label out of the deleted entries too
+	// (helpers/entity_registry.py:2702-2712 @cb180946f06).
+	DropLabelsOnRestore []string
+	// States are the states of the automations the stand-in registered,
+	// by entity id, as GET /api/states/{entity_id} answers them: a fresh
+	// automation is "on", a restored one comes back with the state it had
+	// when deleted (helpers/restore_state.py:227-231 @cb180946f06).
+	States map[string]string
+	// RestoreOn makes a restored automation come back "on" whatever it was
+	// when deleted: a restore whose stored state was lost.
+	RestoreOn bool
+	// deleted are the entries a DELETE removed, by platform and unique id,
+	// as Core keeps them (helpers/entity_registry.py:1826-1862
+	// @cb180946f06).
+	deleted map[string]deletedEntry
+	// entryIDs counts the registry ids issued.
+	entryIDs int
+}
+
+// deletedEntry is a registry entry a DELETE removed and the state its
+// automation had then ("" when it had none).
+type deletedEntry struct {
+	// entry is wire-decoded JSON of the registry entry.
+	entry map[string]any
+	state string
+}
+
+// deletedKey names a deleted entry by its platform and unique id.
+func deletedKey(platform, uniqueID string) string {
+	return platform + "\x00" + uniqueID
 }
 
 // configStore is one of Core's configuration editors the stand-in keeps.
@@ -294,6 +332,9 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 			}
 			return canned, ""
 		}
+		if commandType == "config/entity_registry/get" {
+			return h.entryAnswer(raw)
+		}
 		if empty, ok := emptyRegistries[commandType]; ok {
 			return empty, ""
 		}
@@ -330,6 +371,10 @@ func (h *Home) coreREST(w http.ResponseWriter, r *http.Request) {
 	canned, ok := h.CoreREST[request]
 	h.Mu.Unlock()
 	w.Header().Set("Content-Type", "application/json")
+	if entityID, in := strings.CutPrefix(r.URL.Path, "/api/states/"); in && !ok && r.Method == http.MethodGet {
+		h.stateAnswer(w, entityID)
+		return
+	}
 	for i := range configStores {
 		store := &configStores[i]
 		h.Mu.Lock()
@@ -353,8 +398,8 @@ func (h *Home) coreREST(w http.ResponseWriter, r *http.Request) {
 func (h *Home) config(w http.ResponseWriter, r *http.Request, store *configStore, key string) {
 	h.Mu.Lock()
 	defer h.Mu.Unlock()
-	notFound := func() {
-		w.WriteHeader(http.StatusNotFound)
+	notFound := func(status int) {
+		w.WriteHeader(status)
 		_, _ = io.WriteString(w, `{"message":"Resource not found"}`)
 	}
 	items := store.items(h)
@@ -367,7 +412,7 @@ func (h *Home) config(w http.ResponseWriter, r *http.Request, store *configStore
 			return
 		}
 		if !exists {
-			notFound()
+			notFound(http.StatusNotFound)
 			return
 		}
 		_, _ = io.WriteString(w, stored)
@@ -393,7 +438,7 @@ func (h *Home) config(w http.ResponseWriter, r *http.Request, store *configStore
 		items[key] = string(value)
 		h.failingReads = h.FailConfigReads
 		if !exists && !h.NoConfigEntity {
-			h.register(store, key, true)
+			h.register(store, key)
 		}
 		if h.DropConfigPostAnswer {
 			if conn, _, err := http.NewResponseController(w).Hijack(); err == nil {
@@ -403,43 +448,233 @@ func (h *Home) config(w http.ResponseWriter, r *http.Request, store *configStore
 		}
 		_, _ = io.WriteString(w, `{"result":"ok"}`)
 	case http.MethodDelete:
+		// Core answers a key the file does not hold 400, not 404
+		// (components/config/view.py:156-157 @cb180946f06).
 		if !exists {
-			notFound()
+			notFound(http.StatusBadRequest)
 			return
 		}
 		delete(items, key)
-		h.register(store, key, false)
+		h.unregister(store, key)
 		_, _ = io.WriteString(w, `{"result":"ok"}`)
 	default:
 		w.WriteHeader(http.StatusMethodNotAllowed)
 	}
 }
 
-// register adds the entity of the store's object under the key to the
-// canned entity registry list, or takes it out. Called with Mu held.
-func (h *Home) register(store *configStore, key string, add bool) {
-	if h.CoreResults == nil {
-		h.CoreResults = map[string]string{}
-	}
+// entries reads the canned entity registry list. Called with Mu held.
+func (h *Home) entries() []map[string]any {
+	// Wire-decoded JSON: the entries carry whatever a test canned.
 	var entries []map[string]any
 	if list, ok := h.CoreResults["config/entity_registry/list"]; ok {
 		_ = json.Unmarshal([]byte(list), &entries)
 	}
-	kept := entries[:0]
+	return entries
+}
+
+// setEntries writes the canned entity registry list. Called with Mu held.
+func (h *Home) setEntries(entries []map[string]any) {
+	if h.CoreResults == nil {
+		h.CoreResults = map[string]string{}
+	}
+	if entries == nil {
+		entries = []map[string]any{}
+	}
+	list, _ := json.Marshal(entries)
+	h.CoreResults["config/entity_registry/list"] = string(list)
+}
+
+// register adds the entity of the store's object under the key to the
+// canned entity registry list. An entry the list already holds stays as
+// it is; a deleted entry kept for the key is restored, as Core restores
+// it (helpers/entity_registry.py:1689-1712 @cb180946f06); otherwise the
+// entry is fresh. Called with Mu held.
+func (h *Home) register(store *configStore, key string) {
+	entries := h.entries()
 	for _, e := range entries {
 		if e["platform"] == store.platform && e["unique_id"] == key {
+			if id, _ := e["entity_id"].(string); store.domain == "automation" && h.States[id] == "" {
+				h.setState(id, "on")
+			}
+			return
+		}
+	}
+	h.entryIDs++
+	entityID := store.domain + "." + key
+	entry := map[string]any{
+		"entity_id": entityID, "id": "reg-" + strconv.Itoa(h.entryIDs), "platform": store.platform, "unique_id": key,
+		"name": nil, "original_name": key, "labels": []any{}, "area_id": nil, "icon": nil, "aliases": []any{},
+		"categories": map[string]any{}, "disabled_by": nil, "hidden_by": nil, "options": map[string]any{},
+	}
+	state := "on"
+	if kept, ok := h.deleted[deletedKey(store.platform, key)]; ok {
+		delete(h.deleted, deletedKey(store.platform, key))
+		for _, field := range []string{"id", "labels", "area_id", "name", "icon", "aliases", "categories", "disabled_by", "hidden_by", "options"} {
+			if v, ok := kept.entry[field]; ok {
+				entry[field] = v
+			}
+		}
+		entry["labels"] = withoutLabels(entry["labels"], h.DropLabelsOnRestore)
+		// The entity id comes back only when no entry holds it now.
+		if keptID, _ := kept.entry["entity_id"].(string); keptID != "" && entryIndex(entries, keptID) < 0 {
+			entityID = keptID
+			entry["entity_id"] = keptID
+		}
+		if kept.state != "" && !h.RestoreOn {
+			state = kept.state
+		}
+	}
+	entries = append(entries, entry)
+	h.setEntries(entries)
+	if store.domain == "automation" {
+		h.setState(entityID, state)
+	}
+}
+
+// unregister takes the entity of the store's object under the key out of
+// the canned entity registry list and keeps it as a deleted entry, with
+// its automation's state, as Core's hook removes it
+// (components/config/automation.py:29-38 @cb180946f06) and the registry
+// keeps it (helpers/entity_registry.py:1826-1862). With KeepEntryOnDelete
+// the entry stays. The state goes either way. Called with Mu held.
+func (h *Home) unregister(store *configStore, key string) {
+	entries := h.entries()
+	kept := entries[:0]
+	for _, e := range entries {
+		if e["platform"] != store.platform || e["unique_id"] != key {
+			kept = append(kept, e)
 			continue
 		}
-		kept = append(kept, e)
+		id, _ := e["entity_id"].(string)
+		state := h.States[id]
+		delete(h.States, id)
+		if h.KeepEntryOnDelete {
+			kept = append(kept, e)
+			continue
+		}
+		if h.deleted == nil {
+			h.deleted = map[string]deletedEntry{}
+		}
+		h.deleted[deletedKey(store.platform, key)] = deletedEntry{entry: e, state: state}
 	}
-	if add {
-		kept = append(kept, map[string]any{
-			"entity_id": store.domain + "." + key, "platform": store.platform, "unique_id": key, "name": nil, "original_name": key,
-			"labels": []string{},
-		})
+	h.setEntries(kept)
+}
+
+// setState records an automation's state. Called with Mu held.
+func (h *Home) setState(entityID, state string) {
+	if h.States == nil {
+		h.States = map[string]string{}
 	}
-	list, _ := json.Marshal(kept)
-	h.CoreResults["config/entity_registry/list"] = string(list)
+	h.States[entityID] = state
+}
+
+// withoutLabels is the labels without the dropped ones.
+//
+// labels is wire-decoded JSON: a list of label ids.
+func withoutLabels(labels any, dropped []string) []any {
+	list, _ := labels.([]any)
+	out := []any{}
+	for _, l := range list {
+		if id, ok := l.(string); ok && slices.Contains(dropped, id) {
+			continue
+		}
+		out = append(out, l)
+	}
+	return out
+}
+
+// entryIndex is the index of the entry with the entity id, or -1.
+func entryIndex(entries []map[string]any, entityID string) int {
+	for i, e := range entries {
+		if e["entity_id"] == entityID {
+			return i
+		}
+	}
+	return -1
+}
+
+// entryAnswer answers config/entity_registry/get from the canned list:
+// the entry with the message's entity id, or Core's not_found. Called
+// with Mu held.
+func (h *Home) entryAnswer(raw json.RawMessage) (result, errorCode string) {
+	var msg struct {
+		EntityID string `json:"entity_id"`
+	}
+	_ = json.Unmarshal(raw, &msg)
+	entries := h.entries()
+	i := entryIndex(entries, msg.EntityID)
+	if i < 0 {
+		return "", "not_found"
+	}
+	out, _ := json.Marshal(entries[i])
+	return string(out), ""
+}
+
+// stateAnswer answers GET /api/states/{entity_id} for an automation the
+// stand-in registered, or Core's 404 (components/api/__init__.py:254-259
+// @cb180946f06).
+func (h *Home) stateAnswer(w http.ResponseWriter, entityID string) {
+	h.Mu.Lock()
+	state, known := h.States[entityID]
+	known = known && entryIndex(h.entries(), entityID) >= 0
+	h.Mu.Unlock()
+	if !known {
+		w.WriteHeader(http.StatusNotFound)
+		_, _ = io.WriteString(w, `{"message":"Entity not found."}`)
+		return
+	}
+	out, _ := json.Marshal(map[string]any{"entity_id": entityID, "state": state, "attributes": map[string]any{}})
+	_, _ = w.Write(out)
+}
+
+// Entry is a copy of the registry entry with the entity id, nil when the
+// list holds none.
+//
+// The entry is wire-decoded JSON, as the list carries it.
+func (h *Home) Entry(entityID string) map[string]any {
+	h.Mu.Lock()
+	defer h.Mu.Unlock()
+	entries := h.entries()
+	i := entryIndex(entries, entityID)
+	if i < 0 {
+		return nil
+	}
+	return entries[i]
+}
+
+// SetEntry merges the fields into the registry entry with the entity id,
+// as the owner's edit in Home Assistant would; a new entity_id moves the
+// automation's state with it. An entity the list does not hold is left
+// alone.
+//
+// The fields are JSON values, as the list carries them.
+func (h *Home) SetEntry(entityID string, fields map[string]any) {
+	h.Mu.Lock()
+	defer h.Mu.Unlock()
+	entries := h.entries()
+	i := entryIndex(entries, entityID)
+	if i < 0 {
+		return
+	}
+	for k, v := range fields {
+		entries[i][k] = v
+	}
+	if newID, ok := fields["entity_id"].(string); ok && newID != entityID {
+		if state, had := h.States[entityID]; had {
+			delete(h.States, entityID)
+			h.States[newID] = state
+		}
+	}
+	h.setEntries(entries)
+}
+
+// Kept says a deleted entry of the platform under the key is kept, to be
+// restored by a POST under the same key.
+func (h *Home) Kept(platform, key string) bool {
+	h.Mu.Lock()
+	defer h.Mu.Unlock()
+	_, ok := h.deleted[deletedKey(platform, key)]
+	return ok
 }
 
 // AppSlug is the slug the stand-in Supervisor gives the App.
@@ -455,6 +690,7 @@ var emptyRegistries = map[string]string{
 	"config/label_registry/list":                   `[]`,
 	"config/floor_registry/list":                   `[]`,
 	"get_states":                                   `[]`,
+	"search/related":                               `{}`,
 }
 
 // ProxyURL is the WebSocket URL of the stand-in's proxy to Core.

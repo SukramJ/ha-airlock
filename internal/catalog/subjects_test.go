@@ -218,8 +218,9 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 	}
 	// The six control tools, sixteen helper updates and deletions, the
 	// area, label and entity updates, scene_get, scene_update, script_get,
-	// script_update, automation_get and automation_update.
-	if named != 31 {
-		t.Errorf("%d tools name their subjects, want 31", named)
+	// script_update, automation_get, automation_update, and the deletions
+	// of a scene, a script and an automation.
+	if named != 34 {
+		t.Errorf("%d tools name their subjects, want 34", named)
 	}
 }

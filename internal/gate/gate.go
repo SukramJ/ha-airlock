@@ -126,6 +126,9 @@ type Config struct {
 	// it. Empty means it is not known: then no call controls or configures
 	// an entity, because the App's own could not be told apart.
 	App string
+	// Now is the clock the journal's times are read against, such as the
+	// age of a deletion an undo would take back. Nil is time.Now.
+	Now func() time.Time
 }
 
 // callsPerMinute is how many tool calls a client of a profile may make per
@@ -188,13 +191,17 @@ func New(cfg Config) *Gate {
 	if halted == nil {
 		halted = func() bool { return false }
 	}
+	now := cfg.Now
+	if now == nil {
+		now = time.Now
+	}
 	ruleSet := cfg.Rules
 	if ruleSet == nil {
 		ruleSet = noRules{}
 	}
 	return &Gate{
 		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: cfg.Core, tools: byName, timeout: cfg.Timeout,
-		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: time.Now, buckets: map[string]*bucket{},
+		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: now, buckets: map[string]*bucket{},
 	}
 }
 
@@ -798,31 +805,36 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 	// Configuration that acts is decided by every entity it names, in the
 	// state it would leave: run again when the call is parked, repeated
 	// and forecast, because all three pass here (ADR 0008, Deciding).
+	//
+	// A deletion leaves no state: it is decided by the state before, so that
+	// a client deletes only what it could have written (ADR 0008 delete
+	// plan §2). The arguments give nothing of that state, so a refusal never
+	// names its place to the client.
+	deletion := !creation && len(plan.After) == 0
 	var acted []approval.Entity
 	if tool.Kind.Acts() {
+		decided, given := plan.After, args
+		if deletion {
+			decided, given = plan.Before, nil
+		}
 		var stopped *Outcome
-		if acted, stopped = g.decideContent(ctx, core, set, caller, tool, args, plan.After, entry); stopped != nil {
+		if acted, stopped = g.decideContent(ctx, core, set, caller, tool, given, decided, entry); stopped != nil {
 			return c, stopped
 		}
 	}
 
 	c.request = approval.Request{
 		Client: caller.Client, Tool: tool.Name, Sentence: plan.Sentence, Arguments: entry.Arguments,
-		Change: &approval.Difference{Kind: string(tool.Kind), Object: plan.Object, Name: plan.Name, Before: plan.Before, After: plan.After},
+		Change: &approval.Difference{
+			Kind: string(tool.Kind), Object: plan.Object, Name: plan.Name, Before: plan.Before, After: plan.After,
+			Attached: plan.Attached, Referrers: plan.Referrers,
+		},
 	}
 	if tool.Subjects.Of == rules.TargetEntity && !creation {
 		c.request.Entities = names(ctx, core, []string{plan.Object})
 	}
 	c.request.Entities = append(c.request.Entities, acted...)
-	switch tool.Kind {
-	case catalog.KindScene:
-		c.request.Change.Note = phrase.SceneWrite
-	case catalog.KindScript:
-		c.request.Change.Note = phrase.ScriptWrite
-	case catalog.KindAutomation:
-		c.request.Change.Note = phrase.AutomationWrite
-	default:
-	}
+	c.request.Change.Note = noteOf(tool.Kind, deletion)
 	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {
 		if place, err := tool.Subjects.Places(args); err == nil && place.Floor != nil {
 			c.request.Change.Note = phrase.AreaFloorMoves
@@ -847,13 +859,37 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 	return c, nil
 }
 
+// noteOf is the note a change of configuration that acts carries: what
+// Core does with a write of the kind, or with its deletion.
+func noteOf(kind catalog.Kind, deletion bool) phrase.Note {
+	switch kind {
+	case catalog.KindScene:
+		if deletion {
+			return phrase.SceneDelete
+		}
+		return phrase.SceneWrite
+	case catalog.KindScript:
+		if deletion {
+			return phrase.ScriptDelete
+		}
+		return phrase.ScriptWrite
+	case catalog.KindAutomation:
+		if deletion {
+			return phrase.AutomationDelete
+		}
+		return phrase.AutomationWrite
+	default:
+		return phrase.None
+	}
+}
+
 // write makes an approved change: the journal first, then Home Assistant.
 func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *catalog.Tool, plan *catalog.Change, entry *audit.Entry) Outcome {
 	// On record first: a change that cannot be undone from the journal is
 	// not made. The record is written even if the caller has gone away.
 	recorded, err := g.journal.Record(context.WithoutCancel(ctx), changes.Change{
 		Client: caller.Client, Tool: tool.Name, Kind: string(tool.Kind), Object: plan.Object, Key: plan.Key,
-		Before: plan.Before, After: plan.After, Acts: tool.Kind.Acts(),
+		Before: plan.Before, After: plan.After, Attached: plan.Attached, Acts: tool.Kind.Acts(),
 	})
 	if err != nil {
 		entry.Result = "refused: the change could not be recorded in the journal"
@@ -965,12 +1001,21 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 // an approval. It writes only if the object is still as the change left
 // it, and what it did is an audit record.
 func (g *Gate) Undo(ctx context.Context, id string, by changes.Admin) error {
+	_, err := g.UndoReport(ctx, id, by)
+	return err
+}
+
+// UndoReport is Undo, and says what Home Assistant did not give back of an
+// object a deletion removed: the fields of what was kept beside it that
+// differ once it is created again. The change is undone all the same, and
+// the audit record names them.
+func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (differs []string, err error) {
 	if g.journal == nil {
-		return ErrNoUndo
+		return nil, ErrNoUndo
 	}
 	change, ok := g.journal.Get(id)
 	if !ok {
-		return changes.ErrUnknown
+		return nil, changes.ErrUnknown
 	}
 	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
@@ -979,19 +1024,19 @@ func (g *Gate) Undo(ctx context.Context, id string, by changes.Admin) error {
 	if errors.Is(err, ErrNotMade) || errors.Is(err, changes.ErrUndone) || errors.Is(err, ErrNoUndo) {
 		// Known from the journal alone: nothing was asked of Home
 		// Assistant, so there is no attempt to record.
-		return err
+		return nil, err
 	}
 	// An undo that did not take the change back is its own event, so that
 	// the audit view never reads it as a change undone: change_not_undone
 	// where it was refused before anything was written, change_undo_failed
 	// where the write was tried and may in part have landed.
 	entry := audit.Entry{Event: "change_undone", Client: change.Client, Tool: change.Tool, Decision: "undo", Approver: by.ID, RulesHash: hash}
-	fail := func(event, result string, err error) error {
+	fail := func(event, result string, err error) ([]string, error) {
 		entry.Event, entry.Result = event, result
 		if _, auditErr := g.audit.Append(context.WithoutCancel(ctx), entry); auditErr != nil {
-			return fmt.Errorf("%w; and the attempt could not be recorded: %w", err, auditErr)
+			return nil, fmt.Errorf("%w; and the attempt could not be recorded: %w", err, auditErr)
 		}
-		return err
+		return nil, err
 	}
 	if err != nil {
 		var refused *UndeclaredError
@@ -1007,6 +1052,10 @@ func (g *Gate) Undo(ctx context.Context, id string, by changes.Admin) error {
 	if v := conn.violation(); v != nil {
 		return fail("change_undo_failed", "not undone: refused: "+v.Error(), v)
 	}
+	// Created again with less than was kept beside it: undone, and said.
+	if gave := (*catalog.Differs)(nil); errors.As(err, &gave) {
+		differs, err = gave.Fields, nil
+	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
 		return fail("change_undo_failed", "error: "+message, errors.New(message))
@@ -1015,11 +1064,14 @@ func (g *Gate) Undo(ctx context.Context, id string, by changes.Admin) error {
 	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, by); err != nil {
 		note += "; the journal could not note the undo"
 	}
+	if len(differs) > 0 {
+		note += "; home assistant did not give back: " + strings.Join(differs, ", ")
+	}
 	entry.Result = "ok: change " + change.ID + " undone, object " + object + note
 	if _, err := g.audit.Append(context.WithoutCancel(ctx), entry); err != nil {
-		return fmt.Errorf("the change was undone, but that could not be recorded: %w", err)
+		return differs, fmt.Errorf("the change was undone, but that could not be recorded: %w", err)
 	}
-	return nil
+	return differs, nil
 }
 
 // labelsNamed returns every label a rule names, in its subject or its

@@ -43,6 +43,7 @@ const (
 	KeyUndoNotMade         Key = "error.changes.not_made"
 	KeyUndoNotUndoable     Key = "error.changes.not_undoable"
 	KeyUndoChangedSince    Key = "error.changes.changed_since"
+	KeyUndoExpired         Key = "error.changes.expired"
 	KeyUndoRuleLabel       Key = "error.changes.rule_label"
 	KeyUndoRulesUnread     Key = "error.changes.rules_unread"
 	KeyUndoGone            Key = "error.changes.gone"
@@ -128,6 +129,7 @@ var english = map[Key]string{
 	KeyUndoNotMade:         "Not undone: the change was not made; there is nothing to undo.",
 	KeyUndoNotUndoable:     "Not undone: this change cannot be undone by this server.",
 	KeyUndoChangedSince:    "Not undone: the object has changed since.",
+	KeyUndoExpired:         "Not undone: Home Assistant no longer keeps what belonged to the deleted object.",
 	KeyUndoRuleLabel:       "Not undone: the object is a label the owner's rules name, which ha-airlock does not change.",
 	KeyUndoRulesUnread:     "Not undone: the owner's rules cannot be read, so no label is changed back.",
 	KeyUndoGone:            "Not undone: Home Assistant does not find the object any more.",

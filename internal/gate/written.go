@@ -253,6 +253,19 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 	var ids []string
 	for i := range standing {
 		c := &standing[i]
+		// What ha-airlock deleted is no item: it is in the list of changes,
+		// with its undo, which makes the change before it stand again. An
+		// object the editor holds again under the key — a deletion whose
+		// answer was lost and did not land, an undo whose confirmation
+		// failed — runs, and is listed and decided under the deletion.
+		if c.Deletion() {
+			runCtx, cancel := context.WithTimeout(ctx, g.timeout)
+			plan, _, err := g.undoPlan(runCtx, read.core, c)
+			cancel()
+			if !errors.Is(err, ErrChangedSince) || plan.Before == nil {
+				continue
+			}
+		}
 		item := Written{
 			Kind: c.Kind, Object: c.Object, Key: c.Key, Change: c.ID, Time: c.Time, Client: c.Client, Tool: c.Tool,
 			Held: c.Held(), Creation: len(c.Before) == 0,

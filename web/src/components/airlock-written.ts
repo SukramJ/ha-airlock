@@ -18,7 +18,7 @@ import { formatTime, t, utcTitle } from "../i18n/index.js";
 import { kindLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
 import { listStyles, type Facet } from "./airlock-list.js";
-import { renderUndo, undoObject, undoStyles } from "./cell.js";
+import { renderUndo, undoObject, undoStyles, undoneText } from "./cell.js";
 
 // why says why an item is flagged or undecided: the rules that denied it,
 // or the stop the server named, and the place in the configuration.
@@ -188,8 +188,7 @@ export class AirlockWritten extends LitElement {
     this.confirm = "";
     this.busy = change;
     try {
-      await postUndo(change);
-      this.message = t("changes.done");
+      this.message = undoneText(await postUndo(change));
       this.failure = "";
       this.busy = "";
       // The page raises revision on it, which reads this list again.

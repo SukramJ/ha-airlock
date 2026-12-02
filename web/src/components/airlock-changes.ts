@@ -9,7 +9,7 @@ import { kindLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
 import { listStyles, type Facet } from "./airlock-list.js";
 import { alert, controls } from "../controls.js";
-import { changeTitle, renderUndo, undoObject, undoStyles } from "./cell.js";
+import { changeTitle, renderKept, renderUndo, undoObject, undoStyles, undoneText } from "./cell.js";
 
 // objectOf names the object a change is about: by the name it holds after
 // the change where the server read one, the name an undo restores or
@@ -145,8 +145,7 @@ export class AirlockChanges extends LitElement {
     this.confirm = "";
     this.busy = id;
     try {
-      await postUndo(id);
-      this.message = t("changes.done");
+      this.message = undoneText(await postUndo(id));
       this.failure = "";
       this.busy = "";
       // The page raises revision on it, which reads this list again.
@@ -229,6 +228,7 @@ export class AirlockChanges extends LitElement {
             </tbody>
           </table>
         </div>
+        ${renderKept(c)}
       </details>
       ${m.check && m.check !== "as_left"
         ? html`<p class=${m.undoable ? "note" : "warn"} title=${m.check_detail ?? ""}>${checkLabel(m.check)}</p>`

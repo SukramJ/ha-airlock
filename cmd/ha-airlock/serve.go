@@ -67,8 +67,8 @@ func (c changeLog) CheckUndo(ctx context.Context, ids []string) map[string]gate.
 	return c.gate.CheckUndo(ctx, ids)
 }
 
-func (c changeLog) Undo(ctx context.Context, id string, by changes.Admin) error {
-	return c.gate.Undo(ctx, id, by)
+func (c changeLog) UndoReport(ctx context.Context, id string, by changes.Admin) ([]string, error) {
+	return c.gate.UndoReport(ctx, id, by)
 }
 
 // approvalNotice returns what tells the owner, in Home Assistant, that an
@@ -314,7 +314,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	g := gate.New(gate.Config{
 		Audit: auditLog, Core: core, Tools: tools,
 		Timeout: toolTimeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
-		Rules: ruleSet, App: slug,
+		Rules: ruleSet, App: slug, Now: env.now,
 	})
 	watcher, err := watch.Open(watch.Config{
 		Path: filepath.Join(env.dataDir, "registry-baseline.json"), Core: core, Listen: core.Listen, App: slug,
