@@ -226,7 +226,7 @@ func TestUndoOfAChangeToALabelARuleNowNamesIsRefused(t *testing.T) {
 	if err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"}); !errors.Is(err, gate.ErrRuleLabel) || states["other"] != `{"name":"Others"}` {
 		t.Fatalf("undo: %v, state %s", err, states["other"])
 	}
-	if r := lastRecord(t, f); r["event"] != "change_undone" || r["rules_hash"] != setHash(naming) {
+	if r := lastRecord(t, f); r["event"] != "change_not_undone" || r["rules_hash"] != setHash(naming) {
 		t.Fatalf("the refused undo does not name the set it was decided under: %v", r)
 	}
 	f.rules.broken.Store(true)

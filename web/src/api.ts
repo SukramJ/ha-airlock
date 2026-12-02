@@ -409,8 +409,10 @@ export interface ChangeView {
 }
 
 // A change from the journal. after is what Home Assistant held after the
-// write; undoable says it was made and not taken back, and the server
-// checks at the undo whether the object is still as it left it.
+// write; undoable says the server offers the undo: the change was made and
+// not taken back, and the undo's own check, which the server runs for the
+// changes of this page, found the object as left or could not read it.
+// check is what that check found, check_detail why, where not as left.
 export interface MadeChange {
   id: string;
   time: string;
@@ -422,6 +424,8 @@ export interface MadeChange {
   unconfirmed?: string;
   undone?: { by: string; by_name?: string; time: string };
   undoable: boolean;
+  check?: string;
+  check_detail?: string;
   change: ChangeView;
 }
 

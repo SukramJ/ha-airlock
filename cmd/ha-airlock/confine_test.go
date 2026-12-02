@@ -301,9 +301,13 @@ func TestServedChangeSendsHomeAssistantOnlyWhatItDeclaresWhenWrittenAndUndone(t 
 				return
 			}
 
+			// The list checks by the undo's own reading: a Revert that
+			// sends what it does not declare is caught there already, and
+			// the undo is not offered; one whose write does is offered.
 			made := r.changes(t)
-			if len(made) != 1 || !made[0].Undoable {
-				t.Fatalf("the sidebar page offers no undo: %+v", made)
+			if len(made) != 1 || made[0].Undoable != (at == atUndoApply) ||
+				at == atRevert && made[0].Check != "not_undoable" {
+				t.Fatalf("the sidebar page's offer: %+v", made)
 			}
 			if got := r.undo(t, made[0].ID); got.status == http.StatusOK {
 				t.Errorf("an undo whose code sent what it does not declare succeeded: %s", got.body)
@@ -311,7 +315,7 @@ func TestServedChangeSendsHomeAssistantOnlyWhatItDeclaresWhenWrittenAndUndone(t 
 			if got := sneaked(r.home); len(got) != 0 {
 				t.Errorf("Home Assistant received what no tool declares: %v", got)
 			}
-			if audited := r.auditText(t); !strings.Contains(audited, `"event":"change_undone"`) ||
+			if audited := r.auditText(t); !strings.Contains(audited, `"event":"change_not_undone"`) ||
 				!strings.Contains(audited, "not undone: refused: tool input_boolean_update tried to send an endpoint it does not declare") {
 				t.Errorf("the audit log does not record the refused undo:\n%s", audited)
 			}

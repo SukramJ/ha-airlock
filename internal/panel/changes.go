@@ -31,6 +31,9 @@ const (
 // if the object is still as the change left it and records what it did.
 type Changes interface {
 	List() []changes.Change
+	// CheckUndo reads what an undo of each named change would find now,
+	// by the check the undo itself makes; it writes and records nothing.
+	CheckUndo(ctx context.Context, ids []string) map[string]gate.UndoCheck
 	Undo(ctx context.Context, id string, by changes.Admin) error
 }
 
@@ -166,10 +169,16 @@ type madeChange struct {
 	// confirmed; the change was made and can be undone.
 	Unconfirmed string        `json:"unconfirmed,omitempty"`
 	Undone      *changes.Undo `json:"undone,omitempty"`
-	// Undoable says the change was made and not taken back; whether the
-	// object is still as it left it is checked when the undo is asked.
-	Undoable bool        `json:"undoable"`
-	Change   *ChangeView `json:"change"`
+	// Undoable says the page offers the undo: the change was made and not
+	// taken back, and the undo's own check, run for the changes of the
+	// page, finds the object as it left it or could not read it. The undo
+	// checks again when it is asked for.
+	Undoable bool `json:"undoable"`
+	// Check is what that check found, for a change made and not taken
+	// back; CheckDetail says why where it is not as left, redacted.
+	Check       gate.UndoState `json:"check,omitempty"`
+	CheckDetail string         `json:"check_detail,omitempty"`
+	Change      *ChangeView    `json:"change"`
 }
 
 // changeState is a change's state as its facet names it.
@@ -242,7 +251,7 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		all = append(all, madeChange{
 			ID: m.ID, Time: m.Time.UTC(), Client: m.Client, ClientName: names[m.Client], Tool: m.Tool,
-			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Undone: undone, Undoable: m.Failed == "" && m.Undone == nil,
+			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Undone: undone,
 			Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held()}),
 		})
 	}
@@ -250,6 +259,28 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 	if !ok {
 		writeError(w, http.StatusBadRequest, KeyChangeCursor)
 		return
+	}
+	// Only the changes of this page are checked: each check reads Home
+	// Assistant, and the facets count the whole journal.
+	var open []string
+	for i := range out.Items {
+		if m := &out.Items[i]; m.Failed == "" && m.Undone == nil {
+			open = append(open, m.ID)
+		}
+	}
+	if len(open) > 0 {
+		checks := a.changes.CheckUndo(r.Context(), open)
+		for i := range out.Items {
+			m := &out.Items[i]
+			if m.Failed != "" || m.Undone != nil {
+				continue
+			}
+			c, ok := checks[m.ID]
+			if !ok {
+				c = gate.UndoCheck{State: gate.UndoUnchecked, Detail: "the change was not checked"}
+			}
+			m.Check, m.CheckDetail, m.Undoable = c.State, c.Detail, c.Offered()
+		}
 	}
 	writeJSON(w, out)
 }
@@ -287,6 +318,12 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 		writeErrorWith(w, http.StatusConflict, KeyUndoNotUndoable, nil, beyond(err, gate.ErrNoUndo))
 	case errors.Is(err, gate.ErrChangedSince):
 		writeErrorWith(w, http.StatusConflict, KeyUndoChangedSince, nil, beyond(err, gate.ErrChangedSince))
+	case errors.Is(err, gate.ErrGone):
+		writeErrorWith(w, http.StatusConflict, KeyUndoGone, nil, beyond(err, gate.ErrGone))
+	case errors.Is(err, gate.ErrInUse):
+		writeErrorWith(w, http.StatusConflict, KeyUndoInUse, nil, beyond(err, gate.ErrInUse))
+	case errors.Is(err, gate.ErrUnchecked):
+		writeErrorWith(w, http.StatusConflict, KeyUndoUnchecked, nil, beyond(err, gate.ErrUnchecked))
 	case errors.Is(err, gate.ErrRuleLabel):
 		writeErrorWith(w, http.StatusConflict, KeyUndoRuleLabel, nil, beyond(err, gate.ErrRuleLabel))
 	default:

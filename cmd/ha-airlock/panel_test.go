@@ -63,7 +63,11 @@ type shownChange struct {
 	ID       string `json:"id"`
 	Tool     string `json:"tool"`
 	Undoable bool   `json:"undoable"`
-	Change   struct {
+	// Check is what an undo would find now, read for the page's open
+	// changes; CheckDetail says why where it is not as left.
+	Check       string `json:"check"`
+	CheckDetail string `json:"check_detail"`
+	Change      struct {
 		Kind     string            `json:"kind"`
 		Object   string            `json:"object"`
 		Creation bool              `json:"creation"`

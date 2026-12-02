@@ -23,8 +23,22 @@ import (
 // was asked to undo.
 type fakeChanges struct {
 	list   []changes.Change
+	checks map[string]gate.UndoCheck
 	undone []string
 	err    error
+}
+
+// CheckUndo answers what checks holds, and as left for every other change.
+func (f *fakeChanges) CheckUndo(_ context.Context, ids []string) map[string]gate.UndoCheck {
+	out := map[string]gate.UndoCheck{}
+	for _, id := range ids {
+		c, ok := f.checks[id]
+		if !ok {
+			c = gate.UndoCheck{State: gate.UndoAsLeft}
+		}
+		out[id] = c
+	}
+	return out
 }
 
 func (f *fakeChanges) List() []changes.Change { return f.list }

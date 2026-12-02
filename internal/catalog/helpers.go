@@ -647,7 +647,7 @@ func (d helperDomain) find(ctx context.Context, core Core, entity string) (item 
 		}
 		return it, name, nil
 	}
-	return helperItem{}, "", fmt.Errorf("%s has no stored configuration", entity)
+	return helperItem{}, "", gone("%s has no stored configuration", entity)
 }
 
 // entityOf returns the entity that stands for the item with the given id.

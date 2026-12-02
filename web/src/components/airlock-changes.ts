@@ -20,6 +20,13 @@ function objectOf(m: MadeChange): string {
 
 // stateLabel names a change's state as the server counts it; a state the
 // page does not know is shown as it came.
+// checkLabel says what the undo's check found where it is not as left; an
+// unknown state is named as the server sent it.
+function checkLabel(state: string): string {
+  const key = `changes.check.${state}`;
+  return known(key) ? t(key) : state;
+}
+
 function stateLabel(state: string): string {
   const key = `list.change_state.${state}`;
   return known(key) ? t(key) : state;
@@ -258,6 +265,9 @@ export class AirlockChanges extends LitElement {
           </table>
         </div>
       </details>
+      ${m.check && m.check !== "as_left"
+        ? html`<p class=${m.undoable ? "note" : "warn"} title=${m.check_detail ?? ""}>${checkLabel(m.check)}</p>`
+        : nothing}
       ${m.undoable
         ? renderUndo({
             id: m.id,

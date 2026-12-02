@@ -405,8 +405,9 @@ func TestServedScriptCreateDeletesOnTheWayBackOnly(t *testing.T) {
 	}
 	// What the tool did within its declaration may have been done: the
 	// creation's key is on record, so the change is kept for undo, not
-	// settled as failed.
-	if made := r.changes(t); len(made) != 1 || !made[0].Undoable {
+	// settled as failed. Its object never reached Home Assistant here, so
+	// the undo's check finds it gone and does not offer it.
+	if made := r.changes(t); len(made) != 1 || made[0].Check != "gone" {
 		t.Fatalf("the change is not kept for undo: %+v", made)
 	}
 }
