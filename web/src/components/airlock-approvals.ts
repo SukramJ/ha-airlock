@@ -4,6 +4,7 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { getApprovals, postDecision, type ChangeRow, type WaitingCall } from "../api.js";
+import { alert, controls } from "../controls.js";
 import { t } from "../i18n/index.js";
 import { kindLabel } from "../labels.js";
 
@@ -70,7 +71,9 @@ export class AirlockApprovals extends LitElement {
     this.busy = "";
   }
 
-  static override styles = css`
+  static override styles = [
+    controls,
+    css`
     :host {
       display: block;
     }
@@ -99,29 +102,9 @@ export class AirlockApprovals extends LitElement {
       overflow-wrap: anywhere;
     }
     button {
-      font: inherit;
-      color: var(--primary-text-color);
-      background: var(--card-background-color);
-      border: 1px solid var(--divider-color);
-      border-radius: 4px;
-      padding: var(--ha-space-1) var(--ha-space-2);
       margin-right: var(--ha-space-2);
-      cursor: pointer;
-    }
-    button:disabled {
-      cursor: default;
-      color: var(--secondary-text-color);
     }
     .alert {
-      border-left: 4px solid var(--error-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
-      margin-bottom: var(--ha-space-3);
-    }
-    .done {
-      border-left: 4px solid var(--success-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
       margin-bottom: var(--ha-space-3);
     }
     small,
@@ -133,22 +116,7 @@ export class AirlockApprovals extends LitElement {
       overflow-x: auto;
     }
     table {
-      border-collapse: collapse;
-      width: 100%;
-      font-size: var(--ha-font-size-s);
       margin: var(--ha-space-2) 0;
-    }
-    th,
-    td {
-      text-align: left;
-      vertical-align: top;
-      padding: var(--ha-space-1) var(--ha-space-2);
-      border-bottom: 1px solid var(--divider-color);
-      overflow-wrap: anywhere;
-    }
-    th {
-      color: var(--secondary-text-color);
-      font-weight: var(--ha-font-weight-medium);
     }
     tr.changed td {
       background: var(--secondary-background-color);
@@ -158,7 +126,8 @@ export class AirlockApprovals extends LitElement {
       overflow-wrap: anywhere;
       white-space: pre-wrap;
     }
-  `;
+  `,
+  ];
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -214,9 +183,9 @@ export class AirlockApprovals extends LitElement {
 
   override render() {
     return html`
-      ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
-      ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}
-      ${this.message ? html`<div class="done" role="status">${this.message}</div>` : nothing}
+      ${this.error ? alert("error", this.error) : nothing}
+      ${this.failure ? alert("error", this.failure) : nothing}
+      ${this.message ? alert("success", this.message) : nothing}
       ${this.waiting ? this.renderList(this.waiting) : nothing}
     `;
   }
@@ -288,7 +257,7 @@ export class AirlockApprovals extends LitElement {
             </p>`
         : nothing}
       <p class="note">${t("approvals.note.summary")}</p>
-      <button ?disabled=${this.busy !== ""} @click=${() => void this.decide(c.id, true)}>
+      <button class="accent" ?disabled=${this.busy !== ""} @click=${() => void this.decide(c.id, true)}>
         ${this.busy === c.id ? t("common.sending") : t("common.approve")}
       </button>
       <button ?disabled=${this.busy !== ""} @click=${() => void this.decide(c.id, false)}>${t("common.deny")}</button>

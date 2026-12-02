@@ -13,6 +13,7 @@ import {
   type WrittenItem,
   type WrittenList,
 } from "../api.js";
+import { alert, controls } from "../controls.js";
 import { formatTime, t, utcTitle } from "../i18n/index.js";
 import { kindLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
@@ -94,6 +95,7 @@ export class AirlockWritten extends LitElement {
   }
 
   static override styles = [
+    controls,
     undoStyles,
     listStyles,
     css`
@@ -111,29 +113,7 @@ export class AirlockWritten extends LitElement {
       border-left: 4px solid var(--warning-color);
       padding-left: var(--ha-space-3);
     }
-    button {
-      font: inherit;
-      color: var(--primary-text-color);
-      background: var(--card-background-color);
-      border: 1px solid var(--divider-color);
-      border-radius: 4px;
-      padding: var(--ha-space-1) var(--ha-space-2);
-      cursor: pointer;
-    }
-    button:disabled {
-      cursor: default;
-      color: var(--secondary-text-color);
-    }
     .alert {
-      border-left: 4px solid var(--error-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
-      margin-bottom: var(--ha-space-3);
-    }
-    .done {
-      border-left: 4px solid var(--success-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
       margin-bottom: var(--ha-space-3);
     }
     .warn {
@@ -152,22 +132,7 @@ export class AirlockWritten extends LitElement {
       overflow-x: auto;
     }
     table {
-      border-collapse: collapse;
-      width: 100%;
-      font-size: var(--ha-font-size-s);
       margin: var(--ha-space-2) 0;
-    }
-    th,
-    td {
-      text-align: left;
-      vertical-align: top;
-      padding: var(--ha-space-1) var(--ha-space-2);
-      border-bottom: 1px solid var(--divider-color);
-      overflow-wrap: anywhere;
-    }
-    th {
-      color: var(--secondary-text-color);
-      font-weight: var(--ha-font-weight-medium);
     }
     tr.changed td {
       background: var(--secondary-background-color);
@@ -247,8 +212,8 @@ export class AirlockWritten extends LitElement {
       <div class="top">
         <button ?disabled=${this.busy !== ""} @click=${() => this.load()}>${t("written.load")}</button>
       </div>
-      ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}
-      ${this.message ? html`<div class="done" role="status">${this.message}</div>` : nothing}
+      ${this.failure ? alert("error", this.failure) : nothing}
+      ${this.message ? alert("success", this.message) : nothing}
       <p class="note">${t("written.note")}</p>
       <airlock-list
         view="written"

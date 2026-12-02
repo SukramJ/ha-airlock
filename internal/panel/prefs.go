@@ -19,11 +19,26 @@ type Preferences interface {
 }
 
 // preferenceView is the answer of both preference routes: what the user
-// chose, empty for the browser's language, and the language the page
-// speaks for them now.
+// chose, empty for the browser's language, the language the page speaks
+// for them now, and the appearance they chose, empty for the browser's.
 type preferenceView struct {
-	Language string `json:"language"`
-	Resolved string `json:"resolved"`
+	Language   string `json:"language"`
+	Resolved   string `json:"resolved"`
+	Appearance string `json:"appearance"`
+}
+
+// appearances are the colour schemes an administrator can choose; empty
+// follows the browser.
+var appearances = map[string]bool{"": true, "light": true, "dark": true}
+
+// chosenAppearance is the appearance user chose, or empty when they chose
+// none or one the page does not draw, so a stored value the page cannot
+// draw follows the browser instead of reaching the shell.
+func (a *API) chosenAppearance(user string) string {
+	if s := a.prefs.Get(user).Appearance; appearances[s] {
+		return s
+	}
+	return ""
 }
 
 // chosenLanguage is the language user chose, or empty when they chose none
@@ -46,26 +61,42 @@ func (a *API) language(r *http.Request, user string) string {
 }
 
 func (a *API) preferences(w http.ResponseWriter, r *http.Request, userID string) {
-	writeJSON(w, preferenceView{a.chosenLanguage(userID), a.language(r, userID)})
+	writeJSON(w, preferenceView{a.chosenLanguage(userID), a.language(r, userID), a.chosenAppearance(userID)})
 }
 
-// setPreferences stores the administrator's choice. Language must be
-// given: empty follows the browser, otherwise one the page speaks.
+// setPreferences stores the administrator's choice of language,
+// appearance or both; what the body leaves out stays as it was, and a
+// body that names neither stores nothing. Each value given must be one the
+// page knows: empty follows the browser.
 func (a *API) setPreferences(w http.ResponseWriter, r *http.Request, userID string) {
 	var asked struct {
-		Language *string `json:"language"`
+		Language   *string `json:"language"`
+		Appearance *string `json:"appearance"`
 	}
 	if !readBody(w, r, &asked) {
 		return
 	}
-	if asked.Language == nil || (*asked.Language != "" && !phrase.Language(*asked.Language).Supported()) {
+	if asked.Language == nil && asked.Appearance == nil {
+		writeError(w, http.StatusBadRequest, KeyPreferenceNone)
+		return
+	}
+	if asked.Language != nil && *asked.Language != "" && !phrase.Language(*asked.Language).Supported() {
 		writeError(w, http.StatusBadRequest, KeyLanguageUnknown)
+		return
+	}
+	if asked.Appearance != nil && !appearances[*asked.Appearance] {
+		writeError(w, http.StatusBadRequest, KeyAppearanceUnknown)
 		return
 	}
 	a.prefsMu.Lock()
 	defer a.prefsMu.Unlock()
 	p := a.prefs.Get(userID)
-	p.Language = *asked.Language
+	if asked.Language != nil {
+		p.Language = *asked.Language
+	}
+	if asked.Appearance != nil {
+		p.Appearance = *asked.Appearance
+	}
 	if err := a.prefs.Set(userID, p); err != nil {
 		a.logger.ErrorContext(r.Context(), "preferences", slog.String("user", userID), slog.Any("error", err))
 		writeError(w, http.StatusInternalServerError, KeyPreferenceUnstored)

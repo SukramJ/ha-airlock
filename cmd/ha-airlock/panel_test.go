@@ -357,9 +357,10 @@ func TestServedStatusNamesTheCheckedOutBundle(t *testing.T) {
 }
 
 // The status's notices have one consumer, the page the server hands out:
-// its status card draws each as an alert. Without this a bundle that lost
-// the lines would leave a policy file the owner thinks still holds
-// unmentioned, with every Go test green.
+// it draws each as a warning through the page's alert helper, whose
+// template is an alert. Without this a bundle that lost the lines would
+// leave a policy file the owner thinks still holds unmentioned, with every
+// Go test green.
 func TestServedPageShowsTheNotices(t *testing.T) {
 	t.Parallel()
 	r := startServer(t, "")
@@ -367,8 +368,13 @@ func TestServedPageShowsTheNotices(t *testing.T) {
 	if got.status != http.StatusOK {
 		t.Fatalf("app.js: status %d", got.status)
 	}
-	if !regexp.MustCompile(`\.notices\.map\(\w+=>\w+` + "`" + `<div class="alert" role="alert">\$\{[\w$]+\(\w+\)\}</div>` + "`" + `\)`).MatchString(got.body) {
+	drawn := regexp.MustCompile(`\.notices\.map\((\w+)=>([\w$]+)\("warning",[\w$]+\((\w+)\)\)`).FindStringSubmatch(got.body)
+	if len(drawn) != 4 || drawn[1] != drawn[3] {
 		t.Fatal("the served page does not draw the status's notices")
+	}
+	helper := `function ` + regexp.QuoteMeta(drawn[2]) + `\(\w+,\w+,\w+\)\{return [\w$]+` + "`" + `<div class="alert \$\{`
+	if !regexp.MustCompile(helper).MatchString(got.body) {
+		t.Fatalf("the notices are drawn by %s, which does not draw an alert", drawn[2])
 	}
 }
 

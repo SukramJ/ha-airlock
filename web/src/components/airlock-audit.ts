@@ -4,6 +4,7 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { getAudit, getClients, type AuditList, type AuditRecord, type FacetValue, type ListAnswer } from "../api.js";
+import { alert, controls } from "../controls.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
 import { decisionLabel, eventLabel } from "../labels.js";
 import { listStyles, type Facet } from "./airlock-list.js";
@@ -64,6 +65,7 @@ export class AirlockAudit extends LitElement {
   }
 
   static override styles = [
+    controls,
     listStyles,
     css`
       :host {
@@ -76,9 +78,6 @@ export class AirlockAudit extends LitElement {
         color: var(--success-color);
       }
       .alert {
-        border-left: 4px solid var(--error-color);
-        padding: var(--ha-space-2) var(--ha-space-3);
-        background: var(--secondary-background-color);
         margin-bottom: var(--ha-space-3);
       }
       .note,
@@ -190,9 +189,7 @@ export class AirlockAudit extends LitElement {
 
   private renderChain(chain: { verified: number; broken?: string }) {
     return chain.broken
-      ? html`<div class="alert" role="alert">
-          <strong>${t("audit.broken.title")}</strong> ${t("audit.broken.detail", { reason: chain.broken })}
-        </div>`
+      ? alert("error", t("audit.broken.detail", { reason: chain.broken }), t("audit.broken.title"))
       : html`<p class="ok">${tn("audit.intact", chain.verified)}</p>`;
   }
 

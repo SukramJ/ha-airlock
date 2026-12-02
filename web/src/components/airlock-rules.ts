@@ -19,6 +19,7 @@ import {
   type WrittenWould,
   type Client,
 } from "../api.js";
+import { alert, controls } from "../controls.js";
 import { known, t, tn } from "../i18n/index.js";
 import { classLabel, effectLabel, kindLabel } from "../labels.js";
 import { getClasses, type ClassOffered } from "../rules/api.js";
@@ -150,8 +151,10 @@ export class AirlockRules extends LitElement {
     this.clients = [];
   }
 
-  static override styles = css`
-    ${effectStyles}
+  static override styles = [
+    controls,
+    effectStyles,
+    css`
     :host {
       display: block;
     }
@@ -163,7 +166,11 @@ export class AirlockRules extends LitElement {
       font-weight: var(--ha-font-weight-medium);
       margin: var(--ha-space-4) 0 var(--ha-space-2);
     }
-    textarea,
+    textarea {
+      width: 100%;
+      white-space: pre-wrap;
+      overflow-wrap: anywhere;
+    }
     pre {
       box-sizing: border-box;
       width: 100%;
@@ -172,39 +179,15 @@ export class AirlockRules extends LitElement {
       color: var(--primary-text-color);
       background: var(--secondary-background-color);
       border: 1px solid var(--divider-color);
-      border-radius: 4px;
+      border-radius: var(--ha-border-radius-sm);
       padding: var(--ha-space-2);
       white-space: pre-wrap;
       overflow-wrap: anywhere;
     }
     button {
-      font: inherit;
-      color: var(--primary-text-color);
-      background: var(--card-background-color);
-      border: 1px solid var(--divider-color);
-      border-radius: 4px;
-      padding: var(--ha-space-1) var(--ha-space-2);
       margin: var(--ha-space-2) var(--ha-space-2) 0 0;
-      cursor: pointer;
-    }
-    button.stop {
-      color: var(--error-color);
-      border-color: var(--error-color);
-    }
-    button:disabled {
-      cursor: default;
-      color: var(--secondary-text-color);
     }
     .alert {
-      border-left: 4px solid var(--error-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
-      margin-bottom: var(--ha-space-3);
-    }
-    .done {
-      border-left: 4px solid var(--success-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
       margin-bottom: var(--ha-space-3);
     }
     .loosens {
@@ -227,22 +210,7 @@ export class AirlockRules extends LitElement {
       overflow-x: auto;
     }
     table {
-      border-collapse: collapse;
-      width: 100%;
-      font-size: var(--ha-font-size-s);
       margin: var(--ha-space-2) 0;
-    }
-    th,
-    td {
-      text-align: left;
-      vertical-align: top;
-      padding: var(--ha-space-1) var(--ha-space-2);
-      border-bottom: 1px solid var(--divider-color);
-      overflow-wrap: anywhere;
-    }
-    th {
-      color: var(--secondary-text-color);
-      font-weight: var(--ha-font-weight-medium);
     }
     code {
       font-size: var(--ha-font-size-s);
@@ -261,42 +229,41 @@ export class AirlockRules extends LitElement {
     .filters {
       margin: var(--ha-space-2, 8px) 0;
     }
-    .filters input {
+    .filters input:not([type="checkbox"]) {
       flex: 1 1 220px;
       max-width: 360px;
-    }
-    .filters input,
-    .filters select {
-      font: inherit;
-      padding: 6px 8px;
-      border: 1px solid var(--divider-color);
-      border-radius: 8px;
-      background: var(--card-background-color);
-      color: var(--primary-text-color);
     }
     .check {
       display: inline-flex;
       gap: 6px;
       align-items: center;
     }
+    /* One control of two halves: the buttons lose their own pill and
+       fill, the group draws the outline, the pressed half the primary
+       fill. */
     .seg {
       display: inline-flex;
-      border: 1px solid var(--divider-color);
-      border-radius: 8px;
+      border: 1px solid var(--ha-color-border-neutral-quiet);
+      border-radius: var(--ha-border-radius-pill);
       overflow: hidden;
     }
     .seg button {
       border: 0;
-      border-right: 1px solid var(--divider-color);
+      border-right: 1px solid var(--ha-color-border-neutral-quiet);
       border-radius: 0;
       margin: 0;
+      background-color: transparent;
     }
     .seg button:last-child {
       border-right: 0;
     }
+    /* Under the pointer a quiet fill, not the filled button's. */
+    .seg button:not(:disabled):not([aria-pressed="true"]):hover {
+      background-color: var(--ha-color-fill-neutral-quiet-hover);
+    }
     .seg button[aria-pressed="true"] {
-      background: var(--secondary-background-color);
-      font-weight: var(--ha-font-weight-medium, 500);
+      color: var(--ha-color-on-primary-normal);
+      background-color: var(--ha-color-fill-primary-normal-resting);
     }
     .split {
       display: flex;
@@ -321,27 +288,30 @@ export class AirlockRules extends LitElement {
     tr.off {
       opacity: 0.65;
     }
+    /* The rule's name opens it in the form: a link in the text, not a
+       button's pill, also under the pointer. */
     button.link {
+      display: inline;
+      min-height: 0;
       border: 0;
+      border-radius: 0;
       background: none;
       padding: 0;
+      margin: 0;
       color: var(--primary-color);
       font: inherit;
       font-weight: var(--ha-font-weight-medium, 500);
       cursor: pointer;
       text-align: left;
     }
+    button.link:not(:disabled):hover {
+      background: none;
+      text-decoration: underline;
+    }
     .id {
       font-family: var(--ha-font-family-code, monospace);
       font-size: 12px;
       color: var(--secondary-text-color);
-    }
-    .draft {
-      display: inline-block;
-      border-radius: 999px;
-      padding: 0 8px;
-      font-size: 12px;
-      background: color-mix(in srgb, var(--warning-color) 20%, transparent);
     }
     .bar {
       position: sticky;
@@ -354,7 +324,8 @@ export class AirlockRules extends LitElement {
       border-radius: 12px;
       box-shadow: 0 -2px 8px rgb(0 0 0 / 8%);
     }
-  `;
+  `,
+  ];
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -526,32 +497,32 @@ export class AirlockRules extends LitElement {
 
   override render() {
     return html`
-      ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
-      ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}
-      ${this.message ? html`<div class="done" role="status">${this.message}</div>` : nothing}
+      ${this.error ? alert("error", this.error) : nothing}
+      ${this.failure ? alert("error", this.failure) : nothing}
+      ${this.message ? alert("success", this.message) : nothing}
       ${this.set ? (this.set.broken ? this.renderBroken(this.set) : this.renderEditor(this.set)) : nothing}
     `;
   }
 
   private renderBroken(s: RuleSet) {
     return html`
-      <div class="alert" role="alert"><strong>${t("rules.broken.title")}</strong> ${s.broken}</div>
+      ${alert("error", s.broken, t("rules.broken.title"))}
       ${s.acceptable
         ? html`<p>${t("rules.broken.acceptable")}</p>
             <pre>${s.text}</pre>
-            <button ?disabled=${this.busy} @click=${() => void this.acceptOrReset("accept")}>
+            <button class=${this.confirm === "accept" ? "danger" : ""} ?disabled=${this.busy} @click=${() => void this.acceptOrReset("accept")}>
               ${this.confirm === "accept" ? t("rules.button.accept_confirm") : t("rules.button.accept")}
             </button>`
         : s.text
           ? html`<p>${t("rules.broken.unusable")}</p>
               <pre>${s.text}</pre>`
           : nothing}
-      <button class="stop" ?disabled=${this.busy} @click=${() => void this.acceptOrReset("reset")}>
+      <button class=${this.confirm === "reset" ? "danger" : ""} ?disabled=${this.busy} @click=${() => void this.acceptOrReset("reset")}>
         ${this.confirm === "reset"
           ? t("rules.button.reset_confirm", { name: resetRule })
           : t("rules.button.reset", { name: resetRule })}
       </button>
-      ${this.confirm ? html`<button @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>` : nothing}
+      ${this.confirm ? html`<button class="plain" @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>` : nothing}
     `;
   }
 
@@ -576,25 +547,25 @@ export class AirlockRules extends LitElement {
         ${parsed ? html`<button @click=${() => this.addRule()}>${t("rules.button.new")}</button>` : nothing}
       </div>
       ${this.mode === "form" && unreadable
-        ? html`<div class="alert" role="alert">${t("rules.form.unreadable", { error: unreadable })}</div>`
+        ? alert("error", t("rules.form.unreadable", { error: unreadable }))
         : nothing}
       ${form && parsed ? this.renderForm(s, parsed) : this.renderText()}
       <div class="bar" role="region" aria-label=${t("rules.bar.label")}>
         ${changed
-          ? html`<span class="draft">${t("rules.bar.draft")}</span>
+          ? html`<span class="chip dense draft">${t("rules.bar.draft")}</span>
               <span>${parsed ? this.draftSummary(s, parsed) : t("rules.bar.text_only")}</span>`
           : html`<span class="note">${t("rules.bar.none")}</span>`}
         <span class="grow"></span>
-        <button ?disabled=${this.busy || !changed} @click=${() => void this.load(true)}>${t("rules.button.discard")}</button>
+        <button class="plain" ?disabled=${this.busy || !changed} @click=${() => void this.load(true)}>${t("rules.button.discard")}</button>
         <button ?disabled=${this.busy} @click=${() => void this.check()}>${t("rules.button.check")}</button>
         <button
-          class=${this.checked?.loosens ? "stop" : "primary"}
+          class=${this.checked?.loosens ? "danger" : "accent"}
           ?disabled=${this.busy || !this.applicable()}
           @click=${() => void this.apply()}
         >
           ${this.confirm === "apply" ? t("rules.button.apply_confirm") : t("rules.button.apply")}
         </button>
-        ${this.confirm ? html`<button @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>` : nothing}
+        ${this.confirm ? html`<button class="plain" @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>` : nothing}
       </div>
       <p class="note">
         ${t("rules.note.apply")}
@@ -757,7 +728,8 @@ export class AirlockRules extends LitElement {
       <td>
         <input
           type="checkbox"
-          aria-label=${t("rules.column.on")}
+          role="switch"
+          aria-label=${`${t("rules.column.on")}: ${rt.text(r, "name") || id}`}
           .checked=${r["enabled"] === true}
           @change=${(e: Event) => {
             r["enabled"] = (e.target as HTMLInputElement).checked;
@@ -767,7 +739,7 @@ export class AirlockRules extends LitElement {
       </td>
       <td>
         <button class="link" @click=${() => (this.selected = id)}>${rt.text(r, "name") || id}</button>
-        ${mark ? html`<span class="draft">${mark}</span>` : nothing}
+        ${mark ? html`<span class="chip dense draft">${mark}</span>` : nothing}
         <div class="id">${whom}</div>
       </td>
       <td>${selects("subject") || "—"}${except ? html`<div class="note">${t("rules.column.except", { except })}</div>` : nothing}</td>
@@ -778,19 +750,17 @@ export class AirlockRules extends LitElement {
 
   private renderChecked(c: Checked) {
     if (!c.valid) {
-      return html`<div class="alert" role="alert">${t("rules.invalid", { error: c.error ?? "" })}</div>`;
+      return alert("error", t("rules.invalid", { error: c.error ?? "" }));
     }
     const r = c.rules;
     const none = r.added.length + r.removed.length + r.changed.length === 0;
     return html`
       <h3>${t("rules.checked.heading")}</h3>
       ${this.checkedText !== this.draft
-        ? html`<div class="alert" role="alert">${t("rules.checked.edited")}</div>`
+        ? alert("error", t("rules.checked.edited"))
         : nothing}
       ${c.stale
-        ? html`<div class="alert" role="alert">
-            ${t("rules.checked.stale")}
-          </div>`
+        ? alert("error", t("rules.checked.stale"))
         : nothing}
       ${c.loosens
         ? html`<p class="loosens">${t("rules.checked.loosens")}</p>`

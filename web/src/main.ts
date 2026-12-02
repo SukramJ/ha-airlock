@@ -2,9 +2,9 @@
 // Copyright (C) 2026 SukramJ.
 
 import "./app.js";
-import { documentStyles } from "./theme.js";
+import { theme } from "./theme.js";
 
-const sheet = documentStyles.styleSheet;
+const sheet = theme.styleSheet;
 if (sheet) {
   document.adoptedStyleSheets = [...document.adoptedStyleSheets, sheet];
 }

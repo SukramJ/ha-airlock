@@ -203,3 +203,4 @@ Taken on 2026-12-02 in the wizard; every recommendation of section 4 was chosen.
 - D6: no font file; Roboto where installed, else the system sans-serif.
 - D7: copy the few MDI path strings of `ha-alert.ts:18-23` with attribution; MDI's licence is checked first (and goes to `THIRD-PARTY-NOTICES.md` if it must travel).
 - D8: two pull requests: wording (0.39.0-dev), then controls (0.40.0-dev).
+- D9 (2026-12-02, while building PR 2): the frontend's accent brand button (white on primary-40, `ha-button.ts:252-257`, `semantic.globals.ts:57-59`) measures 3.26:1 and fails item 9's 4.5:1. The owner chose the recommended fix: the page's main action is filled with primary-30 (6.38:1), hover primary-20; the divergence is stated in `web/src/theme.ts`.

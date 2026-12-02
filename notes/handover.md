@@ -3,7 +3,56 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-02 — 0.39.1-dev (undo fix) measured
+## 2026-12-02 — 0.40.0-dev (PR 2, controls) built
+
+- **Branch `feature/page-controls`**, plan items 7–10 of
+  `notes/page-polish-plan.md`. `make ci` green.
+- D7 settled first: `@mdi/js` 7.4.47 (the frontend's pin,
+  `package.json:76`) is under the Pictogrammers Free License, icons
+  Apache-2.0; per `@mdi/svg` `meta.json` three of the four alert icons
+  are Google's, `alert-outline` is Simran's. The four path strings were
+  copied into `web/src/icons.ts` and checked byte for byte against the
+  package. The licence is in `THIRD-PARTY-NOTICES.md`, with a legal
+  comment in the bundle.
+- D9 (owner, in the wizard): the main action is filled with primary-30,
+  because HA's primary-40 measures 3.26:1.
+- Shape: the tokens sit on the document root (`web/src/theme.ts`,
+  adopted in `main.ts`): `html[data-appearance]` plus
+  `prefers-color-scheme`. `web/src/controls.ts` holds the one stylesheet
+  for every view, with an `alert(type, body, title?)` helper; the six
+  button blocks are gone. The appearance setting: `prefs.Appearance`,
+  `api/v1/preferences` takes partial bodies (`error.preferences.none`,
+  `error.preferences.appearance_unknown`), and the shell writes
+  `data-appearance`.
+- Guards with bite proofs: `TestShellCarriesTheChosenAppearance`,
+  `TestOneChoiceKeepsTheOther`, `TestUnknownAppearanceIsRefused`,
+  `TestPreferencesWithoutChoiceAreRefused` (panel) and
+  `TestAppearanceAloneSurvivesReopen` (prefs).
+  `TestServedPageShowsTheNotices` (cmd) now follows the alert helper and
+  bites on both lines (notices undrawn; helper not an alert).
+- Measured locally, headless (the built bundle, faked API, the server's
+  CSP), in light, dark, stored dark on a light system and stored light
+  on a dark system:
+  - Every button is 40px with radius 9999px. Main action
+    `rgb(0,103,135)`, 6.38:1. Halt `rgb(220,49,70)`, 4.59:1 (dark
+    `rgb(179,5,50)`, 7.04). Filled 5.20 (dark 5.65).
+  - The card radius is 12px. Body `rgb(250,250,250)` / `rgb(17,17,17)`.
+  - No CSP violation.
+  - Negative control, the main bundle (0.39.1-dev): a button of 26px
+    with radius 4px, no accent button.
+- Reviews: Fable (citations against the frontend at `baa067c`) found
+  one wrong value, `border-danger-loud` in the dark (red-50), and several
+  line ranges and small deviations; all fixed. Opus (code) found no high
+  or medium finding; its lows are fixed (switch names per rule, hover on
+  segment and chip buttons, the empty-body key).
+- **Not measured, after the App update:** framed in Home Assistant
+  with the profile dark and the system light, what
+  `matchMedia("(prefers-color-scheme: dark)")` gives inside the frame
+  (plan 2.2, unverified). `bundle_hash` = `make web-hash`.
+- Next: merge, update the App, and measure plan item 9's list on the
+  instance, including the framed dark-mode point.
+
+## Before: 2026-12-02 — 0.39.1-dev (undo fix) measured
 
 - **The App runs 0.39.1-dev.** The Supervisor still offered 0.39.0-dev;
   the coordinator, at the owner's word, reloaded the store

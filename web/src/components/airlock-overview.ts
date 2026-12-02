@@ -4,6 +4,7 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { getApprovals, getAudit, getRuleSet, getWritten, type AuditRecord } from "../api.js";
+import { alert, controls } from "../controls.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
 import { decisionLabel, eventLabel } from "../labels.js";
 import "./airlock-approvals.js";
@@ -56,7 +57,9 @@ export class AirlockOverview extends LitElement {
     this.error = "";
   }
 
-  static override styles = css`
+  static override styles = [
+    controls,
+    css`
     :host {
       display: grid;
       gap: var(--ha-space-4);
@@ -91,11 +94,6 @@ export class AirlockOverview extends LitElement {
       color: var(--secondary-text-color);
       font-size: var(--ha-font-size-s);
     }
-    .alert {
-      border-left: 4px solid var(--error-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
-    }
     ul {
       list-style: none;
       margin: 0 0 var(--ha-space-3);
@@ -123,7 +121,8 @@ export class AirlockOverview extends LitElement {
     a {
       color: var(--primary-color);
     }
-  `;
+  `,
+  ];
 
   override updated(changed: Map<string, unknown>): void {
     if (changed.has("active") && this.active) {
@@ -164,7 +163,7 @@ export class AirlockOverview extends LitElement {
 
   override render() {
     return html`
-      ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
+      ${this.error ? alert("error", this.error) : nothing}
       ${this.counts ? this.renderCounts(this.counts) : nothing}
       <airlock-card .header=${t("app.card.approvals")}><airlock-approvals></airlock-approvals></airlock-card>
       <airlock-card .header=${t("overview.latest")}>
