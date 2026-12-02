@@ -3,7 +3,7 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-02 — 0.37.0-dev measured; 0.38.0-dev measured server side, the page open
+## 2026-12-02 — 0.37.0-dev and 0.38.0-dev measured
 
 - The App runs **0.38.0-dev** (Supervisor `version` = `version_latest`);
   `bundle_hash` `46bb2f04…` equals `sha256sum * | sha256sum` of
@@ -41,14 +41,29 @@ appended to; the history is in git.
 - **Low, page:** the undo warning names "automation
   automation.ha_airlock_test_automation" (kind + object), not the name
   the title shows (`web/src/components/cell.ts:97-99`).
-- **Open: the owner's browser points of 0.38.0-dev** (asked 2026-12-02,
-  not yet answered): 1 navigation and addresses (`#/activity/audit?
-  decision=deny` survives a reload); 2 saved filter save/apply/delete;
-  3 rules form on a copy of `measure-test-helper-control` → `deny` →
-  check → discard (never apply); 4 name pickers, search "Dach".
+- **0.38.0-dev, the page, all pass** — measured headless (Chromium of
+  `~/.cache/ms-playwright`, `playwright-core` in the scratchpad, cookie
+  `ingress_session` from `.measure session`; Claude in Chrome was not
+  connected): 1 the seven areas and their tabs route to `#/<area>[/<tab>]`;
+  the facet Entscheidung = deny sets `#/activity/audit?decision=deny`,
+  13 rows (= the API's count), kept over a reload. · 2 saved filter: with
+  the filters cleared (266 rows) the saved one sets `decision=deny` (13);
+  deleted, `api/v1/filters` empty. A first control was void: the tab
+  keeps its last query, so clear before applying. · 3 new rule in the
+  form (on, entity `input_boolean.ha_airlock_test`, control, deny) →
+  Prüfen lists control allow → deny for the helper and the test
+  automation flagged at `actions[1].target.entity_id`; discarded, rules
+  hash unchanged (`f970bbde…`). · 4 pickers: "Dach" → Dachboden · 136,
+  "air" → label airlock · 1, entity search finds the helper by id.
+- **Lows of the page, not fixed:** the rules table's Wirkung column is so
+  narrow that the badge breaks ("allo w"); the presets are English on a
+  German page; "1 Entitäten"; the undo warning names kind + object, not
+  the name; one 404 per page load in the console, its URL not seen by
+  Playwright's response event (likely the origin's `/favicon.ico` when
+  the Ingress URL is opened outside Home Assistant's frame: unverified).
 - Standing on the instance: `automation.ha_airlock_test_automation`
   (create `be2b7cd7…`, undoable) and the rules `measure-automation-configure`,
-  `measure-test-helper-control`. After the browser points: the owner
+  `measure-test-helper-control`. Next: the owner
   undoes the create (two presses), then removes the two measuring rules.
 - Open lows of 0.38.0-dev, unchanged: in-force client/class/group not in
   the address or a saved filter; in-force meta keeps an old rules hash
