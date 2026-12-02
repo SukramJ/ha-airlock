@@ -5,6 +5,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { repeat } from "lit/directives/repeat.js";
 
 import type { Client } from "../api.js";
+import { controls } from "../controls.js";
 import { t, type Key } from "../i18n/index.js";
 import { classLabel, effectLabel } from "../labels.js";
 import type { ClassOffered } from "../rules/api.js";
@@ -56,7 +57,9 @@ export class AirlockRuleForm extends LitElement {
     this.confirmRemove = false;
   }
 
-  static override styles = css`
+  static override styles = [
+    controls,
+    css`
     :host {
       display: block;
     }
@@ -72,45 +75,35 @@ export class AirlockRuleForm extends LitElement {
       color: var(--secondary-text-color);
       margin-bottom: 4px;
     }
-    input[type="text"],
-    select {
-      font: inherit;
-      padding: 6px 8px;
-      border: 1px solid var(--divider-color);
-      border-radius: 8px;
-      background: var(--card-background-color);
-      color: var(--primary-text-color);
-      box-sizing: border-box;
-    }
     input[type="text"] {
       width: 100%;
     }
+    /* One control of several parts: the buttons lose their own pill and
+       fill, the group draws the outline, the pressed part the primary
+       fill. */
     .seg {
       display: inline-flex;
       flex-wrap: wrap;
-      border: 1px solid var(--divider-color);
-      border-radius: 8px;
+      border: 1px solid var(--ha-color-border-neutral-quiet);
+      border-radius: var(--ha-border-radius-xl);
       overflow: hidden;
     }
     .seg button {
       border: 0;
-      border-right: 1px solid var(--divider-color);
-      background: var(--card-background-color);
-      color: var(--primary-text-color);
-      padding: 6px 12px;
-      min-height: 36px;
-      font: inherit;
-      cursor: pointer;
+      border-right: 1px solid var(--ha-color-border-neutral-quiet);
+      border-radius: 0;
+      background-color: transparent;
     }
     .seg button:last-child {
       border-right: 0;
     }
     .seg button[aria-pressed="true"] {
-      background: var(--secondary-background-color);
-      font-weight: var(--ha-font-weight-medium, 500);
+      color: var(--ha-color-on-primary-normal);
+      background-color: var(--ha-color-fill-primary-normal-resting);
     }
     .seg button:disabled {
-      color: var(--disabled-text-color, #9e9e9e);
+      color: var(--ha-color-on-disabled-quiet);
+      background-color: transparent;
       cursor: not-allowed;
     }
     .list {
@@ -138,7 +131,8 @@ export class AirlockRuleForm extends LitElement {
     .stop {
       color: var(--error-color);
     }
-  `;
+  `,
+  ];
 
   override willUpdate(changed: Map<string, unknown>): void {
     if (changed.has("rule")) {
@@ -179,6 +173,7 @@ export class AirlockRuleForm extends LitElement {
         <label class="checks">
           <input
             type="checkbox"
+            role="switch"
             .checked=${rule["enabled"] === true}
             @change=${(e: Event) => {
               rule["enabled"] = (e.target as HTMLInputElement).checked;
@@ -191,7 +186,7 @@ export class AirlockRuleForm extends LitElement {
       ${this.renderWhom(rule)} ${this.renderSelector(rule, "subject")} ${this.renderSelector(rule, "except")}
       ${this.renderClasses(rule)} ${this.renderEffect(rule)}
       <button
-        class="stop"
+        class=${this.confirmRemove ? "danger" : ""}
         @click=${() => {
           if (!this.confirmRemove) {
             this.confirmRemove = true;

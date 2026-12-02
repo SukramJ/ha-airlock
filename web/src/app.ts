@@ -16,7 +16,7 @@ import "./components/airlock-rules.js";
 import "./components/airlock-what-if.js";
 import { hashParts } from "./components/airlock-list.js";
 import { t, tn, type Key } from "./i18n/index.js";
-import { tokens } from "./theme.js";
+import { alert, controls } from "./controls.js";
 
 // The areas of the page, each one view with its own address, in the order
 // the navigation shows them; tabs are the addresses within an area, the
@@ -60,6 +60,7 @@ export class AirlockApp extends LitElement {
     confirm: { state: true },
     busy: { state: true },
     language: { state: true },
+    appearance: { state: true },
     languageFailure: { state: true },
     revision: { state: true },
     flagged: { state: true },
@@ -72,6 +73,9 @@ export class AirlockApp extends LitElement {
   declare status: Status | undefined;
   // language is what the administrator chose, undefined until it is read.
   declare language: Preferences["language"] | undefined;
+  // appearance is the colour scheme the administrator chose, undefined
+  // until it is read.
+  declare appearance: Preferences["appearance"] | undefined;
   declare languageFailure: string;
   // error is why the status could not be read, failure why the last press
   // of the kill switch did not do what it asked; a reload keeps it.
@@ -109,6 +113,7 @@ export class AirlockApp extends LitElement {
     this.confirm = false;
     this.busy = false;
     this.language = undefined;
+    this.appearance = undefined;
     this.languageFailure = "";
     this.revision = 0;
     this.flagged = 0;
@@ -119,7 +124,7 @@ export class AirlockApp extends LitElement {
   }
 
   static override styles = [
-    tokens,
+    controls,
     css`
       :host {
         display: block;
@@ -181,7 +186,7 @@ export class AirlockApp extends LitElement {
         padding: 0 var(--ha-space-1);
         border-radius: 10px;
         background: var(--primary-color);
-        color: #ffffff;
+        color: var(--ha-color-on-primary-loud);
         font-size: var(--ha-font-size-s);
         text-align: center;
       }
@@ -190,7 +195,7 @@ export class AirlockApp extends LitElement {
       }
       .badge.draft {
         background: var(--warning-color);
-        color: #141414;
+        color: var(--ha-color-neutral-05);
       }
       @media (max-width: 720px) {
         .layout {
@@ -221,19 +226,30 @@ export class AirlockApp extends LitElement {
         font-size: var(--ha-font-size-xl);
         font-weight: 400;
       }
+      /* frontend ha-tab-group.ts:229-238 and ha-tab-group-tab.ts:11-31 at
+         baa067c: a 2px divider track, the active tab in the primary colour
+         with a 2px indicator on the track, the others at 0.8 opacity. */
       .tabs {
         display: flex;
         flex-wrap: wrap;
-        gap: var(--ha-space-1);
-        border-bottom: 1px solid var(--divider-color);
+        border-bottom: 2px solid var(--divider-color);
       }
       .tabs a {
-        padding: var(--ha-space-2) var(--ha-space-3);
-        color: var(--secondary-text-color);
+        padding: var(--ha-space-3) var(--ha-space-4);
+        margin-bottom: -2px;
+        color: inherit;
+        opacity: 0.8;
+        font-size: var(--ha-font-size-m);
         text-decoration: none;
         border-bottom: 2px solid transparent;
       }
+      @media (hover: hover) {
+        .tabs a:hover {
+          color: var(--primary-color);
+        }
+      }
       .tabs a[aria-current="page"] {
+        opacity: 1;
         color: var(--primary-color);
         border-bottom-color: var(--primary-color);
       }
@@ -261,30 +277,10 @@ export class AirlockApp extends LitElement {
         color: var(--success-color);
         font-weight: var(--ha-font-weight-medium);
       }
-      button {
-        font: inherit;
-        color: var(--primary-text-color);
-        background: var(--card-background-color);
-        border: 1px solid var(--divider-color);
-        border-radius: 4px;
-        padding: var(--ha-space-1) var(--ha-space-2);
-        cursor: pointer;
-      }
-      button.stop {
-        color: var(--error-color);
-        border-color: var(--error-color);
-      }
-      button:disabled {
-        cursor: default;
-        color: var(--secondary-text-color);
-      }
-      .alert {
-        border-left: 4px solid var(--error-color);
-        padding: var(--ha-space-2) var(--ha-space-3);
-        background: var(--secondary-background-color);
-      }
-      .alert a {
-        color: var(--primary-color);
+      .switch {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--ha-space-2);
       }
     `,
   ];
@@ -326,7 +322,9 @@ export class AirlockApp extends LitElement {
 
   private async loadLanguage(): Promise<void> {
     try {
-      this.language = (await getPreferences()).language;
+      const p = await getPreferences();
+      this.language = p.language;
+      this.appearance = p.appearance;
       this.languageFailure = "";
     } catch (err) {
       this.languageFailure = err instanceof Error ? err.message : String(err);
@@ -338,10 +336,30 @@ export class AirlockApp extends LitElement {
   // A choice that was not stored leaves the select on the stored one.
   private async setLanguage(select: HTMLSelectElement): Promise<void> {
     try {
-      await postPreferences(select.value as Preferences["language"]);
+      await postPreferences({ language: select.value as Preferences["language"] });
       location.reload();
     } catch (err) {
       select.value = this.language ?? "";
+      this.languageFailure = err instanceof Error ? err.message : String(err);
+    }
+  }
+
+  // setAppearance stores the choice and shows it at once: the server
+  // writes it into the shell for the next load, and the root element
+  // carries it now. A choice that was not stored leaves the select and the
+  // page on the stored one.
+  private async setAppearance(select: HTMLSelectElement): Promise<void> {
+    try {
+      const p = await postPreferences({ appearance: select.value as Preferences["appearance"] });
+      this.appearance = p.appearance;
+      if (p.appearance === "") {
+        delete document.documentElement.dataset["appearance"];
+      } else {
+        document.documentElement.dataset["appearance"] = p.appearance;
+      }
+      this.languageFailure = "";
+    } catch (err) {
+      select.value = this.appearance ?? "";
       this.languageFailure = err instanceof Error ? err.message : String(err);
     }
   }
@@ -417,7 +435,7 @@ export class AirlockApp extends LitElement {
         ${this.renderNav()}
         <main>
           <section>
-            ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
+            ${this.error ? alert("error", this.error) : nothing}
             ${this.status ? this.renderNotices(this.status) : nothing}
             ${areas.map((a) => (this.visited.has(a) ? html`<div ?hidden=${a !== this.area}>${this.renderArea(a)}</div>` : nothing))}
           </section>
@@ -434,8 +452,8 @@ export class AirlockApp extends LitElement {
               ? html`<span class="halted">${t("app.state.halted")}</span>`
               : html`<span class="running">${t("app.state.running")}</span>`}
             <span class="spacer"></span>
-            <span>${this.renderSwitch(s.halted)}</span>
-            ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}`
+            <span class="switch">${this.renderSwitch(s.halted)}</span>
+            ${this.failure ? alert("error", this.failure) : nothing}`
         : nothing}
     </header>`;
   }
@@ -471,12 +489,13 @@ export class AirlockApp extends LitElement {
   }
 
   private renderNotices(s: Status) {
-    return html`${s.notices.map((n) => html`<div class="alert" role="alert">${noticeText(n)}</div>`)}
+    return html`${s.notices.map((n) => alert("warning", noticeText(n)))}
     ${this.flagged > 0
-      ? html`<div class="alert" role="alert">
-          ${tn("app.notice.flagged", this.flagged)}
-          <a href="#/activity/written?state=flagged">${t("app.notice.flagged_link")}</a>
-        </div>`
+      ? alert(
+          "warning",
+          html`${tn("app.notice.flagged", this.flagged)}
+            <a href="#/activity/written?state=flagged">${t("app.notice.flagged_link")}</a>`,
+        )
       : nothing}`;
   }
 
@@ -561,7 +580,10 @@ export class AirlockApp extends LitElement {
         <dd><code>${s.bundle_hash}</code></dd>
         <dt>${t("app.label.language")}</dt>
         <dd>${this.renderLanguage()}</dd>
+        <dt>${t("app.label.appearance")}</dt>
+        <dd>${this.renderAppearance()}</dd>
       </dl>
+      ${this.languageFailure ? alert("error", this.languageFailure) : nothing}
     </airlock-card>`;
   }
 
@@ -578,20 +600,34 @@ export class AirlockApp extends LitElement {
           void this.setLanguage(e.target as HTMLSelectElement)}
       >
         ${options.map(([value, label]) => html`<option value=${value} ?selected=${this.language === value}>${label}</option>`)}
-      </select>
-      ${this.languageFailure ? html`<div class="alert" role="alert">${this.languageFailure}</div>` : nothing}`;
+      </select>`;
+  }
+
+  private renderAppearance() {
+    const options: [Preferences["appearance"], string][] = [
+      ["", t("app.appearance.browser")],
+      ["light", t("app.appearance.light")],
+      ["dark", t("app.appearance.dark")],
+    ];
+    return html`<select
+      aria-label=${t("app.label.appearance")}
+      ?disabled=${this.appearance === undefined}
+      @change=${(e: Event) => void this.setAppearance(e.target as HTMLSelectElement)}
+    >
+      ${options.map(([value, label]) => html`<option value=${value} ?selected=${this.appearance === value}>${label}</option>`)}
+    </select>`;
   }
 
   private renderSwitch(halted: boolean) {
     if (!halted) {
-      return html`<button class="stop" ?disabled=${this.busy} @click=${() => this.setHalt(true)}>
+      return html`<button class="danger" ?disabled=${this.busy} @click=${() => this.setHalt(true)}>
         ${t("app.button.halt")}
       </button>`;
     }
-    return html`<button ?disabled=${this.busy} @click=${() => this.setHalt(false)}>
+    return html`<button class=${this.confirm ? "danger" : ""} ?disabled=${this.busy} @click=${() => this.setHalt(false)}>
         ${this.confirm ? t("app.button.release_confirm") : t("app.button.release")}
       </button>
-      ${this.confirm ? html`<button @click=${() => (this.confirm = false)}>${t("common.cancel")}</button>` : nothing}`;
+      ${this.confirm ? html`<button class="plain" @click=${() => (this.confirm = false)}>${t("common.cancel")}</button>` : nothing}`;
   }
 }
 

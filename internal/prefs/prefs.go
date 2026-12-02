@@ -2,7 +2,7 @@
 // Copyright (C) 2026 SukramJ.
 
 // Package prefs keeps what each Home Assistant user chose for the sidebar
-// page: for now, the page's language. A preference changes how the page
+// page: the page's language, its appearance and the saved filters. A preference changes how the page
 // reads, never what a tool call may do, so it is not recorded in the
 // audit log.
 package prefs
@@ -24,6 +24,9 @@ const MaxFile = 1 << 20
 // Preferences is what one user chose. The zero value is "nothing chosen".
 type Preferences struct {
 	Language string `json:"language,omitempty"`
+	// Appearance is the colour scheme: "light", "dark", or empty to
+	// follow the browser.
+	Appearance string `json:"appearance,omitempty"`
 	// Filters are the administrator's saved filters, by the page's view
 	// they belong to.
 	Filters map[string][]Filter `json:"filters,omitempty"`
@@ -39,7 +42,7 @@ type Filter struct {
 // empty reports whether nothing is chosen, so that the user is left out of
 // the file.
 func (p *Preferences) empty() bool {
-	if p.Language != "" {
+	if p.Language != "" || p.Appearance != "" {
 		return false
 	}
 	for _, saved := range p.Filters {
@@ -53,7 +56,7 @@ func (p *Preferences) empty() bool {
 // clone returns a copy that shares no map or slice with p, so that what a
 // caller changes is not the store's until it is Set.
 func (p Preferences) clone() Preferences {
-	out := Preferences{Language: p.Language}
+	out := Preferences{Language: p.Language, Appearance: p.Appearance}
 	if p.Filters != nil {
 		out.Filters = make(map[string][]Filter, len(p.Filters))
 		for view, saved := range p.Filters {

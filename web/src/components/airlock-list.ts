@@ -4,6 +4,7 @@
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 
 import { deleteFilter, getFilters, saveFilter, type FacetValue, type ListAnswer, type SavedFilter } from "../api.js";
+import { alert } from "../controls.js";
 import { t } from "../i18n/index.js";
 
 // The lists that keep saved filters, as the server names them.
@@ -36,7 +37,9 @@ export function hashParts(): [string, string] {
 }
 
 // How the list is drawn. The list renders into its host's shadow root, so
-// the host's styles reach the rows it draws; each host adopts these.
+// the host's styles reach the rows it draws; each host adopts these after
+// controls (controls.ts), which draws the list's buttons, fields and
+// alerts. What is left here is layout, and the chips' own buttons.
 export const listStyles = css`
   airlock-list {
     display: block;
@@ -52,44 +55,13 @@ export const listStyles = css`
     flex: 1 1 14rem;
     min-width: 10rem;
   }
-  .list-bar input,
-  .list-bar select,
-  .list-bar button,
-  .facet-panel button,
-  .saved button,
-  .saved input,
-  .chips button,
-  .list-pager button,
-  .list-pager select {
-    font: inherit;
-    color: var(--primary-text-color);
-    background: var(--card-background-color);
-    border: 1px solid var(--divider-color);
-    border-radius: 4px;
-    padding: var(--ha-space-1) var(--ha-space-2);
-  }
-  .list-bar button,
-  .chips button,
-  .saved button,
-  .list-pager button {
-    cursor: pointer;
-  }
-  .list-pager button:disabled,
-  .saved button:disabled {
-    cursor: default;
-    color: var(--secondary-text-color);
-  }
   details.facet {
     position: relative;
   }
   details.facet > summary {
     list-style: none;
     cursor: pointer;
-    border: 1px solid var(--divider-color);
-    border-radius: 16px;
-    padding: var(--ha-space-1) var(--ha-space-3);
     background: var(--card-background-color);
-    white-space: nowrap;
   }
   details.facet > summary::-webkit-details-marker {
     display: none;
@@ -111,7 +83,7 @@ export const listStyles = css`
     padding: var(--ha-space-2);
     background: var(--card-background-color);
     border: 1px solid var(--divider-color);
-    border-radius: 8px;
+    border-radius: var(--ha-border-radius-md);
     box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2);
   }
   .facet-value {
@@ -139,23 +111,36 @@ export const listStyles = css`
     align-items: center;
     margin-bottom: var(--ha-space-2);
   }
-  .chip-filter {
-    display: inline-flex;
-    gap: var(--ha-space-1);
-    align-items: center;
-    border-radius: 16px;
-    padding: 0 0 0 var(--ha-space-2);
-    background: var(--secondary-background-color);
-    font-size: var(--ha-font-size-s);
+  /* A chosen value or a saved filter is a chip (controls.ts) on the quiet
+     fill; its buttons are part of the chip, not buttons of their own: the
+     remove button a small round icon, a saved filter's name a link. */
+  .chip.chip-filter {
+    padding-right: var(--ha-space-1);
+    background: var(--ha-color-fill-neutral-quiet-resting);
   }
-  .chip-filter button {
-    border: none;
-    background: none;
-    padding: 0 var(--ha-space-2);
-  }
-  .saved .chip-filter button.apply {
+  .chip-filter button.remove {
+    min-height: 0;
+    width: 24px;
+    height: 24px;
     padding: 0;
+    border-radius: var(--ha-border-radius-pill);
+    background-color: transparent;
+    color: var(--secondary-text-color);
+  }
+  .chip-filter button.remove:not(:disabled):hover {
+    background-color: var(--ha-color-fill-neutral-quiet-hover);
+  }
+  .chip-filter button.name {
+    min-height: 0;
+    padding: 0;
+    border-radius: 0;
+    background-color: transparent;
+    font-size: inherit;
     color: var(--primary-color);
+  }
+  .chip-filter button.name:not(:disabled):hover {
+    background-color: transparent;
+    text-decoration: underline;
   }
   .list-columns {
     display: grid;
@@ -213,10 +198,7 @@ export const listStyles = css`
   .list-pager .spacer {
     flex: 1;
   }
-  .list-alert {
-    border-left: 4px solid var(--error-color);
-    padding: var(--ha-space-2) var(--ha-space-3);
-    background: var(--secondary-background-color);
+  .list-error {
     margin-bottom: var(--ha-space-3);
   }
 `;
@@ -650,7 +632,7 @@ export class AirlockList extends LitElement {
         ${facets}
       </div>
       ${this.renderSelection()} ${this.renderSaved()}
-      ${this.error ? html`<div class="list-alert" role="alert">${this.error}</div>` : nothing}
+      ${this.error ? html`<div class="list-error">${alert("error", this.error)}</div>` : nothing}
       ${this.answer ? this.renderAnswer(this.answer) : this.loading ? html`<p class="list-note">${t("list.loading")}</p>` : nothing}
     `;
     if (this.layout !== "columns") {
@@ -675,7 +657,7 @@ export class AirlockList extends LitElement {
     const values = this.values(f.name);
     const chosen = (this.selected.get(f.name) ?? []).length;
     return html`<details class="facet ${chosen > 0 ? "active" : ""}">
-      <summary>${f.label}${chosen > 0 ? ` (${chosen})` : ""} ▾</summary>
+      <summary class="chip">${f.label}${chosen > 0 ? ` (${chosen})` : ""} ▾</summary>
       <div class="facet-panel">
         ${values.length === 0
           ? html`<span class="list-note">${t("list.facet.none")}</span>`
@@ -702,9 +684,10 @@ export class AirlockList extends LitElement {
     for (const f of this.facets) {
       for (const value of this.selected.get(f.name) ?? []) {
         const v = this.values(f.name).find((x) => x.value === value) ?? { value, count: 0 };
-        chips.push(html`<span class="chip-filter"
+        chips.push(html`<span class="chip chip-filter"
           >${f.label}: ${this.label(f.name, v)}<button
             type="button"
+            class="remove"
             aria-label=${t("list.filter.remove")}
             @click=${() => this.toggle(f.name, value)}
           >
@@ -715,7 +698,7 @@ export class AirlockList extends LitElement {
     }
     return html`<div class="chips">
       ${chips}
-      <button type="button" @click=${this.clear}>${t("list.filter.clear")}</button>
+      <button type="button" class="plain s" @click=${this.clear}>${t("list.filter.clear")}</button>
     </div>`;
   }
 
@@ -724,9 +707,9 @@ export class AirlockList extends LitElement {
       ${this.saved.length > 0 ? html`<span class="list-note">${t("list.saved.label")}</span>` : nothing}
       ${this.saved.map(
         (f) =>
-          html`<span class="chip-filter"
-            ><button type="button" class="apply" title=${f.query} @click=${() => this.applySaved(f)}>${f.name}</button
-            ><button type="button" aria-label=${t("list.saved.delete", { name: f.name })} @click=${() => void this.removeSaved(f)}>
+          html`<span class="chip chip-filter"
+            ><button type="button" class="name" title=${f.query} @click=${() => this.applySaved(f)}>${f.name}</button
+            ><button type="button" class="remove" aria-label=${t("list.saved.delete", { name: f.name })} @click=${() => void this.removeSaved(f)}>
               ×
             </button></span
           >`,
@@ -734,14 +717,14 @@ export class AirlockList extends LitElement {
       ${this.naming
         ? html`<form @submit=${this.save}>
             <input name="name" maxlength="64" required placeholder=${t("list.saved.name")} aria-label=${t("list.saved.name")} />
-            <button type="submit">${t("list.saved.store")}</button>
-            <button type="button" @click=${() => (this.naming = false)}>${t("common.cancel")}</button>
+            <button type="submit" class="s">${t("list.saved.store")}</button>
+            <button type="button" class="plain s" @click=${() => (this.naming = false)}>${t("common.cancel")}</button>
           </form>`
         : this.filtered()
-          ? html`<button type="button" @click=${() => (this.naming = true)}>${t("list.saved.save")}</button>`
+          ? html`<button type="button" class="s" @click=${() => (this.naming = true)}>${t("list.saved.save")}</button>`
           : nothing}
-      ${this.savedError ? html`<span class="list-alert" role="alert">${this.savedError}</span>` : nothing}
-    </div>`;
+    </div>
+    ${this.savedError ? html`<div class="list-error">${alert("error", this.savedError)}</div>` : nothing}`;
   }
 
   private renderAnswer(answer: ListAnswer<unknown>) {
@@ -804,8 +787,8 @@ export class AirlockList extends LitElement {
     return html`<div class="list-pager">
       <span class="list-count">${t("list.count", { from, to: before + shown, total: answer.total })}</span>
       <span class="spacer"></span>
-      <button type="button" ?disabled=${this.loading || this.cursors.length <= 1} @click=${this.newer}>${t("list.newer")}</button>
-      <button type="button" ?disabled=${this.loading || (answer.next ?? "") === ""} @click=${this.older}>${t("list.older")}</button>
+      <button type="button" class="plain" ?disabled=${this.loading || this.cursors.length <= 1} @click=${this.newer}>${t("list.newer")}</button>
+      <button type="button" class="plain" ?disabled=${this.loading || (answer.next ?? "") === ""} @click=${this.older}>${t("list.older")}</button>
       <select aria-label=${t("list.page_size")} @change=${this.onLimit}>
         ${pageSizes.map((n) => html`<option value=${n} ?selected=${n === this.limit}>${t("list.per_page", { count: n })}</option>`)}
       </select>

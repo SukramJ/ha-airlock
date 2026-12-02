@@ -153,3 +153,24 @@ func TestSavedFiltersAreKeptPerUserAndCopied(t *testing.T) {
 		t.Errorf("a user with nothing chosen is still in the file: %s", data)
 	}
 }
+
+// An appearance alone is a choice: the user stays in the file and the
+// appearance is read back after a reopen.
+func TestAppearanceAloneSurvivesReopen(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "preferences.json")
+	s, err := prefs.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := s.Set("a", prefs.Preferences{Appearance: "dark"}); err != nil {
+		t.Fatal(err)
+	}
+	again, err := prefs.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := again.Get("a"); got.Appearance != "dark" || got.Language != "" {
+		t.Errorf("after reopen: got %+v, want appearance dark", got)
+	}
+}

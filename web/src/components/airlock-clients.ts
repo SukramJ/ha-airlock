@@ -13,6 +13,7 @@ import {
   type WaitingClient,
   type WaitingClientList,
 } from "../api.js";
+import { alert, controls } from "../controls.js";
 import { formatTime, t, utcTitle } from "../i18n/index.js";
 
 // refreshEvery is how often the lists are read again while the view is on
@@ -84,7 +85,9 @@ export class AirlockClients extends LitElement {
     this.busy = "";
   }
 
-  static override styles = css`
+  static override styles = [
+    controls,
+    css`
     :host {
       display: block;
     }
@@ -124,41 +127,20 @@ export class AirlockClients extends LitElement {
     }
     select,
     button {
-      font: inherit;
-      color: var(--primary-text-color);
-      background: var(--card-background-color);
-      border: 1px solid var(--divider-color);
-      border-radius: 4px;
-      padding: var(--ha-space-1) var(--ha-space-2);
       margin-right: var(--ha-space-2);
-    }
-    button {
-      cursor: pointer;
-    }
-    button:disabled {
-      cursor: default;
-      color: var(--secondary-text-color);
     }
     .warn {
       color: var(--error-color);
     }
     .alert {
-      border-left: 4px solid var(--error-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
-      margin-bottom: var(--ha-space-3);
-    }
-    .done {
-      border-left: 4px solid var(--success-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
       margin-bottom: var(--ha-space-3);
     }
     .note {
       color: var(--secondary-text-color);
       font-size: var(--ha-font-size-s);
     }
-  `;
+  `,
+  ];
 
   override connectedCallback(): void {
     super.connectedCallback();
@@ -240,9 +222,9 @@ export class AirlockClients extends LitElement {
 
   override render() {
     return html`
-      ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
-      ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}
-      ${this.message ? html`<div class="done" role="status">${this.message}</div>` : nothing}
+      ${this.error ? alert("error", this.error) : nothing}
+      ${this.failure ? alert("error", this.failure) : nothing}
+      ${this.message ? alert("success", this.message) : nothing}
       ${this.waiting ? this.renderWaiting(this.waiting) : nothing}
       ${this.approved ? this.renderApproved(this.approved) : nothing}
     `;
@@ -288,7 +270,7 @@ export class AirlockClients extends LitElement {
           ${this.profiles.map((p) => html`<option value=${p} ?selected=${p === profile}>${p}</option>`)}
         </select>
       </label>
-      <button ?disabled=${this.busy !== "" || profile === ""} @click=${() => this.decide(w.code, true)}>
+      <button class="accent" ?disabled=${this.busy !== "" || profile === ""} @click=${() => this.decide(w.code, true)}>
         ${this.busy === w.code ? t("common.sending") : t("common.approve")}
       </button>
       <button ?disabled=${this.busy !== ""} @click=${() => this.decide(w.code, false)}>${t("common.deny")}</button>
@@ -320,10 +302,10 @@ export class AirlockClients extends LitElement {
       </dl>
       ${this.confirm === c.grant
         ? html`<p>${t("clients.revoke.confirm")}</p>
-            <button ?disabled=${this.busy !== ""} @click=${() => this.revoke(c.grant)}>
+            <button class="danger" ?disabled=${this.busy !== ""} @click=${() => this.revoke(c.grant)}>
               ${this.busy === c.grant ? t("common.sending") : t("clients.button.revoke")}
             </button>
-            <button ?disabled=${this.busy !== ""} @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>`
+            <button class="plain" ?disabled=${this.busy !== ""} @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>`
         : html`<button ?disabled=${this.busy !== ""} @click=${() => (this.confirm = c.grant)}>${t("clients.button.revoke_access")}</button>`}
     </section>`;
   }

@@ -8,15 +8,10 @@ import { t } from "../i18n/index.js";
 import { effectLabel, kindLabel, named } from "../labels.js";
 
 // How an effect is drawn wherever the page shows one, in the rules table
-// as in a decision: a tinted badge that never breaks inside its word.
+// as in a decision: a dense chip (controls.ts) tinted in the effect's
+// colour. A rule's draft mark is the same chip in the warning colour, so
+// the two badges of a row read as one kind.
 export const effectStyles = css`
-  .effect {
-    display: inline-block;
-    border-radius: 999px;
-    padding: 0 8px;
-    font-size: 12px;
-    white-space: nowrap;
-  }
   .effect.allow {
     background: color-mix(in srgb, var(--success-color) 20%, transparent);
   }
@@ -26,6 +21,9 @@ export const effectStyles = css`
   .effect.deny {
     background: color-mix(in srgb, var(--error-color) 20%, transparent);
   }
+  .draft {
+    background: color-mix(in srgb, var(--warning-color) 20%, transparent);
+  }
 `;
 
 // renderEffect draws an effect in the page's words. An effect the page does
@@ -33,7 +31,7 @@ export const effectStyles = css`
 // what it means.
 export function renderEffect(effect: string) {
   const known = effect === "allow" || effect === "ask" || effect === "deny";
-  return html`<span class="effect ${known ? effect : ""}">${effectLabel(effect)}</span>`;
+  return html`<span class="chip dense effect ${known ? effect : ""}">${effectLabel(effect)}</span>`;
 }
 
 // How a decision is drawn wherever the page shows one: the effect, the
@@ -45,7 +43,7 @@ export const cellStyles = css`
     margin-left: var(--ha-space-1);
     padding: 0 var(--ha-space-1);
     border: 1px solid var(--divider-color);
-    border-radius: 4px;
+    border-radius: var(--ha-border-radius-sm);
     color: var(--secondary-text-color);
   }
   .rules {
@@ -73,10 +71,6 @@ export const undoStyles = css`
   .confirm {
     color: var(--error-color);
     margin: var(--ha-space-2) 0;
-  }
-  button.stop {
-    color: var(--error-color);
-    border-color: var(--error-color);
   }
 `;
 
@@ -109,8 +103,8 @@ export function renderUndo(u: Undo) {
     ? t("changes.undo.deletes", { what: u.what })
     : t("changes.undo.restores", { what: u.what });
   return html`<p class="confirm" role="alert">${effect}</p>
-    <button class="stop" ?disabled=${u.busy !== ""} @click=${u.press}>${t("changes.button.undo_confirm")}</button>
-    <button @click=${u.cancel}>${t("common.cancel")}</button>`;
+    <button class="danger" ?disabled=${u.busy !== ""} @click=${u.press}>${t("changes.button.undo_confirm")}</button>
+    <button class="plain" @click=${u.cancel}>${t("common.cancel")}</button>`;
 }
 
 // undoObject names the object an undo acts on, as the undo's warning

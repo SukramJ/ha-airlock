@@ -16,6 +16,7 @@ import {
   type ListAnswer,
   type Row,
 } from "../api.js";
+import { alert, controls } from "../controls.js";
 import { t } from "../i18n/index.js";
 import { classLabel, effectLabel } from "../labels.js";
 import { listStyles, type Facet } from "./airlock-list.js";
@@ -75,6 +76,7 @@ export class AirlockInForce extends LitElement {
   }
 
   static override styles = [
+    controls,
     cellStyles,
     listStyles,
     css`
@@ -93,14 +95,6 @@ export class AirlockInForce extends LitElement {
       gap: var(--ha-space-1);
       color: var(--secondary-text-color);
       font-size: var(--ha-font-size-s);
-    }
-    select {
-      font: inherit;
-      color: var(--primary-text-color);
-      background: var(--card-background-color);
-      border: 1px solid var(--divider-color);
-      border-radius: 4px;
-      padding: var(--ha-space-1) var(--ha-space-2);
     }
     p {
       margin: 0 0 var(--ha-space-3);
@@ -140,9 +134,6 @@ export class AirlockInForce extends LitElement {
       color: var(--secondary-text-color);
     }
     .alert {
-      border-left: 4px solid var(--error-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
       margin-bottom: var(--ha-space-3);
     }
     h4 {
@@ -221,7 +212,7 @@ export class AirlockInForce extends LitElement {
 
   override render() {
     if (this.clients === undefined) {
-      return this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing;
+      return this.error ? alert("error", this.error) : nothing;
     }
     if (this.clients.length === 0) {
       return html`<p>${t("in_force.no_client")}</p>`;
@@ -316,7 +307,7 @@ export class AirlockInForce extends LitElement {
       return html`<p>${t("in_force.loading")}</p>`;
     }
     if (typeof x === "string") {
-      return html`<div class="alert" role="alert">${x}</div>`;
+      return alert("error", x);
     }
     return this.renderExplain(x);
   }

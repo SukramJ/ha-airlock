@@ -87,6 +87,7 @@ const (
 	KeyWhatIfToolUnnamed   Key = "error.what_if.tool_unnamed"
 	KeyWhatIfArgsNotObject Key = "error.what_if.arguments_not_object"
 	KeyLanguageUnknown     Key = "error.preferences.language_unknown"
+	KeyAppearanceUnknown   Key = "error.preferences.appearance_unknown"
 	KeyPreferenceUnstored  Key = "error.preferences.unstored"
 	KeyFilterView          Key = "error.filters.view"
 	KeyFilterName          Key = "error.filters.name"
@@ -168,6 +169,7 @@ var english = map[Key]string{
 	KeyWhatIfToolUnnamed:   "The page sent an incomplete request. Reload it.",
 	KeyWhatIfArgsNotObject: "The arguments must be a JSON object.",
 	KeyLanguageUnknown:     "Choose English, German or the browser's language.",
+	KeyAppearanceUnknown:   "Choose light, dark or the browser's setting.",
 	KeyPreferenceUnstored:  "The choice could not be stored. Check the App's log.",
 	KeyFilterView:          "The page sent an incomplete request. Reload it.",
 	KeyFilterName:          "A saved filter needs a name of at most 64 characters.",

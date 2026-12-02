@@ -3,6 +3,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
+import { alert, controls } from "../controls.js";
 import { t, tn } from "../i18n/index.js";
 import { getNamed, getNames, type NameItem } from "../rules/api.js";
 import type { SelectorList } from "../rules/rule-text.js";
@@ -45,7 +46,9 @@ export class AirlockNamePicker extends LitElement {
     this.failure = "";
   }
 
-  static override styles = css`
+  static override styles = [
+    controls,
+    css`
     :host {
       display: block;
     }
@@ -55,14 +58,13 @@ export class AirlockNamePicker extends LitElement {
       gap: var(--ha-space-1, 4px);
       margin-bottom: var(--ha-space-1, 4px);
     }
+    /* A chosen name is a chip (controls.ts) that may wrap: a long name
+       and its identifier must stay readable in the form's column. */
     .chip {
-      display: inline-flex;
-      align-items: center;
-      gap: 4px;
-      border: 1px solid var(--divider-color);
-      border-radius: 8px;
-      padding: 2px 4px 2px 8px;
-      font-size: var(--ha-font-size-s, 13px);
+      height: auto;
+      min-height: 32px;
+      padding: 0 0 0 var(--ha-space-2, 8px);
+      white-space: normal;
       max-width: 100%;
       overflow-wrap: anywhere;
     }
@@ -74,53 +76,52 @@ export class AirlockNamePicker extends LitElement {
       color: var(--secondary-text-color);
       font-size: 12px;
     }
+    /* The remove button is a small round icon inside the chip, its
+       target kept at 32px. */
     .chip button {
-      border: 0;
-      background: none;
-      cursor: pointer;
-      min-width: 32px;
+      flex: none;
+      width: 32px;
       min-height: 32px;
+      padding: 0;
+      border-radius: var(--ha-border-radius-pill);
+      background-color: transparent;
       color: inherit;
     }
     input {
       width: 100%;
-      box-sizing: border-box;
-      padding: 6px 8px;
-      border: 1px solid var(--divider-color);
-      border-radius: 8px;
-      background: var(--card-background-color);
-      color: var(--primary-text-color);
-      font: inherit;
     }
     ul {
       list-style: none;
       margin: 4px 0 0;
       padding: 0;
       border: 1px solid var(--divider-color);
-      border-radius: 8px;
+      border-radius: var(--ha-border-radius-md);
       max-height: 220px;
       overflow-y: auto;
     }
+    /* An offer is a row of the list, not a button's pill: full width,
+       square, the text's weight, a fill only under the pointer or focus. */
     li button {
       display: block;
       width: 100%;
+      min-height: 0;
       text-align: left;
       border: 0;
-      background: none;
+      border-radius: 0;
+      background-color: transparent;
       padding: 6px 8px;
-      cursor: pointer;
       color: inherit;
       font: inherit;
     }
-    li button:hover,
-    li button:focus {
-      background: var(--secondary-background-color);
+    ul li button:not(:disabled):hover,
+    ul li button:focus {
+      background-color: var(--ha-color-fill-neutral-quiet-hover);
     }
     .alert {
-      color: var(--error-color);
-      font-size: var(--ha-font-size-s, 13px);
+      margin-top: var(--ha-space-1, 4px);
     }
-  `;
+  `,
+  ];
 
   // offeredFor is the query the offered values were read for: Enter takes
   // an offer only for the query as it stands.
@@ -270,7 +271,7 @@ export class AirlockNamePicker extends LitElement {
             )}
           </ul>`
         : nothing}
-      ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}
+      ${this.failure ? alert("error", this.failure) : nothing}
     `;
   }
 }

@@ -290,16 +290,19 @@ export function postHalt(engage: boolean): Promise<{ halted: boolean }> {
 
 // Preferences is what the administrator chose for the page: language is
 // "" to follow the browser; resolved is the language the server draws the
-// page in for them now.
+// page in for them now; appearance is the colour scheme, "" to follow the
+// browser.
 export interface Preferences {
   language: "" | "en" | "de";
   resolved: "en" | "de";
+  appearance: "" | "light" | "dark";
 }
 
 export const getPreferences = (): Promise<Preferences> => getJSON<Preferences>("api/v1/preferences");
 
-export function postPreferences(language: Preferences["language"]): Promise<Preferences> {
-  return postJSON<Preferences>("api/v1/preferences", { language });
+// postPreferences stores the choices it names; the server keeps the other.
+export function postPreferences(choice: Partial<Pick<Preferences, "language" | "appearance">>): Promise<Preferences> {
+  return postJSON<Preferences>("api/v1/preferences", choice);
 }
 
 export function postRevoke(grant: string): Promise<{ grant: string; revoked: boolean }> {

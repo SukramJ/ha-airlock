@@ -8,6 +8,7 @@ import { formatTime, known, t, utcTitle } from "../i18n/index.js";
 import { kindLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
 import { listStyles, type Facet } from "./airlock-list.js";
+import { alert, controls } from "../controls.js";
 import { changeTitle, renderUndo, undoObject, undoStyles } from "./cell.js";
 
 // objectOf names the object a change is about: by the name it holds after
@@ -80,6 +81,7 @@ export class AirlockChanges extends LitElement {
   }
 
   static override styles = [
+    controls,
     undoStyles,
     listStyles,
     css`
@@ -89,29 +91,7 @@ export class AirlockChanges extends LitElement {
     p {
       margin: 0 0 var(--ha-space-3);
     }
-    button {
-      font: inherit;
-      color: var(--primary-text-color);
-      background: var(--card-background-color);
-      border: 1px solid var(--divider-color);
-      border-radius: 4px;
-      padding: var(--ha-space-1) var(--ha-space-2);
-      cursor: pointer;
-    }
-    button:disabled {
-      cursor: default;
-      color: var(--secondary-text-color);
-    }
     .alert {
-      border-left: 4px solid var(--error-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
-      margin-bottom: var(--ha-space-3);
-    }
-    .done {
-      border-left: 4px solid var(--success-color);
-      padding: var(--ha-space-2) var(--ha-space-3);
-      background: var(--secondary-background-color);
       margin-bottom: var(--ha-space-3);
     }
     .warn {
@@ -126,22 +106,7 @@ export class AirlockChanges extends LitElement {
       overflow-x: auto;
     }
     table {
-      border-collapse: collapse;
-      width: 100%;
-      font-size: var(--ha-font-size-s);
       margin: var(--ha-space-2) 0;
-    }
-    th,
-    td {
-      text-align: left;
-      vertical-align: top;
-      padding: var(--ha-space-1) var(--ha-space-2);
-      border-bottom: 1px solid var(--divider-color);
-      overflow-wrap: anywhere;
-    }
-    th {
-      color: var(--secondary-text-color);
-      font-weight: var(--ha-font-weight-medium);
     }
     tr.changed td {
       background: var(--secondary-background-color);
@@ -207,8 +172,8 @@ export class AirlockChanges extends LitElement {
       { name: "state", label: t("list.facet.state") },
     ];
     return html`
-      ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}
-      ${this.message ? html`<div class="done" role="status">${this.message}</div>` : nothing}
+      ${this.failure ? alert("error", this.failure) : nothing}
+      ${this.message ? alert("success", this.message) : nothing}
       <p class="note">${t("changes.note")}</p>
       <airlock-list
         view="changes"

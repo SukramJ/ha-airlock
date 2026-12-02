@@ -4,6 +4,7 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { getCallers, getTools, postWhatIf, type Client, type Tool, type WhatIf } from "../api.js";
+import { alert, controls } from "../controls.js";
 import { t } from "../i18n/index.js";
 import { classLabel } from "../labels.js";
 import { cellStyles, renderCell } from "./cell.js";
@@ -75,6 +76,7 @@ export class AirlockWhatIf extends LitElement {
   }
 
   static override styles = [
+    controls,
     cellStyles,
     css`
       :host {
@@ -97,28 +99,12 @@ export class AirlockWhatIf extends LitElement {
         color: var(--secondary-text-color);
         font-size: var(--ha-font-size-s);
       }
-      select,
-      textarea,
-      button {
-        font: inherit;
-        color: var(--primary-text-color);
-        background: var(--card-background-color);
-        border: 1px solid var(--divider-color);
-        border-radius: 4px;
-        padding: var(--ha-space-1) var(--ha-space-2);
-      }
       textarea {
-        font-family: monospace;
-        font-size: var(--ha-font-size-s);
         min-height: 6em;
         resize: vertical;
       }
-      button.apply {
+      form > button {
         justify-self: start;
-        background: var(--primary-color);
-        border-color: var(--primary-color);
-        color: #ffffff;
-        cursor: pointer;
       }
       p {
         margin: 0 0 var(--ha-space-3);
@@ -140,9 +126,6 @@ export class AirlockWhatIf extends LitElement {
         font-size: var(--ha-font-size-s);
       }
       .alert {
-        border-left: 4px solid var(--error-color);
-        padding: var(--ha-space-2) var(--ha-space-3);
-        background: var(--secondary-background-color);
         margin-bottom: var(--ha-space-3);
       }
       .halted {
@@ -242,7 +225,7 @@ export class AirlockWhatIf extends LitElement {
 
   override render() {
     if (this.clients === undefined || this.tools === undefined) {
-      return this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing;
+      return this.error ? alert("error", this.error) : nothing;
     }
     if (this.clients.length === 0) {
       return html`<p>${t("what_if.no_client")}</p>`;
@@ -276,9 +259,9 @@ export class AirlockWhatIf extends LitElement {
           >${t("what_if.label.arguments")}
           <textarea .value=${this.args} @input=${this.onArgs} spellcheck="false"></textarea>
         </label>
-        <button class="apply" type="submit">${t("what_if.button.foresee")}</button>
+        <button class="accent" type="submit">${t("what_if.button.foresee")}</button>
       </form>
-      ${this.error ? html`<div class="alert" role="alert">${this.error}</div>` : nothing}
+      ${this.error ? alert("error", this.error) : nothing}
       ${this.loading ? html`<p>${t("what_if.asking")}</p>` : nothing} ${this.answer ? this.renderAnswer(this.answer) : nothing}
     `;
   }

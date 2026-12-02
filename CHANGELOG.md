@@ -501,6 +501,11 @@ All notable changes to ha-airlock are recorded here. The format follows
   as a switch. The form edits the draft text and keeps every field it
   does not know; the server checks and applies the text as before
   (0.38.0-dev).
+- An appearance setting beside the language: light, dark, or as the
+  browser. It is stored per administrator (`api/v1/preferences` takes
+  `appearance` and keeps what a body leaves out) and written into the
+  page's root element, so a dark choice does not flash light
+  (0.40.0-dev).
 
 ### Fixed
 
@@ -609,6 +614,17 @@ All notable changes to ha-airlock are recorded here. The format follows
   the rules' checksum (Settings does), and a request the page itself sent
   incomplete says to reload the page. The server's English texts of those
   keys changed with the page's (0.39.0-dev).
+- The page looks like Home Assistant: its buttons, fields, switches,
+  alerts, chips, tables, tabs and cards take the frontend's shapes and
+  colour tokens, light and dark, copied at the frontend's commit
+  `baa067c` and drawn on the browser's own elements, in one stylesheet
+  instead of six. A view's main action is filled blue, an action that
+  stops, removes or loosens is filled red, cancel has no fill. The main
+  action's blue is one step darker than the frontend's so that its text
+  is readable (6.4:1 instead of 3.3:1). Alerts carry the frontend's
+  icons, four Material Design Icons copied as path strings
+  (Pictogrammers Free License, Apache-2.0; `THIRD-PARTY-NOTICES.md`). No
+  new dependency (0.40.0-dev).
 
 - The journal of changes no longer cuts a change of a scene, a script or
   an automation that was made and not undone: what it wrote runs, or runs
