@@ -422,6 +422,7 @@ export const en = {
   "error.halt.release_unrecorded": "Still halted: the release could not be recorded or stored. Check the App's log, then release again.",
   "error.halt.press_unrecorded": "Not halted, but the press could not be recorded or stored. Check the App's log.",
   "error.preferences.language_unknown": "Choose English, German or the browser's language.",
+  "error.preferences.none": "The page sent an incomplete request. Reload it.",
   "error.preferences.appearance_unknown": "Choose light, dark or the browser's setting.",
   "error.preferences.unstored": "The choice could not be stored. Check the App's log.",
   "error.filters.view": "The page sent an incomplete request. Reload it.",

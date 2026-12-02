@@ -96,12 +96,14 @@ const light = css`
   --ha-color-on-disabled-loud: var(--ha-color-neutral-95);
   --ha-color-on-danger-normal: var(--ha-color-red-40);
   --ha-color-on-danger-loud: var(--ha-color-white);
+  --ha-color-form-background-disabled: var(--ha-color-neutral-80);
 
   --primary-color: var(--ha-color-primary-40);
   --primary-text-color: var(--ha-color-text-primary);
   --secondary-text-color: var(--ha-color-text-secondary);
   --disabled-text-color: #bdbdbd;
   --divider-color: rgba(0, 0, 0, 0.12);
+  --outline-color: rgba(0, 0, 0, 0.12);
   --error-color: #db4437;
   --warning-color: #ffa600;
   --success-color: #43a047;
@@ -111,16 +113,17 @@ const light = css`
   --secondary-background-color: #e5e5e5;
 `;
 
-// dark is semantic.globals.ts:182-333 and color.globals.ts:341-350, the
+// dark is semantic.globals.ts:182-333 and color.globals.ts:341-351, the
 // same names as light; what the frontend leaves unchanged in the dark
-// (the danger border, the disabled loud fill, on-primary-loud) keeps its
-// light value.
+// (the focus ring, disabled text, the loud primary border, on-primary-loud,
+// --primary-color and the four status colours) keeps its light value.
 const dark = css`
   --ha-color-text-primary: var(--ha-color-white);
   --ha-color-text-secondary: var(--ha-color-neutral-80);
   --ha-color-border-neutral-quiet: var(--ha-color-neutral-40);
   --ha-color-border-neutral-normal: var(--ha-color-neutral-50);
   --ha-color-border-neutral-loud: var(--ha-color-neutral-70);
+  --ha-color-border-danger-loud: var(--ha-color-red-50);
   --ha-color-fill-primary-normal-resting: var(--ha-color-primary-10);
   --ha-color-fill-primary-normal-hover: var(--ha-color-primary-20);
   --ha-color-fill-neutral-quiet-resting: var(--ha-color-neutral-05);
@@ -141,6 +144,7 @@ const dark = css`
   --ha-color-on-disabled-normal: var(--ha-color-neutral-50);
   --ha-color-on-disabled-loud: var(--ha-color-neutral-50);
   --ha-color-on-danger-normal: var(--ha-color-red-60);
+  --ha-color-form-background-disabled: var(--ha-color-neutral-20);
 
   --primary-background-color: #111111;
   --card-background-color: #1c1c1c;
@@ -149,12 +153,13 @@ const dark = css`
   --secondary-text-color: #9b9b9b;
   --disabled-text-color: #6f6f6f;
   --divider-color: rgba(225, 225, 225, 0.12);
+  --outline-color: rgba(225, 225, 225, 0.12);
 `;
 
 // The page's own tokens. The main action's fill departs from the frontend:
 // ha-button's accent brand is white on fill-primary-loud, primary-40
-// (src/components/ha-button.ts:252-257; color/semantic.globals.ts:46-48),
-// which measures 3.3:1 and fails the 4.5:1 text contrast. The page fills it
+// (src/components/ha-button.ts:252-257; color/semantic.globals.ts:57-59,
+// unchanged in the dark), which measures 3.3:1 and fails the 4.5:1 text contrast. The page fills it
 // with primary-30, the frontend's own hover value (6.4:1), and darkens the
 // hover one step further, in both schemes.
 const own = css`
@@ -162,7 +167,10 @@ const own = css`
   --airlock-accent-fill-hover: var(--ha-color-primary-20);
 `;
 
-// shape is core.globals.ts and typography.globals.ts at the pin.
+// shape is core.globals.ts and typography.globals.ts at the pin. The
+// frontend multiplies its font sizes by --ha-font-size-scale, 1 by default
+// (typography.globals.ts:11-16); the page has no scale and uses the
+// default sizes.
 const shape = css`
   --ha-space-1: 4px;
   --ha-space-2: 8px;

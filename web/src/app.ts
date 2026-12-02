@@ -226,7 +226,7 @@ export class AirlockApp extends LitElement {
         font-size: var(--ha-font-size-xl);
         font-weight: 400;
       }
-      /* frontend ha-tab-group.ts:229-238 and ha-tab-group-tab.ts:11-31 at
+      /* frontend ha-tab-group.ts:228-239 and ha-tab-group-tab.ts:11-31 at
          baa067c: a 2px divider track, the active tab in the primary colour
          with a 2px indicator on the track, the others at 0.8 opacity. */
       .tabs {
@@ -257,6 +257,7 @@ export class AirlockApp extends LitElement {
         display: grid;
         grid-template-columns: max-content 1fr;
         gap: var(--ha-space-2) var(--ha-space-4);
+        align-items: center;
         margin: 0;
       }
       dt {

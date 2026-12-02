@@ -166,3 +166,19 @@ func TestUnknownAppearanceIsRefused(t *testing.T) {
 		t.Errorf("refusal names no key: %s", data)
 	}
 }
+
+// A body that names neither choice stores nothing and says the page sent
+// an incomplete request, not that a language is unknown.
+func TestPreferencesWithoutChoiceAreRefused(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	for _, body := range []string{`{}`, `{"appearance":null}`, `{"language":null,"appearance":null}`} {
+		status, data := f.post(t, "/api/v1/preferences", body)
+		if status != http.StatusBadRequest || !strings.Contains(data, `"key":"`+string(panel.KeyPreferenceNone)+`"`) {
+			t.Errorf("%s: status %d: %s", body, status, data)
+		}
+	}
+	if len(f.prefs.users) != 0 {
+		t.Fatalf("a refused body stored %v", f.prefs.users)
+	}
+}

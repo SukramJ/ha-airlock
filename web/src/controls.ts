@@ -39,13 +39,14 @@ export const controls = css`
     font: inherit;
     font-size: var(--ha-font-size-m);
     font-weight: var(--ha-font-weight-medium);
-    line-height: 1.2;
+    line-height: 1;
     color: var(--ha-color-on-neutral-normal);
     background-color: var(--ha-color-fill-neutral-normal-resting);
     cursor: pointer;
     transition: background-color var(--ha-animation-duration-fast) ease-out;
     -webkit-tap-highlight-color: transparent;
   }
+  /* :98-105: size s, 32px with 12px padding. */
   button.s {
     min-height: 32px;
     padding: 0 var(--ha-space-3);
@@ -60,9 +61,6 @@ export const controls = css`
     }
     button.danger:not(:disabled):hover {
       background-color: var(--ha-color-fill-danger-loud-hover);
-    }
-    button.plain:not(:disabled):hover {
-      background-color: var(--ha-color-fill-neutral-quiet-hover);
     }
   }
   button:disabled {
@@ -85,7 +83,7 @@ export const controls = css`
     color: var(--ha-color-on-disabled-loud);
     background-color: var(--ha-color-fill-disabled-loud-resting);
   }
-  /* :205-218: plain, no fill. */
+  /* :205-232: plain, no fill, also under the pointer. */
   button.plain {
     background-color: transparent;
   }
@@ -94,9 +92,11 @@ export const controls = css`
     background-color: transparent;
   }
 
-  /* input/ha-input.ts:497-506, the outlined form: 1px quiet border, card
-     background, radius 8px. Its 32px is raised to the button's 40px, so a
-     field and a button in one row line up. */
+  /* input/ha-input.ts:497-506,561-570, the outlined form: 1px quiet
+     border, card background, radius 8px, 8px inline padding; a normal
+     border under the pointer, the primary colour with focus, the form's
+     disabled fill. Its 32px is raised to the button's 40px, so a field and
+     a button in one row line up. */
   input:not([type="checkbox"]):not([type="radio"]),
   select,
   textarea {
@@ -112,7 +112,7 @@ export const controls = css`
   input:not([type="checkbox"]):not([type="radio"]),
   select {
     min-height: 40px;
-    padding: 0 var(--ha-space-3);
+    padding: 0 var(--ha-space-2);
   }
   textarea {
     padding: var(--ha-space-2) var(--ha-space-3);
@@ -134,17 +134,18 @@ export const controls = css`
   select:disabled,
   textarea:disabled {
     color: var(--ha-color-text-disabled);
-    background-color: var(--ha-color-fill-disabled-quiet-resting);
+    background-color: var(--ha-color-form-background-disabled);
   }
   input[type="checkbox"]:not([role="switch"]),
   input[type="radio"] {
     accent-color: var(--primary-color);
   }
 
-  /* ha-switch.ts:79-89,113-203: a 48 by 24 track, an 18px thumb; off is
+  /* ha-switch.ts:79-89,115-202,227: a 48 by 24 track, an 18px thumb; off is
      the quiet disabled fill with a neutral border and thumb, on the normal
      primary fill with a loud primary border and thumb. The thumb is drawn
-     as the track's background, so the native checkbox stays the control. */
+     as the track's background, so the native checkbox stays the control.
+     Disabled, the track is dimmed to 0.3. */
   input[type="checkbox"][role="switch"] {
     appearance: none;
     box-sizing: border-box;
@@ -178,7 +179,7 @@ export const controls = css`
   }
   input[type="checkbox"][role="switch"]:disabled {
     cursor: default;
-    opacity: 0.5;
+    opacity: 0.3;
   }
 
   button:focus-visible,
@@ -231,16 +232,17 @@ export const controls = css`
     color: var(--primary-color);
   }
 
-  /* ha-label.ts:75-86,128-136: 32px, radius 16px, 12px at weight 500, a
-     1px outline, no wrap; dense is 20px with radius 8px. */
+  /* ha-label.ts:75-90,122,133-138: 32px, radius 16px, 16px padding, 12px
+     at weight 500, a 1px outline, no wrap; dense is 20px with radius 8px
+     and 12px padding. */
   .chip {
     box-sizing: border-box;
     display: inline-flex;
     align-items: center;
     gap: var(--ha-space-1);
     height: 32px;
-    padding: 0 var(--ha-space-3);
-    border: 1px solid var(--divider-color);
+    padding: 0 var(--ha-space-4);
+    border: 1px solid var(--outline-color);
     border-radius: var(--ha-border-radius-xl);
     font-size: var(--ha-font-size-s);
     font-weight: var(--ha-font-weight-medium);
@@ -249,7 +251,7 @@ export const controls = css`
   }
   .chip.dense {
     height: 20px;
-    padding: 0 var(--ha-space-2);
+    padding: 0 var(--ha-space-3);
     border-radius: var(--ha-border-radius-md);
   }
 

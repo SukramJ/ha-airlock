@@ -423,6 +423,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.halt.release_unrecorded": "Weiter angehalten: Das Fortsetzen konnte nicht aufgezeichnet oder gespeichert werden. Prüfe das Protokoll der App und setze dann erneut fort.",
   "error.halt.press_unrecorded": "Nicht angehalten, aber der Druck konnte nicht aufgezeichnet oder gespeichert werden. Prüfe das Protokoll der App.",
   "error.preferences.language_unknown": "Wähle Englisch, Deutsch oder die Sprache des Browsers.",
+  "error.preferences.none": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",
   "error.preferences.appearance_unknown": "Wähle hell, dunkel oder die Einstellung des Browsers.",
   "error.preferences.unstored": "Die Wahl konnte nicht gespeichert werden. Prüfe das Protokoll der App.",
   "error.filters.view": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",

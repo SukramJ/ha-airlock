@@ -97,6 +97,10 @@ export class AirlockRuleForm extends LitElement {
     .seg button:last-child {
       border-right: 0;
     }
+    /* Under the pointer a quiet fill, not the filled button's. */
+    .seg button:not(:disabled):not([aria-pressed="true"]):hover {
+      background-color: var(--ha-color-fill-neutral-quiet-hover);
+    }
     .seg button[aria-pressed="true"] {
       color: var(--ha-color-on-primary-normal);
       background-color: var(--ha-color-fill-primary-normal-resting);

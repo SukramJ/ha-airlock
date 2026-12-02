@@ -257,6 +257,10 @@ export class AirlockRules extends LitElement {
     .seg button:last-child {
       border-right: 0;
     }
+    /* Under the pointer a quiet fill, not the filled button's. */
+    .seg button:not(:disabled):not([aria-pressed="true"]):hover {
+      background-color: var(--ha-color-fill-neutral-quiet-hover);
+    }
     .seg button[aria-pressed="true"] {
       color: var(--ha-color-on-primary-normal);
       background-color: var(--ha-color-fill-primary-normal-resting);
@@ -725,7 +729,7 @@ export class AirlockRules extends LitElement {
         <input
           type="checkbox"
           role="switch"
-          aria-label=${t("rules.column.on")}
+          aria-label=${`${t("rules.column.on")}: ${rt.text(r, "name") || id}`}
           .checked=${r["enabled"] === true}
           @change=${(e: Event) => {
             r["enabled"] = (e.target as HTMLInputElement).checked;

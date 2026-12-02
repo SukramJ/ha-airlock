@@ -87,6 +87,9 @@ export class AirlockNamePicker extends LitElement {
       background-color: transparent;
       color: inherit;
     }
+    .chip button:not(:disabled):hover {
+      background-color: var(--ha-color-fill-neutral-quiet-hover);
+    }
     input {
       width: 100%;
     }

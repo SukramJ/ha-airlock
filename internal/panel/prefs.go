@@ -76,8 +76,11 @@ func (a *API) setPreferences(w http.ResponseWriter, r *http.Request, userID stri
 	if !readBody(w, r, &asked) {
 		return
 	}
-	if (asked.Language == nil && asked.Appearance == nil) ||
-		(asked.Language != nil && *asked.Language != "" && !phrase.Language(*asked.Language).Supported()) {
+	if asked.Language == nil && asked.Appearance == nil {
+		writeError(w, http.StatusBadRequest, KeyPreferenceNone)
+		return
+	}
+	if asked.Language != nil && *asked.Language != "" && !phrase.Language(*asked.Language).Supported() {
 		writeError(w, http.StatusBadRequest, KeyLanguageUnknown)
 		return
 	}

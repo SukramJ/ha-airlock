@@ -4,9 +4,8 @@
 import { LitElement, css, html } from "lit";
 
 // A card in the frontend's shape: radius 12 px, a 1 px border in the
-// divider colour, no shadow (frontend src/components/ha-card.ts:10-27 at
-// 9dd88a24); its header 24 px at weight 400 (ha-card.ts:12-22,43-50 at
-// baa067c). A collapsible card starts closed and opens on its header;
+// divider colour, no shadow; its header 24 px at weight 400 (frontend
+// src/components/ha-card.ts:11-22,39-51 at baa067c). A collapsible card starts closed and opens on its header;
 // its content is in the page while closed, so a list inside it loads with
 // the page and is there when the card is opened.
 export class AirlockCard extends LitElement {
