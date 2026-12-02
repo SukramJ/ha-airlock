@@ -535,3 +535,24 @@ func TestServedWatcherWithoutTheAppsSlugAcceptsNothing(t *testing.T) {
 		t.Fatalf("recorded %d baselines", n)
 	}
 }
+
+// A new entity is noticed for what a rule opens beyond reading it: under
+// read-everything every new entity is readable, and that is the owner's
+// rule, not a change to look at (the owner's decision of 2026-12-02). One
+// in the kitchen is listed for control only; one outside it is not listed.
+func TestServedNewEntityIsNoticedBeyondReadOnly(t *testing.T) {
+	t.Parallel()
+	r := startWatched(t, kitchen, []string{kitchenOn}, lamp{id: "light.a", entry: "e-a"})
+	r.put(registryOf(kitchen, lamp{id: "light.a", entry: "e-a"}, lamp{id: "light.out", entry: "e-out"},
+		lamp{id: "light.in", entry: "e-in", area: "kitchen"}))
+	r.fire(t, entityRegistryEv, `{"action":"create","entity_id":"light.in"}`)
+	got := r.opened(t)
+	if len(got.Items) != 1 || got.Items[0].EntityID != "light.in" || !got.Items[0].New {
+		t.Fatalf("listed %+v", got)
+	}
+	for _, o := range got.Items[0].Openings {
+		if o.Class == "read" {
+			t.Fatalf("a new entity was noticed for read: %+v", got.Items[0].Openings)
+		}
+	}
+}

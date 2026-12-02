@@ -88,9 +88,12 @@ type Opening struct {
 // Opened decides what a change of an entity in Home Assistant opened: for
 // every caller and every class that can name the entity, the effect for
 // now against the effect for before, both under set. An entity that was
-// not there before (before nil) was denied everything. Only a looser
-// effect is an opening — allow is looser than ask, ask than deny; a
-// tightening and a change that keeps every effect open nothing.
+// not there before (before nil) was denied everything; it is an opening
+// for every class but read, which a rule such as read-everything grants
+// every new entity by design — the owner's decision of 2026-12-02 for
+// ADR 0007, step 7. Only a looser effect is an opening — allow is looser
+// than ask, ask than deny; a tightening and a change that keeps every
+// effect open nothing.
 //
 // Both sides are decided by DecideClass, so an opening says what the gate
 // does now and would have done then; a rule change moves both alike and
@@ -99,6 +102,9 @@ func Opened(set []rules.Rule, callers []rules.Caller, app string, before *Held, 
 	var out []Opening
 	for _, caller := range callers {
 		for _, class := range ClassesOf(now.Target.Domain()) {
+			if before == nil && class == rules.Read {
+				continue
+			}
 			n := DecideClass(set, caller, class, app, held{now}, now.Target)
 			b := rules.Deny
 			if before != nil && slices.Contains(ClassesOf(before.Target.Domain()), class) {

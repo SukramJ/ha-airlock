@@ -608,6 +608,11 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- A new entity is noticed for control and configuration only, no longer
+  for reading: under "read everything" every new entity was listed, and
+  an integration that adds twenty entities raised twenty notices. A
+  move, a label or an area moved to a floor is still noticed for reading
+  (the owner's decision of 2026-12-02, 0.41.1-dev).
 - The page's lists answer in one shape: `api/v1/audit` takes `after` and
   answers `items` and `next` (was `before`, `records`, `older`);
   `api/v1/changes` likewise (was `before`, `changes`, `older`);

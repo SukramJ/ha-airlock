@@ -306,7 +306,10 @@ floor and label registries and says which entity such a change opened.
   every class that can name the entity. An entity is **opened** where the
   effect now is looser than before: allow over ask, ask over deny. A new
   entity, or another object under an old entity id, was denied
-  everything before. A change that opens nothing (a rename, a tightening)
+  everything before; it is noticed for control and configuration, not
+  for reading, which a rule such as "read everything" grants every new
+  entity on purpose. A move, a label or an area moved to a floor is
+  noticed for reading too. A change that opens nothing (a rename, a tightening)
   moves the baseline silently. A change of the rules opens nothing by
   itself: both sides are decided under the same rules.
 - **What it shows.** A card on the page's start view, above the card of
