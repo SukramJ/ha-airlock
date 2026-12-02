@@ -35,6 +35,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
+	"github.com/SukramJ/ha-airlock/internal/watch"
 )
 
 const (
@@ -75,7 +76,16 @@ func (b *safeBuffer) String() string {
 }
 
 // running is a server started through run, the way main starts it.
+// testPace is the watcher's pace in a test: quick, so that a pass follows
+// an event within a fraction of a second.
+var testPace = watch.Pace{
+	Quiet: 20 * time.Millisecond, Late: 200 * time.Millisecond, Every: time.Hour,
+	Ping: time.Second, RetryMin: 20 * time.Millisecond, RetryMax: 200 * time.Millisecond,
+}
+
 type running struct {
+	// stop stops the server and waits until it has.
+	stop    func()
 	home    *provisiontest.Home
 	dataDir string
 	// configDir is the folder the owner's policy file is read from.
@@ -96,14 +106,44 @@ func startServer(t *testing.T, optionsJSON string, peers ...netip.Addr) *running
 // is started in.
 func startServerIn(t *testing.T, optionsJSON string, change func(*environment), peers ...netip.Addr) *running {
 	t.Helper()
-	home := provisiontest.NewHome(t)
-	home.CoreResults = map[string]string{"system_log/list": `[{"name":"homeassistant.components.mqtt","level":"ERROR",
+	return launch(t, launchSpec{options: optionsJSON, change: change, peers: peers})
+}
+
+// launchSpec is how launch starts a server.
+type launchSpec struct {
+	// home is the stand-in Home Assistant; nil starts a new one.
+	home *provisiontest.Home
+	// dataDir is the App's data directory; empty makes a new one. A second
+	// server on the directory of a first one is a restart.
+	dataDir string
+	options string
+	// prepare runs before the server starts, with the stand-in and the
+	// data directory in place.
+	prepare func(*running)
+	change  func(*environment)
+	peers   []netip.Addr
+}
+
+// launch starts a server as spec says and returns once its listeners are
+// up and the watcher's first pass has ended. The server stops with the
+// test, or before with stop.
+func launch(t *testing.T, spec launchSpec) *running {
+	t.Helper()
+	home, peers := spec.home, spec.peers
+	if home == nil {
+		home = provisiontest.NewHome(t)
+		home.CoreResults = map[string]string{"system_log/list": `[{"name":"homeassistant.components.mqtt","level":"ERROR",
 		"message":["cannot connect to mqtt://user:` + credentialInLog + `@broker:1883"],"count":2}]`}
-	r := &running{home: home, dataDir: t.TempDir(), configDir: t.TempDir(), log: &safeBuffer{}}
+	}
+	r := &running{home: home, dataDir: cmpOr(spec.dataDir, t.TempDir()), configDir: t.TempDir(), log: &safeBuffer{}}
+	optionsJSON, change := spec.options, spec.change
 	if optionsJSON != "" {
 		if err := os.WriteFile(filepath.Join(r.dataDir, "options.json"), []byte(optionsJSON), 0o600); err != nil {
 			t.Fatal(err)
 		}
+	}
+	if spec.prepare != nil {
+		spec.prepare(r)
 	}
 	if len(peers) == 0 {
 		peers = []netip.Addr{netip.MustParseAddr("127.0.0.1")}
@@ -123,6 +163,7 @@ func startServerIn(t *testing.T, optionsJSON string, change func(*environment), 
 		now:             time.Now,
 		sweepEvery:      sweepEvery,
 		tools:           catalog.All(),
+		watchPace:       testPace,
 	}
 	if change != nil {
 		change(&env)
@@ -130,14 +171,18 @@ func startServerIn(t *testing.T, optionsJSON string, change func(*environment), 
 	ctx, cancel := context.WithCancel(context.Background())
 	done := make(chan int, 1)
 	go func() { done <- run(ctx, []string{"serve"}, env, r.log) }()
-	t.Cleanup(func() {
-		cancel()
-		select {
-		case <-done:
-		case <-time.After(15 * time.Second):
-			t.Error("the server did not stop")
-		}
-	})
+	var once sync.Once
+	r.stop = func() {
+		once.Do(func() {
+			cancel()
+			select {
+			case <-done:
+			case <-time.After(15 * time.Second):
+				t.Error("the server did not stop")
+			}
+		})
+	}
+	t.Cleanup(r.stop)
 	select {
 	case addrs := <-listening:
 		r.ingress = "http://" + addrs["ingress"].String()
@@ -149,7 +194,73 @@ func startServerIn(t *testing.T, optionsJSON string, change func(*environment), 
 	case <-time.After(15 * time.Second):
 		t.Fatalf("the server did not start; log:\n%s", r.log.String())
 	}
+	r.settle(t)
 	return r
+}
+
+// watchState is the watcher's state as the page's status carries it.
+type watchState struct {
+	State       string    `json:"state"`
+	Since       time.Time `json:"since"`
+	BehindSince time.Time `json:"behind_since"`
+	Error       string    `json:"error"`
+	Pending     int       `json:"pending"`
+}
+
+// watched returns the watcher's state from the page's status.
+func (r *running) watched(t *testing.T) watchState {
+	t.Helper()
+	got := r.apiRequest(t, http.MethodGet, "/api/v1/status", "admin-user-id", "system-admin", r.pageToken(t))
+	var status struct {
+		Watch watchState `json:"watch"`
+	}
+	if err := json.Unmarshal([]byte(got.body), &status); err != nil {
+		t.Fatalf("status: %v: %s", err, got.body)
+	}
+	return status.Watch
+}
+
+// waitWatch waits until the watcher's state satisfies ok.
+func (r *running) waitWatch(t *testing.T, what string, ok func(watchState) bool) watchState {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		w := r.watched(t)
+		if ok(w) {
+			return w
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the watcher is not %s: %+v; log:\n%s", what, w, r.log.String())
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+}
+
+// settle waits for the watcher's first pass to end, then forgets the
+// commands the stand-in recorded until then: a test then sees what it
+// caused itself.
+// The watcher runs on; with no event it reads nothing more within the
+// hour.
+//
+// It reads the log, not the page: a test may run the page for another
+// peer. The notices are kept: the start's own are a test's to count.
+func (r *running) settle(t *testing.T) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for {
+		log := r.log.String()
+		if strings.Contains(log, "the registries were compared with the baseline") ||
+			strings.Contains(log, "the registries could not be compared with the baseline") {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("the watcher's first pass did not end; log:\n%s", log)
+		}
+		time.Sleep(5 * time.Millisecond)
+	}
+	r.home.Mu.Lock()
+	defer r.home.Mu.Unlock()
+	r.home.CoreCommands, r.home.CoreMessages = nil, nil
 }
 
 // throughProxy sends requests for the public URL to the server's public
@@ -996,7 +1107,7 @@ func TestApprovalNoticeNamesNothingAndIsOneNotification(t *testing.T) {
 	// A notice that cannot be sent is logged; it stops nothing.
 	core.fail = true
 	notify(context.Background(), true)
-	if !strings.Contains(log.String(), "approval notice could not be updated") {
+	if !strings.Contains(log.String(), "a notice could not be updated") || !strings.Contains(log.String(), "notice=ha_airlock_approval") {
 		t.Fatalf("log = %s", log.String())
 	}
 }

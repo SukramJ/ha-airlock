@@ -27,19 +27,20 @@ import (
 // routeBody is the body each route that is not a GET needs to answer an
 // administrator, by the path without its query.
 var routeBody = map[string]string{
-	"/api/v1/what-if":          `{"client":"` + testClientID + `","tool":"states_get","arguments":{"entity_ids":["light.desk"]}}`,
-	"/api/v1/changes/undo":     `{"id":"no-such-change"}`,
-	"/api/v1/approvals/decide": `{"id":"no-such-call","approve":false}`,
-	"/api/v1/filters":          `{"view":"audit","name":"Denied","query":"decision=deny"}`,
-	"/api/v1/filters/delete":   `{"view":"audit","name":"Denied"}`,
-	"/api/v1/clients/decide":   `{"code":"AAAA-AAAA","approve":false}`,
-	"/api/v1/clients/revoke":   `{"grant":"no-such-grant"}`,
-	"/api/v1/halt":             `{"engage":false}`,
-	"/api/v1/preferences":      `{"language":""}`,
-	"/api/v1/rules/check":      `{"base":"","rules":"{\"version\":1,\"rules\":[]}"}`,
-	"/api/v1/rules":            `{"base":"","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
-	"/api/v1/rules/accept":     `{"shown":"none"}`,
-	"/api/v1/rules/reset":      `{}`,
+	"/api/v1/what-if":            `{"client":"` + testClientID + `","tool":"states_get","arguments":{"entity_ids":["light.desk"]}}`,
+	"/api/v1/changes/undo":       `{"id":"no-such-change"}`,
+	"/api/v1/opened/acknowledge": `{"items":[{"entity_id":"light.no_such","hash":"h"}]}`,
+	"/api/v1/approvals/decide":   `{"id":"no-such-call","approve":false}`,
+	"/api/v1/filters":            `{"view":"audit","name":"Denied","query":"decision=deny"}`,
+	"/api/v1/filters/delete":     `{"view":"audit","name":"Denied"}`,
+	"/api/v1/clients/decide":     `{"code":"AAAA-AAAA","approve":false}`,
+	"/api/v1/clients/revoke":     `{"grant":"no-such-grant"}`,
+	"/api/v1/halt":               `{"engage":false}`,
+	"/api/v1/preferences":        `{"language":""}`,
+	"/api/v1/rules/check":        `{"base":"","rules":"{\"version\":1,\"rules\":[]}"}`,
+	"/api/v1/rules":              `{"base":"","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
+	"/api/v1/rules/accept":       `{"shown":"none"}`,
+	"/api/v1/rules/reset":        `{}`,
 }
 
 // routeStatus is what a route answers an administrator with the token
@@ -48,13 +49,14 @@ var routeBody = map[string]string{
 // that do not wait, its revoke a grant that does not exist; its apply is
 // made from no set, and its accept and reset meet rules in order.
 var routeStatus = map[string]int{
-	"POST /api/v1/changes/undo":     http.StatusNotFound,
-	"POST /api/v1/approvals/decide": http.StatusNotFound,
-	"POST /api/v1/clients/decide":   http.StatusNotFound,
-	"POST /api/v1/clients/revoke":   http.StatusNotFound,
-	"POST /api/v1/rules":            http.StatusConflict,
-	"POST /api/v1/rules/accept":     http.StatusConflict,
-	"POST /api/v1/rules/reset":      http.StatusConflict,
+	"POST /api/v1/changes/undo":       http.StatusNotFound,
+	"POST /api/v1/approvals/decide":   http.StatusNotFound,
+	"POST /api/v1/clients/decide":     http.StatusNotFound,
+	"POST /api/v1/clients/revoke":     http.StatusNotFound,
+	"POST /api/v1/rules":              http.StatusConflict,
+	"POST /api/v1/rules/accept":       http.StatusConflict,
+	"POST /api/v1/rules/reset":        http.StatusConflict,
+	"POST /api/v1/opened/acknowledge": http.StatusConflict,
 }
 
 // shownChange is a change as api/v1/changes lists it, with what the

@@ -58,7 +58,9 @@ type serverMessage struct {
 	Success bool            `json:"success"`
 	Result  json.RawMessage `json:"result"`
 	Message string          `json:"message"`
-	Error   *struct {
+	// Event is an event message's event, read by Listen for its type only.
+	Event json.RawMessage `json:"event"`
+	Error *struct {
 		Code    string `json:"code"`
 		Message string `json:"message"`
 	} `json:"error"`

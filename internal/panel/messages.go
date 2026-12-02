@@ -95,6 +95,9 @@ const (
 	KeyFilterQuery         Key = "error.filters.query"
 	KeyFilterTooMany       Key = "error.filters.too_many"
 	KeyFilterUnknown       Key = "error.filters.unknown"
+	KeyOpenedUnnamed       Key = "error.opened.unnamed"
+	KeyOpenedNotAsShown    Key = "error.opened.not_as_shown"
+	KeyOpenedUnrecorded    Key = "error.opened.unrecorded"
 )
 
 // The notices.
@@ -178,6 +181,9 @@ var english = map[Key]string{
 	KeyFilterQuery:         "The filter is too long, or not a list's query.",
 	KeyFilterTooMany:       "A list keeps at most 20 saved filters. Remove one first.",
 	KeyFilterUnknown:       "There is no saved filter of that name.",
+	KeyOpenedUnnamed:       "The page sent an incomplete request. Reload it.",
+	KeyOpenedNotAsShown:    "Nothing acknowledged: an entity changed again, or is no longer waiting. Look at the list again.",
+	KeyOpenedUnrecorded:    "Nothing acknowledged: it could not be recorded or stored. Check the App's log.",
 
 	KeyNoticePolicyFile: "The policy file {path} is no longer read: the rules on this page decide what an " +
 		"application may do. Remove the file once your rules are set.",

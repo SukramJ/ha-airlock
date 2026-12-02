@@ -6,6 +6,7 @@ package provision
 import (
 	"context"
 	"fmt"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/hacore"
 )
@@ -37,6 +38,23 @@ func (c *Core) Call(ctx context.Context, command string, params, out any) error 
 	}
 	defer func() { _ = conn.Close() }()
 	return conn.Call(ctx, command, params, out)
+}
+
+// Listen opens a connection of its own and listens on it for the event
+// types, as hacore.Conn.Listen does, until ctx ends or the connection
+// fails. A caller that wants to listen again calls it again: the token is
+// fresh each time.
+func (c *Core) Listen(ctx context.Context, eventTypes []string, interval time.Duration, subscribed func(), on func(eventType string)) error {
+	token, err := c.auth.accessToken(ctx, c.cred)
+	if err != nil {
+		return err
+	}
+	conn, err := hacore.Dial(ctx, c.auth.webSocketURL(), token)
+	if err != nil {
+		return fmt.Errorf("connect to core: %w", err)
+	}
+	defer func() { _ = conn.Close() }()
+	return conn.Listen(ctx, eventTypes, interval, subscribed, on)
 }
 
 // Do sends one request to Core's REST API and decodes the answer into

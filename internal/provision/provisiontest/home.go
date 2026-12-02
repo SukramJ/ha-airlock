@@ -18,6 +18,12 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/hacore/hacoretest"
 )
 
+// OpenedNotice is the id of the notification that says a change in Home
+// Assistant opened an entity. A call that creates or dismisses it is
+// recorded in Services with the id after a space, so that it is told
+// apart from the approval's notification.
+const OpenedNotice = "ha_airlock_opened"
+
 // The values the stand-in accepts and issues.
 const (
 	SupervisorToken = "supervisor-token-for-test"
@@ -40,12 +46,21 @@ type Home struct {
 	Created       []string
 	Deleted       []string
 	ProxyCommands []string
+	// Services are the service calls Core received, as domain.service; the
+	// opened notice's with its id after a space (OpenedNotice).
 	Services      []string
 	LoginFails    bool
 	RefreshStatus int
 	// CoreResults are canned results of Core's own WebSocket commands, by
 	// command type, as JSON.
 	CoreResults map[string]string
+	// NoAppSlug makes the Supervisor fail to say the App's slug.
+	NoAppSlug bool
+	// CoreFail answers each command it names with that error code
+	// instead of a result.
+	CoreFail map[string]string
+	// Events are the events Core's WebSocket pushes to its subscriptions.
+	Events *hacoretest.Events
 	// CoreThen changes CoreResults once a command has been answered: by
 	// the command's type, the results that hold from then on. A write
 	// that changes what a later read returns is set up with it.
@@ -152,7 +167,8 @@ func NewHome(t *testing.T) *Home {
 	})
 	mux.HandleFunc("POST /auth/login_flow/flow-1", h.submitLogin)
 	mux.HandleFunc("POST /auth/token", h.token)
-	mux.Handle("/api/websocket", hacoretest.HandlerFunc(AccessToken, h.coreCommand))
+	h.Events = hacoretest.NewEvents()
+	mux.Handle("/api/websocket", hacoretest.HandlerEvents(AccessToken, h.coreCommand, h.Events))
 	mux.HandleFunc("/api/", h.coreREST)
 	h.Core = httptest.NewServer(mux)
 	t.Cleanup(h.Core.Close)
@@ -170,6 +186,13 @@ func NewHome(t *testing.T) *Home {
 		_, _ = io.WriteString(w, `{"result":"ok","data":{"port":`+corePort+`,"ssl":false}}`)
 	})
 	sup.HandleFunc("GET /addons/self/info", func(w http.ResponseWriter, r *http.Request) {
+		h.Mu.Lock()
+		noSlug := h.NoAppSlug
+		h.Mu.Unlock()
+		if noSlug {
+			w.WriteHeader(http.StatusInternalServerError)
+			return
+		}
 		if r.Header.Get("Authorization") != "Bearer "+SupervisorToken {
 			w.WriteHeader(http.StatusUnauthorized)
 			return
@@ -262,6 +285,9 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 		defer h.Mu.Unlock()
 		h.CoreCommands = append(h.CoreCommands, commandType)
 		h.CoreMessages = append(h.CoreMessages, commandType+" "+string(raw))
+		if code, ok := h.CoreFail[commandType]; ok {
+			return "", code
+		}
 		if canned, ok := h.CoreResults[commandType]; ok {
 			for then, result := range h.CoreThen[commandType] {
 				h.CoreResults[then] = result
@@ -274,12 +300,19 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 		return "", "unknown_command"
 	}
 	var cmd struct {
-		Domain  string `json:"domain"`
-		Service string `json:"service"`
+		Domain      string `json:"domain"`
+		Service     string `json:"service"`
+		ServiceData struct {
+			NotificationID string `json:"notification_id"`
+		} `json:"service_data"`
 	}
 	_ = json.Unmarshal(raw, &cmd)
+	called := cmd.Domain + "." + cmd.Service
+	if id := cmd.ServiceData.NotificationID; id == OpenedNotice {
+		called += " " + id
+	}
 	h.Mu.Lock()
-	h.Services = append(h.Services, cmd.Domain+"."+cmd.Service)
+	h.Services = append(h.Services, called)
 	h.Mu.Unlock()
 	return `null`, ""
 }

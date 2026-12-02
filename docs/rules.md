@@ -285,6 +285,61 @@ Home Assistant no longer has shows it. Floors and labels are read from
 their registries, so one that nothing carries yet is offered too. The
 names are shown only: a rule holds ids, and the decision reads ids.
 
+## What a change in Home Assistant opened
+
+A rule over an area, a floor, a label or a domain reaches what Home
+Assistant puts there later. ha-airlock watches the entity, device, area,
+floor and label registries and says which entity such a change opened.
+
+- **When it reads.** ha-airlock subscribes to the registries' events. An
+  event is only a trigger: two seconds after the last one of a burst, and
+  at most thirty seconds after the first, it reads every entity afresh,
+  as **What applies** does. It also reads every hour, which sees entities
+  without a registry entry (they fire no registry event). After a lost
+  connection it subscribes again and reads everything: what changed
+  meanwhile is seen then.
+- **What it compares.** Each entity as it is now with the baseline: what
+  the selectors read of it and what the gate reads besides (whether it
+  forwards to other entities, whether it is ha-airlock's own App), as an
+  administrator last accepted it, and the id of its registry entry. Both
+  are decided under the rules in force now, for every approved client and
+  every class that can name the entity. An entity is **opened** where the
+  effect now is looser than before: allow over ask, ask over deny. A new
+  entity, or another object under an old entity id, was denied
+  everything before. A change that opens nothing (a rename, a tightening)
+  moves the baseline silently. A change of the rules opens nothing by
+  itself: both sides are decided under the same rules.
+- **What it shows.** A card on the page's start view, above the card of
+  what ha-airlock wrote, lists each opened entity with the
+  client, its profile, the class, the effect before and now and the
+  rules that decide it now, read afresh when the card loads. An entity
+  moved back to where it was leaves the list by itself. One the rules
+  open nothing of any more (a deny added, a rule switched off) is hidden
+  while they do, and comes back with a rule that opens it again: a
+  change in Home Assistant is accepted only by an acknowledgment. The first time an entity is found opened, the audit log
+  records `registry_opened`, and Home Assistant shows one notification,
+  *ha-airlock*, that names nothing and goes away when nothing is pending.
+- **Acknowledging.** Per entity or all shown. Each names the state it was
+  shown in; if the entity changed again meanwhile, nothing is
+  acknowledged and the card reads the list again. An acknowledgment moves
+  the baseline and is recorded as `registry_acknowledged` with the
+  administrator.
+- **When it cannot tell.** The card says "nothing opened" only while the
+  subscription holds and the last read succeeded. While ha-airlock cannot
+  tell its own App's entities apart (the Supervisor did not name its
+  slug), nothing is compared and nothing accepted: the card says so. Otherwise it shows
+  whether the connection is lost (since when) or the registries could not
+  be read, with the reason. A first start, or a baseline file that cannot
+  be read, takes Home Assistant as it is as the baseline and records
+  `registry_baseline` with the reason; an unreadable file is kept beside
+  it as `registry-baseline.json.unreadable`.
+
+The baseline is `registry-baseline.json` in the App's data directory. The
+gate never reads it: every call is decided by Home Assistant as it is at
+that moment. The page reads it as JSON from `api/v1/opened` and
+acknowledges with `api/v1/opened/acknowledge`; the status carries the
+watch's state and the number pending, from memory.
+
 ## Testing a call
 
 The view **Access → Test a call** takes an approved client, a tool of the

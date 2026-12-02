@@ -8,6 +8,7 @@ import "./components/airlock-approvals.js";
 import "./components/airlock-audit.js";
 import "./components/airlock-card.js";
 import "./components/airlock-changes.js";
+import "./components/airlock-opened.js";
 import "./components/airlock-written.js";
 import "./components/airlock-clients.js";
 import "./components/airlock-in-force.js";
@@ -537,6 +538,11 @@ export class AirlockApp extends LitElement {
                 return html`<airlock-card><airlock-changes .revision=${this.revision}></airlock-changes></airlock-card>`;
               default:
                 return html`<airlock-card
+                    ><airlock-opened
+                      .rulesHash=${this.status?.rules_hash}
+                      .pending=${this.status?.watch?.pending}
+                    ></airlock-opened></airlock-card
+                  ><airlock-card
                   ><airlock-written .rulesHash=${this.status?.rules_hash} .revision=${this.revision}></airlock-written
                 ></airlock-card>`;
             }

@@ -42,7 +42,8 @@ Assistant App: one container beside Core.
   changes first (ADR 0006). A list holds only what the rules allow (ADR 0007, step 5). The sidebar page
   shows the audit log and the changes, with undo, and flags what
   ha-airlock wrote that acts against the rules of today (ADR 0008,
-  step 6). Not built:
+  step 6), and what a change in Home Assistant's registries opened
+  under the rules (ADR 0007, step 7). Not built:
   dashboards in R2, any tier above R2. Other
   commands: `probe`, `provision`, `audit verify`.
 
@@ -240,6 +241,7 @@ ha-airlock/
 │   ├── rules/           — the owner's rules (ADR 0007): strictest effect wins, no match denies; pure, no I/O
 │   ├── rulestore/       — the owner's rule set: stored, recorded with its hash, edited on the page
 │   ├── supervisor/      — what the Supervisor tells the App (Core's address)
+│   ├── watch/           — watches the registries and says what a change there opened (ADR 0007, step 7); the gate never reads it
 │   └── repoguard/       — repository-wide guards (licence header, rule-store imports, the page's npm allow-list)
 ├── docs/                — PUBLISHED documentation only
 ├── notes/               — engineering working docs, NEVER published

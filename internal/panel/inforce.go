@@ -90,38 +90,11 @@ type row struct {
 	Classes  map[rules.Class]cell `json:"classes"`
 }
 
-// classesOf are the classes of call that can name an entity of the
-// domain: every entity is read, controlled and configured as an entity;
-// a helper's entity is configured as a helper as well, a scene's as a
-// scene, a script's as a script, an automation's as an automation. A
-// scene, script or automation of another integration
-// has no configuration a tool changes; the row shows what the rules decide
-// all the same.
-func classesOf(domain string) []rules.Class {
-	out := []rules.Class{rules.Read, rules.Control, rules.Configure(string(catalog.KindEntity))}
-	if slices.Contains(catalog.HelperDomains(), domain) {
-		out = append(out, rules.Configure(string(catalog.KindHelper)))
-	}
-	switch domain {
-	case "scene":
-		out = append(out, rules.Configure(string(catalog.KindScene)))
-	case "script":
-		out = append(out, rules.Configure(string(catalog.KindScript)))
-	case "automation":
-		out = append(out, rules.Configure(string(catalog.KindAutomation)))
-	}
-	return out
-}
-
 // decideRow decides every class for the entity, through the gate's own
 // decisions: a read as the filter decides an item of the states list,
 // which is not read from the entity registry, and every other class as
 // the gate decides a tool that names the entity.
 func (a *API) decideRow(set []rules.Rule, caller rules.Caller, snap *resolve.Snapshot, t rules.Target) row {
-	locate := func(id string) (rules.Target, *rules.Target, error) {
-		now, err := snap.Entity(id)
-		return now, nil, err
-	}
 	r := row{
 		EntityID: t.ID, Name: snap.Name(t.ID), Area: t.Area, Floor: t.Floor, Labels: slices.Clone(t.Labels),
 		Domain: t.Domain(), Classes: map[rules.Class]cell{},
@@ -130,23 +103,10 @@ func (a *API) decideRow(set []rules.Rule, caller rules.Caller, snap *resolve.Sna
 		r.Labels = []string{}
 	}
 	r.AreaName, _ = snap.AreaName(t.Area)
-	for _, class := range classesOf(r.Domain) {
-		r.Classes[class] = cellOf(a.decideClass(set, caller, snap, t, class, locate))
+	for _, class := range gate.ClassesOf(r.Domain) {
+		r.Classes[class] = cellOf(gate.DecideClass(set, caller, class, a.app, snap, t))
 	}
 	return r
-}
-
-// decideClass decides one class for the entity, through the gate's own
-// decisions: a read as the filter decides an item of the states list, which
-// is not read from the entity registry, and every other class as the gate
-// decides a tool that names the entity.
-func (a *API) decideClass(set []rules.Rule, caller rules.Caller, snap *resolve.Snapshot, t rules.Target, class rules.Class,
-	locate func(string) (rules.Target, *rules.Target, error),
-) gate.Verdict {
-	if class == rules.Read {
-		return gate.DecideItem(set, caller, class, t, false)
-	}
-	return gate.DecideEntity(set, caller, class, a.app, snap, t.ID, locate)
 }
 
 // inForceClasses are the classes the in-force view can be asked about:
@@ -409,10 +369,6 @@ func (a *API) placeAll(ctx context.Context, set []rules.Rule, caller rules.Calle
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	locate := func(id string) (rules.Target, *rules.Target, error) {
-		now, err := snap.Entity(id)
-		return now, nil, err
-	}
 	all := make([]placed, 0, len(ids))
 	for _, id := range ids {
 		t, err := snap.Entity(id)
@@ -420,8 +376,8 @@ func (a *API) placeAll(ctx context.Context, set []rules.Rule, caller rules.Calle
 			return nil, nil, nil, err
 		}
 		p := placed{target: t, name: snap.Name(id)}
-		if slices.Contains(classesOf(t.Domain()), class) {
-			p.effect = string(a.decideClass(set, caller, snap, t, class, locate).Effect)
+		if slices.Contains(gate.ClassesOf(t.Domain()), class) {
+			p.effect = string(gate.DecideClass(set, caller, class, a.app, snap, t).Effect)
 		}
 		all = append(all, p)
 	}

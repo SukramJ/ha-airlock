@@ -1,0 +1,105 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package gate_test
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+// facts answers Decide's two questions for every target alike.
+type facts struct{ forwards, own bool }
+
+func (f facts) Forwards(rules.Target) bool        { return f.forwards }
+func (f facts) OwnApp(rules.Target) (bool, error) { return f.own, nil }
+
+func allowAll(classes ...rules.Class) []rules.Rule {
+	return []rules.Rule{{
+		ID: "open", Name: "open", Enabled: true, Subject: rules.Selector{All: true}, Classes: classes, Effect: rules.Allow,
+	}}
+}
+
+// One verdict: what Opened says a class is now is what DecideClass, the
+// in-force view's decision, says for the same entity — case by case,
+// the stops before the rules included. A class is opened exactly where
+// that decision is looser than before.
+func TestOpenedSaysWhatTheGateDecidesNow(t *testing.T) {
+	t.Parallel()
+	caller := rules.Caller{Client: "c", Profile: rules.ProfileLocal}
+	light := rules.Target{Kind: rules.TargetEntity, ID: "light.a", InRegistry: true, Area: "kitchen"}
+	lock := rules.Target{Kind: rules.TargetEntity, ID: "lock.door", InRegistry: true}
+	set := allowAll(rules.Read, rules.Control, rules.Configure("entity"))
+	for name, c := range map[string]struct {
+		before *gate.Held
+		now    gate.Held
+		want   map[rules.Class]rules.Effect // the classes opened, with the effect now
+	}{
+		"new entity": {
+			now:  gate.Held{Target: light},
+			want: map[rules.Class]rules.Effect{rules.Read: rules.Allow, rules.Control: rules.Allow, rules.Configure("entity"): rules.Ask},
+		},
+		"unchanged": {before: &gate.Held{Target: light}, now: gate.Held{Target: light}, want: map[rules.Class]rules.Effect{}},
+		"group no longer forwards": {
+			before: &gate.Held{Target: light, Forwards: true}, now: gate.Held{Target: light},
+			want: map[rules.Class]rules.Effect{rules.Control: rules.Allow},
+		},
+		"new group": {
+			now:  gate.Held{Target: light, Forwards: true},
+			want: map[rules.Class]rules.Effect{rules.Read: rules.Allow, rules.Configure("entity"): rules.Ask},
+		},
+		"own App": {
+			now:  gate.Held{Target: light, OwnApp: true},
+			want: map[rules.Class]rules.Effect{rules.Read: rules.Allow},
+		},
+		"lock minimum": {
+			now:  gate.Held{Target: lock},
+			want: map[rules.Class]rules.Effect{rules.Read: rules.Allow, rules.Control: rules.Ask, rules.Configure("entity"): rules.Ask},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			got := map[rules.Class]rules.Effect{}
+			for _, o := range gate.Opened(set, []rules.Caller{caller}, "app", c.before, c.now) {
+				got[o.Class] = o.Now
+				v := gate.DecideClass(set, caller, o.Class, "app", facts{c.now.Forwards, c.now.OwnApp}, c.now.Target)
+				if v.Effect != o.Now || !slices.Equal(v.Deciding, o.Rules) && len(v.Deciding)+len(o.Rules) > 0 {
+					t.Errorf("%s: opened says %s %v, the gate %s %v", o.Class, o.Now, o.Rules, v.Effect, v.Deciding)
+				}
+			}
+			if len(got) != len(c.want) {
+				t.Fatalf("opened %v, want %v", got, c.want)
+			}
+			for class, e := range c.want {
+				if got[class] != e {
+					t.Fatalf("opened %v, want %v", got, c.want)
+				}
+			}
+		})
+	}
+}
+
+// Both sides are decided under the same rules: a set that allows more
+// opens nothing where Home Assistant did not change, and a tightening
+// opens nothing either.
+func TestOpenedComparesUnderOneRuleSet(t *testing.T) {
+	t.Parallel()
+	caller := rules.Caller{Client: "c", Profile: rules.ProfileLocal}
+	in := rules.Target{Kind: rules.TargetEntity, ID: "light.a", InRegistry: true, Area: "kitchen"}
+	out := rules.Target{Kind: rules.TargetEntity, ID: "light.a", InRegistry: true}
+	kitchen := []rules.Rule{{
+		ID: "k", Name: "k", Enabled: true, Subject: rules.Selector{Areas: []string{"kitchen"}}, Classes: []rules.Class{rules.Control}, Effect: rules.Allow,
+	}}
+	if got := gate.Opened(allowAll(rules.Control), []rules.Caller{caller}, "app", &gate.Held{Target: in}, gate.Held{Target: in}); len(got) != 0 {
+		t.Fatalf("an unchanged entity under a loose set opened %v", got)
+	}
+	if got := gate.Opened(kitchen, []rules.Caller{caller}, "app", &gate.Held{Target: in}, gate.Held{Target: out}); len(got) != 0 {
+		t.Fatalf("a move out of the kitchen opened %v", got)
+	}
+	if got := gate.Opened(kitchen, []rules.Caller{caller}, "app", &gate.Held{Target: out}, gate.Held{Target: in}); len(got) != 1 {
+		t.Fatalf("a move into the kitchen opened %v", got)
+	}
+}

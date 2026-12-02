@@ -75,19 +75,20 @@ var (
 		"/api/v1/names":    "?kind=areas",
 	}
 	routeBody = map[string]string{
-		"/api/v1/what-if":          `{"client":"c","tool":"states_get","arguments":{}}`,
-		"/api/v1/changes/undo":     `{"id":"c1"}`,
-		"/api/v1/approvals/decide": `{"id":"a1","approve":false}`,
-		"/api/v1/filters":          `{"view":"audit","name":"Denied","query":"decision=deny"}`,
-		"/api/v1/filters/delete":   `{"view":"audit","name":"Denied"}`,
-		"/api/v1/clients/decide":   `{"code":"ABCD-EFGH","approve":false}`,
-		"/api/v1/clients/revoke":   `{"grant":"g1"}`,
-		"/api/v1/halt":             `{"engage":false}`,
-		"/api/v1/preferences":      `{"language":""}`,
-		"/api/v1/rules/check":      `{"base":"h","rules":"{\"version\":1,\"rules\":[]}"}`,
-		"/api/v1/rules":            `{"base":"h","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
-		"/api/v1/rules/accept":     `{"shown":"h"}`,
-		"/api/v1/rules/reset":      `{}`,
+		"/api/v1/what-if":            `{"client":"c","tool":"states_get","arguments":{}}`,
+		"/api/v1/changes/undo":       `{"id":"c1"}`,
+		"/api/v1/opened/acknowledge": `{"items":[{"entity_id":"light.a","hash":"h"}]}`,
+		"/api/v1/approvals/decide":   `{"id":"a1","approve":false}`,
+		"/api/v1/filters":            `{"view":"audit","name":"Denied","query":"decision=deny"}`,
+		"/api/v1/filters/delete":     `{"view":"audit","name":"Denied"}`,
+		"/api/v1/clients/decide":     `{"code":"ABCD-EFGH","approve":false}`,
+		"/api/v1/clients/revoke":     `{"grant":"g1"}`,
+		"/api/v1/halt":               `{"engage":false}`,
+		"/api/v1/preferences":        `{"language":""}`,
+		"/api/v1/rules/check":        `{"base":"h","rules":"{\"version\":1,\"rules\":[]}"}`,
+		"/api/v1/rules":              `{"base":"h","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
+		"/api/v1/rules/accept":       `{"shown":"h"}`,
+		"/api/v1/rules/reset":        `{}`,
 	}
 )
 
@@ -148,6 +149,7 @@ type fixture struct {
 	forecast *fakeForecaster
 	writer   *fakeWriter
 	prefs    *fakePrefs
+	watcher  *fakeWatcher
 	server   *httptest.Server
 	log      *bytes.Buffer
 }
@@ -160,7 +162,7 @@ func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 // newFixtureOn is newFixture over the Home Assistant given.
 func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.Core) *fixture {
 	t.Helper()
-	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, waiting: &fakeApprovals{}, clients: oneClient(), halt: &fakeSwitch{engaged: halted}, forecast: &fakeForecaster{}, writer: &fakeWriter{}, prefs: &fakePrefs{}, log: &bytes.Buffer{}}
+	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, waiting: &fakeApprovals{}, clients: oneClient(), halt: &fakeSwitch{engaged: halted}, forecast: &fakeForecaster{}, writer: &fakeWriter{}, prefs: &fakePrefs{}, watcher: &fakeWatcher{}, log: &bytes.Buffer{}}
 	logger := slog.New(slog.NewTextHandler(f.log, nil))
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
@@ -170,7 +172,7 @@ func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.C
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: "1.2.3-test", Halt: f.halt,
 		Rules: fakeRules{view}, Audit: f.audit, Core: core, Clients: f.clients, Changes: f.changes,
-		Approvals: f.waiting, Forecaster: f.forecast, Writer: f.writer, Tools: catalog.All(), Prefs: f.prefs, Logger: logger,
+		Approvals: f.waiting, Forecaster: f.forecast, Writer: f.writer, Tools: catalog.All(), Prefs: f.prefs, Watcher: f.watcher, Logger: logger,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -478,7 +480,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}
 	full := panel.Config{
 		Guard: guard, Version: "v", Halt: &fakeSwitch{}, Rules: fakeRules{}, Audit: &fakeAudit{},
-		Core: noCore{}, Clients: &fakeClients{}, Changes: &fakeChanges{}, Approvals: &fakeApprovals{}, Forecaster: &fakeForecaster{}, Writer: &fakeWriter{}, Tools: catalog.All(), Prefs: &fakePrefs{}, Logger: logger,
+		Core: noCore{}, Clients: &fakeClients{}, Changes: &fakeChanges{}, Approvals: &fakeApprovals{}, Forecaster: &fakeForecaster{}, Writer: &fakeWriter{}, Tools: catalog.All(), Prefs: &fakePrefs{}, Watcher: &fakeWatcher{}, Logger: logger,
 	}
 	for name, change := range map[string]func(*panel.Config){
 		"guard":      func(c *panel.Config) { c.Guard = nil },
@@ -493,6 +495,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		"writer":     func(c *panel.Config) { c.Writer = nil },
 		"tools":      func(c *panel.Config) { c.Tools = nil },
 		"prefs":      func(c *panel.Config) { c.Prefs = nil },
+		"watcher":    func(c *panel.Config) { c.Watcher = nil },
 		"logger":     func(c *panel.Config) { c.Logger = nil },
 	} {
 		cfg := full
