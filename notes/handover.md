@@ -3,7 +3,50 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-02 — 0.39.1-dev (undo fix) merged, not measured
+## 2026-12-02 — 0.39.1-dev (undo fix) measured
+
+- **The App runs 0.39.1-dev.** The Supervisor still offered 0.39.0-dev;
+  the coordinator, at the owner's word, reloaded the store
+  (`/store/reload`) and updated the App (`/store/addons/<slug>/update`)
+  with the admin token. `bundle_hash` `01e5d230…` equals `make web-hash`
+  at `893be24`. Rules hash unchanged `a7fb472d…`.
+- **Control before the update (0.39.0-dev):** `api/v1/changes` listed four
+  open changes, all `undoable: true`, none with `check`: `5de8380d…`
+  (automation create) and the three `input_boolean.ha_airlock_change_test`
+  changes of 2026-11-13 (create `0046df37…`, update `f8c7d198…`, delete
+  `1b697224…`). `automation.ha_airlock_test_automation` is not in the
+  entity registry (`not_found`).
+- **0.39.1-dev, all pass** (API, then the page headless in de and en,
+  every non-GET aborted — none was sent):
+  1. `5de8380d…`: `undoable: false`, `check` gone, detail: Core answered
+     `GET /api/config/automation/config/66a6d63b…` with 404. This settles
+     the unverified point: `automations.yaml` no longer holds the key. The
+     page shows "Rückgängig machen nicht angeboten: Home Assistant findet
+     das Objekt nicht mehr." (en "Not offered for undo: Home Assistant
+     does not find the object any more.") and no undo button.
+  2. Negative control: the delete `1b697224…` (helper still absent, as
+     the delete left it) reads `check` as_left, `undoable: true`, and the
+     page shows the "Rückgängig machen" button and no hint. The create and
+     update of the same helper read gone (`entity_registry/get`
+     not_found), no button — the 0.39.0-dev list offered undo for all
+     three.
+  3. Loading the list writes nothing: Core's event bus, subscribed for
+     all events across the page load, carried no `call_service` with
+     ha-airlock's or any user's context and no registry or reload event
+     (the three `call_service` in the window are the owner's automations,
+     no user context). Positive control: two `input_boolean.toggle` on the
+     sanctioned `input_boolean.ha_airlock_test` (back to where it was)
+     showed as two `call_service` with the admin's user id and two
+     `state_changed`. The audit log stays at 269 records, verified, before
+     and after the loads (the list check never audits).
+- Not measured: the press paths (`change_not_undone`,
+  `change_undo_failed`, unchecked) — they need an undo press, which is
+  the owner's; the guards B1–B8 cover them.
+- Next: PR 2 (controls with HA's tokens, appearance setting, 0.40.0-dev;
+  plan items 7–10 in `notes/page-polish-plan.md`, D7's MDI licence
+  first), in a fresh session.
+
+## Before: 2026-12-02 — 0.39.1-dev (undo fix) merged, not measured
 
 - **PR #145 merged**: the change list offered an undo the server refused
   (`5de8380d…`, automation create, object removed in Home Assistant).
@@ -28,7 +71,7 @@ appended to; the history is in git.
   first timeout, CheckUndo reports the rest unchecked even where the
   journal or the rules alone would settle them (Undo still refuses); the
   list reads Core for up to 25 rows per load.
-- **Measure (next session, headless):** after the App update to 0.39.1-dev,
+- **Measure (done, above):** after the App update to 0.39.1-dev,
   `bundle_hash` = `make web-hash`; Changes shows `5de8380d…` with "Home
   Assistant findet das Objekt nicht mehr" and no undo button (negative
   control: an open change whose object stands shows the button and
@@ -38,7 +81,7 @@ appended to; the history is in git.
 - Next after that: PR 2 (controls with HA's tokens, appearance setting,
   0.40.0-dev; plan items 7–10, D7's MDI licence first).
 
-## 2026-12-02 — 0.39.0-dev (page polish PR 1, wording) merged and measured
+## Before: 2026-12-02 — 0.39.0-dev (page polish PR 1, wording) merged and measured
 
 - **PR #142 merged** (`65e43c1`): plan `notes/page-polish-plan.md` items
   1–6; guards W1/W2 (`web/test/i18n.test.ts`) and W3
