@@ -539,7 +539,7 @@ func TestUndoWritesNothingIfTheObjectHasChangedSince(t *testing.T) {
 		t.Fatal("the journal says the change was undone")
 	}
 	r := lastRecord(t, f)
-	if result, _ := r["result"].(string); r["event"] != "change_undone" || !strings.HasPrefix(result, "not undone: ") {
+	if result, _ := r["result"].(string); r["event"] != "change_not_undone" || !strings.HasPrefix(result, "not undone: ") {
 		t.Fatalf("audit record = %v", r)
 	}
 }

@@ -37,8 +37,12 @@ App the file is `/data/audit.jsonl`.
   gone out before, the `result` says so. A change whose write was refused this way is kept in the
   journal for undo wherever its object is known, since the tool may have
   written within its declaration first; the `result` then names the
-  change. An undo refused for the same reason is an entry with `event`
-  `change_undone` whose `result` begins with `not undone: refused:`.
+  change. An undo refused for the same reason is an entry whose `result`
+  begins with `not undone: refused:`: with `event` `change_not_undone`
+  where its reading tried it, before anything was written, and
+  `change_undo_failed` where its write did, which may have sent requests
+  within the declaration first. A write of an undo that Home Assistant
+  answered with an error is `change_undo_failed` too.
 - An entry with `event` `rules` records a change to the owner's rules:
   `decision` is `created`, `applied`, `accepted` or `reset`, `approver`
   the administrator (empty for the set the first start creates), and
@@ -51,8 +55,9 @@ App the file is `/data/audit.jsonl`.
   call's own entry, which still names the set it ran under. A call
   refused before the rules are read — `unauthenticated`, `halted`,
   `rate_limited`, `rules_broken` — carries none. An entry with `event`
-  `change_undone` carries it where the undo decided by the rules: the
-  undo of a change to a label, while the rules can be read.
+  `change_undone`, `change_not_undone` or `change_undo_failed` carries it where the undo
+  decided by the rules: the undo of a change to a label, while the rules
+  can be read.
 
 The file is created readable and writable by its owner only, and every line
 is flushed to stable storage before the append returns.

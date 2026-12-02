@@ -313,6 +313,35 @@ type Change struct {
 	Left func(ctx context.Context, core Core, object string) (json.RawMessage, error)
 }
 
+// ErrGone marks a Revert's error where Home Assistant no longer holds the
+// object, or the entity now stands for another one: an undo has nothing
+// left to take back. A not-found answer of Core says the same without it.
+var ErrGone = errors.New("home assistant no longer holds the object")
+
+// ErrInUse marks a Revert's error where the object is still referred to,
+// so that taking it back would take the references with it.
+var ErrInUse = errors.New("the object is still in use")
+
+// marked is an error that reads as its own message and matches a mark:
+// the client and the audit see the cause as before, the gate the mark.
+type marked struct {
+	mark    error
+	message string
+}
+
+func (e *marked) Error() string        { return e.message }
+func (e *marked) Is(target error) bool { return target == e.mark }
+
+// gone returns an error with the message that matches ErrGone.
+func gone(format string, a ...any) error {
+	return &marked{mark: ErrGone, message: fmt.Sprintf(format, a...)}
+}
+
+// inUse returns an error with the message that matches ErrInUse.
+func inUse(format string, a ...any) error {
+	return &marked{mark: ErrInUse, message: fmt.Sprintf(format, a...)}
+}
+
 // Recorded is a change as the journal holds it, for the tool's Revert.
 type Recorded struct {
 	// Object is what was changed; empty where a creation never learned

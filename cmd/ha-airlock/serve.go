@@ -55,6 +55,10 @@ type changeLog struct {
 
 func (c changeLog) List() []changes.Change { return c.journal.List() }
 
+func (c changeLog) CheckUndo(ctx context.Context, ids []string) map[string]gate.UndoCheck {
+	return c.gate.CheckUndo(ctx, ids)
+}
+
 func (c changeLog) Undo(ctx context.Context, id string, by changes.Admin) error {
 	return c.gate.Undo(ctx, id, by)
 }

@@ -504,6 +504,18 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- The list of changes offered an undo the server would refuse: a change
+  whose object Home Assistant no longer held (measured on the owner's
+  instance with 0.39.0-dev), one edited in Home Assistant since, or an
+  older change of an object changed again. The list now checks the
+  changes it shows by the undo's own reading, offers the undo only where
+  the object is as the change left it, or where Home Assistant could not
+  be read, and names why otherwise. A refused undo names its reason
+  (gone, in use, not read) instead of reporting every failed reading as
+  "changed since". An undo refused before it wrote is audited as
+  `change_not_undone`, one whose write failed as `change_undo_failed`,
+  no longer both as `change_undone` (0.39.1-dev).
+
 - The card "What ha-airlock wrote that acts" found a scene, script or
   automation by the entity id its change recorded. Once that id belonged
   to another object, the card judged the wrong object: a change whose

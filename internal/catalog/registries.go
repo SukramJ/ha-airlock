@@ -164,7 +164,7 @@ var labelRegistry = registry{
 		}
 		for _, a := range areas {
 			if slices.Contains(a.Labels, id) {
-				return fmt.Errorf("the area %s carries the label %s", a.ID, id)
+				return inUse("the area %s carries the label %s", a.ID, id)
 			}
 		}
 		return nil
@@ -229,7 +229,7 @@ func unassigned(ctx context.Context, core Core, key, id string) error {
 			switch {
 			case key == "labels" && json.Unmarshal(entry["labels"], &labels) == nil && slices.Contains(labels, id),
 				key == "area_id" && json.Unmarshal(entry["area_id"], &area) == nil && area == id:
-				return fmt.Errorf("an %s still refers to %s", list.noun, id)
+				return inUse("an %s still refers to %s", list.noun, id)
 			}
 		}
 	}
@@ -304,7 +304,7 @@ func (r registry) read(ctx context.Context, core Core, id string) (state map[str
 	}
 	state, ok := all[id]
 	if !ok {
-		return nil, "", fmt.Errorf("there is no %s %s", r.noun.English, id)
+		return nil, "", gone("there is no %s %s", r.noun.English, id)
 	}
 	_ = json.Unmarshal(state["name"], &name)
 	return state, name, nil
@@ -838,6 +838,10 @@ func areaExists(ctx context.Context, core Core, value json.RawMessage) error {
 	var id string
 	_ = json.Unmarshal(value, &id)
 	if _, _, err := areaRegistry.read(ctx, core, id); err != nil {
+		if errors.Is(err, ErrGone) {
+			// The area is gone, not the object that names it.
+			return errors.New(err.Error())
+		}
 		return err
 	}
 	return nil

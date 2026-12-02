@@ -969,68 +969,47 @@ func (g *Gate) Undo(ctx context.Context, id string, by changes.Admin) error {
 		return ErrNoUndo
 	}
 	change, ok := g.journal.Get(id)
-	switch {
-	case !ok:
+	if !ok {
 		return changes.ErrUnknown
-	case change.Failed != "":
-		return ErrNotMade
-	case change.Undone != nil:
-		return changes.ErrUndone
-	}
-	tool, ok := g.tools[change.Tool]
-	if !ok || tool.Revert == nil {
-		return ErrNoUndo
 	}
 	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
 
-	entry := audit.Entry{Event: "change_undone", Client: change.Client, Tool: change.Tool, Decision: "undo", Approver: by.ID}
-	fail := func(result string, err error) error {
-		entry.Result = result
+	plan, hash, err := g.undoPlan(runCtx, g.core, &change)
+	if errors.Is(err, ErrNotMade) || errors.Is(err, changes.ErrUndone) || errors.Is(err, ErrNoUndo) {
+		// Known from the journal alone: nothing was asked of Home
+		// Assistant, so there is no attempt to record.
+		return err
+	}
+	// An undo that did not take the change back is its own event, so that
+	// the audit view never reads it as a change undone: change_not_undone
+	// where it was refused before anything was written, change_undo_failed
+	// where the write was tried and may in part have landed.
+	entry := audit.Entry{Event: "change_undone", Client: change.Client, Tool: change.Tool, Decision: "undo", Approver: by.ID, RulesHash: hash}
+	fail := func(event, result string, err error) error {
+		entry.Event, entry.Result = event, result
 		if _, auditErr := g.audit.Append(context.WithoutCancel(ctx), entry); auditErr != nil {
 			return fmt.Errorf("%w; and the attempt could not be recorded: %w", err, auditErr)
 		}
 		return err
 	}
-	// The rules are read now: the owner may have named the label in a
-	// rule since. While they are broken, no label is changed back.
-	if tool.Kind == catalog.KindLabel {
-		set, hash, err := g.rules.InForce()
-		entry.RulesHash = hash
-		if err != nil {
-			return fail("not undone: change "+change.ID+": the owner's rules cannot be read, so no label is changed back", ErrRuleLabel)
-		}
-		if slices.Contains(labelsNamed(set), change.Object) {
-			return fail("not undone: change "+change.ID+": the object is a label the owner's rules name", ErrRuleLabel)
-		}
-	}
-	conn := confine(g.core, &tool, back, reads)
-	plan, err := tool.Revert(runCtx, conn, catalog.Recorded{Object: change.Object, Key: change.Key, Before: change.Before, Held: change.Held()})
-	conn.end()
-	if v := conn.violation(); v != nil {
-		return fail("not undone: refused: "+v.Error(), v)
-	}
 	if err != nil {
-		message, _ := redact.String(err.Error())
-		return fail("not undone: "+message, fmt.Errorf("%w: %s", ErrChangedSince, message))
+		var refused *UndeclaredError
+		if errors.As(err, &refused) {
+			return fail("change_not_undone", "not undone: refused: "+refused.Error(), err)
+		}
+		return fail("change_not_undone", "not undone: change "+change.ID+": "+err.Error(), err)
 	}
-	present, err := changes.Hash(plan.Before)
-	if err != nil {
-		return fail("not undone: the present state could not be read", ErrChangedSince)
-	}
-	left, err := changes.Hash(change.Held())
-	if err != nil || present != left || plan.Apply == nil {
-		return fail("not undone: change "+change.ID+": the object has changed since", ErrChangedSince)
-	}
-	conn = confine(g.core, &tool, back, writes)
+	tool := g.tools[change.Tool]
+	conn := confine(g.core, &tool, back, writes)
 	object, _, err := plan.Apply(runCtx, conn)
 	conn.end()
 	if v := conn.violation(); v != nil {
-		return fail("not undone: refused: "+v.Error(), v)
+		return fail("change_undo_failed", "not undone: refused: "+v.Error(), v)
 	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
-		return fail("error: "+message, errors.New(message))
+		return fail("change_undo_failed", "error: "+message, errors.New(message))
 	}
 	note := ""
 	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, by); err != nil {

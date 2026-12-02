@@ -9,7 +9,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/http"
 	"slices"
 	"strings"
 	"time"
@@ -18,7 +17,6 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/content"
-	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -263,10 +261,13 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 			read.items = append(read.items, undecided(item, err))
 			continue
 		}
-		present, err := g.present(ctx, read.core, c)
-		var answered *hacore.StatusError
+		// What an undo would find, by the undo's own check: the card and
+		// the undo cannot disagree on whether the object is as left.
+		runCtx, cancel := context.WithTimeout(ctx, g.timeout)
+		plan, _, err := g.undoPlan(runCtx, read.core, c)
+		cancel()
 		switch {
-		case errors.As(err, &answered) && answered.Status == http.StatusNotFound:
+		case errors.Is(err, ErrGone):
 			// The editor's file no longer holds the object. That alone does
 			// not say Core runs it no more: Core loads every automation,
 			// script and scene of its configuration, packages included, and
@@ -280,14 +281,13 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 			}
 			read.items = append(read.items, item)
 			continue
+		case errors.Is(err, ErrChangedSince) && plan.Before != nil:
+			item.ChangedSince = true
 		case err != nil:
 			read.items = append(read.items, undecided(item, err))
 			continue
 		}
-		item.Present = present
-		now, errNow := changes.Hash(present)
-		held, errHeld := changes.Hash(item.Held)
-		item.ChangedSince = errNow != nil || errHeld != nil || now != held
+		item.Present = plan.Before
 
 		caller, err := callerOf(c.Client)
 		switch {
@@ -299,7 +299,7 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 			read.items = append(read.items, undecided(item, err))
 			continue
 		}
-		named, refusal := g.checkContent(catalog.Kind(c.Kind), present)
+		named, refusal := g.checkContent(catalog.Kind(c.Kind), plan.Before)
 		read.open = append(read.open, writtenPending{at: len(read.items), caller: caller, named: named, refusal: refusal})
 		ids = append(ids, named.Control...)
 		ids = append(ids, named.Read...)
@@ -372,28 +372,6 @@ func settleVanished(items []Written, vanished []int, snap *resolve.Snapshot, err
 		}
 	}
 	return kept
-}
-
-// present reads what Home Assistant holds of the object of the standing
-// change, by the Revert of the tool that made it, on a connection confined
-// to that tool's reading endpoints: what an undo would compare.
-func (g *Gate) present(ctx context.Context, core catalog.Core, c *changes.Change) (json.RawMessage, error) {
-	tool, ok := g.tools[c.Tool]
-	if !ok || tool.Revert == nil {
-		return nil, errors.New("the tool that wrote it is not one this server can read back by")
-	}
-	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
-	defer cancel()
-	conn := confine(core, &tool, back, reads)
-	plan, err := tool.Revert(runCtx, conn, catalog.Recorded{Object: c.Object, Key: c.Key, Before: c.Before, Held: c.Held()})
-	conn.end()
-	if v := conn.violation(); v != nil {
-		return nil, v
-	}
-	if err != nil {
-		return nil, err
-	}
-	return plan.Before, nil
 }
 
 // judgeWritten decides one item that has a present state, in the order a

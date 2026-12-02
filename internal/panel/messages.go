@@ -44,6 +44,10 @@ const (
 	KeyUndoNotUndoable     Key = "error.changes.not_undoable"
 	KeyUndoChangedSince    Key = "error.changes.changed_since"
 	KeyUndoRuleLabel       Key = "error.changes.rule_label"
+	KeyUndoRulesUnread     Key = "error.changes.rules_unread"
+	KeyUndoGone            Key = "error.changes.gone"
+	KeyUndoInUse           Key = "error.changes.in_use"
+	KeyUndoUnchecked       Key = "error.changes.unchecked"
 	KeyUndoFailed          Key = "error.changes.failed"
 	KeyDecisionUnrecorded  Key = "error.decision_unrecorded"
 	KeyCallDecisionUnnamed Key = "error.approvals.unnamed"
@@ -120,6 +124,10 @@ var english = map[Key]string{
 	KeyUndoNotUndoable:     "Not undone: this change cannot be undone by this server.",
 	KeyUndoChangedSince:    "Not undone: the object has changed since.",
 	KeyUndoRuleLabel:       "Not undone: the object is a label the owner's rules name, which ha-airlock does not change.",
+	KeyUndoRulesUnread:     "Not undone: the owner's rules cannot be read, so no label is changed back.",
+	KeyUndoGone:            "Not undone: Home Assistant does not find the object any more.",
+	KeyUndoInUse:           "Not undone: the object is still in use.",
+	KeyUndoUnchecked:       "Not undone: the object could not be read from Home Assistant.",
 	KeyUndoFailed:          "The undo reported a problem.",
 	KeyDecisionUnrecorded:  "The decision could not be recorded and did not take effect.",
 	KeyCallDecisionUnnamed: "The page sent an incomplete request. Reload it.",

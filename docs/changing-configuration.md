@@ -256,15 +256,25 @@ Undo works only if the helper is still as "After" shows it. "After" in
 this list is what Home Assistant held once the change was made, read
 back by ha-airlock; where Home Assistant fills in a default, it shows
 more than was asked for. If someone
-has changed it since, nothing is written and the page says so. Whether
-that is the case is checked when you press the button.
+has changed it since, nothing is written and the page says so.
+
+The list checks this for the changes it shows, made and not undone, by
+the same reading the undo makes, and it only reads. It offers the undo
+where the object is as the change left it, and names why it does not
+otherwise: the object has changed since, Home Assistant does not find
+it any more, it is still in use, it is a label the rules name, the rules
+cannot be read, or the change cannot be taken back as the object is now. Where Home Assistant could not be read,
+the undo is offered and the list says the check failed. The undo reads
+again when you press it, so it never writes what it has not just
+compared.
 
 Only an administrator can undo, on this page. An application cannot: if
 it wants a change back, it asks for the opposite change and waits for your
 approval. Undo also works while the kill switch is engaged. Every undo
-that reached Home Assistant, and every one refused because the object
-has changed since or is a label the rules name, is in the audit log with
-your user. An undo of a change the journal does not hold, that was not
+that reached Home Assistant, and every one refused after the rules or
+Home Assistant were read, is in the audit log with your user: an undo
+made as `change_undone`, one refused before it wrote as
+`change_not_undone`, and one whose write failed as `change_undo_failed`. An undo of a change the journal does not hold, that was not
 made or was undone already is refused without an audit record; the App's
 log notes it with your user. The journal records an undo with your user
 id and the name Home Assistant shows for you, and the card names you by

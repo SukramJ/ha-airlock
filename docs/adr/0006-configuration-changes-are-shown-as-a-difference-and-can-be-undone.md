@@ -127,8 +127,15 @@ the two differ for every helper domain whose schema has a default. The
 journal keeps both. If the state cannot be read back, the change stands,
 the audit record says so, and the undo compares against the state asked
 for. That is
-checked when the undo is asked for, not when the page is drawn; if the
-object has changed since, nothing is written and the page says so. The
+checked when the undo is asked for; if the
+object has changed since, nothing is written and the page says so.
+*Amended 2026-12-02 (0.39.1-dev):* the list also runs that same check,
+read-only and only for the changes it shows, and offers the undo only
+where it finds the object as left or cannot read Home Assistant; the
+undo checks again when it is asked for. The list had offered undos the
+server refused, for an object Home Assistant no longer held. An undo
+refused before it wrote is the audit event `change_not_undone`, one
+whose write failed `change_undo_failed`. The
 undo asks neither the policy nor for an approval, and works while the
 kill switch is engaged. An undo is an audit
 record with the administrator's user id. A write that failed after it was

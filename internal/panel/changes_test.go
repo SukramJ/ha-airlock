@@ -23,8 +23,24 @@ import (
 // was asked to undo.
 type fakeChanges struct {
 	list   []changes.Change
+	checks map[string]gate.UndoCheck
+	asked  [][]string
 	undone []string
 	err    error
+}
+
+// CheckUndo answers what checks holds, and as left for every other change.
+func (f *fakeChanges) CheckUndo(_ context.Context, ids []string) map[string]gate.UndoCheck {
+	f.asked = append(f.asked, ids)
+	out := map[string]gate.UndoCheck{}
+	for _, id := range ids {
+		c, ok := f.checks[id]
+		if !ok {
+			c = gate.UndoCheck{State: gate.UndoAsLeft}
+		}
+		out[id] = c
+	}
+	return out
 }
 
 func (f *fakeChanges) List() []changes.Change { return f.list }
@@ -178,5 +194,54 @@ func TestUndoAnswersWhatTheJournalSays(t *testing.T) {
 		if err := json.Unmarshal(data, &answer); err != nil || answer.Key != c.key || answer.Detail != c.detail {
 			t.Errorf("%s: the answer does not say why: %s", name, data)
 		}
+	}
+}
+
+// The list offers an undo by what the undo's check found for the changes
+// it shows, made and not taken back, and only for those: as left and
+// unchecked are offered, every other state is not, and each carries the
+// state and why; a failed or undone change is not checked.
+func TestChangesOfferUndoByTheUndosCheck(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	at := time.Date(2026, 12, 2, 9, 30, 0, 0, time.UTC)
+	made := func(id string) changes.Change {
+		return changes.Change{ID: id, Time: at, Client: "c", Tool: "input_boolean_update", Kind: "helper", Object: "input_boolean." + id, Before: json.RawMessage(`{"name":"A"}`), After: json.RawMessage(`{"name":"B"}`)}
+	}
+	failed, undone := made("failed"), made("undone")
+	failed.Failed, undone.Undone = "refused", &changes.Undo{By: "admin-id", Time: at}
+	f.changes.list = []changes.Change{made("left"), made("unread"), made("gone"), made("edited"), failed, undone}
+	f.changes.checks = map[string]gate.UndoCheck{
+		"unread": {State: gate.UndoUnchecked, Detail: "timeout"},
+		"gone":   {State: gate.UndoGone, Detail: "404"},
+		"edited": {State: gate.UndoChangedSince, Detail: "hash"},
+	}
+
+	status, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/changes", "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %s", status, data)
+	}
+	var got struct {
+		Items []struct {
+			ID          string `json:"id"`
+			Undoable    bool   `json:"undoable"`
+			Check       string `json:"check"`
+			CheckDetail string `json:"check_detail"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("%s: %v", data, err)
+	}
+	want := map[string]string{
+		"left": "true as_left ", "unread": "true unchecked timeout", "gone": "false gone 404",
+		"edited": "false changed_since hash", "failed": "false  ", "undone": "false  ",
+	}
+	for _, c := range got.Items {
+		if line := fmt.Sprintf("%t %s %s", c.Undoable, c.Check, c.CheckDetail); line != want[c.ID] {
+			t.Errorf("%s: %q, want %q", c.ID, line, want[c.ID])
+		}
+	}
+	if len(got.Items) != len(want) || len(f.changes.asked) != 1 || strings.Join(f.changes.asked[0], ",") != "left,unread,gone,edited" {
+		t.Fatalf("checked %v for %d items", f.changes.asked, len(got.Items))
 	}
 }
