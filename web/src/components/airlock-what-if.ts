@@ -5,6 +5,7 @@ import { LitElement, css, html, nothing } from "lit";
 
 import { getCallers, getTools, postWhatIf, type Client, type Tool, type WhatIf } from "../api.js";
 import { t } from "../i18n/index.js";
+import { classLabel } from "../labels.js";
 import { cellStyles, renderCell } from "./cell.js";
 
 // A placeholder for each JSON Schema type, so that the arguments start as an
@@ -251,7 +252,7 @@ export class AirlockWhatIf extends LitElement {
       <form @submit=${this.onSubmit}>
         <div class="row">
           <label
-            >${t("common.label.client")}
+            >${t("common.label.application")}
             <select @change=${this.onClient}>
               ${this.clients.map(
                 (c) =>
@@ -311,7 +312,7 @@ export class AirlockWhatIf extends LitElement {
             <dd><code>${a.object}</code></dd>`
         : nothing}
       <dt>${t("common.label.tool")}</dt>
-      <dd>${a.tool.name} (${a.tool.tier || "—"}, ${a.tool.class || "—"})</dd>
+      <dd>${a.tool.name} (${a.tool.tier || "—"}, ${a.tool.class ? classLabel(a.tool.class) : "—"})</dd>
       <dt>${t("common.label.profile")}</dt>
       <dd>${a.client.profile}</dd>
       <dt>${t("common.label.rules")}</dt>

@@ -134,13 +134,13 @@ func Presets() []Named {
 	return []Named{
 		{
 			ID: "read-everything", Name: "Read everything",
-			Description: "Every client reads every entity and diagnoses the system. A denial of reading an entity " +
-				"does not reach its name in the free text of a diagnosis.",
+			Description: "Every application reads every entity and diagnoses the system. Denying the reading of an entity " +
+				"does not remove its name from the free text of a diagnosis.",
 			Rules: Preset(),
 		},
 		{
 			ID: "control-lights-and-switches", Name: "Control lights and switches",
-			Description: "Every client switches every light and every switch, without asking.",
+			Description: "Every application switches every light and every switch, without asking.",
 			Rules: []rules.Rule{{
 				ID: "control-lights-and-switches", Name: "Control lights and switches", Enabled: true,
 				Subject: rules.Selector{Domains: []string{"light", "switch"}},
@@ -150,7 +150,7 @@ func Presets() []Named {
 		},
 		{
 			ID: "configure-helpers", Name: "Configure helpers",
-			Description: "Every client may propose a change to a helper; each one waits for your approval.",
+			Description: "Every application may propose a change to a helper; each one waits for your approval.",
 			Rules: []rules.Rule{{
 				ID: "configure-helpers", Name: "Configure helpers", Enabled: true,
 				Subject: rules.Selector{All: true},

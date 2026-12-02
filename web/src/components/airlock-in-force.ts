@@ -11,13 +11,15 @@ import {
   type ClassName,
   type Client,
   type Explain,
+  type FacetValue,
   type InForce,
   type ListAnswer,
   type Row,
 } from "../api.js";
 import { t } from "../i18n/index.js";
+import { classLabel, effectLabel } from "../labels.js";
 import { listStyles, type Facet } from "./airlock-list.js";
-import { cellStyles, renderCell } from "./cell.js";
+import { cellStyles, renderCell, renderEffect } from "./cell.js";
 
 // areaLabel names an area as the owner knows it and by the id every rule
 // selects on: a name may equal another area's id, so the id is always shown.
@@ -234,7 +236,7 @@ export class AirlockInForce extends LitElement {
     return html`
       <form @submit=${(e: Event) => e.preventDefault()}>
         <label class="control"
-          >${t("common.label.client")}
+          >${t("common.label.application")}
           <select @change=${(e: Event) => this.onChoice(e, "client")}>
             ${this.clients.map(
               (c) =>
@@ -247,7 +249,7 @@ export class AirlockInForce extends LitElement {
         <label class="control"
           >${t("in_force.label.class")}
           <select @change=${(e: Event) => this.onChoice(e, "class")}>
-            ${classNames.map((c) => html`<option value=${c} ?selected=${c === this.klass}>${c}</option>`)}
+            ${classNames.map((c) => html`<option value=${c} ?selected=${c === this.klass}>${classLabel(c)}</option>`)}
           </select>
         </label>
         <label class="control"
@@ -266,6 +268,7 @@ export class AirlockInForce extends LitElement {
         layout="columns"
         .empty=${t("in_force.no_entity")}
         .facets=${facets}
+        .facetLabel=${(facet: string, v: FacetValue) => (facet === "effect" && v.value ? effectLabel(v.value) : "")}
         .extra=${this.extra()}
         .fetch=${this.fetchList}
         .key=${(r: unknown) => (r as Row).entity_id}
@@ -346,12 +349,12 @@ export class AirlockInForce extends LitElement {
           return nothing;
         }
         const matches = x.matches[c] ?? [];
-        return html`<h4>${c}: ${renderCell(cell)}</h4>
+        return html`<h4>${classLabel(c)}: ${renderCell(cell)}</h4>
           ${matches.length === 0
             ? html`<p class="absent">${t("in_force.no_rule")}</p>`
             : html`<ul>
                 ${matches.map(
-                  (m) => html`<li><code>${m.rule}</code>: ${m.effect}</li>`,
+                  (m) => html`<li><code>${m.rule}</code>: ${renderEffect(m.effect)}</li>`,
                 )}
               </ul>`}`;
       })}

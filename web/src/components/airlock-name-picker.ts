@@ -3,7 +3,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { t } from "../i18n/index.js";
+import { t, tn } from "../i18n/index.js";
 import { getNamed, getNames, type NameItem } from "../rules/api.js";
 import type { SelectorList } from "../rules/rule-text.js";
 
@@ -237,7 +237,7 @@ export class AirlockNamePicker extends LitElement {
                 ${unknown
                   ? html`<small>${t("rules.form.unknown")}</small>`
                   : n
-                    ? html`<small>${t("rules.form.count", { count: n.count })}</small>`
+                    ? html`<small>${tn("rules.form.count", n.count)}</small>`
                     : nothing}
                 <button
                   aria-label=${t("rules.form.remove", { id })}
@@ -264,7 +264,7 @@ export class AirlockNamePicker extends LitElement {
                 html`<li>
                   <button @click=${() => this.add(item)}>
                     ${item.name || item.id} ${item.name ? html`<span class="id">${item.id}</span>` : nothing}
-                    · ${t("rules.form.count", { count: item.count })}
+                    · ${tn("rules.form.count", item.count)}
                   </button>
                 </li>`,
             )}

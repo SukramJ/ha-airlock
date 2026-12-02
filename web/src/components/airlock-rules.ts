@@ -19,11 +19,13 @@ import {
   type WrittenWould,
   type Client,
 } from "../api.js";
-import { t } from "../i18n/index.js";
+import { known, t, tn } from "../i18n/index.js";
+import { classLabel, effectLabel, kindLabel } from "../labels.js";
 import { getClasses, type ClassOffered } from "../rules/api.js";
 import * as rt from "../rules/rule-text.js";
 
 import "./airlock-rule-form.js";
+import { effectStyles, renderEffect } from "./cell.js";
 
 // resetRule is the name of the one rule a reset leaves, as the server
 // names it; it is the server's text, so it is not translated.
@@ -41,8 +43,20 @@ function summary(r: Rule): string {
     : r.clients.profile
       ? t("rules.whom.profile", { profile: r.clients.profile })
       : t("rules.whom.every");
-  const line = t("rules.summary", { name: r.name, id: r.id, effect: r.effect, classes: r.classes.join(", "), whom });
+  const line = t("rules.summary", {
+    name: r.name || r.id,
+    effect: effectLabel(r.effect),
+    classes: r.classes.map(classLabel).join(", "),
+    whom,
+  });
   return r.enabled ? line : t("rules.summary.off", { summary: line });
+}
+
+// presetText is a preset's name or description in the page's language, by
+// its id; a preset the page has no text for keeps the server's.
+function presetText(p: Preset, field: "name" | "description"): string {
+  const key = `preset.${p.id}.${field}`;
+  return known(key) ? t(key) : p[field];
 }
 
 // listKey names a selector list in the page's language.
@@ -137,6 +151,7 @@ export class AirlockRules extends LitElement {
   }
 
   static override styles = css`
+    ${effectStyles}
     :host {
       display: block;
     }
@@ -328,21 +343,6 @@ export class AirlockRules extends LitElement {
       font-size: 12px;
       background: color-mix(in srgb, var(--warning-color) 20%, transparent);
     }
-    .effect {
-      display: inline-block;
-      border-radius: 999px;
-      padding: 0 8px;
-      font-size: 12px;
-    }
-    .effect.allow {
-      background: color-mix(in srgb, var(--success-color) 20%, transparent);
-    }
-    .effect.ask {
-      background: color-mix(in srgb, var(--warning-color) 20%, transparent);
-    }
-    .effect.deny {
-      background: color-mix(in srgb, var(--error-color) 20%, transparent);
-    }
     .bar {
       position: sticky;
       bottom: 0;
@@ -454,7 +454,7 @@ export class AirlockRules extends LitElement {
     this.confirm = "";
     try {
       const done = await postApply(this.set.hash, this.checkedText, c.shown);
-      this.message = t("rules.done.applied", { count: done.count });
+      this.message = tn("rules.done.applied", done.count);
       this.failure = "";
       this.changed();
       await this.load(true);
@@ -567,7 +567,7 @@ export class AirlockRules extends LitElement {
     const form = this.mode === "form" && parsed !== undefined;
     return html`
       <div class="toolbar">
-        <p>${t("rules.in_force", { count: s.count })}</p>
+        <p>${tn("rules.in_force", s.count)}</p>
         <span class="grow"></span>
         <div class="seg" role="group" aria-label=${t("rules.mode.label")}>
           <button aria-pressed=${this.mode === "form"} @click=${() => (this.mode = "form")}>${t("rules.mode.form")}</button>
@@ -633,7 +633,7 @@ export class AirlockRules extends LitElement {
       }
     }
     const removed = [...before.keys()].filter((id) => !ids.has(id)).length;
-    return t("rules.bar.summary", { changed, removed });
+    return tn("rules.bar.summary", changed, { removed });
   }
 
   // rewrite writes the parsed draft back into the draft text after an edit
@@ -683,17 +683,19 @@ export class AirlockRules extends LitElement {
         />
         <select aria-label=${t("rules.filter.effect")} @change=${(e: Event) => (this.effectShown = (e.target as HTMLSelectElement).value)}>
           <option value="">${t("rules.filter.effect_all")}</option>
-          ${rt.effects.map((e) => html`<option value=${e} ?selected=${this.effectShown === e}>${e}</option>`)}
+          ${rt.effects.map((e) => html`<option value=${e} ?selected=${this.effectShown === e}>${effectLabel(e)}</option>`)}
         </select>
         <select aria-label=${t("rules.filter.class")} @change=${(e: Event) => (this.classShown = (e.target as HTMLSelectElement).value)}>
           <option value="">${t("rules.filter.class_all")}</option>
-          ${this.offered.map((c) => html`<option value=${c.class} ?selected=${this.classShown === c.class}>${c.class}</option>`)}
+          ${this.offered.map(
+            (c) => html`<option value=${c.class} ?selected=${this.classShown === c.class}>${classLabel(c.class)}</option>`,
+          )}
         </select>
         <label class="check">
           <input type="checkbox" .checked=${this.changedOnly} @change=${(e: Event) => (this.changedOnly = (e.target as HTMLInputElement).checked)} />
           ${t("rules.filter.changed")}
         </label>
-        <span class="note">${t("rules.filter.count", { shown: shown.length, total: parsed.rules.length })}</span>
+        <span class="note">${tn("rules.filter.count", parsed.rules.length, { shown: shown.length })}</span>
       </div>
       <div class="split">
         <div class="scroll table">
@@ -751,7 +753,7 @@ export class AirlockRules extends LitElement {
       return parts.join(" · ");
     };
     const except = selects("except");
-    return html`<tr class=${id === this.selected ? "selected" : r["enabled"] === true ? "" : "off"}>
+    return html`<tr class=${id === this.selected ? "selected" : r["enabled"] === true ? "" : "off"} title=${id}>
       <td>
         <input
           type="checkbox"
@@ -766,11 +768,11 @@ export class AirlockRules extends LitElement {
       <td>
         <button class="link" @click=${() => (this.selected = id)}>${rt.text(r, "name") || id}</button>
         ${mark ? html`<span class="draft">${mark}</span>` : nothing}
-        <div class="id">${id} · ${whom}</div>
+        <div class="id">${whom}</div>
       </td>
       <td>${selects("subject") || "—"}${except ? html`<div class="note">${t("rules.column.except", { except })}</div>` : nothing}</td>
-      <td>${rt.classes(r).join(", ")}</td>
-      <td><span class="effect ${rt.text(r, "effect")}">${rt.text(r, "effect")}</span></td>
+      <td>${rt.classes(r).map(classLabel).join(", ")}</td>
+      <td>${renderEffect(rt.text(r, "effect"))}</td>
     </tr>`;
   }
 
@@ -841,14 +843,14 @@ export class AirlockRules extends LitElement {
     // reason is shown in place of a move from one state to another.
     if (w.state === "undecided") {
       return html`<li>
-        ${t("written.title", { kind: w.kind, what })}:
+        ${t("written.title", { kind: kindLabel(w.kind), what })}:
         ${t("rules.written.undecided", { reason: w.reason ?? "" })}
         ${w.place ? html`<br /><small>${t("written.at", { place: w.place })}</small>` : nothing}
         <br /><small>${w.client_name ? `${w.client_name} (${w.client})` : w.client}</small>
       </li>`;
     }
     return html`<li>
-      ${t("written.title", { kind: w.kind, what })}: ${t(`rules.written.state.${w.from}`)} →
+      ${t("written.title", { kind: kindLabel(w.kind), what })}: ${t(`rules.written.state.${w.from}`)} →
       <span class=${to}>${t(`rules.written.state.${w.state}`)}</span>
       ${w.rules.length > 0 ? html`<br /><small>${t("rules.written.rules", { rules: w.rules.join(", ") })}</small>` : nothing}
       ${w.place ? html`<br /><small>${t("written.at", { place: w.place })}</small>` : nothing}
@@ -892,9 +894,9 @@ export class AirlockRules extends LitElement {
     const more = e.count - e.examples.length;
     return html`<tr>
       <td>${e.client.id} <small>(${e.client.profile})</small></td>
-      <td>${e.class}</td>
-      <td>${e.from}</td>
-      <td class=${e.loosens ? "loosens" : ""}>${e.to}</td>
+      <td>${classLabel(e.class)}</td>
+      <td>${effectLabel(e.from)}</td>
+      <td class=${e.loosens ? "loosens" : ""}>${effectLabel(e.to)}</td>
       <td>
         ${more > 0
           ? t("rules.effects.more", { count: e.count, examples: e.examples.join(", "), more })
@@ -912,7 +914,7 @@ export class AirlockRules extends LitElement {
       ${this.presets.map(
         (p) =>
           html`<p>
-            <strong>${p.name}</strong>: ${p.description}<br />
+            <strong>${presetText(p, "name")}</strong>: ${presetText(p, "description")}<br />
             <button ?disabled=${this.busy} @click=${() => this.addPreset(p)}>${t("rules.presets.add")}</button>
           </p>`,
       )}`;

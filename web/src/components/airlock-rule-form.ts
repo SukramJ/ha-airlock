@@ -6,6 +6,7 @@ import { repeat } from "lit/directives/repeat.js";
 
 import type { Client } from "../api.js";
 import { t, type Key } from "../i18n/index.js";
+import { classLabel, effectLabel } from "../labels.js";
 import type { ClassOffered } from "../rules/api.js";
 import * as rt from "../rules/rule-text.js";
 
@@ -333,7 +334,7 @@ export class AirlockRuleForm extends LitElement {
                 this.edited();
               }}
             />
-            ${c}
+            ${classLabel(c)}
           </label>`,
         )}
       </div>
@@ -359,7 +360,7 @@ export class AirlockRuleForm extends LitElement {
               this.edited();
             }}
           >
-            ${e}${takes(e) ? "" : " *"}
+            ${effectLabel(e)}${takes(e) ? "" : " *"}
           </button>`,
         )}
       </div>

@@ -3,6 +3,7 @@
 
 import { de } from "./de.js";
 import { en } from "./en.js";
+import { counted, fill, type PluralBase } from "./plural.js";
 
 export type Key = keyof typeof en;
 
@@ -25,13 +26,13 @@ export function known(key: string): key is Key {
 // replaced by its parameter. A parameter that is not given leaves its
 // placeholder visible, so a missing value shows instead of vanishing.
 export function t(key: Key, params?: Record<string, string | number>): string {
-  const text = table[key];
-  if (params === undefined) {
-    return text;
-  }
-  return text.replace(/\{(\w+)\}/g, (whole, name: string) =>
-    Object.hasOwn(params, name) ? String(params[name]) : whole,
-  );
+  return fill(table[key], params);
+}
+
+// tn returns the text that counts: the form of key for count in the page's
+// language ("1 Entität", "2 Entitäten"), with {count} and params filled.
+export function tn(key: PluralBase<typeof en>, count: number, params?: Record<string, string | number>): string {
+  return counted(table, lang, key, count, params);
 }
 
 const formatter = new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeStyle: "medium" });

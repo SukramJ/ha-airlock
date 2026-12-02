@@ -583,6 +583,20 @@ All notable changes to ha-airlock are recorded here. The format follows
   `api/v1/written` answers `items` and is paged; `api/v1/in-force`
   answers `items` (was `rows`). `make web` runs the page's tests with
   Node's own test runner, without a new dependency (0.38.0-dev).
+- The page speaks the owner's words, not the developer's: the draft is
+  "changes not applied", the class of a call its "type of access",
+  "Rules in force" is "What an application may do", "What if" is "Test a
+  call", the kill switch "Halted", a hash a "checksum", a flagged item
+  "no longer allowed"; a rule is deleted with "Delete rule", which takes
+  effect on "Apply". Effects, types of access, kinds of configuration and
+  the audit log's events and decisions are shown in the page's language
+  ("Erlauben / Nachfragen / Ablehnen"); the rules store `allow`, `ask`,
+  `deny` unchanged. Presets are shown in the page's language by their id.
+  A count has its singular ("1 Entität"). The undo's warning names the
+  object by its kind and name, the header no longer shows the version and
+  the rules' checksum (Settings does), and a request the page itself sent
+  incomplete says to reload the page. The server's English texts of those
+  keys changed with the page's (0.39.0-dev).
 
 - The journal of changes no longer cuts a change of a scene, a script or
   an automation that was made and not undone: what it wrote runs, or runs

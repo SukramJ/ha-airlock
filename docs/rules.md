@@ -24,8 +24,12 @@ for every client), and records it.
 
 The view **Rules** of the page shows the rules as a table: each rule
 with its name, whom it is for, what it applies to, its classes and its
-effect, switched on or off. A search and filters by effect, class and
-"only what the draft changes" narrow the table; they change nothing.
+effect, switched on or off. Effects and classes are shown in the page's
+language ("Allow", "Ask first", "Deny"; "Read", "Control", "Change
+helpers"); the rules store `allow`, `ask`, `deny` and the class ids
+unchanged, and **Text** shows them so. A search and filters by effect,
+type of access and "Only what is not applied" narrow the table; they
+change nothing.
 Choosing a rule opens it in a form beside the table: its name, whether
 it is switched on, whom it is for (every application, a profile or one
 application), what it applies to and what it leaves out, its classes and
@@ -40,9 +44,12 @@ is switched off and denies, so an unfinished rule opens nothing.
 Every edit in the form is an edit of one draft, the rule set as JSON,
 which **Text** shows and edits directly; the form keeps every field it
 does not know, so the server refuses it instead of the form dropping
-it. The draft lives in the page while it is open, is marked in the
-navigation and is never stored; a bar below the table says what it
-changes and offers **Discard**, **Check** and **Apply**. The draft as
+it. The draft lives in the page while it is open, is marked "not
+applied" in the navigation and is never stored; a bar below the table,
+"Changes not applied", says what it changes and offers **Discard
+changes**, **Check** and **Apply**. **Delete rule** in the form takes
+a rule out of the draft; like every edit it takes effect only on
+**Apply**. The draft as
 text:
 
 ```json
@@ -75,14 +82,14 @@ what the draft would change:
   names, switched on or not, and the draft takes that away;
 - for every approved client, the entities whose decision moves from one
   effect to another, per class of call, counted, with up to ten of them
-  named. This is decided as the page's "Rules in force" decides, over one
+  named. This is decided as the page's "What an application may do" decides, over one
   reading of Home Assistant; when Home Assistant cannot be read the page
   says so and shows the rules' difference alone. Tools that name no entity
   appear in the rules' difference only;
 - of the scenes, scripts and automations ha-airlock wrote that still
-  stand (`docs/changing-configuration.md`, *What ha-airlock wrote that
-  acts*), each one the draft would decide otherwise than the rules in
-  force: from allowed to flagged or back, with the draft's rule and the
+  stand (`docs/changing-configuration.md`, *Written to Home Assistant*),
+  each one the draft would decide otherwise than the rules in
+  force: from allowed to no longer allowed or back, with the draft's rule and the
   place in the configuration. Both sets are decided over one reading of
   Home Assistant; when it cannot be read the page says so rather than
   list nothing, and an item it could not decide is listed with why. This is shown only: it asks for no second press, and
@@ -94,7 +101,7 @@ it only with what its check answered for exactly that text against exactly
 the rules in force: a check made before the rules changed does not count.
 
 **Presets** add rules to the draft, which is then checked and applied like
-any other: "Read everything" (`read` and `diagnose` for every client),
+any other. The page shows each in its own language by the preset's id: "Read everything" (`read` and `diagnose` for every client),
 "Control lights and switches" (`control` of the domains `light` and
 `switch`, `allow`, every client) and "Configure helpers" (`configure:helper`,
 `ask`, every client).
@@ -278,15 +285,15 @@ Home Assistant no longer has shows it. Floors and labels are read from
 their registries, so one that nothing carries yet is offered too. The
 names are shown only: a rule holds ids, and the decision reads ids.
 
-## Asking what if
+## Testing a call
 
-The view **Access → What if** takes an approved client, a tool of the
+The view **Access → Test a call** takes an approved client, a tool of the
 catalogue and its arguments as JSON, and says what the gate would do with
 that call now. The gate passes the call's own steps up to the approval:
 the tool, the rules over the subjects as Home Assistant's registries
 place them, the checks of the arguments, and for a change of
 configuration its plan, which reads what is there now, and the checks on
-the plan. So the answer covers what a cell of "Rules in force" cannot: an
+the plan. So the answer covers what a cell of "What an application may do" cannot: an
 `area_id` that moves an entity into an area a rule denies, a tool of the
 wrong domain, a helper kept in YAML, a label a rule names.
 

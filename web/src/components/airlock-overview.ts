@@ -4,7 +4,8 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { getApprovals, getAudit, getRuleSet, getWritten, type AuditRecord } from "../api.js";
-import { formatTime, t, utcTitle } from "../i18n/index.js";
+import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
+import { decisionLabel, eventLabel } from "../labels.js";
 import "./airlock-approvals.js";
 import "./airlock-card.js";
 
@@ -179,11 +180,11 @@ export class AirlockOverview extends LitElement {
         ><span class="number">${n}</span><span class="label">${label}</span></a
       >`;
     return html`<div class="tiles">
-      ${tile("#/approvals", c.waiting, t("overview.waiting"), c.waiting > 0)}
-      ${tile("#/activity/written?state=flagged", c.flagged, t("overview.flagged", { total: c.written }), c.flagged > 0)}
-      ${tile("#/activity/audit?event=tool_call", c.calls, t("overview.calls"))}
-      ${tile("#/activity/audit?event=tool_call&decision=deny", c.denied, t("overview.denied"))}
-      ${tile("#/rules", c.rules, t("overview.rules"))}
+      ${tile("#/approvals", c.waiting, tn("overview.waiting", c.waiting), c.waiting > 0)}
+      ${tile("#/activity/written?state=flagged", c.flagged, tn("overview.flagged", c.flagged, { total: c.written }), c.flagged > 0)}
+      ${tile("#/activity/audit?event=tool_call", c.calls, tn("overview.calls", c.calls))}
+      ${tile("#/activity/audit?event=tool_call&decision=deny", c.denied, tn("overview.denied", c.denied))}
+      ${tile("#/rules", c.rules, tn("overview.rules", c.rules))}
     </div>`;
   }
 
@@ -196,9 +197,9 @@ export class AirlockOverview extends LitElement {
         (r) =>
           html`<li>
             <span title=${utcTitle(r.time)}>${formatTime(r.time)}</span>
-            <span>${r.event}${r.client ? html`<br /><small>${r.client}</small>` : nothing}</span>
+            <span>${eventLabel(r.event)}${r.client ? html`<br /><small>${r.client}</small>` : nothing}</span>
             <span>${r.tool ?? ""}</span>
-            <span class=${r.decision === "deny" ? "deny" : ""}>${r.decision ?? ""}</span>
+            <span class=${r.decision === "deny" ? "deny" : ""}>${r.decision ? decisionLabel(r.decision) : ""}</span>
           </li>`,
       )}
     </ul>`;

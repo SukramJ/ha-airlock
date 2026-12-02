@@ -277,9 +277,9 @@ for example because it does not load `scenes.yaml`, `scripts.yaml` or
 listed as "written, but not confirmed": it was made, and undo deletes it
 by its key.
 
-## What ha-airlock wrote that acts
+## Written to Home Assistant
 
-Beside the changes, **Activity → What ha-airlock wrote** lists
+Beside the changes, **Activity → Written to Home Assistant** lists
 each scene, script and automation whose newest change through ha-airlock
 was made and not undone. It reads what Home Assistant holds of each now,
 as an undo would, and decides it as a repeated write of that state would
@@ -290,7 +290,7 @@ names, by the same check a write passes. Each item is one of:
 
 - **allowed**, with the entities it names, what it does with each, and
   the rules that allowed them;
-- **flagged**: the rules in force would refuse it, with the rule or the
+- **no longer allowed** (`flagged` in the API): the rules in force would refuse it, with the rule or the
   reason and the place in the configuration. The place is that of the
   use the rule refuses: an automation that triggers on a helper and
   switches it is flagged at the action once control of the helper is
@@ -315,9 +315,9 @@ found by the entity id it recorded. The change stays in the
 journal either way, so an object that comes back, for example from a
 restored backup, is listed and decided again.
 
-Flagged items come first; the navigation, the overview, the tab and a
-notice above every view say how many there are. A flag changes nothing in Home Assistant: a
-flagged automation keeps running until you undo it or change it. Where
+Items no longer allowed come first; the navigation, the overview, the tab and a
+notice above every view say how many there are. "No longer allowed" changes nothing in Home Assistant: such an
+automation keeps running until you undo it or change it. Where
 the object was changed in Home Assistant since ha-airlock wrote it, the
 card says so, names the fields that differ and shows them as written and
 as they are now; undo is not offered, because it would be refused. Home
@@ -325,7 +325,8 @@ Assistant's editor, for example, saves an empty `description` where none
 was set, so a rename there and back still counts as changed. Otherwise
 **Undo** takes back the standing change, as in the changes card: the
 first press says what the undo does in Home Assistant (deletes the
-object, or restores it as it was), the second does it.
+object, or restores it as it was), naming the object by its kind and
+name, the second does it.
 
 The card is read when the page opens, with **Check again**, when the
 rules in force change and after an undo in this card or the changes

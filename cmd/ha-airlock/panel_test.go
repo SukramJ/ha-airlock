@@ -404,14 +404,14 @@ func TestServedPageMountsTheWrittenCard(t *testing.T) {
 	}
 	for _, want := range []string{
 		`<airlock-written .rulesHash=`, `customElements.define("airlock-written"`, `"api/v1/written"`, `view="written"`,
-		`"written.state.flagged":"flagged: the rules in force would refuse it"`,
-		`"written.state.flagged":"markiert: die geltenden Regeln würden es verweigern"`,
+		`"written.state.flagged":"no longer allowed: the rules in force would refuse it"`,
+		`"written.state.flagged":"nicht mehr erlaubt: die geltenden Regeln würden es verweigern"`,
 	} {
 		if !strings.Contains(got.body, want) {
 			t.Errorf("the served page lacks %s", want)
 		}
 	}
-	if !drawsText(got.body, "written.note", `"Scenes, scripts and automations ha-airlock wrote that still stand`) {
+	if !drawsText(got.body, "written.note", `'Scenes, scripts and automations ha-airlock wrote that still stand`) {
 		t.Error("the served page does not draw written.note")
 	}
 }
@@ -435,24 +435,26 @@ func TestServedPageDrawsTheWrittenChecksUndoConfirmationAndFlaggedCount(t *testi
 		`<airlock-written .rulesHash=${this.status?.rules_hash} .revision=${this.revision}`,
 		`<airlock-changes .revision=${this.revision}`,
 		`"airlock-changes-changed"`, `"airlock-written-flagged"`,
-		`"changes.undo.deletes":"Rückgängig machen löscht {what} in Home Assistant."`,
+		`"changes.undo.deletes":"Rückgängig machen löscht in Home Assistant: {what}."`,
 	} {
 		if !strings.Contains(got.body, want) {
 			t.Errorf("the served page lacks %s", want)
 		}
 	}
 	for key, english := range map[string]string{
-		"rules.written.some":          `"What ha-airlock wrote that this draft decides otherwise:"`,
-		"rules.written.unread":        `"What ha-airlock wrote could not be decided under this draft`,
+		"rules.written.some":          `"What ha-airlock wrote that these changes decide otherwise:"`,
+		"rules.written.unread":        `"What ha-airlock wrote could not be decided under these changes`,
 		"rules.written.undecided":     `"could not be decided: {reason}"`,
-		"changes.undo.deletes":        `"Undo deletes {what} in Home Assistant."`,
+		"changes.undo.deletes":        `"Undo deletes this in Home Assistant: {what}."`,
 		"changes.button.undo_confirm": `"Confirm undo"`,
-		"written.flagged_count":       `"{count} flagged"`,
-		"app.notice.flagged":          `"{count} of what ha-airlock wrote would be refused`,
+		"written.flagged_count":       `"{count} no longer allowed"`,
 	} {
 		if !drawsText(got.body, key, english) {
 			t.Errorf("the served page does not draw %s", key)
 		}
+	}
+	if !drawsCounted(got.body, "app.notice.flagged", `"{count} items ha-airlock wrote are no longer allowed`) {
+		t.Error("the served page does not draw app.notice.flagged")
 	}
 }
 
@@ -556,7 +558,7 @@ func TestServedPageEditsTheRules(t *testing.T) {
 		"rules.button.apply_confirm": `"Press again to apply`,
 		"rules.button.accept":        `"Accept these rules"`,
 		"rules.button.reset":         `'Reset to "{name}"'`,
-		"rules.presets.add":          `"Add to the draft"`,
+		"rules.presets.add":          `"Add"`,
 	} {
 		if !drawsText(got.body, key, english) {
 			t.Errorf("the served page does not draw %s (%s)", key, english)
@@ -576,6 +578,13 @@ func TestServedPageEditsTheRules(t *testing.T) {
 func drawsText(bundle, key, english string) bool {
 	called := regexp.MustCompile(`[\w$]+\("` + regexp.QuoteMeta(key) + `"`).MatchString(bundle)
 	return called && strings.Contains(bundle, `"`+key+`":`+english)
+}
+
+// drawsCounted is drawsText for a text that counts: the bundle calls the
+// base key, and its catalogue holds the plural form "<key>.other".
+func drawsCounted(bundle, key, english string) bool {
+	called := regexp.MustCompile(`[\w$]+\("` + regexp.QuoteMeta(key) + `"`).MatchString(bundle)
+	return called && strings.Contains(bundle, `"`+key+`.other":`+english)
 }
 
 // The shell names the page's language, which the application reads, from

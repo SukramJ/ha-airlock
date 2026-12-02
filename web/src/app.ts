@@ -15,7 +15,7 @@ import "./components/airlock-overview.js";
 import "./components/airlock-rules.js";
 import "./components/airlock-what-if.js";
 import { hashParts } from "./components/airlock-list.js";
-import { t, type Key } from "./i18n/index.js";
+import { t, tn, type Key } from "./i18n/index.js";
 import { tokens } from "./theme.js";
 
 // The areas of the page, each one view with its own address, in the order
@@ -142,10 +142,6 @@ export class AirlockApp extends LitElement {
       header .name {
         font-size: var(--ha-font-size-l);
         font-weight: var(--ha-font-weight-medium);
-      }
-      header .meta {
-        color: var(--secondary-text-color);
-        font-size: var(--ha-font-size-s);
       }
       header .spacer {
         flex: 1;
@@ -437,8 +433,6 @@ export class AirlockApp extends LitElement {
         ? html`${s.halted
               ? html`<span class="halted">${t("app.state.halted")}</span>`
               : html`<span class="running">${t("app.state.running")}</span>`}
-            <span class="meta">${s.version}</span>
-            <span class="meta" title=${s.rules_hash}>${t("common.label.rules")} <code>${s.rules_hash.slice(0, 8)}</code></span>
             <span class="spacer"></span>
             <span>${this.renderSwitch(s.halted)}</span>
             ${this.failure ? html`<div class="alert" role="alert">${this.failure}</div>` : nothing}`
@@ -480,7 +474,7 @@ export class AirlockApp extends LitElement {
     return html`${s.notices.map((n) => html`<div class="alert" role="alert">${noticeText(n)}</div>`)}
     ${this.flagged > 0
       ? html`<div class="alert" role="alert">
-          ${t("app.notice.flagged", { count: this.flagged })}
+          ${tn("app.notice.flagged", this.flagged)}
           <a href="#/activity/written?state=flagged">${t("app.notice.flagged_link")}</a>
         </div>`
       : nothing}`;
@@ -557,7 +551,7 @@ export class AirlockApp extends LitElement {
         </dd>
         <dt>${t("app.label.version")}</dt>
         <dd>${s.version}</dd>
-        <dt>${t("common.label.rules")}</dt>
+        <dt>${t("app.label.rules_checksum")}</dt>
         <dd><code>${s.rules_hash}</code></dd>
         ${s.rules_broken
           ? html`<dt>${t("app.label.rules_broken")}</dt>
