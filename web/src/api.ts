@@ -19,6 +19,8 @@ export interface Status {
   // notices are what the owner must know about the App's files, such as a
   // policy file an earlier version read; usually none.
   notices: Notice[];
+  // watch is the watch over Home Assistant's registries, from memory.
+  watch?: WatchState;
 }
 
 // A notice names one of the server's sentences by key, with its parameters.
@@ -474,6 +476,55 @@ export interface WrittenList extends ListAnswer<WrittenItem> {
 
 export const getWritten = (query?: URLSearchParams): Promise<WrittenList> =>
   getJSON<WrittenList>(listPath("api/v1/written", query));
+
+// The watch over Home Assistant's registries: starting before its first
+// whole read, watching, behind while the connection is lost, unreadable
+// while a read fails. Only watching means no change went unseen. since is
+// when the baseline was taken whole; pending counts what the last pass
+// found opened.
+export interface WatchState {
+  state: "starting" | "watching" | "behind" | "unreadable";
+  since: string;
+  behind_since: string;
+  error?: string;
+  pending: number;
+}
+
+// One way a change in Home Assistant opened an entity to a client: the
+// effect for its class before the change and now, and the deciding rules.
+export interface Opening {
+  client: string;
+  profile: string;
+  class: string;
+  before: string;
+  now: string;
+  rules: string[] | null;
+}
+
+// An entity a change in Home Assistant's registries opened under the rules
+// in force, read afresh by the server; hash names it as it was read, and an
+// acknowledgment sends it back.
+export interface OpenedItem {
+  entity_id: string;
+  name?: string;
+  area?: string;
+  area_name?: string;
+  new: boolean;
+  hash: string;
+  openings: Opening[] | null;
+}
+
+export interface OpenedList {
+  watch: WatchState;
+  rules_hash: string;
+  items: OpenedItem[] | null;
+}
+
+export const getOpened = (): Promise<OpenedList> => getJSON<OpenedList>("api/v1/opened");
+
+export function postAcknowledgeOpened(items: { entity_id: string; hash: string }[]): Promise<{ acknowledged: number }> {
+  return postJSON<{ acknowledged: number }>("api/v1/opened/acknowledge", { items });
+}
 
 // A filter an administrator saved for one list: its name and the list's
 // query as the page holds it in its address. The server keeps them per

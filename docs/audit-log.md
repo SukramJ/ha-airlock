@@ -48,6 +48,15 @@ App the file is `/data/audit.jsonl`.
   the administrator (empty for the set the first start creates), and
   `rules_hash` the SHA-256 of the rule file after the change
   (`docs/rules.md`).
+- An entry with `event` `registry_opened` records an entity a change in
+  Home Assistant's registries opened under the rules in force:
+  `arguments` holds the entity, whether it is new, and each opening
+  (client, profile, class, the effect before and now, the rules); `rules`
+  the rules that decide it now, `rules_hash` the set. It is recorded once
+  per state of the entity. `registry_acknowledged` records an
+  administrator's acknowledgment: `arguments` names the entity and the
+  state, `approver` the administrator. `registry_baseline` records a
+  baseline taken whole, with the reason in `result` (`docs/rules.md`).
 - An entry with `event` `tool_call` carries the `rules_hash` of the rule
   set the call was decided under, the one a what-if of the same call on
   the sidebar page names. The set is read once, when the call begins: a

@@ -31,6 +31,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/probe"
 	"github.com/SukramJ/ha-airlock/internal/provision"
 	"github.com/SukramJ/ha-airlock/internal/supervisor"
+	"github.com/SukramJ/ha-airlock/internal/watch"
 )
 
 // environment is what the process takes from its surroundings. The names
@@ -67,6 +68,9 @@ type environment struct {
 	// server main starts. A test sets it to show what the gate does with a
 	// tool that misbehaves.
 	tools []catalog.Tool
+	// watchPace is how often the registries are read: watch.DefaultPace()
+	// in every server main starts. A test quickens it.
+	watchPace watch.Pace
 }
 
 const (
@@ -91,6 +95,7 @@ func main() {
 		clientMetadata: oauth.NewFetcher(),
 		now:            time.Now,
 		sweepEvery:     sweepEvery,
+		watchPace:      watch.DefaultPace(),
 		tools:          catalog.All(),
 	}
 	code := run(ctx, os.Args[1:], env, os.Stdout)

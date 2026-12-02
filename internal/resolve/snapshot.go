@@ -95,6 +95,16 @@ func (s *Snapshot) Name(id string) string {
 	return ""
 }
 
+// EntryID returns the id of the entity's registry entry: empty for one
+// without an entry or one the snapshot was not read for. Two entities
+// under one entity id with different entry ids are two objects.
+func (s *Snapshot) EntryID(id string) string {
+	if e := s.entries[id]; e != nil {
+		return e.ID
+	}
+	return ""
+}
+
 // Area resolves an area of the registry.
 func (s *Snapshot) Area(id string) (rules.Target, error) { return s.reg.Area(id) }
 

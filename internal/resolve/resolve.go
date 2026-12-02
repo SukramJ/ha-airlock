@@ -121,6 +121,12 @@ func Read(ctx context.Context, core Core, app string) (*Registries, error) {
 // entry is an entity's registry entry as config/entity_registry/get gives
 // it, as far as the rules read it.
 type entry struct {
+	// ID is the registry entry's own id: an entity id given to a new
+	// entry keeps the id, an entry restored within 30 days gets its old one
+	// back (helpers/entity_registry.py:97, :415, :1703 @cb180946f06). Every
+	// command that answers an entry carries it (get_entries and get through
+	// extended_dict, :435; list through as_partial_dict, :446).
+	ID                  string   `json:"id"`
 	DeviceID            *string  `json:"device_id"`
 	AreaID              *string  `json:"area_id"`
 	Labels              []string `json:"labels"`

@@ -367,13 +367,13 @@ until their part was replaced; the last of them went in step 6.
   0006 records the same for the journal.
 - The gate needs the entity, device and area registries for every
   decision about a write, and a snapshot for reads and the page.
-- `hacore.Conn` answers one request at a time and keeps no subscription
-  (`internal/hacore/conn.go:153-159`). A notice that an applied rule now
-  matches a new entity (Core announces registry changes with their
-  action and changes, `helpers/entity_registry.py:197-208`, and lets a
-  non-administrator subscribe to them,
-  `homeassistant/auth/permissions/events.py:30-50`) needs one; it is the
-  last step of building.
+- A notice that an applied rule now matches a new entity needs a
+  subscription to the registries (Core lets a non-administrator
+  subscribe to their events, `homeassistant/auth/permissions/events.py:30-50`
+  @cb180946f06). Step 7 built it (`internal/watch`, plan
+  `notes/adr0007-step7-plan.md`): an event is a trigger only, a full read
+  is compared with a persisted baseline, and the gate keeps reading Home
+  Assistant per decision and never reads the watcher.
 
 ## Better than others, better than before, the right cut
 
@@ -417,7 +417,7 @@ Each step ships alone and is measured before the next.
    source: the JSON interface, the bundle and its pipeline check, then
    the rules (in force, explain, what if, draft and difference,
    presets), then the pages of today moved over; German and English.
-7. Registry subscription and the notice of a new match.
+7. Registry subscription and the notice of a new match (0.41.0-dev).
 8. More control tools, each kind under its own record.
 
 ## Measured

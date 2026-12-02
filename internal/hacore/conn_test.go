@@ -26,6 +26,8 @@ type command struct {
 	ID   uint64 `json:"id"`
 	Type string `json:"type"`
 	Name string `json:"name"`
+	// EventType is what a subscribe_events command subscribes to.
+	EventType string `json:"event_type"`
 }
 
 // fakeCore speaks Core's handshake and then hands every command to answer.

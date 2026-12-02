@@ -506,6 +506,20 @@ All notable changes to ha-airlock are recorded here. The format follows
   `appearance` and keeps what a body leaves out) and written into the
   page's root element, so a dark choice does not flash light
   (0.40.0-dev).
+- The registries are watched (ADR 0007, step 7): ha-airlock subscribes to
+  Home Assistant's entity, device, area, floor and label registry events
+  and, after each burst and every hour, reads every entity afresh and
+  compares it with a baseline of what was last accepted. An entity a
+  change there opened to an approved client under today's rules — a new
+  entity, a move into an area, an area moved to a floor, a label — is
+  recorded once in the audit log (`registry_opened`), listed in a new
+  card above the card of what ha-airlock wrote, with the client, the class, the
+  effect before and now and the rule, and announced by one notification
+  in Home Assistant that names nothing. An administrator acknowledges it,
+  bound to the state shown (`registry_acknowledged`). The event is a
+  trigger only; a lost connection, missed events and a restart end in the
+  same full read. The gate never reads the watcher. See
+  `docs/rules.md` (0.41.0-dev).
 
 ### Fixed
 

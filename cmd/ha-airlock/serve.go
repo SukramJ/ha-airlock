@@ -15,6 +15,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -32,8 +33,10 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/prefs"
 	"github.com/SukramJ/ha-airlock/internal/provision"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 	"github.com/SukramJ/ha-airlock/internal/supervisor"
+	"github.com/SukramJ/ha-airlock/internal/watch"
 )
 
 // toolTimeout bounds one tool's work in Home Assistant.
@@ -43,8 +46,13 @@ const toolTimeout = 30 * time.Second
 const sweepEvery = 20 * time.Second
 
 // approvalNoticeID is the one notification ha-airlock keeps in Home
-// Assistant while an approval is waiting.
-const approvalNoticeID = "ha_airlock_approval"
+// Assistant while an approval is waiting; openedNoticeID the one it keeps
+// while a change in Home Assistant opened an entity that no administrator
+// has acknowledged.
+const (
+	approvalNoticeID = "ha_airlock_approval"
+	openedNoticeID   = "ha_airlock_opened"
+)
 
 // changeLog is the journal of changes as the sidebar page uses it: the
 // list comes from the journal, and an undo goes through the gate.
@@ -68,26 +76,42 @@ func (c changeLog) Undo(ctx context.Context, id string, by changes.Admin) error 
 // names neither the action nor the application, and carries no button: an
 // approval is given in the ha-airlock page and nowhere else.
 func approvalNotice(core catalog.Core, logger *slog.Logger) approval.Notify {
+	return notice(core, logger, approvalNoticeID,
+		"An action is waiting for your approval. Open ha-airlock in Home Assistant to see it.")
+}
+
+// openedNotice returns what tells the owner, in Home Assistant, that a
+// change there opened an entity to an application, and takes the notice
+// away when none is pending. Like the approval notice it names nothing:
+// which entity, which application and which rule are shown in the page.
+func openedNotice(core catalog.Core, logger *slog.Logger) func(context.Context, bool) {
+	return notice(core, logger, openedNoticeID,
+		"A change in Home Assistant gave an application access to more. Open ha-airlock in Home Assistant to see it.")
+}
+
+// notice returns what keeps one persistent notification of the fixed id in
+// Home Assistant while shown is true, and dismisses it otherwise.
+func notice(core catalog.Core, logger *slog.Logger, id, message string) func(context.Context, bool) {
 	type call struct {
 		Domain      string            `json:"domain"`
 		Service     string            `json:"service"`
 		ServiceData map[string]string `json:"service_data"`
 	}
-	return func(ctx context.Context, waiting bool) {
+	return func(ctx context.Context, shown bool) {
 		// The notice is sent even if the request that caused it has ended.
 		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
 		defer cancel()
-		c := call{Domain: "persistent_notification", Service: "dismiss", ServiceData: map[string]string{"notification_id": approvalNoticeID}}
-		if waiting {
+		c := call{Domain: "persistent_notification", Service: "dismiss", ServiceData: map[string]string{"notification_id": id}}
+		if shown {
 			c.Service = "create"
 			c.ServiceData["title"] = "ha-airlock"
-			c.ServiceData["message"] = "An action is waiting for your approval. Open ha-airlock in Home Assistant to see it."
+			c.ServiceData["message"] = message
 		}
 		var answer json.RawMessage
 		if err := core.Call(ctx, "call_service", c, &answer); err != nil {
-			// Without the notice the request still waits in the page.
-			logger.WarnContext(ctx, "the approval notice could not be updated in home assistant",
-				slog.Bool("waiting", waiting), slog.Any("error", err))
+			// Without the notice the page still shows what it points at.
+			logger.WarnContext(ctx, "a notice could not be updated in home assistant",
+				slog.String("notice", id), slog.Bool("shown", shown), slog.Any("error", err))
 		}
 	}
 }
@@ -178,6 +202,8 @@ type app struct {
 	public http.Handler
 	// sweep lets what has expired be noticed while nothing else happens.
 	sweep func(context.Context)
+	// watch watches Home Assistant's registries until its ctx ends.
+	watch func(context.Context)
 }
 
 func (a *app) close() { _ = a.audit.Close() }
@@ -290,7 +316,16 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		Timeout: toolTimeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
 		Rules: ruleSet, App: slug,
 	})
-	sidebar, err := newSidebar(st, auditLog, approvals, changeLog{journal, g}, core, slug, g, g, tools, notices, logger)
+	watcher, err := watch.Open(watch.Config{
+		Path: filepath.Join(env.dataDir, "registry-baseline.json"), Core: core, Listen: core.Listen, App: slug,
+		Rules: ruleSet, Callers: callersOf(store), Audit: auditLog, Notify: openedNotice(core, logger),
+		Logger: logger, Now: env.now, Pace: env.watchPace,
+	})
+	if err != nil {
+		return nil, err
+	}
+	a.watch = watcher.Run
+	sidebar, err := newSidebar(st, pokingRules{ruleSet, watcher.Poke}, watcher, auditLog, approvals, changeLog{journal, g}, core, slug, g, g, tools, notices, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -327,7 +362,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 // interface, behind one guard, so there is one administrator check and one
 // token.
 func newSidebar(
-	st state, auditLog *audit.Log, approvals *approval.Store, made panel.Changes,
+	st state, ruleSet panel.Rules, watcher panel.Watcher, auditLog *audit.Log, approvals *approval.Store, made panel.Changes,
 	core resolve.Core, app string, forecaster panel.Forecaster, writer panel.Writer, tools []catalog.Tool, notices []panel.Notice,
 	logger *slog.Logger,
 ) (*http.ServeMux, error) {
@@ -336,9 +371,9 @@ func newSidebar(
 		return nil, err
 	}
 	api, err := panel.New(panel.Config{
-		Guard: guard, Version: build.Version, Halt: st.halt, Rules: st.rules, Audit: auditLog,
+		Guard: guard, Version: build.Version, Halt: st.halt, Rules: ruleSet, Audit: auditLog,
 		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools,
-		Writer: writer, Notices: notices, Prefs: st.prefs, Logger: logger,
+		Writer: writer, Notices: notices, Prefs: st.prefs, Watcher: watcher, Logger: logger,
 	})
 	if err != nil {
 		return nil, err
@@ -388,6 +423,8 @@ func (a *app) serve(ctx context.Context, env environment) error {
 	if env.onListening != nil {
 		env.onListening(addrs)
 	}
+	// The watch over the registries ends with ctx.
+	wg.Go(func() { a.watch(ctx) })
 	// The sweeper ends with ctx.
 	wg.Go(func() {
 		ticker := time.NewTicker(env.sweepEvery)
@@ -554,5 +591,48 @@ func (c clients) Revoke(ctx context.Context, grant, userID string) error {
 	if errors.Is(err, oauth.ErrUnknownGrant) {
 		return fmt.Errorf("%w: %w", panel.ErrNotApproved, err)
 	}
+	return err
+}
+
+// callersOf are the approved clients as the watcher decides for them: each
+// client once with the profile of each of its grants, as the gate decides
+// a call by the profile of the token's grant.
+func callersOf(store *oauth.Store) func() []rules.Caller {
+	return func() []rules.Caller {
+		var out []rules.Caller
+		grants := store.Grants()
+		for i := range grants {
+			c := rules.Caller{Profile: grants[i].Profile, Client: grants[i].ClientID}
+			if !slices.Contains(out, c) {
+				out = append(out, c)
+			}
+		}
+		return out
+	}
+}
+
+// pokingRules is the rule set as the page changes it: after a change the
+// watcher decides again what is pending, so that what the rules no longer
+// open leaves the count and the notice without waiting for an event.
+type pokingRules struct {
+	*rulestore.Store
+	poke func()
+}
+
+func (p pokingRules) Apply(ctx context.Context, base string, text []byte, by rulestore.Administrator) error {
+	err := p.Store.Apply(ctx, base, text, by)
+	p.poke()
+	return err
+}
+
+func (p pokingRules) Accept(ctx context.Context, shown string, by rulestore.Administrator) error {
+	err := p.Store.Accept(ctx, shown, by)
+	p.poke()
+	return err
+}
+
+func (p pokingRules) Reset(ctx context.Context, by rulestore.Administrator) error {
+	err := p.Store.Reset(ctx, by)
+	p.poke()
 	return err
 }

@@ -14,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 
+	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
@@ -474,7 +475,7 @@ func (a *API) diffEffects(ctx context.Context, base, draft []rules.Rule) ([]effe
 				return nil, err
 			}
 			before, after := a.decideRow(base, caller, snap, t), a.decideRow(draft, caller, snap, t)
-			for _, class := range classesOf(before.Domain) {
+			for _, class := range gate.ClassesOf(before.Domain) {
 				from, to := before.Classes[class].Effect, after.Classes[class].Effect
 				if from == to {
 					continue
