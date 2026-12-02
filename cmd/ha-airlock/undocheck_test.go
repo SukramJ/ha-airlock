@@ -28,7 +28,7 @@ func (r *running) oneChange(t *testing.T) shownChange {
 // the check finds it.
 func TestServedChangesOfferUndoOnlyWhereTheUndoWouldFindTheObjectAsLeft(t *testing.T) {
 	t.Parallel()
-	r, _ := writtenAutomation(t)
+	r, accessToken := writtenAutomation(t)
 	if c := r.oneChange(t); !c.Undoable || c.Check != "as_left" {
 		t.Fatalf("control: the change as left: %+v, want undoable and as_left", c)
 	}
@@ -72,6 +72,16 @@ func TestServedChangesOfferUndoOnlyWhereTheUndoWouldFindTheObjectAsLeft(t *testi
 	r.putAutomation(held)
 	if c := r.oneChange(t); !c.Undoable || c.Check != "as_left" {
 		t.Fatalf("the object back as left: %+v, want undoable again", c)
+	}
+
+	// A newer change of the object leaves the older one behind: the undo
+	// of the older would undo the newer too, so only the newer is offered.
+	if text, isError := r.writeServed(t, accessToken, "automation_update", map[string]any{"entity_id": "automation.evening", "name": "Later"}); isError {
+		t.Fatalf("the second write failed: %s", text)
+	}
+	list := r.changes(t)
+	if len(list) != 2 || !list[0].Undoable || list[0].Check != "as_left" || list[1].Undoable || list[1].Check != "changed_since" {
+		t.Fatalf("an older change of an object changed again: %+v, want the newer offered and the older changed since", list)
 	}
 }
 

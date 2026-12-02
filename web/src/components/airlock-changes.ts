@@ -18,8 +18,6 @@ function objectOf(m: MadeChange): string {
   return undoObject(c.kind, c.object ?? "", c.name_after || c.name_before || "");
 }
 
-// stateLabel names a change's state as the server counts it; a state the
-// page does not know is shown as it came.
 // checkLabel says what the undo's check found where it is not as left; an
 // unknown state is named as the server sent it.
 function checkLabel(state: string): string {
@@ -27,6 +25,8 @@ function checkLabel(state: string): string {
   return known(key) ? t(key) : state;
 }
 
+// stateLabel names a change's state as the server counts it; a state the
+// page does not know is shown as it came.
 function stateLabel(state: string): string {
   const key = `list.change_state.${state}`;
   return known(key) ? t(key) : state;

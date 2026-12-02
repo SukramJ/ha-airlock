@@ -315,7 +315,10 @@ func TestServedChangeSendsHomeAssistantOnlyWhatItDeclaresWhenWrittenAndUndone(t 
 			if got := sneaked(r.home); len(got) != 0 {
 				t.Errorf("Home Assistant received what no tool declares: %v", got)
 			}
-			if audited := r.auditText(t); !strings.Contains(audited, `"event":"change_not_undone"`) ||
+			// Refused in its reading, nothing was written; refused in its
+			// write, requests within the declaration may have gone out.
+			event := map[bool]string{true: `"event":"change_undo_failed"`, false: `"event":"change_not_undone"`}[at == atUndoApply]
+			if audited := r.auditText(t); !strings.Contains(audited, event) ||
 				!strings.Contains(audited, "not undone: refused: tool input_boolean_update tried to send an endpoint it does not declare") {
 				t.Errorf("the audit log does not record the refused undo:\n%s", audited)
 			}

@@ -408,6 +408,6 @@ func TestServedScriptCreateDeletesOnTheWayBackOnly(t *testing.T) {
 	// settled as failed. Its object never reached Home Assistant here, so
 	// the undo's check finds it gone and does not offer it.
 	if made := r.changes(t); len(made) != 1 || made[0].Check != "gone" {
-		t.Fatalf("the change is not kept for undo: %+v", made)
+		t.Fatalf("the change is not kept as made with its object gone: %+v", made)
 	}
 }

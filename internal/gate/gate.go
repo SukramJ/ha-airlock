@@ -982,10 +982,12 @@ func (g *Gate) Undo(ctx context.Context, id string, by changes.Admin) error {
 		return err
 	}
 	// An undo that did not take the change back is its own event, so that
-	// the audit view never reads it as a change undone.
+	// the audit view never reads it as a change undone: change_not_undone
+	// where it was refused before anything was written, change_undo_failed
+	// where the write was tried and may in part have landed.
 	entry := audit.Entry{Event: "change_undone", Client: change.Client, Tool: change.Tool, Decision: "undo", Approver: by.ID, RulesHash: hash}
-	fail := func(result string, err error) error {
-		entry.Event, entry.Result = "change_not_undone", result
+	fail := func(event, result string, err error) error {
+		entry.Event, entry.Result = event, result
 		if _, auditErr := g.audit.Append(context.WithoutCancel(ctx), entry); auditErr != nil {
 			return fmt.Errorf("%w; and the attempt could not be recorded: %w", err, auditErr)
 		}
@@ -994,20 +996,20 @@ func (g *Gate) Undo(ctx context.Context, id string, by changes.Admin) error {
 	if err != nil {
 		var refused *UndeclaredError
 		if errors.As(err, &refused) {
-			return fail("not undone: refused: "+refused.Error(), err)
+			return fail("change_not_undone", "not undone: refused: "+refused.Error(), err)
 		}
-		return fail("not undone: change "+change.ID+": "+err.Error(), err)
+		return fail("change_not_undone", "not undone: change "+change.ID+": "+err.Error(), err)
 	}
 	tool := g.tools[change.Tool]
 	conn := confine(g.core, &tool, back, writes)
 	object, _, err := plan.Apply(runCtx, conn)
 	conn.end()
 	if v := conn.violation(); v != nil {
-		return fail("not undone: refused: "+v.Error(), v)
+		return fail("change_undo_failed", "not undone: refused: "+v.Error(), v)
 	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
-		return fail("error: "+message, errors.New(message))
+		return fail("change_undo_failed", "error: "+message, errors.New(message))
 	}
 	note := ""
 	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, by); err != nil {

@@ -261,9 +261,9 @@ has changed it since, nothing is written and the page says so.
 The list checks this for the changes it shows, made and not undone, by
 the same reading the undo makes, and it only reads. It offers the undo
 where the object is as the change left it, and names why it does not
-otherwise: the object has changed since, Home Assistant no longer holds
-it, it is still in use, it is a label the rules name, or this server
-cannot take the change back. Where Home Assistant could not be read,
+otherwise: the object has changed since, Home Assistant does not find
+it any more, it is still in use, it is a label the rules name, the rules
+cannot be read, or the change cannot be taken back as the object is now. Where Home Assistant could not be read,
 the undo is offered and the list says the check failed. The undo reads
 again when you press it, so it never writes what it has not just
 compared.
@@ -273,8 +273,8 @@ it wants a change back, it asks for the opposite change and waits for your
 approval. Undo also works while the kill switch is engaged. Every undo
 that reached Home Assistant, and every one refused after the rules or
 Home Assistant were read, is in the audit log with your user: an undo
-made as `change_undone`, one that did not take the change back as
-`change_not_undone`. An undo of a change the journal does not hold, that was not
+made as `change_undone`, one refused before it wrote as
+`change_not_undone`, and one whose write failed as `change_undo_failed`. An undo of a change the journal does not hold, that was not
 made or was undone already is refused without an audit record; the App's
 log notes it with your user. The journal records an undo with your user
 id and the name Home Assistant shows for you, and the card names you by

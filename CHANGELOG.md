@@ -512,8 +512,9 @@ All notable changes to ha-airlock are recorded here. The format follows
   the object is as the change left it, or where Home Assistant could not
   be read, and names why otherwise. A refused undo names its reason
   (gone, in use, not read) instead of reporting every failed reading as
-  "changed since", and an undo that did not take the change back is
-  audited as `change_not_undone` rather than `change_undone` (0.39.1-dev).
+  "changed since". An undo refused before it wrote is audited as
+  `change_not_undone`, one whose write failed as `change_undo_failed`,
+  no longer both as `change_undone` (0.39.1-dev).
 
 - The card "What ha-airlock wrote that acts" found a scene, script or
   automation by the entity id its change recorded. Once that id belonged

@@ -838,6 +838,10 @@ func areaExists(ctx context.Context, core Core, value json.RawMessage) error {
 	var id string
 	_ = json.Unmarshal(value, &id)
 	if _, _, err := areaRegistry.read(ctx, core, id); err != nil {
+		if errors.Is(err, ErrGone) {
+			// The area is gone, not the object that names it.
+			return errors.New(err.Error())
+		}
 		return err
 	}
 	return nil

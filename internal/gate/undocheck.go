@@ -19,10 +19,16 @@ import (
 var (
 	// ErrGone reports that Home Assistant no longer holds the object of
 	// the change: there is nothing left to take back.
-	ErrGone = errors.New("the object is no longer in home assistant; nothing was undone")
+	ErrGone = errors.New("home assistant does not find the object any more; nothing was undone")
 	// ErrInUse reports an object that is still referred to: taking it
 	// back would take the references with it.
 	ErrInUse = errors.New("the object is still in use; nothing was undone")
+	// ErrRevertRefused reports that the tool will not take the object
+	// back as Home Assistant holds it now, for a reason of its own.
+	ErrRevertRefused = errors.New("the object cannot be taken back as it is now; nothing was undone")
+	// ErrRulesUnread reports that the owner's rules cannot be read, so no
+	// label is changed back.
+	ErrRulesUnread = errors.New("the owner's rules cannot be read, so no label is changed back; nothing was undone")
 	// ErrUnchecked reports that what Home Assistant holds of the object
 	// could not be read, so it is not known whether it is as left.
 	ErrUnchecked = errors.New("the object could not be read from home assistant; nothing was undone")
@@ -40,6 +46,7 @@ const (
 	UndoGone         UndoState = "gone"
 	UndoInUse        UndoState = "in_use"
 	UndoRuleLabel    UndoState = "rule_label"
+	UndoRulesUnread  UndoState = "rules_unread"
 	UndoNotUndoable  UndoState = "not_undoable"
 	UndoNotMade      UndoState = "not_made"
 	UndoUndone       UndoState = "undone"
@@ -60,8 +67,11 @@ func (c UndoCheck) Offered() bool {
 
 // CheckUndo reads what an undo of each named change would find now, by
 // the check Undo makes before it writes, through a Core that passes
-// reading commands only. It writes nothing and records nothing. The
-// changes share one deadline: once it has passed, the rest are unchecked.
+// reading commands only. It writes nothing and records nothing. Each
+// change has the gate's timeout; once Home Assistant has not answered in
+// it, the rest are not asked and are unchecked, so that a page waits for
+// one timeout, not one per change. A change the journal no longer holds
+// is not offered.
 func (g *Gate) CheckUndo(ctx context.Context, ids []string) map[string]UndoCheck {
 	out := make(map[string]UndoCheck, len(ids))
 	if g.journal == nil {
@@ -70,15 +80,24 @@ func (g *Gate) CheckUndo(ctx context.Context, ids []string) map[string]UndoCheck
 		}
 		return out
 	}
-	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
-	defer cancel()
 	core := readOnly{core: g.core}
+	var late error
 	for _, id := range ids {
 		change, ok := g.journal.Get(id)
-		if !ok {
+		switch {
+		case !ok:
+			out[id] = UndoCheck{State: UndoNotUndoable, Detail: changes.ErrUnknown.Error()}
+			continue
+		case late != nil:
+			out[id] = UndoCheck{State: UndoUnchecked, Detail: late.Error()}
 			continue
 		}
+		runCtx, cancel := context.WithTimeout(ctx, g.timeout)
 		_, _, err := g.undoPlan(runCtx, core, &change)
+		if runCtx.Err() != nil && ctx.Err() == nil {
+			late = fmt.Errorf("%w: home assistant did not answer in time", ErrUnchecked)
+		}
+		cancel()
 		out[id] = checkOf(err)
 	}
 	return out
@@ -97,7 +116,9 @@ func checkOf(err error) UndoCheck {
 		{ErrNotMade, UndoNotMade},
 		{changes.ErrUndone, UndoUndone},
 		{ErrNoUndo, UndoNotUndoable},
+		{ErrRevertRefused, UndoNotUndoable},
 		{ErrRuleLabel, UndoRuleLabel},
+		{ErrRulesUnread, UndoRulesUnread},
 		{ErrGone, UndoGone},
 		{ErrInUse, UndoInUse},
 		{ErrChangedSince, UndoChangedSince},
@@ -138,14 +159,14 @@ func (g *Gate) undoPlan(ctx context.Context, core catalog.Core, change *changes.
 	if tool.Kind == catalog.KindLabel {
 		set, hash, err := g.rules.InForce()
 		if err != nil {
-			return catalog.Change{}, hash, fmt.Errorf("%w: the owner's rules cannot be read, so no label is changed back", ErrRuleLabel)
+			return catalog.Change{}, hash, ErrRulesUnread
 		}
 		if slices.Contains(labelsNamed(set), change.Object) {
 			return catalog.Change{}, hash, ErrRuleLabel
 		}
 		rulesHash = hash
 	}
-	conn := confine(core, &tool, back, reads)
+	conn := confine(answering{core: core}, &tool, back, reads)
 	plan, err = tool.Revert(ctx, conn, catalog.Recorded{Object: change.Object, Key: change.Key, Before: change.Before, Held: change.Held()})
 	conn.end()
 	if v := conn.violation(); v != nil {
@@ -163,19 +184,21 @@ func (g *Gate) undoPlan(ctx context.Context, core catalog.Core, change *changes.
 }
 
 // revertRefusal names why a Revert did not plan the undo. Gone where Home
-// Assistant answered that it does not hold the object: a 404 of a
+// Assistant answered that it does not find the object: a 404 of a
 // configuration editor (components/config/view.py:98-99 @cb180946f06), a
 // not_found of a WebSocket command, as config/entity_registry/get sends
 // for an entity it does not hold (components/config/entity_registry.py:
-// 139-143, websocket_api/const.py:38 @cb180946f06), or a Revert's own
-// ErrGone. In use
-// where the Revert found references. Otherwise the object could not be
-// read, which says nothing about whether it is as left. The cause is
-// redacted: it carries Home Assistant's words.
+// 140-144, websocket_api/const.py:38 @cb180946f06), or a Revert's own
+// ErrGone. In use where the Revert found references. Unchecked where a
+// request to Home Assistant failed otherwise, which says nothing about
+// the object. Anything else is the Revert's own refusal, which reading
+// again does not change: not undoable. The cause is redacted: it carries
+// Home Assistant's words.
 func revertRefusal(err error) error {
 	message, _ := redact.String(err.Error())
 	var status *hacore.StatusError
 	var command *hacore.CommandError
+	var failed *requestFailed
 	switch {
 	case errors.Is(err, catalog.ErrGone),
 		errors.As(err, &status) && status.Status == http.StatusNotFound,
@@ -183,6 +206,34 @@ func revertRefusal(err error) error {
 		return fmt.Errorf("%w: %s", ErrGone, message)
 	case errors.Is(err, catalog.ErrInUse):
 		return fmt.Errorf("%w: %s", ErrInUse, message)
+	case errors.As(err, &failed):
+		return fmt.Errorf("%w: %s", ErrUnchecked, message)
 	}
-	return fmt.Errorf("%w: %s", ErrUnchecked, message)
+	return fmt.Errorf("%w: %s", ErrRevertRefused, message)
+}
+
+// requestFailed marks an error a request to Home Assistant returned, as
+// against one a Revert made itself; it reads as the error it carries.
+type requestFailed struct{ err error }
+
+func (e *requestFailed) Error() string { return e.err.Error() }
+func (e *requestFailed) Unwrap() error { return e.err }
+
+// answering passes every request to core and marks the errors they
+// return, so that the check tells a failed reading from a refusal.
+type answering struct{ core catalog.Core }
+
+func (a answering) Call(ctx context.Context, command string, params, out any) error { //nolint:revive // command-specific JSON: any is the encoding/json contract
+	return marked(a.core.Call(ctx, command, params, out))
+}
+
+func (a answering) Do(ctx context.Context, method, path, key string, body, out any) error { //nolint:revive // endpoint-specific JSON: any is the encoding/json contract
+	return marked(a.core.Do(ctx, method, path, key, body, out))
+}
+
+func marked(err error) error {
+	if err == nil {
+		return nil
+	}
+	return &requestFailed{err: err}
 }

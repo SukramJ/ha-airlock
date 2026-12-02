@@ -318,6 +318,10 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 		writeErrorWith(w, http.StatusConflict, KeyUndoNotUndoable, nil, beyond(err, gate.ErrNoUndo))
 	case errors.Is(err, gate.ErrChangedSince):
 		writeErrorWith(w, http.StatusConflict, KeyUndoChangedSince, nil, beyond(err, gate.ErrChangedSince))
+	case errors.Is(err, gate.ErrRevertRefused):
+		writeErrorWith(w, http.StatusConflict, KeyUndoNotUndoable, nil, beyond(err, gate.ErrRevertRefused))
+	case errors.Is(err, gate.ErrRulesUnread):
+		writeErrorWith(w, http.StatusConflict, KeyUndoRulesUnread, nil, beyond(err, gate.ErrRulesUnread))
 	case errors.Is(err, gate.ErrGone):
 		writeErrorWith(w, http.StatusConflict, KeyUndoGone, nil, beyond(err, gate.ErrGone))
 	case errors.Is(err, gate.ErrInUse):

@@ -134,8 +134,8 @@ read-only and only for the changes it shows, and offers the undo only
 where it finds the object as left or cannot read Home Assistant; the
 undo checks again when it is asked for. The list had offered undos the
 server refused, for an object Home Assistant no longer held. An undo
-that did not take the change back is the audit event
-`change_not_undone`. The
+refused before it wrote is the audit event `change_not_undone`, one
+whose write failed `change_undo_failed`. The
 undo asks neither the policy nor for an approval, and works while the
 kill switch is engaged. An undo is an audit
 record with the administrator's user id. A write that failed after it was

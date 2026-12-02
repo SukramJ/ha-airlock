@@ -263,7 +263,9 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 		}
 		// What an undo would find, by the undo's own check: the card and
 		// the undo cannot disagree on whether the object is as left.
-		plan, _, err := g.undoPlan(ctx, read.core, c)
+		runCtx, cancel := context.WithTimeout(ctx, g.timeout)
+		plan, _, err := g.undoPlan(runCtx, read.core, c)
+		cancel()
 		switch {
 		case errors.Is(err, ErrGone):
 			// The editor's file no longer holds the object. That alone does
