@@ -3,6 +3,41 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-02 — 0.39.1-dev (undo fix) merged, not measured
+
+- **PR #145 merged**: the change list offered an undo the server refused
+  (`5de8380d…`, automation create, object removed in Home Assistant).
+  Fable's reading: `undoable` came from the journal alone; a press got
+  409 "changed since" (Core 404) and an audit record `change_undone`.
+  Owner's wizard (all recommended): one check in the gate; unreadable is
+  offered with a hint; the side findings in the same PR.
+- Shape: `Gate.undoPlan` (`internal/gate/undocheck.go`) is the one
+  precondition for `Undo`, the written card and `Gate.CheckUndo`. The list
+  checks the open rows of its page (`check`, `check_detail`). States:
+  as_left, unchecked (offered), changed_since, gone, in_use, rule_label,
+  rules_unread, not_undoable. A request failure to Core is marked by
+  `answering`, so it is unchecked; a Revert's own refusal is
+  ErrRevertRefused, not offered (fail closed). Audit: `change_not_undone`
+  (refused before writing), `change_undo_failed` (write tried).
+- Guards B1–B8 bite-proven (list follows the check, both audit events,
+  404 / not_found gone, request failure unchecked, tool refusal not
+  offered, panel mapping). Reviews: Opus (2 medium fixed) and Fable (2
+  medium fixed, re-read: no high or medium).
+- Open lows (not fixed, on purpose): a confinement violation found by the
+  list check leaves no audit record (the check never audits); after the
+  first timeout, CheckUndo reports the rest unchecked even where the
+  journal or the rules alone would settle them (Undo still refuses); the
+  list reads Core for up to 25 rows per load.
+- **Measure (next session, headless):** after the App update to 0.39.1-dev,
+  `bundle_hash` = `make web-hash`; Changes shows `5de8380d…` with "Home
+  Assistant findet das Objekt nicht mehr" and no undo button (negative
+  control: an open change whose object stands shows the button and
+  `check` as_left); `api/v1/changes` sends Core only GETs/reads. Not
+  verified: whether `automations.yaml` still holds the key. If it does,
+  the check reads as_left and offers the undo.
+- Next after that: PR 2 (controls with HA's tokens, appearance setting,
+  0.40.0-dev; plan items 7–10, D7's MDI licence first).
+
 ## 2026-12-02 — 0.39.0-dev (page polish PR 1, wording) merged and measured
 
 - **PR #142 merged** (`65e43c1`): plan `notes/page-polish-plan.md` items
