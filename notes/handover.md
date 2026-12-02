@@ -61,10 +61,22 @@ appended to; the history is in git.
   the name; one 404 per page load in the console, its URL not seen by
   Playwright's response event (likely the origin's `/favicon.ico` when
   the Ingress URL is opened outside Home Assistant's frame: unverified).
-- Standing on the instance: `automation.ha_airlock_test_automation`
-  (create `be2b7cd7…`, undoable) and the rules `measure-automation-configure`,
-  `measure-test-helper-control`. Next: the owner
-  undoes the create (two presses), then removes the two measuring rules.
+- **The owner's verdict on 0.38.0-dev (2026-12-02):** the new layout is
+  "schon wesentlich besser". Two requirements for the next page block:
+  **(a) wording fit for end users** — the page's words read as the
+  developer's inside view ("Regel aus dem Entwurf entfernen" named as
+  the example; the lows above belong here too); **(b) elements such as
+  buttons follow Home Assistant's design** (the frontend's own
+  components, e.g. `src/components/ha-button.ts` at the local
+  `../frontend`, are the reference). Not planned yet: Fable reads how the
+  frontend styles its controls and what an Ingress page can take over
+  without a new dependency, and plans the block with the owner's wizard.
+- **2026-12-02, after the measurement:** the owner undid the test
+  automation's create (audit seq 267; the registry has no entry). The two
+  measuring rules were removed in the form but **not applied** (rules
+  hash still `f970bbde…`, no `rules` event): to apply, or to redo.
+- Standing on the instance: the rules `measure-automation-configure`,
+  `measure-test-helper-control` (see above).
 - Open lows of 0.38.0-dev, unchanged: in-force client/class/group not in
   the address or a saved filter; in-force meta keeps an old rules hash
   beside a list error; an open facet dropdown closes on a second click
