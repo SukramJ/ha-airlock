@@ -14,6 +14,8 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/rulestore"
 )
 
 // catalogueEntry is one entry of web/src/i18n/en.ts: the key, a colon and
@@ -123,6 +125,26 @@ func TestServerKeysAreInThePagesCatalogue(t *testing.T) {
 			t.Errorf("web/src/i18n/en.ts lacks %q (panel.%s)", value, name)
 		case page != text:
 			t.Errorf("%q: the page says %q, the server %q", value, page, text)
+		}
+	}
+}
+
+// Every preset the server offers has its name and description in the
+// page's English catalogue under its id, with the very text the server
+// sends: the page shows a preset in its own language by id, and the
+// server's text is what a page without the key falls back to.
+func TestPresetsAreInThePagesCatalogue(t *testing.T) {
+	t.Parallel()
+	catalogue := pageCatalogue(t, moduleRoot(t))
+	for _, p := range rulestore.Presets() {
+		for field, text := range map[string]string{"name": p.Name, "description": p.Description} {
+			key := "preset." + p.ID + "." + field
+			switch page, ok := catalogue[key]; {
+			case !ok:
+				t.Errorf("web/src/i18n/en.ts lacks %q (the preset %s)", key, p.ID)
+			case page != text:
+				t.Errorf("%q: the page says %q, the server %q", key, page, text)
+			}
 		}
 	}
 }

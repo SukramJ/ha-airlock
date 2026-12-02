@@ -5,27 +5,41 @@ import { css, html, nothing } from "lit";
 
 import { stopText, type Cell, type ChangeView } from "../api.js";
 import { t } from "../i18n/index.js";
+import { effectLabel, kindLabel, named } from "../labels.js";
 
-// How a decision is drawn wherever the page shows one: the effect as a chip,
-// the markers for no rule and a raise, then the stop or the deciding rules.
-export const cellStyles = css`
-  .chip {
+// How an effect is drawn wherever the page shows one, in the rules table
+// as in a decision: a tinted badge that never breaks inside its word.
+export const effectStyles = css`
+  .effect {
     display: inline-block;
-    padding: 0 var(--ha-space-2);
-    border-radius: 10px;
-    color: #ffffff;
-    font-weight: var(--ha-font-weight-medium);
+    border-radius: 999px;
+    padding: 0 8px;
+    font-size: 12px;
+    white-space: nowrap;
   }
-  .chip.allow {
-    background: var(--success-color);
+  .effect.allow {
+    background: color-mix(in srgb, var(--success-color) 20%, transparent);
   }
-  .chip.ask {
-    background: var(--warning-color);
-    color: #141414;
+  .effect.ask {
+    background: color-mix(in srgb, var(--warning-color) 20%, transparent);
   }
-  .chip.deny {
-    background: var(--error-color);
+  .effect.deny {
+    background: color-mix(in srgb, var(--error-color) 20%, transparent);
   }
+`;
+
+// renderEffect draws an effect in the page's words. An effect the page does
+// not know is shown as it came, with no colour: the page does not guess
+// what it means.
+export function renderEffect(effect: string) {
+  const known = effect === "allow" || effect === "ask" || effect === "deny";
+  return html`<span class="effect ${known ? effect : ""}">${effectLabel(effect)}</span>`;
+}
+
+// How a decision is drawn wherever the page shows one: the effect, the
+// markers for no rule and a raise, then the stop or the deciding rules.
+export const cellStyles = css`
+  ${effectStyles}
   .marker {
     display: inline-block;
     margin-left: var(--ha-space-1);
@@ -40,15 +54,11 @@ export const cellStyles = css`
   }
 `;
 
-// An effect the server did not name is shown as it came, with no colour:
-// the page does not guess what it means. A decision taken before the rules
-// were asked has no effect; its stop says why.
+// A decision taken before the rules were asked has no effect; its stop
+// says why.
 export function renderCell(cell: Cell) {
-  const known = cell.effect === "allow" || cell.effect === "ask" || cell.effect === "deny";
   const rules = cell.rules ?? [];
-  return html`${cell.effect
-      ? html`<span class="chip ${known ? cell.effect : ""}">${cell.effect}</span>`
-      : nothing}${cell.no_match ? html`<span class="marker">${t("cell.no_rule")}</span>` : nothing}${cell.raised
+  return html`${cell.effect ? renderEffect(cell.effect) : nothing}${cell.no_match ? html`<span class="marker">${t("cell.no_rule")}</span>` : nothing}${cell.raised
       ? html`<span class="marker">${t("cell.raised")}</span>`
       : nothing}
     ${cell.stop
@@ -70,7 +80,8 @@ export const undoStyles = css`
   }
 `;
 
-// An undo the page offers: the change, the object it names, and whether
+// An undo the page offers: the change, the object it names in the page's
+// words (undoObject), and whether
 // the change created that object, undefined where the card cannot tell.
 // busy is the change an undo waits for, confirm the one waiting for its
 // second press; press is both presses, cancel drops the first.
@@ -102,31 +113,42 @@ export function renderUndo(u: Undo) {
     <button @click=${u.cancel}>${t("common.cancel")}</button>`;
 }
 
+// undoObject names the object an undo acts on, as the undo's warning
+// says it: the kind in the page's words and the object's name where one
+// was read ("Automation „Licht aus“"), else its identifier.
+export function undoObject(kind: string, object: string, name: string): string {
+  if (name) {
+    return `${kindLabel(kind)} ${named(name)}`;
+  }
+  return object ? `${kindLabel(kind)} ${object}` : kindLabel(kind);
+}
+
 // changeTitle names what a change did to which object, by the object's
-// names in the recorded states where the server read them: "automation
-// A → B changed (automation.x)" for a rename, the one name otherwise. A
-// change whose states name nothing, or that names no object, keeps the
+// names in the recorded states where the server read them: "Automation
+// „A“ → „B“ geändert (automation.x)" for a rename, the one name otherwise.
+// A change whose states name nothing, or that names no object, keeps the
 // kind and the object alone.
 export function changeTitle(v: ChangeView): string {
   const object = v.object ?? "";
   const before = v.name_before ?? "";
   const after = v.name_after ?? "";
-  const what = `${v.kind}${object ? ` ${object}` : ""}`;
+  const kind = kindLabel(v.kind);
+  const what = `${kind}${object ? ` ${object}` : ""}`;
   if (v.creation) {
     return object && after
-      ? t("changes.title.created_named", { kind: v.kind, name: after, object })
+      ? t("changes.title.created_named", { kind, name: after, object })
       : t("changes.title.created", { what });
   }
   if (v.deletion) {
     return object && before
-      ? t("changes.title.deleted_named", { kind: v.kind, name: before, object })
+      ? t("changes.title.deleted_named", { kind, name: before, object })
       : t("changes.title.deleted", { what });
   }
   if (object && before && after && before !== after) {
-    return t("changes.title.renamed", { kind: v.kind, before, after, object });
+    return t("changes.title.renamed", { kind, before, after, object });
   }
   const name = after || before;
   return object && name
-    ? t("changes.title.changed_named", { kind: v.kind, name, object })
+    ? t("changes.title.changed_named", { kind, name, object })
     : t("changes.title.changed", { what });
 }

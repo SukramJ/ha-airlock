@@ -5,14 +5,17 @@ import { LitElement, css, html, nothing } from "lit";
 
 import { getChanges, postUndo, type ChangeRow, type FacetValue, type ListAnswer, type MadeChange } from "../api.js";
 import { formatTime, known, t, utcTitle } from "../i18n/index.js";
+import { kindLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
 import { listStyles, type Facet } from "./airlock-list.js";
-import { changeTitle, renderUndo, undoStyles } from "./cell.js";
+import { changeTitle, renderUndo, undoObject, undoStyles } from "./cell.js";
 
-// objectOf names the object a change is about.
+// objectOf names the object a change is about: by the name it holds after
+// the change where the server read one, the name an undo restores or
+// deletes.
 function objectOf(m: MadeChange): string {
   const c = m.change;
-  return `${c.kind}${c.object ? ` ${c.object}` : ""}`;
+  return undoObject(c.kind, c.object ?? "", c.name_after || c.name_before || "");
 }
 
 // stateLabel names a change's state as the server counts it; a state the
@@ -210,7 +213,13 @@ export class AirlockChanges extends LitElement {
         .key=${(m: unknown) => (m as MadeChange).id}
         .renderItem=${(m: unknown) => this.renderChange(m as MadeChange)}
         .facetLabel=${(facet: string, v: FacetValue) =>
-          facet === "client" ? this.clientLabel(v.value, v.name) : facet === "state" ? stateLabel(v.value) : ""}
+          facet === "client"
+            ? this.clientLabel(v.value, v.name)
+            : facet === "state"
+              ? stateLabel(v.value)
+              : facet === "kind"
+                ? kindLabel(v.value)
+                : ""}
       ></airlock-list>
     `;
   }

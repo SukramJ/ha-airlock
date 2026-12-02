@@ -14,9 +14,10 @@ import {
   type WrittenList,
 } from "../api.js";
 import { formatTime, t, utcTitle } from "../i18n/index.js";
+import { kindLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
 import { listStyles, type Facet } from "./airlock-list.js";
-import { renderUndo, undoStyles } from "./cell.js";
+import { renderUndo, undoObject, undoStyles } from "./cell.js";
 
 // why says why an item is flagged or undecided: the rules that denied it,
 // or the stop the server named, and the place in the configuration.
@@ -258,7 +259,8 @@ export class AirlockWritten extends LitElement {
         .fetch=${this.fetchList}
         .key=${(w: unknown) => (w as WrittenItem).change}
         .renderItem=${(w: unknown) => this.renderItem(w as WrittenItem)}
-        .facetLabel=${(facet: string, v: FacetValue) => (facet === "client" ? this.clientLabel(v.value, v.name) : "")}
+        .facetLabel=${(facet: string, v: FacetValue) =>
+          facet === "client" ? this.clientLabel(v.value, v.name) : facet === "kind" ? kindLabel(v.value) : ""}
         @airlock-list-answer=${this.onAnswer}
       ></airlock-list>
     `;
@@ -270,7 +272,11 @@ export class AirlockWritten extends LitElement {
     const name = w.view?.name_after || w.view?.name_before || "";
     return html`<section class=${w.state}>
       <p>
-        <strong>${name && what ? t("written.title_named", { kind: w.kind, name, what }) : t("written.title", { kind: w.kind, what })}</strong>
+        <strong
+          >${name && what
+            ? t("written.title_named", { kind: kindLabel(w.kind), name, what })
+            : t("written.title", { kind: kindLabel(w.kind), what })}</strong
+        >
         — <span class=${w.state === "flagged" ? "warn" : ""}>${t(`written.state.${w.state}`)}</span>
         ${w.state === "flagged" || w.state === "undecided" ? html`<br />${why(w)}` : nothing}
         ${w.state === "undecided" && w.reason ? html`<br /><small>${w.reason}</small>` : nothing}
@@ -314,7 +320,7 @@ export class AirlockWritten extends LitElement {
       ${!w.changed_since
         ? renderUndo({
             id: w.change,
-            what: `${w.kind} ${what}`.trim(),
+            what: undoObject(w.kind, what, name),
             creation: w.creation,
             busy: this.busy,
             confirm: this.confirm,

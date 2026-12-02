@@ -5,6 +5,7 @@ import { LitElement, css, html, nothing } from "lit";
 
 import { getApprovals, postDecision, type ChangeRow, type WaitingCall } from "../api.js";
 import { t } from "../i18n/index.js";
+import { kindLabel } from "../labels.js";
 
 // refreshEvery is how often the list is read again while the view is on
 // the page: a call parked after the page was opened appears without a
@@ -249,7 +250,7 @@ export class AirlockApprovals extends LitElement {
         )}
         ${change
           ? html`<dt>${verb(c)}</dt>
-              <dd>${change.kind}${change.object ? ` ${change.object}` : ""}${change.name ? ` — ${change.name}` : ""}</dd>`
+              <dd>${kindLabel(change.kind)}${change.object ? ` ${change.object}` : ""}${change.name ? ` — ${change.name}` : ""}</dd>`
           : nothing}
         <dt>${t("approvals.label.requested_by")}</dt>
         <dd>${c.client_name ? `${c.client_name} (${c.client})` : c.client}</dd>

@@ -4,7 +4,8 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { getAudit, getClients, type AuditList, type AuditRecord, type FacetValue, type ListAnswer } from "../api.js";
-import { formatTime, t, utcTitle } from "../i18n/index.js";
+import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
+import { decisionLabel, eventLabel } from "../labels.js";
 import { listStyles, type Facet } from "./airlock-list.js";
 
 // argumentsShown bounds the arguments shown for one record, in characters;
@@ -167,10 +168,24 @@ export class AirlockAudit extends LitElement {
         .key=${(r: unknown) => String((r as AuditRecord).seq)}
         .renderItem=${(r: unknown) => this.renderRecord(r as AuditRecord)}
         .renderDetail=${(r: unknown) => this.renderDetail(r as AuditRecord)}
-        .facetLabel=${(facet: string, v: FacetValue) => (facet === "client" ? this.clientLabel(v.value) : "")}
+        .facetLabel=${(facet: string, v: FacetValue) => this.facetLabel(facet, v.value)}
         @airlock-list-answer=${this.onAnswer}
       ></airlock-list>
     `;
+  }
+
+  // facetLabel names a facet's value in the page's words; an empty text
+  // leaves the list to show the value as it came.
+  private facetLabel(facet: string, value: string): string {
+    switch (facet) {
+      case "client":
+        return this.clientLabel(value);
+      case "decision":
+        return value ? decisionLabel(value) : "";
+      case "event":
+        return value ? eventLabel(value) : "";
+    }
+    return "";
   }
 
   private renderChain(chain: { verified: number; broken?: string }) {
@@ -178,17 +193,17 @@ export class AirlockAudit extends LitElement {
       ? html`<div class="alert" role="alert">
           <strong>${t("audit.broken.title")}</strong> ${t("audit.broken.detail", { reason: chain.broken })}
         </div>`
-      : html`<p class="ok">${t("audit.intact", { count: chain.verified })}</p>`;
+      : html`<p class="ok">${tn("audit.intact", chain.verified)}</p>`;
   }
 
   private renderRecord(r: AuditRecord) {
     return html`<div class="record">
       <span>${r.seq}</span>
       <span title=${utcTitle(r.time)}>${formatTime(r.time)}</span>
-      <span>${r.event}${r.client ? html`<br /><small>${this.clientLabel(r.client)}</small>` : nothing}</span>
+      <span>${eventLabel(r.event)}${r.client ? html`<br /><small>${this.clientLabel(r.client)}</small>` : nothing}</span>
       <span>${r.tool ?? ""}</span>
       <span class=${r.decision === "deny" ? "deny" : ""}
-        >${r.decision ?? ""}${r.omitted ? ` · ${t("audit.omitted", { count: r.omitted })}` : ""}</span
+        >${r.decision ? decisionLabel(r.decision) : ""}${r.omitted ? ` · ${t("audit.omitted", { count: r.omitted })}` : ""}</span
       >
     </div>`;
   }
