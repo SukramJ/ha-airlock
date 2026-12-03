@@ -551,8 +551,9 @@ All notable changes to ha-airlock are recorded here. The format follows
   flagged on the page, with its undo. A creation whose entity has not
   appeared is read back by its key, and a helper created whose entity did
   not appear is kept as made, undone by its id, no longer as not made.
-  The registry watch takes an entity that is gone out of its baseline, so
-  that one coming back under its registry id is noticed as new
+  The registry watch takes an entity with a registry entry that is gone
+  out of its baseline, so that one coming back under its registry id is
+  noticed as new
   (0.42.1-dev).
 
 ### Fixed

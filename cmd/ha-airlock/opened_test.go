@@ -586,3 +586,38 @@ func TestServedReturningEntityIsNoticedAsNew(t *testing.T) {
 		t.Fatalf("after the return: %+v", got)
 	}
 }
+
+// An entity with a state and no registry entry that is absent for a pass,
+// as while Core starts and its integrations have not set their states,
+// stays in the baseline: when it is back it is the same entity, and what
+// was accepted is not noticed again. Only an entity with a registry entry
+// leaves the baseline when it is gone; Core gives back registry entries.
+func TestServedStateOnlyEntityAbsentForAPassIsNotNoticedAgain(t *testing.T) {
+	t.Parallel()
+	sensorOn := `{"id":"sensor-on","name":"Sensor on","enabled":true,"clients":{"profile":"local"},` +
+		`"subject":{"domains":["sensor"]},"except":{},"classes":["control"],"effect":"allow"}`
+	withSensor := func(results map[string]string) map[string]string {
+		results["get_states"] = strings.TrimSuffix(results["get_states"], "]") + `,{"entity_id":"sensor.s","state":"1","attributes":{}}]`
+		// Core answers null for an entity it holds no entry of
+		// (config/entity_registry/get_entries).
+		results["config/entity_registry/get_entries"] = strings.TrimSuffix(results["config/entity_registry/get_entries"], "}") + `,"sensor.s":null}`
+		return results
+	}
+	a := lamp{id: "light.a", entry: "e-a"}
+	r := launch(t, launchSpec{options: `{"public_url":"` + publicURL + `"}`, prepare: func(r *running) {
+		r.home.CoreResults = withSensor(registryOf(kitchen, a))
+	}})
+	r.setRules(t, readEverything, sensorOn)
+	r.authorize(t, "local")
+	if got := r.opened(t); len(got.Items) != 0 {
+		t.Fatalf("at the start: %+v", got)
+	}
+
+	r.put(registryOf(kitchen, a))
+	r.fire(t, entityRegistryEv, `{"action":"update","entity_id":"light.a","changes":{}}`)
+	r.put(withSensor(registryOf(kitchen, a)))
+	r.fire(t, entityRegistryEv, `{"action":"update","entity_id":"light.a","changes":{}}`)
+	if got := r.opened(t); len(got.Items) != 0 {
+		t.Fatalf("after the state came back: %+v", got)
+	}
+}
