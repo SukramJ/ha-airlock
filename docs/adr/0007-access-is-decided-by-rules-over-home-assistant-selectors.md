@@ -216,6 +216,12 @@ empty one: the filter still leaves out every item another rule denies.
   over the area before and after.
   ADR 0006's ban on writing labels stays and now protects every label a
   rule names.
+- **A creation lands fresh.** A creation is decided without registry
+  state, so what Home Assistant gives it is read back after the write:
+  where Core gave it a deleted entity's entry back
+  (`helpers/entity_registry.py:1689-1712` @cb180946f06) — labels, area,
+  device class or entity id a rule selects on — it is taken back
+  (0.42.1-dev, `notes/key-restore-fix-plan.md`).
 - **For a write, the decision is not taken from a cache.** The gate
   reads the subject's entity, device and area entries when it decides
   (`internal/resolve`); a call parked for approval is decided again, from

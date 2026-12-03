@@ -266,10 +266,10 @@ func TestKeyAndUnconfirmedAreKeptOnDisk(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := j.Unconfirm(context.Background(), created.ID, "no entity yet"); err != nil {
+	if err := j.Unconfirm(context.Background(), created.ID, "no entity yet", ""); err != nil {
 		t.Fatalf("unconfirm: %v", err)
 	}
-	if err := j.Unconfirm(context.Background(), "no-such-id", "x"); !errors.Is(err, changes.ErrUnknown) {
+	if err := j.Unconfirm(context.Background(), "no-such-id", "x", ""); !errors.Is(err, changes.ErrUnknown) {
 		t.Fatalf("unknown id: %v", err)
 	}
 	got, _ := open(t, path).Get(created.ID)
@@ -478,7 +478,7 @@ func TestCutLetsAnObjectsChangesGoWithItsDeletion(t *testing.T) {
 		t.Parallel()
 		j := open(t, filepath.Join(t.TempDir(), "changes.json"))
 		created, deleted := record(t, j, creation("k5")), record(t, j, deletion("k5"))
-		if err := j.Unconfirm(ctx, deleted.ID, "no answer"); err != nil {
+		if err := j.Unconfirm(ctx, deleted.ID, "no answer", ""); err != nil {
 			t.Fatal(err)
 		}
 		fill(t, j, changes.Keep)

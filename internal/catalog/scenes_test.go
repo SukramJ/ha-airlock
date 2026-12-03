@@ -218,6 +218,9 @@ func TestSceneCreationPostsTheStateAfterUnderANewKeyAndIsUndoneByDeletingIt(t *t
 	if err != nil || change.Key != key || strings.Contains(string(left), `"id"`) {
 		t.Fatalf("left = %s (%v), key %q, want the state without id and the key %s", left, err, change.Key, key)
 	}
+	if fields, err := change.Restored(context.Background(), home, entity); err != nil || len(fields) != 0 {
+		t.Fatalf("a fresh entity reads back as restored: %v (%v)", fields, err)
+	}
 
 	tool, _ := catalog.Lookup("scene_create")
 	back, err := tool.Revert(context.Background(), declared(t, "scene_create", home, true), catalog.Recorded{Object: entity, Key: change.Key, Held: left})

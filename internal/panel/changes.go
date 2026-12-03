@@ -192,8 +192,12 @@ type madeChange struct {
 	Failed     string    `json:"failed,omitempty"`
 	// Unconfirmed says why a write Home Assistant accepted could not be
 	// confirmed; the change was made and can be undone.
-	Unconfirmed string        `json:"unconfirmed,omitempty"`
-	Undone      *changes.Undo `json:"undone,omitempty"`
+	Unconfirmed string `json:"unconfirmed,omitempty"`
+	// Restored says Home Assistant gave the creation a deleted entry back
+	// and why it could not be taken back; the change was made and can be
+	// undone.
+	Restored string        `json:"restored,omitempty"`
+	Undone   *changes.Undo `json:"undone,omitempty"`
 	// Undoable says the page offers the undo: the change was made and not
 	// taken back, and the undo's own check, run for the changes of the
 	// page, finds the object as it left it or could not read it. The undo
@@ -213,6 +217,8 @@ func changeState(m *madeChange) string {
 		return "failed"
 	case m.Undone != nil:
 		return "undone"
+	case m.Restored != "":
+		return "restored"
 	case m.Unconfirmed != "":
 		return "unconfirmed"
 	}
@@ -276,7 +282,7 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		all = append(all, madeChange{
 			ID: m.ID, Time: m.Time.UTC(), Client: m.Client, ClientName: names[m.Client], Tool: m.Tool,
-			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Undone: undone,
+			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Restored: m.Restored, Undone: undone,
 			Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held(), Attached: m.Attached}),
 		})
 	}

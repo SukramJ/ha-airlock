@@ -178,6 +178,7 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 				apply := write("input_boolean.new", after)
 				return catalog.Change{
 					Sentence: phrase.Sentence{Form: phrase.Create, Noun: phrase.Noun{English: "helper", Article: "a", German: "Helfer", Gender: phrase.Masculine}}, After: json.RawMessage(after),
+					Restored: landedFresh,
 					Apply: func(ctx context.Context, core catalog.Core) (string, json.RawMessage, error) {
 						// Home Assistant registers the entity of a new helper.
 						f.home.setLabels("input_boolean.new", "kitchen")

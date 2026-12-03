@@ -269,7 +269,7 @@ list of the page answers in (`items`, `total`, `next`, `facets`), 25 at
 a time (`limit`, at most 200); `after` names the change after which a
 page starts and `next` the cursor of the next page (absent on the last).
 `kind`, `client`, `tool` and `state` (`made`, `failed`, `undone`,
-`unconfirmed`) select changes, each repeatable, and `q` searches the
+`unconfirmed`, `restored`) select changes, each repeatable, and `q` searches the
 tool, the client and the object with its names; `total` and `facets`
 count the whole journal, each facet leaving out its own selection.
 **Undo** sends the change's id
@@ -318,6 +318,21 @@ for example because it does not load `scenes.yaml`, `scripts.yaml` or
 `automations.yaml`, is
 listed as "written, but not confirmed": it was made, and undo deletes it
 by its key.
+
+Home Assistant keeps a deleted entity's registry entry for 30 days, and
+a creation under the same key gets it back: its labels, area, device
+class, entity id, name, icon and the rest. The key of a script is its
+`object_id`, that of a helper the slug of its name; both are the
+application's choice. So every creation is read back once it is made.
+Where the entity's entry is not what a fresh one holds, or cannot be
+read, the creation is taken back at once: the application gets an
+error, the change is listed as undone by `ha-airlock`, and the audit
+record's `decision` is `restored_entry`. Until Home Assistant forgets the
+deleted entry, a creation under that key is taken back again; choose
+another key or name. A helper's entity id is expected to be
+`<domain>.<id>`; a helper whose name gives another one is taken back too.
+Where the take-back fails, the change stays made and is listed as
+"deleted entry given back", with its undo.
 
 ## Written to Home Assistant
 

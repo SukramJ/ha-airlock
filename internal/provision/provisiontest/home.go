@@ -8,6 +8,7 @@ package provisiontest
 import (
 	"encoding/json"
 	"io"
+	"maps"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -111,11 +112,12 @@ type Home struct {
 	// arrived.
 	AutomationBodies []string
 	// RefuseConfigPost answers every POST to a configuration store 400,
-	// as Core answers a configuration that does not validate, and stores
-	// nothing.
+	// as Core answers a configuration that does not validate, and every
+	// create of a helper store with an error, and stores nothing.
 	RefuseConfigPost bool
-	// NoConfigEntity stores what a POST to a configuration store carries,
-	// but adds no entity: a Home Assistant that does not load the file.
+	// NoConfigEntity stores what a POST to a configuration store or a
+	// helper create carries, but adds no entity: a Home Assistant that does
+	// not load the file, or registers the helper late.
 	NoConfigEntity bool
 	// DropConfigPostAnswer stores what a POST to a configuration store
 	// carries and closes the connection without an answer: a write whose
@@ -145,6 +147,16 @@ type Home struct {
 	// RestoreOn makes a restored automation come back "on" whatever it was
 	// when deleted: a restore whose stored state was lost.
 	RestoreOn bool
+	// Helpers, when not nil, are the helper stores behind <domain>/create,
+	// <domain>/list and <domain>/delete, by domain: each item by its id, as
+	// JSON without the id. A create files the item under the slug of its
+	// name, with a suffix where that is taken (helpers/collection.py:96-106
+	// @cb180946f06), and registers its entity <domain>.<id> of the platform
+	// <domain> as a configuration store's POST does, restoring a deleted
+	// entry kept for the id; a delete removes the item and keeps its entry
+	// as deleted (helpers/collection.py:482-485 @cb180946f06). A domain
+	// without a store is answered from CoreResults.
+	Helpers map[string]map[string]string
 	// deleted are the entries a DELETE removed, by platform and unique id,
 	// as Core keeps them (helpers/entity_registry.py:1826-1862
 	// @cb180946f06).
@@ -325,6 +337,11 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 		h.CoreMessages = append(h.CoreMessages, commandType+" "+string(raw))
 		if code, ok := h.CoreFail[commandType]; ok {
 			return "", code
+		}
+		if domain, verb, ok := strings.Cut(commandType, "/"); ok && h.Helpers[domain] != nil {
+			if result, errorCode, handled := h.helperCommand(domain, verb, raw); handled {
+				return result, errorCode
+			}
 		}
 		if canned, ok := h.CoreResults[commandType]; ok {
 			for then, result := range h.CoreThen[commandType] {
@@ -509,7 +526,9 @@ func (h *Home) register(store *configStore, key string) {
 	state := "on"
 	if kept, ok := h.deleted[deletedKey(store.platform, key)]; ok {
 		delete(h.deleted, deletedKey(store.platform, key))
-		for _, field := range []string{"id", "labels", "area_id", "name", "icon", "aliases", "categories", "disabled_by", "hidden_by", "options"} {
+		for _, field := range []string{
+			"id", "labels", "area_id", "name", "icon", "aliases", "categories", "device_class", "disabled_by", "hidden_by", "options",
+		} {
 			if v, ok := kept.entry[field]; ok {
 				entry[field] = v
 			}
@@ -666,6 +685,93 @@ func (h *Home) SetEntry(entityID string, fields map[string]any) {
 		}
 	}
 	h.setEntries(entries)
+}
+
+// KeepDeleted keeps a registry entry as deleted under the platform and
+// the key, as Core keeps one an owner's deletion in Home Assistant removed
+// (helpers/entity_registry.py:1826-1862 @cb180946f06): a creation under the
+// same key takes it back.
+//
+// The entry is wire-decoded JSON, as the list carries it.
+func (h *Home) KeepDeleted(platform, key string, entry map[string]any) {
+	h.Mu.Lock()
+	defer h.Mu.Unlock()
+	if h.deleted == nil {
+		h.deleted = map[string]deletedEntry{}
+	}
+	h.deleted[deletedKey(platform, key)] = deletedEntry{entry: entry}
+}
+
+// helperCommand answers <domain>/create, /list and /delete from the
+// domain's helper store; handled is false for every other command. Called
+// with Mu held.
+func (h *Home) helperCommand(domain, verb string, raw json.RawMessage) (result, errorCode string, handled bool) {
+	items := h.Helpers[domain]
+	store := &configStore{domain: domain, platform: domain}
+	// Wire-decoded JSON: the fields of a helper, whatever its domain.
+	var msg map[string]any
+	_ = json.Unmarshal(raw, &msg)
+	switch verb {
+	case "list":
+		out := make([]map[string]any, 0, len(items))
+		for _, id := range slices.Sorted(maps.Keys(items)) {
+			var item map[string]any
+			_ = json.Unmarshal([]byte(items[id]), &item)
+			item["id"] = id
+			out = append(out, item)
+		}
+		list, _ := json.Marshal(out)
+		return string(list), "", true
+	case "create":
+		if h.RefuseConfigPost {
+			return "", "invalid_format", true
+		}
+		delete(msg, "type")
+		delete(msg, "id")
+		name, _ := msg["name"].(string)
+		id := helperSlug(name)
+		for n := 2; items[id] != ""; n++ {
+			id = helperSlug(name) + "_" + strconv.Itoa(n)
+		}
+		item, _ := json.Marshal(msg)
+		items[id] = string(item)
+		if !h.NoConfigEntity {
+			h.register(store, id)
+		}
+		msg["id"] = id
+		out, _ := json.Marshal(msg)
+		return string(out), "", true
+	case "delete":
+		id, _ := msg[domain+"_id"].(string)
+		if _, ok := items[id]; !ok {
+			return "", "not_found", true
+		}
+		delete(items, id)
+		h.unregister(store, id)
+		return "null", "", true
+	}
+	return "", "", false
+}
+
+// helperSlug is the id Core files a helper under: its name in lower case,
+// every run of other characters an underscore (util/__init__.py slugify,
+// as helpers/collection.py:96-106 @cb180946f06 calls it), for the names
+// the tests use.
+func helperSlug(name string) string {
+	var b strings.Builder
+	under := false
+	for _, c := range strings.ToLower(name) {
+		if (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') {
+			b.WriteRune(c)
+			under = false
+			continue
+		}
+		if !under && b.Len() > 0 {
+			b.WriteByte('_')
+			under = true
+		}
+	}
+	return strings.TrimSuffix(b.String(), "_")
 }
 
 // Kept says a deleted entry of the platform under the key is kept, to be

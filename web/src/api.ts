@@ -433,6 +433,9 @@ export interface MadeChange {
   failed?: string;
   // Why a write Home Assistant accepted was not confirmed; it was made.
   unconfirmed?: string;
+  // Why a creation Home Assistant gave a deleted entry back could not be
+  // taken back; it was made.
+  restored?: string;
   undone?: { by: string; by_name?: string; time: string };
   undoable: boolean;
   check?: string;

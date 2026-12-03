@@ -436,7 +436,7 @@ func sceneCreate() Tool {
 		Kind: KindScene,
 		Endpoints: []Endpoint{
 			REST(http.MethodGet, scenePath), REST(http.MethodPost, scenePath), Command("config/entity_registry/list"),
-			REST(http.MethodDelete, scenePath).UndoOnly(),
+			Command("config/entity_registry/get"), REST(http.MethodDelete, scenePath).UndoOnly(),
 		},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {\n    " + sceneFieldsSchema +
 			"\n  },\n  \"required\": [\"name\", \"entities\"],\n  \"additionalProperties\": false\n}"),
@@ -465,6 +465,9 @@ func sceneCreate() Tool {
 			return Change{
 				Sentence: phrase.Sentence{Form: phrase.Create, Noun: sceneNoun},
 				Key:      key, After: after, Left: sceneLeft(key),
+				// The key is random and never a deleted scene's; read back
+				// all the same. Core names the entity from the name.
+				Restored: restoredReader("scene", scenePlatform, func() string { return key }, func() string { return "" }),
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 					// A POST on a key that is taken replaces that scene.
 					var absent *hacore.StatusError
