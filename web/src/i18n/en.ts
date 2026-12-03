@@ -414,6 +414,7 @@ export const en = {
   "error.forget.not_forgettable": "Not forgotten: only the newest change of a scene, script or automation that stands can be forgotten.",
   "error.forget.not_gone": "Not forgotten: Home Assistant still holds the object.",
   "error.forget.unchecked": "Not forgotten: the object could not be read from Home Assistant.",
+  "error.forget.writing": "Not forgotten: a write of the object is still running.",
   "error.forget.failed": "Forgetting reported a problem.",
   "error.opened.unnamed": "The page sent an incomplete request. Reload it.",
   "error.opened.not_as_shown": "Nothing acknowledged: an entity changed again, or is no longer waiting. Look at the list again.",

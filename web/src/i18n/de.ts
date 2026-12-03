@@ -415,6 +415,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.forget.not_forgettable": "Nicht vergessen: Nur die neueste geltende Änderung einer Szene, eines Skripts oder einer Automation kann vergessen werden.",
   "error.forget.not_gone": "Nicht vergessen: Home Assistant hat das Objekt noch.",
   "error.forget.unchecked": "Nicht vergessen: Das Objekt konnte nicht aus Home Assistant gelesen werden.",
+  "error.forget.writing": "Nicht vergessen: Ein Schreibvorgang für das Objekt läuft noch.",
   "error.forget.failed": "Das Vergessen meldete ein Problem.",
   "error.opened.unnamed": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",
   "error.opened.not_as_shown": "Nichts bestätigt: Eine Entität hat sich erneut geändert oder wartet nicht mehr. Sieh dir die Liste noch einmal an.",

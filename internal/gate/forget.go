@@ -13,6 +13,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
+	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 )
 
@@ -24,6 +25,9 @@ var (
 	// ErrNotGone reports an object Home Assistant still holds, or may: it
 	// is listed and decided, so it is not forgotten.
 	ErrNotGone = errors.New("home assistant still holds the object; nothing was forgotten")
+	// ErrForgetUnchecked reports that what Home Assistant holds of the
+	// object could not be read, so it is not known whether it is gone.
+	ErrForgetUnchecked = errors.New("the object could not be read from home assistant; nothing was forgotten")
 )
 
 // Forget forgets, for the administrator by, the object of the change id,
@@ -50,7 +54,8 @@ func (g *Gate) Forget(ctx context.Context, id string, by changes.Admin) ([]strin
 	}
 	entry := audit.Entry{Event: "change_forgotten", Client: change.Client, Tool: change.Tool, Decision: "forget", Approver: by.ID}
 	fail := func(err error) ([]string, error) {
-		entry.Event, entry.Result = "change_not_forgotten", "not forgotten: change "+change.ID+": "+err.Error()
+		message, _ := redact.String(err.Error())
+		entry.Event, entry.Result = "change_not_forgotten", "not forgotten: change "+change.ID+": "+message
 		if _, auditErr := g.audit.Append(context.WithoutCancel(ctx), entry); auditErr != nil {
 			return nil, fmt.Errorf("%w; and the attempt could not be recorded: %w", err, auditErr)
 		}
@@ -122,14 +127,14 @@ func (g *Gate) forgetGone(ctx context.Context, core catalog.Core, change *change
 	case err == nil, errors.Is(err, ErrChangedSince):
 		return ErrNotGone
 	case errors.Is(err, ErrUnchecked):
-		return err
+		return unread(err)
 	default:
-		return fmt.Errorf("%w: %w", ErrNotGone, err)
+		return fmt.Errorf("%w (%s)", ErrNotGone, redacted(err))
 	}
 	item := Written{Kind: change.Kind, Object: change.Object, Key: change.Key}
 	read := &writtenRead{core: core}
 	if err := read.locate(runCtx, &item); err != nil {
-		return fmt.Errorf("%w: %w", ErrUnchecked, err)
+		return unread(err)
 	}
 	var ids []string
 	if item.Object != "" {
@@ -137,10 +142,22 @@ func (g *Gate) forgetGone(ctx context.Context, core catalog.Core, change *change
 	}
 	snap, err := resolve.ReadSnapshot(runCtx, core, g.app, ids)
 	if err != nil {
-		return fmt.Errorf("%w: %w", ErrUnchecked, err)
+		return unread(err)
 	}
 	if !entityGone(&item, snap) {
 		return fmt.Errorf("%w: its entity %s is still there", ErrNotGone, item.Object)
 	}
 	return nil
+}
+
+// unread is ErrForgetUnchecked with why, redacted: the cause carries what
+// Home Assistant answered.
+func unread(err error) error {
+	return fmt.Errorf("%w: %s", ErrForgetUnchecked, redacted(err))
+}
+
+// redacted is an error's text with credentials removed.
+func redacted(err error) string {
+	message, _ := redact.String(err.Error())
+	return message
 }

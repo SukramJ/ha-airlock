@@ -544,7 +544,8 @@ All notable changes to ha-airlock are recorded here. The format follows
   longer reads it, the journal no longer keeps them for ever, and they
   are not undone; an object that comes back is not listed again. It is
   offered only where the server finds the object gone by the card's own
-  test, read again on the press; the audit log records
+  test, read again on the press, and never while a write of the object
+  still runs; the audit log records
   `change_forgotten`, or `change_not_forgotten` where Home Assistant
   still holds it. The list of changes has the state `forgotten`
   (0.42.3-dev).

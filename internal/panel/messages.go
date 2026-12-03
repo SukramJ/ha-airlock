@@ -56,6 +56,7 @@ const (
 	KeyForgetNotForgettable Key = "error.forget.not_forgettable"
 	KeyForgetNotGone        Key = "error.forget.not_gone"
 	KeyForgetUnchecked      Key = "error.forget.unchecked"
+	KeyForgetWriting        Key = "error.forget.writing"
 	KeyForgetFailed         Key = "error.forget.failed"
 	KeyDecisionUnrecorded   Key = "error.decision_unrecorded"
 	KeyCallDecisionUnnamed  Key = "error.approvals.unnamed"
@@ -149,6 +150,7 @@ var english = map[Key]string{
 	KeyForgetNotForgettable: "Not forgotten: only the newest change of a scene, script or automation that stands can be forgotten.",
 	KeyForgetNotGone:        "Not forgotten: Home Assistant still holds the object.",
 	KeyForgetUnchecked:      "Not forgotten: the object could not be read from Home Assistant.",
+	KeyForgetWriting:        "Not forgotten: a write of the object is still running.",
 	KeyForgetFailed:         "Forgetting reported a problem.",
 	KeyDecisionUnrecorded:   "The decision could not be recorded and did not take effect.",
 	KeyCallDecisionUnnamed:  "The page sent an incomplete request. Reload it.",

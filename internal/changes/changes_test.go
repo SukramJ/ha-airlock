@@ -513,6 +513,9 @@ func TestForgetMarksTheObjectsMadeChangesOnceAndOnlyFromItsStandingChange(t *tes
 		if err != nil {
 			t.Fatal(err)
 		}
+		if err := j.Settle(ctx, recorded.ID, recorded.Object, "", nil); err != nil {
+			t.Fatal(err)
+		}
 		return recorded
 	}
 	first := record(automation("evening"))
@@ -579,6 +582,9 @@ func TestForgottenChangeIsNotStandingAndIsCut(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if err := j.Settle(ctx, forgotten.ID, forgotten.Object, "", nil); err != nil {
+		t.Fatal(err)
+	}
 	if _, err := j.Forget(ctx, forgotten.ID, changes.Admin{ID: "admin"}); err != nil {
 		t.Fatal(err)
 	}
@@ -598,5 +604,43 @@ func TestForgottenChangeIsNotStandingAndIsCut(t *testing.T) {
 	}
 	if !listed(j, kept.ID) {
 		t.Fatal("control: the standing change of another object was cut")
+	}
+}
+
+// A change whose write is still running, recorded and not yet settled, is
+// not forgotten: Home Assistant may store it a moment later, and a
+// forgotten object would then run unlisted and beyond undo.
+func TestForgetRefusesAChangeWhoseWriteIsStillRunning(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	j := open(t, filepath.Join(t.TempDir(), "changes.json"))
+	settled, err := j.Record(ctx, automation("morning"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	unconfirmed, err := j.Record(ctx, automation("noon"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	running, err := j.Record(ctx, automation("evening"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.Forget(ctx, running.ID, changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrWriting) {
+		t.Fatalf("a change whose write runs: %v, want ErrWriting", err)
+	}
+	if err := j.Settle(ctx, running.ID, "automation.evening", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Settle(ctx, settled.ID, "automation.morning", "", nil); err != nil {
+		t.Fatal(err)
+	}
+	if err := j.Unconfirm(ctx, unconfirmed.ID, "no answer", ""); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range []changes.Change{running, settled, unconfirmed} {
+		if _, err := j.Forget(ctx, c.ID, changes.Admin{ID: "admin"}); err != nil {
+			t.Fatalf("control: change %s once settled: %v", c.ID, err)
+		}
 	}
 }

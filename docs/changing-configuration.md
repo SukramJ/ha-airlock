@@ -388,7 +388,8 @@ reads Home Assistant for it once. The list of changes therefore offers
 deleted: no longer in the editor's file and no entity holding its key.
 The first press says what forgetting does, the second sends it; the
 server checks again, by the same test, and refuses where Home Assistant
-still holds the object, or where it cannot be read. Forgetting writes
+still holds the object, where it cannot be read, or while a write of the
+object is still running. Forgetting writes
 nothing to Home Assistant. The object's made changes are marked
 forgotten with who and when: they no longer stand, they are kept and
 dropped from the journal like any other change, and none of them can be

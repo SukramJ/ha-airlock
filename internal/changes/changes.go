@@ -44,6 +44,10 @@ var (
 	// its object stands over. Only the standing change is forgotten, and
 	// with it the object.
 	ErrNotStanding = errors.New("changes: the change is not its object's standing change")
+	// ErrWriting reports a change whose write is still running: recorded,
+	// not yet settled. Home Assistant may store it a moment later, so its
+	// object is not forgotten.
+	ErrWriting = errors.New("changes: a write of the object is still running")
 	// ErrEmpty reports a change with neither a state before nor one after.
 	ErrEmpty = errors.New("changes: a change needs a state before or a state after")
 )
@@ -173,12 +177,17 @@ type Journal struct {
 
 	mu      sync.Mutex
 	changes []Change // oldest first
+	// writing holds the changes recorded by this process and not yet
+	// settled or unconfirmed: their write may still land in Home
+	// Assistant. Not on disk: after a restart no write of this process
+	// runs.
+	writing map[string]bool
 }
 
 // Open reads the journal at path. A file that does not exist is an empty
 // journal.
 func Open(path string, now func() time.Time) (*Journal, error) {
-	j := &Journal{path: path, now: now}
+	j := &Journal{path: path, now: now, writing: map[string]bool{}}
 	data, err := os.ReadFile(path) //nolint:gosec // the path is the operator's configuration, not client input
 	if errors.Is(err, os.ErrNotExist) {
 		return j, nil
@@ -206,7 +215,7 @@ func (j *Journal) Record(ctx context.Context, c Change) (Change, error) { //noli
 	if _, err := rand.Read(id); err != nil {
 		return Change{}, fmt.Errorf("changes: record: %w", err)
 	}
-	c.ID, c.Time, c.Undone = hex.EncodeToString(id), j.now().UTC(), nil
+	c.ID, c.Time, c.Undone, c.Forgotten = hex.EncodeToString(id), j.now().UTC(), nil, nil
 	c.Before, c.After, c.Attached = bytes.Clone(c.Before), bytes.Clone(c.After), bytes.Clone(c.Attached)
 
 	j.mu.Lock()
@@ -216,6 +225,7 @@ func (j *Journal) Record(ctx context.Context, c Change) (Change, error) { //noli
 		return Change{}, err
 	}
 	j.changes = next
+	j.writing[c.ID] = true
 	return clone(&c), nil
 }
 
@@ -235,6 +245,7 @@ func (j *Journal) List() []Change {
 // recorded without one, such as a new helper's id.
 func (j *Journal) Unconfirm(ctx context.Context, id, reason, key string) error {
 	return j.note(ctx, "unconfirm", id, func(c *Change) {
+		delete(j.writing, id)
 		c.Unconfirmed = reason
 		if c.Key == "" {
 			c.Key = key
@@ -292,6 +303,8 @@ func (j *Journal) Settle(ctx context.Context, id, object, failed string, left js
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
+	// The write is over, whether or not its outcome reaches the disk.
+	delete(j.writing, id)
 	next := append([]Change{}, j.changes...)
 	for i := range next {
 		if next[i].ID != id {
@@ -343,7 +356,8 @@ func (j *Journal) MarkUndone(ctx context.Context, id string, by Admin) error {
 // its standing change: that change and every older change of its object
 // that was made and is neither undone nor forgotten. It returns their ids,
 // newest first. Whether Home Assistant still holds the object is the
-// caller's to decide; the journal refuses only what it can tell alone, and
+// caller's to decide; the journal refuses only what it can tell alone (a
+// change not standing, or one whose write still runs: ErrWriting), and
 // under its lock, so that a change recorded in between is never forgotten
 // unseen. Like Record, it has happened only if it is on disk.
 func (j *Journal) Forget(ctx context.Context, id string, by Admin) ([]string, error) {
@@ -369,6 +383,11 @@ func (j *Journal) Forget(ctx context.Context, id string, by Admin) ([]string, er
 	for i := at + 1; i < len(j.changes); i++ {
 		if o := &j.changes[i]; o.Of() == c.Of() && made(o) {
 			return nil, ErrNotStanding
+		}
+	}
+	for i := at; i >= 0; i-- {
+		if o := &j.changes[i]; o.Of() == c.Of() && made(o) && j.writing[o.ID] {
+			return nil, ErrWriting
 		}
 	}
 	next := append([]Change{}, j.changes...)

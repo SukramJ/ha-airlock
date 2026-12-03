@@ -440,8 +440,10 @@ func (a *API) forget(w http.ResponseWriter, r *http.Request, userID string) {
 		writeErrorWith(w, http.StatusConflict, KeyForgetNotForgettable, nil, beyond(err, changes.ErrNotStanding))
 	case errors.Is(err, gate.ErrNotGone):
 		writeErrorWith(w, http.StatusConflict, KeyForgetNotGone, nil, beyond(err, gate.ErrNotGone))
-	case errors.Is(err, gate.ErrUnchecked):
-		writeErrorWith(w, http.StatusConflict, KeyForgetUnchecked, nil, beyond(err, gate.ErrUnchecked))
+	case errors.Is(err, gate.ErrForgetUnchecked):
+		writeErrorWith(w, http.StatusConflict, KeyForgetUnchecked, nil, beyond(err, gate.ErrForgetUnchecked))
+	case errors.Is(err, changes.ErrWriting):
+		writeErrorWith(w, http.StatusConflict, KeyForgetWriting, nil, beyond(err, changes.ErrWriting))
 	default:
 		writeErrorWith(w, http.StatusInternalServerError, KeyForgetFailed, nil, err.Error())
 	}
