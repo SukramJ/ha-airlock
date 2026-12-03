@@ -3,32 +3,39 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-03 — 0.42.2-dev built (lost helper answer)
+## 2026-12-03 — 0.42.3-dev merged (PR B, Forget)
 
-- **Built** on `fix/lost-helper-answer`: a helper create whose answer is
-  lost or an error reads the helper list again; the one new helper
-  holding every requested field is kept unconfirmed under its id, read
-  back, taken back if Core restored a deleted entry. `hacore.ErrNotSent`
-  (token, dial, encode) stays not made; an untellable helper is
-  unconfirmed without a key. Owner's wizard (2026-12-03): "stricter
-  lookup" against claiming a foreign helper. Guards with bite proofs:
-  `TestServedHelperCreationWhoseAnswerWasLostIsKeptByItsID`,
-  `TestLostHelperCreateIsTakenAsMadeOnlyUnderAnIDThatIsItsOwn`,
-  `TestCoreCallSaysWhenTheCommandWasNotSent` (token mark only; the dial
-  mark is read, not bitten). Fable read twice: no high/medium left.
-- **Open lows** (Fable): (1) a held id deleted elsewhere and reused by our
-  create with a lost answer is recorded not made; (2) millisecond window:
-  Core refuses the create, a same-named identical helper made in between
-  is claimed; (3) pre-existing: undo of a helper deletion ending
-  unconfirmed reports `change_undo_failed` though re-created.
-- **Still open from 0.42.1**: the owner removes `measure-restore-helper`
-  and `measure-restore-script` and acknowledges the openings.
-- **Next**: owner updates the App; measure a lost answer is not
-  reproducible on the instance — measure only the unchanged control
-  (a fresh helper create succeeds). Then PR B (Forget) 0.42.3-dev; UX
-  block: openings under a tab named for writes.
-- **Lessons**: the stand-in answers `ping` with `pong`, never `result`:
-  a test calling `ping` through `Conn.Call` hangs; use a registry list.
+- **Merged** #163 (`feature/adr0008-forget`): Forget in the list of
+  changes. Owner's wizard (2026-12-03): changes are marked
+  (`Change.Forgotten`), not deleted; the whole object is forgotten from
+  its standing change. Offered and accepted only by the card's own gone
+  test (`undoPlan` ErrGone + `entityGone`, extracted from
+  `settleVanished`), read again on the press; refused while a write of
+  the object runs (`changes.ErrWriting`, Fable's medium, fixed
+  test-first). Forgotten changes do not stand, are cut, are not undone.
+  Audit `change_forgotten` / `change_not_forgotten`. Guards with bite
+  proofs: `TestServedForgetLetsGoOnlyAnObjectThatIsGone` (registry half,
+  editor half, Standing filter, undo refusal),
+  `TestForgetRefusesAChangeWhoseWriteIsStillRunning`.
+- **Open lows** (Fable): CheckForget has no `late` timeout short-circuit;
+  Undo and Forget not serialised against an external delete between two
+  clicks; journal marked before the success audit (as undo); an
+  unconfirmed deletion that landed stays pinned. From 0.42.2: the three
+  lows of the lost-helper fix (git history of this file).
+- **Not measured: 0.42.2-dev control.** `input_boolean_create` was
+  refused by the rules (measuring rules removed). The owner was given
+  the rule `measure-helper-configure` (configure:helper, ask, domain
+  input_boolean, every client); not applied yet.
+- **Next**: owner updates the App to 0.42.3-dev. Measure (1) the
+  control: a fresh helper create succeeds, undo it; (2) Forget: an
+  automation written through ha-airlock, deleted in Home Assistant with
+  the admin token (owner's yes), the list offers Forget at its standing
+  change only; before the delete no Forget (control); after Forget the
+  card and the list as the guard says; audit `change_forgotten`. Then
+  the owner removes the measuring rule(s).
+- **Lessons**: `/tmp` (tmpfs, quota) can be full from other sessions:
+  run the gate with `TMPDIR=~/.cache/airlock-gotmp`. The German page
+  guard forbids "markiert" (developer's inside view).
 
 ## 2026-12-03 — 0.42.1-dev built: a creation is read back (fix/key-restore)
 
