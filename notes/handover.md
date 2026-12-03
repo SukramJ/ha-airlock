@@ -3,6 +3,23 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-03 — 0.42.1-dev measured, plan §h all pass
+
+- **Measured** with the owner, plan §h, all six steps pass; details and
+  the audit numbers in `notes/key-restore-fix-plan.md` §h *Measured*.
+  Step 6's false refusal (renamed entity id) measured: fail closed.
+- **Incident**: `input_boolean.ha_airlock_test` deleted from the UI during
+  step 5 (not ha-airlock: no record); recreated with the admin token,
+  Core restored its entry (registry id `b40daea1…`, label `airlock`).
+- **Open**: the owner removes `measure-restore-helper` and
+  `measure-restore-script` and acknowledges the openings on the page.
+- **Next**: 0.42.2-dev (lost helper answer = unconfirmed, find by slug id
+  in `<domain>/list`, read back), test-first, fresh session; then PR B
+  (Forget) 0.42.3-dev. UX block: openings under a tab named for writes.
+- **Lessons**: do a measurement's UI steps with the admin token
+  (`go run ./.measure ws:<cmd> <json>`) after the owner's yes; the owner
+  only approves in the sidebar. `entity_update` sets no labels.
+
 ## 2026-12-03 — 0.42.1-dev built: a creation is read back (fix/key-restore)
 
 - **Built** test-first to `notes/key-restore-fix-plan.md` and the owner's
