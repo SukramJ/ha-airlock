@@ -77,6 +77,16 @@ appended to; the history is in git.
   `internal/watch`; Core `helpers/entity_registry.py:1689-1712`,
   `components/config/script.py:42`. Then the owner decides on a fix
   (wizard); then PR B (Forget, `0.42.1-dev`).
+- **Hunt done, owner decided (wizard, 2026-12-03)**: fact note and
+  decisions in `notes/script-key-restore-fact-note.md`. The finding
+  holds and reaches helpers too (inferred: a recreated `input_*` under a
+  deleted name restores labels/area; a `control allow` on them then runs
+  unasked). Owner chose all four as recommended: read back after the
+  write, else delete and refuse; the watch prunes absent entities; own
+  fix PR `0.42.1-dev` test-first (PR B becomes `0.42.2-dev`); measure
+  the helper case first with the admin token (fresh test helper, every
+  step with the owner's yes). **Next**: that measurement, then Fable
+  plans the fix (which guard, its bite line), then build.
 
 ## 2026-12-02 — ADR 0008 delete: PR A built (0.42.0-dev, superseded above)
 
