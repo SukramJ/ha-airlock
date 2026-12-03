@@ -4,7 +4,7 @@ github.com/google/jsonschema-go/jsonschema
 # github.com/gorilla/websocket v1.5.4-0.20240701034025-d67f41855da4
 ## explicit; go 1.20
 github.com/gorilla/websocket
-# github.com/modelcontextprotocol/go-sdk v1.8.0
+# github.com/modelcontextprotocol/go-sdk v1.9.0
 ## explicit; go 1.25.0
 github.com/modelcontextprotocol/go-sdk/auth
 github.com/modelcontextprotocol/go-sdk/internal/authutil
