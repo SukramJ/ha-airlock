@@ -3,7 +3,104 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-02 — ADR 0008 delete: PR A built (0.42.0-dev)
+## 2026-12-03 — ADR 0008 delete: 0.42.0-dev measured after PR A, all pass
+
+- **Way**: plan §8 "Measured after PR A", through the tools; every
+  approval and undo the owner's press; attaching (label, area, name,
+  icon, entity id, automation off), deleting the label and the clean-up
+  by the coordinator with the admin token, each with the owner's yes.
+  Rules for every client: read all, `configure:scene|script|automation`
+  `ask` on the three domains, `control` `allow` on the helper (hash
+  `0c07950b…`).
+- **Objects**: scene „ha-airlock Löschtest Szene“ (key `97b2ff21…`),
+  script `ha_airlock_delete_test` (new key: `ha_airlock_test_script`
+  still has M's deleted entry), automation „ha-airlock Löschtest
+  Automation“ (key `ce41b485…`, step 5's shape); label
+  `ha_airlock_measure`, area „ha-airlock Messung“; attached as M, entity
+  ids `…_measured_x7`, the automation off.
+- **Measured:**
+  1. Created (three approvals), attached; baseline recorded.
+  2. a. Configure rule off: all three refused „no rule allows it“, no
+     approval parked, objects 200 (audit 308–310). b. Configure rule on,
+     helper rule off: all three refused `storedRefused`, the audit names
+     the place (`entities["input_boolean.ha_airlock_test"]`,
+     `sequence[0].target.entity_id`, `actions[1].target.entity_id`),
+     nothing parked (312–314).
+  3. Parked: sentence, stored configuration as rows, the helper with its
+     rule (control; the automation also read), `attached` (label, area,
+     name, icon, registry id, entity id; the automation `state: off`),
+     the note per kind; `referrers` empty. Approved, repeated: GET key
+     404, registry `not_found`, state 404, `script.ha_airlock_delete_test`
+     gone from the services; the written card no longer lists them; the
+     changes offer the undo.
+  4. Undo (owner): entity id, registry id, unique id, labels, area,
+     name, icon, `disabled_by`, `hidden_by`, categories, aliases equal
+     the baseline; the automation `off`; the written card lists all
+     three; `change_undone` names no field (325/327/329). *Control*:
+     step 1's fresh creation had the alias ids, no label/area/icon (the
+     fresh-key control itself was measured in M).
+  5. Deleted again, label deleted, undo: back without the label, all
+     else equal; audit „home assistant did not give back: labels“
+     (346/348/350). *Control*: step 4.
+  6. Script deleted again, `script_create` under the same key: the
+     deletion's undo is **not offered** — check `changed_since`,
+     `undoable: false` (page: „Rückgängig machen nicht angeboten: Das
+     Objekt wurde seitdem in Home Assistant geändert.“). The plan
+     expected a press answered `changed_since`; the build refuses one
+     step earlier, nothing written either way. *Control*: at 13:17,
+     with the new script undone first, the same deletion's undo was
+     offered and ran (audit 364/365).
+  7. Entries reset, the three objects and the area deleted in Core,
+     the owner removed the measuring rules: 70 entities as step 0,
+     helper `off`, rules hash `a7fb472d…`, no notice.
+- **Finding (plan *Unverified*, last point) — measured, holds:** the
+  script created by `script_create` under the deleted script's key got
+  the deleted entry back: registry id `5829a918…`, entity id
+  `…_measured_x7`, area, name „M script“, icon. Labels were `[]` only
+  because the label had been deleted; M step 5 measured that a POST
+  under the key restores labels. A client chooses a script's key, so it
+  can reach a deleted script's labels and area, which rules select on.
+  For `hunt`, apart from this slice (scenes and automations get a server
+  key).
+- **Beside the plan**: `attached` shows `aliases` as `[null]`
+  (Core's value, not read); the automation's note names both windows
+  (29 / 6) although it was off, not which one applies to it; the
+  owner twice pressed the creation's undo where the deletion's was
+  meant: the two rows look alike (UX block).
+- **Owner decided (wizard, 2026-12-03)**: a Fable `hunt` on the finding
+  **before** PR B, as its own step. Question for the hunt: does the
+  gate decide `script_create` without the entry Core will restore under
+  the key (labels, area: what rules select on)? Does the watch
+  (ADR 0007 step 7) report it, and can a restored area or label open
+  more than the rules opened before? Files: `internal/gate` (the
+  create's decision), `internal/catalog` (`script_create`),
+  `internal/watch`; Core `helpers/entity_registry.py:1689-1712`,
+  `components/config/script.py:42`. Then the owner decides on a fix
+  (wizard); then PR B (Forget, `0.42.1-dev`).
+- **Hunt done, owner decided (wizard, 2026-12-03)**: fact note and
+  decisions in `notes/script-key-restore-fact-note.md`. The finding
+  holds and reaches helpers too (inferred: a recreated `input_*` under a
+  deleted name restores labels/area; a `control allow` on them then runs
+  unasked). Owner chose all four as recommended: read back after the
+  write, else delete and refuse; the watch prunes absent entities; own
+  fix PR `0.42.1-dev` test-first (PR B becomes `0.42.2-dev`); measure
+  the helper case first with the admin token (fresh test helper, every
+  step with the owner's yes). Measured the same day: Core restores a
+  deleted helper's entry whole on a create under the same name (control:
+  another name comes fresh); clean-up done (fact note, last section).
+- **Fix planned and decided (2026-12-03)**: Fable's plan
+  `notes/key-restore-fix-plan.md` (read-back in `Gate.write` via a
+  catalog `Change.Restored`, take-back by the existing way back, audit
+  `restored_entry`, watch prunes absent ids, guards 1–5 with bite lines,
+  measurement §h). Owner chose all four open decisions as recommended:
+  every attached field except options counts, `device_class` included;
+  an unconfirmed keyed creation is read back by its key (and the helper
+  booked "not made" fixed); helper expected id `<domain>.<unique_id>`.
+  **Next**: build `0.42.1-dev` test-first in a fresh session (branch
+  `fix/key-restore`), then measure §h with the owner; then PR B
+  (Forget, `0.42.2-dev`).
+
+## 2026-12-02 — ADR 0008 delete: PR A built (0.42.0-dev, superseded above)
 
 - **Built** (plan §2–§7): `scene_delete`, `script_delete`,
   `automation_delete` (`internal/catalog/deletions.go`, one `editor`

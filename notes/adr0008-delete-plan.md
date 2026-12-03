@@ -707,3 +707,5 @@ of the card; a deletion is not pinned in the journal.
   it. If it holds it is a finding for `hunt`, apart from this slice:
   scenes and automations get a random key from the server and are not
   affected.
+  *Measured 2026-12-03 (second measurement, step 6): holds* — registry
+  id, entity id, area, name and icon came back; labels per M step 5.
