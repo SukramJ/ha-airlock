@@ -365,14 +365,7 @@ func settleVanished(items []Written, vanished []int, snap *resolve.Snapshot, err
 		switch {
 		case err != nil:
 			*item = undecided(*item, err)
-		case item.keyLost || item.Object == "" || !snap.Exists(item.Object):
-			gone[at] = true
-		case item.Key != "" && !snap.StandsFor(item.Object, item.Key):
-			// Defence behind locate: the entity found by the key stands for
-			// it unless the registry changed between the two reads, and
-			// then the entity is another object's, or one without a key
-			// at all, as a YAML automation without an id has no registry
-			// entry (helpers/entity_platform.py:1171 @cb180946f06).
+		case entityGone(item, snap):
 			gone[at] = true
 		default:
 			*item = undecided(*item, errors.New("Home Assistant's editor no longer holds it, but its entity "+item.Object+" is still there"))
@@ -385,6 +378,26 @@ func settleVanished(items []Written, vanished []int, snap *resolve.Snapshot, err
 		}
 	}
 	return kept
+}
+
+// entityGone is the registries' half of the test that an object the
+// editor no longer holds is gone: the key no entity holds, no entity was
+// ever learned, the entity is not in the registries, or it now stands for
+// another key. The card leaves such an item out, and only such an item can
+// be forgotten (Gate.Forget): one test, so that the two cannot disagree.
+func entityGone(item *Written, snap *resolve.Snapshot) bool {
+	switch {
+	case item.keyLost || item.Object == "" || !snap.Exists(item.Object):
+		return true
+	case item.Key != "" && !snap.StandsFor(item.Object, item.Key):
+		// Defence behind locate: the entity found by the key stands for
+		// it unless the registry changed between the two reads, and then
+		// the entity is another object's, or one without a key at all, as
+		// a YAML automation without an id has no registry entry
+		// (helpers/entity_platform.py:1171 @cb180946f06).
+		return true
+	}
+	return false
 }
 
 // judgeWritten decides one item that has a present state, in the order a

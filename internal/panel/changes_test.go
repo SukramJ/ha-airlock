@@ -29,6 +29,25 @@ type fakeChanges struct {
 	err    error
 	// differs is what UndoReport says Home Assistant did not give back.
 	differs []string
+	// forgettable is what CheckForget answers, askedForget what it was
+	// asked; forgotten what Forget was asked, forgetErr its answer.
+	forgettable map[string]bool
+	askedForget [][]string
+	forgotten   []string
+	forgetErr   error
+}
+
+func (f *fakeChanges) CheckForget(_ context.Context, ids []string) map[string]bool {
+	f.askedForget = append(f.askedForget, ids)
+	return f.forgettable
+}
+
+func (f *fakeChanges) Forget(_ context.Context, id string, by changes.Admin) ([]string, error) {
+	f.forgotten = append(f.forgotten, id+" by "+by.ID+" "+by.Name)
+	if f.forgetErr != nil {
+		return nil, f.forgetErr
+	}
+	return []string{id, "older"}, nil
 }
 
 // CheckUndo answers what checks holds, and as left for every other change.
@@ -248,5 +267,104 @@ func TestChangesOfferUndoByTheUndosCheck(t *testing.T) {
 	}
 	if len(got.Items) != len(want) || len(f.changes.asked) != 1 || strings.Join(f.changes.asked[0], ",") != "left,unread,gone,edited" {
 		t.Fatalf("checked %v for %d items", f.changes.asked, len(got.Items))
+	}
+}
+
+// A forget is asked for one change, by the administrator the guard names;
+// what the gate answers decides the status.
+func TestForgetAnswersWhatTheGateSays(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		body  string
+		err   error
+		want  int
+		asked bool
+		key   panel.Key
+	}{
+		"done":               {`{"id":"c3"}`, nil, http.StatusOK, true, ""},
+		"unknown":            {`{"id":"c3"}`, changes.ErrUnknown, http.StatusNotFound, true, panel.KeyChangeUnknown},
+		"forgotten":          {`{"id":"c3"}`, changes.ErrForgotten, http.StatusConflict, true, panel.KeyForgetForgotten},
+		"undone":             {`{"id":"c3"}`, changes.ErrUndone, http.StatusConflict, true, panel.KeyForgetUndone},
+		"not forgettable":    {`{"id":"c3"}`, gate.ErrNotForgettable, http.StatusConflict, true, panel.KeyForgetNotForgettable},
+		"no longer standing": {`{"id":"c3"}`, changes.ErrNotStanding, http.StatusConflict, true, panel.KeyForgetNotForgettable},
+		"not gone":           {`{"id":"c3"}`, fmt.Errorf("%w: its entity automation.a is still there", gate.ErrNotGone), http.StatusConflict, true, panel.KeyForgetNotGone},
+		"unchecked":          {`{"id":"c3"}`, gate.ErrForgetUnchecked, http.StatusConflict, true, panel.KeyForgetUnchecked},
+		"write running":      {`{"id":"c3"}`, changes.ErrWriting, http.StatusConflict, true, panel.KeyForgetWriting},
+		"failed":             {`{"id":"c3"}`, errors.New("disk full"), http.StatusInternalServerError, true, panel.KeyForgetFailed},
+		"no id":              {`{}`, nil, http.StatusBadRequest, false, panel.KeyChangeUnnamed},
+		"another field":      {`{"id":"c3","by":"someone-else"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape},
+	} {
+		f := newFixture(t, rulestore.View{}, false)
+		f.changes.forgetErr = c.err
+		status, _, data := f.do(t, f.admin(), http.MethodPost, "/api/v1/changes/forget", "application/json", strings.NewReader(c.body))
+		if status != c.want {
+			t.Errorf("%s: status %d, want %d: %s", name, status, c.want, data)
+		}
+		if asked := len(f.changes.forgotten) == 1 && f.changes.forgotten[0] == "c3 by admin-id Ada Admin"; asked != c.asked {
+			t.Errorf("%s: forget asked %v", name, f.changes.forgotten)
+		}
+		if c.key == "" {
+			if strings.TrimSpace(string(data)) != `{"id":"c3","forgotten":["c3","older"]}` {
+				t.Errorf("%s: answer %s", name, data)
+			}
+			continue
+		}
+		var answer struct {
+			Key panel.Key `json:"key"`
+		}
+		if err := json.Unmarshal(data, &answer); err != nil || answer.Key != c.key {
+			t.Errorf("%s: the answer does not say why: %s", name, data)
+		}
+	}
+}
+
+// The list offers to forget only a change the undo finds gone and the gate
+// then finds forgettable; a forgotten change is not checked again and is
+// listed in its own state.
+func TestChangesOfferForgetOnlyWhereTheObjectIsGone(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	at := time.Date(2026, 12, 3, 9, 30, 0, 0, time.UTC)
+	made := func(id string) changes.Change {
+		return changes.Change{ID: id, Time: at, Client: "c", Tool: "automation_update", Kind: "automation", Object: "automation." + id, Key: id, Acts: true, Before: json.RawMessage(`{"alias":"A"}`), After: json.RawMessage(`{"alias":"B"}`)}
+	}
+	forgotten := made("forgotten")
+	forgotten.Forgotten = &changes.Undo{By: "admin-id", ByName: "Ada", Time: at}
+	f.changes.list = []changes.Change{made("left"), made("gone"), made("entity_stays"), forgotten}
+	f.changes.checks = map[string]gate.UndoCheck{
+		"gone":         {State: gate.UndoGone},
+		"entity_stays": {State: gate.UndoGone},
+	}
+	f.changes.forgettable = map[string]bool{"gone": true, "entity_stays": false}
+
+	status, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/changes?state=forgotten&state=made", "", nil)
+	if status != http.StatusOK {
+		t.Fatalf("status %d: %s", status, data)
+	}
+	var got struct {
+		Items []struct {
+			ID          string        `json:"id"`
+			Forgettable bool          `json:"forgettable"`
+			Forgotten   *changes.Undo `json:"forgotten"`
+			Check       string        `json:"check"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("%s: %v", data, err)
+	}
+	want := map[string]string{"left": "false as_left false", "gone": "true gone false", "entity_stays": "false gone false", "forgotten": "false  true"}
+	for _, c := range got.Items {
+		if line := fmt.Sprintf("%t %s %t", c.Forgettable, c.Check, c.Forgotten != nil); line != want[c.ID] {
+			t.Errorf("%s: %q, want %q", c.ID, line, want[c.ID])
+		}
+	}
+	if len(got.Items) != len(want) {
+		t.Fatalf("listed %d items, want %d: %s", len(got.Items), len(want), data)
+	}
+	if len(f.changes.asked) != 1 || strings.Join(f.changes.asked[0], ",") != "left,gone,entity_stays" {
+		t.Fatalf("undo checked %v", f.changes.asked)
+	}
+	if len(f.changes.askedForget) != 1 || strings.Join(f.changes.askedForget[0], ",") != "gone,entity_stays" {
+		t.Fatalf("forget checked %v", f.changes.askedForget)
 	}
 }

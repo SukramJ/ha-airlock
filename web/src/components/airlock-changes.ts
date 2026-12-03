@@ -3,7 +3,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { getChanges, postUndo, type ChangeRow, type FacetValue, type ListAnswer, type MadeChange } from "../api.js";
+import { getChanges, postForget, postUndo, type ChangeRow, type FacetValue, type ListAnswer, type MadeChange } from "../api.js";
 import { formatTime, known, t, utcTitle } from "../i18n/index.js";
 import { kindLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
@@ -158,6 +158,47 @@ export class AirlockChanges extends LitElement {
     }
   }
 
+  // forget asks the server to forget a gone object, on the second press:
+  // the first shows what forgetting does.
+  private async forget(m: MadeChange): Promise<void> {
+    if (this.busy !== "") {
+      return;
+    }
+    const key = `forget:${m.id}`;
+    if (this.confirm !== key) {
+      this.confirm = key;
+      return;
+    }
+    this.confirm = "";
+    this.busy = key;
+    try {
+      await postForget(m.id);
+      this.message = t("changes.forget.done", { what: objectOf(m) });
+      this.failure = "";
+      this.busy = "";
+      this.dispatchEvent(new CustomEvent("airlock-changes-changed", { bubbles: true, composed: true }));
+    } catch (err) {
+      this.message = "";
+      this.failure = err instanceof Error ? err.message : String(err);
+      this.busy = "";
+      this.load();
+    }
+  }
+
+  private renderForget(m: MadeChange) {
+    const key = `forget:${m.id}`;
+    if (this.confirm !== key) {
+      return html`<button class="plain" ?disabled=${this.busy !== ""} @click=${() => void this.forget(m)}>
+        ${this.busy === key ? t("changes.button.forgetting") : t("changes.button.forget")}
+      </button>`;
+    }
+    return html`<p class="confirm" role="alert">${t("changes.forget.confirm", { what: objectOf(m) })}</p>
+      <button class="danger" ?disabled=${this.busy !== ""} @click=${() => void this.forget(m)}>
+        ${t("changes.button.forget_confirm")}
+      </button>
+      <button class="plain" @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>`;
+  }
+
   private clientLabel(id: string, name?: string): string {
     const known = name || this.names.get(id);
     return known ? `${known} (${id})` : id;
@@ -205,7 +246,11 @@ export class AirlockChanges extends LitElement {
           : m.undone
             ? html`${t("changes.undone")} <span title=${utcTitle(m.undone.time)}>${formatTime(m.undone.time)}</span>
                 <small title=${m.undone.by}>${t("common.by", { name: m.undone.by_name || m.undone.by })}</small>`
-            : nothing}
+            : m.forgotten
+              ? html`${t("changes.forgotten")}
+                  <span title=${utcTitle(m.forgotten.time)}>${formatTime(m.forgotten.time)}</span>
+                  <small title=${m.forgotten.by}>${t("common.by", { name: m.forgotten.by_name || m.forgotten.by })}</small>`
+              : nothing}
         ${m.unconfirmed ? html`<span class="warn">${t("changes.unconfirmed", { reason: m.unconfirmed })}</span>` : nothing}
         ${m.restored ? html`<span class="warn">${t("changes.restored", { reason: m.restored })}</span>` : nothing}
         <br /><small
@@ -245,6 +290,7 @@ export class AirlockChanges extends LitElement {
             cancel: () => (this.confirm = ""),
           })
         : nothing}
+      ${m.forgettable ? this.renderForget(m) : nothing}
     </section>`;
   }
 

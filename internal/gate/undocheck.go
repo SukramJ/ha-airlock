@@ -54,6 +54,7 @@ const (
 	UndoExpired      UndoState = "expired"
 	UndoNotMade      UndoState = "not_made"
 	UndoUndone       UndoState = "undone"
+	UndoForgotten    UndoState = "forgotten"
 	UndoUnchecked    UndoState = "unchecked"
 )
 
@@ -119,6 +120,7 @@ func checkOf(err error) UndoCheck {
 	}{
 		{ErrNotMade, UndoNotMade},
 		{changes.ErrUndone, UndoUndone},
+		{changes.ErrForgotten, UndoForgotten},
 		{ErrNoUndo, UndoNotUndoable},
 		{ErrRevertRefused, UndoNotUndoable},
 		{ErrRuleLabel, UndoRuleLabel},
@@ -141,7 +143,7 @@ func checkOf(err error) UndoCheck {
 }
 
 // undoPlan is the check an undo makes before it writes, and the only one:
-// the change was made and not taken back, its tool can take it back, a
+// the change was made and neither taken back nor forgotten, its tool can take it back, a
 // label is not one the owner's rules name, and Home Assistant holds the
 // object as the change left it. It returns the tool's plan, which holds
 // the present state, and the hash of the rules it read; the error names
@@ -154,6 +156,10 @@ func (g *Gate) undoPlan(ctx context.Context, core catalog.Core, change *changes.
 		return catalog.Change{}, "", ErrNotMade
 	case change.Undone != nil:
 		return catalog.Change{}, "", changes.ErrUndone
+	case change.Forgotten != nil:
+		// Forgotten because Home Assistant no longer held the object: the
+		// journal no longer vouches for it, so nothing is written by it.
+		return catalog.Change{}, "", changes.ErrForgotten
 	}
 	tool, ok := g.tools[change.Tool]
 	if !ok || tool.Revert == nil {

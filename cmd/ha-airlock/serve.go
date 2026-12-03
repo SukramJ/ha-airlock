@@ -55,7 +55,8 @@ const (
 )
 
 // changeLog is the journal of changes as the sidebar page uses it: the
-// list comes from the journal, and an undo goes through the gate.
+// list comes from the journal, and an undo or a forget goes through the
+// gate.
 type changeLog struct {
 	journal *changes.Journal
 	gate    *gate.Gate
@@ -69,6 +70,14 @@ func (c changeLog) CheckUndo(ctx context.Context, ids []string) map[string]gate.
 
 func (c changeLog) UndoReport(ctx context.Context, id string, by changes.Admin) ([]string, error) {
 	return c.gate.UndoReport(ctx, id, by)
+}
+
+func (c changeLog) CheckForget(ctx context.Context, ids []string) map[string]bool {
+	return c.gate.CheckForget(ctx, ids)
+}
+
+func (c changeLog) Forget(ctx context.Context, id string, by changes.Admin) ([]string, error) {
+	return c.gate.Forget(ctx, id, by)
 }
 
 // approvalNotice returns what tells the owner, in Home Assistant, that an

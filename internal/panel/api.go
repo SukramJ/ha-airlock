@@ -197,6 +197,7 @@ func table() []route {
 		{Route{http.MethodPost, "/api/v1/what-if"}, (*API).whatIf, 0},
 		{Route{http.MethodGet, "/api/v1/changes"}, (*API).changeList, 0},
 		{Route{http.MethodPost, "/api/v1/changes/undo"}, (*API).undo, 0},
+		{Route{http.MethodPost, "/api/v1/changes/forget"}, (*API).forget, 0},
 		{Route{http.MethodGet, "/api/v1/written"}, (*API).written, 0},
 		{Route{http.MethodGet, "/api/v1/opened"}, (*API).opened, 0},
 		{Route{http.MethodPost, "/api/v1/opened/acknowledge"}, (*API).acknowledgeOpened, 0},

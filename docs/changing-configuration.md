@@ -382,6 +382,22 @@ found by the entity id it recorded. The change stays in the
 journal either way, so an object that comes back, for example from a
 restored backup, is listed and decided again.
 
+Such a change stays in the journal for good, and every load of the card
+reads Home Assistant for it once. The list of changes therefore offers
+**Forget** at the standing change of an object the card leaves out as
+deleted: no longer in the editor's file and no entity holding its key.
+The first press says what forgetting does, the second sends it; the
+server checks again, by the same test, and refuses where Home Assistant
+still holds the object, where it cannot be read, or while a write of the
+object is still running. Forgetting writes
+nothing to Home Assistant. The object's made changes are marked
+forgotten with who and when: they no longer stand, they are kept and
+dropped from the journal like any other change, and none of them can be
+undone. An object that comes back after it was forgotten is not listed
+again. The audit log records `change_forgotten`, naming the changes, or
+`change_not_forgotten` with the reason where the server read Home
+Assistant and refused.
+
 Items no longer allowed come first; the navigation, the overview, the tab and a
 notice above every view say how many there are. "No longer allowed" changes nothing in Home Assistant: such an
 automation keeps running until you undo it or change it. Where
