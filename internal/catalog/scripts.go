@@ -304,7 +304,7 @@ func scriptCreate() Tool {
 		Kind: KindScript,
 		Endpoints: []Endpoint{
 			REST(http.MethodGet, scriptPath), REST(http.MethodPost, scriptPath), Command("config/entity_registry/list"),
-			REST(http.MethodDelete, scriptPath).UndoOnly(),
+			Command("config/entity_registry/get"), REST(http.MethodDelete, scriptPath).UndoOnly(),
 		},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {\n    " +
 			`"object_id": {"type": "string", "pattern": "^[a-z0-9]+(_[a-z0-9]+)*$", "maxLength": 128, "description": "The key of the new script and the object id of its entity, for example good_night for script.good_night. Not reload, turn_on, turn_off or toggle."},` +
@@ -337,6 +337,10 @@ func scriptCreate() Tool {
 			return Change{
 				Sentence: phrase.Sentence{Form: phrase.Create, Noun: scriptNoun, Object: entity},
 				Key:      key, After: after, Left: scriptLeft(key),
+				// The client chooses the key, which may be a deleted
+				// script's: its entity is script.<key> unless Core gave the
+				// deleted entity id back.
+				Restored: restoredReader("script", scriptPlatform, func() string { return key }, func() string { return entity }),
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 					if err := scriptKeyFree(ctx, core, key); err != nil {
 						return "", nil, err

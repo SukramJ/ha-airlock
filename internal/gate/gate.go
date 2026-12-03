@@ -15,6 +15,7 @@
 package gate
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -79,7 +80,8 @@ type Approvals interface {
 type Journal interface {
 	Record(ctx context.Context, change changes.Change) (changes.Change, error)
 	Settle(ctx context.Context, id, object, failed string, left json.RawMessage) error
-	Unconfirm(ctx context.Context, id, reason string) error
+	Unconfirm(ctx context.Context, id, reason, key string) error
+	MarkRestored(ctx context.Context, id, reason string) error
 	Get(id string) (changes.Change, bool)
 	// List returns the changes, newest first.
 	List() []changes.Change
@@ -791,7 +793,10 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		// The object changed is the subject that was decided, or nothing
 		// is changed.
 		source == catalog.SourceNamed && (creation || !slices.Contains(c.verdict.named, plan.Object)),
-		source == catalog.SourceCreated && !creation:
+		source == catalog.SourceCreated && !creation,
+		// A creation of an entity is read back after the write: without
+		// the reader, what Home Assistant gives back is never seen.
+		source == catalog.SourceCreated && tool.Subjects.Creates != "" && plan.Restored == nil:
 		entry.Decision, entry.Result = "undeclared_change", "refused"
 		return c, &Outcome{Message: "the tool does not declare what it changes"}
 	case len(plan.Before)+len(plan.After) > approval.MaxDifferenceBytes:
@@ -919,7 +924,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		return outcome
 	}
 	if unconfirmed := (*catalog.Unconfirmed)(nil); errors.As(err, &unconfirmed) {
-		return g.unconfirmed(ctx, conn, plan, recorded.ID, unconfirmed, entry)
+		return g.unconfirmed(ctx, conn, tool, plan, recorded.ID, unconfirmed, entry)
 	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
@@ -940,6 +945,11 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	if err := g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, object, "", left); err != nil {
 		note += "; the journal could not note the object"
 	}
+	if plan.Restored != nil {
+		if outcome, taken := g.readBack(ctx, runCtx, conn, tool, plan, object, recorded.ID, entry); taken {
+			return outcome
+		}
+	}
 	// The change is made and on record for undo; a request outside the
 	// declaration while reading it back still withholds the result.
 	if v := conn.violation(); v != nil {
@@ -958,7 +968,9 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 // which would leave what was written beyond undo. The state is read back
 // by the key with a context of its own: the wait for the confirmation may
 // have used up the call's.
-func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Change, id string, why *catalog.Unconfirmed, entry *audit.Entry) Outcome {
+func (g *Gate) unconfirmed(ctx context.Context, conn *confined, tool *catalog.Tool, plan *catalog.Change, id string, why *catalog.Unconfirmed,
+	entry *audit.Entry,
+) Outcome {
 	reason, _ := redact.String(why.Err.Error())
 	note := ""
 	var left json.RawMessage
@@ -974,8 +986,19 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 	if err := g.journal.Settle(context.WithoutCancel(ctx), id, plan.Object, "", left); err != nil {
 		note += "; the journal could not note the object"
 	}
-	if err := g.journal.Unconfirm(context.WithoutCancel(ctx), id, reason); err != nil {
+	if err := g.journal.Unconfirm(context.WithoutCancel(ctx), id, reason, why.Key); err != nil {
 		note += "; the journal could not note that it is unconfirmed"
+	}
+	// Read back by the key: an entity that appeared late may carry what
+	// Home Assistant gave back. One that has not appeared shows nothing;
+	// the watch notices it when it does (ADR 0007, step 7).
+	if plan.Restored != nil {
+		readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
+		outcome, taken := g.readBack(ctx, readCtx, conn, tool, plan, "", id, entry)
+		cancel()
+		if taken {
+			return outcome
+		}
 	}
 	if v := conn.violation(); v != nil {
 		outcome := undeclared(entry, conn, v)
@@ -986,7 +1009,7 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 		Written string `json:"written"`
 		Reason  string `json:"unconfirmed"`
 		Change  string `json:"change"`
-	}{plan.Key, reason, id})
+	}{cmp.Or(plan.Key, why.Key), reason, id})
 	if err != nil {
 		entry.Result = "error: the result could not be encoded; change " + id
 		return Outcome{Allowed: true, Message: "the change was written, but the answer could not be encoded"}
@@ -994,6 +1017,75 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 	outcome := finish(result, entry)
 	entry.Result += "; unconfirmed: " + reason + note + "; change " + id
 	return outcome
+}
+
+// TakenBackBy is who an undo the gate makes itself is recorded by: the
+// take-back of a creation Home Assistant gave a deleted entry.
+const TakenBackBy = "ha-airlock"
+
+// readBack reads back the registry entry of the entity a creation made.
+// Where it is not what a fresh entry holds, Home Assistant gave the
+// creation a deleted entity's entry back: labels, area, entity id and the
+// rest, which the owner's rules select on and the approval never showed.
+// The creation is taken back, and so is one whose entry could not be read
+// back. taken says the call ends with the outcome returned.
+func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, tool *catalog.Tool, plan *catalog.Change, object, id string,
+	entry *audit.Entry,
+) (outcome Outcome, taken bool) {
+	fields, err := plan.Restored(readCtx, conn, object)
+	if v := conn.violation(); v != nil {
+		err = v
+	}
+	if err == nil && len(fields) == 0 {
+		return Outcome{}, false
+	}
+	why := "home assistant gave back a deleted entry (" + strings.Join(fields, ", ") + ")"
+	if err != nil {
+		message, _ := redact.String(err.Error())
+		why = "what home assistant registered could not be read back: " + message
+	}
+	entry.Decision = "restored_entry"
+	backCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
+	defer cancel()
+	if err := g.undoCreation(backCtx, tool, id); err != nil {
+		message, _ := redact.String(err.Error())
+		note := ""
+		if err := g.journal.MarkRestored(context.WithoutCancel(ctx), id, why+"; not taken back: "+message); err != nil {
+			note = "; the journal could not note it"
+		}
+		entry.Result = "refused: " + why + "; NOT taken back: " + message + note + "; change " + id
+		return Outcome{Allowed: true, Message: "the creation was made, but Home Assistant gave it what it kept of a deleted object " +
+			"under the same key, or it could not be read back, and it could not be taken back; the owner can undo it on " +
+			"ha-airlock's page"}, true
+	}
+	note := ""
+	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, changes.Admin{ID: TakenBackBy, Name: TakenBackBy}); err != nil {
+		note = "; the journal could not note the undo"
+	}
+	entry.Result = "refused: " + why + "; taken back" + note + "; change " + id
+	return Outcome{Allowed: true, Message: "the creation was taken back: Home Assistant gave it what it kept of a deleted object " +
+		"under the same key, or it could not be read back. Home Assistant keeps a deleted entity's entry for 30 days, and " +
+		"a creation under its key is taken back until then; choose another key or name"}, true
+}
+
+// undoCreation takes a creation back the way an undo does, with the
+// checks of undoPlan, for readBack.
+func (g *Gate) undoCreation(ctx context.Context, tool *catalog.Tool, id string) error {
+	change, ok := g.journal.Get(id)
+	if !ok {
+		return changes.ErrUnknown
+	}
+	plan, _, err := g.undoPlan(ctx, g.core, &change)
+	if err != nil {
+		return err
+	}
+	conn := confine(g.core, tool, back, writes)
+	_, _, err = plan.Apply(ctx, conn)
+	conn.end()
+	if v := conn.violation(); v != nil {
+		return v
+	}
+	return err
 }
 
 // Undo takes a recorded change back, for the administrator by. It is not a

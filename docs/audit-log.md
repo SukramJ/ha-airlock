@@ -43,6 +43,11 @@ App the file is `/data/audit.jsonl`.
   `change_undo_failed` where its write did, which may have sent requests
   within the declaration first. A write of an undo that Home Assistant
   answered with an error is `change_undo_failed` too.
+- A creation Home Assistant gave a deleted entity's registry entry back,
+  or whose entry could not be read back, has the `decision`
+  `restored_entry`. Its `result` begins `refused:`, names the fields that
+  were not fresh, and says `taken back` or `NOT taken back:` with the
+  reason, and the change (`docs/changing-configuration.md`).
 - An entry with `event` `rules` records a change to the owner's rules:
   `decision` is `created`, `applied`, `accepted` or `reset`, `approver`
   the administrator (empty for the set the first start creates), and

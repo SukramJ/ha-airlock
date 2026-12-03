@@ -58,7 +58,7 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 		}
 		tool.Plan = func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {
 			return catalog.Change{
-				Sentence: phrase.Sentence{Form: phrase.Run, Object: "probe R2"}, After: json.RawMessage(`{"probe":true}`),
+				Sentence: phrase.Sentence{Form: phrase.Run, Object: "probe R2"}, After: json.RawMessage(`{"probe":true}`), Restored: landedFresh,
 				Apply: func(ctx context.Context, core catalog.Core) (string, json.RawMessage, error) {
 					result, err := run(ctx, core, nil)
 					return "", result, err
@@ -1240,3 +1240,7 @@ func TestClientWithTooManyWaitingCallsIsToldSo(t *testing.T) {
 func (*home) Do(context.Context, string, string, string, any, any) error {
 	return errors.New("this stand-in speaks no REST")
 }
+
+// landedFresh is the read-back of a creation whose entity Home Assistant
+// registered fresh.
+func landedFresh(context.Context, catalog.Core, string) ([]string, error) { return nil, nil }

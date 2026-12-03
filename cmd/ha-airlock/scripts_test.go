@@ -74,7 +74,6 @@ func startScriptServer(t *testing.T, stored map[string]string, change func(*envi
 	r.home.Mu.Lock()
 	r.home.Scripts = stored
 	r.home.CoreResults["config/entity_registry/list"] = "[" + storedScriptEntry + "]"
-	r.home.CoreResults["config/entity_registry/get"] = storedScriptEntry
 	r.home.CoreResults["config/entity_registry/get_entries"] = "{" + strings.Join(listed, ",") + "}"
 	r.home.CoreResults["config/device_registry/list"] = `[{"id":"app","area_id":null,"labels":[],"parent_device_id":null,` +
 		`"identifiers":[["hassio","` + provisiontest.AppSlug + `"]]}]`

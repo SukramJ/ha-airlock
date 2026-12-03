@@ -179,6 +179,9 @@ func TestScriptCreationPostsTheStateAfterUnderItsObjectIDAndIsUndoneByDeletingIt
 	if err != nil || string(left) != string(change.After) {
 		t.Fatalf("left = %s (%v)", left, err)
 	}
+	if fields, err := change.Restored(context.Background(), home, entity); err != nil || len(fields) != 0 {
+		t.Fatalf("a fresh entity reads back as restored: %v (%v)", fields, err)
+	}
 
 	tool, _ := catalog.Lookup("script_create")
 	back, err := tool.Revert(context.Background(), declared(t, "script_create", home, true), catalog.Recorded{Object: entity, Key: change.Key, Held: left})

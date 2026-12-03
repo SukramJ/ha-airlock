@@ -69,7 +69,10 @@ type shownChange struct {
 	// changes; CheckDetail says why where it is not as left.
 	Check       string `json:"check"`
 	CheckDetail string `json:"check_detail"`
-	Change      struct {
+	// Restored says Home Assistant gave the creation a deleted entry back
+	// and why it could not be taken back.
+	Restored string `json:"restored"`
+	Change   struct {
 		Kind     string            `json:"kind"`
 		Object   string            `json:"object"`
 		Creation bool              `json:"creation"`

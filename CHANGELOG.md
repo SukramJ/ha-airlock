@@ -537,6 +537,24 @@ All notable changes to ha-airlock are recorded here. The format follows
   and a deletion takes the object's earlier changes out of the journal
   when it leaves it. The catalogue holds 38 tools of R2 (0.42.0-dev).
 
+### Security
+
+- A creation under a deleted entity's key got that entity's registry
+  entry back from Home Assistant: its labels, area, device class, entity
+  id, name and the rest, which the owner's rules select on and the
+  approval never showed (measured on the owner's instance for a script and
+  a helper; the client chooses a script's key and a helper's name). Every
+  creation of an entity is now read back after the write; where the entry
+  is not what a fresh one holds, or cannot be read, the creation is taken
+  back, the client gets an error and the audit record says
+  `restored_entry`. One that cannot be taken back stays in the journal,
+  flagged on the page, with its undo. A creation whose entity has not
+  appeared is read back by its key, and a helper created whose entity did
+  not appear is kept as made, undone by its id, no longer as not made.
+  The registry watch takes an entity that is gone out of its baseline, so
+  that one coming back under its registry id is noticed as new
+  (0.42.1-dev).
+
 ### Fixed
 
 - The list of changes offered an undo the server would refuse: a change

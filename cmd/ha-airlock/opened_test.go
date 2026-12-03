@@ -556,3 +556,33 @@ func TestServedNewEntityIsNoticedBeyondReadOnly(t *testing.T) {
 		}
 	}
 }
+
+// An entity that goes and comes back under its registry id, as Core gives
+// a deleted entry back to a creation under the same key, is noticed as new:
+// a pass that finds it absent takes it out of the baseline. Without that,
+// the same id and place hash the same and the return is never seen. The
+// control: an unrelated rename beside it raises nothing.
+func TestServedReturningEntityIsNoticedAsNew(t *testing.T) {
+	t.Parallel()
+	other := lamp{id: "light.b", entry: "e-b"}
+	back := lamp{id: "light.in", entry: "e-in", area: "kitchen"}
+	r := startWatched(t, kitchen, []string{kitchenOn}, other, back)
+	if got := r.opened(t); len(got.Items) != 0 {
+		t.Fatalf("at the start: %+v", got)
+	}
+
+	r.put(registryOf(kitchen, other))
+	r.fire(t, entityRegistryEv, `{"action":"remove","entity_id":"light.in"}`)
+	r.put(registryOf(kitchen, lamp{id: "light.b", entry: "e-b", name: "Desk"}))
+	r.fire(t, entityRegistryEv, `{"action":"update","entity_id":"light.b","changes":{"name":null}}`)
+	if got := r.opened(t); len(got.Items) != 0 {
+		t.Fatalf("after the removal and a rename: %+v", got)
+	}
+
+	r.put(registryOf(kitchen, lamp{id: "light.b", entry: "e-b", name: "Desk"}, back))
+	r.fire(t, entityRegistryEv, `{"action":"create","entity_id":"light.in"}`)
+	got := r.opened(t)
+	if len(got.Items) != 1 || got.Items[0].EntityID != "light.in" || !got.Items[0].New {
+		t.Fatalf("after the return: %+v", got)
+	}
+}

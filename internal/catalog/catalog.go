@@ -322,6 +322,14 @@ type Change struct {
 	// form than it was given, and an undo compares against what is held.
 	// Nil for a deletion, which leaves nothing.
 	Left func(ctx context.Context, core Core, object string) (json.RawMessage, error)
+	// Restored reads back the registry entry of the entity a creation made,
+	// once Apply has run, and returns the fields that are not what a fresh
+	// entry holds: what Home Assistant gave back of a deleted entity under
+	// the same key. object is what Apply returned; empty where the entity
+	// was not confirmed, and the entry is then looked for by the key. Set
+	// for every creation of an entity (Subjects.Creates): the gate refuses
+	// one without it.
+	Restored func(ctx context.Context, core Core, object string) ([]string, error)
 }
 
 // ErrGone marks a Revert's error where Home Assistant no longer holds the
@@ -375,8 +383,12 @@ type Recorded struct {
 // its write and only the confirmation is missing, such as the entity of a
 // creation that has not appeared. The gate keeps the change as made, so
 // that it can be undone by its Key, where any other error is a write that
-// was not made.
-type Unconfirmed struct{ Err error }
+// was not made. Key is the key Home Assistant filed the object under where
+// the plan could not know it, such as the id of a new helper.
+type Unconfirmed struct {
+	Err error
+	Key string
+}
 
 func (u *Unconfirmed) Error() string { return "written, but not confirmed: " + u.Err.Error() }
 

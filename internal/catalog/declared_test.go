@@ -51,6 +51,11 @@ func declaredChange(tb testing.TB, name string, change catalog.Change, undo bool
 			return left(ctx, declared(tb, name, core, undo), object)
 		}
 	}
+	if restored := change.Restored; restored != nil {
+		change.Restored = func(ctx context.Context, core catalog.Core, object string) ([]string, error) {
+			return restored(ctx, declared(tb, name, core, undo), object)
+		}
+	}
 	return change
 }
 

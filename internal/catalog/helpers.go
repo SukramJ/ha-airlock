@@ -776,8 +776,12 @@ func (d helperDomain) create() Tool {
 			}
 			return d.planCreate(state)
 		},
-		// What was created is taken back by deleting it.
+		// What was created is taken back by deleting it; a creation whose
+		// entity never appeared, by the id it is on record under.
 		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
+			if rec.Object == "" && rec.Key != "" {
+				return d.planDeleteID(ctx, core, rec.Key)
+			}
 			return d.planDelete(ctx, core, rec.Object)
 		},
 	}
@@ -871,9 +875,34 @@ func (d helperDomain) planCreate(state map[string]json.RawMessage) (Change, erro
 	if err != nil {
 		return Change{}, fmt.Errorf("encode the requested state: %w", err)
 	}
+	// made is the id Home Assistant filed the helper under, once Apply has
+	// created it: the slug of its name, which the client chooses, so it may
+	// be a deleted helper's (helpers/collection.py:96-106 @cb180946f06).
+	// Apply sets it before Left and Restored read it; the gate calls the
+	// three in turn.
+	var made string
 	return Change{
 		Sentence: phrase.Sentence{Form: phrase.Create, Noun: d.noun},
-		After:    after, Left: d.left,
+		After:    after,
+		Left: func(ctx context.Context, core Core, object string) (json.RawMessage, error) {
+			if object == "" && made != "" {
+				return d.leftByID(ctx, core, made)
+			}
+			return d.left(ctx, core, object)
+		},
+		// A fresh entry's entity id is taken to be <domain>.<id>. The
+		// entity's unique id is the item's id, the slug of the name
+		// (components/input_boolean/entity.py:26, helpers/collection.py:
+		// 96-106 @cb180946f06); a stored helper's entity id Core makes
+		// from its name (entity.py:30-34), which is inferred to give the
+		// same slug, not measured. Where it does not, a fresh creation is
+		// taken back: that fails closed.
+		Restored: restoredReader(d.domain, d.domain, func() string { return made }, func() string {
+			if made == "" {
+				return ""
+			}
+			return d.domain + "." + made
+		}),
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 			var created struct {
 				ID string `json:"id"`
@@ -881,11 +910,52 @@ func (d helperDomain) planCreate(state map[string]json.RawMessage) (Change, erro
 			if err := core.Call(ctx, d.domain+"/create", state, &created); err != nil {
 				return "", nil, fmt.Errorf("%s/create: %w", d.domain, err)
 			}
+			made = created.ID
 			entity, err := d.entityOf(ctx, core, created.ID)
 			if err != nil {
-				return "", nil, err
+				// Created, the helper is on record under its id and can be
+				// undone, whether or not its entity appears.
+				return "", nil, &Unconfirmed{Err: err, Key: created.ID}
 			}
 			return entity, json.RawMessage(fmt.Sprintf(`{"created":%q}`, entity)), nil
+		},
+	}, nil
+}
+
+// leftByID reads the stored configuration of the helper with the id, as a
+// change's state after a creation whose entity has not appeared.
+func (d helperDomain) leftByID(ctx context.Context, core Core, id string) (json.RawMessage, error) {
+	items, err := d.items(ctx, core)
+	if err != nil {
+		return nil, err
+	}
+	for _, it := range items {
+		if it.id == id {
+			held, err := json.Marshal(it.fields)
+			if err != nil {
+				return nil, fmt.Errorf("encode the state after the change: %w", err)
+			}
+			return held, nil
+		}
+	}
+	return nil, gone("the %s %s is no longer stored", d.noun.English, id)
+}
+
+// planDeleteID plans deleting the helper with the id, which no entity was
+// known to stand for when it was created.
+func (d helperDomain) planDeleteID(ctx context.Context, core Core, id string) (Change, error) {
+	before, err := d.leftByID(ctx, core, id)
+	if err != nil {
+		return Change{}, err
+	}
+	return Change{
+		Sentence: phrase.Sentence{Form: phrase.Delete, Noun: d.noun, Object: d.domain + "." + id},
+		Key:      id, Before: before,
+		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+			if err := core.Call(ctx, d.domain+"/delete", map[string]string{d.domain + "_id": id}, nil); err != nil {
+				return "", nil, fmt.Errorf("%s/delete: %w", d.domain, err)
+			}
+			return "", json.RawMessage(fmt.Sprintf(`{"deleted":%q}`, id)), nil
 		},
 	}, nil
 }

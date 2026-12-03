@@ -452,6 +452,17 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 			recorded = append(recorded, openedEntry(id, was == nil, openings, rulesHash))
 		}
 	}
+	// An entity that is gone leaves the baseline: one that comes back
+	// under its registry id, as Core gives a deleted entry back to a
+	// creation under the same key (helpers/entity_registry.py:1689-1712
+	// @cb180946f06), is then new, not the entity the baseline held. Absent
+	// is neither registered nor with a state; a pass that could not read
+	// has returned above.
+	for id := range base {
+		if _, ok := present[id]; !ok {
+			delete(next, id)
+		}
+	}
 	// Recorded first: a pass whose record failed advances nothing and
 	// records again.
 	for i := range recorded {

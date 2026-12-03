@@ -293,7 +293,7 @@ func automationCreate() Tool {
 		Kind: KindAutomation,
 		Endpoints: []Endpoint{
 			REST(http.MethodGet, automationPath), REST(http.MethodPost, automationPath), Command("config/entity_registry/list"),
-			REST(http.MethodDelete, automationPath).UndoOnly(),
+			Command("config/entity_registry/get"), REST(http.MethodDelete, automationPath).UndoOnly(),
 		},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {\n    " + automationFieldsSchema +
 			"\n  },\n  \"required\": [\"name\", \"triggers\", \"actions\"],\n  \"additionalProperties\": false\n}"),
@@ -322,6 +322,9 @@ func automationCreate() Tool {
 			return Change{
 				Sentence: phrase.Sentence{Form: phrase.Create, Noun: automationNoun},
 				Key:      key, After: after, Left: automationLeft(key),
+				// The key is random and never a deleted automation's; read
+				// back all the same. Core names the entity from the alias.
+				Restored: restoredReader("automation", automationPlatform, func() string { return key }, func() string { return "" }),
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
 					// A POST on a key that is taken replaces that automation.
 					var absent *hacore.StatusError

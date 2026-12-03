@@ -70,7 +70,9 @@ type Change struct {
 	// its entity: a scene's or a script's key in its editor. It is on
 	// record before the write, so that a creation whose entity never
 	// appears, or whose state could not be read back, is still undone by
-	// it. Empty for every other kind, and in entries written before it.
+	// it. A helper's id, which Home Assistant chooses, is recorded only for
+	// a creation whose entity has not appeared. Empty for every other kind,
+	// and in entries written before it.
 	Key string `json:"key,omitempty"`
 	// Before is the object as it was; absent for a creation. After is the
 	// object as the change leaves it; absent for a deletion.
@@ -94,6 +96,11 @@ type Change struct {
 	// confirmed, such as a creation whose entity has not appeared. The
 	// change was made and can be undone.
 	Unconfirmed string `json:"unconfirmed,omitempty"`
+	// Restored says that Home Assistant gave a creation the registry
+	// entry of a deleted entity back, which the approval never showed, and
+	// why it could not be taken back. The change was made and can be
+	// undone.
+	Restored string `json:"restored,omitempty"`
 	// Undone is set once an administrator took the change back.
 	Undone *Undo `json:"undone,omitempty"`
 	// Acts says that the object is configuration that acts, such as an
@@ -210,10 +217,29 @@ func (j *Journal) List() []Change {
 	return out
 }
 
-// Unconfirm notes why a write that was made could not be confirmed.
-func (j *Journal) Unconfirm(ctx context.Context, id, reason string) error {
+// Unconfirm notes why a write that was made could not be confirmed, and
+// the key Home Assistant filed the object under where the change was
+// recorded without one, such as a new helper's id.
+func (j *Journal) Unconfirm(ctx context.Context, id, reason, key string) error {
+	return j.note(ctx, "unconfirm", id, func(c *Change) {
+		c.Unconfirmed = reason
+		if c.Key == "" {
+			c.Key = key
+		}
+	})
+}
+
+// MarkRestored notes that Home Assistant gave a creation a deleted entry
+// back and why the creation could not be taken back.
+func (j *Journal) MarkRestored(ctx context.Context, id, reason string) error {
+	return j.note(ctx, "mark restored", id, func(c *Change) { c.Restored = reason })
+}
+
+// note changes one recorded change by set; like Record, it has happened
+// only if it is on disk.
+func (j *Journal) note(ctx context.Context, what, id string, set func(*Change)) error {
 	if err := ctx.Err(); err != nil {
-		return fmt.Errorf("changes: unconfirm: %w", err)
+		return fmt.Errorf("changes: %s: %w", what, err)
 	}
 	j.mu.Lock()
 	defer j.mu.Unlock()
@@ -222,7 +248,7 @@ func (j *Journal) Unconfirm(ctx context.Context, id, reason string) error {
 		if next[i].ID != id {
 			continue
 		}
-		next[i].Unconfirmed = reason
+		set(&next[i])
 		if err := j.save(next); err != nil {
 			return err
 		}

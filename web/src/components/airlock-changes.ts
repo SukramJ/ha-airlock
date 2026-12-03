@@ -207,6 +207,7 @@ export class AirlockChanges extends LitElement {
                 <small title=${m.undone.by}>${t("common.by", { name: m.undone.by_name || m.undone.by })}</small>`
             : nothing}
         ${m.unconfirmed ? html`<span class="warn">${t("changes.unconfirmed", { reason: m.unconfirmed })}</span>` : nothing}
+        ${m.restored ? html`<span class="warn">${t("changes.restored", { reason: m.restored })}</span>` : nothing}
         <br /><small
           ><span title=${utcTitle(m.time)}>${formatTime(m.time)}</span> ·
           ${this.clientLabel(m.client, m.client_name)} · ${m.tool}</small

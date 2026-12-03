@@ -541,7 +541,10 @@ Not measured:
   configuration under the same key gave back the entity id, the registry
   id, labels, area, name and icon, and an automation deleted while off
   came back off. The undo (0.42.0-dev) posts and compares, writes no
-  registry field, and is offered within Core's windows less a day. The undo of a creation (helpers,
+  registry field, and is offered within Core's windows less a day. The
+  same restore makes a forward creation under a deleted key land with
+  the old entry; the gate reads every creation back and takes such one
+  back (ADR 0007, "A creation lands fresh"). The undo of a creation (helpers,
   an area, a label) and of an update (an entity, an area, a label) was
   measured; the undo of a helper's update was not.
 - Why the first press of **Undo** on the area's update had no effect.
