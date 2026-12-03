@@ -33,6 +33,11 @@ const handshakeTimeout = 15 * time.Second
 // ErrAuthInvalid reports that Core, or the proxy, refused the token.
 var ErrAuthInvalid = errors.New("home assistant refused the credential")
 
+// ErrNotSent marks the error of a command that never reached Core: no
+// token, no connection, or parameters that do not encode. Core did nothing
+// for it; any other error leaves open whether it did.
+var ErrNotSent = errors.New("not sent")
+
 // CommandError is the error Core returned for a command.
 type CommandError struct {
 	Code    string
@@ -131,10 +136,10 @@ func (c *Conn) Call(ctx context.Context, command string, params, out any) error 
 	if params != nil {
 		raw, err := json.Marshal(params)
 		if err != nil {
-			return fmt.Errorf("encode %s: %w", command, err)
+			return fmt.Errorf("encode %s: %w: %w", command, ErrNotSent, err)
 		}
 		if err := json.Unmarshal(raw, &fields); err != nil {
-			return fmt.Errorf("encode %s: parameters are not a JSON object: %w", command, err)
+			return fmt.Errorf("encode %s: parameters are not a JSON object: %w: %w", command, ErrNotSent, err)
 		}
 		// A typed nil encodes as null, which leaves no map to add to.
 		if fields == nil {
@@ -147,7 +152,7 @@ func (c *Conn) Call(ctx context.Context, command string, params, out any) error 
 	fields["id"] = json.RawMessage(strconv.FormatUint(id, 10))
 	typ, err := json.Marshal(command)
 	if err != nil {
-		return fmt.Errorf("encode %s: %w", command, err)
+		return fmt.Errorf("encode %s: %w: %w", command, ErrNotSent, err)
 	}
 	fields["type"] = typ
 

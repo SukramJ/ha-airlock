@@ -317,7 +317,17 @@ undo. A creation Home Assistant accepted whose entity has not appeared,
 for example because it does not load `scenes.yaml`, `scripts.yaml` or
 `automations.yaml`, is
 listed as "written, but not confirmed": it was made, and undo deletes it
-by its key.
+by its key. So is a helper creation whose answer from Home Assistant was
+lost, or an error, where Home Assistant stored the helper all the same:
+ha-airlock reads the helper list before the creation and takes the one
+helper added since that holds every field asked for as the one it
+created; it is read back like any creation. Where it cannot tell that
+helper (the list cannot be read, several new helpers match, or a new one
+matches none, as a timer whose duration Home Assistant stores
+reformatted), the change is listed as not confirmed without a key, and
+undo cannot find it: check the helpers in Home Assistant and delete the
+one that was created by hand. A creation that never reached Home
+Assistant is listed as not made.
 
 Home Assistant keeps a deleted entity's registry entry for 30 days, and
 a creation under the same key gets it back: its labels, area, device

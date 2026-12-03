@@ -3,22 +3,32 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-03 — 0.42.1-dev measured, plan §h all pass
+## 2026-12-03 — 0.42.2-dev built (lost helper answer)
 
-- **Measured** with the owner, plan §h, all six steps pass; details and
-  the audit numbers in `notes/key-restore-fix-plan.md` §h *Measured*.
-  Step 6's false refusal (renamed entity id) measured: fail closed.
-- **Incident**: `input_boolean.ha_airlock_test` deleted from the UI during
-  step 5 (not ha-airlock: no record); recreated with the admin token,
-  Core restored its entry (registry id `b40daea1…`, label `airlock`).
-- **Open**: the owner removes `measure-restore-helper` and
-  `measure-restore-script` and acknowledges the openings on the page.
-- **Next**: 0.42.2-dev (lost helper answer = unconfirmed, find by slug id
-  in `<domain>/list`, read back), test-first, fresh session; then PR B
-  (Forget) 0.42.3-dev. UX block: openings under a tab named for writes.
-- **Lessons**: do a measurement's UI steps with the admin token
-  (`go run ./.measure ws:<cmd> <json>`) after the owner's yes; the owner
-  only approves in the sidebar. `entity_update` sets no labels.
+- **Built** on `fix/lost-helper-answer`: a helper create whose answer is
+  lost or an error reads the helper list again; the one new helper
+  holding every requested field is kept unconfirmed under its id, read
+  back, taken back if Core restored a deleted entry. `hacore.ErrNotSent`
+  (token, dial, encode) stays not made; an untellable helper is
+  unconfirmed without a key. Owner's wizard (2026-12-03): "stricter
+  lookup" against claiming a foreign helper. Guards with bite proofs:
+  `TestServedHelperCreationWhoseAnswerWasLostIsKeptByItsID`,
+  `TestLostHelperCreateIsTakenAsMadeOnlyUnderAnIDThatIsItsOwn`,
+  `TestCoreCallSaysWhenTheCommandWasNotSent` (token mark only; the dial
+  mark is read, not bitten). Fable read twice: no high/medium left.
+- **Open lows** (Fable): (1) a held id deleted elsewhere and reused by our
+  create with a lost answer is recorded not made; (2) millisecond window:
+  Core refuses the create, a same-named identical helper made in between
+  is claimed; (3) pre-existing: undo of a helper deletion ending
+  unconfirmed reports `change_undo_failed` though re-created.
+- **Still open from 0.42.1**: the owner removes `measure-restore-helper`
+  and `measure-restore-script` and acknowledges the openings.
+- **Next**: owner updates the App; measure a lost answer is not
+  reproducible on the instance — measure only the unchanged control
+  (a fresh helper create succeeds). Then PR B (Forget) 0.42.3-dev; UX
+  block: openings under a tab named for writes.
+- **Lessons**: the stand-in answers `ping` with `pong`, never `result`:
+  a test calling `ping` through `Conn.Call` hangs; use a registry list.
 
 ## 2026-12-03 — 0.42.1-dev built: a creation is read back (fix/key-restore)
 

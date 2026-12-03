@@ -10,12 +10,14 @@ import (
 	"errors"
 	"fmt"
 	"math"
+	"reflect"
 	"regexp"
 	"strconv"
 	"strings"
 	"time"
 	"unicode"
 
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -904,11 +906,17 @@ func (d helperDomain) planCreate(state map[string]json.RawMessage) (Change, erro
 			return d.domain + "." + made
 		}),
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+			// The ids held before the create tell the helper it adds
+			// from one that was there, should its answer be lost.
+			held, err := d.items(ctx, core)
+			if err != nil {
+				return "", nil, err
+			}
 			var created struct {
 				ID string `json:"id"`
 			}
 			if err := core.Call(ctx, d.domain+"/create", state, &created); err != nil {
-				return "", nil, fmt.Errorf("%s/create: %w", d.domain, err)
+				return "", nil, d.unanswered(ctx, core, state, held, &made, fmt.Errorf("%s/create: %w", d.domain, err))
 			}
 			made = created.ID
 			entity, err := d.entityOf(ctx, core, created.ID)
@@ -920,6 +928,84 @@ func (d helperDomain) planCreate(state map[string]json.RawMessage) (Change, erro
 			return entity, json.RawMessage(fmt.Sprintf(`{"created":%q}`, entity)), nil
 		},
 	}, nil
+}
+
+// unansweredWait bounds the look for the helper a create whose answer was
+// lost added: the call's own context may be what ended it.
+const unansweredWait = 10 * time.Second
+
+// unanswered is the error of a create that got no answer, or an error. The
+// helper may be stored all the same: Core stores the item before it adds
+// its entity, and the answer comes last (helpers/collection.py:309-324,
+// :668-677 @cb180946f06); an error raised while the entity is added is
+// answered as one after the store (:164-176, :684-685). A create that was
+// never sent stored nothing, and err stands. Otherwise the one helper the
+// list holds now, under an id not held before, whose stored fields are
+// every field asked for, is the one the create added: it is kept made and
+// unconfirmed under that id, which made takes for the read-back and the
+// state after. Where the list holds no new helper, nothing was stored and
+// err stands. Where it cannot be read, or the new helpers are not exactly
+// one that matches, the create may have been made under an id that cannot
+// be told, and claiming another's helper would let an undo delete it:
+// unconfirmed, without a key. A field Core stores in another form than it
+// was asked for, such as a timer's duration given as 00:05:00 and stored
+// as 0:05:00 (components/timer/__init__.py:143-148 @cb180946f06), does
+// not match, and so ends there too.
+func (d helperDomain) unanswered(ctx context.Context, core Core, state map[string]json.RawMessage, held []helperItem, made *string,
+	err error,
+) error {
+	if errors.Is(err, hacore.ErrNotSent) {
+		return err
+	}
+	lookCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), unansweredWait)
+	defer cancel()
+	items, lookErr := d.items(lookCtx, core)
+	if lookErr != nil {
+		return &Unconfirmed{Err: fmt.Errorf("%w; the %s list could not be read for it: %w", err, d.noun.English, lookErr)}
+	}
+	before := make(map[string]bool, len(held))
+	for _, it := range held {
+		before[it.id] = true
+	}
+	added, matched := 0, ""
+	for _, it := range items {
+		if before[it.id] {
+			continue
+		}
+		added++
+		if !holdsAll(it.fields, state) {
+			continue
+		}
+		if matched != "" {
+			return &Unconfirmed{Err: fmt.Errorf("%w; more than one new %s is what was asked for", err, d.noun.English)}
+		}
+		matched = it.id
+	}
+	switch {
+	case added == 0:
+		return err
+	case matched == "":
+		return &Unconfirmed{Err: fmt.Errorf("%w; a new %s is stored, none as asked for", err, d.noun.English)}
+	}
+	*made = matched
+	return &Unconfirmed{Err: fmt.Errorf("%w; stored as %s", err, matched), Key: matched}
+}
+
+// holdsAll says the stored fields hold every field asked for, with the
+// same value once decoded.
+func holdsAll(stored, asked map[string]json.RawMessage) bool {
+	for k, want := range asked {
+		have, ok := stored[k]
+		if !ok {
+			return false
+		}
+		// Wire-decoded JSON, compared by value.
+		var a, b any
+		if json.Unmarshal(want, &a) != nil || json.Unmarshal(have, &b) != nil || !reflect.DeepEqual(a, b) {
+			return false
+		}
+	}
+	return true
 }
 
 // leftByID reads the stored configuration of the helper with the id, as a

@@ -123,6 +123,10 @@ type Home struct {
 	// carries and closes the connection without an answer: a write whose
 	// answer was lost.
 	DropConfigPostAnswer bool
+	// DropHelperCreateAnswer stores what a helper create carries, as
+	// Helpers says, and closes the connection without an answer: a create
+	// whose answer was lost.
+	DropHelperCreateAnswer bool
 	// FailConfigReads answers this many GETs of a configuration store,
 	// after the next POST to one, with 500.
 	FailConfigReads int
@@ -738,6 +742,9 @@ func (h *Home) helperCommand(domain, verb string, raw json.RawMessage) (result, 
 		if !h.NoConfigEntity {
 			h.register(store, id)
 		}
+		if h.DropHelperCreateAnswer {
+			return "", hacoretest.NoAnswer, true
+		}
 		msg["id"] = id
 		out, _ := json.Marshal(msg)
 		return string(out), "", true
@@ -782,6 +789,10 @@ func (h *Home) Kept(platform, key string) bool {
 	_, ok := h.deleted[deletedKey(platform, key)]
 	return ok
 }
+
+// NoAnswer is the error code that, in CoreFail, closes the connection
+// without answering the command: a command whose answer was lost.
+const NoAnswer = hacoretest.NoAnswer
 
 // AppSlug is the slug the stand-in Supervisor gives the App.
 const AppSlug = "local_ha_airlock"
