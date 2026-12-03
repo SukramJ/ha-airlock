@@ -29,6 +29,7 @@ import (
 var routeBody = map[string]string{
 	"/api/v1/what-if":            `{"client":"` + testClientID + `","tool":"states_get","arguments":{"entity_ids":["light.desk"]}}`,
 	"/api/v1/changes/undo":       `{"id":"no-such-change"}`,
+	"/api/v1/changes/forget":     `{"id":"no-such-change"}`,
 	"/api/v1/opened/acknowledge": `{"items":[{"entity_id":"light.no_such","hash":"h"}]}`,
 	"/api/v1/approvals/decide":   `{"id":"no-such-call","approve":false}`,
 	"/api/v1/filters":            `{"view":"audit","name":"Denied","query":"decision=deny"}`,
@@ -50,6 +51,7 @@ var routeBody = map[string]string{
 // made from no set, and its accept and reset meet rules in order.
 var routeStatus = map[string]int{
 	"POST /api/v1/changes/undo":       http.StatusNotFound,
+	"POST /api/v1/changes/forget":     http.StatusNotFound,
 	"POST /api/v1/approvals/decide":   http.StatusNotFound,
 	"POST /api/v1/clients/decide":     http.StatusNotFound,
 	"POST /api/v1/clients/revoke":     http.StatusNotFound,

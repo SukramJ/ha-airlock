@@ -437,6 +437,11 @@ export interface MadeChange {
   // taken back; it was made.
   restored?: string;
   undone?: { by: string; by_name?: string; time: string };
+  // Who forgot the object, which Home Assistant no longer held, and when.
+  forgotten?: { by: string; by_name?: string; time: string };
+  // The server offers to forget the object: Home Assistant no longer holds
+  // it, by the test the card of what ha-airlock wrote leaves it out by.
+  forgettable: boolean;
   undoable: boolean;
   check?: string;
   check_detail?: string;
@@ -457,6 +462,16 @@ export interface Undone {
 
 export function postUndo(id: string): Promise<Undone> {
   return postJSON<Undone>("api/v1/changes/undo", { id });
+}
+
+// A forget's answer: the changes of the object that were forgotten.
+export interface Forgotten {
+  id: string;
+  forgotten: string[];
+}
+
+export function postForget(id: string): Promise<Forgotten> {
+  return postJSON<Forgotten>("api/v1/changes/forget", { id });
 }
 
 // An object of a kind that acts that ha-airlock wrote and that still

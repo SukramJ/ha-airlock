@@ -37,6 +37,13 @@ type Changes interface {
 	// UndoReport takes a change back and says which fields of what Home
 	// Assistant kept beside a deleted object it did not give back.
 	UndoReport(ctx context.Context, id string, by changes.Admin) (differs []string, err error)
+	// CheckForget says, for each named change, whether its object can be
+	// forgotten now, by the checks Forget makes; it writes and records
+	// nothing.
+	CheckForget(ctx context.Context, ids []string) map[string]bool
+	// Forget forgets the object of a standing change that Home Assistant
+	// no longer holds, and returns the ids of the changes forgotten.
+	Forget(ctx context.Context, id string, by changes.Admin) ([]string, error)
 }
 
 // ChangeView is a configuration change laid out field by field, as the
@@ -198,6 +205,13 @@ type madeChange struct {
 	// undone.
 	Restored string        `json:"restored,omitempty"`
 	Undone   *changes.Undo `json:"undone,omitempty"`
+	// Forgotten says who forgot the object and when: Home Assistant no
+	// longer held it, and the change no longer stands.
+	Forgotten *changes.Undo `json:"forgotten,omitempty"`
+	// Forgettable says the page offers to forget the object: the change is
+	// its standing change and Home Assistant holds the object no more, by
+	// the test the card of what ha-airlock wrote leaves it out by.
+	Forgettable bool `json:"forgettable"`
 	// Undoable says the page offers the undo: the change was made and not
 	// taken back, and the undo's own check, run for the changes of the
 	// page, finds the object as it left it or could not read it. The undo
@@ -217,6 +231,8 @@ func changeState(m *madeChange) string {
 		return "failed"
 	case m.Undone != nil:
 		return "undone"
+	case m.Forgotten != nil:
+		return "forgotten"
 	case m.Restored != "":
 		return "restored"
 	case m.Unconfirmed != "":
@@ -276,13 +292,16 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 	all := make([]madeChange, 0, len(made))
 	for i := range made {
 		m := &made[i]
-		var undone *changes.Undo
+		var undone, forgotten *changes.Undo
 		if m.Undone != nil {
 			undone = &changes.Undo{By: m.Undone.By, ByName: m.Undone.ByName, Time: m.Undone.Time.UTC()}
 		}
+		if m.Forgotten != nil {
+			forgotten = &changes.Undo{By: m.Forgotten.By, ByName: m.Forgotten.ByName, Time: m.Forgotten.Time.UTC()}
+		}
 		all = append(all, madeChange{
 			ID: m.ID, Time: m.Time.UTC(), Client: m.Client, ClientName: names[m.Client], Tool: m.Tool,
-			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Restored: m.Restored, Undone: undone,
+			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Restored: m.Restored, Undone: undone, Forgotten: forgotten,
 			Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held(), Attached: m.Attached}),
 		})
 	}
@@ -295,15 +314,16 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 	// Assistant, and the facets count the whole journal.
 	var open []string
 	for i := range out.Items {
-		if m := &out.Items[i]; m.Failed == "" && m.Undone == nil {
+		if m := &out.Items[i]; m.Failed == "" && m.Undone == nil && m.Forgotten == nil {
 			open = append(open, m.ID)
 		}
 	}
 	if len(open) > 0 {
 		checks := a.changes.CheckUndo(r.Context(), open)
+		var gone []string
 		for i := range out.Items {
 			m := &out.Items[i]
-			if m.Failed != "" || m.Undone != nil {
+			if m.Failed != "" || m.Undone != nil || m.Forgotten != nil {
 				continue
 			}
 			c, ok := checks[m.ID]
@@ -311,6 +331,17 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 				c = gate.UndoCheck{State: gate.UndoUnchecked, Detail: "the change was not checked"}
 			}
 			m.Check, m.CheckDetail, m.Undoable = c.State, c.Detail, c.Offered()
+			if c.State == gate.UndoGone {
+				gone = append(gone, m.ID)
+			}
+		}
+		// Only an object the undo finds gone can be forgotten; whether its
+		// entity is gone too is read for those alone.
+		if len(gone) > 0 {
+			forgettable := a.changes.CheckForget(r.Context(), gone)
+			for i := range out.Items {
+				out.Items[i].Forgettable = forgettable[out.Items[i].ID]
+			}
 		}
 	}
 	writeJSON(w, out)
@@ -346,6 +377,8 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 		writeError(w, http.StatusNotFound, KeyChangeUnknown)
 	case errors.Is(err, changes.ErrUndone):
 		writeErrorWith(w, http.StatusConflict, KeyUndoUndone, nil, beyond(err, changes.ErrUndone))
+	case errors.Is(err, changes.ErrForgotten):
+		writeErrorWith(w, http.StatusConflict, KeyUndoForgotten, nil, beyond(err, changes.ErrForgotten))
 	case errors.Is(err, gate.ErrNotMade):
 		writeErrorWith(w, http.StatusConflict, KeyUndoNotMade, nil, beyond(err, gate.ErrNotMade))
 	case errors.Is(err, gate.ErrNoUndo):
@@ -370,6 +403,49 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 		writeErrorWith(w, http.StatusInternalServerError, KeyUndoFailed, nil, err.Error())
 	}
 	a.logger.WarnContext(r.Context(), "undo", slog.String("change", asked.ID), slog.String("user", userID), slog.Any("error", err))
+}
+
+// forget forgets, for the administrator the guard names, the object of a
+// standing change that Home Assistant no longer holds. A change the
+// journal does not hold answers 404; one that cannot be forgotten, or
+// whose object Home Assistant still holds, 409.
+func (a *API) forget(w http.ResponseWriter, r *http.Request, userID string) {
+	var asked struct {
+		ID string `json:"id"`
+	}
+	if !readBody(w, r, &asked) {
+		return
+	}
+	if asked.ID == "" {
+		writeError(w, http.StatusBadRequest, KeyChangeUnnamed)
+		return
+	}
+	ids, err := a.changes.Forget(r.Context(), asked.ID, changes.Admin{ID: userID, Name: r.Header.Get(HeaderUserDisplayName)})
+	switch {
+	case err == nil:
+		writeJSON(w, struct {
+			ID        string   `json:"id"`
+			Forgotten []string `json:"forgotten"`
+		}{asked.ID, ids})
+		return
+	case errors.Is(err, changes.ErrUnknown):
+		writeError(w, http.StatusNotFound, KeyChangeUnknown)
+	case errors.Is(err, changes.ErrForgotten):
+		writeErrorWith(w, http.StatusConflict, KeyForgetForgotten, nil, beyond(err, changes.ErrForgotten))
+	case errors.Is(err, changes.ErrUndone):
+		writeErrorWith(w, http.StatusConflict, KeyForgetUndone, nil, beyond(err, changes.ErrUndone))
+	case errors.Is(err, gate.ErrNotForgettable):
+		writeErrorWith(w, http.StatusConflict, KeyForgetNotForgettable, nil, beyond(err, gate.ErrNotForgettable))
+	case errors.Is(err, changes.ErrNotStanding):
+		writeErrorWith(w, http.StatusConflict, KeyForgetNotForgettable, nil, beyond(err, changes.ErrNotStanding))
+	case errors.Is(err, gate.ErrNotGone):
+		writeErrorWith(w, http.StatusConflict, KeyForgetNotGone, nil, beyond(err, gate.ErrNotGone))
+	case errors.Is(err, gate.ErrUnchecked):
+		writeErrorWith(w, http.StatusConflict, KeyForgetUnchecked, nil, beyond(err, gate.ErrUnchecked))
+	default:
+		writeErrorWith(w, http.StatusInternalServerError, KeyForgetFailed, nil, err.Error())
+	}
+	a.logger.WarnContext(r.Context(), "forget", slog.String("change", asked.ID), slog.String("user", userID), slog.Any("error", err))
 }
 
 // readBody decodes a request that is exactly one JSON value into v. A

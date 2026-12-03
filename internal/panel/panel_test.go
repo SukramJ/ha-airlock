@@ -77,6 +77,7 @@ var (
 	routeBody = map[string]string{
 		"/api/v1/what-if":            `{"client":"c","tool":"states_get","arguments":{}}`,
 		"/api/v1/changes/undo":       `{"id":"c1"}`,
+		"/api/v1/changes/forget":     `{"id":"c1"}`,
 		"/api/v1/opened/acknowledge": `{"items":[{"entity_id":"light.a","hash":"h"}]}`,
 		"/api/v1/approvals/decide":   `{"id":"a1","approve":false}`,
 		"/api/v1/filters":            `{"view":"audit","name":"Denied","query":"decision=deny"}`,

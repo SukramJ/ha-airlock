@@ -86,6 +86,7 @@ type Journal interface {
 	// List returns the changes, newest first.
 	List() []changes.Change
 	MarkUndone(ctx context.Context, id string, by changes.Admin) error
+	Forget(ctx context.Context, id string, by changes.Admin) ([]string, error)
 }
 
 // What an undo can answer beside the journal's own errors.
@@ -1113,7 +1114,7 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 	defer cancel()
 
 	plan, hash, err := g.undoPlan(runCtx, g.core, &change)
-	if errors.Is(err, ErrNotMade) || errors.Is(err, changes.ErrUndone) || errors.Is(err, ErrNoUndo) {
+	if errors.Is(err, ErrNotMade) || errors.Is(err, changes.ErrUndone) || errors.Is(err, changes.ErrForgotten) || errors.Is(err, ErrNoUndo) {
 		// Known from the journal alone: nothing was asked of Home
 		// Assistant, so there is no attempt to record.
 		return nil, err

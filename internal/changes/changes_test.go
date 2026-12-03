@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"testing"
 	"time"
 
@@ -495,4 +496,107 @@ func TestCutLetsAnObjectsChangesGoWithItsDeletion(t *testing.T) {
 			t.Fatal("a deletion was pinned")
 		}
 	})
+}
+
+// Forgetting an object marks its standing change and every older made
+// change of it, once; it is refused for a change that is not its object's
+// standing change, so that the newest write of an object is never dropped
+// behind an older one.
+func TestForgetMarksTheObjectsMadeChangesOnceAndOnlyFromItsStandingChange(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "changes.json")
+	j := open(t, path)
+	record := func(c changes.Change) changes.Change {
+		t.Helper()
+		recorded, err := j.Record(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return recorded
+	}
+	first := record(automation("evening"))
+	undone := record(automation("evening"))
+	if err := j.MarkUndone(ctx, undone.ID, changes.Admin{ID: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	failed := record(automation("evening"))
+	if err := j.Settle(ctx, failed.ID, "", "refused", nil); err != nil {
+		t.Fatal(err)
+	}
+	older := record(automation("evening"))
+	other := record(automation("morning"))
+	standing := record(automation("evening"))
+
+	if _, err := j.Forget(ctx, "no-such-id", changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrUnknown) {
+		t.Fatalf("unknown id: %v", err)
+	}
+	for _, c := range []changes.Change{older, first, failed} {
+		if _, err := j.Forget(ctx, c.ID, changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrNotStanding) {
+			t.Fatalf("change %s is not standing, but Forget answered %v", c.ID, err)
+		}
+	}
+	if _, err := j.Forget(ctx, undone.ID, changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrUndone) {
+		t.Fatalf("undone change: %v", err)
+	}
+
+	got, err := j.Forget(ctx, standing.ID, changes.Admin{ID: "admin-user-id", Name: "Admin"})
+	if err != nil {
+		t.Fatalf("forget: %v", err)
+	}
+	if want := []string{standing.ID, older.ID, first.ID}; !slices.Equal(got, want) {
+		t.Fatalf("forgotten = %v, want %v", got, want)
+	}
+	if _, err := j.Forget(ctx, standing.ID, changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrForgotten) {
+		t.Fatalf("second forget: %v", err)
+	}
+
+	reopened := open(t, path)
+	for _, c := range []changes.Change{standing, older, first} {
+		got, ok := reopened.Get(c.ID)
+		if !ok || got.Forgotten == nil || got.Forgotten.By != "admin-user-id" || got.Forgotten.ByName != "Admin" || got.Forgotten.Time.IsZero() {
+			t.Fatalf("after reopening, %s: %+v", c.ID, got)
+		}
+	}
+	for _, c := range []changes.Change{undone, failed, other} {
+		if got, _ := reopened.Get(c.ID); got.Forgotten != nil {
+			t.Fatalf("change %s was forgotten with the object, but it was not made or is another object's", c.ID)
+		}
+	}
+}
+
+// A forgotten change does not stand and is cut like any other: forgetting
+// is what ends an object's pin in the journal.
+func TestForgottenChangeIsNotStandingAndIsCut(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	j := open(t, filepath.Join(t.TempDir(), "changes.json"))
+	forgotten, err := j.Record(ctx, automation("evening"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	kept, err := j.Record(ctx, automation("morning"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := j.Forget(ctx, forgotten.ID, changes.Admin{ID: "admin"}); err != nil {
+		t.Fatal(err)
+	}
+	list := j.List()
+	slices.Reverse(list)
+	standing := changes.Standing(list, func(c *changes.Change) bool { return c.Acts })
+	if len(standing) != 1 || standing[0].ID != kept.ID {
+		t.Fatalf("standing = %+v, want only %s", standing, kept.ID)
+	}
+	for i := range changes.Keep {
+		if _, err := j.Record(ctx, update(fmt.Sprintf("next_%d", i))); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if listed(j, forgotten.ID) {
+		t.Fatal("a forgotten change was kept beyond Keep")
+	}
+	if !listed(j, kept.ID) {
+		t.Fatal("control: the standing change of another object was cut")
+	}
 }

@@ -35,24 +35,31 @@ const (
 	KeyAuditUnread       Key = "error.audit.unread"
 	KeyPageLimit         Key = "error.page.limit"
 
-	KeyChangeUnnamed       Key = "error.changes.unnamed"
-	KeyChangeUnknown       Key = "error.changes.unknown"
-	KeyChangeCursor        Key = "error.changes.cursor"
-	KeyListCursor          Key = "error.list.cursor"
-	KeyUndoUndone          Key = "error.changes.undone"
-	KeyUndoNotMade         Key = "error.changes.not_made"
-	KeyUndoNotUndoable     Key = "error.changes.not_undoable"
-	KeyUndoChangedSince    Key = "error.changes.changed_since"
-	KeyUndoExpired         Key = "error.changes.expired"
-	KeyUndoRuleLabel       Key = "error.changes.rule_label"
-	KeyUndoRulesUnread     Key = "error.changes.rules_unread"
-	KeyUndoGone            Key = "error.changes.gone"
-	KeyUndoInUse           Key = "error.changes.in_use"
-	KeyUndoUnchecked       Key = "error.changes.unchecked"
-	KeyUndoFailed          Key = "error.changes.failed"
-	KeyDecisionUnrecorded  Key = "error.decision_unrecorded"
-	KeyCallDecisionUnnamed Key = "error.approvals.unnamed"
-	KeyCallGone            Key = "error.approvals.gone"
+	KeyChangeUnnamed        Key = "error.changes.unnamed"
+	KeyChangeUnknown        Key = "error.changes.unknown"
+	KeyChangeCursor         Key = "error.changes.cursor"
+	KeyListCursor           Key = "error.list.cursor"
+	KeyUndoUndone           Key = "error.changes.undone"
+	KeyUndoNotMade          Key = "error.changes.not_made"
+	KeyUndoNotUndoable      Key = "error.changes.not_undoable"
+	KeyUndoChangedSince     Key = "error.changes.changed_since"
+	KeyUndoExpired          Key = "error.changes.expired"
+	KeyUndoRuleLabel        Key = "error.changes.rule_label"
+	KeyUndoRulesUnread      Key = "error.changes.rules_unread"
+	KeyUndoGone             Key = "error.changes.gone"
+	KeyUndoInUse            Key = "error.changes.in_use"
+	KeyUndoUnchecked        Key = "error.changes.unchecked"
+	KeyUndoFailed           Key = "error.changes.failed"
+	KeyUndoForgotten        Key = "error.changes.forgotten"
+	KeyForgetForgotten      Key = "error.forget.forgotten"
+	KeyForgetUndone         Key = "error.forget.undone"
+	KeyForgetNotForgettable Key = "error.forget.not_forgettable"
+	KeyForgetNotGone        Key = "error.forget.not_gone"
+	KeyForgetUnchecked      Key = "error.forget.unchecked"
+	KeyForgetFailed         Key = "error.forget.failed"
+	KeyDecisionUnrecorded   Key = "error.decision_unrecorded"
+	KeyCallDecisionUnnamed  Key = "error.approvals.unnamed"
+	KeyCallGone             Key = "error.approvals.gone"
 
 	KeyClientDecisionUnnamed Key = "error.clients.unnamed"
 	KeyClientProfile         Key = "error.clients.profile"
@@ -121,24 +128,31 @@ var english = map[Key]string{
 	KeyAuditUnread:       "The audit log could not be read.",
 	KeyPageLimit:         "That is not a number of entries per page.",
 
-	KeyChangeUnnamed:       "The page sent an incomplete request. Reload it.",
-	KeyChangeUnknown:       "That change does not exist (any more).",
-	KeyChangeCursor:        "That change does not exist (any more).",
-	KeyListCursor:          "The list no longer holds the item this page started after.",
-	KeyUndoUndone:          "Not undone: the change was undone already.",
-	KeyUndoNotMade:         "Not undone: the change was not made; there is nothing to undo.",
-	KeyUndoNotUndoable:     "Not undone: this change cannot be undone by this server.",
-	KeyUndoChangedSince:    "Not undone: the object has changed since.",
-	KeyUndoExpired:         "Not undone: Home Assistant no longer keeps what belonged to the deleted object.",
-	KeyUndoRuleLabel:       "Not undone: the object is a label the owner's rules name, which ha-airlock does not change.",
-	KeyUndoRulesUnread:     "Not undone: the owner's rules cannot be read, so no label is changed back.",
-	KeyUndoGone:            "Not undone: Home Assistant does not find the object any more.",
-	KeyUndoInUse:           "Not undone: the object is still in use.",
-	KeyUndoUnchecked:       "Not undone: the object could not be read from Home Assistant.",
-	KeyUndoFailed:          "The undo reported a problem.",
-	KeyDecisionUnrecorded:  "The decision could not be recorded and did not take effect.",
-	KeyCallDecisionUnnamed: "The page sent an incomplete request. Reload it.",
-	KeyCallGone:            "That call has expired or was already decided.",
+	KeyChangeUnnamed:        "The page sent an incomplete request. Reload it.",
+	KeyChangeUnknown:        "That change does not exist (any more).",
+	KeyChangeCursor:         "That change does not exist (any more).",
+	KeyListCursor:           "The list no longer holds the item this page started after.",
+	KeyUndoUndone:           "Not undone: the change was undone already.",
+	KeyUndoNotMade:          "Not undone: the change was not made; there is nothing to undo.",
+	KeyUndoNotUndoable:      "Not undone: this change cannot be undone by this server.",
+	KeyUndoChangedSince:     "Not undone: the object has changed since.",
+	KeyUndoExpired:          "Not undone: Home Assistant no longer keeps what belonged to the deleted object.",
+	KeyUndoRuleLabel:        "Not undone: the object is a label the owner's rules name, which ha-airlock does not change.",
+	KeyUndoRulesUnread:      "Not undone: the owner's rules cannot be read, so no label is changed back.",
+	KeyUndoGone:             "Not undone: Home Assistant does not find the object any more.",
+	KeyUndoInUse:            "Not undone: the object is still in use.",
+	KeyUndoUnchecked:        "Not undone: the object could not be read from Home Assistant.",
+	KeyUndoFailed:           "The undo reported a problem.",
+	KeyUndoForgotten:        "Not undone: the object was forgotten.",
+	KeyForgetForgotten:      "Not forgotten: the object was forgotten already.",
+	KeyForgetUndone:         "Not forgotten: the change was undone.",
+	KeyForgetNotForgettable: "Not forgotten: only the newest change of a scene, script or automation that stands can be forgotten.",
+	KeyForgetNotGone:        "Not forgotten: Home Assistant still holds the object.",
+	KeyForgetUnchecked:      "Not forgotten: the object could not be read from Home Assistant.",
+	KeyForgetFailed:         "Forgetting reported a problem.",
+	KeyDecisionUnrecorded:   "The decision could not be recorded and did not take effect.",
+	KeyCallDecisionUnnamed:  "The page sent an incomplete request. Reload it.",
+	KeyCallGone:             "That call has expired or was already decided.",
 
 	KeyClientDecisionUnnamed: "The page sent an incomplete request. Reload it.",
 	KeyClientProfile:         "Choose the profile the application is approved with.",

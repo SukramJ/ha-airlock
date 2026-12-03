@@ -19,6 +19,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"slices"
 	"sync"
 	"time"
 )
@@ -36,6 +37,13 @@ var (
 	ErrUnknown = errors.New("changes: no such change")
 	// ErrUndone reports a change that was undone already.
 	ErrUndone = errors.New("changes: the change was undone already")
+	// ErrForgotten reports a change an administrator forgot already.
+	ErrForgotten = errors.New("changes: the change was forgotten already")
+	// ErrNotStanding reports a change that is not its object's standing
+	// change: one that failed, a deletion, or one a newer made change of
+	// its object stands over. Only the standing change is forgotten, and
+	// with it the object.
+	ErrNotStanding = errors.New("changes: the change is not its object's standing change")
 	// ErrEmpty reports a change with neither a state before nor one after.
 	ErrEmpty = errors.New("changes: a change needs a state before or a state after")
 )
@@ -103,6 +111,10 @@ type Change struct {
 	Restored string `json:"restored,omitempty"`
 	// Undone is set once an administrator took the change back.
 	Undone *Undo `json:"undone,omitempty"`
+	// Forgotten is set once an administrator forgot the object, which
+	// Home Assistant no longer held: the change no longer stands, is cut
+	// like any other and is not undone. It says who and when.
+	Forgotten *Undo `json:"forgotten,omitempty"`
 	// Acts says that the object is configuration that acts, such as an
 	// automation. The journal does not cut such a change while it is made
 	// and not undone: what it wrote runs, or runs again after an undo of a
@@ -122,14 +134,15 @@ func (c *Change) Of() string {
 }
 
 // Standing returns, of the changes the function acts selects, the standing
-// change of each object (Of): its newest change that was made and is not
-// undone. An object whose every change failed or was undone has none. list
+// change of each object (Of): its newest change that was made and is
+// neither undone nor forgotten. An object whose every change failed, was
+// undone or was forgotten has none. list
 // is oldest first, as the journal holds it; the result keeps its order.
 func Standing(list []Change, acts func(*Change) bool) []Change {
 	newest := map[string]int{}
 	for i := range list {
 		c := &list[i]
-		if !acts(c) || c.Failed != "" || c.Undone != nil {
+		if !acts(c) || c.Failed != "" || c.Undone != nil || c.Forgotten != nil {
 			continue
 		}
 		newest[c.Of()] = i
@@ -326,6 +339,55 @@ func (j *Journal) MarkUndone(ctx context.Context, id string, by Admin) error {
 	return ErrUnknown
 }
 
+// Forget notes that an administrator forgot the object of the change id,
+// its standing change: that change and every older change of its object
+// that was made and is neither undone nor forgotten. It returns their ids,
+// newest first. Whether Home Assistant still holds the object is the
+// caller's to decide; the journal refuses only what it can tell alone, and
+// under its lock, so that a change recorded in between is never forgotten
+// unseen. Like Record, it has happened only if it is on disk.
+func (j *Journal) Forget(ctx context.Context, id string, by Admin) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("changes: forget: %w", err)
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	at := slices.IndexFunc(j.changes, func(c Change) bool { return c.ID == id })
+	if at < 0 {
+		return nil, ErrUnknown
+	}
+	c := &j.changes[at]
+	switch {
+	case c.Undone != nil:
+		return nil, ErrUndone
+	case c.Forgotten != nil:
+		return nil, ErrForgotten
+	case c.Failed != "" || c.Deletion():
+		return nil, ErrNotStanding
+	}
+	made := func(o *Change) bool { return o.Failed == "" && o.Undone == nil && o.Forgotten == nil }
+	for i := at + 1; i < len(j.changes); i++ {
+		if o := &j.changes[i]; o.Of() == c.Of() && made(o) {
+			return nil, ErrNotStanding
+		}
+	}
+	next := append([]Change{}, j.changes...)
+	mark := Undo{By: by.ID, ByName: by.Name, Time: j.now().UTC()}
+	var ids []string
+	for i := at; i >= 0; i-- {
+		if o := &next[i]; o.Of() == c.Of() && made(o) {
+			forgotten := mark
+			o.Forgotten = &forgotten
+			ids = append(ids, o.ID)
+		}
+	}
+	if err := j.save(next); err != nil {
+		return nil, err
+	}
+	j.changes = next
+	return ids, nil
+}
+
 // save replaces the file with the given changes: written beside it, synced,
 // then renamed over it, so that a crash leaves the old journal or the new
 // one. Called with the lock held.
@@ -365,7 +427,7 @@ func (j *Journal) save(changes []Change) error {
 func (c *Change) Deletion() bool { return len(c.Before) != 0 && len(c.After) == 0 }
 
 // cut drops the oldest changes beyond Keep, but not one that acts, was
-// made, is not undone and is no deletion: the flag of what it wrote must
+// made, is neither undone nor forgotten and is no deletion: the flag of what it wrote must
 // not disappear while it runs, and an undo of a newer change of its object
 // makes it stand again. A deletion that was made and is not undone takes
 // the older changes of its object with it when it goes: it can no longer
@@ -383,7 +445,7 @@ func cut(list []Change) []Change {
 		c := &list[i]
 		// An unconfirmed deletion may not have landed, so the object may
 		// run: it is kept like a write.
-		kept := i == len(list)-1 || (c.Acts && c.Failed == "" && c.Undone == nil && (!c.Deletion() || c.Unconfirmed != ""))
+		kept := i == len(list)-1 || (c.Acts && c.Failed == "" && c.Undone == nil && c.Forgotten == nil && (!c.Deletion() || c.Unconfirmed != ""))
 		if over > 0 && !kept {
 			over--
 			dropped[i] = true
@@ -415,6 +477,10 @@ func clone(c *Change) Change {
 	if c.Undone != nil {
 		undone := *c.Undone
 		out.Undone = &undone
+	}
+	if c.Forgotten != nil {
+		forgotten := *c.Forgotten
+		out.Forgotten = &forgotten
 	}
 	return out
 }

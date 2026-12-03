@@ -43,6 +43,14 @@ App the file is `/data/audit.jsonl`.
   `change_undo_failed` where its write did, which may have sent requests
   within the declaration first. A write of an undo that Home Assistant
   answered with an error is `change_undo_failed` too.
+- An administrator forgetting an object Home Assistant no longer holds
+  (`docs/changing-configuration.md`) is an entry with `event`
+  `change_forgotten`, `decision` `forget`, the administrator as
+  `approver` and a `result` naming the object and the changes forgotten.
+  A forget the server refused after reading Home Assistant is
+  `change_not_forgotten`, its `result` beginning with `not forgotten:`.
+  One refused from the journal alone (unknown, undone, already forgotten,
+  not the standing change) writes no entry.
 - A creation Home Assistant gave a deleted entity's registry entry back,
   or whose entry could not be read back, has the `decision`
   `restored_entry`. Its `result` begins `refused:`, names the fields that

@@ -536,6 +536,18 @@ All notable changes to ha-airlock are recorded here. The format follows
   `expired`). What ha-airlock deleted leaves the card of what it wrote,
   and a deletion takes the object's earlier changes out of the journal
   when it leaves it. The catalogue holds 38 tools of R2 (0.42.0-dev).
+- **Forget** in the list of changes (ADR 0008, step 7, decision 5): a
+  scene, script or automation ha-airlock wrote that Home Assistant no
+  longer holds, neither in its editor nor as an entity, can be forgotten
+  by an administrator, from its standing change, with two presses. Its
+  made changes no longer stand, the card of what ha-airlock wrote no
+  longer reads it, the journal no longer keeps them for ever, and they
+  are not undone; an object that comes back is not listed again. It is
+  offered only where the server finds the object gone by the card's own
+  test, read again on the press; the audit log records
+  `change_forgotten`, or `change_not_forgotten` where Home Assistant
+  still holds it. The list of changes has the state `forgotten`
+  (0.42.3-dev).
 
 ### Security
 
