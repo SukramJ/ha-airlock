@@ -72,3 +72,27 @@ from source. The coordinator re-read the citations marked ✓.
 4. **Measure the helper case first** (admin token, a fresh test helper —
    not `input_boolean.ha_airlock_test` — every step with the owner's
    yes): the negative control the fix must catch.
+
+## Measured: the helper case (2026-12-03, admin token, Core directly)
+
+With the owner's yes, through Core's WebSocket API, no ha-airlock path:
+
+1. `input_boolean/create` name `ha_airlock_restore_test`; label
+   `ha_airlock_measure` and area „ha-airlock Messung“ created;
+   `config/entity_registry/update` set labels, area, name „R name“, icon
+   `mdi:flask` (registry id `cab5044e…`).
+2. `input_boolean/delete`; `config/entity_registry/get` → `not_found`.
+3. `input_boolean/create` with the same name: id `ha_airlock_restore_test`,
+   registry id `cab5044e…`, labels `[ha_airlock_measure]`, area
+   `ha_airlock_messung`, name „R name“, icon `mdi:flask` — **the deleted
+   entry came back whole.**
+4. *Control*: `input_boolean/create` name `ha_airlock_restore_control`:
+   fresh registry id, labels `[]`, area, name, icon `null`.
+5. Clean-up: the entry reset (labels, area, name, icon), both helpers,
+   the label and the area deleted; `input_boolean/list` is the three
+   helpers of before.
+
+So the helper finding is **measured, holds** for Core; that
+`input_boolean_create` passes ha-airlock's gate as `TargetNone` remains
+read from source (`internal/catalog/helpers.go:760`), not measured
+through the tool.

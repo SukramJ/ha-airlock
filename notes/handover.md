@@ -85,8 +85,11 @@ appended to; the history is in git.
   write, else delete and refuse; the watch prunes absent entities; own
   fix PR `0.42.1-dev` test-first (PR B becomes `0.42.2-dev`); measure
   the helper case first with the admin token (fresh test helper, every
-  step with the owner's yes). **Next**: that measurement, then Fable
-  plans the fix (which guard, its bite line), then build.
+  step with the owner's yes). Measured the same day: Core restores a
+  deleted helper's entry whole on a create under the same name (control:
+  another name comes fresh); clean-up done (fact note, last section).
+  **Next**: Fable plans the fix (which guard, its bite line), then the
+  build of `0.42.1-dev`, each in a fresh session.
 
 ## 2026-12-02 — ADR 0008 delete: PR A built (0.42.0-dev, superseded above)
 
