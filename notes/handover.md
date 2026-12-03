@@ -88,8 +88,17 @@ appended to; the history is in git.
   step with the owner's yes). Measured the same day: Core restores a
   deleted helper's entry whole on a create under the same name (control:
   another name comes fresh); clean-up done (fact note, last section).
-  **Next**: Fable plans the fix (which guard, its bite line), then the
-  build of `0.42.1-dev`, each in a fresh session.
+- **Fix planned and decided (2026-12-03)**: Fable's plan
+  `notes/key-restore-fix-plan.md` (read-back in `Gate.write` via a
+  catalog `Change.Restored`, take-back by the existing way back, audit
+  `restored_entry`, watch prunes absent ids, guards 1–5 with bite lines,
+  measurement §h). Owner chose all four open decisions as recommended:
+  every attached field except options counts, `device_class` included;
+  an unconfirmed keyed creation is read back by its key (and the helper
+  booked "not made" fixed); helper expected id `<domain>.<unique_id>`.
+  **Next**: build `0.42.1-dev` test-first in a fresh session (branch
+  `fix/key-restore`), then measure §h with the owner; then PR B
+  (Forget, `0.42.2-dev`).
 
 ## 2026-12-02 — ADR 0008 delete: PR A built (0.42.0-dev, superseded above)
 
