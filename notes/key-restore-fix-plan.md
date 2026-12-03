@@ -138,6 +138,43 @@ Fresh `ha_airlock_restore_test` objects only, every step with the owner's yes.
 | 5 | watch: delete a labelled test helper in the UI, a pass, re-create it in the UI | listed as new; control: an unrelated change raises nothing |
 | 6 | create a helper whose name's slug differs from its entity id | the false-refusal case of b |
 
+### Measured (2026-12-03, 0.42.1-dev, with the owner)
+
+Measuring rules `measure-restore-helper` (`configure:helper`, `ask`, domain
+`input_boolean`) and `measure-restore-script` (`configure:script`, `ask`,
+domain `script`), every client. Labels set by the owner in the UI
+(`entity_update` sets no labels).
+
+1. `input_boolean_create` `ha_airlock_restore_h`: created (control).
+2. Label `airlock`, deleted through the tool, created again: refused
+   „the creation was taken back …“, audit `restored_entry`,
+   `input_boolean/list` the three helpers of before.
+3. Again: refused, list unchanged.
+4. Script `ha_airlock_restore_s` (`delay` only): created; labelled,
+   deleted; created twice more: both refused, audit 407/411
+   `restored_entry (labels); taken back; change …`, journal `undone` by
+   `ha-airlock`; `script_list` without it.
+5. Watch: `ha_airlock_watch_h` made and labelled in the UI → listed new,
+   acknowledged, list empty; control: `ha_airlock_test` renamed and back →
+   nothing listed; deleted in the UI, re-created without label → Core gave
+   back registry id `cf60d013…` with `airlock`, listed **new** again
+   (audit 417).
+6. The UI helper's entity id renamed to `input_boolean.ha_airlock_slug_b`;
+   `input_boolean_create` `ha_airlock_slug_b` → Core named the entity
+   `…_slug_b_2`; refused `restored_entry (entity_id)`, taken back (audit
+   422, change `15bab8…`). The predicted false refusal: a fresh helper whose
+   entity id was taken by a renamed one is refused (fail closed).
+
+All six pass. **Beside the plan:** `input_boolean.ha_airlock_test` was
+deleted at 17:35:53Z during step 5 from the UI (no ha-airlock record
+between audit 416 and 417; who pressed is not in any source read:
+unverified). Recreated by the coordinator with the admin token and the
+owner's yes: Core gave back registry id `b40daea1…`, `created_at`
+2026-11-12, label `airlock`. Lesson: the UI steps of a measurement are the
+coordinator's admin-token calls with the owner's yes, not clicks for the
+owner. UX: the registry openings sit under Activity → „In Home Assistant
+geschrieben“, a tab named for writes (UX block).
+
 ## i. Open decisions
 
 See the owner's wizard; the answers are recorded below.
