@@ -67,8 +67,16 @@ appended to; the history is in git.
   (29 / 6) although it was off, not which one applies to it; the
   owner twice pressed the creation's undo where the deletion's was
   meant: the two rows look alike (UX block).
-- **Next**: the hunt finding above to the owner (wizard), then PR B
-  (Forget, `0.42.1-dev`) in a fresh session.
+- **Owner decided (wizard, 2026-12-03)**: a Fable `hunt` on the finding
+  **before** PR B, as its own step. Question for the hunt: does the
+  gate decide `script_create` without the entry Core will restore under
+  the key (labels, area: what rules select on)? Does the watch
+  (ADR 0007 step 7) report it, and can a restored area or label open
+  more than the rules opened before? Files: `internal/gate` (the
+  create's decision), `internal/catalog` (`script_create`),
+  `internal/watch`; Core `helpers/entity_registry.py:1689-1712`,
+  `components/config/script.py:42`. Then the owner decides on a fix
+  (wizard); then PR B (Forget, `0.42.1-dev`).
 
 ## 2026-12-02 — ADR 0008 delete: PR A built (0.42.0-dev, superseded above)
 
