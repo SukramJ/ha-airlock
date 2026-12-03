@@ -6,7 +6,9 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 
@@ -265,6 +267,90 @@ func TestServedHelperCreatedWithoutItsEntityIsUndoneByItsID(t *testing.T) {
 			t.Fatal("a refused create was answered as made")
 		}
 		if journal := r.journal(t); len(journal) != 1 || journal[0].Failed == "" {
+			t.Fatalf("the journal holds %+v, want one failed change", journal)
+		}
+	})
+}
+
+// A helper create whose answer was lost may have been made: Home Assistant
+// files the helper under the slug of its name, with a suffix where that is
+// taken, and only the answer says which. The server looks for the helper
+// the create added, by the ids held before it, and keeps the change made
+// and unconfirmed under that id, so the page's undo deletes it and nothing
+// else; it reads the entry back, and takes the creation back where Home
+// Assistant gave it a deleted entry. The control: a lost answer to a create
+// that stored nothing is a change not made.
+func TestServedHelperCreationWhoseAnswerWasLostIsKeptByItsID(t *testing.T) {
+	t.Parallel()
+	k := keyedCreations()[1]
+	lost := func(t *testing.T, held map[string]string, kept map[string]any, stores bool) (r *running, text string, isError bool) {
+		t.Helper()
+		r, accessToken := k.start(t)
+		r.home.Mu.Lock()
+		maps.Copy(r.home.Helpers["input_boolean"], held)
+		r.home.DropHelperCreateAnswer = stores
+		if !stores {
+			r.home.CoreFail = map[string]string{"input_boolean/create": provisiontest.NoAnswer}
+		}
+		r.home.Mu.Unlock()
+		if kept != nil {
+			r.home.KeepDeleted(k.platform, k.key, k.keptEntry(kept))
+		}
+		text, isError = r.approvedCreation(t, accessToken, &k)
+		return r, text, isError
+	}
+	stored := func(r *running) []string {
+		r.home.Mu.Lock()
+		defer r.home.Mu.Unlock()
+		return slices.Sorted(maps.Keys(r.home.Helpers["input_boolean"]))
+	}
+	for name, row := range map[string]struct {
+		held map[string]string
+		key  string
+		left []string
+	}{
+		"fresh":      {nil, "guests", nil},
+		"name taken": {map[string]string{"guests": `{"name":"Guests"}`}, "guests_2", []string{"guests"}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, text, isError := lost(t, row.held, nil, true)
+			journal := r.journal(t)
+			if isError || len(journal) != 1 || journal[0].Key != row.key || journal[0].Unconfirmed == "" || journal[0].Failed != "" ||
+				!strings.Contains(text, `"written":"`+row.key+`"`) {
+				t.Fatalf("answer (isError = %t): %s; the journal holds %+v", isError, text, journal)
+			}
+			if got := r.undo(t, journal[0].ID); got.status != http.StatusOK {
+				t.Fatalf("undo: status %d: %s", got.status, got.body)
+			}
+			if got := stored(r); !slices.Equal(got, row.left) {
+				t.Fatalf("after the undo the store holds %v, want %v", got, row.left)
+			}
+		})
+	}
+	t.Run("restored", func(t *testing.T) {
+		t.Parallel()
+		r, text, isError := lost(t, nil, map[string]any{"labels": []any{"airlock"}}, true)
+		if !isError || !strings.Contains(text, "deleted") {
+			t.Fatalf("answer (isError = %t): %s", isError, text)
+		}
+		if got := stored(r); len(got) != 0 {
+			t.Fatalf("the store holds %v", got)
+		}
+		if journal := r.journal(t); len(journal) != 1 || journal[0].Undone == nil {
+			t.Fatalf("the journal holds %+v, want one change undone", journal)
+		}
+		if decision, _, result := r.lastRecord(t, k.tool); decision != "restored_entry" || !strings.Contains(result, "labels") {
+			t.Fatalf("the audit record: %s, %s", decision, result)
+		}
+	})
+	t.Run("control", func(t *testing.T) {
+		t.Parallel()
+		r, _, isError := lost(t, nil, nil, false)
+		if !isError {
+			t.Fatal("a create that stored nothing was answered as made")
+		}
+		if journal := r.journal(t); len(journal) != 1 || journal[0].Failed == "" || journal[0].Key != "" {
 			t.Fatalf("the journal holds %+v, want one failed change", journal)
 		}
 	})

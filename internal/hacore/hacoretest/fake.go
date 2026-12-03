@@ -17,6 +17,10 @@ import (
 // returns the JSON result, or an error code to make the command fail.
 type Responder func(commandType string, raw json.RawMessage) (result, errorCode string)
 
+// NoAnswer is the error code a Responder returns to close the connection
+// without answering the command: a command whose answer was lost.
+const NoAnswer = "\x00no answer"
+
 // Handler returns a WebSocket endpoint that performs Core's auth handshake,
 // accepting token only, and then answers each command with the canned JSON
 // result stored under its type. A command without a canned result gets
@@ -197,6 +201,9 @@ func serve(c *conn, token string, respond Responder, events *Events) {
 			result = "null"
 		} else {
 			result, code = respond(cmd.Type, raw)
+		}
+		if code == NoAnswer {
+			return
 		}
 		if code == "" {
 			reply.Success = true

@@ -555,6 +555,17 @@ All notable changes to ha-airlock are recorded here. The format follows
   out of its baseline, so that one coming back under its registry id is
   noticed as new
   (0.42.1-dev).
+- A helper create whose answer was lost was listed as not made, though
+  Home Assistant may have stored the helper: beyond undo, and never read
+  back. The server now reads the helper list before the create; where the
+  answer is lost or an error, the one helper added since that holds every
+  field asked for is kept as made and unconfirmed under its id, read back
+  and taken back like a confirmed creation, and undone by that id. A
+  create that never reached Home Assistant (no token, no connection)
+  stays not made. Where the helper cannot be told (several match, or a
+  new one matches none, as a timer whose duration Home Assistant
+  reformats), the change is kept unconfirmed without a key, so no undo
+  deletes a helper the create did not add (0.42.2-dev).
 
 ### Fixed
 

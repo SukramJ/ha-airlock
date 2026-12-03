@@ -30,11 +30,11 @@ func NewCore(coreURL string, cred Credential) *Core {
 func (c *Core) Call(ctx context.Context, command string, params, out any) error { //nolint:revive // command-specific JSON: any is the encoding/json contract
 	token, err := c.auth.accessToken(ctx, c.cred)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", hacore.ErrNotSent, err)
 	}
 	conn, err := hacore.Dial(ctx, c.auth.webSocketURL(), token)
 	if err != nil {
-		return fmt.Errorf("connect to core: %w", err)
+		return fmt.Errorf("connect to core: %w: %w", hacore.ErrNotSent, err)
 	}
 	defer func() { _ = conn.Close() }()
 	return conn.Call(ctx, command, params, out)
