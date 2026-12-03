@@ -3,6 +3,45 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-03 — 0.42.1-dev built: a creation is read back (fix/key-restore)
+
+- **Built** test-first to `notes/key-restore-fix-plan.md` and the owner's
+  four decisions: `catalog.Change.Restored` (`internal/catalog/restored.go`)
+  on every entity creation; `Gate.readBack`/`undoCreation` take a creation
+  back whose entry is not fresh or not readable (audit `restored_entry`),
+  `Journal.MarkRestored` flags one that cannot be taken back (page state
+  `restored`); nil `Restored` refused (`undeclared_change`); unconfirmed
+  creation read back by key; helper without entity kept as made under its
+  id (`Unconfirmed.Key`, `Journal.Unconfirm(..., key)`), undone by id; the
+  watch prunes absent entities **with a registry entry** only.
+- **Guards** (all bite-proven): `cmd/ha-airlock/restored_test.go`
+  (restore taken back per field ×script/helper, not-taken-back flagged,
+  no read-back refused, helper without entity undone by id),
+  `opened_test.go` `TestServedReturningEntityIsNoticedAsNew` and
+  `TestServedStateOnlyEntityAbsentForAPassIsNotNoticedAgain`; catalog
+  `TestReadBackNamesEveryRestoredField`. Stand-in: helper stores
+  (`Home.Helpers`), `KeepDeleted`, `device_class` restored.
+  `startScriptServer` no longer cans `config/entity_registry/get`.
+- **Fable read**: no HIGH. MEDIUM watch re-notice of state-only entities
+  after a Core restart: fixed in the PR, test-first. MEDIUM (pre-existing)
+  helper create whose answer is lost is booked "not made" though Core
+  created it, unread: **owner chose (wizard) its own fix PR 0.42.2-dev,
+  test-first** (lost answer = unconfirmed, find the item by its slug id in
+  `<domain>/list`, read back); PR B (Forget) becomes 0.42.3-dev. LOWs:
+  an entity registered after the 5 s poll returns success with a restored
+  entry (watch covers it); a helper whose entity id was renamed earlier
+  diverges from `<domain>.<id>` → false refusal (fail closed); a Settle
+  failure leaves a helper with neither object nor key (take-back fails,
+  audited); `from_storage` read for input_boolean only, seven inferred.
+- **Next**: PR merged → owner updates the App → measure plan §h with the
+  owner (fresh `ha_airlock_restore_test` objects, every step with a yes;
+  step 6 = false-refusal rate). Then 0.42.2-dev (lost helper answer), then
+  PR B 0.42.3-dev.
+- **Lessons**: `/tmp` can hit its quota during `make race`: run it with
+  `TMPDIR`/`GOTMPDIR` in `~/.cache`. A state-only entity in a watch test
+  needs `"<id>":null` in `get_entries`, or the pass fails and the test
+  passes for the wrong reason.
+
 ## 2026-12-03 — ADR 0008 delete: 0.42.0-dev measured after PR A, all pass
 
 - **Way**: plan §8 "Measured after PR A", through the tools; every
