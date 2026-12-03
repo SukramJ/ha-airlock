@@ -947,9 +947,10 @@ const unansweredWait = 10 * time.Second
 // err stands. Where it cannot be read, or the new helpers are not exactly
 // one that matches, the create may have been made under an id that cannot
 // be told, and claiming another's helper would let an undo delete it:
-// unconfirmed, without a key. A field Core stores reformatted, such as a
-// timer's duration (components/timer/__init__.py:141-146 @cb180946f06),
-// matches no request, and so ends there too.
+// unconfirmed, without a key. A field Core stores in another form than it
+// was asked for, such as a timer's duration given as 00:05:00 and stored
+// as 0:05:00 (components/timer/__init__.py:143-148 @cb180946f06), does
+// not match, and so ends there too.
 func (d helperDomain) unanswered(ctx context.Context, core Core, state map[string]json.RawMessage, held []helperItem, made *string,
 	err error,
 ) error {

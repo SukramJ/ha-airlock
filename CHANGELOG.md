@@ -564,7 +564,7 @@ All notable changes to ha-airlock are recorded here. The format follows
   create that never reached Home Assistant (no token, no connection)
   stays not made. Where the helper cannot be told (several match, or a
   new one matches none, as a timer whose duration Home Assistant
-  reformats), the change is kept unconfirmed without a key, so no undo
+  stores in another form than it was given), the change is kept unconfirmed without a key, so no undo
   deletes a helper the create did not add (0.42.2-dev).
 
 ### Fixed
