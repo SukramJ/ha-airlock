@@ -3,6 +3,25 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.45.2-dev merged (#182) and measured
+
+- **Measured** on the test instance (plan §4, *Measured* in
+  `notes/area-leak-plan.md`): controls on 0.45.1-dev showed the leak;
+  on 0.45.2-dev the four calls got one sentence, `deny`; the negative
+  control kept `unresolved` for `m10_nowhere` with no approval and opened
+  one for `wohnzimmer` (declined). Audit chain verified to seq 130.
+- **The test instance as it is left**: App 0.45.2-dev; rules
+  `d7dde984…` (read everything); `m10_other` deleted; the demo device's
+  area back to null. The client token `m10-access` is in
+  `/tmp/claude-1000/s/070076314501/scratchpad/` (the driver's path).
+  Admin WS helper `.measure/ws` (ignored): `ws <command> <json>`; App
+  update: `supervisor/api` `/store/reload`, then
+  `/store/addons/816cd011_ha_airlock/update` (41 s).
+- **Next**: open — lows 3 and 4 and the two "out" items of
+  `notes/existence-leak-plan.md` §4, and the pre-existing low below (an
+  entity registered between the two reads). Fable plans the next cut in
+  a fresh session.
+
 ## 2026-12-04 — 0.45.2-dev built (L-d, lows 1 and 2); controls measured
 
 - Branch `fix/area-leak`, plan `notes/area-leak-plan.md`, built

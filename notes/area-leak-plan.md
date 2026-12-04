@@ -96,6 +96,19 @@ Preparation (free to use): put `switch.decorative_lights` into `wohnzimmer`; mak
 
 What would show the change absent: step 3 giving step 1's and step 2's two sentences. What would show the stop gone: step 4 opening an approval for `m10_nowhere`. Rules, the area and the entity's area are restored afterwards.
 
+### Measured (2026-12-04, test instance, client `m10`)
+
+Preparation: Core refuses an own area for `switch.decorative_lights` (no name of its own, `invalid_info`), so its demo device was put into `wohnzimmer`; `m10_other` created.
+
+| Step | Version, rules | Calls | Answer, audit (seq) |
+| --- | --- | --- | --- |
+| 1 | 0.45.1-dev, read only | `area_update` `wohnzimmer` / `m10_nowhere` | rules' sentence, `deny` (116) / "could not be read …", `unresolved` (117) |
+| 2 | 0.45.1-dev, `configure:entity` asked over `areas: [wohnzimmer]` | `entity_update` to `m10_other` / `m10_nowhere` | `deny` (119) / `unresolved` (120) |
+| 3 | 0.45.2-dev, same rules | the four calls | one sentence, the rules', `deny` four times (122–125) |
+| 4 | 0.45.2-dev, `configure:area` asked over `areas: [m10_nowhere, wohnzimmer]`, `configure:entity` asked over `domains: [switch]` | `area_update` `m10_nowhere`; move to `m10_nowhere`; `area_update` `wohnzimmer` | `unresolved` (127), `unresolved` (128), no approval; `ask` by `m10-area` (129), approval declined (130) |
+
+The change is present (step 3 is not steps 1 and 2), the stop is kept (step 4 opened no approval for `m10_nowhere`) and does not over-fire (it opened one for `wohnzimmer`). Journal empty. Audit chain verified to seq 130. Restored: device area null, `m10_other` deleted, rules `d7dde984…`.
+
 ## 5. Guards
 
 Each is accepted by its bite proof. G1 to G5 are red before the change.
