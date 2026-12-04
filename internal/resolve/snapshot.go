@@ -105,7 +105,8 @@ func (s *Snapshot) EntryID(id string) string {
 	return ""
 }
 
-// Area resolves an area of the registry.
+// Area resolves an area of the registry, as Registries.Area does: an id
+// the registry does not hold gives the id alone with a NotHeld error.
 func (s *Snapshot) Area(id string) (rules.Target, error) { return s.reg.Area(id) }
 
 // Areas returns every area of the registry, as Registries.Areas does.

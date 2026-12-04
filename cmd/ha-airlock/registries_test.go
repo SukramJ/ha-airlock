@@ -283,3 +283,70 @@ func TestAreaOpenedForAllWaitsForApprovalWithoutALabel(t *testing.T) {
 		t.Fatalf("the call was not parked: isError = %t, %s", isError, text)
 	}
 }
+
+// A refusal by the rules does not tell a client which areas Home Assistant
+// holds. On the server as main builds it, an area that does not exist is
+// refused in the words of one that does, as the subject of area_update
+// under rules that only read and as where entity_update moves an entity
+// that a rule covers only where it is. Where a rule would let the call go
+// on, the absent area stops it as unresolved: nothing waits on the sidebar
+// page and Home Assistant receives no update.
+func TestServedRefusalByTheRulesDoesNotTellWhichAreasExist(t *testing.T) {
+	t.Parallel()
+	deskInKitchen := `{"entity_id":"light.desk","labels":[],"name":null,"original_name":"Desk","icon":null,"area_id":"kitchen","platform":"hue"}`
+	results := map[string]string{
+		"config/area_registry/list": "[" + bareKitchen + "," + denArea + "]", "config/floor_registry/list": `[]`,
+		"config/label_registry/list": labels, "config/entity_registry/get": deskInKitchen,
+		"get_states": `[{"entity_id":"light.desk","state":"off"}]`,
+	}
+	type call struct {
+		tool string
+		args map[string]string
+	}
+	refused := func(set []string, calls ...call) []string {
+		texts := make([]string, 0, len(calls))
+		for _, c := range calls {
+			r := startRegistryServer(t, set, results, nil)
+			text, isError := r.callToolWith(t, r.authorize(t, "local"), c.tool, c.args)
+			if decision, _, result := r.lastRecord(t, c.tool); !isError || decision != "deny" || result != "refused: no rule allows it" {
+				t.Errorf("%s %v: isError %t, decision %q, result %q, want refused by the rules: %s", c.tool, c.args, isError, decision, result, text)
+			}
+			texts = append(texts, text)
+		}
+		return texts
+	}
+	same := func(texts []string) {
+		if texts[0] != texts[1] {
+			t.Errorf("the refusal tells the client whether the area exists: %q, %q", texts[1], texts[0])
+		}
+	}
+	same(refused(nil,
+		call{"area_update", map[string]string{"area_id": "kitchen", "name": "Cook"}},
+		call{"area_update", map[string]string{"area_id": "ghost", "name": "Cook"}}))
+	same(refused([]string{opens("entity", `{"areas":["kitchen"]}`)},
+		call{"entity_update", map[string]string{"entity_id": "light.desk", "area_id": "den"}},
+		call{"entity_update", map[string]string{"entity_id": "light.desk", "area_id": "ghost"}}))
+
+	for _, c := range []struct {
+		rule string
+		call call
+	}{
+		{opens("area", `{"areas":["ghost"]}`), call{"area_update", map[string]string{"area_id": "ghost", "name": "Cook"}}},
+		{opens("entity", `{"domains":["light"]}`), call{"entity_update", map[string]string{"entity_id": "light.desk", "area_id": "ghost"}}},
+	} {
+		r := startRegistryServer(t, []string{c.rule}, results, nil)
+		text, isError := r.callToolWith(t, r.authorize(t, "local"), c.call.tool, c.call.args)
+		if decision, _, _ := r.lastRecord(t, c.call.tool); !isError || decision != "unresolved" {
+			t.Errorf("%s under a rule that lets it go on: isError %t, decision %q, want unresolved: %s", c.call.tool, isError, decision, text)
+		}
+		if len(r.approvals(t)) != 0 {
+			t.Errorf("%s waits on the sidebar page", c.call.tool)
+		}
+		for _, m := range r.sentCore("config/area_registry/update") {
+			t.Errorf("sent %s", m)
+		}
+		for _, m := range r.sentCore("config/entity_registry/update") {
+			t.Errorf("sent %s", m)
+		}
+	}
+}

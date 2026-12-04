@@ -564,15 +564,26 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 			return unreadable(err)
 		}
 		return Decide(set, caller, tool.Class, s.Of, reg, ids, func(id string) (rules.Target, *rules.Target, error) {
+			var notHeld *resolve.NotHeld
 			now, err := target(ctx, reg, s.Of, id, resolve.Placement{})
-			if err != nil || (place.Area == nil && place.Floor == nil) {
+			if (err != nil && !errors.As(err, &notHeld)) || (place.Area == nil && place.Floor == nil) {
 				return now, nil, err
 			}
-			moved, err := target(ctx, reg, s.Of, id, place)
-			if err != nil {
-				return now, nil, &unplaced{err}
+			moved, movedErr := target(ctx, reg, s.Of, id, place)
+			switch {
+			case movedErr == nil:
+				return now, &moved, err
+			case !errors.As(movedErr, &notHeld):
+				// Any other error, a failed read among them, is the
+				// registries': it stops the call before the rules.
+				return now, nil, movedErr
+			case moved.ID == "":
+				return now, nil, movedErr
+			case err != nil:
+				return now, &moved, err
+			default:
+				return now, &moved, movedErr
 			}
-			return now, &moved, nil
 		})
 	default:
 		return undeclared
@@ -636,18 +647,13 @@ type Registry interface {
 // resolves through the Registry it is passed with: an entity without a
 // registry entry is known to forward only to the registry that resolved
 // it, so a target placed elsewhere would let a group pass as one entity.
-// Where the subject is placed but the move cannot be — the entity has no
-// registry entry, or the area is not in the registry — it returns now and
-// an *unplaced error, so that the rules decide over where the subject is
-// before the call is told what Home Assistant does not hold.
+// Where Home Assistant does not hold what the call names — an area id as
+// the subject or as where the subject moves, or an entity without a
+// registry entry that the call moves — it returns, with a *resolve.NotHeld
+// error, now and the move as far as the rules can decide them, so that the
+// rules decide before the call is told what Home Assistant does not hold.
+// Any other error stops the call before the rules.
 type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
-
-// unplaced is a Resolver's error for a move that cannot be placed while the
-// subject itself was.
-type unplaced struct{ err error }
-
-func (u *unplaced) Error() string { return u.err.Error() }
-func (u *unplaced) Unwrap() error { return u.err }
 
 // Decide decides a call of the class on the subjects of the kind its
 // arguments name, in their order: each is placed, the rules decide over
@@ -660,9 +666,10 @@ func (u *unplaced) Unwrap() error { return u.err }
 //
 // What Home Assistant holds about a named subject is told only where the
 // rules would let the call go on: a refusal by the rules is theirs,
-// whatever the subject is and whether it exists. A move that cannot be
-// placed, an entity that forwards, one of ha-airlock's own App and one
-// without a registry entry are therefore stopped after the rules; what
+// whatever the subject is and whether it exists. What Home Assistant does
+// not hold of what the call names, an entity that forwards, one of
+// ha-airlock's own App and one without a registry entry are therefore
+// stopped after the rules; what
 // does not depend on the subject — the App's slug unknown, a subject or a
 // registry that cannot be read at all — stops before them.
 func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.TargetKind, reg Registry, ids []string, locate Resolver) Verdict {
@@ -679,7 +686,7 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 	unregistered := ""
 	for _, id := range ids {
 		before, moved, err := locate(id)
-		if notPlaced := (*unplaced)(nil); errors.As(err, &notPlaced) {
+		if notHeld := (*resolve.NotHeld)(nil); errors.As(err, &notHeld) && before.ID != "" {
 			hold(unreadable(err))
 		} else if err != nil {
 			return unreadable(err)

@@ -116,8 +116,10 @@ type home struct {
 	// toggles are the input_boolean helpers, by id, with the unique id of
 	// their entity in the registry; an id without one has no entity.
 	toggles map[string]string
-	// failing are the commands that fail; commands, every command sent.
+	// failing are the commands that fail; failFrom, the commands that
+	// fail from their nth sending on; commands, every command sent.
 	failing  map[string]bool
+	failFrom map[string]int
 	commands []string
 	// vanished are entities the entity registry still lists but no longer
 	// answers for one by one: removed in between.
@@ -164,7 +166,7 @@ func (h *home) Call(_ context.Context, command string, params, out any) error {
 		return err
 	}
 	h.commands = append(h.commands, command)
-	if h.failing[command] {
+	if h.failing[command] || (h.failFrom[command] > 0 && count(h.commands, command) >= h.failFrom[command]) {
 		return errors.New("home assistant command failed: " + command)
 	}
 	switch command {
@@ -307,6 +309,17 @@ func (h *home) moveTo(entity, area string) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	h.place[entity] = area
+}
+
+// count says how often the command is in the list.
+func count(commands []string, command string) int {
+	n := 0
+	for _, c := range commands {
+		if c == command {
+			n++
+		}
+	}
+	return n
 }
 
 func (h *home) called() []string {

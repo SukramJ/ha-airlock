@@ -213,6 +213,46 @@ func TestAnAreaIsResolvedWithItsFloorAndLabels(t *testing.T) {
 	}
 }
 
+// An area id the area registry does not hold, named by a call as the
+// subject or as where it moves an entity, resolves to what the rules can
+// still decide on — the id alone — together with a NotHeld error. The
+// present area of an entry that the registry does not hold is not named
+// by the call: it stays a plain error, for a target without that area's
+// floor and labels would slip past a rule over them.
+func TestAnAreaTheRegistryDoesNotHoldResolvesByItsIdAlone(t *testing.T) {
+	h := house()
+	h.entities["switch.lost"] = `{"device_id": null, "area_id": "gone", "labels": [], "platform": "zha"}`
+	r := read(t, h, "")
+	var notHeld *resolve.NotHeld
+	ground := "ground"
+	got, err := r.AreaPlaced("nowhere", resolve.Placement{Floor: &ground})
+	if want := (rules.Target{Kind: rules.TargetArea, ID: "nowhere", Floor: "ground"}); !errors.As(err, &notHeld) || !equal(got, want) {
+		t.Fatalf("an absent area placed on the ground floor: %+v, %v; want %+v and NotHeld", got, err, want)
+	}
+	got, err = r.Area("nowhere")
+	if want := (rules.Target{Kind: rules.TargetArea, ID: "nowhere"}); !errors.As(err, &notHeld) || !equal(got, want) {
+		t.Fatalf("an absent area: %+v, %v; want %+v and NotHeld", got, err, want)
+	}
+
+	nowhere := "nowhere"
+	got, err = r.EntityPlaced(context.Background(), "switch.plug", resolve.Placement{Area: &nowhere})
+	want := rules.Target{
+		Kind: rules.TargetEntity, ID: "switch.plug", InRegistry: true,
+		Devices: []string{"plug", "hub", "combo"}, Area: "nowhere",
+		Labels: []string{"mine", "infra"}, DeviceClass: "outlet", Integration: "zha",
+	}
+	if !errors.As(err, &notHeld) || !equal(got, want) {
+		t.Fatalf("moved into an absent area: %+v, %v\nwant %+v and NotHeld", got, err, want)
+	}
+	if _, err := r.EntityPlaced(context.Background(), "sensor.loose", resolve.Placement{Area: &nowhere}); !errors.As(err, &notHeld) {
+		t.Fatalf("an entity without a registry entry moved: %v, want NotHeld", err)
+	}
+
+	if _, err := r.Entity(context.Background(), "switch.lost"); err == nil || errors.As(err, &notHeld) {
+		t.Fatalf("an entry whose own area is not held: %v, want an error that is not NotHeld", err)
+	}
+}
+
 func TestTheOwnAppIsEveryDeviceThatCarriesItsIdentifier(t *testing.T) {
 	r := read(t, house(), "816cd011_ha_airlock")
 	app, err := r.Entity(context.Background(), "switch.app")
