@@ -191,7 +191,7 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 			t.Errorf("tool %q: named subjects of %s are %v (%v), want %v", tool.Name, valid, got, err, want)
 		}
 		if tool.Act != nil {
-			action, err := tool.Act(json.RawMessage(valid))
+			action, err := tool.Act(json.RawMessage(valid), catalog.Facts{})
 			if err != nil || !slices.Equal(action.Entities, got) {
 				t.Errorf("tool %q: it acts on %v (%v), but declares the subjects %v", tool.Name, action.Entities, err, got)
 			}
@@ -205,7 +205,7 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 		core := &fakeCore{}
 		switch {
 		case tool.Act != nil:
-			if _, err := tool.Act(json.RawMessage(invalid)); err == nil {
+			if _, err := tool.Act(json.RawMessage(invalid), catalog.Facts{}); err == nil {
 				t.Errorf("tool %q acts on %s", tool.Name, invalid)
 			}
 		case tool.Plan != nil:

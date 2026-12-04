@@ -344,6 +344,9 @@ type cleared struct {
 	// call. key is empty where no approval is needed.
 	request approval.Request
 	key     string
+	// binding is what the gate read for the action's sentence, which the
+	// approval is bound to; empty where the tool reads nothing.
+	binding string
 	// plan, before and after are a change's: the write it makes and the
 	// hashes of the states it replaces and asks for.
 	plan          catalog.Change
@@ -387,7 +390,14 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 	c.request = approval.Request{Client: caller.Client, Tool: toolName, Sentence: phrase.Sentence{Form: phrase.Run, Object: toolName}, Arguments: entry.Arguments}
 	switch {
 	case tool.Act != nil:
-		action, err := tool.Act(args)
+		facts, err := readFacts(ctx, core, tool.Reads)
+		if err != nil {
+			message, _ := redact.String(err.Error())
+			entry.Decision, entry.Result = "unresolved", "refused: "+message
+			return c, &Outcome{Message: "what this call needs to be stated could not be read in Home Assistant, so it was not decided"}
+		}
+		entry.Facts, c.binding = facts.Binding(), facts.Binding()
+		action, err := tool.Act(args, facts)
 		if err != nil {
 			message, _ := redact.String(err.Error())
 			entry.Result = "error: " + message
@@ -406,6 +416,11 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 
 	if c.verdict.Effect == rules.Ask {
 		key, err := approval.Key(caller.Client, toolName, args)
+		if c.binding != "" {
+			// A call stated with another fact is another approval: an
+			// approval of 21 °C never runs as 21 °F (ADR 0011).
+			key, err = approval.KeyBoundTo(caller.Client, toolName, args, c.binding)
+		}
 		if err != nil {
 			entry.Result = "refused: the arguments are not JSON"
 			return c, &Outcome{Message: "the arguments are not valid JSON"}

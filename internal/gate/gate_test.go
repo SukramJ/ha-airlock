@@ -71,11 +71,11 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 		tool.Subjects = catalog.Subjects{Source: catalog.SourceNamed, Of: rules.TargetEntity, Named: func(json.RawMessage) ([]string, error) {
 			return []string{"light.kitchen"}, nil
 		}}
-		tool.Act = func(json.RawMessage) (catalog.Action, error) {
+		tool.Act = func(json.RawMessage, catalog.Facts) (catalog.Action, error) {
 			return catalog.Action{Sentence: phrase.Sentence{Form: phrase.Run, Object: "probe " + string(tier)}, Entities: []string{"light.kitchen"}}, nil
 		}
 	default:
-		tool.Act = func(json.RawMessage) (catalog.Action, error) {
+		tool.Act = func(json.RawMessage, catalog.Facts) (catalog.Action, error) {
 			return catalog.Action{Sentence: phrase.Sentence{Form: phrase.Run, Object: "probe " + string(tier)}}, nil
 		}
 	}
@@ -1187,7 +1187,7 @@ func TestToolAboveR0ThatDoesNotStateItsActionIsRefused(t *testing.T) {
 	silent.Name, silent.Act = "silent", nil
 	other := probeTool(catalog.R1, &runs)
 	other.Name = "other"
-	other.Act = func(json.RawMessage) (catalog.Action, error) {
+	other.Act = func(json.RawMessage, catalog.Facts) (catalog.Action, error) {
 		return catalog.Action{Sentence: phrase.Sentence{Form: phrase.Run, Object: "acts_elsewhere"}, Entities: []string{"light.hall"}}, nil
 	}
 	f := newFixture(t, with(defaultRules(), rules.Allow, rules.Control), silent, other)

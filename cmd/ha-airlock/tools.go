@@ -36,6 +36,9 @@ func writeToolsDoc(w io.Writer) error {
 		for _, e := range catalog.Strings(tool.Endpoints) {
 			endpoints = append(endpoints, "`"+e+"`")
 		}
+		if tool.Reads != 0 {
+			endpoints = append(endpoints, "and the gate reads "+tool.Reads.String())
+		}
 		fmt.Fprintf(&b, "| `%s` | %s | `%s` | %s | %s |\n", tool.Name, tool.Tier, tool.Class, tool.Description, strings.Join(endpoints, ", "))
 	}
 	if _, err := io.WriteString(w, b.String()); err != nil {

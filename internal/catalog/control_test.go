@@ -90,7 +90,7 @@ func TestControlToolsCallTheirOneServiceOnTheOneEntity(t *testing.T) {
 		}
 
 		tool, _ := catalog.Lookup(name)
-		action, err := tool.Act(json.RawMessage(c.args(entity)))
+		action, err := tool.Act(json.RawMessage(c.args(entity)), catalog.Facts{})
 		said := action.Sentence.In(phrase.English)
 		if err != nil || len(action.Entities) != 1 || action.Entities[0] != entity || !strings.Contains(said, " "+entity) ||
 			c.said != "" && !strings.HasSuffix(said, " "+c.said) {
@@ -115,7 +115,7 @@ func TestPositionIsAWholePercentSentAndShownAsWritten(t *testing.T) {
 			if err != nil || len(core.params) != 1 || !strings.HasSuffix(core.params[0], `"service_data":{"position":`+digits+`}}`) {
 				t.Errorf("%s %s: sent %v, %v", name, digits, core.params, err)
 			}
-			action, err := tool.Act(json.RawMessage(args))
+			action, err := tool.Act(json.RawMessage(args), catalog.Facts{})
 			if err != nil || action.Sentence.In(phrase.English) != "Set "+domain+".t to "+digits+"% open" ||
 				action.Sentence.In(phrase.German) != domain+".t auf "+digits+"\u00a0% offen stellen" {
 				t.Errorf("%s %s: said %q / %q, %v", name, digits, action.Sentence.In(phrase.English), action.Sentence.In(phrase.German), err)
@@ -135,7 +135,7 @@ func TestNumberIsSentAndShownWithTheClientsDigits(t *testing.T) {
 		if err != nil || len(core.params) != 1 || !strings.HasSuffix(core.params[0], `"service_data":{"value":`+digits+`}}`) {
 			t.Errorf("%s: sent %v, %v", digits, core.params, err)
 		}
-		action, err := tool.Act(json.RawMessage(args))
+		action, err := tool.Act(json.RawMessage(args), catalog.Facts{})
 		if err != nil || action.Sentence.In(phrase.English) != "Set input_number.t to "+digits ||
 			action.Sentence.In(phrase.German) != "input_number.t auf "+strings.Replace(digits, ".", ",", 1)+" setzen" {
 			t.Errorf("%s: said %q / %q, %v", digits, action.Sentence.In(phrase.English), action.Sentence.In(phrase.German), err)
@@ -168,7 +168,7 @@ func TestControlToolsRefuseEverythingButOneEntityOfTheirDomain(t *testing.T) {
 		if err == nil || len(core.commands) != 0 {
 			t.Errorf("%s: handler error = %v, commands = %v; want a refusal and no command", name, err, core.commands)
 		}
-		if _, err := tool.Act(json.RawMessage(args)); err == nil {
+		if _, err := tool.Act(json.RawMessage(args), catalog.Facts{}); err == nil {
 			t.Errorf("%s: the action was stated for arguments the tool refuses", name)
 		}
 	}
@@ -269,7 +269,7 @@ func TestControlValuesAreClosed(t *testing.T) {
 			if err == nil || len(core.commands) != 0 {
 				t.Errorf("%s %s: error = %v, commands = %v; want a refusal and no command", name, args, err, core.commands)
 			}
-			if _, err := tool.Act(json.RawMessage(args)); err == nil {
+			if _, err := tool.Act(json.RawMessage(args), catalog.Facts{}); err == nil {
 				t.Errorf("%s %s: the action was stated", name, args)
 			}
 			if _, err := tool.Subjects.Named(json.RawMessage(args)); err == nil {

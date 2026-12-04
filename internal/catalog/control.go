@@ -285,7 +285,7 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 		}},
 		Endpoints:   []Endpoint{Service(domain, service)},
 		InputSchema: schema,
-		Act: func(args json.RawMessage) (Action, error) {
+		Act: func(args json.RawMessage, _ Facts) (Action, error) {
 			c, err := check(args)
 			if err != nil {
 				return Action{}, err
