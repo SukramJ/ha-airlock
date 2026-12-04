@@ -71,7 +71,7 @@ repeated:
   `metadata` and the `id` Home Assistant keeps, and every state is a
   string or `true`/`false`;
 - it names no entity of `script`, `automation`, `scene` or `group`, no
-  lock, no alarm panel and no garage, door or gate cover, and no entity
+  lock, no alarm panel, no garage, door or gate cover, no gas valve, and no entity
   Home Assistant does not know;
 - every entity it names is decided for `control` by your rules, as if the
   application switched it now. One that is denied, that no rule allows,
@@ -116,7 +116,7 @@ the approved call is repeated:
   never calls (a shell command, a Python script, the Supervisor, backups,
   restarting Home Assistant) is refused whatever the rules say;
 - it names no entity of `script`, `automation`, `scene` or `group`, no
-  lock, no alarm panel and no garage, door or gate cover, and no entity
+  lock, no alarm panel, no garage, door or gate cover, no gas valve, and no entity
   Home Assistant does not know, also not in a condition;
 - every entity a service call switches is decided for `control`, every
   entity a condition or a `wait_for_trigger` reads for `read`, by your

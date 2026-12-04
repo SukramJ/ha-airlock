@@ -558,6 +558,13 @@ All notable changes to ha-airlock are recorded here. The format follows
   sentence carries the value in the reader's language ("Set
   input_number.x to 21.5", "input_number.x auf 21,5 setzen"). Each
   further kind of entity comes under its own record (0.43.0-dev).
+- Control tools for covers and valves (ADR 0010): `cover_open_cover`,
+  `cover_close_cover`, `cover_stop_cover`, `cover_set_cover_position`,
+  `valve_open_valve`, `valve_close_valve`, `valve_stop_valve` and
+  `valve_set_valve_position`, twenty R1 tools in all. A position is a
+  whole number from 0 to 100, said as how far it is open ("Set cover.x
+  to 40% open", "cover.x auf 40 % offen stellen"); a decimal, `speed`,
+  `toggle` and tilt are refused (0.44.0-dev).
 
 ### Security
 
@@ -598,6 +605,10 @@ All notable changes to ha-airlock are recorded here. The format follows
   message names an input_select's options and an input_number's range,
   which a rule that allows control does not open to reading (ADR 0009,
   0.43.0-dev).
+- The minimum for locks reaches the new cover tools: a cover of class
+  garage, door or gate waits for an approval whatever a rule allows. Gas
+  valves join the minimum: they ask, and no scene, script or automation
+  that ha-airlock writes may name one (ADR 0010, 0.44.0-dev).
 
 ### Fixed
 

@@ -233,6 +233,11 @@ func TestLocksAlarmPanelsAndOpeningCoversAskAtLeast(t *testing.T) {
 		t.DeviceClass = class
 		return t
 	}
+	valve := func(class string) rules.Target {
+		t := entity("valve.x", "hallway")
+		t.DeviceClass = class
+		return t
+	}
 	unregisteredLock := rules.Target{Kind: rules.TargetEntity, ID: "lock.template"}
 	cases := []struct {
 		name   string
@@ -247,6 +252,10 @@ func TestLocksAlarmPanelsAndOpeningCoversAskAtLeast(t *testing.T) {
 		{"gate cover", cover("gate"), true},
 		{"window cover", cover("window"), false},
 		{"cover without a class", cover(""), false},
+		{"gas valve", valve("gas"), true},
+		{"water valve", valve("water"), false},
+		{"valve without a class", valve(""), false},
+		{"gas as a cover's class", cover("gas"), false},
 		{"switch", entity("switch.x", ""), false},
 	}
 	for _, tc := range cases {

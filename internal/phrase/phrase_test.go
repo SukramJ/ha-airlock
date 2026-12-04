@@ -44,6 +44,13 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 		{phrase.Sentence{Form: phrase.Increment, Object: "counter.t"}, "Increase counter.t", "counter.t erhöhen"},
 		{phrase.Sentence{Form: phrase.Decrement, Object: "counter.t"}, "Decrease counter.t", "counter.t verringern"},
 		{phrase.Sentence{Form: phrase.Reset, Object: "counter.t"}, "Reset counter.t", "counter.t zurücksetzen"},
+		{phrase.Sentence{Form: phrase.Open, Object: "cover.t"}, "Open cover.t", "cover.t öffnen"},
+		{phrase.Sentence{Form: phrase.Close, Object: "valve.t"}, "Close valve.t", "valve.t schließen"},
+		{phrase.Sentence{Form: phrase.Stop, Object: "cover.t"}, "Stop cover.t", "cover.t anhalten"},
+		{
+			phrase.Sentence{Form: phrase.SetOpen, Object: "cover.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
+			"Set cover.t to 40% open", "cover.t auf 40\u00a0% offen stellen",
+		},
 	} {
 		if got := c.sentence.In(phrase.English); got != c.english {
 			t.Errorf("%+v in English: %q, want %q", c.sentence, got, c.english)

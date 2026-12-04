@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -47,6 +48,13 @@ func valueKinds() map[string]valueKind {
 			english: "Set input_select.m8 to “Küche”", de: "input_select.m8 auf „Küche“ setzen",
 			data: `{"option":"Küche"}`, stateful: true, serviceInCore: "input_select.select_option", registryAnswer: entry("input_select"),
 		},
+		"percent": {
+			tool: "cover_set_cover_position", entity: "cover.m10",
+			args:    map[string]any{"entity_id": "cover.m10", "position": 40},
+			other:   map[string]any{"entity_id": "cover.m10", "position": 41},
+			english: "Set cover.m10 to 40% open", de: "cover.m10 auf 40\u00a0% offen stellen",
+			data: `{"position":40}`, stateful: true, serviceInCore: "cover.set_cover_position", registryAnswer: entry("demo"),
+		},
 		"none": {
 			tool: "counter_increment", entity: "counter.m8",
 			args:    map[string]any{"entity_id": "counter.m8"},
@@ -55,6 +63,9 @@ func valueKinds() map[string]valueKind {
 		},
 	}
 }
+
+// platformKey is the integration in a registry entry.
+var platformKey = regexp.MustCompile(`"platform":"[a-z_]+"`)
 
 // serviceCalls returns what Core received for the service, as sent.
 func serviceCalls(home *provisiontest.Home, service string) []json.RawMessage {
@@ -187,7 +198,11 @@ func TestServedValueToolOnAForwardingEntityIsRefused(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r := startServer(t, `{"public_url":"`+publicURL+`"}`)
-			r.put(map[string]string{"config/entity_registry/get": strings.Replace(k.registryAnswer, `"platform":"`+strings.Split(k.entity, ".")[0]+`"`, `"platform":"template"`, 1)})
+			forwarding := platformKey.ReplaceAllString(k.registryAnswer, `"platform":"template"`)
+			if forwarding == k.registryAnswer {
+				t.Fatalf("the case names no integration: %s", k.registryAnswer)
+			}
+			r.put(map[string]string{"config/entity_registry/get": forwarding})
 			r.setRules(t, readEverything, controlEverything)
 			accessToken := r.authorize(t, "local")
 
