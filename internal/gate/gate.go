@@ -172,6 +172,12 @@ type Gate struct {
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
+	// admin serialises what an administrator writes to an object, an undo
+	// and a forget: each reads the object and then acts on what it read,
+	// and a forget that read between an undo's read and its write could
+	// forget an object the undo makes stand again. It is held across Home
+	// Assistant's answers, up to the gate's timeout.
+	admin sync.Mutex
 	// unchecked are kinds whose content check a test took away; empty in
 	// production.
 	unchecked map[catalog.Kind]bool
@@ -476,12 +482,13 @@ const rulesBroken = "ha-airlock refuses every call: its rules are not the ones l
 type Verdict struct {
 	Effect rules.Effect
 	// Decision and Deciding go into the audit record. Decision is the
-	// effect, or the reason the call stopped before the rules were asked,
-	// such as "forwards" or "own_app".
+	// effect, or the reason the call stopped besides the rules: before
+	// they were asked, such as "own_app_unknown", or where they would have
+	// let it go on, such as "forwards" or "own_app".
 	Decision string
 	Deciding []string
 	// NoMatch and Raised are the engine's, as rules.Decision has them;
-	// false where the call stopped before the rules.
+	// false where the call stopped besides the rules.
 	NoMatch, Raised bool
 	// Refusal is the reason for the audit record; empty when the call may
 	// go on. Message is what the client is told.
@@ -562,7 +569,10 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 				return now, nil, err
 			}
 			moved, err := target(ctx, reg, s.Of, id, place)
-			return now, &moved, err
+			if err != nil {
+				return now, nil, &unplaced{err}
+			}
+			return now, &moved, nil
 		})
 	default:
 		return undeclared
@@ -626,22 +636,52 @@ type Registry interface {
 // resolves through the Registry it is passed with: an entity without a
 // registry entry is known to forward only to the registry that resolved
 // it, so a target placed elsewhere would let a group pass as one entity.
+// Where the subject is placed but the move cannot be — the entity has no
+// registry entry, or the area is not in the registry — it returns now and
+// an *unplaced error, so that the rules decide over where the subject is
+// before the call is told what Home Assistant does not hold.
 type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
 
+// unplaced is a Resolver's error for a move that cannot be placed while the
+// subject itself was.
+type unplaced struct{ err error }
+
+func (u *unplaced) Error() string { return u.err.Error() }
+func (u *unplaced) Unwrap() error { return u.err }
+
 // Decide decides a call of the class on the subjects of the kind its
-// arguments name, in their order: each is placed, then stopped where no
-// rule may open it, and the rules decide over every place. A page that
-// shows the owner what a call would meet asks it too, so that it shows
-// what the gate does. The gate stops some calls before it: a call other
-// than a read while the App's slug is unknown, a call that names no
-// subject, and a change of configuration, which always asks.
+// arguments name, in their order: each is placed, the rules decide over
+// every place, and where they would let the call go on it is stopped where
+// no rule may open a subject. A page that shows the owner what a call
+// would meet asks it too, so that it shows what the gate does. The gate
+// stops some calls before it: a call other than a read while the App's
+// slug is unknown, a call that names no subject, and a change of
+// configuration, which always asks.
+//
+// What Home Assistant holds about a named subject is told only where the
+// rules would let the call go on: a refusal by the rules is theirs,
+// whatever the subject is and whether it exists. A move that cannot be
+// placed, an entity that forwards, one of ha-airlock's own App and one
+// without a registry entry are therefore stopped after the rules; what
+// does not depend on the subject — the App's slug unknown, a subject or a
+// registry that cannot be read at all — stops before them.
 func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.TargetKind, reg Registry, ids []string, locate Resolver) Verdict {
 	reads := class == rules.Read || class == rules.Diagnose
 	var targets []rules.Target
+	// held is the first stop that depends on a subject, in the arguments'
+	// order; it is told only where the rules do not deny.
+	var held *Verdict
+	hold := func(v Verdict) {
+		if held == nil {
+			held = &v
+		}
+	}
 	unregistered := ""
 	for _, id := range ids {
 		before, moved, err := locate(id)
-		if err != nil {
+		if notPlaced := (*unplaced)(nil); errors.As(err, &notPlaced) {
+			hold(unreadable(err))
+		} else if err != nil {
 			return unreadable(err)
 		}
 		targets = append(targets, before)
@@ -653,8 +693,8 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 		// An entity that passes control on to others, such as a group,
 		// would act on entities no rule was asked about.
 		if class == rules.Control && reg.Forwards(before) {
-			return stop("forwards", id+" acts on other entities when it is controlled",
-				"ha-airlock does not control groups or other entities that act on further entities")
+			hold(stop("forwards", id+" acts on other entities when it is controlled",
+				"ha-airlock does not control groups or other entities that act on further entities"))
 		}
 		if class == rules.Control && unregistered == "" && before.Kind == rules.TargetEntity && !before.InRegistry {
 			unregistered = id
@@ -668,20 +708,24 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 				return stop("own_app_unknown", "the App's own entities cannot be told apart: "+err.Error(),
 					"ha-airlock cannot tell its own entities apart, so it controls and changes none")
 			case own:
-				return stop("own_app", id+" belongs to ha-airlock's own App",
-					"ha-airlock does not control or change its own App")
+				hold(stop("own_app", id+" belongs to ha-airlock's own App",
+					"ha-airlock does not control or change its own App"))
 			}
 		}
 	}
 	v := judged(rules.Decide(set, caller, class, targets), ids)
+	if v.Effect == rules.Deny {
+		return v
+	}
+	if held != nil {
+		return *held
+	}
 	// An entity that the entity registry does not hold is known only by
 	// its state, which does not say who provides it: a template entity or
 	// a generic thermostat written in YAML without a unique_id runs actions
 	// on entities no rule was asked about and lists no members (ADR 0011).
-	// It is stopped where the rules would let the call go on, so that a
-	// refusal by the rules still does not tell the client whether an
-	// entity exists.
-	if unregistered != "" && v.Effect != rules.Deny {
+	// A group keeps its more exact forwards above.
+	if unregistered != "" {
 		return stop("unregistered", unregistered+" has no entry in Home Assistant's entity registry, so what it acts on cannot be read",
 			"ha-airlock does not control an entity that Home Assistant's entity registry does not hold")
 	}
@@ -1137,6 +1181,8 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 	if g.journal == nil {
 		return nil, ErrNoUndo
 	}
+	g.admin.Lock()
+	defer g.admin.Unlock()
 	change, ok := g.journal.Get(id)
 	if !ok {
 		return nil, changes.ErrUnknown

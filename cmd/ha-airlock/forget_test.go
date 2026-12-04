@@ -6,8 +6,12 @@ package main
 import (
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
+	"time"
 )
 
 // forget asks the page's API, as the administrator, to forget the object
@@ -146,5 +150,79 @@ func TestServedForgetLetsGoOnlyAnObjectThatIsGone(t *testing.T) {
 	refusedWith(t, "undo of a forgotten change", r.undo(t, newer), "error.changes.forgotten")
 	if r.storedAutomations()[automationKey] != stored {
 		t.Fatal("the refused undo wrote to Home Assistant")
+	}
+}
+
+// Undo and forget of one object do not interleave: an undo reads the
+// object and then writes it, and a forget that read it in between could
+// mark its changes forgotten while the undo's write lands and makes the
+// object stand again. On the server as main builds it, the stand-in holds
+// the undo's write until a read of the object arrives or 200 ms pass, and
+// an administrator asks to forget the object meanwhile: no read of the
+// object lies between the undo's read and its write, and the change ends
+// undone or forgotten, never both.
+func TestServedUndoAndForgetOfOneObjectDoNotInterleave(t *testing.T) {
+	t.Parallel()
+	r, accessToken := startAutomationServer(t, map[string]string{automationKey: allowedAutomation(t)}, nil)
+	if text, isError := r.writeServed(t, accessToken, "automation_update", map[string]any{"entity_id": "automation.evening", "name": "Late"}); isError {
+		t.Fatalf("write: %s", text)
+	}
+	journal := r.journal(t)
+	id := journal[len(journal)-1].ID
+	path := "/api/config/automation/config/" + automationKey
+
+	writing := make(chan struct{})
+	readMeanwhile := make(chan struct{})
+	var once, readOnce sync.Once
+	var inWrite atomic.Bool
+	r.home.Mu.Lock()
+	r.home.Hold = func(request string) {
+		switch request {
+		case "POST " + path:
+			inWrite.Store(true)
+			once.Do(func() { close(writing) })
+			select {
+			case <-readMeanwhile:
+			case <-time.After(200 * time.Millisecond):
+			}
+			inWrite.Store(false)
+		case "GET " + path:
+			if inWrite.Load() {
+				readOnce.Do(func() { close(readMeanwhile) })
+			}
+		}
+	}
+	before := len(r.home.CoreRequests)
+	r.home.Mu.Unlock()
+
+	token := r.pageToken(t)
+	undone := make(chan page, 1)
+	go func() {
+		undone <- r.apiSend(t, http.MethodPost, "/api/v1/changes/undo", `{"id":"`+id+`"}`, "admin-user-id", "system-admin", token)
+	}()
+	<-writing
+	forgot := r.apiSend(t, http.MethodPost, "/api/v1/changes/forget", `{"id":"`+id+`"}`, "admin-user-id", "system-admin", token)
+	if got := <-undone; got.status != http.StatusOK {
+		t.Fatalf("undo: status %d: %s", got.status, got.body)
+	}
+
+	r.home.Mu.Lock()
+	requests := slices.Clone(r.home.CoreRequests[before:])
+	r.home.Mu.Unlock()
+	write := slices.Index(requests, "POST "+path)
+	reads := 0
+	for _, request := range requests[:max(write, 0)] {
+		if request == "GET "+path {
+			reads++
+		}
+	}
+	if write < 0 || reads != 1 {
+		t.Errorf("between the undo's read and its write the object was read %d more times; forget answered %d: %s; requests %v",
+			reads-1, forgot.status, forgot.body, requests)
+	}
+	for _, c := range r.journal(t) {
+		if c.ID == id && (c.Undone == nil || c.Forgotten != nil) {
+			t.Errorf("change %s: undone %v, forgotten %v; want undone and not forgotten", id, c.Undone, c.Forgotten)
+		}
 	}
 }

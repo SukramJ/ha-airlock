@@ -52,8 +52,8 @@ export const cellStyles = css`
   }
 `;
 
-// A decision taken before the rules were asked has no effect; its stop
-// says why.
+// A decision taken besides the rules, before them or where they would let
+// the call go on, has its stop say why.
 export function renderCell(cell: Cell) {
   const rules = cell.rules ?? [];
   return html`${cell.effect ? renderEffect(cell.effect) : nothing}${cell.no_match ? html`<span class="marker">${t("cell.no_rule")}</span>` : nothing}${cell.raised

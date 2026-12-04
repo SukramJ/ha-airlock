@@ -465,7 +465,7 @@ export const en = {
   "error.what_if.arguments_not_object": "The arguments must be a JSON object.",
   "notice.policy_file": "The policy file {path} is no longer read: the rules on this page decide what an application may do. Remove the file once your rules are set.",
 
-  // The gate's decisions where a call stops before the rules: the audit
+  // The gate's decisions where a call stops besides the rules: the audit
   // record's decision, which the in-force view and the what-if name.
   "stop.unauthenticated": "the caller is not authenticated",
   "stop.halted": "ha-airlock is halted",

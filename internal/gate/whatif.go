@@ -24,8 +24,9 @@ type Forecast struct {
 	// Halted reports that the kill switch is engaged: the call would be
 	// refused for that alone. The rest says what it meets once released.
 	Halted bool
-	// Verdict is what the rules decided; its Effect is empty where the
-	// call stopped before the rules were asked.
+	// Verdict is what the rules decided, or the stop that refuses the
+	// call besides them; its Effect is empty where the call stopped
+	// before the rules were asked.
 	Verdict Verdict
 	// Decision, Rules and Result are what the call's audit record would
 	// hold up to the approval. Result is empty where the call goes on, and
