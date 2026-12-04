@@ -232,4 +232,24 @@ a guarded cover will ask even to close.
 
 ## Measured
 
-Not yet measured on the owner's instance.
+On the owner's instance (Core 2026.12, ha-airlock 0.43.0-dev,
+2026-12-04), by the admin token and the page's API, on helpers the
+measurement created and deleted (`input_number.ha_airlock_m8_a`, `_b`,
+`input_select.ha_airlock_m8`, `input_button.ha_airlock_m8`,
+`counter.ha_airlock_m8`), under two rules it applied and removed:
+
+- Before the rules, `input_number_set_value` on `_m8_a` is refused, no
+  rule allows it (the negative control of everything after).
+- Under `allow`: `_m8_a` set to 21.5, the select to `two`, the button
+  pressed, the counter from 0 to 1; each state carries the context of
+  ha-airlock's own user.
+- 101 on a helper of range 0–100: Core refuses, the client reads
+  "Home Assistant refused the call (invalid_format)" and no range; the
+  state stays 21.5.
+- An argument `unit` beside `value` is refused by the server as an
+  unknown field; nothing is sent.
+- Under `ask`: 7.5 on `_m8_b` waits; the page shows "input_number.ha_airlock_m8_b
+  auf 7,5 setzen" and "Set input_number.ha_airlock_m8_b to 7.5"; after the
+  approval the repeat runs and the state is 7.5. 8.5 waits again.
+- With the kill switch engaged, the call is refused as `halted`.
+- Every call above is in the audit log with its arguments and decision.
