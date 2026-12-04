@@ -404,7 +404,7 @@ func TestTemperatureIsStatedInTheUnitTheGateRead(t *testing.T) {
 	}
 	args := json.RawMessage(`{"entity_id":"climate.t","temperature":21.50}`)
 	for facts, want := range map[catalog.Facts][2]string{
-		celsius: {"Set climate.t to 21.50\u00a0°C", "climate.t auf 21,50\u00a0°C stellen"},
+		celsius:                              {"Set climate.t to 21.50\u00a0°C", "climate.t auf 21,50\u00a0°C stellen"},
 		{TemperatureUnit: phrase.Fahrenheit}: {"Set climate.t to 21.50\u00a0°F", "climate.t auf 21,50\u00a0°F stellen"},
 	} {
 		action, err := tool.Act(args, facts)

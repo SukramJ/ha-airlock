@@ -44,7 +44,7 @@ a unit that is not the call's own.
   switching it later from sensor events and timers
   (`generic_thermostat/climate.py:557`, `:610`, `:711`). All of them, and
   template entities, take an optional `unique_id`
-  (`generic_thermostat/climate.py:134`, `generic_hygrostat/humidifier.py:91`,
+  (`generic_thermostat/climate.py:134`, `generic_hygrostat/__init__.py:72`,
   `group/fan.py:59`, `template/schemas.py:58`): without one they have no
   registry entry, and the forwarding list, which decides by the entry's
   integration, does not see them (ADR 0010, decision 3).
@@ -61,7 +61,7 @@ a unit that is not the call's own.
    | `climate_set_humidity` | `humidity`, a percentage | `:230-235` |
    | `fan_turn_on`, `fan_turn_off` | — | `components/fan/services.py:18-31` |
    | `fan_set_percentage` | `percentage`, a percentage | `:70-79` |
-   | `humidifier_turn_on`, `humidifier_turn_off` | — | `components/humidifier/services.py:58-66` |
+   | `humidifier_turn_on`, `humidifier_turn_off` | — | `components/humidifier/services.py:58-63` |
    | `humidifier_set_humidity` | `humidity`, a percentage | `:73-81` |
 
    **A temperature** is a number as ADR 0009 has it, sent with the
@@ -81,7 +81,8 @@ a unit that is not the call's own.
    temperature beyond the device's native range but inside the range as
    shown is **set to the limit**, not refused
    (`components/climate/services.py:134-138`, `:176`); a speed of 0 **turns
-   the fan off** (`components/fan/entity.py:75-79`); "turn on" a climate
+   the fan off** in Core's base class (`components/fan/entity.py:75-79`),
+   which an integration may override; "turn on" a climate
    device picks a mode the sentence does not name
    (`components/climate/entity.py:566-588`). A device that lacks the
    feature is refused as `ServiceNotSupported` (`helpers/service.py:775`,
@@ -175,7 +176,7 @@ a unit that is not the call's own.
    the German ones are the server's.
 
 8. **The measurement** runs on the test instance (`CLAUDE.md`) on Core's
-   demo (`components/demo/climate.py:31-85`, `fan.py:15-90`), under rules it
+   demo (`components/demo/climate.py:31-85`, `fan.py:35-90`), under rules it
    sets and removes through the page's API: the unit switched by
    `config/core/update` to see an approval in °C not run in °F, a generic
    thermostat made by its config flow to see `forwards`, a template switch
@@ -222,8 +223,9 @@ a unit that is not the call's own.
   a generic thermostat, also a harmless one — is no longer controlled
   through ha-airlock, nor named by configuration that acts. Calls that
   ran before are refused as `unregistered`.
-- Between the gate's read and Core's handler the unit can still change;
-  Core's service takes no unit to send with the call.
+- Between the gate's read and Core's handler the unit can still change
+  (milliseconds); Core's service takes no unit to send with the call.
+  The window is accepted.
 
 ## Better than others, better than before, the right cut
 

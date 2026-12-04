@@ -199,6 +199,23 @@ type called struct {
 	value phrase.Value
 }
 
+// action states what the checked call does, its value said with the
+// facts the gate read for it.
+func (c called) action(form phrase.Form, facts Facts) (Action, error) {
+	if c.value.Kind == phrase.Temperature {
+		// No temperature is stated without the unit Core reads it in; the
+		// gate read it for this call.
+		if facts.TemperatureUnit.String() == "" {
+			return Action{}, errors.New("the temperature unit of Home Assistant was not read")
+		}
+		c.value.Unit = facts.TemperatureUnit
+	}
+	if c.value.Kind != 0 && c.value.In(phrase.English) == "" {
+		return Action{}, fmt.Errorf("the value of %s cannot be stated", c.entity)
+	}
+	return Action{Sentence: phrase.Sentence{Form: form, Object: c.entity, Value: c.value}, Entities: []string{c.entity}}, nil
+}
+
 // decodeObject reads args as one JSON object and refuses a key that occurs
 // twice: a decoder takes the last of two, and what the audit log shows
 // would then hold a value the call did not use.
@@ -314,24 +331,13 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 		}},
 		Endpoints:   []Endpoint{Service(domain, service)},
 		InputSchema: schema,
-		Reads: reads,
+		Reads:       reads,
 		Act: func(args json.RawMessage, facts Facts) (Action, error) {
 			c, err := check(args)
 			if err != nil {
 				return Action{}, err
 			}
-			if c.value.Kind == phrase.Temperature {
-				// No temperature is stated without the unit Core reads it
-				// in; the gate read it for this call.
-				if facts.TemperatureUnit.String() == "" {
-					return Action{}, errors.New("the temperature unit of Home Assistant was not read")
-				}
-				c.value.Unit = facts.TemperatureUnit
-			}
-			if c.value.Kind != 0 && c.value.In(phrase.English) == "" {
-				return Action{}, fmt.Errorf("the value of %s cannot be stated", c.entity)
-			}
-			return Action{Sentence: phrase.Sentence{Form: form, Object: c.entity, Value: c.value}, Entities: []string{c.entity}}, nil
+			return c.action(form, facts)
 		},
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
 			c, err := check(args)

@@ -393,7 +393,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		facts, err := readFacts(ctx, core, tool.Reads)
 		if err != nil {
 			message, _ := redact.String(err.Error())
-			entry.Decision, entry.Result = "unresolved", "refused: "+message
+			entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "refused: "+message
 			return c, &Outcome{Message: "what this call needs to be stated could not be read in Home Assistant, so it was not decided"}
 		}
 		entry.Facts, c.binding = facts.Binding(), facts.Binding()
