@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -436,6 +437,102 @@ func TestAMoveThatCannotBePlacedIsRefusedByTheRulesFirst(t *testing.T) {
 	}
 	if len(f.approvals.Pending()) != 0 || len(f.home.called()) != 0 {
 		t.Errorf("%d requests wait, %d services called; want none", len(f.approvals.Pending()), len(f.home.called()))
+	}
+}
+
+// rule returns a rule for every client over the subject, of the effect
+// for the class.
+func rule(id string, subject rules.Selector, class rules.Class, effect rules.Effect) rules.Rule {
+	return rules.Rule{ID: id, Enabled: true, Subject: subject, Classes: []rules.Class{class}, Effect: effect}
+}
+
+// An area id Home Assistant does not hold is, to the rules, an area with
+// nothing but its id: a client that no rule lets change areas is refused
+// in the words of an area that exists, a rule over a floor does not match
+// it, and a rule that names it decides it. Where a rule would let the call
+// go on, the absent area stops it as unresolved, and nothing waits.
+func TestAnAreaThatDoesNotExistIsRefusedByTheRulesFirst(t *testing.T) {
+	t.Parallel()
+	area := rules.Configure(string(catalog.KindArea))
+	f, _ := registries(t, defaultRules())
+	present := f.call(t, localClient, "area_set", `{"id":"kitchen","name":"K"}`)
+	if r := lastRecord(t, f); present.Allowed || present.Waiting || r["decision"] != "deny" || r["result"] != "refused: no rule allows it" {
+		t.Fatalf("an area that exists, no rule: %+v, record %v", present, r)
+	}
+	out := f.call(t, localClient, "area_set", `{"id":"nowhere","name":"N"}`)
+	if r := lastRecord(t, f); out.Allowed || out.Waiting || out.Message != present.Message || r["decision"] != "deny" || r["result"] != "refused: no rule allows it" {
+		t.Errorf("an area that does not exist, no rule: %+v, record %v; want %q", out, r, present.Message)
+	}
+
+	f, _ = registries(t, append(defaultRules(), rule("ground-floor", rules.Selector{Floors: []string{"ground"}}, area, rules.Ask)))
+	for _, args := range []string{`{"id":"nowhere","name":"N"}`, `{"id":"nowhere","name":"N","floor":"ground"}`} {
+		if out := f.call(t, localClient, "area_set", args); out.Allowed || out.Waiting || lastRecord(t, f)["decision"] != "deny" {
+			t.Errorf("a floor rule, %s: %+v, record %v; want deny", args, out, lastRecord(t, f))
+		}
+	}
+
+	f, _ = registries(t, append(with(defaultRules(), rules.Allow, area), rule("deny-nowhere", rules.Selector{Areas: []string{"nowhere"}}, area, rules.Deny)))
+	out = f.call(t, localClient, "area_set", `{"id":"nowhere","name":"N"}`)
+	if r := lastRecord(t, f); out.Allowed || out.Waiting || r["decision"] != "deny" || !strings.Contains(fmt.Sprint(r["rules"]), "deny-nowhere") {
+		t.Errorf("a rule that denies the absent area: %+v, record %v; want deny by deny-nowhere", out, r)
+	}
+
+	f, _ = registries(t, append(defaultRules(), rule("ask-nowhere", rules.Selector{Areas: []string{"nowhere"}}, area, rules.Ask)))
+	out = f.call(t, localClient, "area_set", `{"id":"nowhere","name":"N"}`)
+	if r := lastRecord(t, f); out.Allowed || out.Waiting || r["decision"] != "unresolved" || len(f.approvals.Pending()) != 0 {
+		t.Errorf("a rule that asks about the absent area: %+v, record %v, %d waiting; want unresolved, none waiting", out, r, len(f.approvals.Pending()))
+	}
+}
+
+// A move into an area Home Assistant does not hold is decided as a move
+// into an area that holds nothing but its id: where the rule covers the
+// entity only where it is, the client is refused in the words of a move
+// into an area that exists; where it covers the entity anywhere, the
+// absent area stops the call as unresolved; and a rule that names the
+// absent area decides it.
+func TestAMoveIntoAnAreaThatDoesNotExistIsDecidedAsIntoOneNoRuleCovers(t *testing.T) {
+	t.Parallel()
+	entity := rules.Configure(string(catalog.KindEntity))
+	f, _ := registries(t, append(defaultRules(), rule("cellar", rules.Selector{Areas: []string{"cellar"}}, entity, rules.Ask)))
+	present := f.call(t, localClient, "entity_set", `{"id":"light.cellar","area":"kitchen"}`)
+	if r := lastRecord(t, f); present.Allowed || present.Waiting || r["decision"] != "deny" {
+		t.Fatalf("a move into an area no rule covers: %+v, record %v", present, r)
+	}
+	out := f.call(t, localClient, "entity_set", `{"id":"light.cellar","area":"nowhere"}`)
+	if r := lastRecord(t, f); out.Allowed || out.Waiting || out.Message != present.Message || r["decision"] != "deny" {
+		t.Errorf("a move into an area that does not exist: %+v, record %v; want %q", out, r, present.Message)
+	}
+
+	lights := rule("lights", rules.Selector{Domains: []string{"light"}}, entity, rules.Ask)
+	f, _ = registries(t, append(defaultRules(), lights))
+	out = f.call(t, localClient, "entity_set", `{"id":"light.cellar","area":"nowhere"}`)
+	if r := lastRecord(t, f); out.Allowed || out.Waiting || r["decision"] != "unresolved" || len(f.approvals.Pending()) != 0 {
+		t.Errorf("a rule over the domain: %+v, record %v, %d waiting; want unresolved, none waiting", out, r, len(f.approvals.Pending()))
+	}
+
+	f, _ = registries(t, append(defaultRules(), lights, rule("deny-nowhere", rules.Selector{Areas: []string{"nowhere"}}, entity, rules.Deny)))
+	out = f.call(t, localClient, "entity_set", `{"id":"light.cellar","area":"nowhere"}`)
+	if r := lastRecord(t, f); out.Allowed || out.Waiting || r["decision"] != "deny" || !strings.Contains(fmt.Sprint(r["rules"]), "deny-nowhere") {
+		t.Errorf("a rule that denies the absent area: %+v, record %v; want deny by deny-nowhere", out, r)
+	}
+}
+
+// A move is placed by reading the entity's registry entry a second time.
+// When that read fails, the registries cannot be read: the call is
+// unresolved before the rules, as any other read error, and not decided
+// over where the entity is now. Failing only a later read, the fixture
+// shows the move is decided where it reads.
+func TestAMoveWhoseSecondReadFailsIsUnresolvedBeforeTheRules(t *testing.T) {
+	t.Parallel()
+	for from, want := range map[int]string{2: "unresolved", 3: "deny"} {
+		f, _ := registries(t, defaultRules())
+		f.home.mu.Lock()
+		f.home.failFrom = map[string]int{"config/entity_registry/get": from}
+		f.home.mu.Unlock()
+		out := f.call(t, localClient, "entity_set", `{"id":"light.cellar","area":"kitchen"}`)
+		if r := lastRecord(t, f); out.Allowed || out.Waiting || r["decision"] != want {
+			t.Errorf("the registry entry failing from its read %d on: %+v, record %v; want %s", from, out, r, want)
+		}
 	}
 }
 
