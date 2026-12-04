@@ -12,8 +12,12 @@ appended to; the history is in git.
   back to `a7fb472d…`, helpers deleted, none left in the states or the
   registry. Auto mode did not refuse the rule application, the approval
   or the kill switch this time.
-- **Next**: decision 6b (real cover/thermostat or `demo:`) before PR 2
-  (ADR 0010, covers and valves, 0.44.0-dev), in a fresh session.
+- **6b decided**: `demo:` in `configuration.yaml` plus a Core restart
+  (owner's choice, against the recommendation; recorded in the plan §8).
+  Adding it to the owner's configuration and the restart are writes that
+  need the owner's yes at that moment.
+- **Next**: PR 2 (ADR 0010, covers and valves, 0.44.0-dev) in a fresh
+  session; the record reads the demo cover platform at Core's pin.
 
 ## 2026-12-04 — 0.43.0-dev merged (ADR 0009, PR 1 of step 8)
 
