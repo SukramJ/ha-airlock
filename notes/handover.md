@@ -3,6 +3,19 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.45.1-dev planned (existence leak, two lows)
+
+- Fable's plan: `notes/existence-leak-plan.md`. `forwards`, `own_app` and
+  the unplaceable move (`entity_update` with `area_id`, `unresolved`) go
+  behind the rules; `own_app_unknown` stays before them (it says nothing
+  about an id). Lows in: CheckForget `late` short-circuit, Undo/Forget
+  mutex. Out: journal-before-audit, pinned unconfirmed deletion.
+- Owner decided (wizard) all three as recommended: L-c in, L-d (absent
+  area as subject) next cut, mutex in.
+- **Next**: build in a fresh session, test-first (guards G1–G5, plan §6);
+  first check the plan's *Unverified* list (which rules the scene/script/
+  automation tests expecting `forwards`/`own_app` use).
+
 ## 2026-12-04 — 0.45.0-dev (ADR 0011, climate, fan, humidifier) merged and measured
 
 - PR #176 merged: eleven R1 tools (climate on/off/temperature/mode/
