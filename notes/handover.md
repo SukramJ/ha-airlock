@@ -12,10 +12,12 @@ appended to; the history is in git.
   back to `a7fb472d…`, helpers deleted, none left in the states or the
   registry. Auto mode did not refuse the rule application, the approval
   or the kill switch this time.
-- **6b decided**: `demo:` in `configuration.yaml` plus a Core restart
-  (owner's choice, against the recommendation; recorded in the plan §8).
-  Adding it to the owner's configuration and the restart are writes that
-  need the owner's yes at that moment.
+- **6b decided**: `demo:` plus a Core restart — on the **test instance**
+  `http://172.18.4.36:8123/` the owner gave on 2026-12-04 (CLAUDE.md,
+  free to use, no question per write). Its admin token goes to
+  `.ha-test.cred` (the owner creates it). Unread yet: whether it runs a
+  Supervisor (HAOS/Supervised) — needed to run ha-airlock as an App there;
+  check first with the token (`supervisor/api` `/info`).
 - **Next**: PR 2 (ADR 0010, covers and valves, 0.44.0-dev) in a fresh
   session; the record reads the demo cover platform at Core's pin.
 

@@ -211,6 +211,15 @@ helper `input_boolean.ha_airlock_test`: it controls no device and carries
 the label `airlock`. Switching it is approved; every other write still
 needs to be asked for.
 
+**The test instance is free to use.** Given by the owner on 2026-12-04:
+the Home Assistant at `http://172.18.4.36:8123/` belongs to the
+measurements. On it every write, restart, configuration change, App
+install and `demo:` needs no question; its admin token is in
+`.ha-test.cred` (untracked, never committed). It does not replace the
+owner's instance: a behaviour that depends on real devices, the
+owner's registry or the owner's version is checked there once more,
+under the rule above.
+
 ---
 
 ## Repository Structure

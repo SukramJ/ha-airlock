@@ -214,6 +214,9 @@ costs a restart and about seventy demo entities on the instance. Whether
 the demo's entities forward, and their device classes, is read at the
 pin by ADR 0010's record before they are used as targets; the demo is
 removed after the measurement of PR 3 unless the owner keeps it.
+Revised the same day: the owner gave a test instance
+(`http://172.18.4.36:8123/`, CLAUDE.md); `demo:` goes there, not into the
+owner's configuration.
 
 ## 9. Better than others, better than before, the right cut
 
