@@ -3,6 +3,22 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.45.1-dev merged and measured
+
+- PR #179 merged. **Measured on the test instance** (plan §5,
+  *Measured*): control on 0.45.0-dev first — `forwards`, `own_app`,
+  `deny` and L-c's `unresolved` were told to a client under no rule;
+  on 0.45.1-dev the same seven calls got the rules' sentence and `deny`;
+  negative control (control allowed, `configure:entity` asked for the
+  same ids): `forwards`, `own_app`, `unregistered`, `unresolved` again,
+  nothing ran, no approval opened. Audit chain verified to seq 114.
+- **The test instance as it is left**: App 0.45.1-dev; rules
+  `d7dde984…` (read and diagnose only); the measurement's switch group
+  removed; client token and driver as in the section below.
+- **Next**: L-d with low 1 (an area id probeable through `unresolved`),
+  in a fresh session, Fable plans first. Lows 2–4 and the two "out"
+  items of plan §4 stay open.
+
 ## 2026-12-04 — 0.45.1-dev built (existence leak, two lows)
 
 - Branch `fix/existence-leak`, plan `notes/existence-leak-plan.md`, built
