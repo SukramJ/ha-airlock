@@ -63,9 +63,11 @@ const (
 type UndoCheck struct {
 	State  UndoState
 	Detail string
-	// Forgettable says Forget would forget the object now, by its own
-	// checks: the change stands, the editor no longer holds the object
-	// and its entity is gone too.
+	// Forgettable says the page offers to forget the object, by the checks
+	// Forget makes of the journal and of Home Assistant: the change
+	// stands, the editor no longer holds the object and its entity is gone
+	// too. Whether a write of the object is still running is checked by
+	// the journal only when it forgets.
 	Forgettable bool
 }
 

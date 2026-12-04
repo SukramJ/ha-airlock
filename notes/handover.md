@@ -25,6 +25,15 @@ appended to; the history is in git.
 - Key named `error.changes.busy` (the plan wrote `error.change.busy`;
   every other key of the list is `error.changes.*`).
 - `make ci` green; `-race` over gate, resolve, panel, cmd green.
+- Fable read the diff: no high or medium. Three lows fixed: the
+  `Forgettable` comment no longer claims Forget's every check (the
+  journal's "write still running" is checked only when it forgets, as
+  before); G1 now bites on a separate timeout for the second half; G3's
+  first read is held a quarter timeout so the second undo surely gets the
+  turn. **Unverified:** whether the Supervisor's Ingress ends the
+  upstream request when the browser leaves (only `ingress.py:305`
+  `ClientTimeout(total=None)` @cc0caf4 read); the server side holds for a
+  request that ends, so the CHANGELOG says "request", not "page".
 - **Next**: after merge, measure plan §5 on the test instance (control on
   0.45.2-dev first); then the written card's timeouts
   (`gate/written.go:262`, `:279`) in their own small PR; then slice 2

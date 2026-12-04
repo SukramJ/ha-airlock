@@ -636,8 +636,8 @@ All notable changes to ha-airlock are recorded here. The format follows
   change under one timeout, and an object Home Assistant no longer holds
   is read once. An undo or a forget pressed while another is still
   running waits for one timeout at most and then answers that another is
-  running, without asking Home Assistant; one whose page has gone is not
-  made. A move of an entity is decided over one read of its registry
+  running, without asking Home Assistant; one whose request has ended
+  is not made. A move of an entity is decided over one read of its registry
   entry (0.45.3-dev).
 - A refusal by the rules no longer tells a client which areas exist: an
   area id Home Assistant does not hold, named by `area_update` or as the

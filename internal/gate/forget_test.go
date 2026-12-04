@@ -77,16 +77,20 @@ func standingAutomations(t *testing.T, keys ...string) (*audit.Log, *changes.Jou
 	return log, journal, ids
 }
 
-// firstGone is a Home Assistant whose automation editor answers at once
-// that it does not hold the first object, and that answers nothing else:
-// each other request waits until its context ends.
-type firstGone struct{ silentCore }
+// firstGone is a Home Assistant whose automation editor answers, after
+// delay, that it does not hold the first object, and that answers nothing
+// else: each other request waits until its context ends.
+type firstGone struct {
+	silentCore
+	delay time.Duration
+}
 
 func (c *firstGone) Do(ctx context.Context, method, path, key string, body, out any) error { //nolint:revive // the catalog.Core contract
 	if key == "first" {
 		c.mu.Lock()
 		c.keys = append(c.keys, key)
 		c.mu.Unlock()
+		time.Sleep(c.delay)
 		return &hacore.StatusError{Method: method, Path: path, Status: http.StatusNotFound}
 	}
 	return c.silentCore.Do(ctx, method, path, key, body, out)
@@ -95,14 +99,15 @@ func (c *firstGone) Do(ctx context.Context, method, path, key string, body, out 
 // The list of changes waits for Home Assistant once: the undo's check and
 // the forget's check of an object share its timeout, and once Home
 // Assistant is late the rest are not asked and offer nothing. Home
-// Assistant answers that the first object is gone and is then silent:
-// the list returns after one timeout, the second object is never asked,
-// and neither is offered to be forgotten.
+// Assistant answers, after most of a timeout, that the first object is
+// gone and is then silent: the list returns after one timeout, not after
+// that answer and a timeout more, the second object is never asked, and
+// neither is offered to be forgotten.
 func TestTheListOfChangesWaitsOnceForHomeAssistant(t *testing.T) {
 	t.Parallel()
 	log, journal, ids := standingAutomations(t, "first", "second")
-	core := &firstGone{}
 	const timeout = 200 * time.Millisecond
+	core := &firstGone{delay: timeout * 6 / 10}
 	g := gate.New(gate.Config{
 		Audit: log, Core: core, Tools: catalog.All(), Timeout: timeout, Journal: journal,
 		Rules: &testRules{set: defaultRules()}, App: testSlug,
@@ -110,7 +115,7 @@ func TestTheListOfChangesWaitsOnceForHomeAssistant(t *testing.T) {
 
 	start := time.Now()
 	got := g.CheckUndo(context.Background(), ids)
-	if took := time.Since(start); took >= 2*timeout {
+	if took := time.Since(start); took >= timeout*3/2 {
 		t.Errorf("the list took %v; want one timeout of %v", took, timeout)
 	}
 	if got[ids[0]].State != gate.UndoGone || got[ids[1]].State != gate.UndoUnchecked {

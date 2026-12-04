@@ -286,11 +286,18 @@ func TestServedUndoDoesNotWaitBehindAnotherBeyondOneTimeout(t *testing.T) {
 			first, second, third := journal[len(journal)-1].ID, journal[len(journal)-2].ID, journal[len(journal)-3].ID
 			path := "/api/config/automation/config/" + automationKey
 
+			// The first undo's read is held a quarter of the timeout: the
+			// second undo then starts that much after the first undo's
+			// work timeout, and gets the turn when that frees it, whatever
+			// the first's audit record takes.
 			writing, release := make(chan struct{}), make(chan struct{})
-			var once sync.Once
+			var once, firstRead sync.Once
 			var holding atomic.Bool
 			r.home.Mu.Lock()
 			r.home.Hold = func(request string) {
+				if request == "GET "+path {
+					firstRead.Do(func() { time.Sleep(timeout / 4) })
+				}
 				if request == "POST "+path {
 					once.Do(func() { holding.Store(true); close(writing) })
 				}
