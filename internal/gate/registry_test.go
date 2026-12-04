@@ -400,6 +400,45 @@ func TestAGroupIsNotControlled(t *testing.T) {
 	}
 }
 
+// A call that moves an entity into an area is placed twice, where the
+// entity is and where the call would leave it. Where only the second
+// placement fails — the entity has no registry entry, or the area is not
+// in the registry — a client that no rule lets change entities is refused
+// by the rules, in the words it is told for an entity that does not exist:
+// the refusal does not tell it which entities have an entry or which areas
+// exist. Where a rule would let the call go on, the move that cannot be
+// placed stops it as unresolved, and nothing waits for the owner.
+func TestAMoveThatCannotBePlacedIsRefusedByTheRulesFirst(t *testing.T) {
+	t.Parallel()
+	moves := map[string]string{
+		"an entity without a registry entry": `{"id":"light.yaml","area":"kitchen"}`,
+		"an area the registry does not hold": `{"id":"light.cellar","area":"nowhere"}`,
+	}
+	f, _ := registries(t, defaultRules())
+	missing := f.call(t, localClient, "entity_set", `{"id":"light.unknown","name":"x"}`)
+	if missing.Allowed || missing.Waiting || lastRecord(t, f)["decision"] != "deny" {
+		t.Fatalf("an entity that does not exist: %+v, record %v", missing, lastRecord(t, f))
+	}
+	for name, args := range moves {
+		out := f.call(t, localClient, "entity_set", args)
+		r := lastRecord(t, f)
+		if out.Allowed || out.Waiting || out.Message != missing.Message || r["decision"] != "deny" || r["result"] != "refused: no rule allows it" {
+			t.Errorf("no rule, %s: %+v, record %v; want the refusal of an entity that does not exist, %q", name, out, r, missing.Message)
+		}
+	}
+
+	f, _ = registries(t, with(defaultRules(), rules.Ask, rules.Configure(string(catalog.KindEntity))))
+	for name, args := range moves {
+		out := f.call(t, localClient, "entity_set", args)
+		if r := lastRecord(t, f); out.Allowed || out.Waiting || r["decision"] != "unresolved" {
+			t.Errorf("an asking rule, %s: %+v, record %v; want unresolved", name, out, r)
+		}
+	}
+	if len(f.approvals.Pending()) != 0 || len(f.home.called()) != 0 {
+		t.Errorf("%d requests wait, %d services called; want none", len(f.approvals.Pending()), len(f.home.called()))
+	}
+}
+
 // What decides a call and what shows the decision on the page read the
 // same two facts; both sources of them must stay a Registry.
 var (

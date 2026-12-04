@@ -62,3 +62,50 @@ func TestServedEntityWithoutARegistryEntryIsNotControlled(t *testing.T) {
 		})
 	}
 }
+
+// A refusal by the rules does not tell a client what Home Assistant holds
+// about the entity it named. On the server as main builds it, with rules
+// that only read, a group, an entity without a registry entry and a move
+// of such an entity into an area are each refused in the same words, as
+// decided by the rules, and Home Assistant receives nothing. Where a rule
+// would let the call go on, the group still stops as forwards
+// (TestAGroupIsNotControlled, TestServedEntityWithoutARegistryEntryIsNotControlled).
+func TestServedRefusalByTheRulesDoesNotTellWhatAnEntityIs(t *testing.T) {
+	t.Parallel()
+	group := `{"labels":[],"platform":"group","name":null,"original_name":"All","device_id":null,"area_id":null,` +
+		`"device_class":null,"original_device_class":null,"entity_category":null}`
+	calls := []struct {
+		name, tool, entry string
+		args              map[string]any
+	}{
+		{name: "missing", tool: "switch_turn_on", args: map[string]any{"entity_id": "switch.does_not_exist"}},
+		{name: "group", tool: "switch_turn_on", entry: group, args: map[string]any{"entity_id": "switch.all"}},
+		{name: "move", tool: "entity_update", args: map[string]any{"entity_id": "switch.yaml", "area_id": "cellar"}},
+	}
+	texts := make([]string, len(calls))
+	for i, c := range calls {
+		r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+		r.home.Mu.Lock()
+		if c.entry != "" {
+			r.home.CoreResults["config/entity_registry/get"] = c.entry
+		} else {
+			r.home.CoreFail = map[string]string{"config/entity_registry/get": "not_found"}
+		}
+		r.home.CoreResults["get_states"] = `[{"entity_id":"switch.yaml","state":"off","attributes":{}}]`
+		r.home.Mu.Unlock()
+		r.setRules(t, readEverything)
+		accessToken := r.authorize(t, "local")
+
+		text, isError := r.callToolWith(t, accessToken, c.tool, c.args)
+		decision, _, result := r.lastRecord(t, c.tool)
+		if !isError || decision != "deny" || result != "refused: no rule allows it" || len(serviceCalls(r.home, "switch.turn_on")) != 0 {
+			t.Errorf("%s: isError %t, decision %q, result %q, want refused by the rules: %s", c.name, isError, decision, result, text)
+		}
+		texts[i] = text
+	}
+	for i, text := range texts {
+		if text != texts[0] {
+			t.Errorf("the refusal of %s tells the client what it is: %q, want %q", calls[i].name, text, texts[0])
+		}
+	}
+}

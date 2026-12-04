@@ -1053,7 +1053,10 @@ func TestDeniedCallDoesNotRunAndIsRecorded(t *testing.T) {
 
 // An entity is controlled only if a rule selects it — whether the rule
 // asks for an approval or allows. Nothing else is even put before the
-// owner, and the refusal does not tell the client whether it exists.
+// owner, and the refusal does not tell the client whether it exists, nor
+// what it is: a group, a template entity and an entity of ha-airlock's own
+// App, none under a rule, are refused by the rules as an entity that does
+// not exist is.
 func TestOnlyEntitiesARuleSelectsAreControlled(t *testing.T) {
 	t.Parallel()
 	allow := defaultRules()
@@ -1061,19 +1064,33 @@ func TestOnlyEntitiesARuleSelectsAreControlled(t *testing.T) {
 	sets := map[string][]rules.Rule{"ask": defaultRules(), "allow": allow}
 	for name, set := range sets {
 		f := newFixture(t, set)
-		messages := make([]string, 0, 2)
-		for entity, why := range map[string]string{
-			"light.cellar":  "carries another label",
-			"light.unknown": "does not exist",
-		} {
-			out := f.call(t, localClient, "light_turn_on", `{"entity_id":"`+entity+`"}`)
+		f.home.mu.Lock()
+		for _, id := range []string{"switch.group", "switch.template", "switch.app_other"} {
+			f.home.labels[id] = []string{"other"}
+		}
+		f.home.platform["switch.group"] = "group"
+		f.home.platform["switch.template"] = "template"
+		f.home.device["switch.app_other"] = "app-device"
+		f.home.mu.Unlock()
+		calls := []struct{ tool, entity, why string }{
+			{"light_turn_on", "light.cellar", "carries another label"},
+			{"light_turn_on", "light.unknown", "does not exist"},
+			{"switch_turn_on", "switch.group", "is a group"},
+			{"switch_turn_on", "switch.template", "is a template entity"},
+			{"switch_turn_on", "switch.app_other", "lies on the App's device"},
+		}
+		messages := make([]string, 0, len(calls))
+		for _, c := range calls {
+			out := f.call(t, localClient, c.tool, `{"entity_id":"`+c.entity+`"}`)
 			if out.Allowed || out.Waiting {
-				t.Errorf("%s: %s (%s) = %+v, want a refusal", name, entity, why, out)
+				t.Errorf("%s: %s (%s) = %+v, want a refusal", name, c.entity, c.why, out)
 			}
 			messages = append(messages, out.Message)
 		}
-		if messages[0] != messages[1] {
-			t.Errorf("%s: the refusals tell the client which entity exists: %q", name, messages)
+		for i, m := range messages {
+			if m != messages[0] {
+				t.Errorf("%s: the refusal of %s (%s) tells the client what it is: %q, want %q", name, calls[i].entity, calls[i].why, m, messages[0])
+			}
 		}
 		if out := f.call(t, localClient, "light_turn_on", `{"entity_id":"lock.front_door"}`); out.Allowed || out.Waiting {
 			t.Errorf("%s: an entity of another domain = %+v", name, out)
@@ -1082,9 +1099,9 @@ func TestOnlyEntitiesARuleSelectsAreControlled(t *testing.T) {
 			t.Errorf("%s: %d requests wait, %d services called; want none", name, len(f.approvals.Pending()), len(f.home.called()))
 		}
 		records := f.records(t)
-		for _, i := range []int{0, 1} {
+		for i, c := range calls {
 			if records[i]["decision"] != "deny" || records[i]["result"] != "refused: no rule allows it" {
-				t.Errorf("%s: record %d = %v", name, i, records[i])
+				t.Errorf("%s: record of %s = %v", name, c.entity, records[i])
 			}
 		}
 	}
