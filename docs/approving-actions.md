@@ -1,6 +1,7 @@
 # Letting an application switch something
 
-ha-airlock can turn lights, switches and toggle helpers on and off for an
+ha-airlock can turn lights, switches and toggle helpers on and off, and
+set the values of number, dropdown, button and counter helpers, for an
 application you approved. Nothing is switched until one of your rules
 (`docs/rules.md`) allows the class `control` for the entity; with the
 effect `ask`, you approve every single call.
@@ -43,8 +44,11 @@ Open ha-airlock in Home Assistant's sidebar. Its view **Approvals** (and
 the overview, while a call waits; the navigation counts them) shows one
 box per call, oldest first:
 
-- the action in one line, for example "Turn on light.desk" — written by
-  ha-airlock from the call, not by the application;
+- the action in one line, for example "Turn on light.desk" or "Set
+  input_number.target to 21.5" — written by ha-airlock from the call, in
+  the page's language, not by the application. A value is shown with the
+  digits that are sent, an option in quotation marks; the approval holds
+  for that value only;
 - the entity's id and the name Home Assistant shows for it;
 - the state the entity is in when the list is read, or "not known" if
   Home Assistant did not say; the card reads the list again every ten
@@ -66,9 +70,19 @@ ha-airlock. It only says that something waits: you approve in the
 ha-airlock page, never in the notification. It disappears when nothing
 waits any more.
 
-What can be switched: entities of the domains `light`, `switch` and
-`input_boolean`, with `turn_on` and `turn_off`. There is no tool for
-locks, alarm panels or covers. The full list is in `docs/tools.md`.
+What can be controlled:
+
+- `light`, `switch` and `input_boolean`: `turn_on` and `turn_off`;
+- `input_number`: `set_value`, with a plain decimal such as 21.5 (no
+  exponent); Home Assistant refuses a value outside the helper's range;
+- `input_select`: `select_option`, with one of the helper's options as
+  letters, digits and common punctuation, without quotation marks;
+- `input_button`: `press`; `counter`: `increment`, `decrement`, `reset`.
+
+Each call acts on one entity, and only on it: a call that would reach
+another entity, an area or a device is refused before it leaves
+ha-airlock. There is no tool for locks, alarm panels or covers, and none
+for free text. The full list is in `docs/tools.md`.
 
 ## Without asking each time
 

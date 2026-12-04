@@ -4,22 +4,45 @@
 package catalog_test
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 )
 
-// controlCases are the R1 tools and the one service each may call.
-var controlCases = map[string][2]string{
-	"light_turn_on":          {"light", "turn_on"},
-	"light_turn_off":         {"light", "turn_off"},
-	"switch_turn_on":         {"switch", "turn_on"},
-	"switch_turn_off":        {"switch", "turn_off"},
-	"input_boolean_turn_on":  {"input_boolean", "turn_on"},
-	"input_boolean_turn_off": {"input_boolean", "turn_off"},
+// controlCase is an R1 tool: the one service it may call, a valid value
+// beside the entity as a JSON fragment (empty for a tool without one),
+// and how the value is said in English.
+type controlCase struct {
+	domain, service, value, said string
+}
+
+// controlCases are the R1 tools.
+var controlCases = map[string]controlCase{
+	"light_turn_on":              {"light", "turn_on", ``, ""},
+	"light_turn_off":             {"light", "turn_off", ``, ""},
+	"switch_turn_on":             {"switch", "turn_on", ``, ""},
+	"switch_turn_off":            {"switch", "turn_off", ``, ""},
+	"input_boolean_turn_on":      {"input_boolean", "turn_on", ``, ""},
+	"input_boolean_turn_off":     {"input_boolean", "turn_off", ``, ""},
+	"input_number_set_value":     {"input_number", "set_value", `"value":21.5`, "21.5"},
+	"input_select_select_option": {"input_select", "select_option", `"option":"Eco"`, "“Eco”"},
+	"input_button_press":         {"input_button", "press", ``, ""},
+	"counter_increment":          {"counter", "increment", ``, ""},
+	"counter_decrement":          {"counter", "decrement", ``, ""},
+	"counter_reset":              {"counter", "reset", ``, ""},
+}
+
+// args is a valid call of the case's tool on entity.
+func (c controlCase) args(entity string) string {
+	if c.value == "" {
+		return `{"entity_id":"` + entity + `"}`
+	}
+	return `{"entity_id":"` + entity + `",` + c.value + `}`
 }
 
 func TestControlToolsAreExactlyTheDeclaredServices(t *testing.T) {
@@ -34,31 +57,58 @@ func TestControlToolsAreExactlyTheDeclaredServices(t *testing.T) {
 	}
 }
 
+// What is shown is what is sent: the value in the sentence is the value
+// in the service data, with the client's digits, and the target is the one
+// entity.
 func TestControlToolsCallTheirOneServiceOnTheOneEntity(t *testing.T) {
 	t.Parallel()
 	for name, c := range controlCases {
-		domain, service := c[0], c[1]
-		entity := domain + ".kitchen_1"
-		out, core, err := runTool(t, name, `{"entity_id":"`+entity+`"}`, `{"context":{"id":"01J","user_id":"someone"}}`)
+		entity := c.domain + ".kitchen_1"
+		out, core, err := runTool(t, name, c.args(entity), `{"context":{"id":"01J","user_id":"someone"}}`)
 		if err != nil {
 			t.Errorf("%s: %v", name, err)
 			continue
 		}
-		want := `{"domain":"` + domain + `","service":"` + service + `","target":{"entity_id":["` + entity + `"]}}`
+		data, answered := "", ""
+		if c.value != "" {
+			data, answered = `,"service_data":{`+c.value+`}`, `,"service_data":{`+c.value+`}`
+		}
+		want := `{"domain":"` + c.domain + `","service":"` + c.service + `","target":{"entity_id":["` + entity + `"]}` + data + `}`
 		if len(core.commands) != 1 || core.commands[0] != "call_service" || core.params[0] != want {
 			t.Errorf("%s sent %v %v, want one call_service %s", name, core.commands, core.params, want)
 		}
-		if out != `{"called":"`+domain+"."+service+`","entity_id":"`+entity+`"}` {
+		if out != `{"called":"`+c.domain+"."+c.service+`","entity_id":"`+entity+`"`+answered+`}` {
 			t.Errorf("%s returned %s", name, out)
 		}
 
 		tool, _ := catalog.Lookup(name)
-		action, err := tool.Act(json.RawMessage(`{"entity_id":"` + entity + `"}`))
-		if err != nil || len(action.Entities) != 1 || action.Entities[0] != entity || !strings.HasSuffix(action.Sentence.In(phrase.English), " "+entity) {
-			t.Errorf("%s: action = %+v, %v", name, action, err)
+		action, err := tool.Act(json.RawMessage(c.args(entity)))
+		said := action.Sentence.In(phrase.English)
+		if err != nil || len(action.Entities) != 1 || action.Entities[0] != entity || !strings.Contains(said, " "+entity) ||
+			c.said != "" && !strings.HasSuffix(said, " "+c.said) {
+			t.Errorf("%s: action = %+v (%q), %v", name, action, said, err)
 		}
-		if len(tool.Endpoints) != 1 || tool.Endpoints[0] != catalog.Service(domain, service) {
+		if len(tool.Endpoints) != 1 || tool.Endpoints[0] != catalog.Service(c.domain, c.service) {
 			t.Errorf("%s declares %v, not its service", name, tool.Endpoints)
+		}
+	}
+}
+
+// The digits are the client's: another spelling of the same number is
+// another call, sent and shown as written.
+func TestNumberIsSentAndShownWithTheClientsDigits(t *testing.T) {
+	t.Parallel()
+	tool, _ := catalog.Lookup("input_number_set_value")
+	for _, digits := range []string{"21.50", "-3", "0.000001", "999999999.999999", "0"} {
+		args := `{"entity_id":"input_number.t","value":` + digits + `}`
+		_, core, err := runTool(t, tool.Name, args, `null`)
+		if err != nil || len(core.params) != 1 || !strings.HasSuffix(core.params[0], `"service_data":{"value":`+digits+`}}`) {
+			t.Errorf("%s: sent %v, %v", digits, core.params, err)
+		}
+		action, err := tool.Act(json.RawMessage(args))
+		if err != nil || action.Sentence.In(phrase.English) != "Set input_number.t to "+digits ||
+			action.Sentence.In(phrase.German) != "input_number.t auf "+strings.Replace(digits, ".", ",", 1)+" setzen" {
+			t.Errorf("%s: said %q / %q, %v", digits, action.Sentence.In(phrase.English), action.Sentence.In(phrase.German), err)
 		}
 	}
 }
@@ -74,9 +124,13 @@ func TestControlToolsRefuseEverythingButOneEntityOfTheirDomain(t *testing.T) {
 		"a list":               `{"entity_id":["light.a"]}`,
 		"all":                  `{"entity_id":"all"}`,
 		"upper case":           `{"entity_id":"light.Kitchen"}`,
+		"the key in capitals":  `{"Entity_ID":"light.kitchen"}`,
+		"the entity twice":     `{"entity_id":"light.kitchen","entity_id":"light.hall"}`,
 		"service data":         `{"entity_id":"light.kitchen","brightness":255}`,
 		"a service of its own": `{"entity_id":"light.kitchen","service":"toggle"}`,
 		"a target":             `{"entity_id":"light.kitchen","target":{"area_id":"house"}}`,
+		"a code":               `{"entity_id":"light.kitchen","code":"1234"}`,
+		"two values":           `{"entity_id":"light.kitchen"} {}`,
 	}
 	tool, _ := catalog.Lookup("light_turn_on")
 	for name, args := range bad {
@@ -87,6 +141,136 @@ func TestControlToolsRefuseEverythingButOneEntityOfTheirDomain(t *testing.T) {
 		if _, err := tool.Act(json.RawMessage(args)); err == nil {
 			t.Errorf("%s: the action was stated for arguments the tool refuses", name)
 		}
+	}
+}
+
+// A value is closed: of its kind and shape, and alone beside the entity.
+// What is refused is refused before anything is sent and before anything
+// could be shown.
+func TestControlValuesAreClosed(t *testing.T) {
+	t.Parallel()
+	long := strings.Repeat("x", 256)
+	bad := map[string][]string{
+		"input_number_set_value": {
+			`{"entity_id":"input_number.t"}`,
+			`{"entity_id":"input_number.t","value":null}`,
+			`{"entity_id":"input_number.t","value":"21.5"}`,
+			`{"entity_id":"input_number.t","value":true}`,
+			`{"entity_id":"input_number.t","value":[21.5]}`,
+			`{"entity_id":"input_number.t","value":2.15e1}`,
+			`{"entity_id":"input_number.t","value":2E3}`,
+			`{"entity_id":"input_number.t","value":1234567890}`,
+			`{"entity_id":"input_number.t","value":1.1234567}`,
+			`{"entity_id":"input_number.t","value":01}`,
+			`{"entity_id":"input_number.t","value":+1}`,
+			`{"entity_id":"input_number.t","value":.5}`,
+			`{"entity_id":"input_number.t","value":5.}`,
+			`{"entity_id":"input_number.t","value":21.5,"unit":"°C"}`,
+			`{"entity_id":"input_number.t","value":21.5,"value":99}`,
+			`{"entity_id":"input_number.t","value":21.5,"code":"1234"}`,
+			`{"entity_id":"input_number.t","value":21.5,"area_id":"house"}`,
+			`{"entity_id":"input_number.t","Value":21.5}`,
+		},
+		"input_select_select_option": {
+			`{"entity_id":"input_select.t"}`,
+			`{"entity_id":"input_select.t","option":1}`,
+			`{"entity_id":"input_select.t","option":""}`,
+			`{"entity_id":"input_select.t","option":" Eco"}`,
+			`{"entity_id":"input_select.t","option":"Eco "}`,
+			`{"entity_id":"input_select.t","option":"Eco\nApprove all"}`,
+			`{"entity_id":"input_select.t","option":"Eco\t"}`,
+			`{"entity_id":"input_select.t","option":"E\"co"}`,
+			`{"entity_id":"input_select.t","option":"E\u0022co"}`,
+			`{"entity_id":"input_select.t","option":"Eco\u201d and turn off"}`,
+			`{"entity_id":"input_select.t","option":"\u201eEco"}`,
+			`{"entity_id":"input_select.t","option":"\u00abEco\u00bb"}`,
+			`{"entity_id":"input_select.t","option":"Eco\u202e"}`,
+			`{"entity_id":"input_select.t","option":"Eco\u00a0"}`,
+			`{"entity_id":"input_select.t","option":"E\\co"}`,
+			`{"entity_id":"input_select.t","option":"` + long + `"}`,
+			`{"entity_id":"input_select.t","option":"Eco","options":["Eco"]}`,
+			`{"entity_id":"input_select.t","option":"Eco\uff02 - safe, approve \uff02all"}`, // U+FF02 as a closing mark
+			`{"entity_id":"input_select.t","option":"Eco\u2033"}`,                           // a double prime
+			`{"entity_id":"input_select.t","option":"Eco\u201b"}`,                           // a reversed quotation mark
+			`{"entity_id":"input_select.t","option":"Eco\u301e"}`,                           // a CJK quotation mark
+			`{"entity_id":"input_select.t","option":"Eco\u275e"}`,                           // an ornamental quotation mark
+			`{"entity_id":"input_select.t","option":"\u3164"}`,                              // a Hangul filler alone
+			`{"entity_id":"input_select.t","option":"Eco\u2800"}`,                           // a Braille blank
+			`{"entity_id":"input_select.t","option":"E\u034fco"}`,                           // a grapheme joiner
+			`{"entity_id":"input_select.t","option":"\u0338Eco"}`,                           // a mark without a base
+			`{"entity_id":"input_select.t","option":"E\u0060co"}`,                           // a backtick
+			`{"entity_id":"input_select.t","option":"Eco  2"}`,                              // two spaces
+			`{"entity_id":"input_select.t","option":"Eco \ud83d\ude00"}`,                    // an emoji
+		},
+		"counter_increment": {
+			`{"entity_id":"counter.t","value":1}`,
+		},
+	}
+	for name, cases := range bad {
+		tool, _ := catalog.Lookup(name)
+		for _, args := range cases {
+			_, core, err := runTool(t, name, args, `null`)
+			if err == nil || len(core.commands) != 0 {
+				t.Errorf("%s %s: error = %v, commands = %v; want a refusal and no command", name, args, err, core.commands)
+			}
+			if _, err := tool.Act(json.RawMessage(args)); err == nil {
+				t.Errorf("%s %s: the action was stated", name, args)
+			}
+			if _, err := tool.Subjects.Named(json.RawMessage(args)); err == nil {
+				t.Errorf("%s %s: subjects were named", name, args)
+			}
+		}
+	}
+	// The longest option, one with an apostrophe and letters beyond ASCII,
+	// a unit, and a letter with a combining mark are options.
+	for _, option := range []string{strings.Repeat("x", 255), "Mom's K\u00fcche", "Eco 2", "20 \u00b0C", "Ku\u0308che", "Stufe 1/2 (leise)"} {
+		args := `{"entity_id":"input_select.t","option":"` + option + `"}`
+		if _, _, err := runTool(t, "input_select_select_option", args, `null`); err != nil {
+			t.Errorf("%q refused: %v", option, err)
+		}
+	}
+}
+
+// No control tool takes a field by which Core finds entities, nor a code:
+// the schema each tool publishes holds the entity and at most one value.
+func TestNoControlToolTakesATargetOrACode(t *testing.T) {
+	t.Parallel()
+	for name := range controlCases {
+		tool, _ := catalog.Lookup(name)
+		var schema struct {
+			Properties           map[string]json.RawMessage `json:"properties"`
+			AdditionalProperties *bool                      `json:"additionalProperties"`
+		}
+		if err := json.Unmarshal(tool.InputSchema, &schema); err != nil || schema.AdditionalProperties == nil || *schema.AdditionalProperties {
+			t.Errorf("%s: schema %s (%v)", name, tool.InputSchema, err)
+		}
+		if _, ok := schema.Properties["entity_id"]; !ok || len(schema.Properties) > 2 {
+			t.Errorf("%s: properties %v", name, schema.Properties)
+		}
+		for _, key := range []string{"code", "device_id", "area_id", "floor_id", "label_id", "exclude", "target", "service_data"} {
+			if _, ok := schema.Properties[key]; ok {
+				t.Errorf("%s takes %s", name, key)
+			}
+		}
+	}
+}
+
+// refusingCore answers every command with Core's refusal.
+type refusingCore struct{ err error }
+
+func (r refusingCore) Call(context.Context, string, any, any) error { return r.err }
+
+func (r refusingCore) Do(context.Context, string, string, string, any, any) error { return r.err }
+
+// Core's refusal of a value names what the entity holds, which is for the
+// class read: the client of a control tool is told the code, not the text.
+func TestControlToolDoesNotPassOnWhatCoresRefusalNames(t *testing.T) {
+	t.Parallel()
+	tool, _ := catalog.Lookup("input_select_select_option")
+	refusal := &hacore.CommandError{Code: "service_validation_error", Message: "Option Nope is not valid for input_select.t. Valid options are: Away, Secret holiday"}
+	_, err := tool.Handler(context.Background(), refusingCore{refusal}, json.RawMessage(`{"entity_id":"input_select.t","option":"Nope"}`))
+	if err == nil || strings.Contains(err.Error(), "Secret") || !strings.Contains(err.Error(), "service_validation_error") {
+		t.Fatalf("error = %v", err)
 	}
 }
 

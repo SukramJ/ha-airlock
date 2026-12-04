@@ -424,7 +424,8 @@ Each step ships alone and is measured before the next.
    the rules (in force, explain, what if, draft and difference,
    presets), then the pages of today moved over; German and English.
 7. Registry subscription and the notice of a new match (0.41.0-dev).
-8. More control tools, each kind under its own record.
+8. More control tools, each kind under its own record. The mechanism
+   and the first kind, the helpers' values, are ADR 0009 (0.43.0-dev).
 
 ## Measured
 

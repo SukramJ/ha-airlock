@@ -4,11 +4,18 @@
 package catalog
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"regexp"
 	"strings"
+	"unicode"
+	"unicode/utf8"
 
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -18,85 +25,296 @@ import (
 // waits for approval; nothing in it is text the client chose freely.
 type Action struct {
 	// Sentence states it, from the tool's own words and from identifiers
-	// of a checked shape. It is rendered when it is shown.
+	// and values of a checked shape (ADR 0009). It is rendered when it is
+	// shown.
 	Sentence phrase.Sentence
 	// Entities are the entities the call acts on. The gate runs the call
 	// only if they are exactly the subjects the owner's rules decided.
 	Entities []string
 }
 
+// fieldKind is the kind of value a control tool takes beside the entity
+// (ADR 0009).
+type fieldKind int
+
+const (
+	// number is a plain JSON decimal: an optional sign, at most nine
+	// digits before the point and six after it, no exponent. It is sent to
+	// Core with the digits the client wrote and shown with them, so that
+	// 21.5 and 21.50 are different calls and different approvals. A range
+	// that is the entity's own, such as an input_number's, is Core's to
+	// refuse (components/input_number/services.py:37-41 @640ddbbc619).
+	number fieldKind = iota + 1
+	// option is text of a closed shape (optionShape), sent as written and
+	// shown in quotation marks.
+	option
+)
+
+// field is the one value a control tool takes beside the entity. The
+// constructor derives from it the input schema, the check, the service
+// data and the sentence, so that no value is accepted that is not shown,
+// and none is shown that is not sent.
+type field struct {
+	// name is the key of the argument and of the service data: Core's
+	// own name for the field.
+	name string
+	kind fieldKind
+	// about says in the schema what the value is.
+	about string
+}
+
+var (
+	plainDecimal = regexp.MustCompile(`^-?(0|[1-9]\d{0,8})(\.\d{1,6})?$`)
+	// reservedFields are no control tool's field. The first are the keys
+	// by which Core finds the entities a service acts on, in the target or
+	// in the service data (helpers/config_validation.py:1384-1403,
+	// core.py:2995-2996 @640ddbbc619): the entity is the client's one
+	// choice. code is a lock's or an alarm panel's code, which the audit
+	// log would hold with the arguments.
+	reservedFields = map[string]bool{
+		"entity_id": true, "device_id": true, "area_id": true, "floor_id": true, "label_id": true, "exclude": true,
+		"code": true,
+	}
+)
+
+// optionMaxRunes is the longest option: Core keeps no state longer than
+// 255 characters (homeassistant/const.py:61 @640ddbbc619), and an option is
+// the state it selects.
+const optionMaxRunes = 255
+
+// optionSymbols are the characters beyond letters, digits and marks that
+// an option may hold: ASCII punctuation and symbols without the quotation
+// mark, the backslash and the backtick, and a few common signs. Nothing
+// else is admitted, so that no character can look like the sentence's
+// closing quotation mark, and none is invisible.
+const optionSymbols = " !#$%&'()*+,-./:;<=>?@[]^_{|}~\u00b0\u20ac\u00a3\u00a5\u00a7\u00b7\u2013\u2014\u2026"
+
+// invisibleLetters are letters that show nothing: the Hangul fillers.
+const invisibleLetters = "\u115f\u1160\u3164\uffa0"
+
+// optionShape reports whether text is an option the server may show: one
+// to optionMaxRunes characters of an allow-list — letters, digits, marks
+// after a letter or a digit, and optionSymbols — with no space at either
+// end and no two spaces in a row. The sentence's quotation marks enclose
+// it whole, and what it shows is all it holds.
+func optionShape(text string) bool {
+	if !utf8.ValidString(text) || text == "" || utf8.RuneCountInString(text) > optionMaxRunes ||
+		strings.TrimSpace(text) != text || strings.Contains(text, "  ") {
+		return false
+	}
+	based := false
+	for _, r := range text {
+		switch {
+		case unicode.IsLetter(r) && !strings.ContainsRune(invisibleLetters, r), unicode.IsDigit(r):
+			based = true
+		case unicode.IsMark(r) && based && r != '\u034f':
+		case strings.ContainsRune(optionSymbols, r):
+			based = false
+		default:
+			return false
+		}
+	}
+	return true
+}
+
+// read checks the raw argument and returns what is sent and what is shown.
+func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error) {
+	switch f.kind {
+	case number:
+		if !plainDecimal.Match(raw) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be a plain decimal such as 21.5: no exponent, at most 9 digits before the point and 6 after it", f.name)
+		}
+		return raw, phrase.Value{Kind: phrase.Number, Text: string(raw)}, nil
+	case option:
+		var text string
+		if json.Unmarshal(raw, &text) != nil || !optionShape(text) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be 1 to %d letters, digits and common punctuation, without quotation marks or a space at either end", f.name, optionMaxRunes)
+		}
+		sent, err := json.Marshal(text)
+		if err != nil {
+			return nil, phrase.Value{}, fmt.Errorf("encode %s: %w", f.name, err)
+		}
+		return sent, phrase.Value{Kind: phrase.Option, Text: text}, nil
+	}
+	return nil, phrase.Value{}, fmt.Errorf("%s has no kind", f.name)
+}
+
+// schema is the field's property in the input schema.
+func (f *field) schema() map[string]any { //nolint:revive // a JSON Schema fragment: any is the encoding/json contract
+	switch f.kind {
+	case number:
+		return map[string]any{"type": "number", "description": f.about + " A plain decimal such as 21.5: no exponent, at most 9 digits before the point and 6 after it."}
+	case option:
+		return map[string]any{"type": "string", "minLength": 1, "maxLength": optionMaxRunes, "description": f.about +
+			" Letters, digits and common punctuation, without quotation marks or a space at either end."}
+	}
+	return nil
+}
+
+// called is what a control tool's check found in the arguments.
+type called struct {
+	entity string
+	// data is the service data: the field's value as it is sent, or
+	// nothing for a tool without a field.
+	data  map[string]json.RawMessage
+	value phrase.Value
+}
+
+// decodeObject reads args as one JSON object and refuses a key that occurs
+// twice: a decoder takes the last of two, and what the audit log shows
+// would then hold a value the call did not use.
+func decodeObject(args json.RawMessage) (map[string]json.RawMessage, error) {
+	dec := json.NewDecoder(bytes.NewReader(args))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, errors.New("invalid arguments: not a JSON object")
+	}
+	out := map[string]json.RawMessage{}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil, fmt.Errorf("invalid arguments: %w", err)
+		}
+		key, _ := t.(string)
+		if _, twice := out[key]; twice {
+			return nil, fmt.Errorf("invalid arguments: %q occurs twice", key)
+		}
+		var raw json.RawMessage
+		if err := dec.Decode(&raw); err != nil {
+			return nil, fmt.Errorf("invalid arguments: %w", err)
+		}
+		out[key] = raw
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, fmt.Errorf("invalid arguments: %w", err)
+	}
+	if _, err := dec.Token(); !errors.Is(err, io.EOF) {
+		return nil, errors.New("invalid arguments: more than one JSON value")
+	}
+	return out, nil
+}
+
 // entityService declares one tool that calls one fixed service of one fixed
 // domain on one entity of that domain. Domain and service are constants of
 // the declaration: the client chooses the entity and nothing else.
 func entityService(domain, service, title string, form phrase.Form) Tool {
-	check := func(args json.RawMessage) (string, error) {
-		in := struct {
-			EntityID string `json:"entity_id"`
-		}{}
-		if err := decodeArgs(args, &in); err != nil {
-			return "", err
+	return controlTool(domain, service, title, form, nil)
+}
+
+// valueService declares one tool that calls one fixed service of one fixed
+// domain on one entity of that domain with one value: the client chooses
+// the entity and the value, of the field's kind and nothing else.
+func valueService(domain, service, title string, form phrase.Form, f field) Tool {
+	return controlTool(domain, service, title, form, &f)
+}
+
+func controlTool(domain, service, title string, form phrase.Form, f *field) Tool {
+	check := func(args json.RawMessage) (called, error) {
+		if f != nil && reservedFields[f.name] {
+			return called{}, fmt.Errorf("the tool declares the field %s, which no control tool may take", f.name)
 		}
-		if !entityIDShape.MatchString(in.EntityID) || !strings.HasPrefix(in.EntityID, domain+".") {
-			return "", fmt.Errorf("entity_id must be an entity of the domain %s, such as %s.example", domain, domain)
+		in, err := decodeObject(args)
+		if err != nil {
+			return called{}, err
 		}
-		return in.EntityID, nil
+		var c called
+		if json.Unmarshal(in["entity_id"], &c.entity) != nil || !entityIDShape.MatchString(c.entity) || !strings.HasPrefix(c.entity, domain+".") {
+			return called{}, fmt.Errorf("entity_id must be an entity of the domain %s, such as %s.example", domain, domain)
+		}
+		for key := range in {
+			if key != "entity_id" && (f == nil || key != f.name) {
+				return called{}, fmt.Errorf("invalid arguments: unknown field %q", key)
+			}
+		}
+		if f == nil {
+			return c, nil
+		}
+		raw, ok := in[f.name]
+		if !ok {
+			return called{}, fmt.Errorf("invalid arguments: %s is missing", f.name)
+		}
+		sent, value, err := f.read(raw)
+		if err != nil {
+			return called{}, err
+		}
+		c.data, c.value = map[string]json.RawMessage{f.name: sent}, value
+		return c, nil
+	}
+	properties := map[string]any{ //nolint:revive // a JSON Schema: any is the encoding/json contract
+		"entity_id": map[string]any{"type": "string", "pattern": "^" + domain + `\.[a-z0-9_]{1,128}$`, "description": "The entity, for example " + domain + ".example."},
+	}
+	required := []string{"entity_id"}
+	what := ""
+	if f != nil {
+		properties[f.name] = f.schema()
+		required = append(required, f.name)
+		what = " with the " + f.name + " the client gives"
+	}
+	schema, err := json.MarshalIndent(map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false}, "", "  ")
+	if err != nil {
+		schema = nil
 	}
 	return Tool{
 		Name:  domain + "_" + service,
 		Title: title,
-		Description: fmt.Sprintf("Calls the service %s.%s on one entity of the domain %s. The owner's rules decide "+
+		Description: fmt.Sprintf("Calls the service %s.%s on one entity of the domain %s%s. The owner's rules decide "+
 			"whether it may be controlled. Depending on them the call waits for the owner's approval: it then "+
 			"returns without having run, and runs when it is repeated with the same arguments after the approval.",
-			domain, service, domain),
+			domain, service, domain, what),
 		Tier:  R1,
 		Class: rules.Control,
 		Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: func(args json.RawMessage) ([]string, error) {
-			entity, err := check(args)
+			c, err := check(args)
 			if err != nil {
 				return nil, err
 			}
-			return []string{entity}, nil
+			return []string{c.entity}, nil
 		}},
-		Endpoints: []Endpoint{Service(domain, service)},
-		InputSchema: json.RawMessage(fmt.Sprintf(`{
-  "type": "object",
-  "properties": {
-    "entity_id": {"type": "string", "pattern": "^%s\\.[a-z0-9_]{1,128}$", "description": "The entity, for example %s.example."}
-  },
-  "required": ["entity_id"],
-  "additionalProperties": false
-}`, domain, domain)),
+		Endpoints:   []Endpoint{Service(domain, service)},
+		InputSchema: schema,
 		Act: func(args json.RawMessage) (Action, error) {
-			entity, err := check(args)
+			c, err := check(args)
 			if err != nil {
 				return Action{}, err
 			}
-			return Action{Sentence: phrase.Sentence{Form: form, Object: entity}, Entities: []string{entity}}, nil
+			return Action{Sentence: phrase.Sentence{Form: form, Object: c.entity, Value: c.value}, Entities: []string{c.entity}}, nil
 		},
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
-			entity, err := check(args)
+			c, err := check(args)
 			if err != nil {
 				return nil, err
 			}
 			params := struct {
-				Domain  string              `json:"domain"`
-				Service string              `json:"service"`
-				Target  map[string][]string `json:"target"`
-			}{Domain: domain, Service: service, Target: map[string][]string{"entity_id": {entity}}}
+				Domain      string                     `json:"domain"`
+				Service     string                     `json:"service"`
+				Target      map[string][]string        `json:"target"`
+				ServiceData map[string]json.RawMessage `json:"service_data,omitempty"`
+			}{Domain: domain, Service: service, Target: map[string][]string{"entity_id": {c.entity}}, ServiceData: c.data}
 			var answer json.RawMessage
 			if err := core.Call(ctx, "call_service", params, &answer); err != nil {
+				// Core's refusal names what the entity holds: an
+				// input_select's options, an input_number's range
+				// (components/input_select/entity.py:82-91,
+				// components/input_number/services.py:37-41 @640ddbbc619).
+				// That is for the class read, which a rule that allows
+				// control does not grant; the client is told the code.
+				var refused *hacore.CommandError
+				if errors.As(err, &refused) {
+					return nil, fmt.Errorf("call_service %s.%s: Home Assistant refused the call (%s)", domain, service, refused.Code)
+				}
 				return nil, fmt.Errorf("call_service %s.%s: %w", domain, service, err)
 			}
 			return json.Marshal(struct {
-				Called   string `json:"called"`
-				EntityID string `json:"entity_id"`
-			}{Called: domain + "." + service, EntityID: entity})
+				Called   string                     `json:"called"`
+				EntityID string                     `json:"entity_id"`
+				Data     map[string]json.RawMessage `json:"service_data,omitempty"`
+			}{Called: domain + "." + service, EntityID: c.entity, Data: c.data})
 		},
 	}
 }
 
-// controlTools are the tools of tier R1. Lock, alarm and cover are not
-// among them.
+// controlTools are the tools of tier R1: one per service, each kind of
+// entity under its own record (ADR 0005 for the switches, ADR 0009 for
+// the helpers' values). Lock, alarm and cover are not among them.
 func controlTools() []Tool {
 	return []Tool{
 		entityService("light", "turn_on", "Turn a light on", phrase.TurnOn),
@@ -105,5 +323,17 @@ func controlTools() []Tool {
 		entityService("switch", "turn_off", "Turn a switch off", phrase.TurnOff),
 		entityService("input_boolean", "turn_on", "Turn a toggle helper on", phrase.TurnOn),
 		entityService("input_boolean", "turn_off", "Turn a toggle helper off", phrase.TurnOff),
+		// The services and their fields: components/input_number/services.py:36-41,
+		// :61-65, components/input_select/services.py:53-57,
+		// components/input_button/services.py:35-37, components/counter/services.py:14-20
+		// @640ddbbc619.
+		valueService("input_number", "set_value", "Set a number helper", phrase.SetTo,
+			field{name: "value", kind: number, about: "The number to set. Home Assistant refuses one outside the helper's range."}),
+		valueService("input_select", "select_option", "Select an option of a dropdown helper", phrase.SetTo,
+			field{name: "option", kind: option, about: "The option to select, as the helper lists it. Home Assistant refuses one it does not list."}),
+		entityService("input_button", "press", "Press a button helper", phrase.Press),
+		entityService("counter", "increment", "Increase a counter", phrase.Increment),
+		entityService("counter", "decrement", "Decrease a counter", phrase.Decrement),
+		entityService("counter", "reset", "Reset a counter", phrase.Reset),
 	}
 }

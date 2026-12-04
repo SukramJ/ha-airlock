@@ -306,7 +306,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		return outcome
 	}
 
-	conn := confine(g.core, tool, forward, writes)
+	conn := confine(g.core, tool, forward, writes, c.verdict.named...)
 	result, err := tool.Handler(runCtx, conn, args)
 	conn.end()
 	if v := conn.violation(); v != nil {

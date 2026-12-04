@@ -28,6 +28,22 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 		{phrase.Sentence{Form: phrase.Change, Noun: area, Object: "kitchen"}, "Change the area kitchen", "Den Bereich kitchen ändern"},
 		{phrase.Sentence{Form: phrase.Change, Noun: entity, Object: "light.desk"}, "Change the entity light.desk", "Die Entität light.desk ändern"},
 		{phrase.Sentence{Form: phrase.Delete, Noun: label, Object: "spare"}, "Delete the label spare", "Das Label spare löschen"},
+		{
+			phrase.Sentence{Form: phrase.SetTo, Object: "input_number.t", Value: phrase.Value{Kind: phrase.Number, Text: "21.5"}},
+			"Set input_number.t to 21.5", "input_number.t auf 21,5 setzen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetTo, Object: "input_number.t", Value: phrase.Value{Kind: phrase.Number, Text: "-3"}},
+			"Set input_number.t to -3", "input_number.t auf -3 setzen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetTo, Object: "input_select.t", Value: phrase.Value{Kind: phrase.Option, Text: "Eco"}},
+			"Set input_select.t to \u201cEco\u201d", "input_select.t auf \u201eEco\u201c setzen",
+		},
+		{phrase.Sentence{Form: phrase.Press, Object: "input_button.t"}, "Press input_button.t", "input_button.t drücken"},
+		{phrase.Sentence{Form: phrase.Increment, Object: "counter.t"}, "Increase counter.t", "counter.t erhöhen"},
+		{phrase.Sentence{Form: phrase.Decrement, Object: "counter.t"}, "Decrease counter.t", "counter.t verringern"},
+		{phrase.Sentence{Form: phrase.Reset, Object: "counter.t"}, "Reset counter.t", "counter.t zurücksetzen"},
 	} {
 		if got := c.sentence.In(phrase.English); got != c.english {
 			t.Errorf("%+v in English: %q, want %q", c.sentence, got, c.english)
@@ -42,6 +58,9 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 	}
 	if got := (phrase.Sentence{}).In(phrase.English); got != "" {
 		t.Errorf("a sentence without a form says %q", got)
+	}
+	if got := (phrase.Value{Text: "1"}).In(phrase.German); got != "" {
+		t.Errorf("a value without a kind says %q", got)
 	}
 }
 

@@ -5,6 +5,7 @@ package gate
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"testing"
 
@@ -32,10 +33,10 @@ func TestConfinedCoreRefusesWhatTheToolDoesNotDeclare(t *testing.T) {
 		catalog.Command("a/delete").UndoOnly(), catalog.Command("call_service"),
 	}}
 	core := &recordingCore{}
-	c := confine(core, tool, forward, writes)
+	c := confine(core, tool, forward, writes, "light.desk")
 	passed := []error{
 		c.Call(ctx, "a/list", nil, nil),
-		c.Call(ctx, "call_service", map[string]any{"domain": "light", "service": "turn_on"}, nil),
+		c.Call(ctx, "call_service", map[string]any{"domain": "light", "service": "turn_on", "target": map[string]any{"entity_id": []string{"light.desk"}}}, nil),
 		c.Do(ctx, "GET", "/api/x/{key}", "1", nil, nil),
 	}
 	for i, err := range passed {
@@ -160,5 +161,72 @@ func TestDeleteToolPostsAndCreateToolDeletesOnlyOnTheWayBack(t *testing.T) {
 		if err := confine(&recordingCore{}, &deletion, forward, writes).Do(ctx, "DELETE", path, "k", nil, nil); err != nil {
 			t.Errorf("%s_delete may not delete forward: %v", kind, err)
 		}
+	}
+}
+
+// A service call passes only aimed at the entities the rules decided: by
+// a target of entity_id alone, with service data that names no target of
+// its own (ADR 0009). Each refused call below would act on something the
+// rules did not decide, or on what Core reads in a way the check does not.
+func TestConfinedServiceCallActsOnTheDecidedEntitiesOnly(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	tool := &catalog.Tool{Name: "t", Endpoints: []catalog.Endpoint{catalog.Service("input_number", "set_value")}}
+	call := func(rest string) json.RawMessage {
+		return json.RawMessage(`{"domain":"input_number","service":"set_value"` + rest + `}`)
+	}
+	desk := `,"target":{"entity_id":["input_number.desk"]}`
+	passes := map[string]json.RawMessage{
+		"the decided entity":             call(desk),
+		"with service data":              call(desk + `,"service_data":{"value":21.5}`),
+		"the decided entities, both":     call(`,"target":{"entity_id":["input_number.desk","input_number.hall"]}`),
+		"service data before the target": json.RawMessage(`{"service_data":{"value":1},"domain":"input_number","service":"set_value"` + desk + `}`),
+	}
+	refused := map[string]json.RawMessage{
+		"no target":                    call(``),
+		"an empty target":              call(`,"target":{}`),
+		"no entity":                    call(`,"target":{"entity_id":[]}`),
+		"another entity":               call(`,"target":{"entity_id":["input_number.cellar"]}`),
+		"a decided and another entity": call(`,"target":{"entity_id":["input_number.desk","input_number.cellar"]}`),
+		"all":                          call(`,"target":{"entity_id":["all"]}`),
+		"all as text":                  call(`,"target":{"entity_id":"all"}`),
+		"the entity as text":           call(`,"target":{"entity_id":"input_number.desk"}`),
+		"entities as one text":         call(`,"target":{"entity_id":"input_number.desk,input_number.cellar"}`),
+		"an area":                      call(`,"target":{"area_id":["house"]}`),
+		"an area beside the entity":    call(`,"target":{"entity_id":["input_number.desk"],"area_id":["house"]}`),
+		"a device beside the entity":   call(`,"target":{"entity_id":["input_number.desk"],"device_id":["d1"]}`),
+		"a floor beside the entity":    call(`,"target":{"entity_id":["input_number.desk"],"floor_id":["f1"]}`),
+		"a label beside the entity":    call(`,"target":{"entity_id":["input_number.desk"],"label_id":["l1"]}`),
+		"an exclusion":                 call(`,"target":{"entity_id":["input_number.desk"],"exclude":{"entity_id":["input_number.hall"]}}`),
+		"the target twice":             call(desk + `,"target":{"area_id":["house"]}`),
+		"the entity twice":             call(`,"target":{"entity_id":["input_number.desk"],"entity_id":["input_number.cellar"]}`),
+		"an entity in the data":        call(desk + `,"service_data":{"entity_id":"input_number.cellar"}`),
+		"an area in the data":          call(desk + `,"service_data":{"area_id":"house"}`),
+		"a device in the data":         call(desk + `,"service_data":{"device_id":"d1"}`),
+		"a floor in the data":          call(desk + `,"service_data":{"floor_id":"f1"}`),
+		"a label in the data":          call(desk + `,"service_data":{"label_id":"l1"}`),
+		"an exclusion in the data":     call(desk + `,"service_data":{"exclude":{}}`),
+		"data that is not an object":   call(desk + `,"service_data":[1]`),
+		"a response asked for":         call(desk + `,"return_response":true`),
+		"a key Core does not read":     call(desk + `,"Target":{"area_id":["house"]}`),
+	}
+	for name, raw := range passes {
+		core := &recordingCore{}
+		if err := confine(core, tool, forward, writes, "input_number.desk", "input_number.hall").Call(ctx, "call_service", raw, nil); err != nil || len(core.sent) != 1 {
+			t.Errorf("%s: err = %v, sent %v", name, err, core.sent)
+		}
+	}
+	for name, raw := range refused {
+		core := &recordingCore{}
+		c := confine(core, tool, forward, writes, "input_number.desk", "input_number.hall")
+		if err := c.Call(ctx, "call_service", raw, nil); !errors.Is(err, ErrUndeclared) || len(core.sent) != 0 || c.violation() == nil {
+			t.Errorf("%s: err = %v, sent %v", name, err, core.sent)
+		}
+	}
+	// A connection the gate made without decided entities passes no
+	// service call at all.
+	core := &recordingCore{}
+	if err := confine(core, tool, forward, writes).Call(ctx, "call_service", call(desk), nil); !errors.Is(err, ErrUndeclared) || len(core.sent) != 0 {
+		t.Errorf("without decided entities: err = %v, sent %v", err, core.sent)
 	}
 }

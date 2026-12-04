@@ -3,8 +3,9 @@
 
 // Package phrase renders the sentence that states what a call would do, in
 // each language the server speaks. A sentence is a form, a noun the tool's
-// declaration names and an identifier of a checked shape; the words are
-// this package's, never the client's. It is rendered when it is shown:
+// declaration names, an identifier of a checked shape and a value of a
+// checked shape (ADR 0009); the words are this package's, never the
+// client's. It is rendered when it is shown:
 // English for the audit log, the administrator's language
 // on the sidebar page.
 package phrase
@@ -55,7 +56,8 @@ func (n Noun) Complete() bool {
 type Form int
 
 // The forms. Run names a tool, TurnOn and TurnOff an entity; Create names a
-// noun, Change and Delete a noun and an object.
+// noun, Change and Delete a noun and an object. SetTo names an entity and a
+// value; Press, Increment, Decrement and Reset an entity.
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -63,7 +65,47 @@ const (
 	Create
 	Change
 	Delete
+	SetTo
+	Press
+	Increment
+	Decrement
+	Reset
 )
+
+// ValueKind is what a value is, and so how it is said.
+type ValueKind int
+
+// The kinds of value. A Number is said with the digits the call sends, the
+// decimal point as the language writes it; an Option in the language's
+// quotation marks.
+const (
+	Number ValueKind = iota + 1
+	Option
+)
+
+// Value is a value a call sets, as checked by the tool: the digits of a
+// plain decimal for a Number, text of a closed shape for an Option.
+type Value struct {
+	Kind ValueKind
+	Text string
+}
+
+// In renders the value in the language l.
+func (v Value) In(l Language) string {
+	switch v.Kind {
+	case Number:
+		if l == German {
+			return strings.Replace(v.Text, ".", ",", 1)
+		}
+		return v.Text
+	case Option:
+		if l == German {
+			return "„" + v.Text + "“"
+		}
+		return "“" + v.Text + "”"
+	}
+	return ""
+}
 
 // Sentence states what one call would do.
 type Sentence struct {
@@ -74,6 +116,8 @@ type Sentence struct {
 	// otherwise. For Create it is empty, or the identifier the new object
 	// will have where the client chose it, such as a script's entity.
 	Object string
+	// Value is set for SetTo.
+	Value Value
 }
 
 // In renders the sentence in the language l.
@@ -101,6 +145,16 @@ func (s Sentence) english() string {
 		return "Change the " + s.Noun.English + " " + s.Object
 	case Delete:
 		return "Delete the " + s.Noun.English + " " + s.Object
+	case SetTo:
+		return "Set " + s.Object + " to " + s.Value.In(English)
+	case Press:
+		return "Press " + s.Object
+	case Increment:
+		return "Increase " + s.Object
+	case Decrement:
+		return "Decrease " + s.Object
+	case Reset:
+		return "Reset " + s.Object
 	}
 	return ""
 }
@@ -122,6 +176,16 @@ func (s Sentence) german() string {
 		return capitalized(definite(s.Noun.Gender)) + " " + s.Noun.German + " " + s.Object + " ändern"
 	case Delete:
 		return capitalized(definite(s.Noun.Gender)) + " " + s.Noun.German + " " + s.Object + " löschen"
+	case SetTo:
+		return s.Object + " auf " + s.Value.In(German) + " setzen"
+	case Press:
+		return s.Object + " drücken"
+	case Increment:
+		return s.Object + " erhöhen"
+	case Decrement:
+		return s.Object + " verringern"
+	case Reset:
+		return s.Object + " zurücksetzen"
 	}
 	return ""
 }

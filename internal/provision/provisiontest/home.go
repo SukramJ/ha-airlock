@@ -51,7 +51,9 @@ type Home struct {
 	ProxyCommands []string
 	// Services are the service calls Core received, as domain.service; the
 	// opened notice's with its id after a space (OpenedNotice).
-	Services      []string
+	Services []string
+	// ServiceCalls are the same calls as the messages arrived.
+	ServiceCalls  []json.RawMessage
 	LoginFails    bool
 	RefreshStatus int
 	// CoreResults are canned results of Core's own WebSocket commands, by
@@ -375,6 +377,7 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 	}
 	h.Mu.Lock()
 	h.Services = append(h.Services, called)
+	h.ServiceCalls = append(h.ServiceCalls, append(json.RawMessage(nil), raw...))
 	h.Mu.Unlock()
 	return `null`, ""
 }

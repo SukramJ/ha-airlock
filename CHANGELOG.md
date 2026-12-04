@@ -549,6 +549,15 @@ All notable changes to ha-airlock are recorded here. The format follows
   `change_forgotten`, or `change_not_forgotten` where Home Assistant
   still holds it. The list of changes has the state `forgotten`
   (0.42.3-dev).
+- Control tools that set a value (ADR 0009, ADR 0007 step 8):
+  `input_number_set_value`, `input_select_select_option`,
+  `input_button_press`, `counter_increment`, `counter_decrement` and
+  `counter_reset`, twelve R1 tools in all. A value is a number, sent and
+  shown with the client's digits, or an option of a closed shape, shown
+  in quotation marks; any other argument is refused. The approval
+  sentence carries the value in the reader's language ("Set
+  input_number.x to 21.5", "input_number.x auf 21,5 setzen"). Each
+  further kind of entity comes under its own record (0.43.0-dev).
 
 ### Security
 
@@ -579,6 +588,16 @@ All notable changes to ha-airlock are recorded here. The format follows
   new one matches none, as a timer whose duration Home Assistant
   stores in another form than it was given), the change is kept unconfirmed without a key, so no undo
   deletes a helper the create did not add (0.42.2-dev).
+- A service call is confined to the entities the rules decided for it,
+  at the connection to Home Assistant: its target holds those entity ids
+  and nothing else, its service data names no target, and the command
+  holds no key ha-airlock does not send. A tool that aims a call
+  elsewhere is refused as `undeclared_endpoint` and nothing reaches Home
+  Assistant. No tool can declare a service over REST. A control tool
+  that Home Assistant refuses tells the client the error code only: Core's
+  message names an input_select's options and an input_number's range,
+  which a rule that allows control does not open to reading (ADR 0009,
+  0.43.0-dev).
 
 ### Fixed
 
