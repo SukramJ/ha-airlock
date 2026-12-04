@@ -631,6 +631,12 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- The card of what ha-airlock wrote reads Home Assistant under one
+  timeout for all its items, set by the gate itself rather than by the
+  page: once Home Assistant has not answered in it, the items after are
+  not asked and show as not decided, "home assistant did not answer in
+  time; not read". A deletion Home Assistant was not asked about in time
+  shows as not decided too instead of being left out (0.45.4-dev).
 - The list of changes waits for Home Assistant once: whether a change can
   be undone and whether its object can be forgotten are one check per
   change under one timeout, and an object Home Assistant no longer holds

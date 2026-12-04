@@ -3,6 +3,37 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.45.4-dev built (the written card's one timeout)
+
+- Branch `fix/written-card-timeout`. Fable's read: the card was already
+  bounded in production by the page's `readTimeout` of 30 s
+  (`panel/written.go:152`, `:191`; `panel/inforce.go:27`), equal to the
+  gate's timeout, so the per-change timeouts never fired; `hacore` bounds
+  a WebSocket command only by its ctx (`hacore/conn.go:203-206`). The PR
+  makes the gate bound itself.
+- Owner's decisions (wizard, 2026-12-04), all as recommended: one budget
+  for the whole reading (`locate`, `undoPlan`, `ReadSnapshot`); its own
+  reason, `errWrittenLate` ("home assistant did not answer in time; not
+  read"); `POST /rules/check`'s two 30 s (`diffEffects`, `draft.go:451`,
+  then the card) stay for later.
+- Guard `TestTheWrittenCardWaitsOnceForHomeAssistant`
+  (`gate/written_test.go`), four cases (entity registry, editor,
+  snapshot silent; editor silent on a deletion), red before the change.
+  Bite: without the `WithTimeout` line all four red ("took 2s"); without
+  the late stop both editor cases red (asked twice); without the
+  deletion's `late = ctx.Err() != nil` the deletion case red (left out);
+  without `judge`'s `read.err` case `snapshot silent` red.
+- Fable read the diff: no high. Medium fixed: a late deletion was left
+  out (as on main), now undecided. Lows fixed: `snapshot silent` now
+  locates its items so the snapshot decides them; timeout 400 ms for
+  margin under `-race`. Low left: `nameEntities` (`written.go:105`)
+  keeps the caller's ctx, reached only for allowed items after a
+  complete read.
+- **Not measured on an instance:** a silent Home Assistant is not
+  producible there without stopping Core; the guard measures it.
+- **Open, later:** `rules/check` 60 s worst case (one budget for the
+  whole check). Then slice 2 (ADR 0012), slice 3 (Confirm).
+
 ## 2026-12-04 — 0.45.3-dev merged (#185) and measured
 
 - **Measured** on the test instance (plan §5, *Measured* in
