@@ -477,6 +477,14 @@ func TestAnAreaThatDoesNotExistIsRefusedByTheRulesFirst(t *testing.T) {
 		t.Errorf("a rule that denies the absent area: %+v, record %v; want deny by deny-nowhere", out, r)
 	}
 
+	// Moved onto a floor a rule denies, the absent area is decided where
+	// the call would leave it too.
+	f, _ = registries(t, append(with(defaultRules(), rules.Allow, area), rule("deny-ground", rules.Selector{Floors: []string{"ground"}}, area, rules.Deny)))
+	out = f.call(t, localClient, "area_set", `{"id":"nowhere","name":"N","floor":"ground"}`)
+	if r := lastRecord(t, f); out.Allowed || out.Waiting || r["decision"] != "deny" || !strings.Contains(fmt.Sprint(r["rules"]), "deny-ground") {
+		t.Errorf("an absent area moved onto a floor a rule denies: %+v, record %v; want deny by deny-ground", out, r)
+	}
+
 	f, _ = registries(t, append(defaultRules(), rule("ask-nowhere", rules.Selector{Areas: []string{"nowhere"}}, area, rules.Ask)))
 	out = f.call(t, localClient, "area_set", `{"id":"nowhere","name":"N"}`)
 	if r := lastRecord(t, f); out.Allowed || out.Waiting || r["decision"] != "unresolved" || len(f.approvals.Pending()) != 0 {
