@@ -83,6 +83,10 @@ type Home struct {
 	// CoreRequests are the REST requests Core received with the access
 	// token: the method, a space and the path.
 	CoreRequests []string
+	// Hold, when set, is called with each REST request that carries the
+	// access token, as CoreRequests notes it, before it is noted and
+	// answered: a test holds a request back by not returning.
+	Hold func(request string)
 	// Scenes, when not nil, is the scene store behind
 	// /api/config/scene/config/{key}: the stored configuration by key, as
 	// JSON. GET answers it or 404, POST replaces the scene whole with the
@@ -390,6 +394,12 @@ func (h *Home) coreREST(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	request := r.Method + " " + r.URL.EscapedPath()
+	h.Mu.Lock()
+	hold := h.Hold
+	h.Mu.Unlock()
+	if hold != nil {
+		hold(request)
+	}
 	h.Mu.Lock()
 	h.CoreRequests = append(h.CoreRequests, request)
 	canned, ok := h.CoreREST[request]

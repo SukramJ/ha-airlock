@@ -172,6 +172,12 @@ type Gate struct {
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
+	// admin serialises what an administrator writes to an object, an undo
+	// and a forget: each reads the object and then acts on what it read,
+	// and a forget that read between an undo's read and its write could
+	// forget an object the undo makes stand again. It is held across Home
+	// Assistant's answers, up to the gate's timeout.
+	admin sync.Mutex
 	// unchecked are kinds whose content check a test took away; empty in
 	// production.
 	unchecked map[catalog.Kind]bool
@@ -1174,6 +1180,8 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 	if g.journal == nil {
 		return nil, ErrNoUndo
 	}
+	g.admin.Lock()
+	defer g.admin.Unlock()
 	change, ok := g.journal.Get(id)
 	if !ok {
 		return nil, changes.ErrUnknown

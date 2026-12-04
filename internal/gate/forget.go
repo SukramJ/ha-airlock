@@ -43,6 +43,8 @@ func (g *Gate) Forget(ctx context.Context, id string, by changes.Admin) ([]strin
 	if g.journal == nil {
 		return nil, ErrNotForgettable
 	}
+	g.admin.Lock()
+	defer g.admin.Unlock()
 	change, ok := g.journal.Get(id)
 	if !ok {
 		return nil, changes.ErrUnknown
