@@ -3,6 +3,48 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.42.3-dev measured: control and Forget pass
+
+Measured by the coordinator through the MCP tools, the page API and the
+admin token; approvals, the rules and the Forget press were the owner's.
+
+- **App update** by the admin token (owner's yes): `/store/reload`, then
+  `/store/addons/<slug>/update`; 0.42.2-dev → 0.42.3-dev. `bundle_hash`
+  d9e2c493… equals the hash over the committed `internal/panel/dist` of
+  main (before the update: a70ce934…, the old build).
+- **Rules** applied by the owner: `allow-read-all` plus
+  `measure-helper-configure` (configure:helper ask, domain
+  input_boolean), `measure-automation-configure` (configure:automation
+  ask, domain automation), `measure-test-helper-control` (control allow,
+  the test helper); hash 9c7da919….
+- **(1) 0.42.2-dev control passes.** `input_boolean_create`
+  `ha_airlock_measure_0423` asked, approved, ran: entity
+  `input_boolean.ha_airlock_measure_0423`, `unique_id`
+  `ha_airlock_measure_0423` (id `<domain>.<unique_id>`), no
+  `restored_entry`; change 9e4fc4a5 as_left, undoable, not forgettable.
+  Audit 428 ask, 429 approved, 430 ok, 431 `registry_opened` (new entity,
+  configure:helper, as designed since 0.41.1).
+- **(2) Forget passes.** `automation_create` „ha_airlock forget measure“
+  (state trigger on the test helper, `for` 1 h, turn_off the helper)
+  approved, ran: change d443bc7d, key 10825bdf…, written card lists it
+  allowed with its entities. Control before the delete: `forgettable`
+  false, undoable, as_left. Deleted in Core with the admin token (owner's
+  yes): `DELETE /api/config/automation/config/<key>` 200, config 404,
+  registry entry gone. Then: `check` gone, `forgettable` true, not
+  undoable, written card empty; the helper's change stayed not
+  forgettable. The owner pressed Forget: audit 436 `change_forgotten`
+  („object automation.ha_airlock_forget_measure forgotten, changes
+  d443bc7d…“), the change carries `forgotten` (by the owner, 04:01:37Z),
+  neither forgettable nor undoable; the four older gone items
+  (6c6f9a2c, cd109f08, 3151c993, 5de8380d) unchanged, still forgettable.
+- **Not measured**: the page's rendering of the forgotten row (headless);
+  the API is what the page renders, the guard covers the card.
+- **Cleaned up** by the owner: audit 437 `change_undone` (helper create
+  9e4fc4a5; helper and registry entry gone), 438 `rules` back to
+  `allow-read-all` only (a7fb472d…). No measuring rule stands.
+- **Next**: the owner chooses the next block. Open lows in the section
+  below.
+
 ## 2026-12-03 — 0.42.3-dev merged (PR B, Forget)
 
 - **Merged** #163 (`feature/adr0008-forget`): Forget in the list of
