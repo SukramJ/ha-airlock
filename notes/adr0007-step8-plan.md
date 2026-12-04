@@ -207,6 +207,14 @@ set and removed through the page's API, run without the owner (owner:
 Benutzerinteraktion."); 7 no lock or alarm tool in step 8; 8 helper values
 first. 6b (real cover and thermostat vs `demo:`) is decided before PR 2.
 
+**6b, decided by the owner 2026-12-04:** `demo:` in `configuration.yaml`
+and a restart of Core, against the recommendation (a real, owner-named
+cover and thermostat). Device-free covers, climates, fans and locks; it
+costs a restart and about seventy demo entities on the instance. Whether
+the demo's entities forward, and their device classes, is read at the
+pin by ADR 0010's record before they are used as targets; the demo is
+removed after the measurement of PR 3 unless the owner keeps it.
+
 ## 9. Better than others, better than before, the right cut
 
 **Better than the comparison targets.** ha-mcp was not read for this plan. ADR 0006 and `CONCEPT.md` §9 describe it as offering a generic service call; if so, the comparison is one tool that takes any domain, service and data against a list in which every service and field is declared, shown and confined. **Unverified here.** Core's own assistant exposure decides per entity, not per value (ADR 0007 cites `exposed_entities.py:54-66`; not re-read).
