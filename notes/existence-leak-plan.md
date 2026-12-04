@@ -98,6 +98,33 @@ After the merge and the App update on `172.18.4.36` (free to use), through the M
 3. L-c: no `configure:entity` rule; `entity_update` with `area_id` on a registered entity with an area that does not exist, on a YAML entity, on a missing id: one sentence. With an asking rule: `unresolved`.
 4. Control before the update, on 0.45.0-dev: step 1 gives three different sentences. Without it step 1 measures nothing.
 
+### Measured (2026-12-04, test instance, client `m10`)
+
+Targets: `switch.m10_group` (a switch group over the demo's
+`switch.decorative_lights`, created by config flow for the measurement and
+removed after it), `switch.ha_airlock` (the App's own switch),
+`switch.does_not_exist`; for L-c `switch.decorative_lights` (registered),
+`lock.front_door` (demo, no registry entry), the area `m10_nowhere` (absent)
+and `wohnzimmer` (present). Rules `d7dde984…` (read and diagnose only)
+unless stated.
+
+| Step | Version | Calls | Client | Audit `decision` |
+| --- | --- | --- | --- | --- |
+| 4, control | 0.45.0-dev | `switch_turn_on` group / App / missing | three sentences: "does not control groups …", "does not control or change its own App", "the owner's rules do not allow this call" | `forwards`, `own_app`, `deny` (seq 92–94) |
+| 4, control L-c | 0.45.0-dev | `entity_update` registered + `m10_nowhere` / YAML + `wohnzimmer` / missing + `wohnzimmer`; registered + `wohnzimmer` | "could not be read …" three times; the rules' sentence once | `unresolved` ×3, `deny` (seq 95–98) |
+| 1 + 3 | 0.45.1-dev | the same seven calls | the rules' sentence seven times | `deny` ×7 (seq 100–106) |
+| 2 + 3b, negative control | 0.45.1-dev | `control` allowed for the three switches; `configure:entity` asked for the three L-c entities (rules `c5e6d64c…`) | "does not control groups …", "… its own App", "… that Home Assistant's entity registry does not hold"; "could not be read …" ×3 | `forwards`, `own_app`, `unregistered`, `unresolved` ×3 (seq 108–113) |
+
+What would have shown the change absent: step 1 on 0.45.1-dev giving the
+sentences of the 0.45.0-dev row; it gave the rules' sentence. What would
+have shown the stops gone: step 2 running a call or waiting for an
+approval; every call was refused by its stop, no approval was opened, the
+journal of changes stayed empty and `switch.decorative_lights` kept no
+area. Rules restored to `d7dde984…`, the group's config entry deleted.
+
+Not measured: the page's cells (in-force, what-if) for these ids; low 1
+(an area id probeable under a rule that covers the present place) is L-d's.
+
 ## 6. Guards
 
 Each is accepted by its bite proof. All red before the change except G3's control half.
