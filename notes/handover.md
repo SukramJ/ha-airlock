@@ -16,8 +16,14 @@ appended to; the history is in git.
   `http://172.18.4.36:8123/` the owner gave on 2026-12-04 (CLAUDE.md,
   free to use, no question per write). Its admin token goes to
   `.ha-test.cred` (the owner creates it). Unread yet: whether it runs a
-  Supervisor (HAOS/Supervised) — needed to run ha-airlock as an App there;
-  check first with the token (`supervisor/api` `/info`).
+  Supervisor (HAOS/Supervised) — read 2026-12-04: Home Assistant OS
+  19.0.dev20261022, Supervisor 2026.12.0 (beta channel), Core 2026.12.0,
+  no `demo` yet. Through Core's `supervisor/api` passthrough `/addons`
+  and `/apps` answer 404 while `/store`, `/info` and `/core/info` work
+  (why: unread). ha-airlock reads `/addons/self/info` at start
+  (`internal/supervisor/supervisor.go:50`): the first thing to check when
+  the App is installed there. `.ha.cred` (the owner's instance) is absent
+  until the owner puts its token back.
 - **Next**: PR 2 (ADR 0010, covers and valves, 0.44.0-dev) in a fresh
   session; the record reads the demo cover platform at Core's pin.
 
