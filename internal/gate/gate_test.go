@@ -124,8 +124,11 @@ type home struct {
 	failFrom map[string]int
 	commands []string
 	// vanished are entities the entity registry still lists but no longer
-	// answers for one by one: removed in between.
-	vanished map[string]bool
+	// answers for one by one: removed in between. appearsFrom are entities
+	// config/entity_registry/get answers not_found for before its nth
+	// sending: registered in between.
+	vanished    map[string]bool
+	appearsFrom map[string]int
 }
 
 // entry is an entity's registry entry, as Home Assistant gives it.
@@ -180,7 +183,7 @@ func (h *home) Call(_ context.Context, command string, params, out any) error {
 			EntityID string `json:"entity_id"`
 		}
 		_ = json.Unmarshal(raw, &p)
-		if _, ok := h.labels[p.EntityID]; !ok {
+		if _, ok := h.labels[p.EntityID]; !ok || count(h.commands, command) < h.appearsFrom[p.EntityID] {
 			return &hacore.CommandError{Code: "not_found", Message: "Entity not found"}
 		}
 		answer, _ := json.Marshal(h.entry(p.EntityID))

@@ -586,6 +586,10 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 				// registries': it stops the call before the rules.
 				return now, nil, movedErr
 			case moved.ID == "":
+				// An entity without a registry entry, which the call cannot
+				// move: both placements read the one entry this decision
+				// holds, so it is decided where it is, the reason held
+				// behind the rules.
 				return now, nil, movedErr
 			case err != nil:
 				return now, &moved, err
