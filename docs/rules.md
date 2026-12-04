@@ -180,12 +180,14 @@ is about while its `except` does not.
   on a device carrying the identifier of ha-airlock's App, whatever a rule
   says; reading it is decided like anything else. ha-airlock asks the
   Supervisor for its App's slug at start. If it cannot, it controls and
-  changes nothing at all, and the log says why.
+  changes nothing at all, and the log says why. Where the rules refuse
+  anyway, the refusal is theirs: it does not tell a client that the entity
+  belongs to the App.
 - Groups and other entities that act on further entities when they are
   switched: the integrations `group`, `switch_as_x` and `template`, and an
   entity without a registry entry whose state lists members. The entities
   they would act on are not decided, so none of them is controlled, whatever
-  a rule says.
+  a rule says. Where the rules refuse anyway, the refusal is theirs.
 - An entity without a registry entry, such as a template switch or a
   generic thermostat written in YAML without a `unique_id`. Home Assistant
   does not say who provides it, so whether it acts on further entities
@@ -228,11 +230,16 @@ either, on the page and with a second press,
 Both are recorded like a change.
 
 The audit record of every tool call names its `decision` — `allow`, `ask`,
-`deny`, or the check that refused it before the rules (`halted`,
-`rate_limited`, `rules_broken`, `own_app`, `own_app_unknown`, `forwards`,
-`unregistered`,
-`rule_label`, …) — and under `rules` the ids of the rules that set the
-effect. Which rule set was in force is the last `rules` record before it.
+`deny`, or the check that refused it besides the rules — before them,
+whatever the call names (`halted`, `rate_limited`, `rules_broken`,
+`own_app_unknown`, `invalid_arguments`, …); where the rules would let the
+call go on (`own_app`, `forwards`, `unregistered`, and `unresolved` for a
+move into an area that cannot be placed); or in the plan of a change
+(`rule_label`, …) — and under
+`rules` the ids of the rules that set the effect. A refusal by the rules
+does not tell a client what Home Assistant holds about what it named: a
+group, an entity of the App, one without a registry entry and one that does
+not exist are refused alike. Which rule set was in force is the last `rules` record before it.
 
 ## Seeing what is in force
 
@@ -246,8 +253,10 @@ class of call that can name it: `read`, `control`, `configure:entity`,
 `configure:scene` for scenes, `configure:script` for scripts and
 `configure:automation` for automations. A cell gives
 the effect, the rules that set it, whether no rule matched, whether the
-minimum for locks raised it, and the check that stops the call before the
-rules (`own_app`, `forwards`, `unregistered`, `own_app_unknown`). Above the table,
+minimum for locks raised it, and the check that stops the call besides the
+rules: `own_app_unknown` before them, `own_app`, `forwards` and
+`unregistered` only where the rules would let the call go on — under no
+rule, a group or an entity of the App shows the rules' `deny`. Above the table,
 `list_runs` says whether a list that is filtered item by item, such as
 `states_get` or `entities_list`, runs for the client at all; a list that
 cannot be filtered, such as `logbook_events`, runs only where no rule

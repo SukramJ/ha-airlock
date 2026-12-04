@@ -482,12 +482,13 @@ const rulesBroken = "ha-airlock refuses every call: its rules are not the ones l
 type Verdict struct {
 	Effect rules.Effect
 	// Decision and Deciding go into the audit record. Decision is the
-	// effect, or the reason the call stopped before the rules were asked,
-	// such as "forwards" or "own_app".
+	// effect, or the reason the call stopped besides the rules: before
+	// they were asked, such as "own_app_unknown", or where they would have
+	// let it go on, such as "forwards" or "own_app".
 	Decision string
 	Deciding []string
 	// NoMatch and Raised are the engine's, as rules.Decision has them;
-	// false where the call stopped before the rules.
+	// false where the call stopped besides the rules.
 	NoMatch, Raised bool
 	// Refusal is the reason for the audit record; empty when the call may
 	// go on. Message is what the client is told.

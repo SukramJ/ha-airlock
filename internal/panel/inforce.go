@@ -54,8 +54,9 @@ func (a *API) caller(w http.ResponseWriter, id string) (rules.Caller, bool) {
 }
 
 // cell is what the gate decides for one class of call on one entity.
-// Stop names the reason a call stops before the rules, as the audit
-// record's decision names it; empty where the rules decided.
+// Stop names the reason a call stops besides the rules — before them, or
+// where they would let it go on — as the audit record's decision names
+// it; empty where the rules decided.
 type cell struct {
 	Effect  rules.Effect `json:"effect"`
 	Rules   []string     `json:"rules"`

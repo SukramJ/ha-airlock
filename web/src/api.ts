@@ -35,8 +35,9 @@ export function noticeText(n: Notice): string {
   return known(n.key) ? t(n.key, n.params) : n.key;
 }
 
-// stopText names in the page's language why a call stops before the rules:
-// the gate's decision as the audit record holds it. A decision the page
+// stopText names in the page's language why a call stops besides the rules
+// (before them, or where they would let it go on): the gate's decision as
+// the audit record holds it. A decision the page
 // does not know is shown as it came.
 export function stopText(stop: string): string {
   const key = `stop.${stop}`;
@@ -155,7 +156,8 @@ export interface ClientList {
 export type Effect = "allow" | "ask" | "deny";
 
 // The decision for one class of call on one entity. A set stop means the
-// call ends before the rules are read, and names why.
+// call ends besides the rules, before them or where they would let it go
+// on, and names why.
 export interface Cell {
   effect: Effect;
   rules?: string[] | null;

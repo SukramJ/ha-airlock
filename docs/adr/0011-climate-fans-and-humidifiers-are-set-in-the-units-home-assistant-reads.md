@@ -160,6 +160,12 @@ a unit that is not the call's own.
    the decision would rest on a command read no further than its handler,
    and on the list. It can come as an opening under its own record.
 
+   Since 0.45.1-dev `forwards`, `own_app` and a move into an area that
+   cannot be placed follow the same principle: each is told only where
+   the rules would let the call go on (`Decide`'s comment;
+   `TestOnlyEntitiesARuleSelectsAreControlled`,
+   `TestAMoveThatCannotBePlacedIsRefusedByTheRulesFirst`).
+
 6. **No lock minimum for this kind** (owner's decision 4). Climate
    devices and fans have no device class, so a minimum could only take a
    whole domain; a humidifier's two classes separate nothing dangerous.

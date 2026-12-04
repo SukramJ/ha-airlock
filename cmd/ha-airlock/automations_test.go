@@ -267,9 +267,9 @@ func TestServedAutomationWriteDecidesEveryEntityItNames(t *testing.T) {
 			"deny",
 			"actions[0].wait_for_trigger[0].entity_id",
 		},
-		"control denied":    {"actions", turnOn("light.denied"), "deny", "actions[0].target.entity_id"},
-		"control unmatched": {"actions", turnOn("light.unmatched"), "deny", "actions[0].target.entity_id"},
-		"control forwards":  {"actions", turnOn("light.g"), "forwards", "actions[0].target.entity_id"},
+		"control denied":        {"actions", turnOn("light.denied"), "deny", "actions[0].target.entity_id"},
+		"control unmatched":     {"actions", turnOn("light.unmatched"), "deny", "actions[0].target.entity_id"},
+		"control forwards":      {"actions", turnOn("light.g"), "forwards", "actions[0].target.entity_id"},
 		"control group no rule": {"actions", turnOn("light.g_free"), "deny", "actions[0].target.entity_id"},
 		"control own app": {
 			"actions",

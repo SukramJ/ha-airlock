@@ -631,6 +631,19 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- A refusal by the rules no longer tells a client what Home Assistant
+  holds about what it named: a group or another entity that acts on
+  further entities, an entity of ha-airlock's own App, and a move of an
+  entity into an area that cannot be placed (no registry entry, or an
+  area Home Assistant does not hold) are refused under no rule as an
+  entity that does not exist is, and recorded as `deny`. Where a rule
+  would let the call go on they still stop it, as `forwards`, `own_app`
+  and `unresolved` (0.45.1-dev).
+- The list of changes waits once, not once per object, for a Home
+  Assistant that does not answer when it checks which objects can be
+  forgotten.
+- An undo and a forget of one object no longer interleave: a forget
+  waits until the undo has read and written the object.
 - The list of changes offered an undo the server would refuse: a change
   whose object Home Assistant no longer held (measured on the owner's
   instance with 0.39.0-dev), one edited in Home Assistant since, or an

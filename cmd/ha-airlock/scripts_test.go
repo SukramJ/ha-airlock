@@ -208,16 +208,16 @@ func TestServedScriptWriteDecidesEveryEntityItNames(t *testing.T) {
 		decision, place    string
 		controlNotReadOnly bool
 	}{
-		"control denied":       {turnOn("light.denied"), "deny", "sequence[0].target.entity_id", true},
-		"control unmatched":    {turnOn("light.unmatched"), "deny", "sequence[0].target.entity_id", true},
-		"control forwards":     {turnOn("light.g"), "forwards", "sequence[0].target.entity_id", true},
+		"control denied":        {turnOn("light.denied"), "deny", "sequence[0].target.entity_id", true},
+		"control unmatched":     {turnOn("light.unmatched"), "deny", "sequence[0].target.entity_id", true},
+		"control forwards":      {turnOn("light.g"), "forwards", "sequence[0].target.entity_id", true},
 		"control group no rule": {turnOn("light.g_free"), "deny", "sequence[0].target.entity_id", true},
-		"control own app":      {map[string]any{"action": "switch.turn_on", "target": map[string]any{"entity_id": "switch.ha_airlock_running"}}, "own_app", "sequence[0].target.entity_id", true},
-		"read denied":          {stateIs("light.denied", "on"), "deny", "sequence[0].entity_id", false},
-		"read unmatched":       {stateIs("light.unmatched", "on"), "deny", "sequence[0].entity_id", false},
-		"read lock":            {stateIs("lock.x", "locked"), "lock_minimum", "sequence[0].entity_id", false},
-		"read unknown":         {stateIs("light.nowhere", "on"), "unknown_entity", "sequence[0].entity_id", false},
-		"read state as entity": {stateIs("light.allowed", "input_select.nowhere"), "unknown_entity", "sequence[0].state", false},
+		"control own app":       {map[string]any{"action": "switch.turn_on", "target": map[string]any{"entity_id": "switch.ha_airlock_running"}}, "own_app", "sequence[0].target.entity_id", true},
+		"read denied":           {stateIs("light.denied", "on"), "deny", "sequence[0].entity_id", false},
+		"read unmatched":        {stateIs("light.unmatched", "on"), "deny", "sequence[0].entity_id", false},
+		"read lock":             {stateIs("lock.x", "locked"), "lock_minimum", "sequence[0].entity_id", false},
+		"read unknown":          {stateIs("light.nowhere", "on"), "unknown_entity", "sequence[0].entity_id", false},
+		"read state as entity":  {stateIs("light.allowed", "input_select.nowhere"), "unknown_entity", "sequence[0].state", false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

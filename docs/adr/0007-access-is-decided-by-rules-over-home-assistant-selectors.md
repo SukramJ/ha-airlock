@@ -242,7 +242,11 @@ to the state it was shown against.
   (`homeassistant/components/hassio/entity.py:101-102`); `control` and
   every `configure` class are refused for it under every rule, reading is
   not. Its own Core user, its rule store and its kill switch are reached
-  by no tool.
+  by no tool. Since 0.45.1-dev the refusal names the App only where a rule
+  would let the call go on; where the rules refuse, the refusal is theirs,
+  so that it does not tell a client which entities are the App's
+  (`TestOnlyEntitiesARuleSelectsAreControlled`). The decision does not
+  move.
 - The kill switch, checked before the rules
   (`internal/gate/gate.go:244`), and rate limit, redaction and audit.
 - The catalogue. "Allow everything" allows what the catalogue has; there

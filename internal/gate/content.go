@@ -228,8 +228,9 @@ func readingAll(named content.Named) content.Named {
 // read once through core, the gate's own connection. In this order per
 // entity and use: the lock minimum, which holds in a reading position too
 // (ADR 0008, Throughout the configuration), an entity Home Assistant does
-// not know, and the rules, which also stop an entity that forwards and one
-// of ha-airlock's own App. One refusal refuses the write. What allows or asks is absorbed by the
+// not know, and the rules; where they would let the entity in, an entity
+// that forwards and one of ha-airlock's own App are stopped (Decide). One
+// refusal refuses the write. What allows or asks is absorbed by the
 // approval the write needs anyway; the entities come back with the rules
 // that decided them, for the owner.
 //

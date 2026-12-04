@@ -58,7 +58,7 @@ func TestCheckForgetAsksNothingMoreOnceHomeAssistantIsLate(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	var ids []string
+	ids := make([]string, 0, 2)
 	for _, key := range []string{"first", "second"} {
 		c, err := journal.Record(ctx, changes.Change{
 			Client: "client-a", Tool: "automation_update", Kind: string(catalog.KindAutomation),
