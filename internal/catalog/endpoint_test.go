@@ -42,6 +42,11 @@ func TestEndpointValidity(t *testing.T) {
 		{catalog.REST("GET", "/api/../config"), false},
 		{catalog.REST("GET", "/api/config?x=1"), false},
 		{catalog.REST("GET", "/api/config#x"), false},
+		// A service called over REST would pass beside the check of its
+		// target (ADR 0009).
+		{catalog.REST("POST", "/api/services/light/turn_on"), false},
+		{catalog.REST("POST", "/api/services/{key}"), false},
+		{catalog.REST("GET", "/api/services"), false},
 		{catalog.REST("GET", "/api/%2e%2e/config"), false},
 		{catalog.REST("GET", "/api/{key}/{key}"), false},
 		{catalog.REST("GET", "/api/x{key}"), false},

@@ -163,6 +163,10 @@ func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
 	if tool.Name == "entity_update" {
 		return `{"entity_id":"lock.front_door","name":"Front"}`, `{"entity_id":"front_door"}`, []string{"lock.front_door"}
 	}
+	if c, ok := controlCases[tool.Name]; ok {
+		entity := c.domain + ".kitchen"
+		return c.args(entity), c.args("lock.front_door"), []string{entity}
+	}
 	domain := tool.Name
 	for _, suffix := range []string{"_turn_on", "_turn_off", "_update", "_delete"} {
 		domain = strings.TrimSuffix(domain, suffix)
@@ -216,11 +220,11 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 			t.Errorf("tool %q names subjects but neither acts nor plans", tool.Name)
 		}
 	}
-	// The six control tools, sixteen helper updates and deletions, the
+	// The twelve control tools, sixteen helper updates and deletions, the
 	// area, label and entity updates, scene_get, scene_update, script_get,
 	// script_update, automation_get, automation_update, and the deletions
 	// of a scene, a script and an automation.
-	if named != 34 {
-		t.Errorf("%d tools name their subjects, want 34", named)
+	if named != 40 {
+		t.Errorf("%d tools name their subjects, want 40", named)
 	}
 }

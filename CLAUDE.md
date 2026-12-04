@@ -30,7 +30,7 @@ Assistant App: one container beside Core.
   the sidebar page through Ingress and, behind the owner's HTTPS reverse
   proxy, the OAuth 2.1 authorization server and the MCP endpoint. Every
   tool call passes `internal/gate`. The catalogue holds twenty-four read-only
-  tools (R0), six control tools (R1) and thirty-eight tools that change
+  tools (R0), twelve control tools (R1: switching, and the helpers' values of ADR 0009) and thirty-eight tools that change
   configuration (R2: the eight helper domains, areas, labels, the
   entity registry, scenes, scripts and automations, whose every entity is
   decided by the rules, ADR 0008, and which can be deleted and the

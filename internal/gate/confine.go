@@ -4,11 +4,14 @@
 package gate
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
+	"slices"
 	"sync"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
@@ -50,6 +53,9 @@ type confined struct {
 	// planning admits reads only: a plan is made before the approval
 	// and writes nothing.
 	planning bool
+	// targets are the entities the owner's rules decided for this call.
+	// A service call may name these and nothing else (ADR 0009).
+	targets []string
 
 	mu    sync.Mutex
 	first *UndeclaredError
@@ -69,9 +75,10 @@ const (
 // confine returns core confined to what tool declares. undo is true for
 // the work that takes a change back: the tool's Revert and the apply of
 // its plan. planning is true for a plan, the tool's Plan or Revert, which
-// may only read.
-func confine(core catalog.Core, tool *catalog.Tool, undo, planning bool) *confined {
-	return &confined{core: core, tool: tool.Name, endpoints: tool.Endpoints, undo: undo, planning: planning}
+// may only read. targets are the entities decided for the call; without
+// them no service call passes.
+func confine(core catalog.Core, tool *catalog.Tool, undo, planning bool, targets ...string) *confined {
+	return &confined{core: core, tool: tool.Name, endpoints: tool.Endpoints, undo: undo, planning: planning, targets: targets}
 }
 
 // end closes the tool's turn: whatever it sends later over a connection it
@@ -84,7 +91,8 @@ func (c *confined) end() {
 
 // Call passes a declared WebSocket command on and refuses every other.
 // For call_service, the service is read from the command's own domain and
-// service fields, exactly as Core reads them.
+// service fields, exactly as Core reads them, and the call must aim at the
+// decided entities only (aimsAt).
 //
 // The parameters are encoded once: what is checked is what is sent.
 func (c *confined) Call(ctx context.Context, command string, params, out any) error { //nolint:revive // command-specific JSON: any is the encoding/json contract
@@ -106,6 +114,9 @@ func (c *confined) Call(ctx context.Context, command string, params, out any) er
 	}
 	if !c.admits(func(e catalog.Endpoint) bool { return e.AdmitsCommand(command, domain, service) }) {
 		return c.refuse(request)
+	}
+	if command == "call_service" && !aimsAt(sent, c.targets) {
+		return c.refuse(request + " (aimed at other than the decided entities)")
 	}
 	if err := c.open(request, readsOnly(command)); err != nil {
 		return err
@@ -177,6 +188,90 @@ func (c *confined) sentAny() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.passed
+}
+
+// targetKeys are the keys by which Core finds the entities a service acts
+// on (helpers/config_validation.py:1384-1403 @640ddbbc619). Core merges the
+// target into the service data before the service reads either
+// (core.py:2995-2996), so in the service data they would name entities as
+// well.
+var targetKeys = []string{"entity_id", "device_id", "area_id", "floor_id", "label_id", "exclude"}
+
+// aimsAt reports whether a call_service command acts on the decided
+// entities and on nothing else: a target that holds entity_id and nothing
+// beside it, a list of entities each of which was decided, and service
+// data that names no target of its own. The command holds no key but
+// domain, service, target and service_data
+// (components/websocket_api/commands.py:347-352 @640ddbbc619);
+// return_response is one ha-airlock never sends. A key that occurs twice
+// is refused: which of the two Core reads is not ours to guess.
+//
+// This goes beyond what the gate checks before the call, that the entities
+// the tool states are the decided ones: here it is what is sent.
+func aimsAt(raw json.RawMessage, decided []string) bool {
+	command, ok := object(raw)
+	if !ok {
+		return false
+	}
+	for key := range command {
+		if key != "domain" && key != "service" && key != "target" && key != "service_data" {
+			return false
+		}
+	}
+	target, ok := object(command["target"])
+	if !ok || len(target) != 1 {
+		return false
+	}
+	var entities []string
+	if json.Unmarshal(target["entity_id"], &entities) != nil || len(entities) == 0 {
+		return false
+	}
+	for _, e := range entities {
+		if !slices.Contains(decided, e) {
+			return false
+		}
+	}
+	if data, sent := command["service_data"]; sent {
+		fields, ok := object(data)
+		if !ok {
+			return false
+		}
+		for _, key := range targetKeys {
+			if _, names := fields[key]; names {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// object reads raw as one JSON object, refusing a key that occurs twice.
+func object(raw json.RawMessage) (map[string]json.RawMessage, bool) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil || t != json.Delim('{') {
+		return nil, false
+	}
+	out := map[string]json.RawMessage{}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil, false
+		}
+		key, _ := t.(string)
+		if _, twice := out[key]; twice {
+			return nil, false
+		}
+		var value json.RawMessage
+		if dec.Decode(&value) != nil {
+			return nil, false
+		}
+		out[key] = value
+	}
+	if _, err := dec.Token(); err != nil {
+		return nil, false
+	}
+	_, err := dec.Token()
+	return out, errors.Is(err, io.EOF)
 }
 
 // serviceOf reads the domain and the service a call_service command names.

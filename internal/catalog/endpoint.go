@@ -4,6 +4,7 @@
 package catalog
 
 import (
+	"slices"
 	"strings"
 
 	"github.com/SukramJ/ha-airlock/internal/content"
@@ -138,8 +139,11 @@ func (e Endpoint) Valid() bool {
 		if e.method != strings.ToUpper(e.method) || e.method == "" {
 			return false
 		}
+		// A service called over REST would pass beside the check of its
+		// target, which reads the WebSocket command (ADR 0009); no tool
+		// declares one.
 		segments, ok := pathSegments(e.path)
-		return ok && len(segments) > 0
+		return ok && len(segments) > 0 && !slices.Equal(segments[:min(2, len(segments))], []string{"api", "services"})
 	default:
 		return false
 	}
