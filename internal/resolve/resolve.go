@@ -304,12 +304,18 @@ func (r *Registries) states(ctx context.Context) (map[string]state, error) {
 	return out, nil
 }
 
-// forwardingIntegrations act on other entities when theirs is controlled,
-// under the caller's context: a group forwards to its members
-// (components/group/switch.py:145-156 @78677c03648), switch_as_x to the
-// switch it wraps (switch_as_x/entity.py:141-160), a template entity runs
-// the actions the owner gave it (template/light.py:88, :649).
-var forwardingIntegrations = []string{"group", "switch_as_x", "template"}
+// forwardingIntegrations act on other entities when theirs is controlled: a
+// group forwards to its members (components/group/switch.py:145-156
+// @78677c03648), switch_as_x to the switch it wraps
+// (switch_as_x/entity.py:141-160), a template entity runs the actions the
+// owner gave it (template/light.py:88, :649). A generic thermostat or
+// hygrostat switches the heater, cooler or humidifier the owner gave it,
+// under a context without the caller's user or none, and keeps switching
+// it later from sensor events and timers
+// (components/generic_thermostat/climate.py:688-729,
+// components/generic_hygrostat/humidifier.py:433-463, :636-646
+// @640ddbbc619; ADR 0011).
+var forwardingIntegrations = []string{"generic_hygrostat", "generic_thermostat", "group", "switch_as_x", "template"}
 
 // Forwards reports whether controlling the entity acts on other entities
 // that were not decided: those of the integrations above, and an entity

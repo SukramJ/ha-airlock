@@ -184,6 +184,14 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		return map[string]any{"entity_id": "input_select.guests", "option": "Eco"}
 	case tool.Name == "cover_set_cover_position", tool.Name == "valve_set_valve_position":
 		return map[string]any{"entity_id": domain + ".guests", "position": 40}
+	case tool.Name == "climate_set_temperature":
+		return map[string]any{"entity_id": "climate.guests", "temperature": 20}
+	case tool.Name == "climate_set_hvac_mode":
+		return map[string]any{"entity_id": "climate.guests", "hvac_mode": "heat"}
+	case tool.Name == "climate_set_humidity", tool.Name == "humidifier_set_humidity":
+		return map[string]any{"entity_id": domain + ".guests", "humidity": 45}
+	case tool.Name == "fan_set_percentage":
+		return map[string]any{"entity_id": "fan.guests", "percentage": 40}
 	case tool.Tier == catalog.R1:
 		return map[string]any{"entity_id": domain + ".guests"}
 	case tool.Tier != catalog.R2:
@@ -226,6 +234,7 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.CoreResults["config/entity_registry/get"] = guestHelper
 			r.home.CoreResults["config/area_registry/list"] = "[" + kitchenArea + "]"
 			r.home.CoreResults["config/label_registry/list"] = labels
+			r.home.CoreResults["get_config"] = metricConfig
 			r.home.Mu.Unlock()
 			r.setRules(t, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
 				opens("label", everything), opens("entity", everything), opens("scene", everything), opens("script", everything),

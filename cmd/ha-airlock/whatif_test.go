@@ -133,6 +133,13 @@ func TestServedWhatIfSaysWhatTheGateRecords(t *testing.T) {
 			results: map[string]string{"input_boolean/list": `[]`},
 			tool:    "input_boolean_update", args: map[string]string{"entity_id": "input_boolean.x", "name": "Y"}, want: "ask",
 		},
+		// The forecast reads the unit the sentence needs, as the call does
+		// (ADR 0011).
+		"a temperature asks": {
+			rules: []string{rule("ask", local, `{"domains":["climate"]}`, "control", "ask")}, entity: "climate.x",
+			results: map[string]string{"get_config": metricConfig},
+			tool:    "climate_set_temperature", args: map[string]any{"entity_id": "climate.x", "temperature": 21}, want: "ask", approval: true,
+		},
 		"a list": {tool: "states_get", args: map[string][]string{"entity_ids": {"switch.x"}}, want: "allow", list: true},
 		"a list that hides the item": {
 			rules: []string{rule("hide", all, labelled, "read", "deny")},

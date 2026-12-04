@@ -55,6 +55,34 @@ func valueKinds() map[string]valueKind {
 			english: "Set cover.m10 to 40% open", de: "cover.m10 auf 40\u00a0% offen stellen",
 			data: `{"position":40}`, stateful: true, serviceInCore: "cover.set_cover_position", registryAnswer: entry("demo"),
 		},
+		"temperature": {
+			tool: "climate_set_temperature", entity: "climate.m11",
+			args:    map[string]any{"entity_id": "climate.m11", "temperature": json.Number("21.50")},
+			other:   map[string]any{"entity_id": "climate.m11", "temperature": json.Number("21.5")},
+			english: "Set climate.m11 to 21.50\u00a0°C", de: "climate.m11 auf 21,50\u00a0°C stellen",
+			data: `{"temperature":21.50}`, stateful: true, serviceInCore: "climate.set_temperature", registryAnswer: entry("demo"),
+		},
+		"mode": {
+			tool: "climate_set_hvac_mode", entity: "climate.m11",
+			args:    map[string]any{"entity_id": "climate.m11", "hvac_mode": "heat"},
+			other:   map[string]any{"entity_id": "climate.m11", "hvac_mode": "off"},
+			english: "Set climate.m11 to the mode Heat", de: "climate.m11 auf den Modus Heizen stellen",
+			data: `{"hvac_mode":"heat"}`, stateful: true, serviceInCore: "climate.set_hvac_mode", registryAnswer: entry("demo"),
+		},
+		"speed": {
+			tool: "fan_set_percentage", entity: "fan.m11",
+			args:    map[string]any{"entity_id": "fan.m11", "percentage": 40},
+			other:   map[string]any{"entity_id": "fan.m11", "percentage": 0},
+			english: "Set fan.m11 to 40% speed", de: "fan.m11 auf 40\u00a0% Geschwindigkeit stellen",
+			data: `{"percentage":40}`, stateful: true, serviceInCore: "fan.set_percentage", registryAnswer: entry("demo"),
+		},
+		"humidity": {
+			tool: "humidifier_set_humidity", entity: "humidifier.m11",
+			args:    map[string]any{"entity_id": "humidifier.m11", "humidity": 45},
+			other:   map[string]any{"entity_id": "humidifier.m11", "humidity": 46},
+			english: "Set humidifier.m11 to 45% humidity", de: "humidifier.m11 auf 45\u00a0% Luftfeuchtigkeit stellen",
+			data: `{"humidity":45}`, stateful: true, serviceInCore: "humidifier.set_humidity", registryAnswer: entry("mqtt"),
+		},
 		"none": {
 			tool: "counter_increment", entity: "counter.m8",
 			args:    map[string]any{"entity_id": "counter.m8"},
@@ -63,6 +91,15 @@ func valueKinds() map[string]valueKind {
 		},
 	}
 }
+
+// metricConfig and usConfig are what get_config answers on an instance in
+// °C and in °F: the unit system, and a location beside it that the gate
+// never decodes (core_config.py:690-716, util/unit_system.py:214-225
+// @640ddbbc619).
+const (
+	metricConfig = `{"latitude":52.5,"longitude":13.4,"unit_system":{"length":"km","temperature":"°C","volume":"L"},"location_name":"Home"}`
+	usConfig     = `{"latitude":52.5,"longitude":13.4,"unit_system":{"length":"mi","temperature":"°F","volume":"gal"},"location_name":"Home"}`
+)
 
 // platformKey is the integration in a registry entry.
 var platformKey = regexp.MustCompile(`"platform":"[a-z_]+"`)
@@ -90,7 +127,7 @@ func TestServedValueIsShownAsItIsSent(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r := startServer(t, `{"public_url":"`+publicURL+`"}`)
-			r.put(map[string]string{"config/entity_registry/get": k.registryAnswer})
+			r.put(map[string]string{"config/entity_registry/get": k.registryAnswer, "get_config": metricConfig})
 			r.setRules(t, readEverything, controlAirlock)
 			accessToken := r.authorize(t, "local")
 
@@ -163,7 +200,7 @@ func TestServedValueToolsFollowEveryDecision(t *testing.T) {
 			t.Run(name+"/"+d.name, func(t *testing.T) {
 				t.Parallel()
 				r := startServer(t, `{"public_url":"`+publicURL+`"}`)
-				r.put(map[string]string{"config/entity_registry/get": k.registryAnswer})
+				r.put(map[string]string{"config/entity_registry/get": k.registryAnswer, "get_config": metricConfig})
 				set := []string{readEverything}
 				if d.rule != "" {
 					set = append(set, d.rule)
@@ -202,7 +239,7 @@ func TestServedValueToolOnAForwardingEntityIsRefused(t *testing.T) {
 			if forwarding == k.registryAnswer {
 				t.Fatalf("the case names no integration: %s", k.registryAnswer)
 			}
-			r.put(map[string]string{"config/entity_registry/get": forwarding})
+			r.put(map[string]string{"config/entity_registry/get": forwarding, "get_config": metricConfig})
 			r.setRules(t, readEverything, controlEverything)
 			accessToken := r.authorize(t, "local")
 
@@ -291,4 +328,153 @@ func TestServedControlToolActsOnlyOnTheDecidedEntity(t *testing.T) {
 	if slices.ContainsFunc(r.approvals(t), func(w waitingCall) bool { return w.Tool == "input_number_set_value" }) {
 		t.Fatal("a refused call waits for an approval")
 	}
+}
+
+// A temperature is approved in the unit Home Assistant reads it in: the
+// gate reads the unit at every call, says it in the sentence, records it
+// and binds the approval to it. An approval of 21.5 °C does not run once
+// the instance is in °F; the call waits again, stated in °F. A unit the
+// gate cannot read, or does not know, stops the call before anything
+// waits or is sent (ADR 0011).
+func TestServedTemperatureIsApprovedWithTheInstancesUnit(t *testing.T) {
+	t.Parallel()
+	args := map[string]any{"entity_id": "climate.m11", "temperature": json.Number("21.5")}
+	climate := `{"labels":["airlock"],"platform":"demo","name":null,"original_name":"Test"}`
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	r.put(map[string]string{"config/entity_registry/get": climate, "get_config": metricConfig})
+	r.setRules(t, readEverything, controlAirlock)
+	accessToken := r.authorize(t, "local")
+
+	if text, _ := r.callToolWith(t, accessToken, "climate_set_temperature", args); !strings.HasPrefix(text, "NOT RUN YET") {
+		t.Fatalf("the call did not wait: %s", text)
+	}
+	waiting := r.approvals(t)
+	if len(waiting) != 1 || waiting[0].Summary != "Set climate.m11 to 21.5 °C" {
+		t.Fatalf("the page shows %+v", waiting)
+	}
+	if facts := r.lastFacts(t, "climate_set_temperature"); facts != "temperature_unit=°C" {
+		t.Errorf("the record holds the facts %q", facts)
+	}
+	r.put(map[string]string{"get_config": usConfig})
+	if got := r.decide(t, waiting[0].ID, true); got.status != http.StatusOK {
+		t.Fatalf("approve: status %d: %s", got.status, got.body)
+	}
+	text, _ := r.callToolWith(t, accessToken, "climate_set_temperature", args)
+	if !strings.HasPrefix(text, "NOT RUN YET") || len(serviceCalls(r.home, "climate.set_temperature")) != 0 {
+		t.Fatalf("the approval in °C ran in °F: %s", text)
+	}
+	if again := r.approvals(t); len(again) != 1 || again[0].Summary != "Set climate.m11 to 21.5 °F" {
+		t.Fatalf("the page shows %+v, want the call stated in °F", again)
+	}
+
+	for name, answer := range map[string]func(){
+		"unreadable": func() { r.home.CoreFail = map[string]string{"get_config": "unknown_error"} },
+		"kelvin": func() {
+			r.home.CoreFail = nil
+			r.home.CoreResults["get_config"] = `{"unit_system":{"temperature":"K"}}`
+		},
+	} {
+		r.home.Mu.Lock()
+		answer()
+		r.home.Mu.Unlock()
+		other := map[string]any{"entity_id": "climate.m11", "temperature": json.Number("19")}
+		text, isError := r.callToolWith(t, accessToken, "climate_set_temperature", other)
+		decision, _, _ := r.lastRecord(t, "climate_set_temperature")
+		if !isError || decision != "unresolved" || len(r.approvals(t)) != 1 || len(serviceCalls(r.home, "climate.set_temperature")) != 0 {
+			t.Errorf("%s: isError %t, decision %q, %d waiting: %s", name, isError, decision, len(r.approvals(t)), text)
+		}
+	}
+}
+
+// Only a tool that declares the unit makes the gate read it, and no
+// tool's own code reads it: the confined connection refuses get_config
+// to every handler (TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare).
+func TestServedToolWithoutAFactReadsNoConfiguration(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	r.put(map[string]string{
+		"config/entity_registry/get": `{"labels":["airlock"],"platform":"demo","name":null,"original_name":"Test"}`,
+		"get_config":                 metricConfig,
+	})
+	r.setRules(t, readEverything, controlEverything)
+	accessToken := r.authorize(t, "local")
+	for _, call := range []struct {
+		tool string
+		args map[string]any
+	}{
+		{"climate_set_hvac_mode", map[string]any{"entity_id": "climate.m11", "hvac_mode": "heat"}},
+		{"fan_set_percentage", map[string]any{"entity_id": "fan.m11", "percentage": 40}},
+		{"climate_turn_off", map[string]any{"entity_id": "climate.m11"}},
+	} {
+		if text, isError := r.callToolWith(t, accessToken, call.tool, call.args); isError {
+			t.Fatalf("%s: %s", call.tool, text)
+		}
+	}
+	r.home.Mu.Lock()
+	read := slices.Contains(r.home.CoreCommands, "get_config")
+	r.home.Mu.Unlock()
+	if read {
+		t.Fatal("the gate read the configuration for a tool that does not declare it")
+	}
+	if _, isError := r.callToolWith(t, accessToken, "climate_set_temperature", map[string]any{"entity_id": "climate.m11", "temperature": 20}); isError {
+		t.Fatal("climate_set_temperature refused")
+	}
+	r.home.Mu.Lock()
+	read = slices.Contains(r.home.CoreCommands, "get_config")
+	r.home.Mu.Unlock()
+	if !read {
+		t.Fatal("the gate did not read the unit for climate_set_temperature")
+	}
+}
+
+// The integrations whose climate, humidifier or fan acts on other
+// entities are stopped as forwarding: a generic thermostat or hygrostat
+// switches the device the owner gave it, a fan group its members
+// (ADR 0011).
+func TestServedThermostatsAndFanGroupsAreRefusedAsForwarding(t *testing.T) {
+	t.Parallel()
+	for platform, call := range map[string]struct {
+		tool, service string
+		args          map[string]any
+	}{
+		"generic_thermostat": {"climate_set_temperature", "climate.set_temperature", map[string]any{"entity_id": "climate.m11", "temperature": 20}},
+		"generic_hygrostat":  {"humidifier_turn_on", "humidifier.turn_on", map[string]any{"entity_id": "humidifier.m11"}},
+		"group":              {"fan_set_percentage", "fan.set_percentage", map[string]any{"entity_id": "fan.m11", "percentage": 40}},
+	} {
+		t.Run(platform, func(t *testing.T) {
+			t.Parallel()
+			r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+			r.put(map[string]string{
+				"config/entity_registry/get": `{"labels":["airlock"],"platform":"` + platform + `","name":null,"original_name":"Test"}`,
+				"get_config":                 metricConfig,
+			})
+			r.setRules(t, readEverything, controlEverything)
+			accessToken := r.authorize(t, "local")
+			text, isError := r.callToolWith(t, accessToken, call.tool, call.args)
+			if decision, _, _ := r.lastRecord(t, call.tool); !isError || decision != "forwards" || len(serviceCalls(r.home, call.service)) != 0 {
+				t.Fatalf("isError %t, decision %q: %s", isError, decision, text)
+			}
+		})
+	}
+}
+
+// lastFacts returns what the last record of a call of the tool holds of
+// the facts the gate read for it.
+func (r *running) lastFacts(t *testing.T, tool string) string {
+	t.Helper()
+	facts := ""
+	for line := range strings.Lines(r.auditText(t)) {
+		var rec struct {
+			Entry struct {
+				Event, Tool, Facts string
+			}
+		}
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Entry.Event == "tool_call" && rec.Entry.Tool == tool {
+			facts = rec.Entry.Facts
+		}
+	}
+	return facts
 }
