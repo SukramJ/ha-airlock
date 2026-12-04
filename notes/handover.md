@@ -3,6 +3,21 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.45.3-dev planned (the administrator's turn, one check, one read)
+
+- Fable's plan: `notes/journal-lows-plan.md`. PR 1 (0.45.3-dev): low 4
+  (`CheckForget` folded into `CheckUndo`, one `late`), low 3 (`admin` a
+  turn waited for with ctx and one timeout, `ErrBusy`), the move (the
+  entity's entry read once per decision). Guards G1–G4, §4.
+- Owner's decisions (§9), all as recommended: one read; one timeout then
+  busy; ADR 0012 for every act that writes, R1 included (slice 2);
+  Confirm for the pinned deletion (slice 3); the written card's timeouts
+  (`gate/written.go:262`, `:279`) in their own small PR after PR 1.
+- Not measurable on the test instance: the timeouts and the race; only
+  low 4's unchanged offers (§5).
+- **Next**: PR 1 per plan §8, in a fresh session (Opus coordinates;
+  low 3 and the move are security paths, built in the session itself).
+
 ## 2026-12-04 — 0.45.2-dev merged (#182) and measured
 
 - **Measured** on the test instance (plan §4, *Measured* in
