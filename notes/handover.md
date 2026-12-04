@@ -3,6 +3,20 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.45.2-dev planned (L-d, lows 1 and 2)
+
+- Fable's plan: `notes/area-leak-plan.md`. An area id the registry does
+  not hold is decided by its id alone (`resolve.NotHeld`, a typed error
+  carrying the id-alone target); `Decide` holds it behind the rules,
+  `unplaced` goes. Only `area_update` names an area as subject; the
+  destination of `entity_update` is low 1. Low 2 falls out (every other
+  read error stops in front).
+- Owner decided (wizard) all three as recommended: ADR 0007 paragraph,
+  low 2 in, code stays `unresolved` (patch).
+- **Next**: build in a fresh session on `fix/area-leak`, test-first
+  (G1–G5, plan §5; G4's stop condition), first check the plan's
+  *Unverified* list; then measure plan §4 (control on 0.45.1-dev first).
+
 ## 2026-12-04 — 0.45.1-dev merged and measured
 
 - PR #179 merged. **Measured on the test instance** (plan §5,
