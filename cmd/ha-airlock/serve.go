@@ -42,6 +42,14 @@ import (
 // toolTimeout bounds one tool's work in Home Assistant.
 const toolTimeout = 30 * time.Second
 
+// timeout is the environment's tool timeout, toolTimeout where none is set.
+func (e *environment) timeout() time.Duration {
+	if e.toolTimeout > 0 {
+		return e.toolTimeout
+	}
+	return toolTimeout
+}
+
 // sweepEvery is how often expired approvals are looked for.
 const sweepEvery = 20 * time.Second
 
@@ -316,13 +324,9 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	approvals := approval.New(auditLog, notice, env.now)
 	a.sweep = approvals.Sweep
 	tools := env.tools
-	timeout := env.toolTimeout
-	if timeout <= 0 {
-		timeout = toolTimeout
-	}
 	g := gate.New(gate.Config{
 		Audit: auditLog, Core: core, Tools: tools,
-		Timeout: timeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
+		Timeout: env.timeout(), Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
 		Rules: ruleSet, App: slug, Now: env.now,
 	})
 	watcher, err := watch.Open(watch.Config{
