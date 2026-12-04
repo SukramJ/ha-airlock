@@ -623,6 +623,7 @@ type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
 func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.TargetKind, reg Registry, ids []string, locate Resolver) Verdict {
 	reads := class == rules.Read || class == rules.Diagnose
 	var targets []rules.Target
+	unregistered := ""
 	for _, id := range ids {
 		before, moved, err := locate(id)
 		if err != nil {
@@ -640,6 +641,9 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 			return stop("forwards", id+" acts on other entities when it is controlled",
 				"ha-airlock does not control groups or other entities that act on further entities")
 		}
+		if class == rules.Control && unregistered == "" && before.Kind == rules.TargetEntity && !before.InRegistry {
+			unregistered = id
+		}
 		// No rule opens ha-airlock's own App to control or configuration
 		// (ADR 0007, What no rule opens).
 		if of == rules.TargetEntity && !reads {
@@ -654,7 +658,19 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 			}
 		}
 	}
-	return judged(rules.Decide(set, caller, class, targets), ids)
+	v := judged(rules.Decide(set, caller, class, targets), ids)
+	// An entity that the entity registry does not hold is known only by
+	// its state, which does not say who provides it: a template entity or
+	// a generic thermostat written in YAML without a unique_id runs actions
+	// on entities no rule was asked about and lists no members (ADR 0011).
+	// It is stopped where the rules would let the call go on, so that a
+	// refusal by the rules still does not tell the client whether an
+	// entity exists.
+	if unregistered != "" && v.Effect != rules.Deny {
+		return stop("unregistered", unregistered+" has no entry in Home Assistant's entity registry, so what it acts on cannot be read",
+			"ha-airlock does not control an entity that Home Assistant's entity registry does not hold")
+	}
+	return v
 }
 
 // listVerdict decides a listed read before it runs, from the rules alone:

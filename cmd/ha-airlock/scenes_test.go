@@ -32,7 +32,8 @@ func sceneEntity(id, platform, device, area, class string, labels ...string) str
 
 // sceneEntities are the registry entries the scene tests know, by entity:
 // light.g has none, it is a light group that lists its members in its
-// state.
+// state; light.yaml has none and lists no members, as a template light
+// written in YAML without a unique_id.
 func sceneEntities(allowedArea string) map[string]string {
 	return map[string]string{
 		"light.allowed":             sceneEntity("light.allowed", "demo", "null", allowedArea, "null", "airlock"),
@@ -46,6 +47,7 @@ func sceneEntities(allowedArea string) map[string]string {
 		"group.x":                   sceneEntity("group.x", "group", "null", "null", "null", "airlock"),
 		"switch.ha_airlock_running": sceneEntity("switch.ha_airlock_running", "hassio", `"app"`, "null", "null", "airlock"),
 		"light.g":                   "null",
+		"light.yaml":                "null",
 	}
 }
 
@@ -74,12 +76,16 @@ const (
 		`"subject":{"entities":["light.denied"]},"except":{},"classes":["control"],"effect":"deny"}`
 	cellarDenied = `{"id":"deny-cellar","name":"Deny cellar","enabled":true,"clients":{},` +
 		`"subject":{"areas":["cellar"]},"except":{},"classes":["control"],"effect":"deny"}`
+	// yamlAllowed lets every client control light.yaml, which has no
+	// registry entry: only the registry stop refuses it (ADR 0011).
+	yamlAllowed = `{"id":"allow-yaml","name":"Allow yaml","enabled":true,"clients":{},` +
+		`"subject":{"entities":["light.yaml"]},"except":{},"classes":["control"],"effect":"allow"}`
 	cellarArea = `{"area_id":"cellar","name":"Cellar","icon":null,"floor_id":null,"aliases":[],"picture":null,` +
 		`"labels":[],"temperature_entity_id":null,"humidity_entity_id":null,"created_at":1,"modified_at":1}`
 )
 
 // sceneRules is the rule set of the scene tests.
-var sceneRules = []string{readEverything, opens("scene", everything), sceneControl, sceneDenied, cellarDenied}
+var sceneRules = []string{readEverything, opens("scene", everything), sceneControl, sceneDenied, cellarDenied, yamlAllowed}
 
 // startSceneServer starts the server with the scene store holding the
 // given scenes by key, and the registries of the scene tests.
@@ -95,7 +101,7 @@ func startSceneServer(t *testing.T, stored map[string]string, change func(*envir
 		`"identifiers":[["hassio","` + provisiontest.AppSlug + `"]]}]`
 	r.home.CoreResults["config/area_registry/list"] = "[" + cellarArea + "]"
 	r.home.CoreResults["get_states"] = `[{"entity_id":"light.g","state":"on","attributes":{"entity_id":["light.allowed"]}},` +
-		`{"entity_id":"light.allowed","state":"on","attributes":{}}]`
+		`{"entity_id":"light.allowed","state":"on","attributes":{}},{"entity_id":"light.yaml","state":"on","attributes":{}}]`
 	r.home.Mu.Unlock()
 	r.setRules(t, sceneRules...)
 	accessToken = r.authorize(t, "local")
@@ -183,6 +189,7 @@ func TestServedSceneWriteDecidesEveryEntityItNames(t *testing.T) {
 		"scene.x":                   "content_refused",
 		"group.x":                   "content_refused",
 		"light.g":                   "forwards",
+		"light.yaml":                "unregistered",
 		"switch.ha_airlock_running": "own_app",
 	} {
 		t.Run(entity, func(t *testing.T) {

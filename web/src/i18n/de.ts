@@ -479,6 +479,7 @@ export const de: Record<keyof typeof en, string> = {
   "stop.own_app_unknown": "die eigenen Entitäten der App lassen sich nicht unterscheiden",
   "stop.own_app": "die Entität gehört zur App von ha-airlock selbst",
   "stop.forwards": "die Entität wirkt beim Steuern auf andere Entitäten",
+  "stop.unregistered": "die Entität hat keinen Eintrag in der Entitäten-Registry von Home Assistant, daher ist nicht lesbar, worauf sie wirkt",
   "stop.invalid_arguments": "die Argumente sind nicht gültig",
   "stop.unresolved": "die Betroffenen konnten nicht gelesen werden",
   "stop.shape_mismatch": "das Ergebnis hat nicht die erklärte Form",

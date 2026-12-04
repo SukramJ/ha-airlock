@@ -480,6 +480,7 @@ export const en = {
   "stop.own_app_unknown": "the App's own entities cannot be told apart",
   "stop.own_app": "the entity belongs to ha-airlock's own App",
   "stop.forwards": "the entity acts on other entities when it is controlled",
+  "stop.unregistered": "the entity has no entry in Home Assistant's entity registry, so what it acts on cannot be read",
   "stop.invalid_arguments": "the arguments are not valid",
   "stop.unresolved": "the subjects could not be read",
   "stop.shape_mismatch": "the result does not have the declared shape",
