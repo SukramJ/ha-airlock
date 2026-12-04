@@ -233,3 +233,106 @@ func TestWrittenUnderListsWhatADraftDecidesOtherwise(t *testing.T) {
 		t.Fatalf("Home Assistant was sent %v", sent)
 	}
 }
+
+// editorSilent is a Home Assistant whose WebSocket commands answer with
+// nothing and whose REST requests never answer: the entity registry is
+// read, the automation editor is silent.
+type editorSilent struct{ silentCore }
+
+func (c *editorSilent) Call(context.Context, string, any, any) error { return nil }
+
+// snapshotSilent is a Home Assistant whose automation editor holds every
+// object as ha-airlock left it, whose entity registry lists each under its
+// key, and which answers no other WebSocket command: every item is located
+// and as left, and the registries' snapshot never comes.
+type snapshotSilent struct{ silentCore }
+
+func (c *snapshotSilent) Call(ctx context.Context, command string, body, out any) error {
+	if command == "config/entity_registry/list" {
+		return json.Unmarshal([]byte(`[
+			{"entity_id":"automation.first","platform":"automation","unique_id":"first"},
+			{"entity_id":"automation.second","platform":"automation","unique_id":"second"}]`), out)
+	}
+	return c.silentCore.Call(ctx, command, body, out)
+}
+
+func (c *snapshotSilent) Do(_ context.Context, _, _, key string, _, out any) error { //nolint:revive // the catalog.Core contract
+	c.mu.Lock()
+	c.keys = append(c.keys, key)
+	c.mu.Unlock()
+	return json.Unmarshal([]byte(`{"id":"`+key+`","alias":"B"}`), out)
+}
+
+// The card of what ha-airlock wrote waits for Home Assistant once, for
+// all its items together, by the gate's own bound and not the page's:
+// whichever read Home Assistant leaves unanswered, the card returns after
+// one timeout, every item undecided, and once it is late the items after
+// are not asked. A deletion whose object Home Assistant was not asked
+// about in time is undecided too, never left out: the editor may hold it
+// again, and then it runs.
+func TestTheWrittenCardWaitsOnceForHomeAssistant(t *testing.T) {
+	t.Parallel()
+	const timeout = 400 * time.Millisecond
+	for _, c := range []struct {
+		name     string
+		core     interface{ asked() []string }
+		deletion bool
+		asked    []string
+	}{
+		{"entity registry silent", &silentCore{}, false, nil},
+		{"editor silent", &editorSilent{}, false, []string{"first"}},
+		{"snapshot silent", &snapshotSilent{}, false, []string{"first", "second"}},
+		{"editor silent on a deletion", &editorSilent{}, true, []string{"first"}},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			keys := []string{"first", "second"}
+			if c.deletion {
+				keys = keys[:1]
+			}
+			log, journal, _ := standingAutomations(t, keys...)
+			if c.deletion {
+				deleteAutomation(t, journal, "first")
+			}
+			g := gate.New(gate.Config{
+				Audit: log, Core: c.core.(catalog.Core), Tools: catalog.All(), Timeout: timeout, Journal: journal,
+				Rules: &testRules{set: defaultRules()}, App: testSlug,
+			})
+			ctx, cancel := context.WithTimeout(context.Background(), 5*timeout)
+			defer cancel()
+
+			start := time.Now()
+			items := g.Written(ctx, defaultRules(), localCaller)
+			if took := time.Since(start); took >= timeout*3/2 {
+				t.Errorf("the card took %v; want one timeout of %v", took, timeout)
+			}
+			if len(items) != len(keys) {
+				t.Fatalf("items = %+v; want one for each of %v", items, keys)
+			}
+			for _, it := range items {
+				if it.State != gate.WrittenUndecided {
+					t.Errorf("%s is %q while Home Assistant does not answer; want undecided", it.Key, it.State)
+				}
+			}
+			if asked := c.core.asked(); !slices.Equal(asked, c.asked) {
+				t.Errorf("the editor was asked for %v; want %v", asked, c.asked)
+			}
+		})
+	}
+}
+
+// deleteAutomation records the deletion of the named automation, made.
+func deleteAutomation(t *testing.T, journal *changes.Journal, key string) {
+	t.Helper()
+	ctx := context.Background()
+	c, err := journal.Record(ctx, changes.Change{
+		Client: "client-a", Tool: "automation_delete", Kind: string(catalog.KindAutomation),
+		Object: "automation." + key, Key: key, Before: json.RawMessage(`{"id":"` + key + `","alias":"B"}`),
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := journal.Settle(ctx, c.ID, c.Object, "", nil); err != nil {
+		t.Fatal(err)
+	}
+}

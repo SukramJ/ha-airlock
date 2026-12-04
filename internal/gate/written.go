@@ -42,6 +42,11 @@ const (
 // today allows it anything.
 var ErrClientUnknown = errors.New("the client has no approved grant")
 
+// errWrittenLate is the reason of an item the card did not ask Home
+// Assistant about, because Home Assistant had not answered in time for an
+// item before it.
+var errWrittenLate = errors.New("home assistant did not answer in time; not read")
+
 // Written is one object of a kind that acts that ha-airlock wrote and that
 // still stands, with what a repeated write of its present state would meet
 // (ADR 0008, The page).
@@ -240,11 +245,16 @@ type writtenPending struct {
 
 // readWritten reads, through a Core that passes reading commands only,
 // what Home Assistant holds of every standing change of a kind that acts,
-// and the registries for all of them. Nil where no journal is wired.
+// and the registries for all of them. Nil where no journal is wired. The
+// whole reading has the gate's timeout, whatever its caller allows: once
+// Home Assistant has not answered in it, the items after are not asked and
+// are undecided, so that the card waits for one timeout, not one per item.
 func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (rules.Caller, error)) *writtenRead {
 	if g.journal == nil {
 		return nil
 	}
+	ctx, cancel := context.WithTimeout(ctx, g.timeout)
+	defer cancel()
 	list := g.journal.List()
 	slices.Reverse(list) // oldest first, as Standing reads it
 	standing := changes.Standing(list, func(c *changes.Change) bool { return catalog.Kind(c.Kind).Acts() })
@@ -257,12 +267,14 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 		// with its undo, which makes the change before it stand again. An
 		// object the editor holds again under the key — a deletion whose
 		// answer was lost and did not land, an undo whose confirmation
-		// failed — runs, and is listed and decided under the deletion.
-		if c.Deletion() {
-			runCtx, cancel := context.WithTimeout(ctx, g.timeout)
-			plan, _, err := g.undoPlan(runCtx, read.core, c)
-			cancel()
-			if !errors.Is(err, ErrChangedSince) || plan.Before == nil {
+		// failed — runs, and is listed and decided under the deletion. One
+		// Home Assistant did not answer about in time may be such an object:
+		// it is undecided, never left out.
+		late := ctx.Err() != nil
+		if c.Deletion() && !late {
+			plan, _, err := g.undoPlan(ctx, read.core, c)
+			late = ctx.Err() != nil
+			if !late && (!errors.Is(err, ErrChangedSince) || plan.Before == nil) {
 				continue
 			}
 		}
@@ -270,15 +282,17 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 			Kind: c.Kind, Object: c.Object, Key: c.Key, Change: c.ID, Time: c.Time, Client: c.Client, Tool: c.Tool,
 			Held: c.Held(), Creation: len(c.Before) == 0,
 		}
+		if late {
+			read.items = append(read.items, undecided(item, errWrittenLate))
+			continue
+		}
 		if err := read.locate(ctx, &item); err != nil {
 			read.items = append(read.items, undecided(item, err))
 			continue
 		}
 		// What an undo would find, by the undo's own check: the card and
 		// the undo cannot disagree on whether the object is as left.
-		runCtx, cancel := context.WithTimeout(ctx, g.timeout)
-		plan, _, err := g.undoPlan(runCtx, read.core, c)
-		cancel()
+		plan, _, err := g.undoPlan(ctx, read.core, c)
 		switch {
 		case errors.Is(err, ErrGone):
 			// The editor's file no longer holds the object. That alone does
