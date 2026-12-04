@@ -8,7 +8,11 @@
 // Every decision reads afresh: a write is never decided from a cache. A
 // read that fails refuses, it does not resolve to a target with less in
 // it, because a target that lacks its device or area would slip past a
-// rule that denies that device or area.
+// rule that denies that device or area. The one exception is what a call
+// names that Home Assistant does not hold, an area id as the subject or as
+// where an entity moves: it resolves to its id alone with a NotHeld error,
+// so that the rules decide it as they decide an entity without a registry
+// entry, and a caller that does not know NotHeld refuses it as any error.
 package resolve
 
 import (
@@ -147,6 +151,17 @@ type entry struct {
 	UniqueID json.RawMessage `json:"unique_id"`
 }
 
+// NotHeld reports that Home Assistant does not hold what a call names: an
+// area id the area registry does not hold, as the subject or as where the
+// call moves an entity, or an entity without a registry entry that the call
+// moves. The target returned with it is what the rules can still decide
+// on, the zero target where there is none. A caller that does not know
+// NotHeld treats it as any error and refuses the call; one that does lets
+// the rules decide the target and refuses the call after them.
+type NotHeld struct{ reason string }
+
+func (n *NotHeld) Error() string { return n.reason }
+
 // Placement is what a call sets that a selector reads. A nil field is not
 // set by the call. An empty string clears it: for an entity's area that
 // means the entity follows its device's area again.
@@ -171,7 +186,7 @@ func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (
 	switch {
 	case errors.As(err, &command) && command.Code == "not_found":
 		if p.Area != nil {
-			return rules.Target{}, fmt.Errorf("%s has no registry entry and cannot be placed in an area", id)
+			return rules.Target{}, &NotHeld{id + " has no registry entry and cannot be placed in an area"}
 		}
 		states, err := r.states(ctx)
 		if err != nil {
@@ -242,7 +257,17 @@ func (r *Registries) registered(id string, e entry, p Placement) (rules.Target, 
 	}
 	if areaID != "" {
 		a, ok := r.areas[areaID]
-		if !ok {
+		switch {
+		case !ok && p.Area != nil && *p.Area == areaID:
+			// The call names the area: the entity is placed in it by its
+			// id, with no floor and no labels of the area.
+			t.Area = areaID
+			t.Labels = unique(t.Labels)
+			return t, &NotHeld{"there is no area " + areaID + " to place " + t.ID + " in"}
+		case !ok:
+			// Where the entity is now is not the call's choice. Without
+			// that area's floor and labels it would slip past a rule over
+			// them.
 			return rules.Target{}, fmt.Errorf("the area %s of %s is not in the area registry", areaID, t.ID)
 		}
 		t.Area, t.Floor = a.ID, deref(a.FloorID)
@@ -366,13 +391,18 @@ func (r *Registries) Area(id string) (rules.Target, error) {
 }
 
 // AreaPlaced resolves an area as it would be after a call that sets what
-// the placement holds. An empty id is an area that a call creates.
+// the placement holds. An empty id is an area that a call creates; an id
+// the area registry does not hold resolves to the id and the placement's
+// floor, with a NotHeld error.
 func (r *Registries) AreaPlaced(id string, p Placement) (rules.Target, error) {
 	t := rules.Target{Kind: rules.TargetArea, ID: id}
 	if id != "" {
 		a, ok := r.areas[id]
 		if !ok {
-			return rules.Target{}, fmt.Errorf("there is no area %s", id)
+			if p.Floor != nil {
+				t.Floor = *p.Floor
+			}
+			return t, &NotHeld{"there is no area " + id}
 		}
 		t.Floor, t.Labels = deref(a.FloorID), slices.Clone(a.Labels)
 	}

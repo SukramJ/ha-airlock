@@ -91,7 +91,6 @@ func house() *home {
 			"switch.plug": `{"device_id": "plug", "area_id": null, "labels": ["mine"], "device_class": null,
 				"original_device_class": "outlet", "platform": "zha", "entity_category": null}`,
 			"switch.moved":   `{"device_id": "plug", "area_id": "attic", "labels": [], "platform": "zha"}`,
-			"switch.lost":    `{"device_id": null, "area_id": "gone", "labels": ["mine"], "platform": "zha"}`,
 			"switch.app":     `{"device_id": "app-link", "area_id": null, "labels": [], "platform": "hassio"}`,
 			"sensor.child":   `{"device_id": "child", "area_id": null, "labels": [], "platform": "zha"}`,
 			"sensor.counted": `{"device_id": "numbered", "area_id": null, "labels": [], "platform": "vendor"}`,
@@ -221,7 +220,9 @@ func TestAnAreaIsResolvedWithItsFloorAndLabels(t *testing.T) {
 // by the call: it stays a plain error, for a target without that area's
 // floor and labels would slip past a rule over them.
 func TestAnAreaTheRegistryDoesNotHoldResolvesByItsIdAlone(t *testing.T) {
-	r := read(t, house(), "")
+	h := house()
+	h.entities["switch.lost"] = `{"device_id": null, "area_id": "gone", "labels": [], "platform": "zha"}`
+	r := read(t, h, "")
 	var notHeld *resolve.NotHeld
 	ground := "ground"
 	got, err := r.AreaPlaced("nowhere", resolve.Placement{Floor: &ground})
