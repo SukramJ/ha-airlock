@@ -3,6 +3,52 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.45.0-dev (ADR 0011, climate, fan, humidifier) merged and measured
+
+- PR #176 merged: eleven R1 tools (climate on/off/temperature/mode/
+  humidity, fan on/off/speed, humidifier on/off/humidity), plan
+  `notes/adr0011-plan.md` (Fable), owner's six decisions all as
+  recommended. A tool declares a fact (`catalog.Tool.Reads`); the gate
+  reads the temperature unit with `get_config` at every call, says it in
+  the sentence, records it (`audit.facts`) and binds the approval to it
+  (`KeyBoundTo`). `generic_thermostat`, `generic_hygrostat` forward.
+- **The unregistered gap is closed** (test-first): control of an entity
+  without a registry entry is stopped in `gate.Decide` as `unregistered`
+  — after the rules, only where they allow or ask, so that a refusal by
+  the rules does not reveal existence (`TestOnlyEntitiesARuleSelectsAreControlled`
+  turned red on the plan's cut before the rules).
+- Reviews: Opus and Fable no high/medium; lows fixed in the PR.
+- **Measured on the test instance**, every step passed; the result is in
+  ADR 0011 *Measured* (gap live on 0.44.0-dev and closed on 0.45.0-dev;
+  the unit switch °C→°F: the °C approval did not run in °F and ran again
+  in °C; MQTT humidifier ran). Cleaned up: YAML, thermostat, MQTT
+  discovery, registry entries; unit metric; rules `d7dde984…`.
+- **The test instance as it is left**: `demo:` stays; App 0.45.0-dev;
+  the Mosquitto App was started by the measurement (its state before was
+  not read) and left running; the client token (`m10-access`) and the
+  SSH key (`measure_key`) are in `/tmp/claude-1000/s/070076314501/scratchpad/`
+  (the driver hard-codes that path; it reads `.ha-test.cred` relative to
+  the working directory, so run it from the repo root). After an App
+  update the client token is refused: run `m10 auth` again.
+- **Caution on the test instance**: it carries real-looking Homematic
+  climates and switches (`switch.markise_ausfahren`,
+  `switch.zirkulationspumpe_vch4`, `climate.*_wandthermostat_*`). Only
+  demo entities and self-created ones are measurement targets.
+- **Owner's choice for the next block (wizard, 2026-12-04):** the
+  existence leak and the lows, one PR 0.45.1-dev, test-first. Fable found
+  (pre-existing, low): `forwards` and `own_app` stop in `gate.Decide`
+  before the rules, so a client without a rule learns that an id is a
+  group or the App's own. Move both behind the rules as `unregistered`
+  is (only where the rules allow or ask), with a guard on the pattern of
+  `TestOnlyEntitiesARuleSelectsAreControlled` (a group id and an App id
+  give the same refusal as an unknown id under no rule). Check that
+  `own_app_unknown` and the page's cells (`inforce_test.go` "control of
+  a group" expects `Stop: forwards` under an allowing rule — still true)
+  keep their meaning. Fold in the open lows of the 0.42.3-dev section
+  below (CheckForget `late`, Undo/Forget serialisation, journal before
+  audit, pinned unconfirmed deletion) only where each is small; Fable
+  plans the cut first.
+
 ## 2026-12-04 — 0.44.0-dev (ADR 0010, covers and valves) merged and measured
 
 - PR #173 merged: eight R1 tools (cover open/close/stop/position, the
