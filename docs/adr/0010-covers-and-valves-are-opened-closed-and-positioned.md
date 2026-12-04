@@ -62,7 +62,7 @@ house. Three things are new against ADR 0009.
      (`components/cover/entity.py:314-319`). It is not a value the
      owner could be shown as what will happen.
    - `toggle` of both (`components/cover/services.py:51-56`,
-     `components/valve/services.py`): the sentence could not say whether
+     `components/valve/services.py:49-54`): the sentence could not say whether
      it opens or closes.
    - The tilt services (`components/cover/services.py:58-95`): not refused
      for security; left out to keep the cut small, addable on this record
@@ -71,14 +71,20 @@ house. Three things are new against ADR 0009.
 3. **Forwarding.** Fable's sweep of the 93 `cover.py` and 20 `valve.py`
    platforms found three integrations whose cover or valve acts on other
    entities: `group` (a valve group forwards open, close, position and
-   stop, `group/valve.py:101`, `:155-224`), `switch_as_x` (a switch shown
-   as a cover or a valve, `switch_as_x/cover.py:46-65`,
-   `switch_as_x/valve.py:46-66`) and `template` (a cover that runs the
-   owner's actions, `template/cover.py:444-497`). All three are in the
+   stop, `group/valve.py:101`, `:155-224`; a cover group likewise,
+   `group/cover.py`, not re-read), `switch_as_x` (a switch shown as a
+   cover or a valve, `switch_as_x/cover.py:46-71`,
+   `switch_as_x/valve.py:46-72`) and `template` (a cover that runs the
+   owner's actions, `template/cover.py:440-493`). All three are in the
    gate's forwarding list already (`internal/resolve/resolve.go`,
    `forwardingIntegrations`); no entry is added. The sweep is a grep: it
    does not find forwarding through a library, MQTT, a shell command or a
-   custom integration.
+   custom integration. The list decides an entity by the integration of
+   its registry entry: an entity without one is judged by whether its
+   state lists members (`internal/resolve/resolve.go`, `Forwards`), so a
+   template cover written in YAML without a `unique_id` is not stopped as
+   forwarding. That limit is older than this record (it holds for
+   template lights and switches alike) and is not closed by it.
 
 4. **The lock minimum reaches this kind, and gas valves join it.** A cover
    of class `garage`, `door` or `gate` and, new with this record, a valve

@@ -488,7 +488,7 @@ export const en = {
   "stop.rule_label": "the change touches a label the owner's rules name, or such a label cannot be checked",
   "stop.content_unchecked": "ha-airlock cannot read what this configuration would do",
   "stop.content_refused": "the configuration holds something ha-airlock does not write",
-  "stop.lock_minimum": "the configuration names a lock, an alarm panel, or a garage, door or gate cover, or a gas valve",
+  "stop.lock_minimum": "the configuration names a lock, an alarm panel, a garage, door or gate cover, or a gas valve",
   "stop.unknown_entity": "the configuration names an entity Home Assistant does not know",
   "stop.undo": "an undo",
   "stop.forget": "a forget",

@@ -46,7 +46,7 @@ const sceneEntitySchema = `"entity_id": {"type": "string", "pattern": "^scene\\.
 // no metadata: the key is the server's, and the metadata is kept as it is.
 const sceneFieldsSchema = `"name": {"type": "string", "minLength": 1, "maxLength": 100, "description": "The scene's name."},
     "icon": {"type": "string", "pattern": "^[a-z0-9-]{1,32}:[a-z0-9-]{1,64}$", "description": "An icon, for example mdi:sofa."},
-    "entities": {"type": "object", "minProperties": 1, "description": "The state each entity is set to when the scene is activated, by entity id: a string or a boolean, or an object of state and attributes, such as {\"state\": \"on\", \"brightness\": 120}. No template; no entity of the domains script, automation, scene or group; no lock, alarm panel, or garage, door or gate cover.", "additionalProperties": {"type": ["string", "boolean", "object"]}}`
+    "entities": {"type": "object", "minProperties": 1, "description": "The state each entity is set to when the scene is activated, by entity id: a string or a boolean, or an object of state and attributes, such as {\"state\": \"on\", \"brightness\": 120}. No template; no entity of the domains script, automation, scene or group; no lock, alarm panel, garage, door or gate cover, or gas valve.", "additionalProperties": {"type": ["string", "boolean", "object"]}}`
 
 // sceneWaits bounds how long a creation waits for the new scene's entity:
 // Core reloads the scenes in a task it does not await
