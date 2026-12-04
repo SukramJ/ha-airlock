@@ -256,4 +256,58 @@ entities with it, and the owner pays with a `unique_id`.
 
 ## Measured
 
-Not yet measured.
+On the test instance (Home Assistant OS, Core 2026.12.0, 2026-12-04),
+with Core's demo entities, by a driver that the page's API approved as a
+client of the profile `local`, reaching the published port under the
+configured public host. Rules were applied through the page's API and
+put back at the end (`d7dde984…`).
+
+- **The gap, before and after.** A template switch written in YAML
+  without `unique_id`, whose `turn_on` switches an `input_boolean`, and
+  its twin with a `unique_id`. On ha-airlock 0.44.0-dev, under a rule
+  that allows the domain `switch`, `switch_turn_on` on the first ran and
+  the helper turned on under the context of the user `ha-airlock`; the
+  twin was refused as `forwards`. After the update to 0.45.0-dev the same
+  call is refused as `unregistered` and the helper stays off; the twin is
+  still `forwards`. `humidifier_turn_off` on the demo's
+  `humidifier.humidifier`, which has no registry entry, is refused as
+  `unregistered`.
+- Before the measuring rules, `climate_turn_off` on `climate.heatpump` is
+  refused: no rule allows it. This is the negative control of the steps
+  below.
+- Under `allow`: `climate.heatpump` set to 21 (shown 21 in the
+  instance's °C; the entity's own unit is °F), modes `off` and `heat`,
+  on and off; `fan.ceiling_fan` set to 33, off, on (Core chose 67) and
+  set to 0, which turned it off. Each state carries the context of the
+  user `ha-airlock`.
+- Core refuses, and the client reads `service_validation_error`: 50 °C
+  on `climate.heatpump`, a temperature on `climate.ecobee` (no single
+  target), `heat_cool` on `climate.heatpump`, a speed on
+  `fan.preset_only_limited_fan`.
+- The server refuses, nothing sent: `target_temp_low`, `hvac_mode`
+  beside `temperature`, the mode `warm`, a percentage of `40.5`,
+  `preset_mode` on `fan_turn_on`, a humidity of `45.5`.
+- Under `ask` for `climate.hvac`: the page shows "Set climate.hvac to
+  22.5 °C" and "climate.hvac auf 22,5 °C stellen"; after approval the
+  repeated call set 22.5; 22.6 waited again. A humidity of 50 showed
+  "climate.hvac auf 50 % Luftfeuchtigkeit stellen" and ran after
+  approval.
+- **The unit.** A call of 23 waited as "… 23 °C"; repeated, it added no
+  request. The unit system was switched to `us_customary` by
+  `config/core/update`; the same call repeated waited a second time, as
+  "… 23 °F". The 23 °C request was approved; the call repeated under °F
+  did not run (the state kept 22.5). Back to `metric`, the same call ran
+  under the approval in °C and set 23. The audit records hold
+  `facts: temperature_unit=°C` and, for the two calls under °F,
+  `temperature_unit=°F`.
+- A generic thermostat made by its config flow, its heater the template
+  switch: `climate_set_temperature` and `climate_set_hvac_mode` on it
+  are refused as `forwards`; nothing changed.
+- A humidifier discovered over MQTT, with a `unique_id` (owner's
+  decision 6): `humidifier_turn_on`, `humidifier_set_humidity` 45 and
+  `humidifier_turn_off` ran under the user `ha-airlock`.
+- With the kill switch engaged, `fan_turn_on` is refused as `halted`;
+  released, the next call runs.
+- The page reports the audit log verified (87 of 87). The YAML, the
+  thermostat, the MQTT humidifier and their registry entries were
+  removed; the unit system is `metric` again.
