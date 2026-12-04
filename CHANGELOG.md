@@ -565,6 +565,17 @@ All notable changes to ha-airlock are recorded here. The format follows
   whole number from 0 to 100, said as how far it is open ("Set cover.x
   to 40% open", "cover.x auf 40 % offen stellen"); a decimal, `speed`,
   `toggle` and tilt are refused (0.44.0-dev).
+- Control tools for climate devices, fans and humidifiers (ADR 0011):
+  `climate_turn_on`, `climate_turn_off`, `climate_set_temperature`,
+  `climate_set_hvac_mode`, `climate_set_humidity`, `fan_turn_on`,
+  `fan_turn_off`, `fan_set_percentage`, `humidifier_turn_on`,
+  `humidifier_turn_off` and `humidifier_set_humidity`, thirty-one R1
+  tools in all. A temperature is said in the unit of Home Assistant's
+  unit system, which the server reads at every call ("Set climate.x to
+  21.5 °C"); the approval is bound to that unit and the audit record
+  holds it (`facts`). A mode is one of Home Assistant's seven, said in
+  the reader's language. Preset, fan and swing modes, `toggle`, the
+  temperature range and a fan's speed steps are refused (0.45.0-dev).
 
 ### Security
 
@@ -609,6 +620,14 @@ All notable changes to ha-airlock are recorded here. The format follows
   garage, door or gate waits for an approval whatever a rule allows. Gas
   valves join the minimum: they ask, and no scene, script or automation
   that ha-airlock writes may name one (ADR 0010, 0.44.0-dev).
+- An entity without a registry entry is no longer controlled where the
+  rules would allow or ask: a template entity or a generic thermostat
+  written in YAML without a `unique_id` acted on entities no rule was
+  asked about. The call is refused as `unregistered`, and a scene,
+  script or automation that names such an entity is refused too. This
+  takes away control of every YAML entity without a `unique_id`,
+  harmless ones included; give it one. Generic thermostats and
+  hygrostats are refused as `forwards` (ADR 0011, 0.45.0-dev).
 
 ### Fixed
 

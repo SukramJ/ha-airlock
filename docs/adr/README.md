@@ -18,6 +18,7 @@ state before, and whether the cut is right.
 - [0008 — Configuration that acts is written only in a shape the server can read, and every entity it names is decided by the rules](0008-configuration-that-acts-is-checked-by-its-content.md) — supersedes 0006's *Configuration that acts* and *Dashboards*
 - [0009 — A control tool takes one entity and at most one value of a checked kind; each kind of entity gets its own record](0009-a-control-tool-takes-one-entity-and-a-checked-value.md) — supersedes 0005's "no service data"
 - [0010 — Covers and valves are opened, closed, stopped and set to a position; gas valves join the lock minimum](0010-covers-and-valves-are-opened-closed-and-positioned.md) — amends 0007's minimum for locks
+- [0011 — Climate devices, fans and humidifiers are set, a temperature in the unit Home Assistant reads it in; no entity without a registry entry is controlled](0011-climate-fans-and-humidifiers-are-set-in-the-units-home-assistant-reads.md) — supersedes 0010's sentence on unregistered template entities
 
 Decisions without an ADR yet are recorded in
 [`CONCEPT.md`](https://github.com/SukramJ/ha-airlock/blob/main/CONCEPT.md) §3.
