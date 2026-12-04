@@ -217,6 +217,37 @@ other than the renamed test; a new dependency.
   shown to move nothing.
 - Restore: undo the second creation, rules back to `d7dde984…`.
 
+### Measured (2026-12-04, test instance, client `m10`)
+
+Rules for the measurement: `read-everything` plus `m10-automation`
+(`configure:automation` ask, `domains: [automation]`), hash `e4739306…`.
+Objects: `automation.m10_lows_a` (change `c339c5df`) and
+`automation.m10_lows_b` (change `876808b1`), each a time trigger at
+03:00 and a one-second delay, created by `automation_create`, parked,
+approved through the page's interface, repeated: `created` (audit
+134–139). `m10_lows_a` deleted in Home Assistant with the admin token
+(`DELETE /api/config/automation/config/84e84d30…`, 200).
+
+| Version | `m10_lows_a` (deleted in HA) | `m10_lows_b` (standing) |
+| --- | --- | --- |
+| 0.45.2-dev, control | `gone`, `forgettable: true`, `undoable: false` | `as_left`, `forgettable: false`, `undoable: true` |
+| 0.45.3-dev (App update by `/store/reload` and `/store/addons/…/update`, 41 s; status `0.45.3-dev`, bundle `e9dcc7e8…`) | `gone`, `forgettable: true`, `undoable: false` | `as_left`, `forgettable: false`, `undoable: true` |
+
+Forget of `c339c5df` on 0.45.3-dev: 200, `forgotten: [c339c5df…]`, audit
+142 `change_forgotten` ("object automation.m10_lows_a forgotten"); the
+change then carries `forgotten` and is neither forgettable nor undoable.
+
+The merged check offers what the two checks offered: forget for the gone
+object only, undo for the standing one, on both versions alike. What
+would have shown it wrong: `forgettable: true` on `m10_lows_b`, or
+`false` on `m10_lows_a`, on 0.45.3-dev. The timeouts of low 3 and low 4
+and the move stay not performable here, as stated above; their guards
+G1–G4 are the measurement.
+
+Restored: `m10_lows_b` undone (audit 143 `change_undone`; both entities
+answer `not_found` in the registry), rules back to `d7dde984…`, no
+approval and no opened notice left. Audit chain verified to seq 143.
+
 ## 6. CHANGELOG, version, docs, ADR
 
 - `config.yaml:8`: `0.45.3-dev`. Patch.

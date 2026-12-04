@@ -3,6 +3,24 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.45.3-dev merged (#185) and measured
+
+- **Measured** on the test instance (plan §5, *Measured* in
+  `notes/journal-lows-plan.md`): on 0.45.2-dev and on 0.45.3-dev alike
+  the automation deleted in Home Assistant is `gone`, forgettable, not
+  undoable; the standing one `as_left`, not forgettable, undoable.
+  Forget on 0.45.3-dev: audit 142 `change_forgotten`. The timeouts and
+  the move are not performable there (plan §5); the guards measure them.
+  Audit chain verified to seq 143.
+- **The test instance as it is left**: App 0.45.3-dev; rules
+  `d7dde984…` (read everything); both measuring automations gone. The
+  client token `m10-access` and the driver `m10` are in
+  `/tmp/claude-1000/s/070076314501/scratchpad/` (an expired token:
+  `m10 auth` approves a new client). Admin WS helper `.measure/ws`.
+- **Next**: the written card's timeouts (`gate/written.go:262`, `:279`)
+  in their own small PR; then slice 2 (ADR 0012), slice 3 (Confirm),
+  plan §7.
+
 ## 2026-12-04 — 0.45.3-dev built (PR 1: lows 3, 4, the move's one read)
 
 - Branch `fix/journal-lows`, plan `notes/journal-lows-plan.md` §3–§8.
