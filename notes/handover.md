@@ -3,7 +3,19 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-04 — 0.43.0-dev merged (ADR 0009, PR 1 of step 8), not measured
+## 2026-12-04 — 0.43.0-dev measured: plan §5 steps 0–7 pass
+
+- The owner chose to update and measure in the same session. App updated
+  by the admin token (store reload, update) to 0.43.0-dev; the six tools
+  appeared in the MCP client without a reconnect.
+- Steps 0–7 all pass; results under ADR 0009 *Measured*. Rules hash
+  back to `a7fb472d…`, helpers deleted, none left in the states or the
+  registry. Auto mode did not refuse the rule application, the approval
+  or the kill switch this time.
+- **Next**: decision 6b (real cover/thermostat or `demo:`) before PR 2
+  (ADR 0010, covers and valves, 0.44.0-dev), in a fresh session.
+
+## 2026-12-04 — 0.43.0-dev merged (ADR 0009, PR 1 of step 8)
 
 - **Merged** as #167: ADR 0009; `input_number_set_value`,
   `input_select_select_option`, `input_button_press`,
