@@ -3,6 +3,24 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — next block: ADR 0007 step 8 planned and decided
+
+- **Owner chose** ADR 0007 step 8 (more control tools). Fable's plan:
+  `notes/adr0007-step8-plan.md`; the owner decided §8 1–8 as
+  recommended (recorded there). 6b (real cover/thermostat or `demo:`)
+  is decided before PR 2.
+- **Owner's rule for measuring**: admin token and headless browser, no
+  owner interaction; the measurement creates and removes its own
+  helpers `*_ha_airlock_m8*` and sets rules r1/r2 by the page API. If
+  auto mode refuses a rule application or approval as self-approval,
+  name exactly that step to the owner (plan §5).
+- **Next**: build PR 1 (0.43.0-dev, branch `feature/control-values`) in a
+  fresh session: ADR 0009, typed fields in `entityService`, sentence
+  forms, target confinement at `confined.Call`, six helper tools,
+  guards per plan §4. Security paths (`confine.go`, `control.go` tiers,
+  composition root) in the coordinating session; Fable reads before
+  merge.
+
 ## 2026-12-04 — 0.42.3-dev measured: control and Forget pass
 
 Measured by the coordinator through the MCP tools, the page API and the
