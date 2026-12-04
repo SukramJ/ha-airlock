@@ -3,6 +3,41 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.45.1-dev built (existence leak, two lows)
+
+- Branch `fix/existence-leak`, plan `notes/existence-leak-plan.md`, built
+  test-first in its §8 commits. `Decide` holds `forwards`, `own_app` and
+  a move that cannot be placed (`*unplaced` from the tool path's
+  Resolver) and tells them only where the rules do not deny;
+  `own_app_unknown` and an unreadable subject stay in front.
+  `CheckForget` stops after the first timeout; `Gate.admin` serialises
+  `UndoReport` and `Forget`.
+- Guards, each red first and bite-proven: G1 (gate_test.go, extended),
+  G2 `TestAMoveThatCannotBePlacedIsRefusedByTheRulesFirst`, the
+  composition-root case `TestServedRefusalByTheRulesDoesNotTellWhatAnEntityIs`
+  (unregistered_test.go), G3 re-bitten, G5
+  `TestCheckForgetAsksNothingMoreOnceHomeAssistantIsLate`
+  (gate/forget_test.go), G4 `TestServedUndoAndForgetOfOneObjectDoNotInterleave`
+  (new `Hold` hook in provisiontest).
+- Unverified list resolved: in the content tests `light.g` was under no
+  rule (now `deny`; `light.g` under the new `allow-group` rule keeps
+  `forwards`, `light.g_free` is the no-rule group); the App's switch is
+  under an asking rule (stays `own_app`); `whatif_test.go:127`'s
+  `switch.ha_airlock` carries the label airlock (stays).
+- Fable read the diff: no high, no medium. Lows, open:
+  1. An area id stays probeable by a client whose rule covers the
+     entity's present place but not the destination (destination exists
+     → rules deny; absent → `unresolved`). Goes with L-d (next cut).
+  2. A transport error on the second placement is held as `unplaced`
+     (under no rule recorded `deny`, never passes).
+  3. `admin.Lock` ignores ctx; queued clicks wait up to the timeout each.
+  4. The list of changes can wait two timeouts (CheckUndo's `late` is not
+     carried into CheckForget).
+  Still out: journal-before-audit, pinned unconfirmed deletion (plan §4).
+- **Next**: after merge, update the App on the test instance and measure
+  plan §5 (control first, on 0.45.0-dev: three different sentences);
+  then L-d with low 1 in a fresh session, Fable plans first.
+
 ## 2026-12-04 — 0.45.1-dev planned (existence leak, two lows)
 
 - Fable's plan: `notes/existence-leak-plan.md`. `forwards`, `own_app` and
