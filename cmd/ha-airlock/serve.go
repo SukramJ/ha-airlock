@@ -72,10 +72,6 @@ func (c changeLog) UndoReport(ctx context.Context, id string, by changes.Admin) 
 	return c.gate.UndoReport(ctx, id, by)
 }
 
-func (c changeLog) CheckForget(ctx context.Context, ids []string) map[string]bool {
-	return c.gate.CheckForget(ctx, ids)
-}
-
 func (c changeLog) Forget(ctx context.Context, id string, by changes.Admin) ([]string, error) {
 	return c.gate.Forget(ctx, id, by)
 }

@@ -98,6 +98,8 @@ type home struct {
 	place    map[string]string
 	platform map[string]string
 	device   map[string]string
+	// unique is an entity's unique id where the test needs one.
+	unique map[string]string
 	// devices is the device registry, as config/device_registry/list
 	// gives it.
 	devices []map[string]any
@@ -138,6 +140,9 @@ func (h *home) entry(id string) map[string]any {
 	}
 	if device := h.device[id]; device != "" {
 		e["device_id"] = device
+	}
+	if unique := h.unique[id]; unique != "" {
+		e["unique_id"] = unique
 	}
 	for helper, unique := range h.toggles {
 		if unique != "" && "input_boolean."+helper == id {

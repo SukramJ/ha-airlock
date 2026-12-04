@@ -6,6 +6,7 @@ package gate_test
 import (
 	"context"
 	"encoding/json"
+	"net/http"
 	"path/filepath"
 	"sync"
 	"testing"
@@ -15,6 +16,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 )
 
 // silentCore is a Home Assistant that never answers: each request waits
@@ -43,11 +45,10 @@ func (c *silentCore) asked() []string {
 	return append([]string(nil), c.keys...)
 }
 
-// Once Home Assistant has not answered in time for one object, the list of
-// changes does not wait for it once more per further object: CheckForget
-// asks nothing more and offers none of them, as CheckUndo does.
-func TestCheckForgetAsksNothingMoreOnceHomeAssistantIsLate(t *testing.T) {
-	t.Parallel()
+// standingAutomations is a journal holding one standing change of each
+// named automation, its key the name, and an audit log.
+func standingAutomations(t *testing.T, keys ...string) (*audit.Log, *changes.Journal, []string) {
+	t.Helper()
 	log, err := audit.Open(filepath.Join(t.TempDir(), "audit.jsonl"))
 	if err != nil {
 		t.Fatal(err)
@@ -58,8 +59,8 @@ func TestCheckForgetAsksNothingMoreOnceHomeAssistantIsLate(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := context.Background()
-	ids := make([]string, 0, 2)
-	for _, key := range []string{"first", "second"} {
+	ids := make([]string, 0, len(keys))
+	for _, key := range keys {
 		c, err := journal.Record(ctx, changes.Change{
 			Client: "client-a", Tool: "automation_update", Kind: string(catalog.KindAutomation),
 			Object: "automation." + key, Key: key,
@@ -73,17 +74,106 @@ func TestCheckForgetAsksNothingMoreOnceHomeAssistantIsLate(t *testing.T) {
 		}
 		ids = append(ids, c.ID)
 	}
-	core := &silentCore{}
+	return log, journal, ids
+}
+
+// firstGone is a Home Assistant whose automation editor answers at once
+// that it does not hold the first object, and that answers nothing else:
+// each other request waits until its context ends.
+type firstGone struct{ silentCore }
+
+func (c *firstGone) Do(ctx context.Context, method, path, key string, body, out any) error { //nolint:revive // the catalog.Core contract
+	if key == "first" {
+		c.mu.Lock()
+		c.keys = append(c.keys, key)
+		c.mu.Unlock()
+		return &hacore.StatusError{Method: method, Path: path, Status: http.StatusNotFound}
+	}
+	return c.silentCore.Do(ctx, method, path, key, body, out)
+}
+
+// The list of changes waits for Home Assistant once: the undo's check and
+// the forget's check of an object share its timeout, and once Home
+// Assistant is late the rest are not asked and offer nothing. Home
+// Assistant answers that the first object is gone and is then silent:
+// the list returns after one timeout, the second object is never asked,
+// and neither is offered to be forgotten.
+func TestTheListOfChangesWaitsOnceForHomeAssistant(t *testing.T) {
+	t.Parallel()
+	log, journal, ids := standingAutomations(t, "first", "second")
+	core := &firstGone{}
+	const timeout = 200 * time.Millisecond
 	g := gate.New(gate.Config{
-		Audit: log, Core: core, Tools: catalog.All(), Timeout: 50 * time.Millisecond, Journal: journal,
+		Audit: log, Core: core, Tools: catalog.All(), Timeout: timeout, Journal: journal,
 		Rules: &testRules{set: defaultRules()}, App: testSlug,
 	})
 
-	got := g.CheckForget(ctx, ids)
-	if got[ids[0]] || got[ids[1]] {
-		t.Errorf("offered while Home Assistant does not answer: %v", got)
+	start := time.Now()
+	got := g.CheckUndo(context.Background(), ids)
+	if took := time.Since(start); took >= 2*timeout {
+		t.Errorf("the list took %v; want one timeout of %v", took, timeout)
 	}
-	if asked := core.asked(); len(asked) == 0 || asked[0] != "first" || len(asked) != 1 {
+	if got[ids[0]].State != gate.UndoGone || got[ids[1]].State != gate.UndoUnchecked {
+		t.Errorf("states %q, %q; want gone, unchecked", got[ids[0]].State, got[ids[1]].State)
+	}
+	if got[ids[0]].Forgettable || got[ids[1]].Forgettable {
+		t.Errorf("offered to forget while Home Assistant does not answer: %+v", got)
+	}
+	if asked := core.asked(); len(asked) != 1 || asked[0] != "first" {
 		t.Errorf("Home Assistant was asked for %v; want the first object only", asked)
+	}
+}
+
+// editorGone is a Home Assistant whose automation editor holds nothing,
+// and which counts how often it was asked for each key.
+type editorGone struct {
+	*home
+	asked map[string]int
+}
+
+func (h *editorGone) Do(_ context.Context, method, path, key string, _, _ any) error { //nolint:revive // the catalog.Core contract
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.asked[key]++
+	return &hacore.StatusError{Method: method, Path: path, Status: http.StatusNotFound}
+}
+
+// An object the editor no longer holds is read once for the list: the
+// undo's reading of it is the forget's first half. It is offered to be
+// forgotten where its entity is gone too, and not where the registry
+// still holds it under its key.
+func TestAGoneObjectIsReadOnceForTheList(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name        string
+		registered  bool
+		forgettable bool
+	}{
+		{"entity gone", false, true},
+		{"entity still registered", true, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			log, journal, ids := standingAutomations(t, "first")
+			h := &home{labels: map[string][]string{}, platform: map[string]string{}, unique: map[string]string{}}
+			if c.registered {
+				h.labels["automation.first"] = nil
+				h.platform["automation.first"] = "automation"
+				h.unique["automation.first"] = "first"
+			}
+			core := &editorGone{home: h, asked: map[string]int{}}
+			g := gate.New(gate.Config{
+				Audit: log, Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Journal: journal,
+				Rules: &testRules{set: defaultRules()}, App: testSlug,
+			})
+
+			got := g.CheckUndo(context.Background(), ids)[ids[0]]
+			if got.State != gate.UndoGone || got.Forgettable != c.forgettable {
+				t.Errorf("state %q, forgettable %t; want gone, %t", got.State, got.Forgettable, c.forgettable)
+			}
+			if n := core.asked["first"]; n != 1 {
+				t.Errorf("the editor was asked for the object %d times; want once", n)
+			}
+		})
 	}
 }

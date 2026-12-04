@@ -29,17 +29,9 @@ type fakeChanges struct {
 	err    error
 	// differs is what UndoReport says Home Assistant did not give back.
 	differs []string
-	// forgettable is what CheckForget answers, askedForget what it was
-	// asked; forgotten what Forget was asked, forgetErr its answer.
-	forgettable map[string]bool
-	askedForget [][]string
-	forgotten   []string
-	forgetErr   error
-}
-
-func (f *fakeChanges) CheckForget(_ context.Context, ids []string) map[string]bool {
-	f.askedForget = append(f.askedForget, ids)
-	return f.forgettable
+	// forgotten is what Forget was asked, forgetErr its answer.
+	forgotten []string
+	forgetErr error
 }
 
 func (f *fakeChanges) Forget(_ context.Context, id string, by changes.Admin) ([]string, error) {
@@ -318,9 +310,8 @@ func TestForgetAnswersWhatTheGateSays(t *testing.T) {
 	}
 }
 
-// The list offers to forget only a change the undo finds gone and the gate
-// then finds forgettable; a forgotten change is not checked again and is
-// listed in its own state.
+// The list offers to forget what the gate's one check finds forgettable;
+// a forgotten change is not checked again and is listed in its own state.
 func TestChangesOfferForgetOnlyWhereTheObjectIsGone(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, rulestore.View{}, false)
@@ -332,10 +323,9 @@ func TestChangesOfferForgetOnlyWhereTheObjectIsGone(t *testing.T) {
 	forgotten.Forgotten = &changes.Undo{By: "admin-id", ByName: "Ada", Time: at}
 	f.changes.list = []changes.Change{made("left"), made("gone"), made("entity_stays"), forgotten}
 	f.changes.checks = map[string]gate.UndoCheck{
-		"gone":         {State: gate.UndoGone},
+		"gone":         {State: gate.UndoGone, Forgettable: true},
 		"entity_stays": {State: gate.UndoGone},
 	}
-	f.changes.forgettable = map[string]bool{"gone": true, "entity_stays": false}
 
 	status, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/changes?state=forgotten&state=made", "", nil)
 	if status != http.StatusOK {
@@ -363,8 +353,5 @@ func TestChangesOfferForgetOnlyWhereTheObjectIsGone(t *testing.T) {
 	}
 	if len(f.changes.asked) != 1 || strings.Join(f.changes.asked[0], ",") != "left,gone,entity_stays" {
 		t.Fatalf("undo checked %v", f.changes.asked)
-	}
-	if len(f.changes.askedForget) != 1 || strings.Join(f.changes.askedForget[0], ",") != "gone,entity_stays" {
-		t.Fatalf("forget checked %v", f.changes.askedForget)
 	}
 }

@@ -37,10 +37,6 @@ type Changes interface {
 	// UndoReport takes a change back and says which fields of what Home
 	// Assistant kept beside a deleted object it did not give back.
 	UndoReport(ctx context.Context, id string, by changes.Admin) (differs []string, err error)
-	// CheckForget says, for each named change, whether its object can be
-	// forgotten now, by the checks Forget makes; it writes and records
-	// nothing.
-	CheckForget(ctx context.Context, ids []string) map[string]bool
 	// Forget forgets the object of a standing change that Home Assistant
 	// no longer holds, and returns the ids of the changes forgotten.
 	Forget(ctx context.Context, id string, by changes.Admin) ([]string, error)
@@ -320,7 +316,6 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	if len(open) > 0 {
 		checks := a.changes.CheckUndo(r.Context(), open)
-		var gone []string
 		for i := range out.Items {
 			m := &out.Items[i]
 			if m.Failed != "" || m.Undone != nil || m.Forgotten != nil {
@@ -330,18 +325,7 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 			if !ok {
 				c = gate.UndoCheck{State: gate.UndoUnchecked, Detail: "the change was not checked"}
 			}
-			m.Check, m.CheckDetail, m.Undoable = c.State, c.Detail, c.Offered()
-			if c.State == gate.UndoGone {
-				gone = append(gone, m.ID)
-			}
-		}
-		// Only an object the undo finds gone can be forgotten; whether its
-		// entity is gone too is read for those alone.
-		if len(gone) > 0 {
-			forgettable := a.changes.CheckForget(r.Context(), gone)
-			for i := range out.Items {
-				out.Items[i].Forgettable = forgettable[out.Items[i].ID]
-			}
+			m.Check, m.CheckDetail, m.Undoable, m.Forgettable = c.State, c.Detail, c.Offered(), c.Forgettable
 		}
 	}
 	writeJSON(w, out)

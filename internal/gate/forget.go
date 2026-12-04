@@ -64,7 +64,11 @@ func (g *Gate) Forget(ctx context.Context, id string, by changes.Admin) ([]strin
 		return nil, err
 	}
 	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
-	err := g.forgetGone(runCtx, readOnly{core: g.core}, &change)
+	core := readOnly{core: g.core}
+	_, _, err := g.undoPlan(runCtx, core, &change)
+	if err = goneBy(err); err == nil {
+		err = g.entityHalf(runCtx, core, &change)
+	}
 	cancel()
 	if err != nil {
 		return fail(err)
@@ -78,32 +82,6 @@ func (g *Gate) Forget(ctx context.Context, id string, by changes.Admin) ([]strin
 		return ids, fmt.Errorf("the object was forgotten, but that could not be recorded: %w", err)
 	}
 	return ids, nil
-}
-
-// CheckForget says, for each named change, whether the page offers to
-// forget its object: by Forget's own checks, read now through a Core that
-// passes reading commands only. It writes nothing and records nothing.
-// Once Home Assistant has not answered in time, it asks nothing more and
-// offers none of the rest, as CheckUndo does: the list waits one timeout,
-// not one per object.
-func (g *Gate) CheckForget(ctx context.Context, ids []string) map[string]bool {
-	out := make(map[string]bool, len(ids))
-	if g.journal == nil {
-		return out
-	}
-	core := readOnly{core: g.core}
-	late := false
-	for _, id := range ids {
-		change, ok := g.journal.Get(id)
-		if late || !ok || g.forgetStanding(&change) != nil {
-			continue
-		}
-		runCtx, cancel := context.WithTimeout(ctx, g.timeout)
-		out[id] = g.forgetGone(runCtx, core, &change) == nil
-		late = runCtx.Err() != nil && ctx.Err() == nil
-		cancel()
-	}
-	return out
 }
 
 // forgetStanding is the half of Forget's check the journal answers alone:
@@ -127,14 +105,18 @@ func (g *Gate) forgetStanding(change *changes.Change) error {
 	return nil
 }
 
-// forgetGone is the card's test that the object is gone, the same two
-// halves Written runs: the undo's own reading finds the editor no longer
-// holds it, and the registries say its entity is gone too (entityGone).
-// The caller bounds ctx by the gate's timeout.
-func (g *Gate) forgetGone(ctx context.Context, core catalog.Core, change *changes.Change) error {
-	_, _, err := g.undoPlan(ctx, core, change)
+// The card's test that the object is gone has the same two halves Written
+// runs: the undo's own reading finds the editor no longer holds it
+// (goneBy, over undoPlan's error), and the registries say its entity is
+// gone too (entityHalf, by entityGone). Forget and CheckUndo run both,
+// each over one undoPlan.
+
+// goneBy says what undoPlan's error says of whether the editor still holds
+// the object: nil where it does not.
+func goneBy(err error) error {
 	switch {
 	case errors.Is(err, ErrGone):
+		return nil
 	case err == nil, errors.Is(err, ErrChangedSince):
 		return ErrNotGone
 	case errors.Is(err, ErrUnchecked):
@@ -142,6 +124,12 @@ func (g *Gate) forgetGone(ctx context.Context, core catalog.Core, change *change
 	default:
 		return fmt.Errorf("%w (%s)", ErrNotGone, redacted(err))
 	}
+}
+
+// entityHalf is the second half: the registries say the entity of an
+// object the editor no longer holds is gone too. The caller bounds ctx by
+// the gate's timeout.
+func (g *Gate) entityHalf(ctx context.Context, core catalog.Core, change *changes.Change) error {
 	item := Written{Kind: change.Kind, Object: change.Object, Key: change.Key}
 	read := &writtenRead{core: core}
 	if err := read.locate(ctx, &item); err != nil {
