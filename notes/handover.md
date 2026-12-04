@@ -3,6 +3,36 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.43.0-dev merged (ADR 0009, PR 1 of step 8), not measured
+
+- **Merged** as #167: ADR 0009; `input_number_set_value`,
+  `input_select_select_option`, `input_button_press`,
+  `counter_increment|decrement|reset`; sentence forms SetTo, Press,
+  Increment, Decrement, Reset (en/de); `confined.Call` → `aimsAt`: a
+  `call_service` passes only with `target` = `{entity_id: [decided ids]}`,
+  no target key in `service_data`, no key but domain/service/target/
+  service_data, no duplicate key; no REST endpoint under `/api/services`
+  is valid. Guards G1–G6, G8 bite-proven (names in ADR 0009 *Guards*).
+- **Fable read** (confine.go, control.go, citations): no path around the
+  target check. Fixed in the PR: option shape is an allow-list (the
+  block-list let U+FF02, U+2033, U+301E, U+275E, U+3164, U+2800, U+034F
+  through); Core's refusal text (input_select options, input_number
+  range) is no longer returned to a control-only client — only Core's
+  error code; three citation ranges narrowed.
+- **Deviation from the plan**: no bounded number (percent) yet — no tool
+  of PR 1 has one; it comes with ADR 0010 (G2's "percentage of 101" moves
+  there). G6 for 0009 is a table extension (`TestServedValueToolOnAForwardingEntityIsRefused`).
+- **Next**: the owner's yes for the App update to 0.43.0-dev by the admin
+  token (store reload, update); then plan §5 headless and by token, the
+  helpers `*_ha_airlock_m8*` created and removed by the measurement.
+  New for step 2 of §5: Core's refusal of 101 now reaches the client as
+  `Home Assistant refused the call (<code>)`; the audit records the same.
+  Then enter the result under ADR 0009 *Measured*, and decide 6b before
+  PR 2 (covers, 0.44.0-dev).
+- **Lesson**: Unicode escapes in a test written through a heredoc arrived
+  as literal characters (one JSON case turned invalid and tested nothing);
+  staticcheck ST1018 caught one. Check such lines with `cat -A`.
+
 ## 2026-12-04 — next block: ADR 0007 step 8 planned and decided
 
 - **Owner chose** ADR 0007 step 8 (more control tools). Fable's plan:
