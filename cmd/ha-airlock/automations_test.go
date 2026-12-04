@@ -30,7 +30,7 @@ const (
 )
 
 // automationRules is the rule set of the automation tests.
-var automationRules = []string{readAirlock, readAutomation, readDenied, opens("automation", everything), sceneControl, sceneDenied}
+var automationRules = []string{readAirlock, readAutomation, readDenied, opens("automation", everything), sceneControl, sceneDenied, groupAllowed}
 
 // lightOn is a state trigger on the entity turning on.
 func lightOn(entity string) map[string]any {
@@ -77,6 +77,7 @@ func startAutomationServer(t *testing.T, stored map[string]string, change func(*
 	r.home.CoreResults["config/device_registry/list"] = `[{"id":"app","area_id":null,"labels":[],"parent_device_id":null,` +
 		`"identifiers":[["hassio","` + provisiontest.AppSlug + `"]]}]`
 	r.home.CoreResults["get_states"] = `[{"entity_id":"light.g","state":"on","attributes":{"entity_id":["light.allowed"]}},` +
+		`{"entity_id":"light.g_free","state":"on","attributes":{"entity_id":["light.allowed"]}},` +
 		`{"entity_id":"light.allowed","state":"on","attributes":{}}]`
 	r.home.Mu.Unlock()
 	r.setRules(t, automationRules...)
@@ -269,6 +270,7 @@ func TestServedAutomationWriteDecidesEveryEntityItNames(t *testing.T) {
 		"control denied":    {"actions", turnOn("light.denied"), "deny", "actions[0].target.entity_id"},
 		"control unmatched": {"actions", turnOn("light.unmatched"), "deny", "actions[0].target.entity_id"},
 		"control forwards":  {"actions", turnOn("light.g"), "forwards", "actions[0].target.entity_id"},
+		"control group no rule": {"actions", turnOn("light.g_free"), "deny", "actions[0].target.entity_id"},
 		"control own app": {
 			"actions",
 			map[string]any{"action": "switch.turn_on", "target": map[string]any{"entity_id": "switch.ha_airlock_running"}},
