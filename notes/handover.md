@@ -12,9 +12,11 @@ appended to; the history is in git.
   Fable read the facts before and the diff after. One medium point was
   there before this work and is stated in ADR 0010 decision 3: an
   unregistered template cover (YAML, no `unique_id`) is not stopped as
-  forwarding, because `Forwards` reads the state's members only. Open
-  question for the owner: refuse unregistered entities of a
-  forwarding-capable domain, or leave it as a stated limit.
+  forwarding, because `Forwards` reads the state's members only. **The
+  owner decided on 2026-12-04 (wizard) to fix it in PR 3 (ADR 0011),
+  test-first**, against the recommendation of a separate PR 0.44.1-dev.
+  The recommended shape was to refuse control of any entity without a
+  registry entry as unresolved; Fable plans the exact cut with ADR 0011.
 - Measured on the **test instance**; the result is in ADR 0010
   *Measured*. Every step passed.
 - **The test instance as it is left** (needed for PR 3):
