@@ -109,6 +109,27 @@ Domain, device, device class, integration and entity category never
 match a registry object. A change to the entity registry has the entity
 as its subject. This declaration replaces `catalog.Carrier`.
 
+**An area Home Assistant does not hold** (added 2026-12-04, 0.45.2-dev).
+An area id the area registry does not hold, named by a call as its
+subject (`area_update`) or as where it moves an entity (`entity_update`),
+is to the rules an area with nothing but its id, as an entity without a
+registry entry is an entity with nothing but its id and device class:
+`all` and an area selector naming it match, a floor or a label selector
+does not. An entity moved into it is placed there by the id, with no
+floor and no labels of the area. The rules decide it first; where they
+would let the call go on, it is refused as `unresolved`, so a client
+learns that an area is absent only where a rule reaches its id. The
+area an entity or its device lies in *now* is not chosen by the call:
+where the registry does not hold it, the call is refused before the
+rules, for a target without that area's floor and labels would slip past
+a rule over them. Core clears the area of every device and entity when
+it deletes an area (`helpers/area_registry.py:323-341`,
+`helpers/device_registry.py:4901-4913`, `helpers/entity_registry.py:2773-2781`
+@640ddbbc619) but
+does not check a stored `area_id` when it loads the registries
+(`helpers/entity_registry.py:2512`, `helpers/device_registry.py:4579`),
+so such an entry can exist.
+
 **Action classes.**
 
 | Class | Tools |

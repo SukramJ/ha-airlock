@@ -152,6 +152,11 @@ is about while its `except` does not.
   allows both. A new area is decided on the floor it is given. When an
   area moves to another floor, its entities move with it; the approval
   says so, and they are not decided one by one.
+- An area id Home Assistant does not hold, named by a call as the area
+  it changes or as where it moves an entity, is decided by its id alone:
+  only *everything* and an area selector naming it match, never a floor
+  or a label selector. Where your rules would let the call go on, it is
+  refused as `unresolved`.
 - A list (`entities_list`, `states_get`, the helper lists, `area_list`,
   `floor_list`, `label_list`) is refused when no enabled rule that
   applies to the client allows `read`, whatever its subject; with such a
@@ -233,13 +238,15 @@ The audit record of every tool call names its `decision` — `allow`, `ask`,
 `deny`, or the check that refused it besides the rules — before them,
 whatever the call names (`halted`, `rate_limited`, `rules_broken`,
 `own_app_unknown`, `invalid_arguments`, …); where the rules would let the
-call go on (`own_app`, `forwards`, `unregistered`, and `unresolved` for a
-move into an area that cannot be placed); or in the plan of a change
+call go on (`own_app`, `forwards`, `unregistered`, and `unresolved` for an
+area that does not exist, as the subject or where an entity moves, and
+for a move of an entity without a registry entry); or in the plan of a change
 (`rule_label`, …) — and under
 `rules` the ids of the rules that set the effect. A refusal by the rules
 does not tell a client what Home Assistant holds about what it named: a
-group, an entity of the App, one without a registry entry and one that does
-not exist are refused alike. Which rule set was in force is the last `rules` record before it.
+group, an entity of the App, one without a registry entry, one that does
+not exist and an area that does not exist are refused alike. A registry
+that cannot be read refuses the call as `unresolved` before the rules. Which rule set was in force is the last `rules` record before it.
 
 ## Seeing what is in force
 

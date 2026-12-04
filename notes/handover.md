@@ -3,19 +3,62 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-04 — 0.45.2-dev planned (L-d, lows 1 and 2)
+## 2026-12-04 — 0.45.2-dev built (L-d, lows 1 and 2); controls measured
 
-- Fable's plan: `notes/area-leak-plan.md`. An area id the registry does
-  not hold is decided by its id alone (`resolve.NotHeld`, a typed error
-  carrying the id-alone target); `Decide` holds it behind the rules,
-  `unplaced` goes. Only `area_update` names an area as subject; the
-  destination of `entity_update` is low 1. Low 2 falls out (every other
-  read error stops in front).
-- Owner decided (wizard) all three as recommended: ADR 0007 paragraph,
-  low 2 in, code stays `unresolved` (patch).
-- **Next**: build in a fresh session on `fix/area-leak`, test-first
-  (G1–G5, plan §5; G4's stop condition), first check the plan's
-  *Unverified* list; then measure plan §4 (control on 0.45.1-dev first).
+- Branch `fix/area-leak`, plan `notes/area-leak-plan.md`, built
+  test-first in its §7 commits: `resolve.NotHeld` (an area id the
+  registry does not hold, as subject or destination, and the move of an
+  entity without an entry) resolves to the id alone; the gate's closure
+  holds it behind the rules; any other error of the second placement
+  returns bare (`unresolved` in front, low 2); `unplaced` removed.
+  ADR 0007 paragraph, `rules.md`, CHANGELOG, 0.45.2-dev.
+- Guards G1–G5 red first, then green; bite proofs for every line of
+  plan §5. The first bite (the closure's first-placement NotHeld branch)
+  did not bite as planned — `Decide` holds the error anyway; G1 gained
+  the case that bites it: an absent area moved onto a floor a rule
+  denies must be `deny`. G4's stop condition did not apply: the gate
+  fixture got `failFrom` (a command fails from its nth sending on), with
+  the control `from 3 → deny`.
+- **Unguarded, defensive:** the closure's `moved.ID == ""` branch (an
+  entity without an entry moved, or vanished between the two reads):
+  every rule that matches the zero target matches `now` too, so it is not
+  observable from outside. Fable: returning nil there is correct.
+- **Unverified list checked.** Fable read Core @640ddbbc619: deletion
+  clears every device and entity (`area_registry.py:323-341`,
+  `device_registry.py:4901-4913`, `entity_registry.py:2773-2781`), but
+  loading does not check a stored `area_id`
+  (`entity_registry.py:2512`, `device_registry.py:4579`). The plan's §1
+  sentence was wrong and is corrected; the cut is unchanged (the present
+  area is not the client's choice and stays a stop in front). No other
+  test expected `unresolved` for an absent area under no rule.
+  `docs/audit-log.md` names no decisions: unchanged. The web text
+  `stop.unresolved` ("the subjects could not be read") now also covers an
+  absent area; kept as decided (no new texts).
+- **Fable read the diff** (security path): nothing new. Low,
+  pre-existing on main: an entity registered between the two reads
+  leaves `now` without its place (first read `not_found`, second
+  registered, no hold). Low, fixed: `Area` and `Snapshot.Area` comments
+  now say what they return beside the error.
+- **Measured, controls on 0.45.1-dev (plan §4 steps 1–2), audit seq
+  116–120:** `area_update` `wohnzimmer` → rules' sentence, `deny`;
+  `m10_nowhere` → "could not be read …", `unresolved`. With
+  `configure:entity` asked over `areas: [wohnzimmer]`: `entity_update`
+  `switch.decorative_lights` to `m10_other` → `deny`, to `m10_nowhere` →
+  `unresolved`. No approval waited.
+- **The test instance as it is left (for steps 3–4)**: App 0.45.1-dev;
+  rules `81a6d3d7…` (read everything + `m10-wz`, configure:entity asked
+  over `areas: [wohnzimmer]`); area `m10_other` created; the demo device
+  `a9d0a6deeba46692ae66e3fcf57055f6` (of `switch.decorative_lights`) put
+  into `wohnzimmer` — Core refuses an own area for an entity without a
+  name of its own (`invalid_info`), so the device carries it. Restore:
+  device `area_id` null, delete `m10_other`, rules back to `d7dde984…`
+  (`read-everything` only). Admin WS helper: `.measure/ws` (ignored),
+  `ws <command> <json>`.
+- **Next**: after merge, update the App on the test instance to
+  0.45.2-dev, `m10 auth`, measure plan §4 steps 3–4, restore, write the
+  result into ADR 0007 or the hand-over. Lows 3 and 4, the two "out"
+  items of the existence-leak plan §4, and the pre-existing low above
+  stay open.
 
 ## 2026-12-04 — 0.45.1-dev merged and measured
 

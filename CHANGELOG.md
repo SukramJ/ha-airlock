@@ -631,6 +631,13 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- A refusal by the rules no longer tells a client which areas exist: an
+  area id Home Assistant does not hold, named by `area_update` or as the
+  area `entity_update` moves an entity into, is decided by its id alone
+  and refused under no rule as an area that exists is, recorded as
+  `deny`. Where a rule would let the call go on it stops as `unresolved`.
+  A registry read that fails while a move is placed is now `unresolved`
+  before the rules, as every other read error (0.45.2-dev).
 - A refusal by the rules no longer tells a client what Home Assistant
   holds about what it named: a group or another entity that acts on
   further entities, an entity of ha-airlock's own App, and a move of an

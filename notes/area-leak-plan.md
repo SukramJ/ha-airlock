@@ -35,7 +35,7 @@ Nothing was run, no instance was touched, no guard was observed. Every "leaks" b
 
 ### What stays a hard stop in front, and why
 
-`resolve.go:244-247` also fires where the entity's *present* area (its own or its device's) is missing from the area list. Core clears the area id of every device and entity when an area is deleted (`homeassistant/helpers/area_registry.py:331-332` @640ddbbc619), so this is a read between two registry states, not something a client chooses by id. It stays an error before the rules: a present place with less in it could slip past a floor or label rule (`resolve.go:8-11`).
+`resolve.go:244-247` also fires where the entity's *present* area (its own or its device's) is missing from the area list. Core clears the area id of every device and entity when an area is deleted (`homeassistant/helpers/area_registry.py:324-340` @640ddbbc619), but it does not check a stored `area_id` on load (`helpers/entity_registry.py:2512`, `helpers/device_registry.py:4579`), so an entry can point at an area the registry does not hold (corrected 2026-12-04 by Fable's read of the `async_clear_area_id` bodies; this plan first said it could not). Either way the present area is not something a client chooses by id. It stays an error before the rules: a present place with less in it could slip past a floor or label rule (`resolve.go:8-11`).
 
 ### The consumers, each checked for the area case
 
@@ -160,7 +160,7 @@ G4's stop condition: if the gate fixture cannot fail one command on its second c
 - Nothing was run; G1 to G5 red before the change is the first measurement.
 - Whether a test in `cmd/ha-airlock` or `internal/gate` expects `unresolved` for an absent area under no rule. Only `registry_test.go:411-441` and `registries_test.go:220-236` were read.
 - Whether the gate fixture (`registries(t, …)`) or `provisiontest` can fail only the second `config/entity_registry/get` (G4).
-- That Core never leaves an entity or device pointing at a deleted area: read at `area_registry.py:331-332` only, not the two `async_clear_area_id` bodies.
+- ~~That Core never leaves an entity or device pointing at a deleted area~~ — read 2026-12-04: deletion clears (`device_registry.py:4901-4912`, `entity_registry.py:2773-2780`), load does not check (see §1). The cut is unchanged.
 - Exact line numbers in `gate.go` after `:566` (`Decide`'s loop, `unreadable`): read by `sed` range, not pinned.
 - `docs/audit-log.md` and the web texts for `unresolved`: not read.
 - The test instance's areas beyond `wohnzimmer`; whether `switch.decorative_lights` can be given an area there without side effects on other measurements.

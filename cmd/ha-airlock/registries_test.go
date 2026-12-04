@@ -304,7 +304,7 @@ func TestServedRefusalByTheRulesDoesNotTellWhichAreasExist(t *testing.T) {
 		args map[string]string
 	}
 	refused := func(set []string, calls ...call) []string {
-		var texts []string
+		texts := make([]string, 0, len(calls))
 		for _, c := range calls {
 			r := startRegistryServer(t, set, results, nil)
 			text, isError := r.callToolWith(t, r.authorize(t, "local"), c.tool, c.args)

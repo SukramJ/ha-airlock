@@ -385,7 +385,9 @@ func (r *Registries) AreaName(id string) (string, bool) {
 	return a.Name, ok
 }
 
-// Area resolves an area of the registry.
+// Area resolves an area of the registry. An id the registry does not hold
+// resolves to the id alone with a NotHeld error; a caller that does not
+// decide by NotHeld refuses on the error and never uses that target.
 func (r *Registries) Area(id string) (rules.Target, error) {
 	return r.AreaPlaced(id, Placement{})
 }
