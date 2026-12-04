@@ -425,7 +425,9 @@ Each step ships alone and is measured before the next.
    presets), then the pages of today moved over; German and English.
 7. Registry subscription and the notice of a new match (0.41.0-dev).
 8. More control tools, each kind under its own record. The mechanism
-   and the first kind, the helpers' values, are ADR 0009 (0.43.0-dev).
+   and the first kind, the helpers' values, are ADR 0009 (0.43.0-dev);
+   covers and valves are ADR 0010 (0.44.0-dev), which adds gas valves to
+   the minimum for locks above.
 
 ## Measured
 

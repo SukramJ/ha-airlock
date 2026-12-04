@@ -57,7 +57,9 @@ type Form int
 
 // The forms. Run names a tool, TurnOn and TurnOff an entity; Create names a
 // noun, Change and Delete a noun and an object. SetTo names an entity and a
-// value; Press, Increment, Decrement and Reset an entity.
+// value; Press, Increment, Decrement and Reset an entity. Open, Close and
+// Stop name an entity; SetOpen an entity and a Percent, how far it is
+// open, as Core's position of a cover or a valve is (ADR 0010).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -70,6 +72,10 @@ const (
 	Increment
 	Decrement
 	Reset
+	Open
+	Close
+	Stop
+	SetOpen
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -77,14 +83,17 @@ type ValueKind int
 
 // The kinds of value. A Number is said with the digits the call sends, the
 // decimal point as the language writes it; an Option in the language's
-// quotation marks.
+// quotation marks; a Percent with its digits and the sign as the
+// language writes it.
 const (
 	Number ValueKind = iota + 1
 	Option
+	Percent
 )
 
 // Value is a value a call sets, as checked by the tool: the digits of a
-// plain decimal for a Number, text of a closed shape for an Option.
+// plain decimal for a Number, text of a closed shape for an Option, the
+// digits of a whole number from 0 to 100 for a Percent.
 type Value struct {
 	Kind ValueKind
 	Text string
@@ -103,6 +112,11 @@ func (v Value) In(l Language) string {
 			return "„" + v.Text + "“"
 		}
 		return "“" + v.Text + "”"
+	case Percent:
+		if l == German {
+			return v.Text + "\u00a0%"
+		}
+		return v.Text + "%"
 	}
 	return ""
 }
@@ -116,7 +130,7 @@ type Sentence struct {
 	// otherwise. For Create it is empty, or the identifier the new object
 	// will have where the client chose it, such as a script's entity.
 	Object string
-	// Value is set for SetTo.
+	// Value is set for SetTo and SetOpen.
 	Value Value
 }
 
@@ -155,6 +169,14 @@ func (s Sentence) english() string {
 		return "Decrease " + s.Object
 	case Reset:
 		return "Reset " + s.Object
+	case Open:
+		return "Open " + s.Object
+	case Close:
+		return "Close " + s.Object
+	case Stop:
+		return "Stop " + s.Object
+	case SetOpen:
+		return "Set " + s.Object + " to " + s.Value.In(English) + " open"
 	}
 	return ""
 }
@@ -186,6 +208,14 @@ func (s Sentence) german() string {
 		return s.Object + " verringern"
 	case Reset:
 		return s.Object + " zurücksetzen"
+	case Open:
+		return s.Object + " öffnen"
+	case Close:
+		return s.Object + " schließen"
+	case Stop:
+		return s.Object + " anhalten"
+	case SetOpen:
+		return s.Object + " auf " + s.Value.In(German) + " offen stellen"
 	}
 	return ""
 }

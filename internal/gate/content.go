@@ -340,7 +340,7 @@ func judgeNamed(snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller, n
 			}
 			switch {
 			case rules.Guarded(t):
-				return refuse(use.class, id, stop("lock_minimum", "a lock, an alarm panel, or a garage, door or gate cover is never named by configuration that acts", ""))
+				return refuse(use.class, id, stop("lock_minimum", "a lock, an alarm panel, a garage, door or gate cover, or a gas valve is never named by configuration that acts", ""))
 			case !snap.Exists(id):
 				return refuse(use.class, id, stop("unknown_entity", "Home Assistant does not know the entity, so its device class cannot be read", ""))
 			}

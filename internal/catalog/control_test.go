@@ -35,6 +35,14 @@ var controlCases = map[string]controlCase{
 	"counter_increment":          {"counter", "increment", ``, ""},
 	"counter_decrement":          {"counter", "decrement", ``, ""},
 	"counter_reset":              {"counter", "reset", ``, ""},
+	"cover_open_cover":           {"cover", "open_cover", ``, ""},
+	"cover_close_cover":          {"cover", "close_cover", ``, ""},
+	"cover_stop_cover":           {"cover", "stop_cover", ``, ""},
+	"cover_set_cover_position":   {"cover", "set_cover_position", `"position":40`, "40% open"},
+	"valve_open_valve":           {"valve", "open_valve", ``, ""},
+	"valve_close_valve":          {"valve", "close_valve", ``, ""},
+	"valve_stop_valve":           {"valve", "stop_valve", ``, ""},
+	"valve_set_valve_position":   {"valve", "set_valve_position", `"position":0`, "0% open"},
 }
 
 // args is a valid call of the case's tool on entity.
@@ -90,6 +98,28 @@ func TestControlToolsCallTheirOneServiceOnTheOneEntity(t *testing.T) {
 		}
 		if len(tool.Endpoints) != 1 || tool.Endpoints[0] != catalog.Service(c.domain, c.service) {
 			t.Errorf("%s declares %v, not its service", name, tool.Endpoints)
+		}
+	}
+}
+
+// A position is a whole number from 0 to 100, sent and shown with the
+// client's digits.
+func TestPositionIsAWholePercentSentAndShownAsWritten(t *testing.T) {
+	t.Parallel()
+	for _, name := range []string{"cover_set_cover_position", "valve_set_valve_position"} {
+		tool, _ := catalog.Lookup(name)
+		domain := strings.SplitN(name, "_", 2)[0]
+		for _, digits := range []string{"0", "7", "40", "99", "100"} {
+			args := `{"entity_id":"` + domain + `.t","position":` + digits + `}`
+			_, core, err := runTool(t, name, args, `null`)
+			if err != nil || len(core.params) != 1 || !strings.HasSuffix(core.params[0], `"service_data":{"position":`+digits+`}}`) {
+				t.Errorf("%s %s: sent %v, %v", name, digits, core.params, err)
+			}
+			action, err := tool.Act(json.RawMessage(args))
+			if err != nil || action.Sentence.In(phrase.English) != "Set "+domain+".t to "+digits+"% open" ||
+				action.Sentence.In(phrase.German) != domain+".t auf "+digits+"\u00a0% offen stellen" {
+				t.Errorf("%s %s: said %q / %q, %v", name, digits, action.Sentence.In(phrase.English), action.Sentence.In(phrase.German), err)
+			}
 		}
 	}
 }
@@ -204,6 +234,32 @@ func TestControlValuesAreClosed(t *testing.T) {
 		},
 		"counter_increment": {
 			`{"entity_id":"counter.t","value":1}`,
+		},
+		"cover_set_cover_position": {
+			`{"entity_id":"cover.t"}`,
+			`{"entity_id":"cover.t","position":null}`,
+			`{"entity_id":"cover.t","position":"40"}`,
+			`{"entity_id":"cover.t","position":40.5}`,
+			`{"entity_id":"cover.t","position":40.0}`,
+			`{"entity_id":"cover.t","position":4e1}`,
+			`{"entity_id":"cover.t","position":-1}`,
+			`{"entity_id":"cover.t","position":-0}`,
+			`{"entity_id":"cover.t","position":101}`,
+			`{"entity_id":"cover.t","position":040}`,
+			`{"entity_id":"cover.t","position":1000}`,
+			`{"entity_id":"cover.t","position":40,"speed":"fast"}`,
+			`{"entity_id":"cover.t","position":40,"tilt_position":10}`,
+			`{"entity_id":"cover.t","position":40,"position":90}`,
+			`{"entity_id":"valve.t","position":40}`,
+		},
+		"cover_open_cover": {
+			`{"entity_id":"cover.t","speed":"fast"}`,
+			`{"entity_id":"cover.t","position":100}`,
+		},
+		"valve_set_valve_position": {
+			`{"entity_id":"valve.t","position":101}`,
+			`{"entity_id":"valve.t","position":12.5}`,
+			`{"entity_id":"cover.t","position":40}`,
 		},
 	}
 	for name, cases := range bad {

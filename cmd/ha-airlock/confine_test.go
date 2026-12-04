@@ -182,6 +182,8 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		return map[string]any{"entity_id": "input_number.guests", "value": 2}
 	case tool.Name == "input_select_select_option":
 		return map[string]any{"entity_id": "input_select.guests", "option": "Eco"}
+	case tool.Name == "cover_set_cover_position", tool.Name == "valve_set_valve_position":
+		return map[string]any{"entity_id": domain + ".guests", "position": 40}
 	case tool.Tier == catalog.R1:
 		return map[string]any{"entity_id": domain + ".guests"}
 	case tool.Tier != catalog.R2:

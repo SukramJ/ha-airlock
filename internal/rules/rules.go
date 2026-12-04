@@ -516,8 +516,11 @@ func Readable(set []Rule, c Caller, class Class) Decision {
 
 // Guarded says whether the target is an entity under the lock minimum:
 // never controlled without an approval, whatever a rule says, and never
-// named by configuration that acts (ADR 0008): locks, alarm panels, and
-// covers that open a garage, a door or a gate.
+// named by configuration that acts (ADR 0008): locks, alarm panels,
+// covers that open a garage, a door or a gate, and gas valves (ADR 0010).
+// The class is the one Core shows: the owner's choice in the registry,
+// else the integration's (helpers/entity.py:1178-1182 @640ddbbc619), so an
+// entity without a class is not guarded.
 func Guarded(t Target) bool {
 	if t.Kind != TargetEntity {
 		return false
@@ -530,6 +533,8 @@ func Guarded(t Target) bool {
 		case "garage", "door", "gate":
 			return true
 		}
+	case "valve":
+		return t.DeviceClass == "gas"
 	}
 	return false
 }

@@ -487,7 +487,7 @@ export const de: Record<keyof typeof en, string> = {
   "stop.rule_label": "die Änderung betrifft ein Label, das die Regeln des Besitzers nennen, oder ein solches Label lässt sich nicht prüfen",
   "stop.content_unchecked": "ha-airlock kann nicht lesen, was diese Konfiguration tun würde",
   "stop.content_refused": "die Konfiguration enthält etwas, das ha-airlock nicht schreibt",
-  "stop.lock_minimum": "die Konfiguration nennt ein Schloss, eine Alarmanlage oder ein Garagen-, Tür- oder Tor-Cover",
+  "stop.lock_minimum": "die Konfiguration nennt ein Schloss, eine Alarmanlage ein Garagen-, Tür- oder Tor-Cover oder ein Gasventil",
   "stop.unknown_entity": "die Konfiguration nennt eine Entität, die Home Assistant nicht kennt",
   "stop.undo": "ein Rückgängigmachen",
   "stop.forget": "ein Vergessen",

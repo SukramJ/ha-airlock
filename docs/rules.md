@@ -190,8 +190,11 @@ is about while its `except` does not.
   no tool changes it, and no label is created while such a label is
   missing in Home Assistant, because Home Assistant gives a new label its
   id from its name. An undo of a change to such a label is refused too.
-- Locks, alarm panels and covers of the classes garage, door and gate ask
-  at least, even where a rule allows; no tool controls them today.
+- Locks, alarm panels, covers of the classes garage, door and gate, and
+  valves of the class gas ask at least, even where a rule allows. The
+  class is the one Home Assistant shows; a cover or a valve without a
+  class is decided by your rules alone. No tool controls a lock or an
+  alarm panel.
 - What the catalogue does not have: "allow everything" allows the tools
   in `docs/tools.md`, nothing more.
 

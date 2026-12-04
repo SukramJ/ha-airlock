@@ -78,7 +78,8 @@ MCP client
 As built, the default for R1 in the local profile is stricter than this
 table: the tools switch `light`, `switch` and `input_boolean` (ADR
 0005) and set the values of number, dropdown, button and counter helpers
-(ADR 0009); each further kind of entity comes under its own record. ADR 0007 replaces the policy file
+(ADR 0009), and open, close, stop and position covers and valves (ADR
+0010); each further kind of entity comes under its own record. ADR 0007 replaces the policy file
 and the release by label with the owner's rules over Home Assistant's
 selectors, edited in the sidebar page; the gate decides by them (step 4
 built; lists are filtered by them, step 5). The **Never** row stays, and

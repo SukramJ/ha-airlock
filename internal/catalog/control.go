@@ -48,6 +48,12 @@ const (
 	// option is text of a closed shape (optionShape), sent as written and
 	// shown in quotation marks.
 	option
+	// percent is a whole number from 0 to 100, written with plain digits:
+	// how far a cover or a valve is open. Core coerces the position to an
+	// integer before it checks the range (components/cover/services.py:35-45
+	// @640ddbbc619; probatio 0.13.0 validators/coerce.py:80), so 40.5 would
+	// be shown as one value and set as another; the tool takes digits only.
+	percent
 )
 
 // field is the one value a control tool takes beside the entity. The
@@ -65,6 +71,7 @@ type field struct {
 
 var (
 	plainDecimal = regexp.MustCompile(`^-?(0|[1-9]\d{0,8})(\.\d{1,6})?$`)
+	plainPercent = regexp.MustCompile(`^(0|[1-9]\d?|100)$`)
 	// reservedFields are no control tool's field. The first are the keys
 	// by which Core finds the entities a service acts on, in the target or
 	// in the service data (helpers/config_validation.py:1384-1403,
@@ -125,6 +132,11 @@ func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error)
 			return nil, phrase.Value{}, fmt.Errorf("%s must be a plain decimal such as 21.5: no exponent, at most 9 digits before the point and 6 after it", f.name)
 		}
 		return raw, phrase.Value{Kind: phrase.Number, Text: string(raw)}, nil
+	case percent:
+		if !plainPercent.Match(raw) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be a whole number from 0 to 100, written with digits only", f.name)
+		}
+		return raw, phrase.Value{Kind: phrase.Percent, Text: string(raw)}, nil
 	case option:
 		var text string
 		if json.Unmarshal(raw, &text) != nil || !optionShape(text) {
@@ -144,6 +156,8 @@ func (f *field) schema() map[string]any { //nolint:revive // a JSON Schema fragm
 	switch f.kind {
 	case number:
 		return map[string]any{"type": "number", "description": f.about + " A plain decimal such as 21.5: no exponent, at most 9 digits before the point and 6 after it."}
+	case percent:
+		return map[string]any{"type": "integer", "minimum": 0, "maximum": 100, "description": f.about + " A whole number from 0 to 100, written with digits only."}
 	case option:
 		return map[string]any{"type": "string", "minLength": 1, "maxLength": optionMaxRunes, "description": f.about +
 			" Letters, digits and common punctuation, without quotation marks or a space at either end."}
@@ -314,7 +328,8 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 
 // controlTools are the tools of tier R1: one per service, each kind of
 // entity under its own record (ADR 0005 for the switches, ADR 0009 for
-// the helpers' values). Lock, alarm and cover are not among them.
+// the helpers' values, ADR 0010 for covers and valves). Lock and alarm
+// panel are not among them.
 func controlTools() []Tool {
 	return []Tool{
 		entityService("light", "turn_on", "Turn a light on", phrase.TurnOn),
@@ -335,5 +350,17 @@ func controlTools() []Tool {
 		entityService("counter", "increment", "Increase a counter", phrase.Increment),
 		entityService("counter", "decrement", "Decrease a counter", phrase.Decrement),
 		entityService("counter", "reset", "Reset a counter", phrase.Reset),
+		// The services and their fields: components/cover/services.py:21-49,
+		// components/valve/services.py:20-47 @640ddbbc619 (ADR 0010).
+		entityService("cover", "open_cover", "Open a cover", phrase.Open),
+		entityService("cover", "close_cover", "Close a cover", phrase.Close),
+		entityService("cover", "stop_cover", "Stop a cover", phrase.Stop),
+		valueService("cover", "set_cover_position", "Set how far a cover is open", phrase.SetOpen,
+			field{name: "position", kind: percent, about: "How far the cover is to be open: 0 is closed, 100 fully open. Home Assistant refuses it for a cover that cannot be set to a position."}),
+		entityService("valve", "open_valve", "Open a valve", phrase.Open),
+		entityService("valve", "close_valve", "Close a valve", phrase.Close),
+		entityService("valve", "stop_valve", "Stop a valve", phrase.Stop),
+		valueService("valve", "set_valve_position", "Set how far a valve is open", phrase.SetOpen,
+			field{name: "position", kind: percent, about: "How far the valve is to be open: 0 is closed, 100 fully open. Home Assistant refuses it for a valve that cannot be set to a position."}),
 	}
 }
