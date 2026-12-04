@@ -307,8 +307,10 @@ that reached Home Assistant, and every one refused after the rules or
 Home Assistant were read, is in the audit log with your user: an undo
 made as `change_undone`, one refused before it wrote as
 `change_not_undone`, and one whose write failed as `change_undo_failed`. An undo of a change the journal does not hold, that was not
-made or was undone already is refused without an audit record; the App's
-log notes it with your user. The journal records an undo with your user
+made or was undone already is refused without an audit record, and so
+is one pressed while another undo or forget is still running: it waits
+for that one up to the server's timeout (30 seconds), then says another
+is running; the App's log notes it with your user. The journal records an undo with your user
 id and the name Home Assistant shows for you, and the card names you by
 that name.
 
@@ -388,8 +390,10 @@ reads Home Assistant for it once. The list of changes therefore offers
 deleted: no longer in the editor's file and no entity holding its key.
 The first press says what forgetting does, the second sends it; the
 server checks again, by the same test, and refuses where Home Assistant
-still holds the object, where it cannot be read, or while a write of the
-object is still running. Forgetting writes
+still holds the object, where it cannot be read, while a write of the
+object is still running, or while another undo or forget is still
+running (after waiting for it up to the server's timeout, without an
+audit record). Forgetting writes
 nothing to Home Assistant. The object's made changes are marked
 forgotten with who and when: they no longer stand, they are kept and
 dropped from the journal like any other change, and none of them can be

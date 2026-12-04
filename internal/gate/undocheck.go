@@ -59,10 +59,16 @@ const (
 )
 
 // UndoCheck is the state an undo would find and, where it is not as left,
-// why, redacted.
+// why, redacted; and whether the page offers to forget the object.
 type UndoCheck struct {
 	State  UndoState
 	Detail string
+	// Forgettable says the page offers to forget the object, by the checks
+	// Forget makes of the journal and of Home Assistant: the change
+	// stands, the editor no longer holds the object and its entity is gone
+	// too. Whether a write of the object is still running is checked by
+	// the journal only when it forgets.
+	Forgettable bool
 }
 
 // Offered says whether the page offers the undo.
@@ -72,9 +78,11 @@ func (c UndoCheck) Offered() bool {
 
 // CheckUndo reads what an undo of each named change would find now, by
 // the check Undo makes before it writes, through a Core that passes
-// reading commands only. It writes nothing and records nothing. Each
-// change has the gate's timeout; once Home Assistant has not answered in
-// it, the rest are not asked and are unchecked, so that a page waits for
+// reading commands only, and for an object the undo finds gone, whether
+// Forget would forget it, by Forget's own checks. It writes nothing and
+// records nothing. Each change has the gate's timeout, for both checks
+// together; once Home Assistant has not answered in it, the rest are not
+// asked, are unchecked and are not forgettable, so that a page waits for
 // one timeout, not one per change. A change the journal no longer holds
 // is not offered.
 func (g *Gate) CheckUndo(ctx context.Context, ids []string) map[string]UndoCheck {
@@ -99,11 +107,15 @@ func (g *Gate) CheckUndo(ctx context.Context, ids []string) map[string]UndoCheck
 		}
 		runCtx, cancel := context.WithTimeout(ctx, g.timeout)
 		_, _, err := g.undoPlan(runCtx, core, &change)
+		check := checkOf(err)
+		if goneBy(err) == nil && g.forgetStanding(&change) == nil {
+			check.Forgettable = g.entityHalf(runCtx, core, &change) == nil
+		}
 		if runCtx.Err() != nil && ctx.Err() == nil {
 			late = fmt.Errorf("%w: home assistant did not answer in time", ErrUnchecked)
 		}
 		cancel()
-		out[id] = checkOf(err)
+		out[id] = check
 	}
 	return out
 }

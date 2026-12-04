@@ -3,6 +3,42 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-04 — 0.45.3-dev built (PR 1: lows 3, 4, the move's one read)
+
+- Branch `fix/journal-lows`, plan `notes/journal-lows-plan.md` §3–§8.
+  Low 4: `CheckForget` folded into `CheckUndo` (`UndoCheck.Forgettable`,
+  one timeout for both halves; `goneBy` + `entityHalf`). Low 3: the
+  `admin` mutex is a turn (`gate.turn`, request ctx + one timeout),
+  `ErrBusy` → 409 `error.changes.busy`. The move: `resolve.Registries`
+  keeps each `config/entity_registry/get` answer for the decision.
+- Guards G1–G4 green, each bite-proven: G1 (the `late` case), G2 (the
+  `entityHalf` call), G3 (the timer case and the `ctx.Done` case, each
+  separately), G4 (the kept answer: without it the call parks for an
+  approval, the failure the plan named).
+- **Deviation from the plan, G3:** one held undo cannot make a second one
+  busy — the holder's own work timeout frees the turn before a later
+  waiter's timer runs out. Busy needs a queue: G3 holds the first undo,
+  the second gets the turn and is held in turn, the third answers busy.
+  "Sent nothing" is asserted as no further read of the object and no
+  audit record naming the third change. The composition root gained
+  `environment.toolTimeout` (zero = the 30 s const) for that test.
+- Key named `error.changes.busy` (the plan wrote `error.change.busy`;
+  every other key of the list is `error.changes.*`).
+- `make ci` green; `-race` over gate, resolve, panel, cmd green.
+- Fable read the diff: no high or medium. Three lows fixed: the
+  `Forgettable` comment no longer claims Forget's every check (the
+  journal's "write still running" is checked only when it forgets, as
+  before); G1 now bites on a separate timeout for the second half; G3's
+  first read is held a quarter timeout so the second undo surely gets the
+  turn. **Unverified:** whether the Supervisor's Ingress ends the
+  upstream request when the browser leaves (only `ingress.py:305`
+  `ClientTimeout(total=None)` @cc0caf4 read); the server side holds for a
+  request that ends, so the CHANGELOG says "request", not "page".
+- **Next**: after merge, measure plan §5 on the test instance (control on
+  0.45.2-dev first); then the written card's timeouts
+  (`gate/written.go:262`, `:279`) in their own small PR; then slice 2
+  (ADR 0012), slice 3 (Confirm).
+
 ## 2026-12-04 — 0.45.3-dev planned (the administrator's turn, one check, one read)
 
 - Fable's plan: `notes/journal-lows-plan.md`. PR 1 (0.45.3-dev): low 4

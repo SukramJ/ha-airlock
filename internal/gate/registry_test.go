@@ -525,14 +525,14 @@ func TestAMoveIntoAnAreaThatDoesNotExistIsDecidedAsIntoOneNoRuleCovers(t *testin
 	}
 }
 
-// A move is placed by reading the entity's registry entry a second time.
-// When that read fails, the registries cannot be read: the call is
-// unresolved before the rules, as any other read error, and not decided
-// over where the entity is now. Failing only a later read, the fixture
-// shows the move is decided where it reads.
-func TestAMoveWhoseSecondReadFailsIsUnresolvedBeforeTheRules(t *testing.T) {
+// A move is placed over the one read of the entity's registry entry that
+// places it where it is. When that read fails, the registries cannot be
+// read: the call is unresolved before the rules, as any other read error.
+// Failing only a later read, the fixture shows the move is decided where
+// it reads.
+func TestAMoveWhoseReadFailsIsUnresolvedBeforeTheRules(t *testing.T) {
 	t.Parallel()
-	for from, want := range map[int]string{2: "unresolved", 3: "deny"} {
+	for from, want := range map[int]string{1: "unresolved", 2: "deny"} {
 		f, _ := registries(t, defaultRules())
 		f.home.mu.Lock()
 		f.home.failFrom = map[string]int{"config/entity_registry/get": from}
@@ -540,6 +540,39 @@ func TestAMoveWhoseSecondReadFailsIsUnresolvedBeforeTheRules(t *testing.T) {
 		out := f.call(t, localClient, "entity_set", `{"id":"light.cellar","area":"kitchen"}`)
 		if r := lastRecord(t, f); out.Allowed || out.Waiting || r["decision"] != want {
 			t.Errorf("the registry entry failing from its read %d on: %+v, record %v; want %s", from, out, r, want)
+		}
+	}
+}
+
+// A move is decided over one read of the entity's registry entry: where
+// the entity lies now and where the call leaves it are one state of the
+// registry. An entity registered between two reads would be decided
+// without the area it lies in now, and a rule that denies that area would
+// not match. Here the registry answers not_found to the first read and
+// holds the entity, in an area a rule denies, from the second on: the
+// call is decided over the entity without an entry, which cannot be
+// moved, and stops as unresolved, with nothing waiting, after one read.
+// The control is the entity registered from the first read: denied.
+func TestAMoveIsDecidedOnOneReadOfTheEntity(t *testing.T) {
+	t.Parallel()
+	entity := rules.Configure(string(catalog.KindEntity))
+	set := append(defaultRules(), rule("ask-all", rules.Selector{All: true}, entity, rules.Ask),
+		rule("deny-cellar", rules.Selector{Areas: []string{"cellar"}}, entity, rules.Deny))
+	for appears, want := range map[int]string{2: "unresolved", 1: "deny"} {
+		f, _ := registries(t, set)
+		f.home.mu.Lock()
+		f.home.appearsFrom = map[string]int{"light.cellar": appears}
+		f.home.mu.Unlock()
+		out := f.call(t, localClient, "entity_set", `{"id":"light.cellar","area":"kitchen"}`)
+		r := lastRecord(t, f)
+		if out.Allowed || out.Waiting || r["decision"] != want || len(f.approvals.Pending()) != 0 {
+			t.Errorf("registered from read %d: %+v, record %v, %d waiting; want %s, none waiting", appears, out, r, len(f.approvals.Pending()), want)
+		}
+		f.home.mu.Lock()
+		reads := count(f.home.commands, "config/entity_registry/get")
+		f.home.mu.Unlock()
+		if reads != 1 {
+			t.Errorf("registered from read %d: the entry was read %d times; want once", appears, reads)
 		}
 	}
 }

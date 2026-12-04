@@ -68,8 +68,10 @@ type composite struct {
 	Splits []string `json:"split_ids"`
 }
 
-// Registries is what one decision reads of the device and area registries.
-// It is read once per decision and dropped with it.
+// Registries is what one decision reads of the device and area registries,
+// and of the entity registry entry by entry. It is read once per decision
+// and dropped with it: every placement of one entity in a decision
+// resolves over the same entry.
 type Registries struct {
 	core    Core
 	app     string
@@ -83,6 +85,17 @@ type Registries struct {
 	// forwarding are the entities without a registry entry whose state
 	// lists members, as a group's does.
 	forwarding map[string]bool
+	// entries are the entity registry's answers so far, by entity id: the
+	// entry, or that the registry does not hold one. A failed read is
+	// not kept.
+	entries map[string]held
+}
+
+// held is what the entity registry answered for one entity: its entry,
+// or found false where it holds none.
+type held struct {
+	e     entry
+	found bool
 }
 
 // Read reads the registries for one decision. app is the slug of
@@ -104,6 +117,7 @@ func Read(ctx context.Context, core Core, app string) (*Registries, error) {
 	r := &Registries{
 		core: core, app: app, devices: make(map[string]device, len(devices)),
 		areas: make(map[string]area, len(areas)), composites: map[string][]string{}, forwarding: map[string]bool{},
+		entries: map[string]held{},
 	}
 	for _, d := range devices {
 		r.devices[d.ID] = d
@@ -180,11 +194,11 @@ func (r *Registries) Entity(ctx context.Context, id string) (rules.Target, error
 // EntityPlaced resolves an entity as it would be after a call that sets
 // what the placement holds.
 func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (rules.Target, error) {
-	var e entry
-	err := r.core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &e)
-	var command *hacore.CommandError
+	e, err := r.entry(ctx, id)
 	switch {
-	case errors.As(err, &command) && command.Code == "not_found":
+	case err != nil:
+		return rules.Target{}, fmt.Errorf("read the registry entry of %s: %w", id, err)
+	case !e.found:
 		if p.Area != nil {
 			return rules.Target{}, &NotHeld{id + " has no registry entry and cannot be placed in an area"}
 		}
@@ -193,10 +207,30 @@ func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (
 			return rules.Target{}, fmt.Errorf("read the state of %s: %w", id, err)
 		}
 		return r.unregistered(id, states[id]), nil
-	case err != nil:
-		return rules.Target{}, fmt.Errorf("read the registry entry of %s: %w", id, err)
 	}
-	return r.registered(id, e, p)
+	return r.registered(id, e.e, p)
+}
+
+// entry is the entity's registry entry as this decision read it: asked
+// once, and kept with the answer that the registry holds none, which Core
+// gives as not_found (components/config/entity_registry.py:140-144,
+// websocket_api/const.py:38 @640ddbbc619).
+func (r *Registries) entry(ctx context.Context, id string) (held, error) {
+	if got, ok := r.entries[id]; ok {
+		return got, nil
+	}
+	var e entry
+	err := r.core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &e)
+	var command *hacore.CommandError
+	switch {
+	case errors.As(err, &command) && command.Code == "not_found":
+		r.entries[id] = held{}
+	case err != nil:
+		return held{}, err
+	default:
+		r.entries[id] = held{e: e, found: true}
+	}
+	return r.entries[id], nil
 }
 
 // unregistered resolves an entity without a registry entry from what its

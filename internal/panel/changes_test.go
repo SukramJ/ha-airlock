@@ -29,17 +29,9 @@ type fakeChanges struct {
 	err    error
 	// differs is what UndoReport says Home Assistant did not give back.
 	differs []string
-	// forgettable is what CheckForget answers, askedForget what it was
-	// asked; forgotten what Forget was asked, forgetErr its answer.
-	forgettable map[string]bool
-	askedForget [][]string
-	forgotten   []string
-	forgetErr   error
-}
-
-func (f *fakeChanges) CheckForget(_ context.Context, ids []string) map[string]bool {
-	f.askedForget = append(f.askedForget, ids)
-	return f.forgettable
+	// forgotten is what Forget was asked, forgetErr its answer.
+	forgotten []string
+	forgetErr error
 }
 
 func (f *fakeChanges) Forget(_ context.Context, id string, by changes.Admin) ([]string, error) {
@@ -192,6 +184,7 @@ func TestUndoAnswersWhatTheJournalSays(t *testing.T) {
 		"changed since":   {`{"id":"c3"}`, fmt.Errorf("%w: it moved", gate.ErrChangedSince), http.StatusConflict, true, panel.KeyUndoChangedSince, "it moved"},
 		"a rule's label":  {`{"id":"c3"}`, gate.ErrRuleLabel, http.StatusConflict, true, panel.KeyUndoRuleLabel, ""},
 		"no undo":         {`{"id":"c3"}`, gate.ErrNoUndo, http.StatusConflict, true, panel.KeyUndoNotUndoable, ""},
+		"busy":            {`{"id":"c3"}`, gate.ErrBusy, http.StatusConflict, true, panel.KeyChangeBusy, ""},
 		"core failed":     {`{"id":"c3"}`, errors.New("home assistant said no"), http.StatusInternalServerError, true, panel.KeyUndoFailed, "home assistant said no"},
 		"no id":           {`{}`, nil, http.StatusBadRequest, false, panel.KeyChangeUnnamed, ""},
 		"another field":   {`{"id":"c3","by":"someone-else"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
@@ -290,6 +283,7 @@ func TestForgetAnswersWhatTheGateSays(t *testing.T) {
 		"not gone":           {`{"id":"c3"}`, fmt.Errorf("%w: its entity automation.a is still there", gate.ErrNotGone), http.StatusConflict, true, panel.KeyForgetNotGone},
 		"unchecked":          {`{"id":"c3"}`, gate.ErrForgetUnchecked, http.StatusConflict, true, panel.KeyForgetUnchecked},
 		"write running":      {`{"id":"c3"}`, changes.ErrWriting, http.StatusConflict, true, panel.KeyForgetWriting},
+		"busy":               {`{"id":"c3"}`, gate.ErrBusy, http.StatusConflict, true, panel.KeyChangeBusy},
 		"failed":             {`{"id":"c3"}`, errors.New("disk full"), http.StatusInternalServerError, true, panel.KeyForgetFailed},
 		"no id":              {`{}`, nil, http.StatusBadRequest, false, panel.KeyChangeUnnamed},
 		"another field":      {`{"id":"c3","by":"someone-else"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape},
@@ -318,9 +312,8 @@ func TestForgetAnswersWhatTheGateSays(t *testing.T) {
 	}
 }
 
-// The list offers to forget only a change the undo finds gone and the gate
-// then finds forgettable; a forgotten change is not checked again and is
-// listed in its own state.
+// The list offers to forget what the gate's one check finds forgettable;
+// a forgotten change is not checked again and is listed in its own state.
 func TestChangesOfferForgetOnlyWhereTheObjectIsGone(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, rulestore.View{}, false)
@@ -332,10 +325,9 @@ func TestChangesOfferForgetOnlyWhereTheObjectIsGone(t *testing.T) {
 	forgotten.Forgotten = &changes.Undo{By: "admin-id", ByName: "Ada", Time: at}
 	f.changes.list = []changes.Change{made("left"), made("gone"), made("entity_stays"), forgotten}
 	f.changes.checks = map[string]gate.UndoCheck{
-		"gone":         {State: gate.UndoGone},
+		"gone":         {State: gate.UndoGone, Forgettable: true},
 		"entity_stays": {State: gate.UndoGone},
 	}
-	f.changes.forgettable = map[string]bool{"gone": true, "entity_stays": false}
 
 	status, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/changes?state=forgotten&state=made", "", nil)
 	if status != http.StatusOK {
@@ -363,8 +355,5 @@ func TestChangesOfferForgetOnlyWhereTheObjectIsGone(t *testing.T) {
 	}
 	if len(f.changes.asked) != 1 || strings.Join(f.changes.asked[0], ",") != "left,gone,entity_stays" {
 		t.Fatalf("undo checked %v", f.changes.asked)
-	}
-	if len(f.changes.askedForget) != 1 || strings.Join(f.changes.askedForget[0], ",") != "gone,entity_stays" {
-		t.Fatalf("forget checked %v", f.changes.askedForget)
 	}
 }
