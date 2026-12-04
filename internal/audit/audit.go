@@ -64,9 +64,13 @@ type Entry struct {
 	// Rules are the ids of the owner's rules that set the effect.
 	Rules []string `json:"rules,omitempty"`
 	// Approver is the Home Assistant user who approved, if anyone had to.
-	Approver   string `json:"approver,omitempty"`
-	Diff       string `json:"diff,omitempty"`
-	Result     string `json:"result,omitempty"`
+	Approver string `json:"approver,omitempty"`
+	Diff     string `json:"diff,omitempty"`
+	Result   string `json:"result,omitempty"`
+	// Facts is what the gate read of Home Assistant for the call's
+	// sentence beside its arguments, such as the temperature unit the
+	// value was stated in (ADR 0011).
+	Facts      string `json:"facts,omitempty"`
 	DurationMS int64  `json:"duration_ms,omitempty"`
 	// Omitted counts the items the owner's rules left out of a list. Which
 	// ones is not recorded.

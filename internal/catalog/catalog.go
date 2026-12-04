@@ -128,8 +128,13 @@ type Tool struct {
 	Handler     Handler
 	// Act states what a call would do. Every tool above R0 has it, and no
 	// tool of R0: a tool that changes something says what, to the gate and
-	// to the owner.
-	Act func(args json.RawMessage) (Action, error)
+	// to the owner. It is given the facts the tool Reads, as the gate read
+	// them for this call, and nothing else.
+	Act func(args json.RawMessage, facts Facts) (Action, error)
+	// Reads is what of Home Assistant the tool's sentence needs beside the
+	// arguments: the gate reads it at every call, before the action is
+	// stated, and binds an approval to it (ADR 0011). Zero is nothing.
+	Reads Fact
 	// Kind is the kind of configuration a tool of tier R2 changes, and
 	// Plan what one call would change. Every tool of R2 has both and
 	// neither Act nor Handler: it changes something only through its plan.
@@ -454,4 +459,42 @@ func Lookup(name string) (Tool, bool) {
 		}
 	}
 	return Tool{}, false
+}
+
+// Fact is something of Home Assistant that a tool's sentence needs beside
+// its arguments, read by the gate at every call, never by the tool.
+type Fact int
+
+// The facts.
+const (
+	// TemperatureUnit is the unit of the instance's unit system: Core reads
+	// a climate entity's temperature in it and converts it to the entity's
+	// own (components/climate/services.py:140-144 @640ddbbc619), and an
+	// administrator can change it while ha-airlock runs
+	// (components/config/core.py:63-96).
+	TemperatureUnit Fact = iota + 1
+)
+
+// String names the fact as docs/tools.md lists it.
+func (f Fact) String() string {
+	if f == TemperatureUnit {
+		return "the temperature unit (websocket: get_config)"
+	}
+	return ""
+}
+
+// Facts are the facts the gate read for one call.
+type Facts struct {
+	// TemperatureUnit is set where the tool Reads it.
+	TemperatureUnit phrase.Unit
+}
+
+// Binding is what an approval is bound to beside client, tool and
+// arguments: a call under another fact is another approval. Empty where
+// nothing was read.
+func (f Facts) Binding() string {
+	if f.TemperatureUnit == 0 {
+		return ""
+	}
+	return "temperature_unit=" + f.TemperatureUnit.String()
 }

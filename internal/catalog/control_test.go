@@ -21,6 +21,9 @@ type controlCase struct {
 	domain, service, value, said string
 }
 
+// celsius are the facts of an instance in °C, as the gate reads them.
+var celsius = catalog.Facts{TemperatureUnit: phrase.Celsius}
+
 // controlCases are the R1 tools.
 var controlCases = map[string]controlCase{
 	"light_turn_on":              {"light", "turn_on", ``, ""},
@@ -43,6 +46,17 @@ var controlCases = map[string]controlCase{
 	"valve_close_valve":          {"valve", "close_valve", ``, ""},
 	"valve_stop_valve":           {"valve", "stop_valve", ``, ""},
 	"valve_set_valve_position":   {"valve", "set_valve_position", `"position":0`, "0% open"},
+	"climate_turn_on":            {"climate", "turn_on", ``, ""},
+	"climate_turn_off":           {"climate", "turn_off", ``, ""},
+	"climate_set_temperature":    {"climate", "set_temperature", `"temperature":21.5`, "21.5\u00a0°C"},
+	"climate_set_hvac_mode":      {"climate", "set_hvac_mode", `"hvac_mode":"heat_cool"`, "the mode Heat/Cool"},
+	"climate_set_humidity":       {"climate", "set_humidity", `"humidity":45`, "45% humidity"},
+	"fan_turn_on":                {"fan", "turn_on", ``, ""},
+	"fan_turn_off":               {"fan", "turn_off", ``, ""},
+	"fan_set_percentage":         {"fan", "set_percentage", `"percentage":0`, "0% speed"},
+	"humidifier_turn_on":         {"humidifier", "turn_on", ``, ""},
+	"humidifier_turn_off":        {"humidifier", "turn_off", ``, ""},
+	"humidifier_set_humidity":    {"humidifier", "set_humidity", `"humidity":100`, "100% humidity"},
 }
 
 // args is a valid call of the case's tool on entity.
@@ -90,7 +104,7 @@ func TestControlToolsCallTheirOneServiceOnTheOneEntity(t *testing.T) {
 		}
 
 		tool, _ := catalog.Lookup(name)
-		action, err := tool.Act(json.RawMessage(c.args(entity)))
+		action, err := tool.Act(json.RawMessage(c.args(entity)), celsius)
 		said := action.Sentence.In(phrase.English)
 		if err != nil || len(action.Entities) != 1 || action.Entities[0] != entity || !strings.Contains(said, " "+entity) ||
 			c.said != "" && !strings.HasSuffix(said, " "+c.said) {
@@ -115,7 +129,7 @@ func TestPositionIsAWholePercentSentAndShownAsWritten(t *testing.T) {
 			if err != nil || len(core.params) != 1 || !strings.HasSuffix(core.params[0], `"service_data":{"position":`+digits+`}}`) {
 				t.Errorf("%s %s: sent %v, %v", name, digits, core.params, err)
 			}
-			action, err := tool.Act(json.RawMessage(args))
+			action, err := tool.Act(json.RawMessage(args), celsius)
 			if err != nil || action.Sentence.In(phrase.English) != "Set "+domain+".t to "+digits+"% open" ||
 				action.Sentence.In(phrase.German) != domain+".t auf "+digits+"\u00a0% offen stellen" {
 				t.Errorf("%s %s: said %q / %q, %v", name, digits, action.Sentence.In(phrase.English), action.Sentence.In(phrase.German), err)
@@ -135,7 +149,7 @@ func TestNumberIsSentAndShownWithTheClientsDigits(t *testing.T) {
 		if err != nil || len(core.params) != 1 || !strings.HasSuffix(core.params[0], `"service_data":{"value":`+digits+`}}`) {
 			t.Errorf("%s: sent %v, %v", digits, core.params, err)
 		}
-		action, err := tool.Act(json.RawMessage(args))
+		action, err := tool.Act(json.RawMessage(args), celsius)
 		if err != nil || action.Sentence.In(phrase.English) != "Set input_number.t to "+digits ||
 			action.Sentence.In(phrase.German) != "input_number.t auf "+strings.Replace(digits, ".", ",", 1)+" setzen" {
 			t.Errorf("%s: said %q / %q, %v", digits, action.Sentence.In(phrase.English), action.Sentence.In(phrase.German), err)
@@ -168,7 +182,7 @@ func TestControlToolsRefuseEverythingButOneEntityOfTheirDomain(t *testing.T) {
 		if err == nil || len(core.commands) != 0 {
 			t.Errorf("%s: handler error = %v, commands = %v; want a refusal and no command", name, err, core.commands)
 		}
-		if _, err := tool.Act(json.RawMessage(args)); err == nil {
+		if _, err := tool.Act(json.RawMessage(args), celsius); err == nil {
 			t.Errorf("%s: the action was stated for arguments the tool refuses", name)
 		}
 	}
@@ -256,6 +270,47 @@ func TestControlValuesAreClosed(t *testing.T) {
 			`{"entity_id":"cover.t","speed":"fast"}`,
 			`{"entity_id":"cover.t","position":100}`,
 		},
+		"climate_set_temperature": {
+			`{"entity_id":"climate.t"}`,
+			`{"entity_id":"climate.t","temperature":"21"}`,
+			`{"entity_id":"climate.t","temperature":2.1e1}`,
+			`{"entity_id":"climate.t","temperature":21,"target_temp_low":18}`,
+			`{"entity_id":"climate.t","target_temp_low":18,"target_temp_high":24}`,
+			`{"entity_id":"climate.t","temperature":21,"hvac_mode":"heat"}`,
+			`{"entity_id":"climate.t","temperature":21,"unit":"°F"}`,
+			`{"entity_id":"fan.t","temperature":21}`,
+		},
+		"climate_set_hvac_mode": {
+			`{"entity_id":"climate.t"}`,
+			`{"entity_id":"climate.t","hvac_mode":"Heat"}`,
+			`{"entity_id":"climate.t","hvac_mode":"warm"}`,
+			`{"entity_id":"climate.t","hvac_mode":"heat "}`,
+			`{"entity_id":"climate.t","hvac_mode":1}`,
+			`{"entity_id":"climate.t","hvac_mode":"eco"}`,
+			`{"entity_id":"climate.t","hvac_mode":"heat","preset_mode":"eco"}`,
+		},
+		"climate_set_humidity": {
+			`{"entity_id":"climate.t","humidity":45.5}`,
+			`{"entity_id":"climate.t","humidity":101}`,
+		},
+		"climate_turn_on": {
+			`{"entity_id":"climate.t","hvac_mode":"heat"}`,
+		},
+		"fan_turn_on": {
+			`{"entity_id":"fan.t","percentage":40}`,
+			`{"entity_id":"fan.t","preset_mode":"auto"}`,
+		},
+		"fan_set_percentage": {
+			`{"entity_id":"fan.t","percentage":40.5}`,
+			`{"entity_id":"fan.t","percentage":101}`,
+			`{"entity_id":"fan.t","percentage":-1}`,
+			`{"entity_id":"fan.t","percentage":40,"preset_mode":"auto"}`,
+		},
+		"humidifier_set_humidity": {
+			`{"entity_id":"humidifier.t","humidity":45.5}`,
+			`{"entity_id":"humidifier.t","humidity":101}`,
+			`{"entity_id":"humidifier.t","humidity":45,"mode":"eco"}`,
+		},
 		"valve_set_valve_position": {
 			`{"entity_id":"valve.t","position":101}`,
 			`{"entity_id":"valve.t","position":12.5}`,
@@ -269,7 +324,7 @@ func TestControlValuesAreClosed(t *testing.T) {
 			if err == nil || len(core.commands) != 0 {
 				t.Errorf("%s %s: error = %v, commands = %v; want a refusal and no command", name, args, err, core.commands)
 			}
-			if _, err := tool.Act(json.RawMessage(args)); err == nil {
+			if _, err := tool.Act(json.RawMessage(args), celsius); err == nil {
 				t.Errorf("%s %s: the action was stated", name, args)
 			}
 			if _, err := tool.Subjects.Named(json.RawMessage(args)); err == nil {
@@ -335,5 +390,51 @@ func TestControlToolReportsAFailureOfCore(t *testing.T) {
 	// A result that is not JSON makes the stand-in's Call fail.
 	if _, _, err := runTool(t, "switch_turn_off", `{"entity_id":"switch.pump"}`, `not json`); err == nil || !strings.Contains(err.Error(), "call_service switch.turn_off") {
 		t.Fatalf("error = %v, want one that names the call", err)
+	}
+}
+
+// A temperature is stated in the unit the gate read for the call, and not
+// at all without one; it is sent as the client wrote it, without the unit,
+// which Core takes from the instance.
+func TestTemperatureIsStatedInTheUnitTheGateRead(t *testing.T) {
+	t.Parallel()
+	tool, _ := catalog.Lookup("climate_set_temperature")
+	if tool.Reads != catalog.TemperatureUnit {
+		t.Fatalf("climate_set_temperature reads %v, want the temperature unit", tool.Reads)
+	}
+	args := json.RawMessage(`{"entity_id":"climate.t","temperature":21.50}`)
+	for facts, want := range map[catalog.Facts][2]string{
+		celsius:                              {"Set climate.t to 21.50\u00a0°C", "climate.t auf 21,50\u00a0°C stellen"},
+		{TemperatureUnit: phrase.Fahrenheit}: {"Set climate.t to 21.50\u00a0°F", "climate.t auf 21,50\u00a0°F stellen"},
+	} {
+		action, err := tool.Act(args, facts)
+		if err != nil || action.Sentence.In(phrase.English) != want[0] || action.Sentence.In(phrase.German) != want[1] {
+			t.Errorf("%+v: said %q / %q, %v", facts, action.Sentence.In(phrase.English), action.Sentence.In(phrase.German), err)
+		}
+	}
+	if action, err := tool.Act(args, catalog.Facts{}); err == nil {
+		t.Errorf("stated without a unit: %q", action.Sentence.In(phrase.English))
+	}
+	if _, core, err := runTool(t, tool.Name, string(args), `null`); err != nil || len(core.params) != 1 ||
+		!strings.HasSuffix(core.params[0], `"service_data":{"temperature":21.50}}`) {
+		t.Errorf("sent %v, %v", core.params, err)
+	}
+	// No other tool makes the gate read anything.
+	for _, other := range catalog.All() {
+		if other.Name != tool.Name && other.Reads != 0 {
+			t.Errorf("%s reads %v", other.Name, other.Reads)
+		}
+	}
+}
+
+// A mode is one of Core's seven, sent as Core names it.
+func TestModeIsOneOfCoresSeven(t *testing.T) {
+	t.Parallel()
+	for _, mode := range phrase.Modes() {
+		args := `{"entity_id":"climate.t","hvac_mode":"` + mode + `"}`
+		if _, core, err := runTool(t, "climate_set_hvac_mode", args, `null`); err != nil || len(core.params) != 1 ||
+			!strings.HasSuffix(core.params[0], `"service_data":{"hvac_mode":"`+mode+`"}}`) {
+			t.Errorf("%s: sent %v, %v", mode, core.params, err)
+		}
 	}
 }

@@ -435,7 +435,7 @@ func TestToolOfR2ThatDoesNotDeclareItsChangeIsRefused(t *testing.T) {
 		"no kind":           {Tier: catalog.R2, Plan: plan, Revert: back},
 		"no way back":       {Tier: catalog.R2, Kind: catalog.KindHelper, Plan: plan},
 		"a handler as well": {Tier: catalog.R2, Kind: catalog.KindHelper, Plan: plan, Revert: back, Handler: run},
-		"an action as well": {Tier: catalog.R2, Kind: catalog.KindHelper, Plan: plan, Revert: back, Act: func(json.RawMessage) (catalog.Action, error) { return catalog.Action{}, nil }},
+		"an action as well": {Tier: catalog.R2, Kind: catalog.KindHelper, Plan: plan, Revert: back, Act: func(json.RawMessage, catalog.Facts) (catalog.Action, error) { return catalog.Action{}, nil }},
 		"a plan that is empty": {Tier: catalog.R2, Kind: catalog.KindHelper, Revert: back, Plan: func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {
 			return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Run, Object: "x"}}, nil
 		}},

@@ -427,7 +427,9 @@ Each step ships alone and is measured before the next.
 8. More control tools, each kind under its own record. The mechanism
    and the first kind, the helpers' values, are ADR 0009 (0.43.0-dev);
    covers and valves are ADR 0010 (0.44.0-dev), which adds gas valves to
-   the minimum for locks above.
+   the minimum for locks above; climate devices, fans and humidifiers are
+   ADR 0011 (0.45.0-dev), which also stops the control of an entity
+   without a registry entry.
 
 ## Measured
 

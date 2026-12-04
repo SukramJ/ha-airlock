@@ -60,6 +60,8 @@ type Form int
 // value; Press, Increment, Decrement and Reset an entity. Open, Close and
 // Stop name an entity; SetOpen an entity and a Percent, how far it is
 // open, as Core's position of a cover or a valve is (ADR 0010).
+// SetTemperature names an entity and a Temperature, SetMode an entity and a
+// Mode, SetSpeed and SetHumidity an entity and a Percent (ADR 0011).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -76,6 +78,10 @@ const (
 	Close
 	Stop
 	SetOpen
+	SetTemperature
+	SetMode
+	SetSpeed
+	SetHumidity
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -84,19 +90,65 @@ type ValueKind int
 // The kinds of value. A Number is said with the digits the call sends, the
 // decimal point as the language writes it; an Option in the language's
 // quotation marks; a Percent with its digits and the sign as the
-// language writes it.
+// language writes it. A Temperature is said as a Number with its Unit; a
+// Mode by the server's own word for one of Core's climate modes.
 const (
 	Number ValueKind = iota + 1
 	Option
 	Percent
+	Temperature
+	Mode
 )
 
+// Unit is the unit of a Temperature: the unit of the Home Assistant
+// instance, which Core reads the value in (ADR 0011). Core knows these two
+// and no other (util/unit_system.py:64, const.py:606-611 @640ddbbc619).
+type Unit int
+
+// The units. A Temperature without one is not said.
+const (
+	Celsius Unit = iota + 1
+	Fahrenheit
+)
+
+func (u Unit) String() string {
+	switch u {
+	case Celsius:
+		return "°C"
+	case Fahrenheit:
+		return "°F"
+	}
+	return ""
+}
+
 // Value is a value a call sets, as checked by the tool: the digits of a
-// plain decimal for a Number, text of a closed shape for an Option, the
-// digits of a whole number from 0 to 100 for a Percent.
+// plain decimal for a Number and a Temperature, text of a closed shape
+// for an Option, the digits of a whole number from 0 to 100 for a
+// Percent, one of Modes for a Mode.
 type Value struct {
 	Kind ValueKind
 	Text string
+	// Unit is set for a Temperature.
+	Unit Unit
+}
+
+// modeWords are the server's words for Core's climate modes
+// (components/climate/const.py:24-47 @640ddbbc619), English as Core's
+// strings.json names them (components/climate/strings.json), German as
+// the server says them.
+var modeWords = map[string][2]string{
+	"off":       {"Off", "Aus"},
+	"heat":      {"Heat", "Heizen"},
+	"cool":      {"Cool", "Kühlen"},
+	"heat_cool": {"Heat/Cool", "Heizen/Kühlen"},
+	"auto":      {"Auto", "Automatisch"},
+	"dry":       {"Dry", "Entfeuchten"},
+	"fan_only":  {"Fan only", "Nur Lüfter"},
+}
+
+// Modes returns Core's climate modes, the only text a Mode holds.
+func Modes() []string {
+	return []string{"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"}
 }
 
 // In renders the value in the language l.
@@ -117,6 +169,20 @@ func (v Value) In(l Language) string {
 			return v.Text + "\u00a0%"
 		}
 		return v.Text + "%"
+	case Temperature:
+		if v.Unit.String() == "" {
+			return ""
+		}
+		return Value{Kind: Number, Text: v.Text}.In(l) + "\u00a0" + v.Unit.String()
+	case Mode:
+		words, ok := modeWords[v.Text]
+		if !ok {
+			return ""
+		}
+		if l == German {
+			return words[1]
+		}
+		return words[0]
 	}
 	return ""
 }
@@ -130,7 +196,8 @@ type Sentence struct {
 	// otherwise. For Create it is empty, or the identifier the new object
 	// will have where the client chose it, such as a script's entity.
 	Object string
-	// Value is set for SetTo and SetOpen.
+	// Value is set for SetTo, SetOpen, SetTemperature, SetMode, SetSpeed
+	// and SetHumidity.
 	Value Value
 }
 
@@ -177,6 +244,14 @@ func (s Sentence) english() string {
 		return "Stop " + s.Object
 	case SetOpen:
 		return "Set " + s.Object + " to " + s.Value.In(English) + " open"
+	case SetTemperature:
+		return "Set " + s.Object + " to " + s.Value.In(English)
+	case SetMode:
+		return "Set " + s.Object + " to the mode " + s.Value.In(English)
+	case SetSpeed:
+		return "Set " + s.Object + " to " + s.Value.In(English) + " speed"
+	case SetHumidity:
+		return "Set " + s.Object + " to " + s.Value.In(English) + " humidity"
 	}
 	return ""
 }
@@ -216,6 +291,14 @@ func (s Sentence) german() string {
 		return s.Object + " anhalten"
 	case SetOpen:
 		return s.Object + " auf " + s.Value.In(German) + " offen stellen"
+	case SetTemperature:
+		return s.Object + " auf " + s.Value.In(German) + " stellen"
+	case SetMode:
+		return s.Object + " auf den Modus " + s.Value.In(German) + " stellen"
+	case SetSpeed:
+		return s.Object + " auf " + s.Value.In(German) + " Geschwindigkeit stellen"
+	case SetHumidity:
+		return s.Object + " auf " + s.Value.In(German) + " Luftfeuchtigkeit stellen"
 	}
 	return ""
 }

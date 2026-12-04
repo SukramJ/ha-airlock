@@ -191,7 +191,7 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 			t.Errorf("tool %q: named subjects of %s are %v (%v), want %v", tool.Name, valid, got, err, want)
 		}
 		if tool.Act != nil {
-			action, err := tool.Act(json.RawMessage(valid))
+			action, err := tool.Act(json.RawMessage(valid), celsius)
 			if err != nil || !slices.Equal(action.Entities, got) {
 				t.Errorf("tool %q: it acts on %v (%v), but declares the subjects %v", tool.Name, action.Entities, err, got)
 			}
@@ -205,7 +205,7 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 		core := &fakeCore{}
 		switch {
 		case tool.Act != nil:
-			if _, err := tool.Act(json.RawMessage(invalid)); err == nil {
+			if _, err := tool.Act(json.RawMessage(invalid), celsius); err == nil {
 				t.Errorf("tool %q acts on %s", tool.Name, invalid)
 			}
 		case tool.Plan != nil:
@@ -220,11 +220,11 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 			t.Errorf("tool %q names subjects but neither acts nor plans", tool.Name)
 		}
 	}
-	// The twenty control tools, sixteen helper updates and deletions, the
+	// The thirty-one control tools, sixteen helper updates and deletions, the
 	// area, label and entity updates, scene_get, scene_update, script_get,
 	// script_update, automation_get, automation_update, and the deletions
 	// of a scene, a script and an automation.
-	if named != 48 {
-		t.Errorf("%d tools name their subjects, want 48", named)
+	if named != 59 {
+		t.Errorf("%d tools name their subjects, want 59", named)
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"regexp"
+	"slices"
 	"strings"
 	"unicode"
 	"unicode/utf8"
@@ -54,6 +55,14 @@ const (
 	// @640ddbbc619; probatio 0.13.0 validators/coerce.py:80), so 40.5 would
 	// be shown as one value and set as another; the tool takes digits only.
 	percent
+	// temperature is a number in the instance's temperature unit, which
+	// Core reads it in (components/climate/services.py:140-144
+	// @640ddbbc619): the tool Reads the unit, and the sentence says it.
+	temperature
+	// choice is one of Core's climate modes (phrase.Modes;
+	// components/climate/const.py:24-47 @640ddbbc619), sent as Core names it
+	// and said in the server's words.
+	choice
 )
 
 // field is the one value a control tool takes beside the entity. The
@@ -127,11 +136,25 @@ func optionShape(text string) bool {
 // read checks the raw argument and returns what is sent and what is shown.
 func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error) {
 	switch f.kind {
-	case number:
+	case number, temperature:
 		if !plainDecimal.Match(raw) {
 			return nil, phrase.Value{}, fmt.Errorf("%s must be a plain decimal such as 21.5: no exponent, at most 9 digits before the point and 6 after it", f.name)
 		}
-		return raw, phrase.Value{Kind: phrase.Number, Text: string(raw)}, nil
+		kind := phrase.Number
+		if f.kind == temperature {
+			kind = phrase.Temperature
+		}
+		return raw, phrase.Value{Kind: kind, Text: string(raw)}, nil
+	case choice:
+		var text string
+		if json.Unmarshal(raw, &text) != nil || !slices.Contains(phrase.Modes(), text) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be one of %s", f.name, strings.Join(phrase.Modes(), ", "))
+		}
+		sent, err := json.Marshal(text)
+		if err != nil {
+			return nil, phrase.Value{}, fmt.Errorf("encode %s: %w", f.name, err)
+		}
+		return sent, phrase.Value{Kind: phrase.Mode, Text: text}, nil
 	case percent:
 		if !plainPercent.Match(raw) {
 			return nil, phrase.Value{}, fmt.Errorf("%s must be a whole number from 0 to 100, written with digits only", f.name)
@@ -154,8 +177,10 @@ func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error)
 // schema is the field's property in the input schema.
 func (f *field) schema() map[string]any { //nolint:revive // a JSON Schema fragment: any is the encoding/json contract
 	switch f.kind {
-	case number:
+	case number, temperature:
 		return map[string]any{"type": "number", "description": f.about + " A plain decimal such as 21.5: no exponent, at most 9 digits before the point and 6 after it."}
+	case choice:
+		return map[string]any{"type": "string", "enum": phrase.Modes(), "description": f.about}
 	case percent:
 		return map[string]any{"type": "integer", "minimum": 0, "maximum": 100, "description": f.about + " A whole number from 0 to 100, written with digits only."}
 	case option:
@@ -172,6 +197,23 @@ type called struct {
 	// nothing for a tool without a field.
 	data  map[string]json.RawMessage
 	value phrase.Value
+}
+
+// action states what the checked call does, its value said with the
+// facts the gate read for it.
+func (c called) action(form phrase.Form, facts Facts) (Action, error) {
+	if c.value.Kind == phrase.Temperature {
+		// No temperature is stated without the unit Core reads it in; the
+		// gate read it for this call.
+		if facts.TemperatureUnit.String() == "" {
+			return Action{}, errors.New("the temperature unit of Home Assistant was not read")
+		}
+		c.value.Unit = facts.TemperatureUnit
+	}
+	if c.value.Kind != 0 && c.value.In(phrase.English) == "" {
+		return Action{}, fmt.Errorf("the value of %s cannot be stated", c.entity)
+	}
+	return Action{Sentence: phrase.Sentence{Form: form, Object: c.entity, Value: c.value}, Entities: []string{c.entity}}, nil
 }
 
 // decodeObject reads args as one JSON object and refuses a key that occurs
@@ -258,6 +300,10 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 	}
 	required := []string{"entity_id"}
 	what := ""
+	var reads Fact
+	if f != nil && f.kind == temperature {
+		reads = TemperatureUnit
+	}
 	if f != nil {
 		properties[f.name] = f.schema()
 		required = append(required, f.name)
@@ -285,12 +331,13 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 		}},
 		Endpoints:   []Endpoint{Service(domain, service)},
 		InputSchema: schema,
-		Act: func(args json.RawMessage) (Action, error) {
+		Reads:       reads,
+		Act: func(args json.RawMessage, facts Facts) (Action, error) {
 			c, err := check(args)
 			if err != nil {
 				return Action{}, err
 			}
-			return Action{Sentence: phrase.Sentence{Form: form, Object: c.entity, Value: c.value}, Entities: []string{c.entity}}, nil
+			return c.action(form, facts)
 		},
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
 			c, err := check(args)
@@ -328,8 +375,8 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 
 // controlTools are the tools of tier R1: one per service, each kind of
 // entity under its own record (ADR 0005 for the switches, ADR 0009 for
-// the helpers' values, ADR 0010 for covers and valves). Lock and alarm
-// panel are not among them.
+// the helpers' values, ADR 0010 for covers and valves, ADR 0011 for
+// climate, fan and humidifier). Lock and alarm panel are not among them.
 func controlTools() []Tool {
 	return []Tool{
 		entityService("light", "turn_on", "Turn a light on", phrase.TurnOn),
@@ -362,5 +409,27 @@ func controlTools() []Tool {
 		entityService("valve", "stop_valve", "Stop a valve", phrase.Stop),
 		valueService("valve", "set_valve_position", "Set how far a valve is open", phrase.SetOpen,
 			field{name: "position", kind: percent, about: "How far the valve is to be open: 0 is closed, 100 fully open. Home Assistant refuses it for a valve that cannot be set to a position."}),
+		// The services and their fields: components/climate/services.py:35-57,
+		// :188-235, components/fan/services.py:18-31, :70-79,
+		// components/humidifier/services.py:58-81 @640ddbbc619 (ADR 0011).
+		// Core coerces humidity and percentage to an integer, so both take
+		// digits only; set_temperature takes the one temperature, never the
+		// pair or a mode beside it.
+		entityService("climate", "turn_on", "Turn a climate device on", phrase.TurnOn),
+		entityService("climate", "turn_off", "Turn a climate device off", phrase.TurnOff),
+		valueService("climate", "set_temperature", "Set the target temperature of a climate device", phrase.SetTemperature,
+			field{name: "temperature", kind: temperature, about: "The target temperature, in the unit of Home Assistant's unit system, which the owner is shown. Home Assistant refuses one for a device without a single target temperature, and sets one beyond the device's range to its limit or refuses it."}),
+		valueService("climate", "set_hvac_mode", "Set the mode of a climate device", phrase.SetMode,
+			field{name: "hvac_mode", kind: choice, about: "The mode, as Home Assistant names it. Home Assistant refuses a mode the device does not have."}),
+		valueService("climate", "set_humidity", "Set the target humidity of a climate device", phrase.SetHumidity,
+			field{name: "humidity", kind: percent, about: "The target humidity in percent. Home Assistant refuses one outside the device's range."}),
+		entityService("fan", "turn_on", "Turn a fan on", phrase.TurnOn),
+		entityService("fan", "turn_off", "Turn a fan off", phrase.TurnOff),
+		valueService("fan", "set_percentage", "Set the speed of a fan", phrase.SetSpeed,
+			field{name: "percentage", kind: percent, about: "The speed in percent of the fan's highest; 0 turns the fan off."}),
+		entityService("humidifier", "turn_on", "Turn a humidifier on", phrase.TurnOn),
+		entityService("humidifier", "turn_off", "Turn a humidifier off", phrase.TurnOff),
+		valueService("humidifier", "set_humidity", "Set the target humidity of a humidifier", phrase.SetHumidity,
+			field{name: "humidity", kind: percent, about: "The target humidity in percent. Home Assistant refuses one outside the humidifier's range."}),
 	}
 }

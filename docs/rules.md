@@ -186,6 +186,12 @@ is about while its `except` does not.
   entity without a registry entry whose state lists members. The entities
   they would act on are not decided, so none of them is controlled, whatever
   a rule says.
+- An entity without a registry entry, such as a template switch or a
+  generic thermostat written in YAML without a `unique_id`. Home Assistant
+  does not say who provides it, so whether it acts on further entities
+  cannot be read; where a rule would allow or ask, the call is refused
+  (`unregistered`). Give it a `unique_id` and it is decided like any other
+  entity. Where the rules refuse anyway, the refusal is theirs.
 - A label a rule names, in its `subject` or its `except`, enabled or not:
   no tool changes it, and no label is created while such a label is
   missing in Home Assistant, because Home Assistant gives a new label its
@@ -223,7 +229,8 @@ Both are recorded like a change.
 
 The audit record of every tool call names its `decision` — `allow`, `ask`,
 `deny`, or the check that refused it before the rules (`halted`,
-`rate_limited`, `rules_broken`, `own_app`, `own_app_unknown`,
+`rate_limited`, `rules_broken`, `own_app`, `own_app_unknown`, `forwards`,
+`unregistered`,
 `rule_label`, …) — and under `rules` the ids of the rules that set the
 effect. Which rule set was in force is the last `rules` record before it.
 
@@ -240,7 +247,7 @@ class of call that can name it: `read`, `control`, `configure:entity`,
 `configure:automation` for automations. A cell gives
 the effect, the rules that set it, whether no rule matched, whether the
 minimum for locks raised it, and the check that stops the call before the
-rules (`own_app`, `forwards`, `own_app_unknown`). Above the table,
+rules (`own_app`, `forwards`, `unregistered`, `own_app_unknown`). Above the table,
 `list_runs` says whether a list that is filtered item by item, such as
 `states_get` or `entities_list`, runs for the client at all; a list that
 cannot be filtered, such as `logbook_events`, runs only where no rule

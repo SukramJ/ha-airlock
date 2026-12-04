@@ -77,12 +77,23 @@ What can be controlled:
   exponent); Home Assistant refuses a value outside the helper's range;
 - `input_select`: `select_option`, with one of the helper's options as
   letters, digits and common punctuation, without quotation marks;
-- `input_button`: `press`; `counter`: `increment`, `decrement`, `reset`.
+- `input_button`: `press`; `counter`: `increment`, `decrement`, `reset`;
+- `cover` and `valve`: open, close, stop, and set a position from 0 to
+  100 (how far it is open);
+- `climate`: `turn_on`, `turn_off`, `set_temperature` with one
+  temperature, `set_hvac_mode` with one of Home Assistant's seven modes,
+  `set_humidity`; `fan`: `turn_on`, `turn_off`, `set_percentage`;
+  `humidifier`: `turn_on`, `turn_off`, `set_humidity`. A temperature is
+  shown in the unit of Home Assistant's unit system, read at every call;
+  your approval holds for that unit only, and a call repeated after the
+  unit changed waits again.
 
 Each call acts on one entity, and only on it: a call that would reach
 another entity, an area or a device is refused before it leaves
-ha-airlock. There is no tool for locks, alarm panels or covers, and none
-for free text. The full list is in `docs/tools.md`.
+ha-airlock. An entity without a registry entry (written in YAML without a
+`unique_id`) is not controlled at all. There is no tool for locks or
+alarm panels, and none for free text. The full list is in
+`docs/tools.md`.
 
 ## Without asking each time
 

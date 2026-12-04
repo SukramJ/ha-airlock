@@ -344,6 +344,9 @@ type cleared struct {
 	// call. key is empty where no approval is needed.
 	request approval.Request
 	key     string
+	// binding is what the gate read for the action's sentence, which the
+	// approval is bound to; empty where the tool reads nothing.
+	binding string
 	// plan, before and after are a change's: the write it makes and the
 	// hashes of the states it replaces and asks for.
 	plan          catalog.Change
@@ -387,7 +390,14 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 	c.request = approval.Request{Client: caller.Client, Tool: toolName, Sentence: phrase.Sentence{Form: phrase.Run, Object: toolName}, Arguments: entry.Arguments}
 	switch {
 	case tool.Act != nil:
-		action, err := tool.Act(args)
+		facts, err := readFacts(ctx, core, tool.Reads)
+		if err != nil {
+			message, _ := redact.String(err.Error())
+			entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "refused: "+message
+			return c, &Outcome{Message: "what this call needs to be stated could not be read in Home Assistant, so it was not decided"}
+		}
+		entry.Facts, c.binding = facts.Binding(), facts.Binding()
+		action, err := tool.Act(args, facts)
 		if err != nil {
 			message, _ := redact.String(err.Error())
 			entry.Result = "error: " + message
@@ -406,6 +416,11 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 
 	if c.verdict.Effect == rules.Ask {
 		key, err := approval.Key(caller.Client, toolName, args)
+		if c.binding != "" {
+			// A call stated with another fact is another approval: an
+			// approval of 21 °C never runs as 21 °F (ADR 0011).
+			key, err = approval.KeyBoundTo(caller.Client, toolName, args, c.binding)
+		}
 		if err != nil {
 			entry.Result = "refused: the arguments are not JSON"
 			return c, &Outcome{Message: "the arguments are not valid JSON"}
@@ -623,6 +638,7 @@ type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
 func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.TargetKind, reg Registry, ids []string, locate Resolver) Verdict {
 	reads := class == rules.Read || class == rules.Diagnose
 	var targets []rules.Target
+	unregistered := ""
 	for _, id := range ids {
 		before, moved, err := locate(id)
 		if err != nil {
@@ -640,6 +656,9 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 			return stop("forwards", id+" acts on other entities when it is controlled",
 				"ha-airlock does not control groups or other entities that act on further entities")
 		}
+		if class == rules.Control && unregistered == "" && before.Kind == rules.TargetEntity && !before.InRegistry {
+			unregistered = id
+		}
 		// No rule opens ha-airlock's own App to control or configuration
 		// (ADR 0007, What no rule opens).
 		if of == rules.TargetEntity && !reads {
@@ -654,7 +673,19 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 			}
 		}
 	}
-	return judged(rules.Decide(set, caller, class, targets), ids)
+	v := judged(rules.Decide(set, caller, class, targets), ids)
+	// An entity that the entity registry does not hold is known only by
+	// its state, which does not say who provides it: a template entity or
+	// a generic thermostat written in YAML without a unique_id runs actions
+	// on entities no rule was asked about and lists no members (ADR 0011).
+	// It is stopped where the rules would let the call go on, so that a
+	// refusal by the rules still does not tell the client whether an
+	// entity exists.
+	if unregistered != "" && v.Effect != rules.Deny {
+		return stop("unregistered", unregistered+" has no entry in Home Assistant's entity registry, so what it acts on cannot be read",
+			"ha-airlock does not control an entity that Home Assistant's entity registry does not hold")
+	}
+	return v
 }
 
 // listVerdict decides a listed read before it runs, from the rules alone:

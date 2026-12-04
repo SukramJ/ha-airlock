@@ -392,6 +392,9 @@ func TestAGroupIsNotControlled(t *testing.T) {
 		t.Fatalf("record = %v", r)
 	}
 	// The same rule lets a switch that is no group run.
+	f.home.mu.Lock()
+	f.home.labels["switch.ha_airlock_test"] = []string{}
+	f.home.mu.Unlock()
 	if out := f.call(t, localClient, "switch_turn_off", `{"entity_id":"switch.ha_airlock_test"}`); !out.Allowed {
 		t.Fatalf("a switch that is no group: %+v", out)
 	}

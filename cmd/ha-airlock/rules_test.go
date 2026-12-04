@@ -468,10 +468,12 @@ func TestRulesBodyLimitIsTheRoutes(t *testing.T) {
 // foretold.
 func TestRulesCheckForetellsTheCellInForce(t *testing.T) {
 	t.Parallel()
+	desk := `{"entity_id":"light.desk","labels":[],"device_id":null,"area_id":null,"platform":"demo",` +
+		`"name":null,"original_name":"Desk","device_class":null,"original_device_class":null,"entity_category":null}`
 	r := startRegistryServer(t, nil, map[string]string{
-		"config/entity_registry/list":        `[]`,
+		"config/entity_registry/list":        `[` + desk + `]`,
 		"get_states":                         `[{"entity_id":"light.desk","attributes":{}}]`,
-		"config/entity_registry/get_entries": `{"light.desk":null}`,
+		"config/entity_registry/get_entries": `{"light.desk":` + desk + `}`,
 	}, nil)
 	r.authorize(t, "local")
 	controlLights := `{"id":"control-lights","name":"Control lights","enabled":true,"clients":{},"subject":{"domains":["light"]},` +

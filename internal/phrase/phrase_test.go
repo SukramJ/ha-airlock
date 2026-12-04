@@ -51,6 +51,26 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 			phrase.Sentence{Form: phrase.SetOpen, Object: "cover.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
 			"Set cover.t to 40% open", "cover.t auf 40\u00a0% offen stellen",
 		},
+		{
+			phrase.Sentence{Form: phrase.SetTemperature, Object: "climate.t", Value: phrase.Value{Kind: phrase.Temperature, Text: "21.5", Unit: phrase.Celsius}},
+			"Set climate.t to 21.5\u00a0°C", "climate.t auf 21,5\u00a0°C stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetTemperature, Object: "climate.t", Value: phrase.Value{Kind: phrase.Temperature, Text: "70", Unit: phrase.Fahrenheit}},
+			"Set climate.t to 70\u00a0°F", "climate.t auf 70\u00a0°F stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetMode, Object: "climate.t", Value: phrase.Value{Kind: phrase.Mode, Text: "heat_cool"}},
+			"Set climate.t to the mode Heat/Cool", "climate.t auf den Modus Heizen/Kühlen stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetSpeed, Object: "fan.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
+			"Set fan.t to 40% speed", "fan.t auf 40\u00a0% Geschwindigkeit stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetHumidity, Object: "humidifier.t", Value: phrase.Value{Kind: phrase.Percent, Text: "45"}},
+			"Set humidifier.t to 45% humidity", "humidifier.t auf 45\u00a0% Luftfeuchtigkeit stellen",
+		},
 	} {
 		if got := c.sentence.In(phrase.English); got != c.english {
 			t.Errorf("%+v in English: %q, want %q", c.sentence, got, c.english)
@@ -68,6 +88,29 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 	}
 	if got := (phrase.Value{Text: "1"}).In(phrase.German); got != "" {
 		t.Errorf("a value without a kind says %q", got)
+	}
+	// A temperature is never said without its unit, a mode never as text
+	// the server has no word for.
+	if got := (phrase.Value{Kind: phrase.Temperature, Text: "21"}).In(phrase.English); got != "" {
+		t.Errorf("a temperature without a unit says %q", got)
+	}
+	if got := (phrase.Value{Kind: phrase.Mode, Text: "Heat"}).In(phrase.English); got != "" {
+		t.Errorf("a mode the server has no word for says %q", got)
+	}
+}
+
+// Every one of Core's climate modes has a word in both languages, and the
+// words differ from Core's identifier where the language needs it.
+func TestEveryModeIsSaidInEnglishAndGerman(t *testing.T) {
+	t.Parallel()
+	if len(phrase.Modes()) != 7 {
+		t.Fatalf("modes: %v, want Core's seven", phrase.Modes())
+	}
+	for _, m := range phrase.Modes() {
+		v := phrase.Value{Kind: phrase.Mode, Text: m}
+		if v.In(phrase.English) == "" || v.In(phrase.German) == "" {
+			t.Errorf("mode %s: English %q, German %q", m, v.In(phrase.English), v.In(phrase.German))
+		}
 	}
 }
 
