@@ -3,7 +3,49 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-04 — 0.43.0-dev measured: plan §5 steps 0–7 pass
+## 2026-12-04 — 0.44.0-dev (ADR 0010, covers and valves) merged and measured
+
+- PR #173 merged: eight R1 tools (cover open/close/stop/position, the
+  valve's four), a percentage value (0–100 as digits, since Core coerces
+  to int), sentences "Set x to 40% open" / "x auf 40 % offen stellen".
+  The owner decided (wizard): **gas valves join the lock minimum**.
+  Fable read the facts before and the diff after. One medium point was
+  there before this work and is stated in ADR 0010 decision 3: an
+  unregistered template cover (YAML, no `unique_id`) is not stopped as
+  forwarding, because `Forwards` reads the state's members only. Open
+  question for the owner: refuse unregistered entities of a
+  forwarding-capable domain, or leave it as a stated limit.
+- Measured on the **test instance**; the result is in ADR 0010
+  *Measured*. Every step passed.
+- **The test instance as it is left** (needed for PR 3):
+  - `demo:` in `/config/configuration.yaml`; the original is kept as
+    `configuration.yaml.pre-demo`.
+  - The ha-airlock App runs 0.44.0-dev with `public_url`
+    `https://airlock-test.invalid` and port 8443 published. A client
+    reaches it at `172.18.4.36:8443` with the Host header
+    `airlock-test.invalid`; no TLS.
+  - One client (Claude Code's client id) is approved for `local`. Its
+    token is in the scratchpad (`m10-access`) and may be gone.
+  - Rules are back at `d7dde984…` (read everything).
+  - The SSH App `a0d7b954_ssh` has one authorized key,
+    `ha-airlock-measure`, whose private half is in the session
+    scratchpad (`measure_key`). If the scratchpad is gone, set a new
+    key through `/addons/a0d7b954_ssh/options`. The user `hassio` has
+    passwordless `sudo`.
+- **Driver** `.measure/m10/main.go` (ignored by git). Build it with `go
+  build -o <scratch>/m10 ./.measure/m10`. Commands: `auth`, `call:<tool>
+  <json>`, `rules:<whole set>`, `rulesget`, `get:`/`getde:<path>`, `post:<path>
+  <json>`. It works through the page's API (Ingress session and page
+  token) and MCP through the published port.
+- **Next**: PR 3, ADR 0011 (climate, fan, humidifier, 0.45.0-dev),
+  following `notes/adr0007-step8-plan.md` §3 "Third". Fable reads first:
+  the services and fields at the pin; `generic_thermostat` and
+  `generic_hygrostat` go into `forwardingIntegrations`; how the instance's
+  temperature unit is read for the sentence (this is the record's design
+  question). The demo on the test instance has climate, fan and
+  humidifier entities.
+
+## Before: 2026-12-04 — 0.43.0-dev measured: plan §5 steps 0–7 pass
 
 - The owner chose to update and measure in the same session. App updated
   by the admin token (store reload, update) to 0.43.0-dev; the six tools

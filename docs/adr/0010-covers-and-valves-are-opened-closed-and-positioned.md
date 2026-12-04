@@ -52,8 +52,9 @@ house. Three things are new against ADR 0009.
    client's digits and shown with the sign as the language writes it.
    A cover or a valve that cannot be set to a position, or opened, is
    Core's to refuse: `ServiceNotSupported` for an entity named in the
-   call (`helpers/service.py:780-789`, `exceptions.py:442-458`); the tool
-   returns its code, as ADR 0009 has it.
+   call (`helpers/service.py:780-789`), a `ServiceValidationError`
+   (`exceptions.py:442-458`), which the client reads as the code
+   `service_validation_error` (measured below), as ADR 0009 has it.
 
 2. **Refused.**
    - `speed` of `open_cover`, `close_cover` and `set_cover_position`: the
@@ -167,4 +168,39 @@ and valve, and ask for every blind; the owner's rules can do that today.
 
 ## Measured
 
-Not yet.
+On the test instance (Home Assistant OS, Core 2026.12.0, ha-airlock
+0.44.0-dev, 2026-12-04), with Core's demo entities (`demo:` added to
+`configuration.yaml`, Core restarted). The MCP client was a driver that
+the page's API approved as a client of the profile `local`. It reached the
+published port under the configured public host. Rules were applied
+through the page's API and removed at the end: allow `control` for the
+domains `cover` and `valve`, and ask for `cover.bedroom_curtains`.
+`valve.trees` was given the class `gas` in the registry for the
+measurement and then given back its own.
+
+- Before the rules, `cover_open_cover` on `cover.hall_window` is refused:
+  no rule allows it. This is the negative control for every step below.
+- Under `allow`, these calls ran: `cover.hall_window` set to 40 (state
+  `current_position` 40), `cover.living_room_window` closed and stopped
+  (stopped at 70), `valve.back_garden` set to 40, `valve.front_garden`
+  closed and `valve.orchard` opened. Each state carries the context of
+  the user `ha-airlock`.
+- The lock minimum: `cover_open_cover` on `cover.garage_door` (garage),
+  `cover_stop_cover` on `cover.front_gate` (gate) and `valve_open_valve`
+  on `valve.trees` (gas) each waited under the rule that allows. Nothing
+  was sent, and the states kept their earlier context. After approval on
+  the page, the repeated call opened the garage door.
+- Core refuses: a position on `cover.kitchen_window`, which cannot take
+  one, and `open_cover` on `cover.pergola_roof`, which can only tilt. The
+  client reads "Home Assistant refused the call
+  (service_validation_error)".
+- The server refuses: a position of `40.5` ("a whole number from 0 to
+  100") and `speed` ("unknown field"). Nothing was sent.
+- Under `ask`: the page shows "Set cover.bedroom_curtains to 30% open"
+  and "cover.bedroom_curtains auf 30 % offen stellen". After approval the
+  repeated call ran (position 30). 31 waited again.
+- With the kill switch engaged, the call is refused as `halted`.
+- Every call is in the audit log with its arguments and its decision
+  (`deny`, `allow`, `ask`, `approved`, `invalid_arguments`, `halted`).
+  The page reports the log verified. The rule set is back at the hash it
+  had before (`d7dde984…`).
