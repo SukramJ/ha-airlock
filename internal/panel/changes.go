@@ -357,6 +357,8 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 			Differs []string `json:"differs,omitempty"`
 		}{asked.ID, true, differs})
 		return
+	case errors.Is(err, gate.ErrBusy):
+		writeErrorWith(w, http.StatusConflict, KeyChangeBusy, nil, beyond(err, gate.ErrBusy))
 	case errors.Is(err, changes.ErrUnknown):
 		writeError(w, http.StatusNotFound, KeyChangeUnknown)
 	case errors.Is(err, changes.ErrUndone):
@@ -412,6 +414,8 @@ func (a *API) forget(w http.ResponseWriter, r *http.Request, userID string) {
 			Forgotten []string `json:"forgotten"`
 		}{asked.ID, ids})
 		return
+	case errors.Is(err, gate.ErrBusy):
+		writeErrorWith(w, http.StatusConflict, KeyChangeBusy, nil, beyond(err, gate.ErrBusy))
 	case errors.Is(err, changes.ErrUnknown):
 		writeError(w, http.StatusNotFound, KeyChangeUnknown)
 	case errors.Is(err, changes.ErrForgotten):

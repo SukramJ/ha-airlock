@@ -409,6 +409,7 @@ export const en = {
   "error.changes.rules_unread": "Not undone: the owner's rules cannot be read, so no label is changed back.",
   "error.changes.failed": "The undo reported a problem.",
   "error.changes.forgotten": "Not undone: the object was forgotten.",
+  "error.changes.busy": "Nothing done: another undo or forget is still running. Try again shortly.",
   "error.forget.forgotten": "Not forgotten: the object was forgotten already.",
   "error.forget.undone": "Not forgotten: the change was undone.",
   "error.forget.not_forgettable": "Not forgotten: only the newest change of a scene, script or automation that stands can be forgotten.",

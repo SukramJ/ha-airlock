@@ -316,9 +316,13 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	approvals := approval.New(auditLog, notice, env.now)
 	a.sweep = approvals.Sweep
 	tools := env.tools
+	timeout := env.toolTimeout
+	if timeout <= 0 {
+		timeout = toolTimeout
+	}
 	g := gate.New(gate.Config{
 		Audit: auditLog, Core: core, Tools: tools,
-		Timeout: toolTimeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
+		Timeout: timeout, Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
 		Rules: ruleSet, App: slug, Now: env.now,
 	})
 	watcher, err := watch.Open(watch.Config{

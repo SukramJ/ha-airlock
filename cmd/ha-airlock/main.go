@@ -71,6 +71,10 @@ type environment struct {
 	// watchPace is how often the registries are read: watch.DefaultPace()
 	// in every server main starts. A test quickens it.
 	watchPace watch.Pace
+	// toolTimeout bounds one tool's work in Home Assistant, and an
+	// administrator's wait for the turn to undo or forget; zero is the
+	// server's own, toolTimeout. A test shortens it.
+	toolTimeout time.Duration
 }
 
 const (

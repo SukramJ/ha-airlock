@@ -100,6 +100,10 @@ var (
 	ErrNotMade = errors.New("the change was not made; there is nothing to undo")
 	// ErrNoUndo reports a change this server cannot take back.
 	ErrNoUndo = errors.New("this change cannot be undone by this server")
+	// ErrBusy reports an undo or a forget that did not get its turn: another
+	// was still running when the gate's timeout ran out, or the request had
+	// gone. Nothing was asked of Home Assistant.
+	ErrBusy = errors.New("another undo or forget is still running; nothing was done")
 	// ErrRuleLabel reports a change of a label one of the owner's rules
 	// names. No tool and no undo changes it: renaming or removing it would
 	// change what the rule selects.
@@ -172,12 +176,15 @@ type Gate struct {
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
-	// admin serialises what an administrator writes to an object, an undo
-	// and a forget: each reads the object and then acts on what it read,
-	// and a forget that read between an undo's read and its write could
-	// forget an object the undo makes stand again. It is held across Home
-	// Assistant's answers, up to the gate's timeout.
-	admin sync.Mutex
+	// admin is the administrator's turn, taken by turn: it serialises what
+	// an administrator writes to an object, an undo and a forget. Each
+	// reads the object and then acts on what it read, and a forget that
+	// read between an undo's read and its write could forget an object
+	// the undo makes stand again. It is held across Home Assistant's
+	// answers, up to the gate's timeout. New makes it; on a Gate not made
+	// by New it is nil, no turn is ever given and nothing is undone or
+	// forgotten: it fails closed.
+	admin chan struct{}
 	// unchecked are kinds whose content check a test took away; empty in
 	// production.
 	unchecked map[catalog.Kind]bool
@@ -211,6 +218,7 @@ func New(cfg Config) *Gate {
 	return &Gate{
 		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: cfg.Core, tools: byName, timeout: cfg.Timeout,
 		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: now, buckets: map[string]*bucket{},
+		admin: make(chan struct{}, 1),
 	}
 }
 
@@ -1180,6 +1188,24 @@ func (g *Gate) Undo(ctx context.Context, id string, by changes.Admin) error {
 	return err
 }
 
+// turn waits for the administrator's turn, as long as the request is
+// there and for the gate's timeout at most, and returns its release. A
+// write is never started on what is left of the wait: the work that
+// follows has a timeout of its own. Known without asking Home Assistant,
+// a refusal here is no audit record, as the journal's own refusals are not.
+func (g *Gate) turn(ctx context.Context) (release func(), err error) {
+	timer := time.NewTimer(g.timeout)
+	defer timer.Stop()
+	select {
+	case g.admin <- struct{}{}:
+		return func() { <-g.admin }, nil
+	case <-ctx.Done():
+		return nil, fmt.Errorf("%w: %w", ErrBusy, ctx.Err())
+	case <-timer.C:
+		return nil, ErrBusy
+	}
+}
+
 // UndoReport is Undo, and says what Home Assistant did not give back of an
 // object a deletion removed: the fields of what was kept beside it that
 // differ once it is created again. The change is undone all the same, and
@@ -1188,8 +1214,11 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 	if g.journal == nil {
 		return nil, ErrNoUndo
 	}
-	g.admin.Lock()
-	defer g.admin.Unlock()
+	release, err := g.turn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	change, ok := g.journal.Get(id)
 	if !ok {
 		return nil, changes.ErrUnknown

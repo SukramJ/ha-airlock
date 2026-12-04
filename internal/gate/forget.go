@@ -43,8 +43,11 @@ func (g *Gate) Forget(ctx context.Context, id string, by changes.Admin) ([]strin
 	if g.journal == nil {
 		return nil, ErrNotForgettable
 	}
-	g.admin.Lock()
-	defer g.admin.Unlock()
+	release, err := g.turn(ctx)
+	if err != nil {
+		return nil, err
+	}
+	defer release()
 	change, ok := g.journal.Get(id)
 	if !ok {
 		return nil, changes.ErrUnknown
@@ -65,7 +68,7 @@ func (g *Gate) Forget(ctx context.Context, id string, by changes.Admin) ([]strin
 	}
 	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
 	core := readOnly{core: g.core}
-	_, _, err := g.undoPlan(runCtx, core, &change)
+	_, _, err = g.undoPlan(runCtx, core, &change)
 	if err = goneBy(err); err == nil {
 		err = g.entityHalf(runCtx, core, &change)
 	}

@@ -410,6 +410,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.changes.rules_unread": "Nicht rückgängig gemacht: Die Regeln des Besitzers können nicht gelesen werden; kein Label wird zurückgeändert.",
   "error.changes.failed": "Das Rückgängigmachen meldete ein Problem.",
   "error.changes.forgotten": "Nicht rückgängig gemacht: Das Objekt wurde vergessen.",
+  "error.changes.busy": "Nichts getan: Ein anderes Rückgängigmachen oder Vergessen läuft noch. Versuche es gleich noch einmal.",
   "error.forget.forgotten": "Nicht vergessen: Das Objekt wurde bereits vergessen.",
   "error.forget.undone": "Nicht vergessen: Die Änderung wurde rückgängig gemacht.",
   "error.forget.not_forgettable": "Nicht vergessen: Nur die neueste geltende Änderung einer Szene, eines Skripts oder einer Automation kann vergessen werden.",

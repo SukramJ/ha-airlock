@@ -51,6 +51,7 @@ const (
 	KeyUndoUnchecked        Key = "error.changes.unchecked"
 	KeyUndoFailed           Key = "error.changes.failed"
 	KeyUndoForgotten        Key = "error.changes.forgotten"
+	KeyChangeBusy           Key = "error.changes.busy"
 	KeyForgetForgotten      Key = "error.forget.forgotten"
 	KeyForgetUndone         Key = "error.forget.undone"
 	KeyForgetNotForgettable Key = "error.forget.not_forgettable"
@@ -145,6 +146,7 @@ var english = map[Key]string{
 	KeyUndoUnchecked:        "Not undone: the object could not be read from Home Assistant.",
 	KeyUndoFailed:           "The undo reported a problem.",
 	KeyUndoForgotten:        "Not undone: the object was forgotten.",
+	KeyChangeBusy:           "Nothing done: another undo or forget is still running. Try again shortly.",
 	KeyForgetForgotten:      "Not forgotten: the object was forgotten already.",
 	KeyForgetUndone:         "Not forgotten: the change was undone.",
 	KeyForgetNotForgettable: "Not forgotten: only the newest change of a scene, script or automation that stands can be forgotten.",
