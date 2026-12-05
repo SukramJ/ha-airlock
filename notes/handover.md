@@ -3,6 +3,39 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-05 — the audit log refuses after a failed write or sync (#194, 0.49.1-dev)
+
+- Fable's order (fact note in this session, owner accepted in the
+  wizard): (1) the Sync-fails-after-Write flaw, (2) PR 4 lows 3 and 2,
+  (3) ADR 0012 step 5 (provisioning; g1 says it joins). Lows 1, 4, 5 are
+  cheap follow-ups, not bundled.
+- The flaw: a failed sync after a written line left `seq`/`head` behind
+  the file; the next record repeated the number with a stale `prev`
+  (`checkLine`), and `Open` refused the log at the next start.
+- Built: the first failed write or sync sets `Log.failed`; every later
+  `Append` returns `audit.ErrFailed`; `Read`/`Last` return `ErrBroken`
+  naming it (before the walk's own error, so a torn line names the
+  failed write); `audit.WithLogger` (given by `serve`) logs it once.
+  Owner's decisions (wizard): a torn last line stays `ErrBroken` at start,
+  no truncation (it would be a tamper surface); the server stays up while
+  poisoned. Guards in `internal/audit/failure_test.go`, seam in
+  `export_test.go`; bite proofs run for the `failed` check, the order in
+  `Read`, and the log call.
+- Review: Fable read, no high; the medium (no log line) and two lows
+  fixed. Left: R0 tools still read Home Assistant while poisoned (result
+  withheld); the `provision` command opens the same file
+  (`cmd/ha-airlock/main.go:225`), whether beside `serve` is unverified.
+- Not measured on the test instance: a real fsync failure cannot be
+  provoked there. Flake seen once under the full run:
+  `TestTheListOfChangesWaitsOnceForHomeAssistant` (437 ms vs 200 ms),
+  10/10 green alone.
+- **Next:** PR 4 lows 3 (a request that is gone becomes
+  `ErrNotAnnounced`, 500, `gate.go:1303-1312`; now also distinguish
+  `audit.ErrFailed`) and 2 (no chip for `announcements=hide` in
+  `airlock-list`) as one small PR; then step 5: one intent before
+  `provision.go:92`, its record as the outcome; `cmd/ha-airlock/main_test.go:200`
+  changes.
+
 ## 2026-12-05 — ADR 0012, PR 4 merged (#192, 0.49.0-dev) and measured
 
 - Fable's plan `notes/adr0012-pr4-plan.md`; owner's decisions (wizard,
