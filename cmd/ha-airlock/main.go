@@ -20,6 +20,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -81,6 +82,10 @@ const (
 	exitOK = iota
 	exitFailed
 	exitUsage
+	// exitUnfinished is "audit verify" on a log whose chain holds but that
+	// records writes without a known outcome: announced, and then closed as
+	// unknown at a start or still open (ADR 0012).
+	exitUnfinished
 )
 
 func main() {
@@ -163,7 +168,8 @@ func runProbe(ctx context.Context, env environment, logger *slog.Logger) int {
 }
 
 // runAudit handles "audit verify FILE": it checks the hash chain of an audit
-// log and prints how many records it holds and the hash of the last one.
+// log and prints how many records it holds and the hash of the last one,
+// and the writes whose outcome the log does not know.
 func runAudit(ctx context.Context, args []string, stdout io.Writer, logger *slog.Logger) int {
 	if len(args) != 2 || args[0] != "verify" {
 		logger.ErrorContext(ctx, "usage: ha-airlock audit verify FILE")
@@ -174,10 +180,33 @@ func runAudit(ctx context.Context, args []string, stdout io.Writer, logger *slog
 		logger.ErrorContext(ctx, "audit log does not verify", slog.Any("error", err))
 		return exitFailed
 	}
-	if _, err := fmt.Fprintf(stdout, "ok: %d records, head %s\n", summary.Records, summary.Head); err != nil {
+	if len(summary.Open)+len(summary.Unknown) == 0 {
+		if _, err := fmt.Fprintf(stdout, "ok: %d records, head %s\n", summary.Records, summary.Head); err != nil {
+			return exitFailed
+		}
+		return exitOK
+	}
+	open := make([]uint64, 0, len(summary.Open))
+	for i := range summary.Open {
+		open = append(open, summary.Open[i].Seq)
+	}
+	if _, err := fmt.Fprintf(stdout, "chain holds: %d records, head %s; writes without a known outcome: closed as unknown %s; still open %s\n",
+		summary.Records, summary.Head, seqList(summary.Unknown), seqList(open)); err != nil {
 		return exitFailed
 	}
-	return exitOK
+	return exitUnfinished
+}
+
+// seqList writes sequence numbers for a person: comma-separated, or "none".
+func seqList(seqs []uint64) string {
+	if len(seqs) == 0 {
+		return "none"
+	}
+	parts := make([]string, len(seqs))
+	for i, seq := range seqs {
+		parts[i] = strconv.FormatUint(seq, 10)
+	}
+	return strings.Join(parts, ", ")
 }
 
 // runProvision handles "provision": it makes sure ha-airlock has its own

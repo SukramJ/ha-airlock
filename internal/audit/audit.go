@@ -17,6 +17,7 @@ package audit
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -25,6 +26,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -47,6 +49,25 @@ var ErrTooLarge = errors.New("audit entry is too large")
 // ErrBroken is wrapped by every error that reports a log whose chain does
 // not hold.
 var ErrBroken = errors.New("audit log is broken")
+
+// ErrNotOpen reports an entry that would break the pairing of intents and
+// outcomes: an outcome naming no open intent, or a phase the log does not
+// know. Append refuses it, so that every line the log writes is one Open
+// accepts again.
+var ErrNotOpen = errors.New("audit entry does not pair with an open intent")
+
+// PhaseIntent marks the record that announces a write before it is made
+// (ADR 0012). Its outcome is a later record whose Intent is its sequence
+// number.
+const PhaseIntent = "intent"
+
+// EventOutcomeUnknown is the outcome a server appends at start for an
+// intent a process before it left open: the write was announced, and what
+// became of it was never recorded.
+const EventOutcomeUnknown = "outcome_unknown"
+
+// resultUnknown is the result of an outcome_unknown record.
+const resultUnknown = "unknown: the server stopped before the outcome was recorded"
 
 // Entry is one event as the caller describes it. Callers redact before they
 // append: the log stores what it is given.
@@ -79,6 +100,13 @@ type Entry struct {
 	// the set the rule store compares its file with at start; on a tool call
 	// or an undo, the set the decision was taken under.
 	RulesHash string `json:"rules_hash,omitempty"`
+	// Phase is PhaseIntent on the record that announces a write; empty on
+	// every other record.
+	Phase string `json:"phase,omitempty"`
+	// Intent is, on the outcome of a write, the sequence number of the
+	// intent it closes; zero on every other record. Sequence numbers start
+	// at 1.
+	Intent uint64 `json:"intent,omitempty"`
 }
 
 // stored is an Entry as it stands in the file.
@@ -109,6 +137,12 @@ type Summary struct {
 	// Head is the hash of the last line, or the genesis value for an empty
 	// log.
 	Head string
+	// Open are the intents no later record closes, oldest first, without
+	// their arguments.
+	Open []Record
+	// Unknown are the sequence numbers of the intents closed as
+	// outcome_unknown, oldest first.
+	Unknown []uint64
 }
 
 // Log appends to one audit file. It is safe for concurrent use.
@@ -119,6 +153,12 @@ type Log struct {
 	seq  uint64
 	head string
 	now  func() time.Time
+	// pairs are the intents open at the last line written, kept so that
+	// Append refuses a line that would break the pairing.
+	pairs pairing
+	// left are the intents a process before this one left open, as Open
+	// found them; CloseLeftOpen closes them.
+	left []Record
 }
 
 // Open verifies the log at path and opens it for appending, creating it if
@@ -136,7 +176,48 @@ func Open(path string) (*Log, error) {
 	if err != nil {
 		return nil, fmt.Errorf("open audit log: %w", err)
 	}
-	return &Log{path: path, file: file, seq: summary.Records, head: summary.Head, now: time.Now}, nil
+	pairs := pairing{open: make(map[uint64]Record, len(summary.Open))}
+	for i := range summary.Open {
+		pairs.open[summary.Open[i].Seq] = summary.Open[i]
+	}
+	return &Log{
+		path: path, file: file, seq: summary.Records, head: summary.Head, now: time.Now,
+		pairs: pairs, left: slices.Clone(summary.Open),
+	}, nil
+}
+
+// CloseLeftOpen appends, for every intent that was open when the log was
+// opened, an outcome_unknown record naming it, and returns their sequence
+// numbers. It closes only what a process before this one left: an intent
+// appended through this Log is never among them. A second call appends
+// nothing.
+func (l *Log) CloseLeftOpen(ctx context.Context) ([]uint64, error) {
+	l.mu.Lock()
+	left := l.left
+	l.left = nil
+	l.mu.Unlock()
+	closed := make([]uint64, 0, len(left))
+	for i := range left {
+		r := &left[i]
+		if _, err := l.Append(ctx, Entry{
+			Event:     EventOutcomeUnknown,
+			Intent:    r.Seq,
+			Client:    r.Client,
+			Tool:      r.Tool,
+			Decision:  r.Decision,
+			Rules:     r.Rules,
+			RulesHash: r.RulesHash,
+			Approver:  r.Approver,
+			Result:    resultUnknown,
+		}); err != nil {
+			l.mu.Lock()
+			l.left = append(slices.Clone(left[i:]), l.left...)
+			l.mu.Unlock()
+			return closed, fmt.Errorf("close intent %d: %w", r.Seq, err)
+		}
+		closed = append(closed, r.Seq)
+	}
+	return closed, nil
 }
 
 // Append writes one entry and returns once it is on stable storage.
@@ -147,10 +228,14 @@ func (l *Log) Append(ctx context.Context, entry Entry) (Receipt, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
+	if err := l.pairs.check(l.seq+1, &entry); err != nil {
+		return Receipt{}, fmt.Errorf("%w: %w", ErrNotOpen, err)
+	}
+	at := l.now().UTC()
 	body, err := json.Marshal(stored{
 		Seq:   l.seq + 1,
 		Prev:  l.head,
-		Time:  l.now().UTC(),
+		Time:  at,
 		Entry: entry,
 	})
 	if err != nil {
@@ -176,6 +261,7 @@ func (l *Log) Append(ctx context.Context, entry Entry) (Receipt, error) {
 	}
 	l.seq++
 	l.head = hash
+	l.pairs.take(Record{Seq: l.seq, Time: at, Hash: hash, Entry: entry})
 	return Receipt{Seq: l.seq, Hash: hash}, nil
 }
 
@@ -208,12 +294,21 @@ func Verify(r io.Reader) (Summary, error) {
 // walk reads a log, checks every line against the chain and hands each line
 // that holds to visit. It stops at the first break, wrapped around
 // ErrBroken, or at the first error visit returns.
+//
+// Beside the chain, walk pairs intents with their outcomes (ADR 0012): an
+// intent left open is a finding, returned in the summary, never a break; an
+// outcome naming a record that is not an open intent is a break. A record
+// with neither a phase nor an intent, as every record written before the
+// pairing was, passes.
 func walk(r io.Reader, visit func(Record) error) (Summary, error) {
 	summary := Summary{Head: genesis}
+	pairs := pairing{open: map[uint64]Record{}}
 	reader := bufio.NewReader(r)
 	for {
 		raw, err := readLine(reader)
 		if errors.Is(err, io.EOF) {
+			summary.Open = pairs.opened()
+			summary.Unknown = pairs.unknown
 			return summary, nil
 		}
 		number := summary.Records + 1
@@ -224,12 +319,72 @@ func walk(r io.Reader, visit func(Record) error) (Summary, error) {
 		if err != nil {
 			return summary, fmt.Errorf("%w: line %d: %w", ErrBroken, number, err)
 		}
+		if err := pairs.check(number, &record.Entry); err != nil {
+			return summary, fmt.Errorf("%w: line %d: %w", ErrBroken, number, err)
+		}
+		pairs.take(record)
 		summary.Records = number
 		summary.Head = record.Hash
 		if err := visit(record); err != nil {
 			return summary, err
 		}
 	}
+}
+
+// pairing is the set of intents no later record has closed. It holds only
+// those, never the closed ones, so it stays as small as the writes in
+// flight; an outcome naming an intent closed before is therefore told the
+// same as one naming a record that was never an intent.
+type pairing struct {
+	open map[uint64]Record
+	// unknown are the intents closed as outcome_unknown, in log order.
+	unknown []uint64
+}
+
+// check reports whether the entry, as the record numbered seq, keeps the
+// pairing. It changes nothing.
+func (p *pairing) check(seq uint64, e *Entry) error {
+	switch {
+	case e.Phase != "" && e.Phase != PhaseIntent:
+		return fmt.Errorf("phase %q is not known", e.Phase)
+	case e.Phase != "" && e.Intent != 0:
+		return fmt.Errorf("an intent names record %d as its own intent", e.Intent)
+	case e.Event == EventOutcomeUnknown && e.Intent == 0:
+		return errors.New("an outcome_unknown names no intent")
+	case e.Intent == 0:
+		return nil
+	case e.Intent >= seq:
+		return fmt.Errorf("outcome names record %d, a later record", e.Intent)
+	}
+	if _, ok := p.open[e.Intent]; !ok {
+		return fmt.Errorf("outcome names record %d, which is not an open intent", e.Intent)
+	}
+	return nil
+}
+
+// take adds a record that check accepted: an intent opens, an outcome
+// closes the intent it names.
+func (p *pairing) take(r Record) {
+	switch {
+	case r.Phase == PhaseIntent:
+		r.Arguments = nil
+		p.open[r.Seq] = r
+	case r.Intent != 0:
+		delete(p.open, r.Intent)
+		if r.Event == EventOutcomeUnknown {
+			p.unknown = append(p.unknown, r.Intent)
+		}
+	}
+}
+
+// opened returns the open intents, oldest first.
+func (p *pairing) opened() []Record {
+	open := make([]Record, 0, len(p.open))
+	for seq := range p.open {
+		open = append(open, p.open[seq])
+	}
+	slices.SortFunc(open, func(a, b Record) int { return cmp.Compare(a.Seq, b.Seq) })
+	return open
 }
 
 // Record is one line of the log as it was written.
@@ -258,6 +413,11 @@ type Page struct {
 	// left out, so a facet shows what choosing another of its values would
 	// find. A record with no value for a facet is not counted under it.
 	Facets map[Facet]map[string]int
+	// Open are the intents of the whole log no later record closes, and
+	// Unknown those closed as outcome_unknown, whatever the filter. On a
+	// running server an open intent may be a write still in flight.
+	Open    []Record
+	Unknown []uint64
 }
 
 // maxPage bounds the number of records one Read returns.
@@ -470,7 +630,10 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 		next = (next + 1) % limit
 		return nil
 	})
-	page := Page{Verified: summary.Records, Total: total, More: older > len(ring), Facets: facets, Records: make([]Record, 0, len(ring))}
+	page := Page{
+		Verified: summary.Records, Total: total, More: older > len(ring), Facets: facets,
+		Records: make([]Record, 0, len(ring)), Open: summary.Open, Unknown: summary.Unknown,
+	}
 	for i := range ring {
 		page.Records = append(page.Records, ring[(next+len(ring)-1-i)%len(ring)])
 	}

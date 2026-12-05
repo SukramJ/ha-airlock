@@ -576,6 +576,16 @@ All notable changes to ha-airlock are recorded here. The format follows
   holds it (`facts`). A mode is one of Home Assistant's seven, said in
   the reader's language. Preset, fan and swing modes, `toggle`, the
   temperature range and a fan's speed steps are refused (0.45.0-dev).
+- The audit log pairs an announced write with its outcome (ADR 0012): a
+  record with `phase: "intent"` announces it, a later record with
+  `intent: <seq>` closes it. An intent left open is reported, never a
+  broken chain; an outcome that names no open intent breaks the chain,
+  and the log refuses to append one. At start the server closes every
+  intent a process before it left open with an `outcome_unknown` record,
+  before it writes or serves anything else. `audit verify` exits with
+  status 3 on a log whose chain holds but that records writes without a
+  known outcome, and names them. The gate does not announce its writes
+  yet; it does from the next step (0.46.0-dev).
 
 ### Security
 

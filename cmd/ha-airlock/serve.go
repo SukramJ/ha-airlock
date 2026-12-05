@@ -268,6 +268,20 @@ func openRules(ctx context.Context, dataDir string, log *audit.Log, logger *slog
 	return ruleSet, nil
 }
 
+// closeLeftOpen closes, as unknown, what a process before this one
+// announced and never closed, before anything else is written or served,
+// so that the file itself says the write did not finish (ADR 0012).
+func closeLeftOpen(ctx context.Context, auditLog *audit.Log, logger *slog.Logger) error {
+	closed, err := auditLog.CloseLeftOpen(ctx)
+	if err != nil {
+		return fmt.Errorf("close the intents left open: %w", err)
+	}
+	for _, seq := range closed {
+		logger.WarnContext(ctx, "a write announced before this start has no known outcome", slog.Uint64("intent", seq))
+	}
+	return nil
+}
+
 // newApp builds the server from its parts. This is the composition root:
 // the only place where the gate is given its rules and its audit log, and
 // the only place where a handler is given a listener's trust.
@@ -287,6 +301,10 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 			a.close()
 		}
 	}()
+
+	if err := closeLeftOpen(ctx, auditLog, logger); err != nil {
+		return nil, err
+	}
 
 	cred, created, err := provision.Ensure(ctx, provision.Config{
 		ProxyURL:        "ws" + strings.TrimPrefix(env.supervisorURL, "http") + "/core/websocket",
