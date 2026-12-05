@@ -4,10 +4,13 @@
 package audit_test
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"log/slog"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
@@ -25,7 +28,8 @@ func TestAFailedSyncRefusesEveryLaterAppendAndTheLogStillOpens(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "audit.jsonl")
-	log, err := audit.Open(path)
+	var logged bytes.Buffer
+	log, err := audit.Open(path, audit.WithLogger(slog.New(slog.NewTextHandler(&logged, nil))))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -45,8 +49,11 @@ func TestAFailedSyncRefusesEveryLaterAppendAndTheLogStillOpens(t *testing.T) {
 	if _, err := log.Read(ctx, 0, 10, audit.Filter{}); !errors.Is(err, audit.ErrBroken) || !errors.Is(err, audit.ErrFailed) {
 		t.Fatalf("read after the failure = %v, want ErrBroken naming ErrFailed", err)
 	}
-	if _, _, err := log.Last(ctx, "tool_call"); !errors.Is(err, audit.ErrFailed) {
-		t.Fatalf("last after the failure = %v, want ErrFailed", err)
+	if _, _, err := log.Last(ctx, "tool_call"); !errors.Is(err, audit.ErrBroken) || !errors.Is(err, audit.ErrFailed) {
+		t.Fatalf("last after the failure = %v, want ErrBroken naming ErrFailed", err)
+	}
+	if got := strings.Count(logged.String(), "level=ERROR"); got != 1 {
+		t.Fatalf("the failure was logged %d times, want once:\n%s", got, logged.String())
 	}
 	if err := log.Close(); err != nil {
 		t.Fatalf("close: %v", err)
@@ -100,6 +107,9 @@ func TestATornWriteRefusesEveryLaterAppendAndLeavesTheTailForTheOperator(t *test
 	}
 	if _, err := log.Append(ctx, read("states_get")); !errors.Is(err, audit.ErrFailed) {
 		t.Fatalf("append after the torn line = %v, want ErrFailed", err)
+	}
+	if _, err := log.Read(ctx, 0, 10, audit.Filter{}); !errors.Is(err, audit.ErrBroken) || !errors.Is(err, audit.ErrFailed) {
+		t.Fatalf("read after the torn line = %v, want ErrBroken naming the failed write", err)
 	}
 
 	summary, err := audit.VerifyFile(path)

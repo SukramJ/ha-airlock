@@ -25,6 +25,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"log/slog"
 	"os"
 	"slices"
 	"strings"
@@ -170,6 +171,9 @@ type Log struct {
 	// failed is set by the first write or sync that fails, and refuses every
 	// append after it (ErrFailed).
 	failed error
+	// logger says once that the Log has failed: the server stays up and
+	// refuses every call, and the page is not the only place that says why.
+	logger *slog.Logger
 	seq    uint64
 	head   string
 	now    func() time.Time
@@ -190,10 +194,19 @@ type appendFile interface {
 	Close() error
 }
 
+// Option configures a Log at Open.
+type Option func(*Log)
+
+// WithLogger has the Log report, once, the write or sync that made it take
+// no more entries.
+func WithLogger(logger *slog.Logger) Option {
+	return func(l *Log) { l.logger = logger }
+}
+
 // Open verifies the log at path and opens it for appending, creating it if
 // it does not exist. A log whose chain does not hold is not opened: appending
 // to it would bury the break under valid lines.
-func Open(path string) (*Log, error) {
+func Open(path string, options ...Option) (*Log, error) {
 	summary, err := VerifyFile(path)
 	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return nil, err
@@ -209,10 +222,14 @@ func Open(path string) (*Log, error) {
 	for i := range summary.Open {
 		pairs.open[summary.Open[i].Seq] = summary.Open[i]
 	}
-	return &Log{
+	l := &Log{
 		path: path, file: file, seq: summary.Records, head: summary.Head, now: time.Now,
 		pairs: pairs, left: slices.Clone(summary.Open),
-	}, nil
+	}
+	for _, option := range options {
+		option(l)
+	}
+	return l, nil
 }
 
 // CloseLeftOpen appends, for every intent that was open when the log was
@@ -299,17 +316,26 @@ func (l *Log) Append(ctx context.Context, entry Entry) (Receipt, error) {
 	out.Write(body)
 	out.WriteString("}\n")
 	if _, err := l.file.Write(out.Bytes()); err != nil {
-		l.failed = fmt.Errorf("%w: write audit line: %w", ErrFailed, err)
-		return Receipt{}, l.failed
+		return Receipt{}, l.fail(ctx, fmt.Errorf("%w: write audit line: %w", ErrFailed, err))
 	}
 	if err := l.file.Sync(); err != nil {
-		l.failed = fmt.Errorf("%w: sync audit log: %w", ErrFailed, err)
-		return Receipt{}, l.failed
+		return Receipt{}, l.fail(ctx, fmt.Errorf("%w: sync audit log: %w", ErrFailed, err))
 	}
 	l.seq++
 	l.head = hash
 	l.pairs.take(Record{Seq: l.seq, Time: at, Hash: hash, Entry: entry})
 	return Receipt{Seq: l.seq, Hash: hash}, nil
+}
+
+// fail sets the Log to take no more entries and reports it. The caller
+// holds l.mu.
+func (l *Log) fail(ctx context.Context, err error) error {
+	l.failed = err
+	if l.logger != nil {
+		l.logger.ErrorContext(ctx, "audit log takes no more entries; every call is refused until the server restarts",
+			slog.Uint64("last_seq", l.seq), slog.Any("error", err))
+	}
+	return err
 }
 
 // Close closes the file.
@@ -765,12 +791,13 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 		page.Records = append(page.Records, ring[(next+len(ring)-1-i)%len(ring)])
 	}
 	switch {
+	case failed != nil:
+		// The file may hold the line of the failed append, whole or torn,
+		// which this Log never counted; the failure, not that line, is the
+		// finding.
+		return page, fmt.Errorf("%w: %w", ErrBroken, failed)
 	case err != nil:
 		return page, err
-	case failed != nil:
-		// The file may hold the line of the failed append, which this Log
-		// never counted; the failure, not that line, is the finding.
-		return page, fmt.Errorf("%w: %w", ErrBroken, failed)
 	case summary.Records != seq || summary.Head != head:
 		return page, fmt.Errorf("%w: the file holds %d lines, this server wrote %d and its last line is not the file's", ErrBroken, summary.Records, seq)
 	}
@@ -806,10 +833,10 @@ func (l *Log) Last(ctx context.Context, event string) (Record, bool, error) {
 		return nil
 	})
 	switch {
-	case err != nil:
-		return Record{}, false, err
 	case failed != nil:
 		return Record{}, false, fmt.Errorf("%w: %w", ErrBroken, failed)
+	case err != nil:
+		return Record{}, false, err
 	case summary.Records != seq || summary.Head != head:
 		return Record{}, false, fmt.Errorf("%w: the file holds %d lines, this server wrote %d and its last line is not the file's", ErrBroken, summary.Records, seq)
 	}

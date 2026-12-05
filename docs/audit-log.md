@@ -163,8 +163,9 @@ to a log that fails it.
 When a write or a sync of the log fails while the server runs, the
 server no longer knows whether the line reached the file. It then takes
 no more entries until it restarts: no write is made, since none can be
-announced, every tool call's result is withheld, and the page shows the log as broken, naming the
-failure. At the restart the log is read again; a line that reached the
+announced, every tool call's result is withheld, the server's log says
+so once, and the page shows the log as broken, naming the failure. At
+the restart the log is read again; a line that reached the
 file whole is part of the chain, and an announcement among them is
 closed as `outcome_unknown`. A line that reached the file only in part
 fails the check, and the server does not start on it: it does not cut

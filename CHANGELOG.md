@@ -658,7 +658,8 @@ All notable changes to ha-airlock are recorded here. The format follows
   not count it, the next record repeated its number, and the server
   refused to start on the log. Now the log takes no more entries after
   such a failure until the server restarts: no write is made, every
-  call's result is withheld, and the page shows the log as broken with the cause.
+  call's result is withheld, the server's log says so once, and the page
+  shows the log as broken with the cause.
   At the restart, a write whose announcement did reach the file is
   closed as `outcome_unknown`. A line that was written only in part
   still stops the start; it is not cut off by the server (0.49.1-dev).

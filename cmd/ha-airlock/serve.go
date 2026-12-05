@@ -290,7 +290,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if err != nil {
 		return nil, fmt.Errorf("learn where Core listens: %w", err)
 	}
-	auditLog, err := audit.Open(filepath.Join(env.dataDir, "audit.jsonl"))
+	auditLog, err := audit.Open(filepath.Join(env.dataDir, "audit.jsonl"), audit.WithLogger(logger))
 	if err != nil {
 		return nil, fmt.Errorf("open the audit log: %w", err)
 	}
