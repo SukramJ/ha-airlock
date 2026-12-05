@@ -3,6 +3,39 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-05 — PR 4 lows 3 and 2 (0.49.2-dev)
+
+- Fable's plan `notes/pr4-lows-plan.md`; owner's decisions (wizard):
+  1a (a gone request gets 499, no body), 2a (the MCP path names
+  `audit.ErrFailed`), 3a (`announcements=hide` stays in saved filters).
+- Built: `internal/panel/changes.go` undo/forget answer a request whose
+  context is done with 499 first (Info log with change and user), then
+  `audit.ErrFailed` with 503 `error.audit.failed` and the gate's whole
+  text as detail (it alone says whether the write was made: "nothing was
+  written" / "was undone, but"). Deviation from the plan: no "Nothing was
+  changed" text, since `gate.go:1429` and `forget.go:103` wrap ErrFailed
+  after the write. `mcpserver.callGate` tells the client not to retry.
+  Web: `web/src/list-filters.ts` `shownFilters`; every selected value
+  gets a chip, `announcements=hide` as "each write once".
+- Guards with bite proofs: `TestUndoAndForgetNameTheirCauseWhenNotAnnounced`
+  (gate), `TestUndoAndForgetAnswerNothingToARequestThatIsGone` (the case
+  order pinned with ErrFailed and ErrBusy rows), the "the log refuses"
+  and "undone, unrecorded" rows (panel), `TestACallSaysWhenTheAuditLogRefuses`
+  (mcpserver), `web/test/list-filters.test.ts`.
+- Fable read: one medium (detail stripped "nothing was written") fixed;
+  lows fixed: comment, MCP wording, guards. Left: R0 still reads Home
+  Assistant and `ask` calls still park while the log is poisoned (result
+  withheld, Decide cannot record); after a failed Apply the detail is
+  Home Assistant's error, a partial write is not ruled out; a client that
+  half-closes would get the 499 while waiting (unverified whether Ingress
+  ever does); `renderSelection` itself untested (low 5).
+- Not measured on the test instance: needs a deploy; the chip can be
+  checked headless, a real fsync failure cannot be provoked.
+- **Next:** ADR 0012 step 5 (provisioning): one intent before
+  `provision.go:92`, its record as the outcome;
+  `cmd/ha-airlock/main_test.go:200` changes. Cheap follow-ups: lows 1, 4, 5
+  of PR 4.
+
 ## 2026-12-05 — the audit log refuses after a failed write or sync (#194, 0.49.1-dev)
 
 - Fable's order (fact note in this session, owner accepted in the
