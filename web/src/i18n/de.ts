@@ -130,6 +130,7 @@ export const de: Record<keyof typeof en, string> = {
     "Zeiten werden in der Zeitzone dieses Browsers angezeigt; beim Daraufzeigen erscheint die Zeit in UTC. Argumente werden wie aufgezeichnet angezeigt, nach der Schwärzung, und hier gekürzt; die Datei enthält sie vollständig.",
   "audit.column.event": "Ereignis",
   "audit.column.result": "Ergebnis",
+  "audit.filter.writes_once": "Jeder Schreibvorgang einmal",
   "audit.empty": "Noch nichts aufgezeichnet.",
   "audit.omitted": "{count} ausgelassen",
   "audit.duration": "{ms} ms",
@@ -411,6 +412,8 @@ export const de: Record<keyof typeof en, string> = {
   "error.home_assistant_unread": "Home Assistant konnte nicht gelesen werden.",
   "error.audit.record_number": "Das ist keine Eintragsnummer.",
   "error.audit.unread": "Das Audit-Protokoll konnte nicht gelesen werden.",
+  "error.audit.failed":
+    "Das Audit-Protokoll nimmt nach einem fehlgeschlagenen Schreiben keine Einträge mehr an, daher lehnt ha-airlock jeden Schreibvorgang ab, bis es neu gestartet wird. Starte ha-airlock neu; die folgende Ursache sagt, ob dieser ausgeführt wurde.",
   "error.audit.announcements": "Diese Auswahl für die angekündigten Einträge kennt die Liste nicht.",
   "error.page.limit": "Das ist keine Anzahl von Einträgen je Seite.",
   "error.changes.unnamed": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",

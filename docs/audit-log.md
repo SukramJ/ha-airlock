@@ -163,7 +163,9 @@ to a log that fails it.
 When a write or a sync of the log fails while the server runs, the
 server no longer knows whether the line reached the file. It then takes
 no more entries until it restarts: no write is made, since none can be
-announced, every tool call's result is withheld, the server's log says
+announced, every tool call's result is withheld and the client is told
+to stop and name it to the administrator, an undo or a forget on the
+page says that a restart is needed, the server's log says
 so once, and the page shows the log as broken, naming the failure. At
 the restart the log is read again; a line that reached the
 file whole is part of the chain, and an announcement among them is
@@ -230,7 +232,8 @@ its intent holds, and an `outcome_unknown` is selected under the event
 its intent was announced under, so `?event=tool_call&announcements=hide`
 counts every tool call that wrote, its outcome known or not. An intent
 no outcome closes yet is left out. The overview's count of tool calls
-and its latest records use it. Any other value of `announcements`, or
+and its latest records use it; the page's list shows it as the filter
+"each write once", removable on its own. Any other value of `announcements`, or
 more than one, is refused. The route answers only an administrator, through Ingress, with
 the token the page carries.
 

@@ -192,6 +192,7 @@ export class AirlockAudit extends LitElement {
         layout="chips"
         .empty=${t("audit.empty")}
         .facets=${facets}
+        .choices=${[{ name: "announcements", value: "hide", label: t("audit.filter.writes_once") }]}
         .fetch=${this.fetchList}
         .key=${(r: unknown) => String((r as AuditRecord).seq)}
         .renderItem=${(r: unknown) => this.renderRecord(r as AuditRecord)}

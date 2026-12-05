@@ -129,6 +129,7 @@ export const en = {
     "Times are shown in this browser's time zone; point at one to see it in UTC. Arguments are shown as recorded, after redaction, and shortened here; the file holds them in full.",
   "audit.column.event": "Event",
   "audit.column.result": "Result",
+  "audit.filter.writes_once": "Each write once",
   "audit.empty": "Nothing is recorded yet.",
   "audit.omitted": "{count} omitted",
   "audit.duration": "{ms} ms",
@@ -410,6 +411,8 @@ export const en = {
   "error.home_assistant_unread": "Home Assistant could not be read.",
   "error.audit.record_number": "That is not a record number.",
   "error.audit.unread": "The audit log could not be read.",
+  "error.audit.failed":
+    "The audit log takes no more records after a failed write, so ha-airlock refuses every write until it is restarted. Restart ha-airlock; the cause that follows says whether this one was made.",
   "error.audit.announcements": "The list does not know that choice for the announced records.",
   "error.page.limit": "That is not a number of entries per page.",
   "error.changes.unnamed": "The page sent an incomplete request. Reload it.",

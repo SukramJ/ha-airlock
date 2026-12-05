@@ -228,3 +228,36 @@ func TestForgetThatFailsAfterItsIntentClosesIt(t *testing.T) {
 		t.Fatalf("records = %+v", records)
 	}
 }
+
+// An undo or a forget that could not be announced carries the cause
+// beside ErrNotAnnounced, for the page to answer by: a log that takes no
+// more records, a request gone away.
+func TestUndoAndForgetNameTheirCauseWhenNotAnnounced(t *testing.T) {
+	t.Parallel()
+	for _, cause := range []error{
+		fmt.Errorf("%w: sync audit log: input/output error", audit.ErrFailed),
+		fmt.Errorf("append audit entry: %w", context.Canceled),
+	} {
+		want := audit.ErrFailed
+		if errors.Is(cause, context.Canceled) {
+			want = context.Canceled
+		}
+
+		wrap, r := refuse(undoIntents)
+		r.err = cause
+		f, _ := changingLogged(t, wrap, changeRules())
+		change := made(t, f, "helper_set", setGuest)
+		err := f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"})
+		if !errors.Is(err, gate.ErrNotAnnounced) || !errors.Is(err, want) {
+			t.Errorf("undo: %v, want ErrNotAnnounced and %v", err, want)
+		}
+
+		wrap, r = refuse(intents)
+		r.err = cause
+		g, _, _, id := forgetting(t, wrap)
+		_, err = g.Forget(context.Background(), id, changes.Admin{ID: "admin-1"})
+		if !errors.Is(err, gate.ErrNotAnnounced) || !errors.Is(err, want) {
+			t.Errorf("forget: %v, want ErrNotAnnounced and %v", err, want)
+		}
+	}
+}
