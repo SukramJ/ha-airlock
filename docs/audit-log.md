@@ -26,15 +26,17 @@ App the file is `/data/audit.jsonl`.
   are left out.
 - A write can be recorded as a pair: first a record with `phase:
   "intent"` that announces it, with its arguments, then its outcome, a
-  record whose `intent` is the `seq` of that announcement, with the same
-  client, tool and decision but without the arguments. An outcome names
-  an announcement before it that no other outcome has closed; anything
-  else breaks the chain. Records without `phase` and `intent`, as every
-  record written before the pairing, stand alone. The server does not
-  announce its writes yet; it will from a later version (ADR 0012).
+  record whose `intent` is the `seq` of that announcement; the server
+  writes the outcome with the announcement's client, tool and decision
+  and without the arguments. The check reads only the pairing: an
+  outcome names an announcement before it that no other outcome has
+  closed; anything else breaks the chain. Records without `phase` and
+  `intent`, as every record written before the pairing, stand alone;
+  only an `outcome_unknown` must name an announcement. The server does
+  not announce its writes yet; it will from a later version (ADR 0012).
 - An announcement without an outcome means the server stopped between
-  the two. When it starts again, before it writes or serves anything
-  else, it appends for each one a record with the event
+  the two. When the server (`ha-airlock serve`) starts again, before it
+  writes or serves anything else, it appends for each one a record with the event
   `outcome_unknown` that names it: the write was announced, and what
   became of it is not known. It is a finding, not a broken log; the
   server starts on it.

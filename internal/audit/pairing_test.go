@@ -199,6 +199,7 @@ func TestClosingWhatWasLeftOpenNamesEachIntentOnce(t *testing.T) {
 	}
 	last := page.Records[0]
 	if last.Event != audit.EventOutcomeUnknown || last.Intent != 1 || last.Client != "client-a" || last.Tool != "switch_on" ||
+		last.Decision != "allow" || !slices.Equal(last.Rules, []string{"r1"}) ||
 		last.Approver != "owner" || last.RulesHash != "h1" || last.Arguments != nil {
 		t.Fatalf("closing record = %+v", last)
 	}

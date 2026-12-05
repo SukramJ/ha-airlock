@@ -141,7 +141,7 @@ type Summary struct {
 	// their arguments.
 	Open []Record
 	// Unknown are the sequence numbers of the intents closed as
-	// outcome_unknown, oldest first.
+	// outcome_unknown, in the order they were closed.
 	Unknown []uint64
 }
 
@@ -191,6 +191,11 @@ func Open(path string) (*Log, error) {
 // numbers. It closes only what a process before this one left: an intent
 // appended through this Log is never among them. A second call appends
 // nothing.
+//
+// It is meant to run once, at start, before anything else appends: an
+// outcome appended meanwhile for one of these intents makes the closing
+// fail. A failure ends the start; the intents it did not close stay open
+// in the file, and the next start closes them.
 func (l *Log) CloseLeftOpen(ctx context.Context) ([]uint64, error) {
 	l.mu.Lock()
 	left := l.left
@@ -210,9 +215,6 @@ func (l *Log) CloseLeftOpen(ctx context.Context) ([]uint64, error) {
 			Approver:  r.Approver,
 			Result:    resultUnknown,
 		}); err != nil {
-			l.mu.Lock()
-			l.left = append(slices.Clone(left[i:]), l.left...)
-			l.mu.Unlock()
 			return closed, fmt.Errorf("close intent %d: %w", r.Seq, err)
 		}
 		closed = append(closed, r.Seq)

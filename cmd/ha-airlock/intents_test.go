@@ -75,28 +75,36 @@ func TestStartClosesAnIntentLeftOpenBeforeItServes(t *testing.T) {
 	}
 }
 
-// "audit verify" on a log whose chain holds but whose writes have no known
-// outcome says which, and exits with a status of its own; the same log
-// with every write closed is an ordinary success.
+// "audit verify" on a log whose chain holds but that records writes
+// without a known outcome, closed as unknown at a start or still open,
+// says which and exits with a status of its own; the same log with the
+// write closed is an ordinary success.
 func TestAuditVerifyCommandReportsWritesWithoutAKnownOutcomeWithItsOwnStatus(t *testing.T) {
 	t.Parallel()
-	path := filepath.Join(t.TempDir(), "audit.jsonl")
-	seedAudit(t, path, seededIntent, seededIntent, audit.Entry{Event: audit.EventOutcomeUnknown, Intent: 1})
-	var out bytes.Buffer
+	closedAsUnknown := audit.Entry{Event: audit.EventOutcomeUnknown, Intent: 1}
+	closed := audit.Entry{Event: "tool_call", Intent: 1, Result: "done"}
+	for _, tc := range []struct {
+		name   string
+		seeded []audit.Entry
+		code   int
+		want   string
+	}{
+		{"still open", []audit.Entry{seededIntent}, exitUnfinished, "writes without a known outcome: closed as unknown none; still open 1"},
+		{"closed as unknown", []audit.Entry{seededIntent, closedAsUnknown}, exitUnfinished, "writes without a known outcome: closed as unknown 1; still open none"},
+		{"both", []audit.Entry{seededIntent, closedAsUnknown, seededIntent}, exitUnfinished, "closed as unknown 1; still open 3"},
+		{"closed", []audit.Entry{seededIntent, closed}, exitOK, "ok: 2 records, head "},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			path := filepath.Join(t.TempDir(), "audit.jsonl")
+			seedAudit(t, path, tc.seeded...)
+			var out bytes.Buffer
 
-	code := run(context.Background(), []string{"audit", "verify", path}, environment{}, &out)
+			code := run(context.Background(), []string{"audit", "verify", path}, environment{}, &out)
 
-	if code != exitUnfinished {
-		t.Fatalf("exit code = %d, want %d; output:\n%s", code, exitUnfinished, out.String())
-	}
-	if want := "writes without a known outcome: closed as unknown 1; still open 2"; !strings.Contains(out.String(), want) {
-		t.Fatalf("output = %q, want it to contain %q", out.String(), want)
-	}
-
-	seedAudit(t, path, audit.Entry{Event: "tool_call", Intent: 2, Result: "done"})
-	out.Reset()
-	code = run(context.Background(), []string{"audit", "verify", path}, environment{}, &out)
-	if code != exitUnfinished || !strings.Contains(out.String(), "still open none") {
-		t.Fatalf("after closing 2: exit %d, output %q; want status %d, nothing still open", code, out.String(), exitUnfinished)
+			if code != tc.code || !strings.Contains(out.String(), tc.want) {
+				t.Fatalf("exit %d, output %q; want status %d and %q", code, out.String(), tc.code, tc.want)
+			}
+		})
 	}
 }
