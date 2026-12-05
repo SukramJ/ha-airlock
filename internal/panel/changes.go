@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
+	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
@@ -357,6 +358,20 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 			Differs []string `json:"differs,omitempty"`
 		}{asked.ID, true, differs})
 		return
+	case r.Context().Err() != nil:
+		// The request has gone away: nobody reads the answer. What the gate
+		// did is in the audit log, or, where the log took no more, in this
+		// line. The gate's own time limit is not this case, since the
+		// request is still waiting for its answer.
+		writeGone(w)
+		a.logger.InfoContext(r.Context(), "undo: the request went away", slog.String("change", asked.ID), slog.String("user", userID), slog.Any("error", err))
+		return
+	case errors.Is(err, audit.ErrFailed):
+		// Before every refusal: once a write or a sync failed, the log
+		// takes nothing more until a restart, so no other answer helps.
+		// The detail is the gate's whole text, since only it says whether
+		// this one was made ("nothing was written", "was undone, but").
+		writeErrorWith(w, http.StatusServiceUnavailable, KeyAuditFailed, nil, err.Error())
 	case errors.Is(err, gate.ErrBusy):
 		writeErrorWith(w, http.StatusConflict, KeyChangeBusy, nil, beyond(err, gate.ErrBusy))
 	case errors.Is(err, changes.ErrUnknown):
@@ -416,6 +431,20 @@ func (a *API) forget(w http.ResponseWriter, r *http.Request, userID string) {
 			Forgotten []string `json:"forgotten"`
 		}{asked.ID, ids})
 		return
+	case r.Context().Err() != nil:
+		// The request has gone away: nobody reads the answer. What the gate
+		// did is in the audit log, or, where the log took no more, in this
+		// line. The gate's own time limit is not this case, since the
+		// request is still waiting for its answer.
+		writeGone(w)
+		a.logger.InfoContext(r.Context(), "forget: the request went away", slog.String("change", asked.ID), slog.String("user", userID), slog.Any("error", err))
+		return
+	case errors.Is(err, audit.ErrFailed):
+		// Before every refusal: once a write or a sync failed, the log
+		// takes nothing more until a restart, so no other answer helps.
+		// The detail is the gate's whole text, since only it says whether
+		// this one was made ("nothing was written", "was undone, but").
+		writeErrorWith(w, http.StatusServiceUnavailable, KeyAuditFailed, nil, err.Error())
 	case errors.Is(err, gate.ErrBusy):
 		writeErrorWith(w, http.StatusConflict, KeyChangeBusy, nil, beyond(err, gate.ErrBusy))
 	case errors.Is(err, changes.ErrUnknown):

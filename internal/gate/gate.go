@@ -1301,7 +1301,8 @@ func actsOn(id string) (json.RawMessage, error) {
 // the change's tool. Once it is announced, entry is the outcome that
 // closes the intent, for the caller to complete after the journal is
 // marked. An error wrapping ErrNotAnnounced means nothing was sent; it
-// names the cause, a request gone away among them.
+// wraps the cause, which the page answers by: a request gone away, or a
+// log that takes no more records (audit.ErrFailed).
 func (g *Gate) sendUndo(ctx context.Context, change *changes.Change, plan *catalog.Change, entry *audit.Entry) (object string, err error) {
 	if entry.Arguments, err = actsOn(change.ID); err != nil {
 		entry.Arguments = nil

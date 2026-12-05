@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -99,6 +100,12 @@ type fixture struct {
 // HTTP, the way the composition root does.
 func newFixture(t *testing.T) fixture {
 	t.Helper()
+	return newFixtureWith(t, func(log gate.Appender) gate.Appender { return log })
+}
+
+// newFixtureWith is newFixture with the gate's audit log wrapped.
+func newFixtureWith(t *testing.T, wrap func(gate.Appender) gate.Appender) fixture {
+	t.Helper()
 	auditPath := filepath.Join(t.TempDir(), "audit.jsonl")
 	log, err := audit.Open(auditPath)
 	if err != nil {
@@ -108,7 +115,7 @@ func newFixture(t *testing.T) fixture {
 	core := &fakeCore{}
 	approvals := approval.New(log, nil, time.Now)
 	g := gate.New(gate.Config{
-		Audit: log, Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Approvals: approvals,
+		Audit: wrap(log), Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Approvals: approvals,
 		Rules: soundRules{}, App: "local_ha_airlock",
 	})
 	server := mcpserver.New(g, catalog.All(), "test")
@@ -388,4 +395,34 @@ func (soundRules) InForce() ([]rules.Rule, string, error) {
 // Do refuses: this stand-in speaks no REST.
 func (*fakeCore) Do(context.Context, string, string, string, any, any) error {
 	return errors.New("this stand-in speaks no REST")
+}
+
+// refusingLog is an audit log that takes no entry and answers err.
+type refusingLog struct{ err error }
+
+func (r refusingLog) Append(context.Context, audit.Entry) (audit.Receipt, error) {
+	return audit.Receipt{}, r.err
+}
+
+// A call the audit log refuses because it takes no more records after a
+// failed write tells the client to stop and name it to the administrator;
+// any other refusal of the log keeps the general sentence.
+func TestACallSaysWhenTheAuditLogRefuses(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		err  error
+		want string
+	}{
+		{fmt.Errorf("%w: sync audit log: input/output error", audit.ErrFailed), "takes no more records until ha-airlock is restarted"},
+		{errors.New("disk full"), "could not be recorded in the audit log, so no result is returned"},
+	} {
+		f := newFixtureWith(t, func(gate.Appender) gate.Appender { return refusingLog{c.err} })
+		session := connect(t, f, localToken)
+
+		text, isError := call(t, session, "system_log_list", map[string]any{"limit": 10})
+
+		if !isError || !strings.Contains(text, c.want) || strings.Contains(text, "homeassistant.components.mqtt") {
+			t.Errorf("log answering %v: %q (error %v), want %q", c.err, text, isError, c.want)
+		}
+	}
 }

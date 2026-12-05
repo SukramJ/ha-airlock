@@ -34,6 +34,7 @@ const (
 	KeyAuditRecordNumber  Key = "error.audit.record_number"
 	KeyAuditUnread        Key = "error.audit.unread"
 	KeyAuditAnnouncements Key = "error.audit.announcements"
+	KeyAuditFailed        Key = "error.audit.failed"
 	KeyPageLimit          Key = "error.page.limit"
 
 	KeyChangeUnnamed        Key = "error.changes.unnamed"
@@ -132,6 +133,7 @@ var english = map[Key]string{
 	KeyAuditRecordNumber:  "That is not a record number.",
 	KeyAuditUnread:        "The audit log could not be read.",
 	KeyAuditAnnouncements: "The list does not know that choice for the announced records.",
+	KeyAuditFailed:        "The audit log takes no more records after a failed write, so ha-airlock refuses every write until it is restarted. Restart ha-airlock; the cause that follows says what became of this one.",
 	KeyPageLimit:          "That is not a number of entries per page.",
 
 	KeyChangeUnnamed:        "The page sent an incomplete request. Reload it.",
@@ -236,6 +238,16 @@ type Notice struct {
 
 // English is the notice's English text, for the log.
 func (n Notice) English() string { return n.Key.English(n.Params) }
+
+// statusClientClosedRequest answers a request that went away before its
+// answer: nginx's 499, which no client reads.
+const statusClientClosedRequest = 499
+
+// writeGone answers a request that went away: a status and no body, as
+// nobody is left to read a sentence.
+func writeGone(w http.ResponseWriter) {
+	w.WriteHeader(statusClientClosedRequest)
+}
 
 // writeError answers a refused or failed request with the key of
 // ha-airlock's own sentence and nothing else.

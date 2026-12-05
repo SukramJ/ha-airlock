@@ -653,6 +653,18 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- An undo or a forget whose request has gone away is no longer answered
+  and logged as a failed announcement: the page gets no sentence (status
+  499), the App's log notes it as information, and the audit log holds
+  what the gate did. When the audit log takes no more records after a
+  failed write, an undo or a forget says so and asks for a restart
+  (503, `error.audit.failed`), with the cause saying what became of
+  this one; a tool call tells the client the same, and not to retry
+  (0.49.2-dev).
+- The audit list shows a chip for "each write once", which the
+  overview's links set, so that filter can be removed alone; any other
+  filter in the address that the list has no facet for gets a chip too
+  (0.49.2-dev).
 - A write or a sync of the audit log that fails no longer breaks the log
   for good. Before, the line could reach the file while the server did
   not count it, the next record repeated its number, and the server

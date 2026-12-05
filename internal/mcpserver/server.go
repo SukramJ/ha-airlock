@@ -10,6 +10,7 @@ package mcpserver
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"time"
@@ -17,6 +18,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/auth"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 
+	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 )
@@ -82,6 +84,11 @@ func New(g *gate.Gate, tools []catalog.Tool, version string) *mcp.Server {
 // callGate runs one call through the gate and renders the outcome.
 func callGate(ctx context.Context, g *gate.Gate, extra *mcp.RequestExtra, name string, args json.RawMessage) *mcp.CallToolResult {
 	outcome, err := g.Call(ctx, principalOf(extra), name, args)
+	if errors.Is(err, audit.ErrFailed) {
+		// The log takes no more records until a restart: every further
+		// call is refused the same way, so the model is told not to retry.
+		return failure("The call could not be recorded: ha-airlock's audit log takes no more records until ha-airlock is restarted, so no result is returned, and no call returns one until then. Do not retry; tell the administrator.")
+	}
 	if err != nil {
 		// The gate withheld the result because it could not record the call.
 		return failure("The call could not be recorded in the audit log, so no result is returned.")

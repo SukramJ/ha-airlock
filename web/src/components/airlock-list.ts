@@ -6,6 +6,7 @@ import { LitElement, css, html, nothing, type TemplateResult } from "lit";
 import { deleteFilter, getFilters, saveFilter, type FacetValue, type ListAnswer, type SavedFilter } from "../api.js";
 import { alert } from "../controls.js";
 import { t } from "../i18n/index.js";
+import { shownFilters, type Choice } from "../list-filters.js";
 
 // The lists that keep saved filters, as the server names them.
 export type ListView = "audit" | "changes" | "written" | "in-force";
@@ -218,6 +219,7 @@ export class AirlockList extends LitElement {
     route: {},
     layout: {},
     facets: { attribute: false },
+    choices: { attribute: false },
     fetch: { attribute: false },
     extra: { attribute: false },
     renderItem: { attribute: false },
@@ -247,6 +249,9 @@ export class AirlockList extends LitElement {
   declare route: string;
   declare layout: "chips" | "columns";
   declare facets: Facet[];
+  // choices name the filters the host sets other than through a facet,
+  // so each still gets a chip that removes it.
+  declare choices: Choice[];
   // fetch asks the server for one page; it is the host's typed read.
   declare fetch: ((query: URLSearchParams) => Promise<ListAnswer<unknown>>) | undefined;
   // extra are parameters the host chooses outside the list (a client, a
@@ -294,6 +299,7 @@ export class AirlockList extends LitElement {
     this.route = "";
     this.layout = "chips";
     this.facets = [];
+    this.choices = [];
     this.fetch = undefined;
     this.extra = undefined;
     this.renderItem = () => nothing;
@@ -680,22 +686,21 @@ export class AirlockList extends LitElement {
     if (!this.filtered()) {
       return nothing;
     }
-    const chips: TemplateResult[] = [];
-    for (const f of this.facets) {
-      for (const value of this.selected.get(f.name) ?? []) {
-        const v = this.values(f.name).find((x) => x.value === value) ?? { value, count: 0 };
-        chips.push(html`<span class="chip chip-filter"
-          >${f.label}: ${this.label(f.name, v)}<button
+    const label = (name: string, value: string): string =>
+      this.label(name, this.values(name).find((x) => x.value === value) ?? { value, count: 0 });
+    const chips: TemplateResult[] = shownFilters(this.selected, this.facets, this.choices, label).map(
+      (f) =>
+        html`<span class="chip chip-filter"
+          >${f.label}<button
             type="button"
             class="remove"
             aria-label=${t("list.filter.remove")}
-            @click=${() => this.toggle(f.name, value)}
+            @click=${() => this.toggle(f.name, f.value)}
           >
             ×
           </button></span
-        >`);
-      }
-    }
+        >`,
+    );
     return html`<div class="chips">
       ${chips}
       <button type="button" class="plain s" @click=${this.clear}>${t("list.filter.clear")}</button>

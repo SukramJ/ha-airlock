@@ -27,11 +27,16 @@ type refusing struct {
 	gate.Appender
 	when    func(*audit.Entry) bool
 	refused atomic.Int32
+	// err is what a refusal returns; nil is a full disk.
+	err error
 }
 
 func (r *refusing) Append(ctx context.Context, entry audit.Entry) (audit.Receipt, error) {
 	if r.when(&entry) {
 		r.refused.Add(1)
+		if r.err != nil {
+			return audit.Receipt{}, r.err
+		}
 		return audit.Receipt{}, errors.New("disk full")
 	}
 	return r.Appender.Append(ctx, entry)

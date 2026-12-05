@@ -311,7 +311,8 @@ made as `change_undone`, one refused before it wrote as
 `change_not_undone`, and one whose write failed as `change_undo_failed`.
 An undo that writes is announced in the audit log before it is sent; one
 the log cannot take is not sent, and the page says that nothing was
-changed (`docs/audit-log.md`). An undo of a change the journal does not hold, that was not
+changed (`docs/audit-log.md`); once the log takes no more records after
+a failed write, the page says instead that ha-airlock must be restarted. An undo of a change the journal does not hold, that was not
 made or was undone already is refused without an audit record, and so
 is one pressed while another undo or forget is still running: it waits
 for that one up to the server's timeout (30 seconds), then says another

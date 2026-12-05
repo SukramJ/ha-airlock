@@ -195,10 +195,26 @@ type caller struct {
 
 func (f *fixture) do(t *testing.T, c caller, method, path, contentType string, body io.Reader) (status int, header http.Header, data []byte) {
 	t.Helper()
+	req := f.request(context.Background(), t, c, method, path, contentType, body)
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = resp.Body.Close() }()
+	data, err = io.ReadAll(resp.Body)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return resp.StatusCode, resp.Header, data
+}
+
+// request is the request do sends, under ctx.
+func (f *fixture) request(ctx context.Context, t *testing.T, c caller, method, path, contentType string, body io.Reader) *http.Request {
+	t.Helper()
 	if body == nil {
 		body = http.NoBody
 	}
-	req, err := http.NewRequestWithContext(context.Background(), method, f.server.URL+path, body)
+	req, err := http.NewRequestWithContext(ctx, method, f.server.URL+path, body)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -217,16 +233,7 @@ func (f *fixture) do(t *testing.T, c caller, method, path, contentType string, b
 	if c.token != "" {
 		req.Header.Set("X-Airlock-Token", c.token)
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer func() { _ = resp.Body.Close() }()
-	data, err = io.ReadAll(resp.Body)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return resp.StatusCode, resp.Header, data
+	return req
 }
 
 func (f *fixture) admin() caller {
