@@ -3,6 +3,20 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-05 — ADR 0012 step 5 planned
+
+- Fable's plan `notes/adr0012-step5-plan.md` (read at 608eb96). Owner's
+  decisions (wizard), all as recommended: D1 the intent carries the
+  user's parameters, sent as announced; D2 a `ha-airlock` user without a
+  login is refused by name too, in this slice; D3 nothing more after an
+  unknown outcome; D4 `provision` does not close open intents (a lock in
+  `audit.Open` is a candidate for its own slice).
+- The intent goes after the existing-user check (`provision.go:119`, ADR
+  points 4 and 11), not before `:92` as the earlier hand-over said.
+- **Next:** build step 5 per the plan (0.50.0-dev) in a fresh session;
+  measure on the test instance per plan §5 (uninstall the App, delete the
+  user, reinstall).
+
 ## 2026-12-05 — PR 4 lows 3 and 2 (0.49.2-dev)
 
 - Fable's plan `notes/pr4-lows-plan.md`; owner's decisions (wizard):
@@ -29,8 +43,19 @@ appended to; the history is in git.
   Home Assistant's error, a partial write is not ruled out; a client that
   half-closes would get the 499 while waiting (unverified whether Ingress
   ever does); `renderSelection` itself untested (low 5).
-- Not measured on the test instance: needs a deploy; the chip can be
-  checked headless, a real fsync failure cannot be provoked.
+- PR #196 merged. **Measured** on the test instance, 0.49.2-dev (App
+  updated by the admin token: `/store/reload`, then
+  `/store/addons/816cd011_ha_airlock/update`, 42 s). Page headless (de):
+  `#/activity/audit` without a filter: no chip, request `?limit=25`
+  (control); with `?announcements=hide`: chip "Jeder Schreibvorgang
+  einmal" with one remove button, request `?announcements=hide&limit=25`;
+  its × removes the filter from the address and the request
+  (`?limit=25`), chip gone; with `decision=allow` beside it both chips
+  show. 0 console errors. **Not measured:** the 499 for a gone request
+  and the 503 for a refusing log (a real fsync failure cannot be
+  provoked); `hide` in a saved filter. Headless script
+  `/tmp/claude-1000/s/048325273115/scratchpad/pw/chip.mjs` (playwright-core
+  1.58.2, `chromium_headless_shell-1255`).
 - **Next:** ADR 0012 step 5 (provisioning): one intent before
   `provision.go:92`, its record as the outcome;
   `cmd/ha-airlock/main_test.go:200` changes. Cheap follow-ups: lows 1, 4, 5
