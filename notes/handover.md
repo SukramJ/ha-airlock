@@ -3,6 +3,47 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-05 — ADR 0012, PR 4 merged (#192, 0.49.0-dev) and measured
+
+- Fable's plan `notes/adr0012-pr4-plan.md`; owner's decisions (wizard,
+  2026-12-05), all as recommended: A1 (the server pairs, the record stays
+  the row), B1 (`announcements=hide`, used by the overview), C1
+  (`unknown` warns, `open` is a note), D1 (`error.changes.not_announced`,
+  `error.forget.not_announced`, 500).
+- Built: `audit.Read` fills `Page.Pairs` before the filter and the page
+  cut. Under hide, an outcome is read as its whole write (`asWrite`: the
+  intent's arguments; for `outcome_unknown`, the intent's event; fix of
+  the two review mediums). The API sends `pair`/`open`/`unknown`. The page
+  draws marks, a warning and a note; the overview uses hide.
+- Review: Opus and Fable, no high findings; both mediums fixed. Lows
+  left: (1) on a broken chain, an intent whose outcome lies after the
+  break shows "no outcome yet" (`labels.ts` pairState); (2)
+  `announcements=hide` has no chip in `airlock-list` (no visible way to
+  remove that filter alone, and it can end up in a saved filter); (3) a
+  request that is gone becomes `ErrNotAnnounced`, a 500 with the "not
+  announced" text that nobody reads (`gate.go:1303`); (4)
+  `Filter.Matches` has no production caller; (5) `renderMark`,
+  `renderPair` and `renderChain` have no tests.
+- **Measured** on the test instance, 0.49.0-dev: a served
+  `input_boolean_turn_on`: 148 intent and 149 outcome, `pair` on both,
+  149 carries the arguments. `announcements=hide` leaves 148 out;
+  tool-call total 101 with hide, 102 without (control). `announcements=x`
+  gives 400. Page headless (de): "Tool-Aufruf angekündigt / Ausgang in
+  Eintrag 149", "angekündigt als Eintrag 148"; overview tile 101; 0
+  console errors. **Not measured:** the `unknown` warning and the `open`
+  note (an `outcome_unknown` needs a crash mid-write; forging the file
+  breaks the chain); the "not announced" texts (need a log that refuses
+  to append). Guards and pure-function tests cover them.
+- **The test instance as it is left**: App 0.49.0-dev; rules
+  `fedcf8c3…` (read everything + `pr4-measure`: control on
+  `input_boolean.ha_airlock_test`, created for this measurement, now on);
+  client token in `/tmp/claude-1000/s/810055568765/scratchpad/m10-access`
+  (`.measure/m10`'s `tokFile`; new `session` command prints the Ingress
+  URL and session). Headless script `…/scratchpad/pw/shot.mjs`.
+- **Next:** ADR 0012 step 5 (provisioning, only if decision g1 says so;
+  fact note §5), or the lows above / the Sync-fails-after-Write flaw
+  (`audit.go:276-281`) as their own small PR. Fable decides the order.
+
 ## 2026-12-05 — ADR 0012, PR 3 built (undo and forget announce)
 
 - Branch `feature/adr0012-undo-forget-announce`, 0.48.0-dev. Fable's plan
