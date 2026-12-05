@@ -22,7 +22,24 @@ App the file is `/data/audit.jsonl`.
   stand in the file.
 - The other fields of `entry` describe the event: `event`, `client`,
   `tool`, `arguments`, `decision`, `approver`, `diff`, `result`,
-  `duration_ms`, `omitted`, `rules_hash`. Empty ones are left out.
+  `duration_ms`, `omitted`, `rules_hash`, `phase`, `intent`. Empty ones
+  are left out.
+- A write can be recorded as a pair: first a record with `phase:
+  "intent"` that announces it, with its arguments, then its outcome, a
+  record whose `intent` is the `seq` of that announcement; the server
+  writes the outcome with the announcement's client, tool and decision
+  and without the arguments. The check reads only the pairing: an
+  outcome names an announcement before it that no other outcome has
+  closed; anything else breaks the chain. Records without `phase` and
+  `intent`, as every record written before the pairing, stand alone;
+  only an `outcome_unknown` must name an announcement. The server does
+  not announce its writes yet; it will from a later version (ADR 0012).
+- An announcement without an outcome means the server stopped between
+  the two. When the server (`ha-airlock serve`) starts again, before it
+  writes or serves anything else, it appends for each one a record with the event
+  `outcome_unknown` that names it: the write was announced, and what
+  became of it is not known. It is a finding, not a broken log; the
+  server starts on it.
 - `omitted` counts the items the owner's rules left out of a list; the
   `decision` of such a call is `filtered`. Which items were left out is
   not recorded. A list for which no rule allows reading is not run: its
@@ -95,7 +112,13 @@ ha-airlock audit verify /path/to/audit.jsonl
 ```
 
 prints `ok: N records, head H` and exits with status 0, or names the first
-line that does not fit and exits with status 1.
+line that does not fit and exits with status 1. A log whose chain holds
+but that records writes without a known outcome — closed as
+`outcome_unknown` at a start, or still open — prints `chain holds: N
+records, head H; writes without a known outcome: closed as unknown …;
+still open …` with their sequence numbers and exits with status 3. On a
+running server an announcement may still be open because its write is
+under way. A wrong invocation exits with status 2.
 
 The server runs the same check when it opens the log and refuses to append
 to a log that fails it.
@@ -149,8 +172,10 @@ records before it.
 
 ## What the check shows, and what it does not
 
-It shows that a line was changed, removed, inserted or moved, and that the
-last line was written incompletely.
+It shows that a line was changed, removed, inserted or moved, that the
+last line was written incompletely, and that an outcome names a record
+that is not an open announcement: one that is no announcement, a later
+one, or one already closed.
 
 It does not show that whole lines were cut off the end: the shorter log is
 still a valid chain. And whoever can write the file can rewrite all of it

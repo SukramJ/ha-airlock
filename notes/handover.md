@@ -3,6 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-05 — ADR 0012, PR 1 built (the log pairs intents and outcomes)
+
+- Branch `feature/adr0012-audit-pairing`, 0.46.0-dev. Fable's plan
+  `notes/adr0012-pr1-plan.md`; owner's decisions (wizard, 2026-12-05),
+  both as recommended: status 3 also for intents closed as unknown;
+  `Append` refuses an entry that would break the pairing (`ErrNotOpen`).
+- Built: `Entry.Phase`/`Intent`, pairing in `walk` and `Append` (one
+  `check`), `Summary`/`Page` `Open` and `Unknown`, `Log.CloseLeftOpen`
+  called in `newApp` before provisioning, `audit verify` exit 3. Nine
+  guards with bite proofs (`internal/audit/pairing_test.go`,
+  `cmd/ha-airlock/intents_test.go`).
+- Opus review and Fable read: no high; Fable's medium (status 3 for
+  "still open" alone unexercised) and the lows fixed in the PR.
+- Left for later, with where each goes: a start failing closed on a
+  `CloseLeftOpen` error has no composition-root test (PR 2, with a
+  failing log); an old flaw — `Write` succeeds, `Sync` fails, the next
+  `Append` repeats the seq — predates this PR (own fix, needs a plan);
+  a closing record near `maxEntry` (PR 2's bound on client and rules);
+  `ha-airlock provision` appends without closing open intents (PR 5).
+- **Next:** PR 2, the gate's R1, R2 and take-back announce first. Fable
+  plans it in a fresh session (fact note §5 item 2).
+
 ## 2026-12-05 — ADR 0012 accepted (a write is announced before it is made)
 
 - Fable read and planned (`notes/adr0012-fact-note.md`); the owner took
