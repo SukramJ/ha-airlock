@@ -38,7 +38,10 @@ App the file is `/data/audit.jsonl`.
   records, the intent, written before anything is sent to Home Assistant
   or kept in the journal of changes, and its outcome. The outcome repeats
   the intent's fields, `facts` included, without the arguments, and adds
-  the `result` and `duration_ms`. A write whose intent cannot be
+  the `result` and `duration_ms`; where the write was stopped after the
+  intent, its `decision` says why (`undeclared_endpoint`,
+  `restored_entry`). A tool of tier R0 is not announced and cannot
+  write: a write it declared is refused as an undeclared endpoint. A write whose intent cannot be
   appended is not made: the call is one record whose `result` is
   `refused: the write could not be announced in the audit log`, and an
   approval it used is used up. A read, a refusal and a call waiting for
@@ -86,9 +89,10 @@ App the file is `/data/audit.jsonl`.
   were not fresh, and says `taken back` or `NOT taken back:` with the
   reason, and the change (`docs/changing-configuration.md`). The
   take-back is a write of its own, announced inside the call's pair: an
-  intent with `event` `change_undone`, `decision` `undo` and `approver`
-  `ha-airlock`, then its outcome, `change_undone` with `result` `ok:
-  change … taken back`, or `change_undo_failed` with `not undone:` and the
+  intent with `event` `change_undone`, `decision` `undo`, `approver`
+  `ha-airlock` and the change as its `arguments` (`{"change": "…"}`),
+  then its outcome, `change_undone` with `result` `ok: change … taken
+  back`, or `change_undo_failed` with `not undone: change …:` and the
   reason. A take-back whose intent cannot be appended sends nothing; the
   call's `result` then says `NOT taken back: the take-back could not be
   announced in the audit log`.

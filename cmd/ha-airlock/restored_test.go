@@ -140,6 +140,14 @@ func TestServedCreationThatRestoresADeletedEntryIsTakenBack(t *testing.T) {
 					strings.Contains(result, "NOT taken back") {
 					t.Fatalf("the audit record: %s, %s", decision, result)
 				}
+				// The take-back is announced as a write of its own,
+				// naming the change, and its outcome closes it.
+				log := r.auditText(t)
+				if !strings.Contains(log, `"event":"change_undone","client":`) ||
+					strings.Count(log, `"arguments":{"change":"`+journal[0].ID+`"}`) != 1 ||
+					strings.Count(log, `"event":"change_undone"`) != 2 {
+					t.Fatalf("the take-back's records:\n%s", log)
+				}
 			})
 		}
 		t.Run(k.tool+"/control", func(t *testing.T) {

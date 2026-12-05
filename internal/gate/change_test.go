@@ -41,6 +41,8 @@ type helpers struct {
 	// restored are the fields of a deleted entry Home Assistant gives
 	// helper_new back, as its read-back reports them; none by default.
 	restored []string
+	// failBack makes a deletion fail, as the take-back of a creation is.
+	failBack bool
 }
 
 // readBack is helper_new's read-back of what Home Assistant registered.
@@ -113,6 +115,9 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 			apply = func(context.Context, catalog.Core) (string, json.RawMessage, error) {
 				h.mu.Lock()
 				defer h.mu.Unlock()
+				if h.failBack {
+					return "", nil, errors.New("home assistant refused the deletion")
+				}
 				delete(h.states, object)
 				return object, json.RawMessage(`{}`), nil
 			}

@@ -767,7 +767,9 @@ All notable changes to ha-airlock are recorded here. The format follows
   anything is sent or journalled, and an outcome that names it. A write
   whose intent the log does not take is not made, and an approval it used
   is used up. The take-back is a pair of its own inside the call's, as an
-  undo (`change_undone` or `change_undo_failed`) by `ha-airlock`. A change
+  undo (`change_undone` or `change_undo_failed`) by `ha-airlock` that
+  names the change. A tool of R0, which is not announced, gets a
+  connection that only reads: a write it declared is refused. A change
   in the journal names its intent (`intent`). The log refuses an intent
   whose fields beside the arguments exceed 1 MiB, so that every intent
   can be closed, and an outcome's `result` is cut at 64 KiB. Reads,

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -211,13 +212,14 @@ func TestTakeBackIsAnnouncedAsItsOwnPairInsideTheCalls(t *testing.T) {
 	}{
 		{"taken back", []string{"labels"}, none, []string{"tool_call/intent", "change_undone/intent", "change_undone", "tool_call"}, false},
 		{"take-back not announced", []string{"labels"}, takeBacks, []string{"tool_call/intent", "tool_call"}, true},
+		{"take-back failed", []string{"labels"}, none, []string{"tool_call/intent", "change_undone/intent", "change_undo_failed", "tool_call"}, true},
 		{"control", nil, none, []string{"tool_call/intent", "tool_call"}, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			wrap, _ := refuse(tc.when)
 			f, h := changingLogged(t, wrap, changeRules())
-			h.restored = tc.restored
+			h.restored, h.failBack = tc.restored, tc.name == "take-back failed"
 			f.call(t, localClient, "helper_new", `{"name":"Party"}`)
 			f.decide(t, true)
 
@@ -234,8 +236,8 @@ func TestTakeBackIsAnnouncedAsItsOwnPairInsideTheCalls(t *testing.T) {
 				if r["phase"] == "intent" {
 					seqOf[event] = r["seq"]
 					event += "/intent"
-				} else if r["intent"] != seqOf[fmt.Sprint(r["event"])] {
-					t.Fatalf("outcome %v does not name its intent %v", r, seqOf[fmt.Sprint(r["event"])])
+				} else if want := seqOf[strings.Replace(event, "change_undo_failed", "change_undone", 1)]; r["intent"] != want {
+					t.Fatalf("outcome %v does not name its intent %v", r, want)
 				}
 				events = append(events, event)
 			}
@@ -243,10 +245,23 @@ func TestTakeBackIsAnnouncedAsItsOwnPairInsideTheCalls(t *testing.T) {
 				t.Fatalf("records = %v, want %v", events, tc.events)
 			}
 			last := fmt.Sprint(records[len(records)-1]["result"])
+			id := f.journal.List()[0].ID
+			if tc.name == "taken back" || tc.name == "take-back failed" {
+				// The intent names the change it takes back, so that one
+				// closed as unknown at a start still says which.
+				if intent := records[len(records)-3]; fmt.Sprint(intent["arguments"]) != fmt.Sprint(map[string]any{"change": id}) || intent["approver"] != gate.TakenBackBy {
+					t.Fatalf("take-back's intent = %v", intent)
+				}
+			}
 			switch tc.name {
 			case "taken back":
-				if back := records[len(records)-2]; back["approver"] != gate.TakenBackBy || back["result"] != "ok: change "+f.journal.List()[0].ID+" taken back" {
+				if back := records[len(records)-2]; back["approver"] != gate.TakenBackBy || back["result"] != "ok: change "+id+" taken back" {
 					t.Fatalf("take-back's outcome = %v", back)
+				}
+			case "take-back failed":
+				back := records[len(records)-2]
+				if !strings.HasPrefix(fmt.Sprint(back["result"]), "not undone: change "+id+": ") || !strings.Contains(last, "NOT taken back") {
+					t.Fatalf("take-back's outcome = %v, call's result %q", back, last)
 				}
 			case "take-back not announced":
 				journal := f.journal.List()
@@ -278,5 +293,40 @@ func TestOutcomeOfAWriteWhoseErrorIsLargerThanALineIsRecordedCut(t *testing.T) {
 	result := fmt.Sprint(outcome["result"])
 	if outcome["intent"] != records[len(records)-2]["seq"] || len(result) > 64<<10 || !strings.HasSuffix(result, "(cut)") || !utf8.ValidString(result) {
 		t.Fatalf("outcome of %d bytes: %.80s…", len(result), result)
+	}
+}
+
+// A tool of R0 is not announced, so its connection only reads: a write it
+// declared does not reach Home Assistant. The control: the same tool's
+// declared read passes.
+func TestToolOfR0CannotWriteWhatItDeclares(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, command string
+		passes        bool
+	}{{"write", "input_boolean/update", false}, {"control", "input_boolean/list", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var runs atomic.Int32
+			tool := probeTool(catalog.R0, &runs)
+			tool.Name = "probe_writing_read"
+			tool.Endpoints = []catalog.Endpoint{catalog.Command(tc.command)}
+			tool.Handler = func(ctx context.Context, core catalog.Core, _ json.RawMessage) (json.RawMessage, error) {
+				var out json.RawMessage
+				err := core.Call(ctx, tc.command, map[string]string{"input_boolean_id": "guest"}, &out)
+				return json.RawMessage(`{}`), err
+			}
+			f := newFixture(t, defaultRules(), tool)
+
+			out := f.call(t, localClient, "probe_writing_read", `{}`)
+
+			f.home.mu.Lock()
+			sent := slices.Contains(f.home.commands, tc.command)
+			f.home.mu.Unlock()
+			records := f.records(t)
+			if sent != tc.passes || len(records) != 1 || (records[0]["decision"] == "undeclared_endpoint") == tc.passes {
+				t.Fatalf("sent %t, outcome %+v, records %v", sent, out, records)
+			}
+		})
 	}
 }

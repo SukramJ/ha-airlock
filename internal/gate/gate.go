@@ -373,7 +373,14 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 			return Outcome{Message: "the call could not be recorded before it ran, so it did not run"}
 		}
 	}
-	conn := confine(g.core, tool, forward, writes, c.verdict.named...)
+	// A tool of R0 is not announced, so it gets a connection that only
+	// reads: a write it declared would otherwise reach Home Assistant
+	// without an intent on record.
+	stage := writes
+	if tool.Tier == catalog.R0 {
+		stage = reads
+	}
+	conn := confine(g.core, tool, forward, stage, c.verdict.named...)
 	result, err := tool.Handler(runCtx, conn, args)
 	conn.end()
 	if v := conn.violation(); v != nil {
@@ -1202,7 +1209,11 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, tool *cata
 	entry.Decision = "restored_entry"
 	backCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
 	defer cancel()
+	began := g.now()
 	takeBack, err := g.undoCreation(backCtx, tool, id)
+	if takeBack != nil {
+		takeBack.DurationMS = g.now().Sub(began).Milliseconds()
+	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
 		note := ""
@@ -1210,7 +1221,7 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, tool *cata
 			note = "; the journal could not note it"
 		}
 		if takeBack != nil {
-			takeBack.Event, takeBack.Result = "change_undo_failed", bounded("not undone: "+message)
+			takeBack.Event, takeBack.Result = "change_undo_failed", bounded("not undone: change "+id+": "+message)
 			if _, err := g.audit.Append(context.WithoutCancel(ctx), *takeBack); err != nil {
 				note += "; the take-back's outcome could not be recorded"
 			}
@@ -1249,8 +1260,14 @@ func (g *Gate) undoCreation(ctx context.Context, tool *catalog.Tool, id string) 
 	if err != nil {
 		return nil, err
 	}
+	named, err := json.Marshal(struct {
+		Change string `json:"change"`
+	}{change.ID})
+	if err != nil {
+		return nil, fmt.Errorf("name the change: %w", err)
+	}
 	entry := audit.Entry{
-		Event: "change_undone", Client: change.Client, Tool: change.Tool, Decision: "undo",
+		Event: "change_undone", Client: change.Client, Tool: change.Tool, Arguments: named, Decision: "undo",
 		Approver: TakenBackBy, RulesHash: hash,
 	}
 	if err := g.announce(ctx, &entry); err != nil {

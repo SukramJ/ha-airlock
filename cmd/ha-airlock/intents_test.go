@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -166,23 +167,10 @@ func TestStartFailsClosedWhenAnOpenIntentCannotBeClosed(t *testing.T) {
 	}
 }
 
-// Through the composition root, a write the owner approved leaves its
-// intent, with the arguments, before its outcome, which names it and the
-// journal's change names too. The control: a read leaves one record with
-// neither.
-func TestServedWriteLeavesItsIntentBeforeItsOutcome(t *testing.T) {
-	t.Parallel()
-	k := keyedCreations()[1]
-	r, accessToken := k.start(t)
-	if text, isError := r.approvedCreation(t, accessToken, &k); isError {
-		t.Fatalf("the creation failed: %s", text)
-	}
-	if text, isError := r.callToolWith(t, accessToken, "states_get", map[string]any{"entity_ids": []string{"input_boolean.guests"}}); isError {
-		t.Fatalf("the read failed: %s", text)
-	}
-
-	var mine []audit.Entry
-	var seqs []uint64
+// callRecords returns the records of the tools' calls, each with its
+// sequence number, leaving out those that waited for an approval.
+func (r *running) callRecords(t *testing.T, tools ...string) (entries []audit.Entry, seqs []uint64) {
+	t.Helper()
 	for line := range strings.Lines(r.auditText(t)) {
 		var rec struct {
 			Entry struct {
@@ -193,24 +181,69 @@ func TestServedWriteLeavesItsIntentBeforeItsOutcome(t *testing.T) {
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
 			t.Fatal(err)
 		}
-		if e := rec.Entry; e.Event == "tool_call" && (e.Tool == k.tool || e.Tool == "states_get") && e.Result != "waiting for approval" {
-			mine, seqs = append(mine, e.Entry), append(seqs, e.Seq)
+		if e := rec.Entry; e.Event == "tool_call" && slices.Contains(tools, e.Tool) && e.Result != "waiting for approval" {
+			entries, seqs = append(entries, e.Entry), append(seqs, e.Seq)
 		}
 	}
-	if len(mine) != 3 {
-		t.Fatalf("%d records of the calls, want intent, outcome, read: %+v", len(mine), mine)
+	return entries, seqs
+}
+
+// Through the composition root, a write leaves its intent, with the
+// arguments, before its outcome, which names it; a change's journal entry
+// names it too. The control: a read leaves one record with neither.
+func TestServedWriteLeavesItsIntentBeforeItsOutcome(t *testing.T) {
+	t.Parallel()
+	check := func(t *testing.T, mine []audit.Entry, seqs []uint64) {
+		t.Helper()
+		if len(mine) != 3 {
+			t.Fatalf("%d records of the calls, want intent, outcome, read: %+v", len(mine), mine)
+		}
+		intent, outcome, read := mine[0], mine[1], mine[2]
+		if intent.Phase != audit.PhaseIntent || len(intent.Arguments) == 0 || intent.Result != "" {
+			t.Fatalf("intent = %+v", intent)
+		}
+		if outcome.Intent != seqs[0] || len(outcome.Arguments) != 0 || !strings.HasPrefix(outcome.Result, "ok: ") {
+			t.Fatalf("outcome = %+v, intent at %d", outcome, seqs[0])
+		}
+		if read.Phase != "" || read.Intent != 0 {
+			t.Fatalf("read = %+v", read)
+		}
 	}
-	intent, outcome, read := mine[0], mine[1], mine[2]
-	if intent.Phase != audit.PhaseIntent || len(intent.Arguments) == 0 || intent.Result != "" {
-		t.Fatalf("intent = %+v", intent)
-	}
-	if outcome.Intent != seqs[0] || len(outcome.Arguments) != 0 || !strings.HasPrefix(outcome.Result, "ok: ") {
-		t.Fatalf("outcome = %+v, intent at %d", outcome, seqs[0])
-	}
-	if journal := r.journal(t); len(journal) != 1 || journal[0].Intent != seqs[0] {
-		t.Fatalf("journal = %+v", journal)
-	}
-	if read.Phase != "" || read.Intent != 0 {
-		t.Fatalf("read = %+v", read)
-	}
+	t.Run("change", func(t *testing.T) {
+		t.Parallel()
+		k := keyedCreations()[1]
+		r, accessToken := k.start(t)
+		if text, isError := r.approvedCreation(t, accessToken, &k); isError {
+			t.Fatalf("the creation failed: %s", text)
+		}
+		if text, isError := r.callToolWith(t, accessToken, "states_get", map[string]any{"entity_ids": []string{"input_boolean.guests"}}); isError {
+			t.Fatalf("the read failed: %s", text)
+		}
+		mine, seqs := r.callRecords(t, k.tool, "states_get")
+		check(t, mine, seqs)
+		if journal := r.journal(t); len(journal) != 1 || journal[0].Intent != seqs[0] {
+			t.Fatalf("journal = %+v", journal)
+		}
+	})
+	t.Run("action", func(t *testing.T) {
+		t.Parallel()
+		turnOn := map[string]string{"entity_id": "switch.x"}
+		e := registryEntry("switch.x", "demo", "null", "null")
+		r := startRegistryServer(t, []string{rule("on", `{"profile":"local"}`, `{"domains":["switch"]}`, "control", "allow")}, map[string]string{
+			"config/device_registry/list":        "[]",
+			"config/entity_registry/get":         e,
+			"config/entity_registry/get_entries": `{"switch.x":` + e + `}`,
+			"config/entity_registry/list":        `[` + e + `]`,
+			"get_states":                         `[{"entity_id":"switch.x","state":"off","attributes":{}}]`,
+		}, nil)
+		accessToken := r.authorize(t, "local")
+		if text, isError := r.callToolWith(t, accessToken, "switch_turn_on", turnOn); isError {
+			t.Fatalf("the action failed: %s", text)
+		}
+		if text, isError := r.callToolWith(t, accessToken, "states_get", map[string]any{"entity_ids": []string{"switch.x"}}); isError {
+			t.Fatalf("the read failed: %s", text)
+		}
+		mine, seqs := r.callRecords(t, "switch_turn_on", "states_get")
+		check(t, mine, seqs)
+	})
 }
