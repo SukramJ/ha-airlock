@@ -247,7 +247,9 @@ shown the new difference.
 
 ## What is recorded
 
-- Every call is in the audit log. For a change that ran, the record names
+- Every call is in the audit log; a change is announced there before it
+  is made, and its outcome names the announcement (`docs/audit-log.md`).
+  For a change that ran, the outcome names
   the entry in the journal of changes and carries the hashes of the
   configuration before and after, not the configuration.
 - The journal of changes, `/data/changes.json`, holds the configuration

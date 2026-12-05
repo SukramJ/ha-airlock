@@ -107,9 +107,14 @@ func (r readOnly) Do(ctx context.Context, method, path, key string, body, out an
 // readsOnly says whether a command only reads: get_states and the registries'
 // list and get commands, the entity registry's entries by id, which the
 // check of configuration that acts reads (resolve.ReadSnapshot), and
-// get_config, from which the gate reads a fact a sentence needs.
+// get_config, from which the gate reads a fact a sentence needs; and the
+// two reads of the tools of R0 that fit no pattern, repairs/list_issues
+// (homeassistant/components/repairs/websocket_api.py:90-119) and
+// logbook/get_events (homeassistant/components/logbook/websocket_api.py:453-520),
+// both at core 640ddbbc619, which only answer.
 func readsOnly(command string) bool {
 	return command == "get_states" || command == "get_config" || command == "config/entity_registry/get_entries" || command == "search/related" ||
+		command == "repairs/list_issues" || command == "logbook/get_events" ||
 		strings.HasSuffix(command, "/list") ||
 		strings.HasSuffix(command, "/get") ||
 		strings.HasSuffix(command, "/list_composite_splits")

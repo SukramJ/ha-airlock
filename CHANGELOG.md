@@ -760,6 +760,20 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- The server announces every write to the audit log before it makes it
+  (ADR 0012): an action (R1), a change of configuration (R2) and the
+  take-back of a creation Home Assistant gave a deleted entry back are
+  each a record with `phase: "intent"` and the arguments, made before
+  anything is sent or journalled, and an outcome that names it. A write
+  whose intent the log does not take is not made, and an approval it used
+  is used up. The take-back is a pair of its own inside the call's, as an
+  undo (`change_undone` or `change_undo_failed`) by `ha-airlock` that
+  names the change. A tool of R0, which is not announced, gets a
+  connection that only reads: a write it declared is refused. A change
+  in the journal names its intent (`intent`). The log refuses an intent
+  whose fields beside the arguments exceed 1 MiB, so that every intent
+  can be closed, and an outcome's `result` is cut at 64 KiB. Reads,
+  refusals and waiting calls stay one record (0.47.0-dev).
 - A new entity is noticed for control and configuration only, no longer
   for reading: under "read everything" every new entity was listed, and
   an integration that adds twenty entities raised twenty notices. A

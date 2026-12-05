@@ -353,6 +353,13 @@ type fixture struct {
 
 func newFixture(t *testing.T, set []rules.Rule, extra ...catalog.Tool) fixture {
 	t.Helper()
+	return newLoggedFixture(t, nil, set, extra...)
+}
+
+// newLoggedFixture is newFixture whose gate appends through wrap, where
+// wrap is not nil; the approvals append to the log itself.
+func newLoggedFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, set []rules.Rule, extra ...catalog.Tool) fixture {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "audit.jsonl")
 	log, err := audit.Open(path)
 	if err != nil {
@@ -396,8 +403,12 @@ func newFixture(t *testing.T, set []rules.Rule, extra ...catalog.Tool) fixture {
 		f.runs[tier] = &atomic.Int32{}
 		tools = append(tools, probeTool(tier, f.runs[tier]))
 	}
+	var appender gate.Appender = log
+	if wrap != nil {
+		appender = wrap(log)
+	}
 	f.gate = gate.New(gate.Config{
-		Audit: log, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Halted: f.halted.Load, Approvals: f.approvals,
+		Audit: appender, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Halted: f.halted.Load, Approvals: f.approvals,
 		Journal: f.journal, Rules: f.rules, App: testSlug,
 	})
 	return f
@@ -1017,8 +1028,8 @@ func TestCallThatNeedsApprovalRunsOnceAfterAnAdministratorApprovedIt(t *testing.
 	}
 
 	records := f.records(t)
-	if len(records) != 4 {
-		t.Fatalf("%d audit records, want 4: %v", len(records), records)
+	if len(records) != 5 {
+		t.Fatalf("%d audit records, want 5: %v", len(records), records)
 	}
 	if r := records[0]; r["decision"] != "ask" || r["result"] != "waiting for approval" || r["approver"] != nil {
 		t.Errorf("record of the waiting call = %v", r)
@@ -1026,8 +1037,13 @@ func TestCallThatNeedsApprovalRunsOnceAfterAnAdministratorApprovedIt(t *testing.
 	if r := records[1]; r["event"] != "action_approved" || r["approver"] != "admin-1" || r["tool"] != "light_turn_on" {
 		t.Errorf("record of the approval = %v", r)
 	}
-	if r := records[2]; r["decision"] != "ask" || r["approver"] != "admin-1" || !strings.HasPrefix(r["result"].(string), "ok: ") {
-		t.Errorf("record of the run = %v", r)
+	// The run is announced once approved, and its outcome names the intent.
+	if r := records[2]; r["phase"] != "intent" || r["decision"] != "ask" || r["approver"] != "admin-1" || r["arguments"] == nil || r["result"] != nil {
+		t.Errorf("intent of the run = %v", r)
+	}
+	if r := records[3]; r["intent"] != records[2]["seq"] || r["approver"] != "admin-1" || r["arguments"] != nil ||
+		!strings.HasPrefix(fmt.Sprint(r["result"]), "ok: ") {
+		t.Errorf("outcome of the run = %v", r)
 	}
 }
 

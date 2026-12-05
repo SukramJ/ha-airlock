@@ -122,6 +122,10 @@ type launchSpec struct {
 	prepare func(*running)
 	change  func(*environment)
 	peers   []netip.Addr
+	// exited, if set, is a start expected to fail: launch returns once the
+	// server has exited, with its status here, and fails the test if it
+	// listens instead.
+	exited *int
 }
 
 // launch starts a server as spec says and returns once its listeners are
@@ -185,11 +189,19 @@ func launch(t *testing.T, spec launchSpec) *running {
 	t.Cleanup(r.stop)
 	select {
 	case addrs := <-listening:
+		if spec.exited != nil {
+			t.Fatalf("the server started; log:\n%s", r.log.String())
+		}
 		r.ingress = "http://" + addrs["ingress"].String()
 		if a, ok := addrs["public"]; ok {
 			r.public = a.String()
 		}
 	case code := <-done:
+		if spec.exited != nil {
+			*spec.exited = code
+			done <- code // for stop, which waits for the exit
+			return r
+		}
 		t.Fatalf("the server exited with %d before listening; log:\n%s", code, r.log.String())
 	case <-time.After(15 * time.Second):
 		t.Fatalf("the server did not start; log:\n%s", r.log.String())

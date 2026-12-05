@@ -27,6 +27,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/audit"
@@ -259,12 +260,54 @@ func (g *Gate) Call(ctx context.Context, principal *Principal, toolName string, 
 	outcome := g.decideAndRun(ctx, principal, toolName, args, &entry)
 
 	entry.DurationMS = g.now().Sub(start).Milliseconds()
+	entry.Result = bounded(entry.Result)
 	// The record is written even when the caller has gone away: what was
-	// done must be on record regardless of who is still listening.
+	// done must be on record regardless of who is still listening. For a
+	// write it is the outcome of the intent announced before it.
 	if _, err := g.audit.Append(context.WithoutCancel(ctx), entry); err != nil {
 		return Outcome{}, fmt.Errorf("tool call was not recorded, its result is withheld: %w", err)
 	}
 	return outcome, nil
+}
+
+// notAnnounced is the result of a write the audit log did not take the
+// intent of: nothing was sent and nothing journalled.
+const notAnnounced = "refused: the write could not be announced in the audit log"
+
+// announce appends the intent of a write before it is made (ADR 0012): the
+// entry as it stands, with its arguments, marked as an intent. Once it is
+// on record, entry becomes the outcome that closes it: it names the intent
+// and leaves the arguments to it. A write whose intent is not on record is
+// not made, so that no write is ever without a record, whatever becomes of
+// the process after it.
+func (g *Gate) announce(ctx context.Context, entry *audit.Entry) error {
+	intent := *entry
+	intent.Phase, intent.Result, intent.DurationMS = audit.PhaseIntent, "", 0
+	receipt, err := g.audit.Append(ctx, intent)
+	if err != nil {
+		return fmt.Errorf("announce the write: %w", err)
+	}
+	entry.Intent, entry.Arguments = receipt.Seq, nil
+	return nil
+}
+
+// maxResult bounds the result an outcome records. A result can carry Home
+// Assistant's error text, and one message of Home Assistant may be far
+// larger than a line of the log: an outcome that could not be appended
+// would leave its intent open.
+const maxResult = 64 << 10
+
+// bounded cuts a result to maxResult bytes, at a character, and says so.
+func bounded(result string) string {
+	if len(result) <= maxResult {
+		return result
+	}
+	const marker = " … (cut)"
+	cut := maxResult - len(marker)
+	for cut > 0 && !utf8.RuneStart(result[cut]) {
+		cut--
+	}
+	return result[:cut] + marker
 }
 
 func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName string, args json.RawMessage, entry *audit.Entry) Outcome {
@@ -320,7 +363,24 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		return outcome
 	}
 
-	conn := confine(g.core, tool, forward, writes, c.verdict.named...)
+	// Every tier above R0 writes (ADR 0012, decision 3): announced first,
+	// under the call's own context, so that a caller gone before the
+	// announcement leaves nothing announced and nothing sent. The approval
+	// is used up all the same.
+	if tool.Tier != catalog.R0 {
+		if err := g.announce(runCtx, entry); err != nil {
+			entry.Result = notAnnounced
+			return Outcome{Message: "the call could not be recorded before it ran, so it did not run"}
+		}
+	}
+	// A tool of R0 is not announced, so it gets a connection that only
+	// reads: a write it declared would otherwise reach Home Assistant
+	// without an intent on record.
+	stage := writes
+	if tool.Tier == catalog.R0 {
+		stage = reads
+	}
+	conn := confine(g.core, tool, forward, stage, c.verdict.named...)
 	result, err := tool.Handler(runCtx, conn, args)
 	conn.end()
 	if v := conn.violation(); v != nil {
@@ -985,11 +1045,18 @@ func noteOf(kind catalog.Kind, deletion bool) phrase.Note {
 
 // write makes an approved change: the journal first, then Home Assistant.
 func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *catalog.Tool, plan *catalog.Change, entry *audit.Entry) Outcome {
-	// On record first: a change that cannot be undone from the journal is
-	// not made. The record is written even if the caller has gone away.
+	// Announced in the audit log first, then on record in the journal: a
+	// change that cannot be undone from the journal is not made. The
+	// journal's record is written even if the caller has gone away once
+	// the intent is on record.
+	if err := g.announce(runCtx, entry); err != nil {
+		entry.Result = notAnnounced
+		return Outcome{Message: "the change could not be recorded before it was made, so it was not made"}
+	}
 	recorded, err := g.journal.Record(context.WithoutCancel(ctx), changes.Change{
 		Client: caller.Client, Tool: tool.Name, Kind: string(tool.Kind), Object: plan.Object, Key: plan.Key,
 		Before: plan.Before, After: plan.After, Attached: plan.Attached, Acts: tool.Kind.Acts(),
+		Intent: entry.Intent,
 	})
 	if err != nil {
 		entry.Result = "refused: the change could not be recorded in the journal"
@@ -1142,11 +1209,22 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, tool *cata
 	entry.Decision = "restored_entry"
 	backCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
 	defer cancel()
-	if err := g.undoCreation(backCtx, tool, id); err != nil {
+	began := g.now()
+	takeBack, err := g.undoCreation(backCtx, tool, id)
+	if takeBack != nil {
+		takeBack.DurationMS = g.now().Sub(began).Milliseconds()
+	}
+	if err != nil {
 		message, _ := redact.String(err.Error())
 		note := ""
 		if err := g.journal.MarkRestored(context.WithoutCancel(ctx), id, why+"; not taken back: "+message); err != nil {
 			note = "; the journal could not note it"
+		}
+		if takeBack != nil {
+			takeBack.Event, takeBack.Result = "change_undo_failed", bounded("not undone: change "+id+": "+message)
+			if _, err := g.audit.Append(context.WithoutCancel(ctx), *takeBack); err != nil {
+				note += "; the take-back's outcome could not be recorded"
+			}
 		}
 		entry.Result = "refused: " + why + "; NOT taken back: " + message + note + "; change " + id
 		return Outcome{Allowed: true, Message: "the creation was made, but Home Assistant gave it what it kept of a deleted object " +
@@ -1157,6 +1235,10 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, tool *cata
 	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, changes.Admin{ID: TakenBackBy, Name: TakenBackBy}); err != nil {
 		note = "; the journal could not note the undo"
 	}
+	takeBack.Result = "ok: change " + id + " taken back"
+	if _, err := g.audit.Append(context.WithoutCancel(ctx), *takeBack); err != nil {
+		note += "; the take-back's outcome could not be recorded"
+	}
 	entry.Result = "refused: " + why + "; taken back" + note + "; change " + id
 	return Outcome{Allowed: true, Message: "the creation was taken back: Home Assistant gave it what it kept of a deleted object " +
 		"under the same key, or it could not be read back. Home Assistant keeps a deleted entity's entry for 30 days, and " +
@@ -1164,23 +1246,40 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, tool *cata
 }
 
 // undoCreation takes a creation back the way an undo does, with the
-// checks of undoPlan, for readBack.
-func (g *Gate) undoCreation(ctx context.Context, tool *catalog.Tool, id string) error {
+// checks of undoPlan, for readBack. The take-back is a write of its own,
+// announced before it is sent and recorded as an undo by ha-airlock
+// (ADR 0012): it returns the outcome that closes the intent, for readBack
+// to complete and append once the journal is marked, or nil where nothing
+// was announced, and so nothing sent.
+func (g *Gate) undoCreation(ctx context.Context, tool *catalog.Tool, id string) (*audit.Entry, error) {
 	change, ok := g.journal.Get(id)
 	if !ok {
-		return changes.ErrUnknown
+		return nil, changes.ErrUnknown
 	}
-	plan, _, err := g.undoPlan(ctx, g.core, &change)
+	plan, hash, err := g.undoPlan(ctx, g.core, &change)
 	if err != nil {
-		return err
+		return nil, err
+	}
+	named, err := json.Marshal(struct {
+		Change string `json:"change"`
+	}{change.ID})
+	if err != nil {
+		return nil, fmt.Errorf("name the change: %w", err)
+	}
+	entry := audit.Entry{
+		Event: "change_undone", Client: change.Client, Tool: change.Tool, Arguments: named, Decision: "undo",
+		Approver: TakenBackBy, RulesHash: hash,
+	}
+	if err := g.announce(ctx, &entry); err != nil {
+		return nil, errors.New("the take-back could not be announced in the audit log")
 	}
 	conn := confine(g.core, tool, back, writes)
 	_, _, err = plan.Apply(ctx, conn)
 	conn.end()
 	if v := conn.violation(); v != nil {
-		return v
+		return &entry, v
 	}
-	return err
+	return &entry, err
 }
 
 // Undo takes a recorded change back, for the administrator by. It is not a

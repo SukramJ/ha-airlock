@@ -43,7 +43,14 @@ const maxLine = 4 << 20
 // around the entry stay well below the difference to maxLine.
 const maxEntry = maxLine - 1024
 
-// ErrTooLarge reports an entry that would not fit a line of the log.
+// maxIdentity bounds an intent without its arguments: what its outcome and
+// the record that closes it as unknown repeat of it. Kept well below
+// maxEntry, so that every intent the log writes can be closed, by the
+// gate's outcome, whose result the gate bounds, or at start.
+const maxIdentity = 1 << 20
+
+// ErrTooLarge reports an entry that would not fit a line of the log, or an
+// intent that could not be closed in one.
 var ErrTooLarge = errors.New("audit entry is too large")
 
 // ErrBroken is wrapped by every error that reports a log whose chain does
@@ -232,6 +239,17 @@ func (l *Log) Append(ctx context.Context, entry Entry) (Receipt, error) {
 
 	if err := l.pairs.check(l.seq+1, &entry); err != nil {
 		return Receipt{}, fmt.Errorf("%w: %w", ErrNotOpen, err)
+	}
+	if entry.Phase == PhaseIntent {
+		identity := entry
+		identity.Arguments = nil
+		body, err := json.Marshal(identity)
+		if err != nil {
+			return Receipt{}, fmt.Errorf("encode audit entry: %w", err)
+		}
+		if len(body) > maxIdentity {
+			return Receipt{}, fmt.Errorf("%w: an intent of %d bytes without its arguments could not be closed", ErrTooLarge, len(body))
+		}
 	}
 	at := l.now().UTC()
 	body, err := json.Marshal(stored{

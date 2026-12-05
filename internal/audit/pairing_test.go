@@ -11,6 +11,7 @@ import (
 	"errors"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -234,5 +235,41 @@ func TestReadReturnsTheOpenIntentsWhateverTheFilter(t *testing.T) {
 	}
 	if !slices.Equal(page.Unknown, []uint64{2}) {
 		t.Fatalf("unknown = %v, want [2]", page.Unknown)
+	}
+}
+
+// An intent is closed by records that repeat it without its arguments: its
+// outcome, or the record a start closes it with. Append refuses an intent
+// whose fields beside the arguments are too large for that to stay
+// possible, and only such an intent: large arguments are stated once, in
+// the intent, and do not stand in the way.
+func TestAnIntentTheLogCouldNotCloseIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name  string
+		entry audit.Entry
+		ok    bool
+	}{
+		{"large identity", audit.Entry{Event: "tool_call", Phase: audit.PhaseIntent, Client: strings.Repeat("c", 2<<20)}, false},
+		{"large arguments", audit.Entry{
+			Event: "tool_call", Phase: audit.PhaseIntent, Client: "client-a",
+			Arguments: json.RawMessage(`"` + strings.Repeat("a", 3<<20) + `"`),
+		}, true},
+		{"large record that is no intent", audit.Entry{Event: "tool_call", Client: strings.Repeat("c", 2<<20)}, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			log, err := audit.Open(filepath.Join(t.TempDir(), "audit.jsonl"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = log.Close() })
+
+			_, err = log.Append(context.Background(), tc.entry)
+
+			if (err == nil) != tc.ok || (err != nil && !errors.Is(err, audit.ErrTooLarge)) {
+				t.Fatalf("append: %v, want accepted %t", err, tc.ok)
+			}
+		})
 	}
 }

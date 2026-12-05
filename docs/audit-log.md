@@ -32,8 +32,23 @@ App the file is `/data/audit.jsonl`.
   outcome names an announcement before it that no other outcome has
   closed; anything else breaks the chain. Records without `phase` and
   `intent`, as every record written before the pairing, stand alone;
-  only an `outcome_unknown` must name an announcement. The server does
-  not announce its writes yet; it will from a later version (ADR 0012).
+  only an `outcome_unknown` must name an announcement.
+- The server announces every write before it makes it (ADR 0012): a
+  tool call that switches something or changes configuration is two
+  records, the intent, written before anything is sent to Home Assistant
+  or kept in the journal of changes, and its outcome. The outcome repeats
+  the intent's fields, `facts` included, without the arguments, and adds
+  the `result` and `duration_ms`; where the write was stopped after the
+  intent, its `decision` says why (`undeclared_endpoint`,
+  `restored_entry`). A tool of tier R0 is not announced and cannot
+  write: a write it declared is refused as an undeclared endpoint. A write whose intent cannot be
+  appended is not made: the call is one record whose `result` is
+  `refused: the write could not be announced in the audit log`, and an
+  approval it used is used up. A read, a refusal and a call waiting for
+  approval stay one record. A change in the journal names its intent
+  (`intent`). An outcome's `result` is cut at 64 KiB, marked `(cut)`;
+  the log refuses an intent whose fields beside the arguments exceed
+  1 MiB, so that every intent can be closed.
 - An announcement without an outcome means the server stopped between
   the two. When the server (`ha-airlock serve`) starts again, before it
   writes or serves anything else, it appends for each one a record with the event
@@ -72,7 +87,15 @@ App the file is `/data/audit.jsonl`.
   or whose entry could not be read back, has the `decision`
   `restored_entry`. Its `result` begins `refused:`, names the fields that
   were not fresh, and says `taken back` or `NOT taken back:` with the
-  reason, and the change (`docs/changing-configuration.md`).
+  reason, and the change (`docs/changing-configuration.md`). The
+  take-back is a write of its own, announced inside the call's pair: an
+  intent with `event` `change_undone`, `decision` `undo`, `approver`
+  `ha-airlock` and the change as its `arguments` (`{"change": "…"}`),
+  then its outcome, `change_undone` with `result` `ok: change … taken
+  back`, or `change_undo_failed` with `not undone: change …:` and the
+  reason. A take-back whose intent cannot be appended sends nothing; the
+  call's `result` then says `NOT taken back: the take-back could not be
+  announced in the audit log`.
 - An entry with `event` `rules` records a change to the owner's rules:
   `decision` is `created`, `applied`, `accepted` or `reset`, `approver`
   the administrator (empty for the set the first start creates), and

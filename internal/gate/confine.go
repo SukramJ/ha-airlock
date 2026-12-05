@@ -46,6 +46,8 @@ func (e *UndeclaredError) Unwrap() error { return ErrUndeclared }
 type confined struct {
 	core catalog.Core
 	tool string
+	// tier is the tool's: a tool of R0 gets a connection that only reads.
+	tier catalog.Tier
 	// endpoints is the declaration; undo admits also the endpoints that
 	// are for taking a change back only.
 	endpoints []catalog.Endpoint
@@ -78,7 +80,7 @@ const (
 // may only read. targets are the entities decided for the call; without
 // them no service call passes.
 func confine(core catalog.Core, tool *catalog.Tool, undo, planning bool, targets ...string) *confined {
-	return &confined{core: core, tool: tool.Name, endpoints: tool.Endpoints, undo: undo, planning: planning, targets: targets}
+	return &confined{core: core, tool: tool.Name, tier: tool.Tier, endpoints: tool.Endpoints, undo: undo, planning: planning, targets: targets}
 }
 
 // end closes the tool's turn: whatever it sends later over a connection it
@@ -148,6 +150,8 @@ func (c *confined) open(request string, read bool) error {
 	switch {
 	case ended:
 		return c.refuse(request + " (after the tool's turn)")
+	case c.planning && !read && c.tier == catalog.R0:
+		return c.refuse(request + " (a tool of tier R0 only reads)")
 	case c.planning && !read:
 		return c.refuse(request + " (a plan only reads)")
 	}

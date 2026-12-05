@@ -3,6 +3,34 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-05 — ADR 0012, PR 2 built (the gate announces R1, R2, take-back)
+
+- Branch `feature/adr0012-gate-announces`, 0.47.0-dev. Fable's plan
+  `notes/adr0012-pr2-plan.md`; owner's decisions (wizard, 2026-12-05),
+  all as recommended: outcome = whole entry minus arguments; take-back
+  pair as the undo family by `ha-airlock`; intent under the call's
+  `runCtx`; bound in the log (`maxIdentity` 1 MiB) and the gate (result
+  cut at 64 KiB).
+- Built: `Gate.announce`, intents before R1's send and R2's journal
+  record, the take-back's own pair (names its change), `changes.Change.
+  Intent`, `bounded`, `audit.Append` refuses an intent it could not
+  close. From the review: R0 gets a read-only connection (`readsOnly`
+  gained `repairs/list_issues`, `logbook/get_events`, cited at core
+  640ddbbc619). Guards with bite proofs in `internal/gate/announce_test.go`,
+  `internal/audit/pairing_test.go`, `cmd/ha-airlock/intents_test.go`
+  (start fails closed on an unclosable intent, served R1 and R2 pairs),
+  `restored_test.go` (take-back pair through the root).
+- Opus review and Fable read: no high; mediums (R0 unenforced, take-back
+  unnamed, `change_undo_failed` untested) fixed in the PR.
+- Left for later: the Sync-fails-after-Write flaw (pre-existing, now also
+  reports an intent on file as not announced; own fix); the page shows a
+  write as two unlinked rows and the overview's `tool_call` count doubles
+  (PR 4); whether the MCP transport bounds arguments (above ~4 MiB both
+  intent and refusal fail: nothing sent, approval spent, no record —
+  unverified).
+- **Next:** PR 3, undo and forget announce first (fact note §5 item 3);
+  Fable plans in a fresh session.
+
 ## 2026-12-05 — ADR 0012, PR 1 built (the log pairs intents and outcomes)
 
 - Branch `feature/adr0012-audit-pairing`, 0.46.0-dev. Fable's plan

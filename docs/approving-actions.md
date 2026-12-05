@@ -103,6 +103,8 @@ another rule allows it: the strictest effect wins.
 
 ## What is recorded
 
-Every call, waiting, refused or run, is in the audit log, and so is every
+Every call, waiting, refused or run, is in the audit log; a call that
+runs after the approval is announced there before anything is sent, and
+its outcome follows. So is every
 approval, denial and expiry, with the Home Assistant user who decided.
 The kill switch on the same page stops approved calls as well.
