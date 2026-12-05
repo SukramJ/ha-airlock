@@ -63,6 +63,16 @@ var ErrBroken = errors.New("audit log is broken")
 // accepts again.
 var ErrNotOpen = errors.New("audit entry does not pair with an open intent")
 
+// ErrFailed reports a Log that takes no more entries because a write or a
+// sync to its file failed. The line of that append may have reached the
+// file whole, in part or not at all, so the Log no longer knows its own
+// number and head: an append after it would write a second line with the
+// same number and a stale hash before it, and the chain would break for
+// good. The Log therefore refuses every later append until the server
+// restarts; Open then reads the file again, and an intent whose line did
+// reach it is closed as outcome_unknown, which is what is known of it.
+var ErrFailed = errors.New("audit log takes no more entries until the server restarts")
+
 // PhaseIntent marks the record that announces a write before it is made
 // (ADR 0012). Its outcome is a later record whose Intent is its sequence
 // number.
@@ -156,16 +166,28 @@ type Summary struct {
 type Log struct {
 	path string
 	mu   sync.Mutex
-	file *os.File
-	seq  uint64
-	head string
-	now  func() time.Time
+	file appendFile
+	// failed is set by the first write or sync that fails, and refuses every
+	// append after it (ErrFailed).
+	failed error
+	seq    uint64
+	head   string
+	now    func() time.Time
 	// pairs are the intents open at the last line written, kept so that
 	// Append refuses a line that would break the pairing.
 	pairs pairing
 	// left are the intents a process before this one left open, as Open
 	// found them; CloseLeftOpen closes them.
 	left []Record
+}
+
+// appendFile is what a Log needs of its file. It is *os.File; tests put a
+// file in its place that fails a write or a sync.
+type appendFile interface {
+	io.Writer
+	Sync() error
+	Stat() (os.FileInfo, error)
+	Close() error
 }
 
 // Open verifies the log at path and opens it for appending, creating it if
@@ -237,6 +259,9 @@ func (l *Log) Append(ctx context.Context, entry Entry) (Receipt, error) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 
+	if l.failed != nil {
+		return Receipt{}, l.failed
+	}
 	if err := l.pairs.check(l.seq+1, &entry); err != nil {
 		return Receipt{}, fmt.Errorf("%w: %w", ErrNotOpen, err)
 	}
@@ -274,10 +299,12 @@ func (l *Log) Append(ctx context.Context, entry Entry) (Receipt, error) {
 	out.Write(body)
 	out.WriteString("}\n")
 	if _, err := l.file.Write(out.Bytes()); err != nil {
-		return Receipt{}, fmt.Errorf("write audit line: %w", err)
+		l.failed = fmt.Errorf("%w: write audit line: %w", ErrFailed, err)
+		return Receipt{}, l.failed
 	}
 	if err := l.file.Sync(); err != nil {
-		return Receipt{}, fmt.Errorf("sync audit log: %w", err)
+		l.failed = fmt.Errorf("%w: sync audit log: %w", ErrFailed, err)
+		return Receipt{}, l.failed
 	}
 	l.seq++
 	l.head = hash
@@ -651,7 +678,7 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 	// What this Log has written is the anchor: reading stops there, so a
 	// line being written right now is never seen half.
 	l.mu.Lock()
-	seq, head := l.seq, l.head
+	seq, head, failed := l.seq, l.head, l.failed
 	info, err := l.file.Stat()
 	l.mu.Unlock()
 	if err != nil {
@@ -740,6 +767,10 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 	switch {
 	case err != nil:
 		return page, err
+	case failed != nil:
+		// The file may hold the line of the failed append, which this Log
+		// never counted; the failure, not that line, is the finding.
+		return page, fmt.Errorf("%w: %w", ErrBroken, failed)
 	case summary.Records != seq || summary.Head != head:
 		return page, fmt.Errorf("%w: the file holds %d lines, this server wrote %d and its last line is not the file's", ErrBroken, summary.Records, seq)
 	}
@@ -752,7 +783,7 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 // ErrBroken.
 func (l *Log) Last(ctx context.Context, event string) (Record, bool, error) {
 	l.mu.Lock()
-	seq, head := l.seq, l.head
+	seq, head, failed := l.seq, l.head, l.failed
 	info, err := l.file.Stat()
 	l.mu.Unlock()
 	if err != nil {
@@ -777,6 +808,8 @@ func (l *Log) Last(ctx context.Context, event string) (Record, bool, error) {
 	switch {
 	case err != nil:
 		return Record{}, false, err
+	case failed != nil:
+		return Record{}, false, fmt.Errorf("%w: %w", ErrBroken, failed)
 	case summary.Records != seq || summary.Head != head:
 		return Record{}, false, fmt.Errorf("%w: the file holds %d lines, this server wrote %d and its last line is not the file's", ErrBroken, summary.Records, seq)
 	}
