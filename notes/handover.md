@@ -3,6 +3,22 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-05 — ADR 0012 accepted (a write is announced before it is made)
+
+- Fable read and planned (`notes/adr0012-fact-note.md`); the owner took
+  all eleven points as recommended (wizard, 2026-12-05); Opus wrote
+  `docs/adr/0012-…`; Fable read it back, four findings fixed (take-back
+  cause, forget's refusal wording, a cite, the failing-log guard is at
+  the gate, not the composition root).
+- **Next:** the build plan, PR by PR, from the ADR's *Order of building*
+  and the note's section 5: (1) `internal/audit` — fields `phase`,
+  `intent`, pairing in the walk, open intents in `Summary`/`Page`, the
+  new `verify` exit status, `outcome_unknown` at start
+  (`cmd/ha-airlock/serve.go:279`); (2) the gate's R1, R2, take-back;
+  (3) undo, forget; (4) the page; (5) provisioning. Fable writes the
+  build plan for PR (1) first (guards with bite lines), Opus implements.
+- Then slice 3 (Confirm). Still open, later: `rules/check` 60 s worst case.
+
 ## 2026-12-04 — 0.45.4-dev built (the written card's one timeout)
 
 - Branch `fix/written-card-timeout`. Fable's read: the card was already
