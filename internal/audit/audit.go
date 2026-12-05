@@ -510,8 +510,11 @@ type Filter struct {
 	Event    []string
 	Rule     []string
 	// HideAnnouncements leaves out the records that announce a write, so
-	// each write is selected once, by its outcome. An intent no outcome
-	// closes yet is left out too: its write is not done.
+	// each write is selected once, by its outcome. The outcome is then read
+	// as the whole write (Read): with the arguments it was announced with,
+	// and, where its outcome is not known, with the event it was announced
+	// under. An intent no outcome closes yet is left out too: its write is
+	// not done.
 	HideAnnouncements bool
 	// Query selects records whose text holds it, letter case aside: the
 	// event, client, tool, decision, rules, approver, result and the
@@ -583,6 +586,20 @@ func (f Filter) Matches(e *Entry) bool {
 		}
 	}
 	return true
+}
+
+// asWrite is an outcome read as the whole write it closes, for a filter that
+// hides the announcements: the outcome does not repeat the arguments, so it
+// takes its intent's, and a record saying the outcome is not known takes the
+// event the write was announced under. The record itself is not changed.
+func asWrite(outcome Entry, intent Counterpart) *Entry {
+	if len(outcome.Arguments) == 0 {
+		outcome.Arguments = intent.Arguments
+	}
+	if outcome.Event == EventOutcomeUnknown {
+		outcome.Event = intent.Event
+	}
+	return &outcome
 }
 
 // hides reports whether the filter leaves the entry out whatever else it
@@ -688,7 +705,11 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 		// filter narrows what is returned, never what is checked. The total
 		// and the facets speak of the whole log, the page only of what is
 		// older than before.
-		if !filter.count(&r.Entry, query, facets) {
+		selected := &r.Entry
+		if filter.HideAnnouncements && intent.Seq != 0 {
+			selected = asWrite(r.Entry, intent)
+		}
+		if !filter.count(selected, query, facets) {
 			return nil
 		}
 		total++

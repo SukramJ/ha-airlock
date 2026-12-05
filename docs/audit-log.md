@@ -212,8 +212,13 @@ outcome closes yet (`seq`, `time`, `event`, `client`, `tool`), and
 `unknown` the intents closed as `outcome_unknown`; both are absent when
 empty and on a broken chain. `?announcements=hide` leaves out the
 intents, in `total` and `facets` too, so each write is selected once, by
-its outcome; the overview's count of tool calls and its latest records
-use it. Any other value of `announcements` is refused. The route answers only an administrator, through Ingress, with
+its outcome, read as the whole write: a search finds it by the arguments
+its intent holds, and an `outcome_unknown` is selected under the event
+its intent was announced under, so `?event=tool_call&announcements=hide`
+counts every tool call that wrote, its outcome known or not. An intent
+no outcome closes yet is left out. The overview's count of tool calls
+and its latest records use it. Any other value of `announcements`, or
+more than one, is refused. The route answers only an administrator, through Ingress, with
 the token the page carries.
 
 Every time the page is opened the server checks the whole chain, and

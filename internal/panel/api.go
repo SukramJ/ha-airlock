@@ -351,9 +351,12 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 		return
 	}
 	hide := false
-	switch query.Get("announcements") {
-	case "":
-	case "hide":
+	switch announcements := query["announcements"]; {
+	case len(announcements) > 1:
+		writeError(w, http.StatusBadRequest, KeyAuditAnnouncements)
+		return
+	case len(announcements) == 0 || announcements[0] == "":
+	case announcements[0] == "hide":
 		hide = true
 	default:
 		writeError(w, http.StatusBadRequest, KeyAuditAnnouncements)

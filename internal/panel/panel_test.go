@@ -496,9 +496,11 @@ func TestAuditHidesAnnouncementsOnlyWhenAsked(t *testing.T) {
 		t.Error("announcements=hide did not reach the log")
 	}
 	f.audit.filter = audit.Filter{}
-	status, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?announcements=show", "", nil)
-	if status != http.StatusBadRequest || !strings.Contains(string(data), `"error.audit.announcements"`) {
-		t.Errorf("announcements=show: status %d: %s", status, data)
+	for _, bad := range []string{"announcements=show", "announcements=hide&announcements=show"} {
+		status, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?"+bad, "", nil)
+		if status != http.StatusBadRequest || !strings.Contains(string(data), `"error.audit.announcements"`) {
+			t.Errorf("%s: status %d: %s", bad, status, data)
+		}
 	}
 }
 

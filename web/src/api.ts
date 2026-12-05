@@ -413,7 +413,8 @@ export interface AuditList extends ListAnswer<AuditRecord> {
   broken?: string;
   // open and unknown are over the whole log, whatever the filter: the
   // writes announced without an outcome yet, and the numbers of the
-  // records saying a write's outcome is not known. Both are absent when
+  // announcements whose outcome is not known (the announcements', not
+  // those of the records saying so). Both are absent when
   // empty and on a broken chain.
   open?: AuditOpen[];
   unknown?: number[];

@@ -355,3 +355,48 @@ func TestReadHidesAnnouncementsWhenAsked(t *testing.T) {
 		t.Fatal("Matches selects an announcement the filter hides")
 	}
 }
+
+// With announcements hidden, an outcome stands for its whole write: a
+// search finds it by the arguments only its intent holds, and a write whose
+// outcome is not known is selected under the event it was announced under.
+// The control: the same reads with announcements shown select the intents.
+func TestReadSelectsAnOutcomeAsItsWholeWriteWhenAnnouncementsAreHidden(t *testing.T) {
+	t.Parallel()
+	path := forge(t, intent("switch_on"), outcome(1), intent("switch_off"),
+		audit.Entry{Event: audit.EventOutcomeUnknown, Intent: 3, Client: "client-a", Tool: "switch_off"})
+	log, err := audit.Open(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	read := func(filter audit.Filter) audit.Page {
+		t.Helper()
+		page, err := log.Read(context.Background(), 0, 10, filter)
+		if err != nil {
+			t.Fatalf("read %+v: %v", filter, err)
+		}
+		return page
+	}
+
+	if got := seqs(read(audit.Filter{Query: "ha_airlock_test"}).Records); !slices.Equal(got, []uint64{3, 1}) {
+		t.Fatalf("search, announcements shown: %v; want the intents [3 1]", got)
+	}
+	hidden := read(audit.Filter{Query: "ha_airlock_test", HideAnnouncements: true})
+	if got := seqs(hidden.Records); hidden.Total != 2 || !slices.Equal(got, []uint64{4, 2}) {
+		t.Fatalf("search, announcements hidden: %v, total %d; want the outcomes [4 2]", got, hidden.Total)
+	}
+	if hidden.Records[1].Arguments != nil {
+		t.Fatalf("the outcome's record was changed: %+v", hidden.Records[1])
+	}
+
+	if got := seqs(read(audit.Filter{Event: []string{"tool_call"}}).Records); !slices.Equal(got, []uint64{3, 2, 1}) {
+		t.Fatalf("tool calls, announcements shown: %v; want [3 2 1]", got)
+	}
+	calls := read(audit.Filter{Event: []string{"tool_call"}, HideAnnouncements: true})
+	if got := seqs(calls.Records); calls.Total != 2 || !slices.Equal(got, []uint64{4, 2}) {
+		t.Fatalf("tool calls, announcements hidden: %v, total %d; want each write once [4 2]", got, calls.Total)
+	}
+	if calls.Records[0].Event != audit.EventOutcomeUnknown {
+		t.Fatalf("the unknown outcome's record was changed: %+v", calls.Records[0])
+	}
+}

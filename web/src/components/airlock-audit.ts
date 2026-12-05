@@ -26,8 +26,8 @@ export function shorten(args: unknown): string {
 
 // Chain is the chain's state as the last answer gave it: how many records
 // it holds for and where it breaks (empty where it does not), the writes
-// announced without an outcome yet and the numbers of the records saying
-// a write's outcome is not known.
+// announced without an outcome yet and the numbers of the announcements
+// whose outcome is not known.
 interface Chain {
   verified: number;
   broken: string;
