@@ -413,7 +413,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.audit.record_number": "Das ist keine Eintragsnummer.",
   "error.audit.unread": "Das Audit-Protokoll konnte nicht gelesen werden.",
   "error.audit.failed":
-    "Das Audit-Protokoll nimmt nach einem fehlgeschlagenen Schreiben keine Einträge mehr an, daher lehnt ha-airlock jeden Schreibvorgang ab, bis es neu gestartet wird. Starte ha-airlock neu; die folgende Ursache sagt, ob dieser ausgeführt wurde.",
+    "Das Audit-Protokoll nimmt nach einem fehlgeschlagenen Schreiben keine Einträge mehr an, daher lehnt ha-airlock jeden Schreibvorgang ab, bis es neu gestartet wird. Starte ha-airlock neu; die folgende Ursache sagt, was aus diesem wurde.",
   "error.audit.announcements": "Diese Auswahl für die angekündigten Einträge kennt die Liste nicht.",
   "error.page.limit": "Das ist keine Anzahl von Einträgen je Seite.",
   "error.changes.unnamed": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",

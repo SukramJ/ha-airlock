@@ -133,7 +133,7 @@ var english = map[Key]string{
 	KeyAuditRecordNumber:  "That is not a record number.",
 	KeyAuditUnread:        "The audit log could not be read.",
 	KeyAuditAnnouncements: "The list does not know that choice for the announced records.",
-	KeyAuditFailed:        "The audit log takes no more records after a failed write, so ha-airlock refuses every write until it is restarted. Restart ha-airlock; the cause that follows says whether this one was made.",
+	KeyAuditFailed:        "The audit log takes no more records after a failed write, so ha-airlock refuses every write until it is restarted. Restart ha-airlock; the cause that follows says what became of this one.",
 	KeyPageLimit:          "That is not a number of entries per page.",
 
 	KeyChangeUnnamed:        "The page sent an incomplete request. Reload it.",

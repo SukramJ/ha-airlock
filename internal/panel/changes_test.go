@@ -179,23 +179,24 @@ func TestUndoAnswersWhatTheJournalSays(t *testing.T) {
 		key    panel.Key
 		detail string
 	}{
-		"done":             {`{"id":"c3"}`, nil, http.StatusOK, true, "", ""},
-		"unknown":          {`{"id":"c3"}`, changes.ErrUnknown, http.StatusNotFound, true, panel.KeyChangeUnknown, ""},
-		"undone already":   {`{"id":"c3"}`, changes.ErrUndone, http.StatusConflict, true, panel.KeyUndoUndone, ""},
-		"not made":         {`{"id":"c3"}`, gate.ErrNotMade, http.StatusConflict, true, panel.KeyUndoNotMade, ""},
-		"changed since":    {`{"id":"c3"}`, fmt.Errorf("%w: it moved", gate.ErrChangedSince), http.StatusConflict, true, panel.KeyUndoChangedSince, "it moved"},
-		"a rule's label":   {`{"id":"c3"}`, gate.ErrRuleLabel, http.StatusConflict, true, panel.KeyUndoRuleLabel, ""},
-		"no undo":          {`{"id":"c3"}`, gate.ErrNoUndo, http.StatusConflict, true, panel.KeyUndoNotUndoable, ""},
-		"busy":             {`{"id":"c3"}`, gate.ErrBusy, http.StatusConflict, true, panel.KeyChangeBusy, ""},
-		"core failed":      {`{"id":"c3"}`, errors.New("home assistant said no"), http.StatusInternalServerError, true, panel.KeyUndoFailed, "home assistant said no"},
-		"not announced":    {`{"id":"c3"}`, fmt.Errorf("%w: %w", gate.ErrNotAnnounced, errors.New("disk full")), http.StatusInternalServerError, true, panel.KeyUndoNotAnnounced, "disk full"},
-		"the log refuses":  {`{"id":"c3"}`, fmt.Errorf("%w: announce the write: %w", gate.ErrNotAnnounced, fmt.Errorf("%w: sync audit log: input/output error", audit.ErrFailed)), http.StatusServiceUnavailable, true, panel.KeyAuditFailed, "announce the write: audit log takes no more entries until the server restarts: sync audit log: input/output error"},
-		"gone, unrecorded": {`{"id":"c3"}`, fmt.Errorf("%w; and the attempt could not be recorded: %w", gate.ErrGone, audit.ErrFailed), http.StatusServiceUnavailable, true, panel.KeyAuditFailed, "home assistant does not find the object any more; nothing was undone; and the attempt could not be recorded: audit log takes no more entries until the server restarts"},
-		"no id":            {`{}`, nil, http.StatusBadRequest, false, panel.KeyChangeUnnamed, ""},
-		"another field":    {`{"id":"c3","by":"someone-else"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
-		"two values":       {`{"id":"c3"}{"id":"c2"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
-		"not json":         {`id=c3`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
-		"beyond the size":  {`{"id":"` + strings.Repeat("a", 70<<10) + `"}`, nil, http.StatusRequestEntityTooLarge, false, panel.KeyRequestTooLarge, ""},
+		"done":               {`{"id":"c3"}`, nil, http.StatusOK, true, "", ""},
+		"unknown":            {`{"id":"c3"}`, changes.ErrUnknown, http.StatusNotFound, true, panel.KeyChangeUnknown, ""},
+		"undone already":     {`{"id":"c3"}`, changes.ErrUndone, http.StatusConflict, true, panel.KeyUndoUndone, ""},
+		"not made":           {`{"id":"c3"}`, gate.ErrNotMade, http.StatusConflict, true, panel.KeyUndoNotMade, ""},
+		"changed since":      {`{"id":"c3"}`, fmt.Errorf("%w: it moved", gate.ErrChangedSince), http.StatusConflict, true, panel.KeyUndoChangedSince, "it moved"},
+		"a rule's label":     {`{"id":"c3"}`, gate.ErrRuleLabel, http.StatusConflict, true, panel.KeyUndoRuleLabel, ""},
+		"no undo":            {`{"id":"c3"}`, gate.ErrNoUndo, http.StatusConflict, true, panel.KeyUndoNotUndoable, ""},
+		"busy":               {`{"id":"c3"}`, gate.ErrBusy, http.StatusConflict, true, panel.KeyChangeBusy, ""},
+		"core failed":        {`{"id":"c3"}`, errors.New("home assistant said no"), http.StatusInternalServerError, true, panel.KeyUndoFailed, "home assistant said no"},
+		"not announced":      {`{"id":"c3"}`, fmt.Errorf("%w: %w", gate.ErrNotAnnounced, errors.New("disk full")), http.StatusInternalServerError, true, panel.KeyUndoNotAnnounced, "disk full"},
+		"the log refuses":    {`{"id":"c3"}`, fmt.Errorf("%w; and the attempt could not be recorded: %w", fmt.Errorf("%w: announce the write: %w", gate.ErrNotAnnounced, fmt.Errorf("%w: sync audit log: input/output error", audit.ErrFailed)), fmt.Errorf("%w: sync audit log: input/output error", audit.ErrFailed)), http.StatusServiceUnavailable, true, panel.KeyAuditFailed, "the write could not be announced in the audit log; nothing was written: announce the write: audit log takes no more entries until the server restarts: sync audit log: input/output error; and the attempt could not be recorded: audit log takes no more entries until the server restarts: sync audit log: input/output error"},
+		"gone, unrecorded":   {`{"id":"c3"}`, fmt.Errorf("%w; and the attempt could not be recorded: %w", gate.ErrGone, audit.ErrFailed), http.StatusServiceUnavailable, true, panel.KeyAuditFailed, "home assistant does not find the object any more; nothing was undone; and the attempt could not be recorded: audit log takes no more entries until the server restarts"},
+		"undone, unrecorded": {`{"id":"c3"}`, fmt.Errorf("the change was undone, but that could not be recorded: %w", audit.ErrFailed), http.StatusServiceUnavailable, true, panel.KeyAuditFailed, "the change was undone, but that could not be recorded: audit log takes no more entries until the server restarts"},
+		"no id":              {`{}`, nil, http.StatusBadRequest, false, panel.KeyChangeUnnamed, ""},
+		"another field":      {`{"id":"c3","by":"someone-else"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
+		"two values":         {`{"id":"c3"}{"id":"c2"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
+		"not json":           {`id=c3`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
+		"beyond the size":    {`{"id":"` + strings.Repeat("a", 70<<10) + `"}`, nil, http.StatusRequestEntityTooLarge, false, panel.KeyRequestTooLarge, ""},
 	} {
 		f := newFixture(t, rulestore.View{}, false)
 		f.changes.err = c.err
@@ -291,7 +292,7 @@ func TestForgetAnswersWhatTheGateSays(t *testing.T) {
 		"busy":               {`{"id":"c3"}`, gate.ErrBusy, http.StatusConflict, true, panel.KeyChangeBusy},
 		"failed":             {`{"id":"c3"}`, errors.New("disk full"), http.StatusInternalServerError, true, panel.KeyForgetFailed},
 		"not announced":      {`{"id":"c3"}`, fmt.Errorf("%w: %w", gate.ErrNotAnnounced, errors.New("disk full")), http.StatusInternalServerError, true, panel.KeyForgetNotAnnounced},
-		"the log refuses":    {`{"id":"c3"}`, fmt.Errorf("%w: announce the write: %w", gate.ErrNotAnnounced, fmt.Errorf("%w: sync audit log: input/output error", audit.ErrFailed)), http.StatusServiceUnavailable, true, panel.KeyAuditFailed},
+		"the log refuses":    {`{"id":"c3"}`, fmt.Errorf("%w; and the attempt could not be recorded: %w", fmt.Errorf("%w: announce the write: %w", gate.ErrNotAnnounced, fmt.Errorf("%w: sync audit log: input/output error", audit.ErrFailed)), fmt.Errorf("%w: sync audit log: input/output error", audit.ErrFailed)), http.StatusServiceUnavailable, true, panel.KeyAuditFailed},
 		"no id":              {`{}`, nil, http.StatusBadRequest, false, panel.KeyChangeUnnamed},
 		"another field":      {`{"id":"c3","by":"someone-else"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape},
 	} {
@@ -366,8 +367,9 @@ func TestChangesOfferForgetOnlyWhereTheObjectIsGone(t *testing.T) {
 }
 
 // An undo or a forget whose request has gone away is answered with no
-// sentence: nobody reads it, and the gate's record says what happened. The
-// same error under a request still waiting is the failed announcement.
+// sentence, whatever the gate answered: nobody reads it, and the gate's
+// record says what happened. The same failed announcement under a request
+// still waiting is answered.
 func TestUndoAndForgetAnswerNothingToARequestThatIsGone(t *testing.T) {
 	t.Parallel()
 	gone := fmt.Errorf("%w: announce the write: append audit entry: %w", gate.ErrNotAnnounced, context.Canceled)
@@ -378,11 +380,20 @@ func TestUndoAndForgetAnswerNothingToARequestThatIsGone(t *testing.T) {
 		{"/api/v1/changes/undo", panel.KeyUndoNotAnnounced},
 		{"/api/v1/changes/forget", panel.KeyForgetNotAnnounced},
 	} {
-		for _, cancelled := range []bool{true, false} {
+		for _, c := range []struct {
+			name      string
+			err       error
+			cancelled bool
+		}{
+			{"not announced", gone, true},
+			{"the log refuses", fmt.Errorf("%w; and the attempt could not be recorded: %w", gone, audit.ErrFailed), true},
+			{"busy", gate.ErrBusy, true},
+			{"control: waiting", gone, false},
+		} {
 			f := newFixture(t, rulestore.View{}, false)
-			f.changes.err, f.changes.forgetErr = gone, gone
+			f.changes.err, f.changes.forgetErr = c.err, c.err
 			ctx, cancel := context.WithCancel(context.Background())
-			if cancelled {
+			if c.cancelled {
 				cancel()
 			}
 			req := f.request(ctx, t, f.admin(), http.MethodPost, route.path, "application/json", strings.NewReader(`{"id":"c3"}`))
@@ -390,11 +401,11 @@ func TestUndoAndForgetAnswerNothingToARequestThatIsGone(t *testing.T) {
 			f.server.Config.Handler.ServeHTTP(rec, req)
 			cancel()
 			if len(f.changes.undone)+len(f.changes.forgotten) != 1 {
-				t.Fatalf("%s: the gate was not asked: %v %v", route.path, f.changes.undone, f.changes.forgotten)
+				t.Fatalf("%s, %s: the gate was not asked: %v %v", route.path, c.name, f.changes.undone, f.changes.forgotten)
 			}
-			if cancelled {
+			if c.cancelled {
 				if rec.Code != 499 || rec.Body.Len() != 0 {
-					t.Errorf("%s, request gone: %d %q, want 499 and no body", route.path, rec.Code, rec.Body)
+					t.Errorf("%s, %s, request gone: %d %q, want 499 and no body", route.path, c.name, rec.Code, rec.Body)
 				}
 				continue
 			}

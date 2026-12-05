@@ -412,7 +412,7 @@ export const en = {
   "error.audit.record_number": "That is not a record number.",
   "error.audit.unread": "The audit log could not be read.",
   "error.audit.failed":
-    "The audit log takes no more records after a failed write, so ha-airlock refuses every write until it is restarted. Restart ha-airlock; the cause that follows says whether this one was made.",
+    "The audit log takes no more records after a failed write, so ha-airlock refuses every write until it is restarted. Restart ha-airlock; the cause that follows says what became of this one.",
   "error.audit.announcements": "The list does not know that choice for the announced records.",
   "error.page.limit": "That is not a number of entries per page.",
   "error.changes.unnamed": "The page sent an incomplete request. Reload it.",

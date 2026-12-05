@@ -87,7 +87,7 @@ func callGate(ctx context.Context, g *gate.Gate, extra *mcp.RequestExtra, name s
 	if errors.Is(err, audit.ErrFailed) {
 		// The log takes no more records until a restart: every further
 		// call is refused the same way, so the model is told not to retry.
-		return failure("The call could not be recorded: ha-airlock's audit log takes no more records until ha-airlock is restarted, so no result is returned and every further call is refused. Do not retry; tell the administrator.")
+		return failure("The call could not be recorded: ha-airlock's audit log takes no more records until ha-airlock is restarted, so no result is returned, and no call returns one until then. Do not retry; tell the administrator.")
 	}
 	if err != nil {
 		// The gate withheld the result because it could not record the call.

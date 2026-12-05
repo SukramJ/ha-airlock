@@ -658,7 +658,7 @@ All notable changes to ha-airlock are recorded here. The format follows
   499), the App's log notes it as information, and the audit log holds
   what the gate did. When the audit log takes no more records after a
   failed write, an undo or a forget says so and asks for a restart
-  (503, `error.audit.failed`), with the cause saying whether this one
+  (503, `error.audit.failed`), with the cause saying what became of this one
   was made; a tool call tells the client the same, and not to retry
   (0.49.2-dev).
 - The audit list shows a chip for "each write once", which the
