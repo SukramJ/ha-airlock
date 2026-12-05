@@ -3,19 +3,50 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-05 — one writer per audit log planned
+## 2026-12-05 — one writer per audit log built (#201, 0.51.0-dev) and measured
 
-- Fable's plan and decision brief `notes/audit-lock-plan.md` (read at
-  e5d0eef). Owner's decisions (wizard), all as recommended: D1 exclusive
-  non-blocking `flock` on the log's own descriptor, second writer
-  `audit.ErrInUse`; D2 `provision` beside a running `serve` is refused,
-  exit 1; D3 readers take no lock; D4 a filesystem without the lock: no
-  start; D5 `lock_unix.go` / `lock_other.go`, elsewhere unsupported;
-  D6 `closeLeftOpen` unchanged, only the comment at `main.go:215-219`
-  rewritten; D7 new ADR 0013 (outline in plan §6.1).
-- **Next:** in a fresh session: Opus writes ADR 0013 from §6.1, Fable
-  reads it; build per the plan (0.51.0-dev), G4 through the composition
-  root first as the reproducer; measure per plan §5.
+- ADR 0013 written from `notes/audit-lock-plan.md` §6.1; Fable read it
+  against the plan (nine corrections, all taken: citations
+  `audit.go:177-178`/`:226`, step-5 plan `:296-298`, flock(2) semantics
+  stated not measured, D6's "provision does not close" kept, three
+  limits of §8 added).
+- Built per the plan: `audit.Open` opens once (`O_RDWR|O_APPEND|O_CREATE`),
+  `flock(LOCK_EX|LOCK_NB)` on that descriptor (`openLocked`), verifies
+  through it; `ErrInUse`; `lock_unix.go` (`unix && !solaris && !aix`) /
+  `lock_other.go` (`ErrUnsupported`); `serve` and `provision` word the
+  refusal, exit 1. Test seam `WithLock` in `export_test.go` only.
+- **Measured:** G4 red on the old code first (`line 5: sequence number is
+  4`, the defect of plan §0.4 reproduced). Bite proofs: Flock call →
+  G1, G2, G4, G5 red; lock-error return → G3 red; the `ErrInUse`
+  branches → the wording assertions of G4/G5 red; the close after a
+  failed verify → the second reopen in the torn-write test red.
+- **Finding during the build:** G2 forks the test binary; between fork and
+  exec the child holds copies of every descriptor, the other tests'
+  locks with them, and a parallel close-then-reopen flaked with
+  `ErrInUse`. G2 is not parallel (comment says why). Production forks
+  nothing (no `os/exec`; Fable confirmed, also `ForkLock` is not taken by
+  open/close).
+- Fable's diff read: no finding on the lock; four lows fixed in #201
+  (solaris/aix did not compile; wording branches had no bite; the close
+  after a failed verify unguarded; provision's message named a server
+  when the holder may be another `provision`).
+- **Measured on the test instance** (admin token, `.measure/ws`, `m10`):
+  control 0.50.0-dev `started`, 5 records verified. `/store/reload`,
+  update (40 s) → 0.51.0-dev `started`, page answers, 5/5 verified: the
+  real `/data` takes `flock` (D4 would have refused the start). Three
+  `/addons/<slug>/restart` and one stop/start: each `started`, each start
+  `listening` in the App log, no `ErrInUse`, no record added by a clean
+  stop (5 throughout). Kill switch engaged/released: seq 6, 7, 7/7
+  verified; `announcements=hide` 6 rows. The page itself was read
+  through its API, not headless.
+- **Not performable** there (plan §5): a second writer, a SIGKILL, the
+  filesystem type, `audit verify` in the container.
+- **Open:** `lock_other.go` is compiled by no CI job (a cross `go vet` in
+  `make ci` and the workflow would cover it; a pipeline change, owner's
+  call). The owner's instance: App update is the owner's step; read state
+  and page there once (plan §5, last paragraph). Further candidates: a
+  lock on the data directory for the other stores (ADR 0013, "the right
+  cut"; plan §8 says they were not read).
 
 ## 2026-12-05 — ADR 0012 step 5 built (#198, 0.50.0-dev) and measured
 
