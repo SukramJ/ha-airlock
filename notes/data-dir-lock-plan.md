@@ -104,3 +104,150 @@ engaged. D3 (a): each store's Open removes its own leftover temp files.
 D4 (a): in this slice, test-first: a listener error cancels the serve
 context; after the shutdown timeout the servers are closed hard before
 the lock is released.
+
+## 6. Build plan
+
+Written by Fable at `92f2d37` (`cmd/`, `internal/` unchanged from
+`368795b`); spot-checked by the coordinator: `docs/adr/README.md:3-5`,
+`audit.go:840-848`, `rulestore.go:169-173`. "R" = read, "I" = inferred.
+Nothing was run. No Home Assistant fact is used. Two points went back to
+the owner (§7): the ADR's form, and the in-flight wait of D4.
+
+### 6.1 The change
+
+**D1. No second lock.** No production change beyond a comment on `newApp`
+(`serve.go:290`) and on `runProvision` (`main.go:229`): nothing in the
+data directory is opened above `audit.Open`. Pinned by G1.
+
+**D2. New leaf package `internal/datafile`** (standard library only):
+
+```go
+// Write replaces path with data: temp file from pattern in path's
+// directory, chmod 0600, write, fsync, close, rename, fsync the directory.
+func Write(path, pattern string, data []byte) error
+// Remove removes path (absent is no error) and fsyncs the directory.
+func Remove(path string) error
+// Sweep removes what a killed Write left: names in path's directory
+// that are pattern's prefix followed by decimal digits only.
+func Sweep(path, pattern string) error
+```
+
+- Import guards (R): `repoguard/rulestore_import_test.go:24-31` restricts
+  only importers of `rulestore` and `panel`; `watch_import_test.go:21`
+  only importers of `watch`. A leaf touches neither, no cycle.
+- The digits rule matches `os.CreateTemp`'s suffix (`os/tempfile.go:22-24`,
+  R): `.rules-backup` is never swept.
+- Call sites, each keeping its own error prefix: `oauth/store.go:503-525`,
+  `changes/changes.go:428-450`, `rulestore/rulestore.go:461-483`,
+  `prefs/prefs.go:155-177`, `watch/store.go:154-176`,
+  `provision/provision.go:406-428`; `halt.go:68` → `datafile.Write(s.path,
+  ".halted-*", …)`, `:77` → `datafile.Remove`.
+- `CLAUDE.md` repository tree gains the package.
+
+**`halt.Open` reads the last record** with `(*audit.Log).Last(ctx, event)`
+(`audit.go:844`, R), as `rulestore.Open` does (`rulestore.go:171`, R).
+`Last` opens read-only without a lock (ADR 0013 point 4) and verifies the
+chain (`:871-877`).
+
+- Signature: `Open(ctx, path string, log Log) (*Switch, error)`, `Log` =
+  `Appender` + `Last`.
+- Engaged = flag file exists **or** last `kill_switch` record is
+  `engaged` (`Record` embeds `Entry`, `audit.go:497-502`).
+- Record engaged, file absent: engaged, flag rewritten; a failed rewrite
+  does not release (`halt.go:56-58`). An error from `Last` fails Open.
+- File present, record `released`: engaged.
+- Caller `serve.go:249` passes `ctx`. Cost: a second walk of the log at
+  start (I, not measured).
+
+**D3. Sweep at each Open**, today's patterns: grants `.grants-*`
+(`oauth.Open`), journal `.changes-*`, rules `.rules-*`, preferences
+`.preferences-*`, baseline `.registry-baseline-*` (`watch.Open`),
+credential `.credential-*` (top of `provision.Ensure`), kill switch
+`.halted-*` (new). A failed sweep fails the Open. Runs only under the
+lock because every Open sits below `audit.Open` (`serve.go:244-256,
+:314, :337, :355` vs `:298`; `main.go:241` vs `:229`) — order, not type;
+G1 pins it. A sweep by a second process would remove the running one's
+temp file between `CreateTemp` and `Rename`.
+
+**D4. `(*app).serve` (`serve.go:430-490`).**
+
+- `ctx, cancel := context.WithCancel(ctx)` at the top; `cancel()` after
+  the `select` (`:477-480`): watcher and sweeper end, `wg.Wait` returns.
+- `Shutdown` error (timeout) → `srv.Close()` each, then `wg.Wait()`.
+- `Server.Close` does not wait for handler goroutines (I, from memory of
+  net/http). Hence an in-flight `sync.WaitGroup` around each handler,
+  waited after `Close`, bounded by a second grace, logged if exceeded
+  (§7).
+- Seams in `environment` (`main.go:52-75`): `shutdownGrace` (default
+  10 s); `listen func(ctx, network, addr) (net.Listener, error)`
+  replacing `serve.go:442`.
+
+### 6.2 Guards
+
+- **G1 `TestNothingInTheDataDirectoryIsTouchedWithoutTheAuditLock`**
+  (`cmd/ha-airlock`, `datadir_test.go`). A data directory with one
+  leftover per pattern, no store file; the test holds `audit.Open` on
+  `audit.jsonl`. `serve` and `provision` exit 1, the listing (names,
+  sizes, mtimes, bytes of `audit.jsonl`) is unchanged. Control: holder
+  closed, launch again → leftovers gone, `rules.json` and
+  `core-credential.json` exist. Today: first half green, second red.
+  Bite by mutation: a `prefs.Open` above `serve.go:298` → red with
+  `.preferences-1` gone; `provision.Ensure` above `main.go:229` likewise.
+- **G2 `TestTheKillSwitchStaysEngagedWhenItsFlagIsLost`**
+  (`cmd/ha-airlock`), red first. Launch, `setHalt(true)`
+  (`serve_test.go:665`), stop, remove `halted`, launch → `"halted":true`,
+  a tool call refused, the flag back. Today `"halted":false`. Control: a
+  release before the stop starts released. Bite: the record branch in
+  `halt.Open`. Package twin in `internal/halt`: file present, last record
+  `released` → engaged.
+- **G3 `TestAStoreWriteIsSyncedAndLeavesNoTempFile`** (`internal/datafile`):
+  content and `0600`, no temp left, old content intact when the rename
+  fails; `Sweep` removes `.x-123`, keeps `.x-backup` and `x.json`. Bite:
+  the rename; the digits check.
+- **G4 `TestALeftoverTempFileIsRemovedAtOpen`**, one per store package;
+  bite: that store's `Sweep`.
+- **G5 `TestAListenerThatFailsEndsTheServer`** (`cmd/ha-airlock`), red
+  first: `env.listen` wraps the listener, `Accept` errors on a signal →
+  `run` returns `exitFailed` within 5 s, the log names the listener,
+  `audit.Open` then succeeds. Today: no return. Control: no signal →
+  serves. Bite: the `cancel()`.
+- **G6 `TestARequestThatOutlivesTheShutdownIsCutBeforeTheServerReturns`**
+  (`cmd/ha-airlock`), red first: `shutdownGrace` 50 ms, a raw connection
+  sends a POST's headers and half the body, stop → after `run` returned a
+  read gives EOF/reset. Today: timeout. Control: an idle connection is
+  closed by `Shutdown` on both versions. Bite: `srv.Close()`.
+- Existing `halt_test.go` and the page's fakes follow the new signature.
+
+### 6.3 Durability
+
+Testable: the call order via an unexported `syncDir` seam in `datafile`
+(once, after the rename, on the parent, its error returned; bite: the
+call). Not measurable here: survival of a power loss — rests on fsync(2)
+and the filesystem under `/data`; stated unverified. G2 proves recovery,
+not durability.
+
+### 6.4 ADR, 6.5 version and docs
+
+- New ADR 0014 (§7), README index, 0013 marked "amended by 0014".
+- `CHANGELOG.md` Fixed: kill switch after a lost flag; hang after a
+  listener error; shutdown cut. Changed: durable writes; leftover temp
+  files removed. Version: §7.
+- `docs/connecting-a-client.md:120-126`: the switch also comes back
+  engaged when its flag was lost and the log records it engaged;
+  deleting `/data/halted` by hand no longer releases it.
+  `docs/audit-log.md`: the `kill_switch` record is read at start.
+
+### 6.6 Unverified
+
+- Power-loss durability; the filesystem under `/data`.
+- `Server.Close` not waiting for handlers; a request context ending with
+  its connection: from memory, not read at a line.
+- Which ingress POST blocks reading its body for G6 (alternative: the
+  stand-in holding a Core answer; `provisiontest` not read).
+- That an `Accept` error makes `Serve` return at once (only temporary
+  errors are retried): I.
+- The cost of the second `Last` walk on a large log.
+- `policyFiles` (`serve.go:325`): body not read; below the lock anyway.
+- `watch.go:513-515`: no decision covers it; it gains only the directory
+  fsync.
+- Supervisor restore under a running App: not read.
