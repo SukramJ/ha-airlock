@@ -60,6 +60,10 @@ test("an announcement is named as one, never with the words of a done write", ()
   assert.equal(recordLabel(open), "Tool call announced");
   assert.equal(recordLabel({ event: "some_future_write", phase: "intent" }), "Announced: some_future_write");
   assert.equal(recordLabel(outcome), "Change undone");
+  // The creation of ha-airlock's own user is announced like any write, and
+  // its records are named whether it succeeded or failed.
+  assert.equal(recordLabel({ event: "provisioning", phase: "intent" }), "Creation of own user announced");
+  assert.equal(recordLabel({ event: "provisioning" }), "Creation of own user");
   assert.equal(recordLabel(unknown), "Outcome not known");
 });
 
