@@ -3,6 +3,54 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-05 — ADR 0012 step 5 built (#198, 0.50.0-dev) and measured
+
+- Built per `notes/adr0012-step5-plan.md` (D1a–D4a): `provision.Ensure`
+  appends an intent `provisioning` (arguments: name, group_ids,
+  local_only, username) after the existing-user check and before
+  `config/auth/create`; the outcome names it (`context.WithoutCancel`)
+  and says `…was removed` / `…was NOT removed: …`. Refusals before the
+  create stay one record. `Config.Audit` is `provision.Appender`; nil →
+  `ErrNoAuditLog`. D2a: a user named `ha-airlock` with `username: null`
+  is `ErrUserExists` with its id. `announce` → `notify`. Page labels
+  "Creation of own user" / "Anlegen des eigenen Benutzers" (deviation
+  from the plan's "Own user created": that read wrong on a `failed:`
+  record); `bootstrap` → "first start" / "erster Start".
+- Guards with bite proofs: `internal/provision/announce_test.go` (seven),
+  `cmd/ha-airlock/provisioning_test.go` (through `serve`), main_test's
+  `provision` command (2 records), `web/test/audit-pair.test.ts`.
+- Fable read: no high/medium; low fixed (`t.Fatalf` off the test
+  goroutine). **Lows left:** a lost answer to `config/auth/create` is
+  recorded `failed:` with nothing removed (the next start refuses by
+  username/name); `deleteUser` runs under the start's context, so a stop
+  mid-`finish` ends "NOT removed" — no guard cancels the start. §8 item 1
+  read by Fable: hacore errors carry Core's code and message, not the
+  parameters; Core redacts `password`.
+- **Measured** on the test instance (admin token, `.measure/ws`, `m10`):
+  control before: one `provisioning` record, no phase (seq 1, user
+  `cb595f8c…`). Uninstall (`/addons/<slug>/uninstall`, data removed),
+  user deleted, `/store/addons/<slug>/install`, options set, start: seq 1
+  intent with the arguments, seq 2 `intent: 1`, `created home assistant
+  user 3eb28009…` = the user `config/auth/list` shows (local_only, admin).
+  `announcements=hide`: 1 row; without: 2 (control). Page headless (de):
+  "Anlegen des eigenen Benutzers angekündigt / Ausgang in Eintrag 2",
+  "angekündigt als Eintrag 1", "erster Start"; 0 console errors. D2a:
+  uninstall, user deleted, a user `ha-airlock` created without a login:
+  the start stops (`state: error`, log names the user `ed4c8848…`), no
+  second user (control: the start before, without such a user, went
+  through). After deleting it and starting again: seq 1 `failed: … has
+  no login …` without phase, seq 2/3 the new pair (user `bb9a3b2c…`).
+  **Not performable:** `audit verify` in the container (no exec; the
+  page's `verified` covered every record); `outcome_unknown`, a refused
+  intent or outcome (guards cover them).
+- **The test instance as it is left**: App 0.50.0-dev, fresh data: the
+  rules are the default set (the earlier `fedcf8c3…` and the `m10`
+  client are gone; `m10 auth` approves a new client; loosening rules from
+  this session was refused by auto mode before). Options
+  `public_url: https://airlock-test.invalid`.
+- **Next:** the owner chooses: the lock in `audit.Open` (D4c, own slice,
+  ADR-shaped), PR 4 lows 1, 4, 5, or the two lows above.
+
 ## 2026-12-05 — ADR 0012 step 5 planned
 
 - Fable's plan `notes/adr0012-step5-plan.md` (read at 608eb96). Owner's
