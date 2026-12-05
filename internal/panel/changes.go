@@ -385,6 +385,8 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 		writeErrorWith(w, http.StatusConflict, KeyUndoUnchecked, nil, beyond(err, gate.ErrUnchecked))
 	case errors.Is(err, gate.ErrRuleLabel):
 		writeErrorWith(w, http.StatusConflict, KeyUndoRuleLabel, nil, beyond(err, gate.ErrRuleLabel))
+	case errors.Is(err, gate.ErrNotAnnounced):
+		writeErrorWith(w, http.StatusInternalServerError, KeyUndoNotAnnounced, nil, beyond(err, gate.ErrNotAnnounced))
 	default:
 		writeErrorWith(w, http.StatusInternalServerError, KeyUndoFailed, nil, err.Error())
 	}
@@ -432,6 +434,8 @@ func (a *API) forget(w http.ResponseWriter, r *http.Request, userID string) {
 		writeErrorWith(w, http.StatusConflict, KeyForgetUnchecked, nil, beyond(err, gate.ErrForgetUnchecked))
 	case errors.Is(err, changes.ErrWriting):
 		writeErrorWith(w, http.StatusConflict, KeyForgetWriting, nil, beyond(err, changes.ErrWriting))
+	case errors.Is(err, gate.ErrNotAnnounced):
+		writeErrorWith(w, http.StatusInternalServerError, KeyForgetNotAnnounced, nil, beyond(err, gate.ErrNotAnnounced))
 	default:
 		writeErrorWith(w, http.StatusInternalServerError, KeyForgetFailed, nil, err.Error())
 	}

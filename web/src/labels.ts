@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
+import type { AuditRecord } from "./api.js";
 import { known, t } from "./i18n/index.js";
 
 // The page's words for the values the server and the rules hold raw: an
@@ -55,6 +56,43 @@ export function objectLabel(kind: string, object: string, name?: string): string
 // eventLabel names an audit record's event.
 export function eventLabel(event: string): string {
   return label("label.event.", event) ?? event;
+}
+
+// outcomeUnknown is the event of the record the server writes for an
+// announced write whose outcome it could not record before it stopped.
+const outcomeUnknown = "outcome_unknown";
+
+// recordLabel names an audit record. An announcement is named as one,
+// never with the words of its event, which say the write was done: the
+// announcement is written before the write is made.
+export function recordLabel(r: Pick<AuditRecord, "event" | "phase">): string {
+  if (r.phase === "intent") {
+    return label("label.announced.", r.event) ?? t("label.announced_as", { event: r.event });
+  }
+  return eventLabel(r.event);
+}
+
+// PairState is where a record stands in the pairing of announced writes:
+// alone outside any pair, announced with its outcome recorded, open with
+// no outcome yet, unknown where the outcome is not known, outcome where it
+// is the result of an announcement.
+export type PairState = "alone" | "announced" | "open" | "unknown" | "outcome";
+
+// pairState reads a record's place in a pair from its phase, the number of
+// its announcement and the counterpart the server named; a record without
+// them (a refusal, a read) stands alone. The one event read is the record
+// of an unknown outcome, which is a warning wherever it stands.
+export function pairState(r: Pick<AuditRecord, "event" | "phase" | "intent" | "pair">): PairState {
+  if (r.phase === "intent") {
+    if (r.pair === undefined) {
+      return "open";
+    }
+    return r.pair.event === outcomeUnknown ? "unknown" : "announced";
+  }
+  if (r.event === outcomeUnknown) {
+    return "unknown";
+  }
+  return r.intent === undefined ? "alone" : "outcome";
 }
 
 // profilePrefix opens the decision of a client's approval, which names the

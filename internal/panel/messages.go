@@ -31,9 +31,10 @@ const (
 	KeyAnswerNotEncoded    Key = "error.answer_not_encoded"
 	KeyHomeAssistantUnread Key = "error.home_assistant_unread"
 
-	KeyAuditRecordNumber Key = "error.audit.record_number"
-	KeyAuditUnread       Key = "error.audit.unread"
-	KeyPageLimit         Key = "error.page.limit"
+	KeyAuditRecordNumber  Key = "error.audit.record_number"
+	KeyAuditUnread        Key = "error.audit.unread"
+	KeyAuditAnnouncements Key = "error.audit.announcements"
+	KeyPageLimit          Key = "error.page.limit"
 
 	KeyChangeUnnamed        Key = "error.changes.unnamed"
 	KeyChangeUnknown        Key = "error.changes.unknown"
@@ -51,6 +52,7 @@ const (
 	KeyUndoUnchecked        Key = "error.changes.unchecked"
 	KeyUndoFailed           Key = "error.changes.failed"
 	KeyUndoForgotten        Key = "error.changes.forgotten"
+	KeyUndoNotAnnounced     Key = "error.changes.not_announced"
 	KeyChangeBusy           Key = "error.changes.busy"
 	KeyForgetForgotten      Key = "error.forget.forgotten"
 	KeyForgetUndone         Key = "error.forget.undone"
@@ -59,6 +61,7 @@ const (
 	KeyForgetUnchecked      Key = "error.forget.unchecked"
 	KeyForgetWriting        Key = "error.forget.writing"
 	KeyForgetFailed         Key = "error.forget.failed"
+	KeyForgetNotAnnounced   Key = "error.forget.not_announced"
 	KeyDecisionUnrecorded   Key = "error.decision_unrecorded"
 	KeyCallDecisionUnnamed  Key = "error.approvals.unnamed"
 	KeyCallGone             Key = "error.approvals.gone"
@@ -126,9 +129,10 @@ var english = map[Key]string{
 	KeyAnswerNotEncoded:    "The answer could not be encoded.",
 	KeyHomeAssistantUnread: "Home Assistant could not be read.",
 
-	KeyAuditRecordNumber: "That is not a record number.",
-	KeyAuditUnread:       "The audit log could not be read.",
-	KeyPageLimit:         "That is not a number of entries per page.",
+	KeyAuditRecordNumber:  "That is not a record number.",
+	KeyAuditUnread:        "The audit log could not be read.",
+	KeyAuditAnnouncements: "The list does not know that choice for the announced records.",
+	KeyPageLimit:          "That is not a number of entries per page.",
 
 	KeyChangeUnnamed:        "The page sent an incomplete request. Reload it.",
 	KeyChangeUnknown:        "That change does not exist (any more).",
@@ -146,6 +150,7 @@ var english = map[Key]string{
 	KeyUndoUnchecked:        "Not undone: the object could not be read from Home Assistant.",
 	KeyUndoFailed:           "The undo reported a problem.",
 	KeyUndoForgotten:        "Not undone: the object was forgotten.",
+	KeyUndoNotAnnounced:     "Not undone: the undo could not be recorded in the audit log first, so nothing was changed.",
 	KeyChangeBusy:           "Nothing done: another undo or forget is still running. Try again shortly.",
 	KeyForgetForgotten:      "Not forgotten: the object was forgotten already.",
 	KeyForgetUndone:         "Not forgotten: the change was undone.",
@@ -154,6 +159,7 @@ var english = map[Key]string{
 	KeyForgetUnchecked:      "Not forgotten: the object could not be read from Home Assistant.",
 	KeyForgetWriting:        "Not forgotten: a write of the object is still running.",
 	KeyForgetFailed:         "Forgetting reported a problem.",
+	KeyForgetNotAnnounced:   "Not forgotten: forgetting the object could not be recorded in the audit log first, so nothing was changed.",
 	KeyDecisionUnrecorded:   "The decision could not be recorded and did not take effect.",
 	KeyCallDecisionUnnamed:  "The page sent an incomplete request. Reload it.",
 	KeyCallGone:             "That call has expired or was already decided.",

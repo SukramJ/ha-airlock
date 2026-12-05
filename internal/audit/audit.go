@@ -438,6 +438,25 @@ type Page struct {
 	// running server an open intent may be a write still in flight.
 	Open    []Record
 	Unknown []uint64
+	// Pairs names, for a record of Records that is half of a write, the
+	// other half (ADR 0012), keyed by the record's Seq: an outcome's intent,
+	// with the arguments only the intent holds, and an intent's outcome. An
+	// open intent, and every record without a phase or an intent, has none.
+	// A counterpart is named whether or not the filter or the page holds it,
+	// so a pair split by a page or a filter still says where its other half
+	// is.
+	Pairs map[uint64]Counterpart
+}
+
+// Counterpart is the other half of a write: the intent of an outcome, or the
+// outcome of an intent.
+type Counterpart struct {
+	Seq   uint64
+	Time  time.Time
+	Event string
+	// Arguments are the intent's, set only when the counterpart is an
+	// intent: the outcome does not repeat them.
+	Arguments json.RawMessage
 }
 
 // maxPage bounds the number of records one Read returns.
@@ -490,6 +509,13 @@ type Filter struct {
 	Tool     []string
 	Event    []string
 	Rule     []string
+	// HideAnnouncements leaves out the records that announce a write, so
+	// each write is selected once, by its outcome. The outcome is then read
+	// as the whole write (Read): with the arguments it was announced with,
+	// and, where its outcome is not known, with the event it was announced
+	// under. An intent no outcome closes yet is left out too: its write is
+	// not done.
+	HideAnnouncements bool
 	// Query selects records whose text holds it, letter case aside: the
 	// event, client, tool, decision, rules, approver, result and the
 	// arguments as they were recorded (redacted before they were written).
@@ -551,7 +577,7 @@ func holds(e *Entry, query string) bool {
 
 // Matches reports whether the record's entry is one the filter selects.
 func (f Filter) Matches(e *Entry) bool {
-	if !holds(e, strings.ToLower(f.Query)) {
+	if f.hides(e) || !holds(e, strings.ToLower(f.Query)) {
 		return false
 	}
 	for _, facet := range Facets {
@@ -562,11 +588,31 @@ func (f Filter) Matches(e *Entry) bool {
 	return true
 }
 
+// asWrite is an outcome read as the whole write it closes, for a filter that
+// hides the announcements: the outcome does not repeat the arguments, so it
+// takes its intent's, and a record saying the outcome is not known takes the
+// event the write was announced under. The record itself is not changed.
+func asWrite(outcome Entry, intent Counterpart) *Entry {
+	if len(outcome.Arguments) == 0 {
+		outcome.Arguments = intent.Arguments
+	}
+	if outcome.Event == EventOutcomeUnknown {
+		outcome.Event = intent.Event
+	}
+	return &outcome
+}
+
+// hides reports whether the filter leaves the entry out whatever else it
+// selects: an announcement, when announcements are hidden.
+func (f *Filter) hides(e *Entry) bool {
+	return f.HideAnnouncements && e.Phase == PhaseIntent
+}
+
 // count adds the entry to the facets and reports whether the filter selects
 // it. A facet counts the entry when every other part of the filter selects
 // it.
 func (f *Filter) count(e *Entry, query string, facets map[Facet]map[string]int) bool {
-	if !holds(e, query) {
+	if f.hides(e) || !holds(e, query) {
 		return false
 	}
 	missed, miss := 0, Facet("")
@@ -626,15 +672,44 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 		facets[facet] = map[string]int{}
 	}
 	total, older := 0, 0
+	// held are the intents no outcome has closed yet, with their arguments
+	// (the walk's own pairing drops them); inRing are the Seqs the ring
+	// holds; pairs the counterparts of those.
+	held := map[uint64]Counterpart{}
+	inRing := map[uint64]bool{}
+	pairs := map[uint64]Counterpart{}
 	summary, err := walk(io.LimitReader(file, info.Size()), func(r Record) error {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("read audit log: %w", err)
+		}
+		// Pairing runs before the filter and the page's cut: a pair split by
+		// either still names its other half.
+		var intent Counterpart
+		switch {
+		case r.Phase == PhaseIntent:
+			held[r.Seq] = Counterpart{Seq: r.Seq, Time: r.Time, Event: r.Event, Arguments: r.Arguments}
+		case r.Intent != 0:
+			intent = held[r.Intent]
+			delete(held, r.Intent)
+			if inRing[r.Intent] {
+				pairs[r.Intent] = Counterpart{Seq: r.Seq, Time: r.Time, Event: r.Event}
+			}
+		}
+		keep := func() {
+			inRing[r.Seq] = true
+			if intent.Seq != 0 {
+				pairs[r.Seq] = intent
+			}
 		}
 		// The chain is verified over every line whatever the filter: a
 		// filter narrows what is returned, never what is checked. The total
 		// and the facets speak of the whole log, the page only of what is
 		// older than before.
-		if !filter.count(&r.Entry, query, facets) {
+		selected := &r.Entry
+		if filter.HideAnnouncements && intent.Seq != 0 {
+			selected = asWrite(r.Entry, intent)
+		}
+		if !filter.count(selected, query, facets) {
 			return nil
 		}
 		total++
@@ -644,15 +719,20 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 		older++
 		if len(ring) < limit {
 			ring = append(ring, r)
+			keep()
 			return nil
 		}
+		delete(inRing, ring[next].Seq)
+		delete(pairs, ring[next].Seq)
 		ring[next] = r
 		next = (next + 1) % limit
+		keep()
 		return nil
 	})
 	page := Page{
 		Verified: summary.Records, Total: total, More: older > len(ring), Facets: facets,
 		Records: make([]Record, 0, len(ring)), Open: summary.Open, Unknown: summary.Unknown,
+		Pairs: pairs,
 	}
 	for i := range ring {
 		page.Records = append(page.Records, ring[(next+len(ring)-1-i)%len(ring)])

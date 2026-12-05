@@ -6,7 +6,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { getApprovals, getAudit, getRuleSet, getWritten, type AuditRecord } from "../api.js";
 import { alert, controls } from "../controls.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
-import { decisionLabel, eventLabel } from "../labels.js";
+import { decisionLabel, recordLabel } from "../labels.js";
 import "./airlock-approvals.js";
 import "./airlock-card.js";
 
@@ -25,6 +25,11 @@ interface Counts {
 function query(params: Record<string, string>): URLSearchParams {
   return new URLSearchParams(params);
 }
+
+// writesOnce leaves out the records announcing a write, so the counts and
+// the latest records hold every write once, by its outcome; the tile's
+// link carries it, so the list shows what the tile counted.
+const writesOnce = { announcements: "hide" };
 
 // The overview: how many calls wait, what ha-airlock wrote that the rules
 // would refuse, how many tool calls were made and refused, and how many
@@ -136,8 +141,8 @@ export class AirlockOverview extends LitElement {
       const [approvals, written, calls, latest, rules] = await Promise.all([
         getApprovals(),
         getWritten(query({ limit: "1" })),
-        getAudit(query({ event: "tool_call", limit: "1" })),
-        getAudit(query({ limit: "5" })),
+        getAudit(query({ event: "tool_call", limit: "1", ...writesOnce })),
+        getAudit(query({ limit: "5", ...writesOnce })),
         getRuleSet(),
       ]);
       if (request !== this.request) {
@@ -181,7 +186,7 @@ export class AirlockOverview extends LitElement {
     return html`<div class="tiles">
       ${tile("#/approvals", c.waiting, tn("overview.waiting", c.waiting), c.waiting > 0)}
       ${tile("#/activity/written?state=flagged", c.flagged, tn("overview.flagged", c.flagged, { total: c.written }), c.flagged > 0)}
-      ${tile("#/activity/audit?event=tool_call", c.calls, tn("overview.calls", c.calls))}
+      ${tile(`#/activity/audit?${query({ event: "tool_call", ...writesOnce }).toString()}`, c.calls, tn("overview.calls", c.calls))}
       ${tile("#/activity/audit?event=tool_call&decision=deny", c.denied, tn("overview.denied", c.denied))}
       ${tile("#/rules", c.rules, tn("overview.rules", c.rules))}
     </div>`;
@@ -196,7 +201,7 @@ export class AirlockOverview extends LitElement {
         (r) =>
           html`<li>
             <span title=${utcTitle(r.time)}>${formatTime(r.time)}</span>
-            <span>${eventLabel(r.event)}${r.client ? html`<br /><small>${r.client}</small>` : nothing}</span>
+            <span>${recordLabel(r)}${r.client ? html`<br /><small>${r.client}</small>` : nothing}</span>
             <span>${r.tool ?? ""}</span>
             <span class=${r.decision === "deny" ? "deny" : ""}>${r.decision ? decisionLabel(r.decision) : ""}</span>
           </li>`,
