@@ -251,3 +251,12 @@ not durability.
 - `watch.go:513-515`: no decision covers it; it gains only the directory
   fsync.
 - Supervisor restore under a running App: not read.
+
+## 7. Owner's decisions on the plan (2026-12-05, wizard)
+
+- ADR: a new ADR 0014; 0013 is marked "amended by 0014" in the index.
+- D4: the in-flight wait group around every handler, waited after
+  `Close` with a second grace, logged if exceeded; the lock is released
+  only after it.
+- Version: `0.52.0-dev` (minor: the kill switch behaves differently at
+  start; deleting `/data/halted` no longer releases it).
