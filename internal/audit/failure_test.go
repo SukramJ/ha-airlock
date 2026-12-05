@@ -123,7 +123,11 @@ func TestATornWriteRefusesEveryLaterAppendAndLeavesTheTailForTheOperator(t *test
 	if err := log.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
-	if _, err := audit.Open(path); !errors.Is(err, audit.ErrBroken) {
-		t.Fatalf("open = %v, want ErrBroken", err)
+	// A refused open lets go of the log: the next one is refused for the
+	// break again, not for a lock left behind.
+	for range 2 {
+		if _, err := audit.Open(path); !errors.Is(err, audit.ErrBroken) {
+			t.Fatalf("open = %v, want ErrBroken", err)
+		}
 	}
 }

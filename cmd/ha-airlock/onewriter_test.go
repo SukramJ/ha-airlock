@@ -68,7 +68,7 @@ func TestProvisionBesideARunningServerIsRefusedAndTheChainHolds(t *testing.T) {
 	if _, err := audit.VerifyFile(path); err != nil {
 		t.Fatalf("audit log after the server's next record: %v", err)
 	}
-	if code != exitFailed || !strings.Contains(out, "audit log is in use") {
+	if code != exitFailed || !strings.Contains(out, "Provisioning is the server's own first step") {
 		t.Fatalf("provision beside the server: exit %d; log:\n%s", code, out)
 	}
 	if appended != 0 {
@@ -97,7 +97,7 @@ func TestASecondServerOnTheDataDirectoryDoesNotStart(t *testing.T) {
 	var code int
 	second := launch(t, launchSpec{home: first.home, dataDir: first.dataDir, exited: &code})
 
-	if code != exitFailed || !strings.Contains(second.log.String(), "audit log is in use") {
+	if code != exitFailed || !strings.Contains(second.log.String(), "cannot start: the audit log is in use by another ha-airlock process on this data directory") {
 		t.Fatalf("second server: exit %d; log:\n%s", code, second.log.String())
 	}
 	if got := first.setHalt(t, true); got.status != 200 {

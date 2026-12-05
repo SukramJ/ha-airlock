@@ -228,8 +228,8 @@ func runProvision(ctx context.Context, env environment, logger *slog.Logger) int
 	}
 	auditLog, err := audit.Open(filepath.Join(env.dataDir, "audit.jsonl"))
 	if errors.Is(err, audit.ErrInUse) {
-		logger.ErrorContext(ctx, "the audit log is in use: a ha-airlock server is running on this data directory. "+
-			"Provisioning is that server's own first step; stop the server to run it by hand.", slog.Any("error", err))
+		logger.ErrorContext(ctx, "the audit log is in use: another ha-airlock process, as a rule the server, runs on this data directory. "+
+			"Provisioning is the server's own first step; stop the server to run it by hand.", slog.Any("error", err))
 		return exitFailed
 	}
 	if err != nil {
