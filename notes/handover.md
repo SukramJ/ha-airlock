@@ -48,8 +48,10 @@ appended to; the history is in git.
   client are gone; `m10 auth` approves a new client; loosening rules from
   this session was refused by auto mode before). Options
   `public_url: https://airlock-test.invalid`.
-- **Next:** the owner chooses: the lock in `audit.Open` (D4c, own slice,
-  ADR-shaped), PR 4 lows 1, 4, 5, or the two lows above.
+- **Next (owner's choice, wizard 2026-12-05):** one writer per audit log,
+  an exclusive lock in `audit.Open` (plan D4c, ADR-shaped: Fable plans
+  and writes the decision brief first). Later: PR 4 lows 1, 4, 5 and the
+  two lows above.
 
 ## 2026-12-05 — ADR 0012 step 5 planned
 
