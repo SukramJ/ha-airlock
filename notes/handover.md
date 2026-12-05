@@ -3,6 +3,20 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-05 — one writer per audit log planned
+
+- Fable's plan and decision brief `notes/audit-lock-plan.md` (read at
+  e5d0eef). Owner's decisions (wizard), all as recommended: D1 exclusive
+  non-blocking `flock` on the log's own descriptor, second writer
+  `audit.ErrInUse`; D2 `provision` beside a running `serve` is refused,
+  exit 1; D3 readers take no lock; D4 a filesystem without the lock: no
+  start; D5 `lock_unix.go` / `lock_other.go`, elsewhere unsupported;
+  D6 `closeLeftOpen` unchanged, only the comment at `main.go:215-219`
+  rewritten; D7 new ADR 0013 (outline in plan §6.1).
+- **Next:** in a fresh session: Opus writes ADR 0013 from §6.1, Fable
+  reads it; build per the plan (0.51.0-dev), G4 through the composition
+  root first as the reproducer; measure per plan §5.
+
 ## 2026-12-05 — ADR 0012 step 5 built (#198, 0.50.0-dev) and measured
 
 - Built per `notes/adr0012-step5-plan.md` (D1a–D4a): `provision.Ensure`
