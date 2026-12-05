@@ -1300,14 +1300,16 @@ func actsOn(id string) (json.RawMessage, error) {
 // audit log (ADR 0012), then sends plan over a connection confined to
 // the change's tool. Once it is announced, entry is the outcome that
 // closes the intent, for the caller to complete after the journal is
-// marked. ErrNotAnnounced means nothing was sent.
+// marked. An error wrapping ErrNotAnnounced means nothing was sent; it
+// names the cause, a request gone away among them.
 func (g *Gate) sendUndo(ctx context.Context, change *changes.Change, plan *catalog.Change, entry *audit.Entry) (object string, err error) {
 	if entry.Arguments, err = actsOn(change.ID); err != nil {
-		return "", err
+		entry.Arguments = nil
+		return "", fmt.Errorf("%w: %w", ErrNotAnnounced, err)
 	}
 	if err := g.announce(ctx, entry); err != nil {
 		entry.Arguments = nil
-		return "", ErrNotAnnounced
+		return "", fmt.Errorf("%w: %w", ErrNotAnnounced, err)
 	}
 	tool := g.tools[change.Tool]
 	conn := confine(g.core, &tool, back, writes)
@@ -1365,6 +1367,8 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 	}
 	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
+	// Timed as the take-back and the forget are: from the reading on.
+	began := g.now()
 
 	plan, hash, err := g.undoPlan(runCtx, g.core, &change)
 	if errors.Is(err, ErrNotMade) || errors.Is(err, changes.ErrUndone) || errors.Is(err, changes.ErrForgotten) || errors.Is(err, ErrNoUndo) {
@@ -1379,7 +1383,6 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 	// Refused after reading, the attempt is one record; once the undo is
 	// announced, what fail appends is the outcome that closes the intent.
 	entry := undoEntry(&change, by.ID, hash)
-	began := g.now()
 	fail := func(event, result string, err error) ([]string, error) {
 		entry.Event, entry.Result = event, bounded(result)
 		if entry.Intent != 0 {
@@ -1399,7 +1402,7 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 	}
 	object, err := g.sendUndo(runCtx, &change, &plan, &entry)
 	if errors.Is(err, ErrNotAnnounced) {
-		return fail("change_not_undone", "not undone: change "+change.ID+": the undo could not be announced in the audit log", err)
+		return fail("change_not_undone", "not undone: change "+change.ID+": "+err.Error(), err)
 	}
 	if v := (*UndeclaredError)(nil); errors.As(err, &v) {
 		return fail("change_undo_failed", "not undone: refused: "+v.Error(), v)

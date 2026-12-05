@@ -9,6 +9,7 @@ import (
 	"fmt"
 	"slices"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 
@@ -74,8 +75,9 @@ func TestUndoIsNotSentOrMarkedWhenItsIntentCannotBeAppended(t *testing.T) {
 			if !errors.Is(err, gate.ErrNotAnnounced) || h.state("input_boolean.guest") != `{"name":"Visitors"}` || got.Undone != nil {
 				t.Fatalf("undo: %v, state %s, journal %+v", err, h.state("input_boolean.guest"), got.Undone)
 			}
-			if len(records) != 1 || shape(records[0]) != "change_not_undone" || records[0]["intent"] != nil {
-				t.Fatalf("records = %v, want one change_not_undone", records)
+			if len(records) != 1 || shape(records[0]) != "change_not_undone" || records[0]["intent"] != nil ||
+				!strings.Contains(fmt.Sprint(records[0]["result"]), "could not be announced") || !strings.Contains(fmt.Sprint(records[0]["result"]), "disk full") {
+				t.Fatalf("records = %v, want one change_not_undone that names the cause", records)
 			}
 		})
 	}
@@ -114,8 +116,11 @@ func TestUndoThatFailsAfterItsIntentClosesIt(t *testing.T) {
 	}
 
 	records := f.records(t)[before:]
-	if got := []string{shape(records[0]), shape(records[len(records)-1])}; len(records) != 2 ||
-		!slices.Equal(got, []string{"change_undone/intent", "change_undo_failed"}) || records[1]["intent"] != records[0]["seq"] {
+	if len(records) != 2 {
+		t.Fatalf("records = %v, want intent and outcome", records)
+	}
+	if got := []string{shape(records[0]), shape(records[1])}; !slices.Equal(got, []string{"change_undone/intent", "change_undo_failed"}) ||
+		records[1]["intent"] != records[0]["seq"] {
 		t.Fatalf("records = %v", records)
 	}
 	if got, _ := f.journal.Get(change.ID); got.Undone != nil {
@@ -187,7 +192,8 @@ func TestForgetMarksNothingWhenItsIntentCannotBeAppended(t *testing.T) {
 			if !errors.Is(err, gate.ErrNotAnnounced) || ids != nil || got.Forgotten != nil {
 				t.Fatalf("forget: %v, ids %v, journal %+v", err, ids, got.Forgotten)
 			}
-			if len(records) != 1 || records[0].Event != "change_not_forgotten" || records[0].Phase != "" || records[0].Intent != 0 {
+			if len(records) != 1 || records[0].Event != "change_not_forgotten" || records[0].Phase != "" || records[0].Intent != 0 ||
+				!strings.Contains(records[0].Result, "disk full") {
 				t.Fatalf("records = %+v, want one change_not_forgotten", records)
 			}
 		})

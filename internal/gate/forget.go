@@ -85,19 +85,19 @@ func (g *Gate) Forget(ctx context.Context, id string, by changes.Admin) ([]strin
 	// A forget sends nothing to Home Assistant, but it marks the journal:
 	// it is announced before it is marked (ADR 0012), under the request,
 	// so that a request gone by now forgets nothing.
-	if entry.Arguments, err = actsOn(change.ID); err != nil {
-		return nil, err
+	if entry.Arguments, err = actsOn(change.ID); err == nil {
+		err = g.announce(runCtx, &entry)
 	}
-	if err := g.announce(runCtx, &entry); err != nil {
+	if err != nil {
 		entry.Arguments = nil
-		return fail(ErrNotAnnounced)
+		return fail(fmt.Errorf("%w: %w", ErrNotAnnounced, err))
 	}
 	ids, err := g.journal.Forget(context.WithoutCancel(ctx), id, by, entry.Intent)
 	if err != nil {
 		return fail(err)
 	}
 	entry.DurationMS = g.now().Sub(began).Milliseconds()
-	entry.Result = "ok: object " + change.Object + " forgotten, changes " + strings.Join(ids, ", ")
+	entry.Result = bounded("ok: object " + change.Object + " forgotten, changes " + strings.Join(ids, ", "))
 	if _, err := g.audit.Append(context.WithoutCancel(ctx), entry); err != nil {
 		return ids, fmt.Errorf("the object was forgotten, but that could not be recorded: %w", err)
 	}

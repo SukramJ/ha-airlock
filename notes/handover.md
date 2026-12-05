@@ -3,6 +3,31 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-05 — ADR 0012, PR 3 built (undo and forget announce)
+
+- Branch `feature/adr0012-undo-forget-announce`, 0.48.0-dev. Fable's plan
+  `notes/adr0012-pr3-plan.md`; owner's decisions (wizard, 2026-12-05),
+  both as recommended: the journal's undo/forget marks store their
+  intent (`changes.Undo.Intent`, take-back included); a failed
+  announcement is `gate.ErrNotAnnounced` through the page's existing 500,
+  a key of its own in PR 4.
+- Built: one send path `sendUndo` (announce, confine, apply) for the
+  administrator's undo and the take-back; forget announces before
+  `journal.Forget` under the request's context; single refusals keep no
+  phase/intent and now name the cause. Guards with bite proofs in
+  `internal/gate/announceundo_test.go`, the take-back mark in
+  `announce_test.go`, `cmd/ha-airlock/intents_test.go`
+  (`TestServedUndoLeavesItsIntentBeforeItsOutcome`), `forget_test.go`.
+- Opus review and Fable read: no high, no medium; lows fixed (cause kept,
+  duration from the reading on, forget's result bounded, a test's index).
+- Left for later: the page shows an undo/forget intent as "undone" /
+  "forgotten" (`web/src/components/airlock-audit.ts:200`, PR 4, with the
+  key for `ErrNotAnnounced`); no served test of an undo refused after
+  reading staying one record (gate-level only); the Sync-fails-after-Write
+  flaw now also reaches undo and forget (own fix).
+- **Next:** PR 4, the page (fact note §5 item 4); Fable plans in a fresh
+  session.
+
 ## 2026-12-05 — ADR 0012, PR 2 built (the gate announces R1, R2, take-back)
 
 - Branch `feature/adr0012-gate-announces`, 0.47.0-dev. Fable's plan
