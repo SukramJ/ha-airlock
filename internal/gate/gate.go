@@ -86,8 +86,8 @@ type Journal interface {
 	Get(id string) (changes.Change, bool)
 	// List returns the changes, newest first.
 	List() []changes.Change
-	MarkUndone(ctx context.Context, id string, by changes.Admin) error
-	Forget(ctx context.Context, id string, by changes.Admin) ([]string, error)
+	MarkUndone(ctx context.Context, id string, by changes.Admin, intent uint64) error
+	Forget(ctx context.Context, id string, by changes.Admin, intent uint64) ([]string, error)
 }
 
 // What an undo can answer beside the journal's own errors.
@@ -269,6 +269,11 @@ func (g *Gate) Call(ctx context.Context, principal *Principal, toolName string, 
 	}
 	return outcome, nil
 }
+
+// ErrNotAnnounced reports an undo or a forget whose intent the audit log
+// did not take (ADR 0012): nothing was sent to Home Assistant and nothing
+// marked in the journal.
+var ErrNotAnnounced = errors.New("the write could not be announced in the audit log; nothing was written")
 
 // notAnnounced is the result of a write the audit log did not take the
 // intent of: nothing was sent and nothing journalled.
@@ -1086,7 +1091,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		return outcome
 	}
 	if unconfirmed := (*catalog.Unconfirmed)(nil); errors.As(err, &unconfirmed) {
-		return g.unconfirmed(ctx, conn, tool, plan, recorded.ID, unconfirmed, entry)
+		return g.unconfirmed(ctx, conn, plan, recorded.ID, unconfirmed, entry)
 	}
 	if err != nil {
 		message, _ := redact.String(err.Error())
@@ -1108,7 +1113,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		note += "; the journal could not note the object"
 	}
 	if plan.Restored != nil {
-		if outcome, taken := g.readBack(ctx, runCtx, conn, tool, plan, object, recorded.ID, entry); taken {
+		if outcome, taken := g.readBack(ctx, runCtx, conn, plan, object, recorded.ID, entry); taken {
 			return outcome
 		}
 	}
@@ -1130,7 +1135,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 // which would leave what was written beyond undo. The state is read back
 // by the key with a context of its own: the wait for the confirmation may
 // have used up the call's.
-func (g *Gate) unconfirmed(ctx context.Context, conn *confined, tool *catalog.Tool, plan *catalog.Change, id string, why *catalog.Unconfirmed,
+func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Change, id string, why *catalog.Unconfirmed,
 	entry *audit.Entry,
 ) Outcome {
 	reason, _ := redact.String(why.Err.Error())
@@ -1156,7 +1161,7 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, tool *catalog.To
 	// the watch notices it when it does (ADR 0007, step 7).
 	if plan.Restored != nil {
 		readCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
-		outcome, taken := g.readBack(ctx, readCtx, conn, tool, plan, "", id, entry)
+		outcome, taken := g.readBack(ctx, readCtx, conn, plan, "", id, entry)
 		cancel()
 		if taken {
 			return outcome
@@ -1191,7 +1196,7 @@ const TakenBackBy = "ha-airlock"
 // rest, which the owner's rules select on and the approval never showed.
 // The creation is taken back, and so is one whose entry could not be read
 // back. taken says the call ends with the outcome returned.
-func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, tool *catalog.Tool, plan *catalog.Change, object, id string,
+func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, plan *catalog.Change, object, id string,
 	entry *audit.Entry,
 ) (outcome Outcome, taken bool) {
 	fields, err := plan.Restored(readCtx, conn, object)
@@ -1210,7 +1215,7 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, tool *cata
 	backCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
 	defer cancel()
 	began := g.now()
-	takeBack, err := g.undoCreation(backCtx, tool, id)
+	takeBack, err := g.undoCreation(backCtx, id)
 	if takeBack != nil {
 		takeBack.DurationMS = g.now().Sub(began).Milliseconds()
 	}
@@ -1232,7 +1237,7 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, tool *cata
 			"ha-airlock's page"}, true
 	}
 	note := ""
-	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, changes.Admin{ID: TakenBackBy, Name: TakenBackBy}); err != nil {
+	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, changes.Admin{ID: TakenBackBy, Name: TakenBackBy}, takeBack.Intent); err != nil {
 		note = "; the journal could not note the undo"
 	}
 	takeBack.Result = "ok: change " + id + " taken back"
@@ -1251,7 +1256,7 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, tool *cata
 // (ADR 0012): it returns the outcome that closes the intent, for readBack
 // to complete and append once the journal is marked, or nil where nothing
 // was announced, and so nothing sent.
-func (g *Gate) undoCreation(ctx context.Context, tool *catalog.Tool, id string) (*audit.Entry, error) {
+func (g *Gate) undoCreation(ctx context.Context, id string) (*audit.Entry, error) {
 	change, ok := g.journal.Get(id)
 	if !ok {
 		return nil, changes.ErrUnknown
@@ -1260,26 +1265,60 @@ func (g *Gate) undoCreation(ctx context.Context, tool *catalog.Tool, id string) 
 	if err != nil {
 		return nil, err
 	}
+	entry := undoEntry(&change, TakenBackBy, hash)
+	_, err = g.sendUndo(ctx, &change, &plan, &entry)
+	if errors.Is(err, ErrNotAnnounced) {
+		return nil, errors.New("the take-back could not be announced in the audit log")
+	}
+	return &entry, err
+}
+
+// undoEntry is the record of an undo of change, for approver: the
+// administrator's id, or TakenBackBy for the take-back.
+func undoEntry(change *changes.Change, approver, rulesHash string) audit.Entry {
+	return audit.Entry{
+		Event: "change_undone", Client: change.Client, Tool: change.Tool, Decision: "undo",
+		Approver: approver, RulesHash: rulesHash,
+	}
+}
+
+// actsOn names the change an undo or a forget acts on, as the arguments
+// of its intent: the change is in the journal, so its object is not
+// stated again.
+func actsOn(id string) (json.RawMessage, error) {
 	named, err := json.Marshal(struct {
 		Change string `json:"change"`
-	}{change.ID})
+	}{id})
 	if err != nil {
 		return nil, fmt.Errorf("name the change: %w", err)
 	}
-	entry := audit.Entry{
-		Event: "change_undone", Client: change.Client, Tool: change.Tool, Arguments: named, Decision: "undo",
-		Approver: TakenBackBy, RulesHash: hash,
+	return named, nil
+}
+
+// sendUndo is the one way an undo reaches Home Assistant, the
+// administrator's and the take-back alike: it announces the undo in the
+// audit log (ADR 0012), then sends plan over a connection confined to
+// the change's tool. Once it is announced, entry is the outcome that
+// closes the intent, for the caller to complete after the journal is
+// marked. An error wrapping ErrNotAnnounced means nothing was sent; it
+// names the cause, a request gone away among them.
+func (g *Gate) sendUndo(ctx context.Context, change *changes.Change, plan *catalog.Change, entry *audit.Entry) (object string, err error) {
+	if entry.Arguments, err = actsOn(change.ID); err != nil {
+		entry.Arguments = nil
+		return "", fmt.Errorf("%w: %w", ErrNotAnnounced, err)
 	}
-	if err := g.announce(ctx, &entry); err != nil {
-		return nil, errors.New("the take-back could not be announced in the audit log")
+	if err := g.announce(ctx, entry); err != nil {
+		entry.Arguments = nil
+		return "", fmt.Errorf("%w: %w", ErrNotAnnounced, err)
 	}
-	conn := confine(g.core, tool, back, writes)
-	_, _, err = plan.Apply(ctx, conn)
+	tool := g.tools[change.Tool]
+	conn := confine(g.core, &tool, back, writes)
+	object, _, err = plan.Apply(ctx, conn)
 	conn.end()
 	if v := conn.violation(); v != nil {
-		return &entry, v
+		return "", v
 	}
-	return &entry, err
+	return object, err
 }
 
 // Undo takes a recorded change back, for the administrator by. It is not a
@@ -1328,6 +1367,8 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 	}
 	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
 	defer cancel()
+	// Timed as the take-back and the forget are: from the reading on.
+	began := g.now()
 
 	plan, hash, err := g.undoPlan(runCtx, g.core, &change)
 	if errors.Is(err, ErrNotMade) || errors.Is(err, changes.ErrUndone) || errors.Is(err, changes.ErrForgotten) || errors.Is(err, ErrNoUndo) {
@@ -1339,9 +1380,14 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 	// the audit view never reads it as a change undone: change_not_undone
 	// where it was refused before anything was written, change_undo_failed
 	// where the write was tried and may in part have landed.
-	entry := audit.Entry{Event: "change_undone", Client: change.Client, Tool: change.Tool, Decision: "undo", Approver: by.ID, RulesHash: hash}
+	// Refused after reading, the attempt is one record; once the undo is
+	// announced, what fail appends is the outcome that closes the intent.
+	entry := undoEntry(&change, by.ID, hash)
 	fail := func(event, result string, err error) ([]string, error) {
-		entry.Event, entry.Result = event, result
+		entry.Event, entry.Result = event, bounded(result)
+		if entry.Intent != 0 {
+			entry.DurationMS = g.now().Sub(began).Milliseconds()
+		}
 		if _, auditErr := g.audit.Append(context.WithoutCancel(ctx), entry); auditErr != nil {
 			return nil, fmt.Errorf("%w; and the attempt could not be recorded: %w", err, auditErr)
 		}
@@ -1354,11 +1400,11 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 		}
 		return fail("change_not_undone", "not undone: change "+change.ID+": "+err.Error(), err)
 	}
-	tool := g.tools[change.Tool]
-	conn := confine(g.core, &tool, back, writes)
-	object, _, err := plan.Apply(runCtx, conn)
-	conn.end()
-	if v := conn.violation(); v != nil {
+	object, err := g.sendUndo(runCtx, &change, &plan, &entry)
+	if errors.Is(err, ErrNotAnnounced) {
+		return fail("change_not_undone", "not undone: change "+change.ID+": "+err.Error(), err)
+	}
+	if v := (*UndeclaredError)(nil); errors.As(err, &v) {
 		return fail("change_undo_failed", "not undone: refused: "+v.Error(), v)
 	}
 	// Created again with less than was kept beside it: undone, and said.
@@ -1370,13 +1416,14 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 		return fail("change_undo_failed", "error: "+message, errors.New(message))
 	}
 	note := ""
-	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, by); err != nil {
+	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, by, entry.Intent); err != nil {
 		note += "; the journal could not note the undo"
 	}
 	if len(differs) > 0 {
 		note += "; home assistant did not give back: " + strings.Join(differs, ", ")
 	}
-	entry.Result = "ok: change " + change.ID + " undone, object " + object + note
+	entry.DurationMS = g.now().Sub(began).Milliseconds()
+	entry.Result = bounded("ok: change " + change.ID + " undone, object " + object + note)
 	if _, err := g.audit.Append(context.WithoutCancel(ctx), entry); err != nil {
 		return differs, fmt.Errorf("the change was undone, but that could not be recorded: %w", err)
 	}

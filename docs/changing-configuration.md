@@ -308,7 +308,10 @@ approval. Undo also works while the kill switch is engaged. Every undo
 that reached Home Assistant, and every one refused after the rules or
 Home Assistant were read, is in the audit log with your user: an undo
 made as `change_undone`, one refused before it wrote as
-`change_not_undone`, and one whose write failed as `change_undo_failed`. An undo of a change the journal does not hold, that was not
+`change_not_undone`, and one whose write failed as `change_undo_failed`.
+An undo that writes is announced in the audit log before it is sent; one
+the log cannot take is not sent and the page reports the failure
+(`docs/audit-log.md`). An undo of a change the journal does not hold, that was not
 made or was undone already is refused without an audit record, and so
 is one pressed while another undo or forget is still running: it waits
 for that one up to the server's timeout (30 seconds), then says another
@@ -402,7 +405,8 @@ dropped from the journal like any other change, and none of them can be
 undone. An object that comes back after it was forgotten is not listed
 again. The audit log records `change_forgotten`, naming the changes, or
 `change_not_forgotten` with the reason where the server read Home
-Assistant and refused.
+Assistant and refused. A forget is announced in the audit log before the
+journal is marked; one the log cannot take forgets nothing.
 
 Items no longer allowed come first; the navigation, the overview, the tab and a
 notice above every view say how many there are. "No longer allowed" changes nothing in Home Assistant: such an

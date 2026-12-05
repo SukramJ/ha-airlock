@@ -57,30 +57,47 @@ func (g *Gate) Forget(ctx context.Context, id string, by changes.Admin) ([]strin
 		// Assistant, so there is no attempt to record.
 		return nil, err
 	}
+	// Refused after reading, the attempt is one record; once the forget is
+	// announced, what fail appends is the outcome that closes the intent.
 	entry := audit.Entry{Event: "change_forgotten", Client: change.Client, Tool: change.Tool, Decision: "forget", Approver: by.ID}
+	began := g.now()
 	fail := func(err error) ([]string, error) {
 		message, _ := redact.String(err.Error())
-		entry.Event, entry.Result = "change_not_forgotten", "not forgotten: change "+change.ID+": "+message
+		entry.Event, entry.Result = "change_not_forgotten", bounded("not forgotten: change "+change.ID+": "+message)
+		if entry.Intent != 0 {
+			entry.DurationMS = g.now().Sub(began).Milliseconds()
+		}
 		if _, auditErr := g.audit.Append(context.WithoutCancel(ctx), entry); auditErr != nil {
 			return nil, fmt.Errorf("%w; and the attempt could not be recorded: %w", err, auditErr)
 		}
 		return nil, err
 	}
 	runCtx, cancel := context.WithTimeout(ctx, g.timeout)
+	defer cancel()
 	core := readOnly{core: g.core}
 	_, _, err = g.undoPlan(runCtx, core, &change)
 	if err = goneBy(err); err == nil {
 		err = g.entityHalf(runCtx, core, &change)
 	}
-	cancel()
 	if err != nil {
 		return fail(err)
 	}
-	ids, err := g.journal.Forget(context.WithoutCancel(ctx), id, by)
+	// A forget sends nothing to Home Assistant, but it marks the journal:
+	// it is announced before it is marked (ADR 0012), under the request,
+	// so that a request gone by now forgets nothing.
+	if entry.Arguments, err = actsOn(change.ID); err == nil {
+		err = g.announce(runCtx, &entry)
+	}
+	if err != nil {
+		entry.Arguments = nil
+		return fail(fmt.Errorf("%w: %w", ErrNotAnnounced, err))
+	}
+	ids, err := g.journal.Forget(context.WithoutCancel(ctx), id, by, entry.Intent)
 	if err != nil {
 		return fail(err)
 	}
-	entry.Result = "ok: object " + change.Object + " forgotten, changes " + strings.Join(ids, ", ")
+	entry.DurationMS = g.now().Sub(began).Milliseconds()
+	entry.Result = bounded("ok: object " + change.Object + " forgotten, changes " + strings.Join(ids, ", "))
 	if _, err := g.audit.Append(context.WithoutCancel(ctx), entry); err != nil {
 		return ids, fmt.Errorf("the object was forgotten, but that could not be recorded: %w", err)
 	}
