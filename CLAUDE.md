@@ -132,7 +132,12 @@ that implements it.
   the model supplied; the approval is tied to the hash of the exact
   arguments and expires.
 - **Redaction before output, audit for every call** — refusals included.
-  The audit log is append-only and hash-chained.
+  The audit log is append-only and hash-chained, and has one writer
+  (ADR 0013). Guard: `TestASecondOpenOfALogInUseIsRefused`,
+  `TestALogWhoseWriterWasKilledOpens`,
+  `TestALogThatCannotBeLockedIsNotOpened` (`internal/audit`);
+  `TestProvisionBesideARunningServerIsRefusedAndTheChainHolds`,
+  `TestASecondServerOnTheDataDirectoryDoesNotStart` (`cmd/ha-airlock`).
 - **Data from Home Assistant is untrusted input** for the model: entity
   names, log lines and notification texts can carry injection payloads.
 - **Never log or return a credential.** Tokens, passwords and config-entry
@@ -231,7 +236,7 @@ ha-airlock/
 ├── cmd/ha-airlock/      — the server (composition root)
 ├── internal/
 │   ├── approval/        — tool calls waiting for an administrator: bound to client, tool and arguments, single use
-│   ├── audit/           — the audit log: hash-chained JSON lines, verification
+│   ├── audit/           — the audit log: hash-chained JSON lines, verification, one writer by a lock on the file
 │   ├── build/           — version
 │   ├── catalog/         — the static tool catalogue: every tool, its tier, its endpoints
 │   ├── content/         — reads configuration that acts (a scene) and names its entities, or refuses it (ADR 0008); pure, no I/O

@@ -140,6 +140,19 @@ App the file is `/data/audit.jsonl`.
 The file is created readable and writable by its owner only, and every line
 is flushed to stable storage before the append returns.
 
+## One writer
+
+One ha-airlock process appends to a log
+([ADR 0013](adr/0013-one-process-appends-to-an-audit-log.md)). Opening
+the log takes an exclusive lock on the file, held until the process
+ends. A second server, or `ha-airlock provision`, on the same data
+directory is refused before it writes, logs `the audit log is in use`
+and exits with status 1. `audit verify` and the sidebar page read
+without the lock and work beside a running server. The lock is held by
+the kernel: after a crash or a kill nothing has to be removed, and the
+next start opens the log. A filesystem that does not take the lock
+stops the server at start.
+
 An entry larger than about 4 MB encoded is refused rather than written:
 the check reads lines up to that size, and a longer one would make the
 whole log fail it.

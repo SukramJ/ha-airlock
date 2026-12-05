@@ -194,6 +194,11 @@ func runServe(ctx context.Context, env environment, logger *slog.Logger) int {
 		return exitUsage
 	}
 	app, err := newApp(ctx, env, logger)
+	if errors.Is(err, audit.ErrInUse) {
+		logger.ErrorContext(ctx, "cannot start: the audit log is in use by another ha-airlock process on this data directory",
+			slog.Any("error", err))
+		return exitFailed
+	}
 	if err != nil {
 		logger.ErrorContext(ctx, "cannot start", slog.Any("error", err))
 		return exitFailed

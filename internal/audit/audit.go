@@ -58,6 +58,12 @@ var ErrTooLarge = errors.New("audit entry is too large")
 // not hold.
 var ErrBroken = errors.New("audit log is broken")
 
+// ErrInUse reports a log that another process holds open for appending.
+// One process appends to a log: the number and the hash of the last line
+// are kept in memory, and a second writer would write the same number
+// again. Open refuses at once instead of waiting.
+var ErrInUse = errors.New("audit log is in use by another ha-airlock process")
+
 // ErrNotOpen reports an entry that would break the pairing of intents and
 // outcomes: an outcome naming no open intent, or a phase the log does not
 // know. Append refuses it, so that every line the log writes is one Open
@@ -163,11 +169,17 @@ type Summary struct {
 	Unknown []uint64
 }
 
-// Log appends to one audit file. It is safe for concurrent use.
+// Log appends to one audit file. It is safe for concurrent use. It is the
+// file's only writer: Open takes an exclusive lock on the file, held until
+// Close or the end of the process, because the number and the hash of the
+// last line live in memory and are never read back before an append.
 type Log struct {
 	path string
 	mu   sync.Mutex
 	file appendFile
+	// lock takes the exclusive lock on the file Open opened; it reports
+	// ErrInUse when another process holds it.
+	lock func(*os.File) error
 	// failed is set by the first write or sync that fails, and refuses every
 	// append after it (ErrFailed).
 	failed error
@@ -181,7 +193,8 @@ type Log struct {
 	// Append refuses a line that would break the pairing.
 	pairs pairing
 	// left are the intents a process before this one left open, as Open
-	// found them; CloseLeftOpen closes them.
+	// found them; CloseLeftOpen closes them. That process has ended: it
+	// held the lock Open took.
 	left []Record
 }
 
@@ -203,40 +216,60 @@ func WithLogger(logger *slog.Logger) Option {
 	return func(l *Log) { l.logger = logger }
 }
 
-// Open verifies the log at path and opens it for appending, creating it if
-// it does not exist. A log whose chain does not hold is not opened: appending
-// to it would bury the break under valid lines.
+// Open opens the log at path for appending, creating it if it does not
+// exist, takes the exclusive lock on it and verifies it. A log another
+// process holds is not opened (ErrInUse), nor is one that cannot be locked:
+// a second writer would break the chain. A log whose chain does not hold is
+// not opened either: appending to it would bury the break under valid
+// lines.
 func Open(path string, options ...Option) (*Log, error) {
-	summary, err := VerifyFile(path)
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	l := &Log{path: path, lock: lockFile, now: time.Now}
+	for _, option := range options {
+		option(l)
+	}
+	file, err := l.openLocked()
+	if err != nil {
 		return nil, err
 	}
-	if errors.Is(err, os.ErrNotExist) {
-		summary = Summary{Head: genesis}
-	}
-	file, err := os.OpenFile(path, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // the path is the operator's configuration, not client input
+	// The file verified is the file locked is the file written: one
+	// descriptor, read from the start, appended at the end.
+	summary, err := Verify(file)
 	if err != nil {
-		return nil, fmt.Errorf("open audit log: %w", err)
+		_ = file.Close()
+		return nil, err
 	}
 	pairs := pairing{open: make(map[uint64]Record, len(summary.Open))}
 	for i := range summary.Open {
 		pairs.open[summary.Open[i].Seq] = summary.Open[i]
 	}
-	l := &Log{
-		path: path, file: file, seq: summary.Records, head: summary.Head, now: time.Now,
-		pairs: pairs, left: slices.Clone(summary.Open),
-	}
-	for _, option := range options {
-		option(l)
-	}
+	l.file, l.seq, l.head = file, summary.Records, summary.Head
+	l.pairs, l.left = pairs, slices.Clone(summary.Open)
 	return l, nil
+}
+
+// openLocked is the only place that opens the log for appending, and it
+// returns the file only with the lock held. Closing the file releases the
+// lock.
+func (l *Log) openLocked() (*os.File, error) {
+	file, err := os.OpenFile(l.path, os.O_APPEND|os.O_CREATE|os.O_RDWR, 0o600) //nolint:gosec // the path is the operator's configuration, not client input
+	if err != nil {
+		return nil, fmt.Errorf("open audit log: %w", err)
+	}
+	if err := l.lock(file); err != nil {
+		_ = file.Close()
+		if errors.Is(err, ErrInUse) {
+			return nil, fmt.Errorf("%w: %s", ErrInUse, l.path)
+		}
+		return nil, fmt.Errorf("lock audit log: %w", err)
+	}
+	return file, nil
 }
 
 // CloseLeftOpen appends, for every intent that was open when the log was
 // opened, an outcome_unknown record naming it, and returns their sequence
-// numbers. It closes only what a process before this one left: an intent
-// appended through this Log is never among them. A second call appends
-// nothing.
+// numbers. It closes only what a process before this one left, and that
+// process has ended: it held the lock Open took. An intent appended through
+// this Log is never among them. A second call appends nothing.
 //
 // It is meant to run once, at start, before anything else appends: an
 // outcome appended meanwhile for one of these intents makes the closing
@@ -338,7 +371,7 @@ func (l *Log) fail(ctx context.Context, err error) error {
 	return err
 }
 
-// Close closes the file.
+// Close closes the file, which releases the lock Open took.
 func (l *Log) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
