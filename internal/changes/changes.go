@@ -125,6 +125,10 @@ type Change struct {
 	// newer change, and the page flags it against the rules of today.
 	// False in entries written before it.
 	Acts bool `json:"acts,omitempty"`
+	// Intent is the sequence number of the audit record that announced the
+	// change before it was made (ADR 0012): the change and the call that
+	// made it are found from each other. Zero in entries written before it.
+	Intent uint64 `json:"intent,omitempty"`
 }
 
 // Of names the object a change is about, for grouping the changes of one

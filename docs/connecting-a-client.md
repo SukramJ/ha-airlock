@@ -98,7 +98,8 @@ days.
   is not a proof that nothing sensitive is left.
 - Every call — allowed, refused or failed — is a record in the audit log
   (`docs/audit-log.md`), with the client, the tool, the redacted
-  arguments, the decision and a hash of the result. Approvals, denials and
+  arguments, the decision and a hash of the result. A call that writes
+  is two: announced before it is made, then its outcome. Approvals, denials and
   revocations are records too.
 - Switching something needs more than access: see
   `docs/approving-actions.md`.

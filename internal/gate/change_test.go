@@ -38,6 +38,16 @@ type helpers struct {
 	holds string
 	// unreadable makes reading the state after a write fail.
 	unreadable bool
+	// restored are the fields of a deleted entry Home Assistant gives
+	// helper_new back, as its read-back reports them; none by default.
+	restored []string
+}
+
+// readBack is helper_new's read-back of what Home Assistant registered.
+func (h *helpers) readBack(context.Context, catalog.Core, string) ([]string, error) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return h.restored, nil
 }
 
 // left reads the state an object is in, as the state a write left.
@@ -178,7 +188,7 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 				apply := write("input_boolean.new", after)
 				return catalog.Change{
 					Sentence: phrase.Sentence{Form: phrase.Create, Noun: phrase.Noun{English: "helper", Article: "a", German: "Helfer", Gender: phrase.Masculine}}, After: json.RawMessage(after),
-					Restored: landedFresh,
+					Restored: h.readBack,
 					Apply: func(ctx context.Context, core catalog.Core) (string, json.RawMessage, error) {
 						// Home Assistant registers the entity of a new helper.
 						f.home.setLabels("input_boolean.new", "kitchen")
@@ -195,12 +205,19 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 // input_boolean.private.
 func changing(t *testing.T, set []rules.Rule) (*fixture, *helpers) {
 	t.Helper()
+	return changingLogged(t, nil, set)
+}
+
+// changingLogged is changing whose gate appends through wrap, as
+// newLoggedFixture.
+func changingLogged(t *testing.T, wrap func(gate.Appender) gate.Appender, set []rules.Rule, extra ...catalog.Tool) (*fixture, *helpers) {
+	t.Helper()
 	h := &helpers{states: map[string]string{
 		"input_boolean.guest":   `{"name":"Guests"}`,
 		"input_boolean.private": `{"name":"Private"}`,
 	}}
 	var f fixture
-	f = newFixture(t, set, h.tools(&f)...)
+	f = newLoggedFixture(t, wrap, set, append(h.tools(&f), extra...)...)
 	f.home.setLabels("input_boolean.guest", "airlock")
 	f.home.setLabels("input_boolean.private", "kitchen")
 	return &f, h
