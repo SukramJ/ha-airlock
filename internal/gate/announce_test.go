@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -257,6 +258,9 @@ func TestTakeBackIsAnnouncedAsItsOwnPairInsideTheCalls(t *testing.T) {
 			case "taken back":
 				if back := records[len(records)-2]; back["approver"] != gate.TakenBackBy || back["result"] != "ok: change "+id+" taken back" {
 					t.Fatalf("take-back's outcome = %v", back)
+				}
+				if mark := f.journal.List()[0].Undone; mark == nil || strconv.FormatUint(mark.Intent, 10) != fmt.Sprint(seqOf["change_undone"]) {
+					t.Fatalf("journal's mark = %+v, want the take-back's intent %v", mark, seqOf["change_undone"])
 				}
 			case "take-back failed":
 				back := records[len(records)-2]

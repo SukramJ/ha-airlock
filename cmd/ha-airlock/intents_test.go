@@ -9,9 +9,11 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"net/http"
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -246,4 +248,43 @@ func TestServedWriteLeavesItsIntentBeforeItsOutcome(t *testing.T) {
 		mine, seqs := r.callRecords(t, "switch_turn_on", "states_get")
 		check(t, mine, seqs)
 	})
+}
+
+// Through the composition root, an administrator's undo leaves its
+// intent, naming the change and the administrator, before its outcome,
+// which names it; the journal's mark names it too. The control: a second
+// undo, refused from the journal alone, announces nothing.
+func TestServedUndoLeavesItsIntentBeforeItsOutcome(t *testing.T) {
+	t.Parallel()
+	k := keyedCreations()[1]
+	r, accessToken := k.start(t)
+	if text, isError := r.approvedCreation(t, accessToken, &k); isError {
+		t.Fatalf("the creation failed: %s", text)
+	}
+	id := r.journal(t)[0].ID
+
+	if got := r.undo(t, id); got.status != http.StatusOK {
+		t.Fatalf("undo: status %d: %s", got.status, got.body)
+	}
+
+	undone := r.auditEvents(t, "change_undone")
+	if len(undone) != 2 {
+		t.Fatalf("undo recorded as %s, want its intent and its outcome", undone)
+	}
+	intent, outcome := undone[0], undone[1]
+	if string(intent["phase"]) != `"intent"` || string(intent["arguments"]) != `{"change":"`+id+`"}` || string(intent["approver"]) != `"admin-user-id"` {
+		t.Fatalf("intent = %s", intent)
+	}
+	if outcome["phase"] != nil || string(outcome["intent"]) != string(intent["seq"]) || outcome["arguments"] != nil {
+		t.Fatalf("outcome = %s", outcome)
+	}
+	if mark := r.journal(t)[0].Undone; mark == nil || strconv.FormatUint(mark.Intent, 10) != string(intent["seq"]) {
+		t.Fatalf("journal's mark = %+v, want intent %s", mark, intent["seq"])
+	}
+	if got := r.undo(t, id); got.status == http.StatusOK {
+		t.Fatalf("a second undo succeeded: %s", got.body)
+	}
+	if n := len(r.auditEvents(t, "change_undone")); n != 2 {
+		t.Fatalf("an undo refused from the journal alone was announced: %d change_undone records", n)
+	}
 }

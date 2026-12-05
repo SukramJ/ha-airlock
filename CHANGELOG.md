@@ -760,6 +760,16 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- An administrator's undo and forget are announced to the audit log
+  before they act (ADR 0012): an intent (`change_undone` or
+  `change_forgotten`, the change as its arguments) before anything is
+  sent to Home Assistant or marked in the journal, then the outcome that
+  names it. One whose intent the log does not take does nothing and is
+  one record, `change_not_undone` or `change_not_forgotten`. The
+  journal's mark of an undo, a take-back or a forget names its intent
+  (`intent`). The administrator's undo and the take-back share one path
+  to Home Assistant. A forget no longer marks the journal for a request
+  that has gone away.
 - The server announces every write to the audit log before it makes it
   (ADR 0012): an action (R1), a change of configuration (R2) and the
   take-back of a creation Home Assistant gave a deleted entry back are

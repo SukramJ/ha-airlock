@@ -83,6 +83,20 @@ App the file is `/data/audit.jsonl`.
   `change_not_forgotten`, its `result` beginning with `not forgotten:`.
   One refused from the journal alone (unknown, undone, already forgotten,
   not the standing change) writes no entry.
+- An administrator's undo and forget are announced before they act, as
+  a tool call's write is: an intent with the `event` `change_undone` or
+  `change_forgotten`, the administrator as `approver` and the change as
+  its `arguments` (`{"change": "…"}`), written before anything is sent
+  to Home Assistant or marked in the journal of changes, then its
+  outcome naming it: `change_undone` or `change_undo_failed`,
+  `change_forgotten` or `change_not_forgotten` where the journal
+  refused the forget after it was announced. The journal's mark of the
+  undo or the forget names the intent (`intent`). An undo or a forget
+  whose intent cannot be appended does nothing: it is one record,
+  `change_not_undone` or `change_not_forgotten`, whose `result` says it
+  could not be announced, and the page reports the failure. An undo or a
+  forget refused after reading Home Assistant stays one record, without
+  `phase` or `intent`: nothing was written.
 - A creation Home Assistant gave a deleted entity's registry entry back,
   or whose entry could not be read back, has the `decision`
   `restored_entry`. Its `result` begins `refused:`, names the fields that

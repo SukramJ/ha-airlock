@@ -141,13 +141,13 @@ func TestUndoIsNotedOnceAndSurvivesReopening(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := j.MarkUndone(context.Background(), "no-such-id", changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrUnknown) {
+	if err := j.MarkUndone(context.Background(), "no-such-id", changes.Admin{ID: "admin"}, 0); !errors.Is(err, changes.ErrUnknown) {
 		t.Fatalf("unknown id: %v", err)
 	}
-	if err := j.MarkUndone(context.Background(), recorded.ID, changes.Admin{ID: "admin-user-id"}); err != nil {
+	if err := j.MarkUndone(context.Background(), recorded.ID, changes.Admin{ID: "admin-user-id"}, 0); err != nil {
 		t.Fatalf("mark undone: %v", err)
 	}
-	if err := j.MarkUndone(context.Background(), recorded.ID, changes.Admin{ID: "someone-else"}); !errors.Is(err, changes.ErrUndone) {
+	if err := j.MarkUndone(context.Background(), recorded.ID, changes.Admin{ID: "someone-else"}, 0); !errors.Is(err, changes.ErrUndone) {
 		t.Fatalf("second undo: %v", err)
 	}
 	got, ok := open(t, path).Get(recorded.ID)
@@ -346,7 +346,7 @@ func TestStandingChangeThatActsOutlivesTheRingUntilItNoLongerStands(t *testing.T
 
 	// Once undone, a change is cut like any other.
 	for _, id := range []string{newer.ID, standing.ID} {
-		if err := j.MarkUndone(ctx, id, changes.Admin{ID: "admin"}); err != nil {
+		if err := j.MarkUndone(ctx, id, changes.Admin{ID: "admin"}, 0); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -456,7 +456,7 @@ func TestCutLetsAnObjectsChangesGoWithItsDeletion(t *testing.T) {
 		t.Parallel()
 		j := open(t, filepath.Join(t.TempDir(), "changes.json"))
 		created, deleted := record(t, j, creation("k2")), record(t, j, deletion("k2"))
-		if err := j.MarkUndone(ctx, deleted.ID, changes.Admin{ID: "admin"}); err != nil {
+		if err := j.MarkUndone(ctx, deleted.ID, changes.Admin{ID: "admin"}, 0); err != nil {
 			t.Fatal(err)
 		}
 		fill(t, j, changes.Keep)
@@ -520,7 +520,7 @@ func TestForgetMarksTheObjectsMadeChangesOnceAndOnlyFromItsStandingChange(t *tes
 	}
 	first := record(automation("evening"))
 	undone := record(automation("evening"))
-	if err := j.MarkUndone(ctx, undone.ID, changes.Admin{ID: "admin"}); err != nil {
+	if err := j.MarkUndone(ctx, undone.ID, changes.Admin{ID: "admin"}, 0); err != nil {
 		t.Fatal(err)
 	}
 	failed := record(automation("evening"))
@@ -531,26 +531,26 @@ func TestForgetMarksTheObjectsMadeChangesOnceAndOnlyFromItsStandingChange(t *tes
 	other := record(automation("morning"))
 	standing := record(automation("evening"))
 
-	if _, err := j.Forget(ctx, "no-such-id", changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrUnknown) {
+	if _, err := j.Forget(ctx, "no-such-id", changes.Admin{ID: "admin"}, 0); !errors.Is(err, changes.ErrUnknown) {
 		t.Fatalf("unknown id: %v", err)
 	}
 	for _, c := range []changes.Change{older, first, failed} {
-		if _, err := j.Forget(ctx, c.ID, changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrNotStanding) {
+		if _, err := j.Forget(ctx, c.ID, changes.Admin{ID: "admin"}, 0); !errors.Is(err, changes.ErrNotStanding) {
 			t.Fatalf("change %s is not standing, but Forget answered %v", c.ID, err)
 		}
 	}
-	if _, err := j.Forget(ctx, undone.ID, changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrUndone) {
+	if _, err := j.Forget(ctx, undone.ID, changes.Admin{ID: "admin"}, 0); !errors.Is(err, changes.ErrUndone) {
 		t.Fatalf("undone change: %v", err)
 	}
 
-	got, err := j.Forget(ctx, standing.ID, changes.Admin{ID: "admin-user-id", Name: "Admin"})
+	got, err := j.Forget(ctx, standing.ID, changes.Admin{ID: "admin-user-id", Name: "Admin"}, 0)
 	if err != nil {
 		t.Fatalf("forget: %v", err)
 	}
 	if want := []string{standing.ID, older.ID, first.ID}; !slices.Equal(got, want) {
 		t.Fatalf("forgotten = %v, want %v", got, want)
 	}
-	if _, err := j.Forget(ctx, standing.ID, changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrForgotten) {
+	if _, err := j.Forget(ctx, standing.ID, changes.Admin{ID: "admin"}, 0); !errors.Is(err, changes.ErrForgotten) {
 		t.Fatalf("second forget: %v", err)
 	}
 
@@ -585,7 +585,7 @@ func TestForgottenChangeIsNotStandingAndIsCut(t *testing.T) {
 	if err := j.Settle(ctx, forgotten.ID, forgotten.Object, "", nil); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := j.Forget(ctx, forgotten.ID, changes.Admin{ID: "admin"}); err != nil {
+	if _, err := j.Forget(ctx, forgotten.ID, changes.Admin{ID: "admin"}, 0); err != nil {
 		t.Fatal(err)
 	}
 	list := j.List()
@@ -626,7 +626,7 @@ func TestForgetRefusesAChangeWhoseWriteIsStillRunning(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if _, err := j.Forget(ctx, running.ID, changes.Admin{ID: "admin"}); !errors.Is(err, changes.ErrWriting) {
+	if _, err := j.Forget(ctx, running.ID, changes.Admin{ID: "admin"}, 0); !errors.Is(err, changes.ErrWriting) {
 		t.Fatalf("a change whose write runs: %v, want ErrWriting", err)
 	}
 	if err := j.Settle(ctx, running.ID, "automation.evening", "", nil); err != nil {
@@ -639,7 +639,7 @@ func TestForgetRefusesAChangeWhoseWriteIsStillRunning(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, c := range []changes.Change{running, settled, unconfirmed} {
-		if _, err := j.Forget(ctx, c.ID, changes.Admin{ID: "admin"}); err != nil {
+		if _, err := j.Forget(ctx, c.ID, changes.Admin{ID: "admin"}, 0); err != nil {
 			t.Fatalf("control: change %s once settled: %v", c.ID, err)
 		}
 	}

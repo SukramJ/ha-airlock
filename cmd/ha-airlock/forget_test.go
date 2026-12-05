@@ -114,8 +114,14 @@ func TestServedForgetLetsGoOnlyAnObjectThatIsGone(t *testing.T) {
 		t.Fatalf("an object whose entity stands is offered: %v", got)
 	}
 	refusedWith(t, "the entity stands", r.forget(t, newer), "error.forget.not_gone")
-	if n := len(r.auditEvents(t, "change_not_forgotten")); n != 3 {
+	refusals := r.auditEvents(t, "change_not_forgotten")
+	if n := len(refusals); n != 3 {
 		t.Fatalf("%d refusals read against Home Assistant were recorded, want 3", n)
+	}
+	for _, e := range refusals {
+		if e["phase"] != nil || e["intent"] != nil {
+			t.Fatalf("a forget refused after reading was announced: %s", e)
+		}
 	}
 	for _, c := range r.journal(t) {
 		if c.Forgotten != nil {
@@ -133,8 +139,12 @@ func TestServedForgetLetsGoOnlyAnObjectThatIsGone(t *testing.T) {
 	if got := r.forget(t, newer); got.status != http.StatusOK || !strings.Contains(got.body, `"forgotten":["`+newer+`","`+older+`"]`) {
 		t.Fatalf("forget: status %d: %s", got.status, got.body)
 	}
-	if n := len(r.auditEvents(t, "change_forgotten")); n != 1 {
-		t.Fatalf("%d forgets recorded, want 1", n)
+	// Announced before the journal is marked (ADR 0012): the intent, then
+	// the outcome that names it.
+	forgets := r.auditEvents(t, "change_forgotten")
+	if len(forgets) != 2 || string(forgets[0]["phase"]) != `"intent"` || forgets[1]["phase"] != nil ||
+		string(forgets[1]["intent"]) != string(forgets[0]["seq"]) {
+		t.Fatalf("forget recorded as %s, want its intent and the outcome naming it", forgets)
 	}
 
 	// Back in Home Assistant: no longer listed, not offered, not undone.

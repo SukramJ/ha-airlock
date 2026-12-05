@@ -54,11 +54,15 @@ var (
 
 // Undo says who took a change back, and when. By is the administrator's
 // Home Assistant user id; ByName the name Home Assistant showed for them
-// then, empty in an undo recorded before names were.
+// then, empty in an undo recorded before names were. Intent is the
+// sequence number of the audit log's record that announced the undo or
+// the forget before it was made (ADR 0012), zero in a mark made before
+// they were announced.
 type Undo struct {
 	By     string    `json:"by"`
 	ByName string    `json:"by_name,omitempty"`
 	Time   time.Time `json:"time"`
+	Intent uint64    `json:"intent,omitempty"`
 }
 
 // Admin is the administrator who takes a change back: the Home Assistant
@@ -330,9 +334,10 @@ func (j *Journal) Settle(ctx context.Context, id, object, failed string, left js
 	return ErrUnknown
 }
 
-// MarkUndone notes that an administrator took the change back. Like
-// Record, it has happened only if it is on disk.
-func (j *Journal) MarkUndone(ctx context.Context, id string, by Admin) error {
+// MarkUndone notes that an administrator took the change back, under the
+// audit log's record intent that announced it. Like Record, it has
+// happened only if it is on disk.
+func (j *Journal) MarkUndone(ctx context.Context, id string, by Admin, intent uint64) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("changes: mark undone: %w", err)
 	}
@@ -346,7 +351,7 @@ func (j *Journal) MarkUndone(ctx context.Context, id string, by Admin) error {
 		if next[i].Undone != nil {
 			return ErrUndone
 		}
-		next[i].Undone = &Undo{By: by.ID, ByName: by.Name, Time: j.now().UTC()}
+		next[i].Undone = &Undo{By: by.ID, ByName: by.Name, Time: j.now().UTC(), Intent: intent}
 		if err := j.save(next); err != nil {
 			return err
 		}
@@ -357,14 +362,15 @@ func (j *Journal) MarkUndone(ctx context.Context, id string, by Admin) error {
 }
 
 // Forget notes that an administrator forgot the object of the change id,
-// its standing change: that change and every older change of its object
+// under the audit log's record intent that announced it, its standing
+// change: that change and every older change of its object
 // that was made and is neither undone nor forgotten. It returns their ids,
 // newest first. Whether Home Assistant still holds the object is the
 // caller's to decide; the journal refuses only what it can tell alone (a
 // change not standing, or one whose write still runs: ErrWriting), and
 // under its lock, so that a change recorded in between is never forgotten
 // unseen. Like Record, it has happened only if it is on disk.
-func (j *Journal) Forget(ctx context.Context, id string, by Admin) ([]string, error) {
+func (j *Journal) Forget(ctx context.Context, id string, by Admin, intent uint64) ([]string, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, fmt.Errorf("changes: forget: %w", err)
 	}
@@ -395,7 +401,7 @@ func (j *Journal) Forget(ctx context.Context, id string, by Admin) ([]string, er
 		}
 	}
 	next := append([]Change{}, j.changes...)
-	mark := Undo{By: by.ID, ByName: by.Name, Time: j.now().UTC()}
+	mark := Undo{By: by.ID, ByName: by.Name, Time: j.now().UTC(), Intent: intent}
 	var ids []string
 	for i := at; i >= 0; i-- {
 		if o := &next[i]; o.Of() == c.Of() && made(o) {
