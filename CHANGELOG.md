@@ -653,6 +653,12 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- The page names the provisioning records ("Creation of own user") and
+  their decision `bootstrap` as "first start"; it read "first rules"
+  (0.50.0-dev).
+- A start finds a user named `ha-airlock` without a login, as a start
+  that stopped after creating the user leaves one, and stops, instead of
+  creating a second administrator beside it (0.50.0-dev).
 - An undo or a forget whose request has gone away is no longer answered
   and logged as a failed announcement: the page gets no sentence (status
   499), the App's log notes it as information, and the audit log holds
@@ -794,6 +800,12 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- Creating ha-airlock's own Home Assistant user is announced in the audit
+  log before the user is created (ADR 0012): an intent `provisioning`
+  with the parameters the user is created with, then its outcome, which
+  says whether a user left by a failed start was removed. A refusal
+  before anything is sent stays one record; an announcement the log
+  refuses creates no user (0.50.0-dev).
 - An administrator's undo and forget are announced to the audit log
   before they act (ADR 0012): an intent (`change_undone` or
   `change_forgotten`, the change as its arguments) before anything is

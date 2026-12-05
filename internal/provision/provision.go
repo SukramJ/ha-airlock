@@ -11,7 +11,16 @@
 //
 // It creates exactly one user and takes no input from an MCP client. It
 // never touches a user it did not create: if a user with its username
-// exists and no credential is stored, it stops.
+// exists and no credential is stored, it stops; so does a user with its
+// name and no login, which is what a start that stopped after creating the
+// user leaves.
+//
+// Creating the user is a write like any other (ADR 0012): it is announced
+// in the audit log, with the parameters the user is created with, before
+// the first command that changes Home Assistant is sent, and the record
+// after it is its outcome. A refusal before that command — the proxy cannot
+// be reached, a user of its name exists — is one record, since nothing was
+// written. The notification that follows a creation is not announced.
 package provision
 
 import (
@@ -24,6 +33,8 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"time"
+	"unicode/utf8"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
@@ -39,12 +50,25 @@ const (
 	adminGroup = "system-admin"
 
 	eventProvisioning = "provisioning"
+	// decisionBootstrap is the decision of every provisioning record: the
+	// user is created on the first start, before any rule of the owner
+	// exists to decide it.
+	decisionBootstrap = "bootstrap"
 )
+
+// Appender is what provisioning needs of the audit log. *audit.Log is one.
+type Appender interface {
+	Append(ctx context.Context, entry audit.Entry) (audit.Receipt, error)
+}
 
 // ErrUserExists reports a Home Assistant user with ha-airlock's username for
 // which no credential is stored. ha-airlock did not create it, or lost what
 // it created; either way it does not take the user over.
 var ErrUserExists = errors.New("a home assistant user named " + Username + " exists, but no credential for it is stored")
+
+// ErrNoAuditLog reports a Config without an audit log. Provisioning creates
+// an administrator; it does not do so unrecorded.
+var ErrNoAuditLog = errors.New("provision: no audit log to record the user in")
 
 // ErrCredentialRefused reports a stored credential that Core no longer
 // accepts.
@@ -69,13 +93,18 @@ type Config struct {
 	CoreURL string
 	// CredentialPath is the file the credential is kept in.
 	CredentialPath string
-	Audit          *audit.Log
-	Logger         *slog.Logger
+	// Audit records the creation of the user: its intent before, its
+	// outcome after.
+	Audit  Appender
+	Logger *slog.Logger
 }
 
 // Ensure returns the credential of ha-airlock's user, creating the user if
 // this is the first start. created reports whether it did.
 func Ensure(ctx context.Context, cfg Config) (cred Credential, created bool, err error) {
+	if cfg.Audit == nil {
+		return Credential{}, false, ErrNoAuditLog
+	}
 	core := newCoreAuth(cfg.CoreURL)
 
 	cred, err = loadCredential(cfg.CredentialPath)
@@ -89,44 +118,113 @@ func Ensure(ctx context.Context, cfg Config) (cred Credential, created bool, err
 		return Credential{}, false, err
 	}
 
-	cred, err = create(ctx, cfg, core)
-	if auditErr := record(ctx, cfg.Audit, cred, err); auditErr != nil {
-		// An unrecorded provisioning is not a finished one, whatever its
-		// own outcome was.
-		return Credential{}, false, errors.Join(err, auditErr)
-	}
+	cred, err = provisionUser(ctx, cfg, core)
 	if err != nil {
 		return Credential{}, false, err
 	}
-	announce(ctx, cfg, core, cred)
+	notify(ctx, cfg, core, cred)
 	return cred, true, nil
+}
+
+// provisionUser checks that the user can be created, announces it, creates
+// it and records the outcome. Every return leaves the audit log in one of
+// three states: one record of a refusal before anything was written; an
+// intent and its outcome; or, when the log refused the outcome, an intent
+// that the next start closes as unknown.
+func provisionUser(ctx context.Context, cfg Config, core *coreAuth) (Credential, error) {
+	proxy, err := hacore.Dial(ctx, cfg.ProxyURL, cfg.SupervisorToken)
+	if err != nil {
+		return Credential{}, refused(ctx, cfg.Audit, fmt.Errorf("provision: %w", err))
+	}
+	defer func() { _ = proxy.Close() }()
+	if err := refuseExistingUser(ctx, proxy); err != nil {
+		return Credential{}, refused(ctx, cfg.Audit, err)
+	}
+
+	user := newUser()
+	arguments, err := json.Marshal(announcedUser{userParams: user, Username: Username})
+	if err != nil {
+		return Credential{}, fmt.Errorf("provision: encode the user: %w", err)
+	}
+	receipt, err := cfg.Audit.Append(ctx, audit.Entry{
+		Event: eventProvisioning, Decision: decisionBootstrap,
+		Phase: audit.PhaseIntent, Arguments: arguments,
+	})
+	if err != nil {
+		// The log did not take the announcement: nothing is sent.
+		return Credential{}, fmt.Errorf("provision: announce the user: %w", err)
+	}
+
+	start := time.Now()
+	cred, err := create(ctx, cfg, core, proxy, user)
+	outcome := audit.Entry{
+		Event: eventProvisioning, Decision: decisionBootstrap, Intent: receipt.Seq,
+		Result: resultOf(cred, err), DurationMS: time.Since(start).Milliseconds(),
+	}
+	// The outcome is written even when the start was interrupted: a user may
+	// exist by now, and the log must say what became of it.
+	if _, auditErr := cfg.Audit.Append(context.WithoutCancel(ctx), outcome); auditErr != nil {
+		// The user and the credential, if made, stay: removing them would be
+		// a second write the log cannot take either. The intent stays open
+		// and the next start closes it as unknown.
+		return Credential{}, errors.Join(err, fmt.Errorf("provision: record the outcome in the audit log: %w", auditErr))
+	}
+	if err != nil {
+		return Credential{}, err
+	}
+	return cred, nil
+}
+
+// refused records a provisioning that stopped before anything was written
+// to Home Assistant, as one record without a phase, and returns its error.
+func refused(ctx context.Context, log Appender, provisionErr error) error {
+	entry := audit.Entry{Event: eventProvisioning, Decision: decisionBootstrap, Result: resultOf(Credential{}, provisionErr)}
+	if _, err := log.Append(ctx, entry); err != nil {
+		return errors.Join(provisionErr, fmt.Errorf("provision: record in the audit log: %w", err))
+	}
+	return provisionErr
+}
+
+// resultOf is the result a provisioning record carries.
+func resultOf(cred Credential, provisionErr error) string {
+	if provisionErr != nil {
+		return bounded("failed: " + provisionErr.Error())
+	}
+	return "created home assistant user " + cred.UserID
+}
+
+// maxResult bounds a record's result, as the gate bounds a tool call's: an
+// error can carry Home Assistant's text, and an outcome too large for a
+// line of the log would leave its intent open.
+const maxResult = 64 << 10
+
+func bounded(result string) string {
+	if len(result) <= maxResult {
+		return result
+	}
+	const marker = " … (cut)"
+	cut := maxResult - len(marker)
+	for cut > 0 && !utf8.RuneStart(result[cut]) {
+		cut--
+	}
+	return result[:cut] + marker
 }
 
 // create makes the user, logs in as it and stores the credential. A user it
 // created is removed again if any later step fails, so that a failed start
-// does not leave a user behind that the next start would refuse to touch.
-func create(ctx context.Context, cfg Config, core *coreAuth) (Credential, error) {
-	proxy, err := hacore.Dial(ctx, cfg.ProxyURL, cfg.SupervisorToken)
-	if err != nil {
-		return Credential{}, fmt.Errorf("provision: %w", err)
-	}
-	defer func() { _ = proxy.Close() }()
-
-	if err := refuseExistingUser(ctx, proxy); err != nil {
-		return Credential{}, err
-	}
-
-	userID, err := createUser(ctx, proxy)
+// does not leave a user behind that the next start would refuse to touch;
+// the error says whether the removal succeeded.
+func create(ctx context.Context, cfg Config, core *coreAuth, proxy *hacore.Conn, user userParams) (Credential, error) {
+	userID, err := createUser(ctx, proxy, user)
 	if err != nil {
 		return Credential{}, err
 	}
 	cred, err := finish(ctx, cfg, core, proxy, userID)
 	if err != nil {
 		if delErr := deleteUser(ctx, proxy, userID); delErr != nil {
-			cfg.Logger.ErrorContext(ctx, "provisioning failed and the user it created could not be removed",
-				slog.String("user_id", userID), slog.Any("error", delErr))
+			return Credential{}, fmt.Errorf("%w; the user %s it created was NOT removed: %w", err, userID, delErr)
 		}
-		return Credential{}, err
+		return Credential{}, fmt.Errorf("%w; the user %s it created was removed", err, userID)
 	}
 	return cred, nil
 }
@@ -157,27 +255,53 @@ func finish(ctx context.Context, cfg Config, core *coreAuth, proxy *hacore.Conn,
 	return cred, nil
 }
 
+// refuseExistingUser stops at a user with ha-airlock's username, and at a
+// user with its name and no login. Core lists a user's username from its
+// homeassistant credential and null without one
+// (homeassistant/components/config/auth.py:169-183 @7cabde12812), and that
+// credential is added by a second command after the user is created
+// (config/auth_provider_homeassistant.py:77-82): a start that stopped
+// between the two leaves a user of ha-airlock's name with a null username,
+// and creating another would leave a second administrator nobody uses.
 func refuseExistingUser(ctx context.Context, proxy *hacore.Conn) error {
 	var users []struct {
-		Username string `json:"username"`
+		ID       string  `json:"id"`
+		Name     string  `json:"name"`
+		Username *string `json:"username"`
 	}
 	if err := proxy.Call(ctx, "config/auth/list", nil, &users); err != nil {
 		return fmt.Errorf("provision: list users: %w", err)
 	}
 	for _, u := range users {
-		if u.Username == Username {
+		if u.Username != nil && *u.Username == Username {
 			return ErrUserExists
+		}
+		if u.Username == nil && u.Name == displayName {
+			return fmt.Errorf("%w: the user %s has no login, as a start that stopped after creating it leaves one", ErrUserExists, u.ID)
 		}
 	}
 	return nil
 }
 
-func createUser(ctx context.Context, proxy *hacore.Conn) (string, error) {
-	params := struct {
-		Name      string   `json:"name"`
-		GroupIDs  []string `json:"group_ids"`
-		LocalOnly bool     `json:"local_only"`
-	}{Name: displayName, GroupIDs: []string{adminGroup}, LocalOnly: true}
+// userParams are the parameters of config/auth/create.
+type userParams struct {
+	Name      string   `json:"name"`
+	GroupIDs  []string `json:"group_ids"`
+	LocalOnly bool     `json:"local_only"`
+}
+
+// announcedUser is what the intent of the creation carries: the parameters
+// as they are sent, and the username the login gets after it.
+type announcedUser struct {
+	userParams
+	Username string `json:"username"`
+}
+
+func newUser() userParams {
+	return userParams{Name: displayName, GroupIDs: []string{adminGroup}, LocalOnly: true}
+}
+
+func createUser(ctx context.Context, proxy *hacore.Conn, params userParams) (string, error) {
 	var result struct {
 		User struct {
 			ID string `json:"id"`
@@ -202,24 +326,13 @@ func deleteUser(ctx context.Context, proxy *hacore.Conn, userID string) error {
 	return nil
 }
 
-// record writes the outcome of a provisioning attempt to the audit log.
-func record(ctx context.Context, log *audit.Log, cred Credential, provisionErr error) error {
-	entry := audit.Entry{Event: eventProvisioning, Decision: "bootstrap"}
-	if provisionErr != nil {
-		entry.Result = "failed: " + provisionErr.Error()
-	} else {
-		entry.Result = "created home assistant user " + cred.UserID
-	}
-	if _, err := log.Append(ctx, entry); err != nil {
-		return fmt.Errorf("provision: record in the audit log: %w", err)
-	}
-	return nil
-}
-
-// announce tells the owner, inside Home Assistant and as the new user, that
+// notify tells the owner, inside Home Assistant and as the new user, that
 // the user was created. The user and its credential exist at this point, so
 // a failure here is logged and does not undo them.
-func announce(ctx context.Context, cfg Config, core *coreAuth, cred Credential) {
+//
+// It is not announced in the audit log: the user's creation is on record
+// before it, and the notification changes nothing that acts.
+func notify(ctx context.Context, cfg Config, core *coreAuth, cred Credential) {
 	err := func() error {
 		token, err := core.accessToken(ctx, cred)
 		if err != nil {
@@ -248,7 +361,7 @@ func announce(ctx context.Context, cfg Config, core *coreAuth, cred Credential) 
 		return nil
 	}()
 	if err != nil {
-		cfg.Logger.WarnContext(ctx, "the new user could not be announced in home assistant", slog.Any("error", err))
+		cfg.Logger.WarnContext(ctx, "the owner could not be told of the new user in home assistant", slog.Any("error", err))
 	}
 }
 

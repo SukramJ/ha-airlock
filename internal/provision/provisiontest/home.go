@@ -45,10 +45,24 @@ type Home struct {
 
 	Mu            sync.Mutex
 	ExistingUsers []string // usernames present before provisioning
+	// ExistingNames are users present before provisioning with a name and
+	// no login: Core lists them with a null username
+	// (homeassistant/components/config/auth.py:169-183 @7cabde12812).
+	ExistingNames []string
 	Passwords     map[string]string
 	Created       []string
+	// CreatedParams are the parameters of each config/auth/create, as they
+	// arrived, without the id and the type.
+	CreatedParams []json.RawMessage
 	Deleted       []string
 	ProxyCommands []string
+	// ProxyFail answers each proxy command it names with that error code
+	// instead of a result.
+	ProxyFail map[string]string
+	// OnProxy, when set, is called with each proxy command before it is
+	// noted and answered: a test looks at the audit log at the moment a
+	// command arrives.
+	OnProxy func(command string)
 	// Services are the service calls Core received, as domain.service; the
 	// opened notice's with its id after a space (OpenedNotice).
 	Services []string
@@ -267,8 +281,17 @@ func NewHome(t *testing.T) *Home {
 
 func (h *Home) proxyCommand(commandType string, raw json.RawMessage) (result, errorCode string) {
 	h.Mu.Lock()
+	onProxy := h.OnProxy
+	h.Mu.Unlock()
+	if onProxy != nil {
+		onProxy(commandType)
+	}
+	h.Mu.Lock()
 	defer h.Mu.Unlock()
 	h.ProxyCommands = append(h.ProxyCommands, commandType)
+	if code, ok := h.ProxyFail[commandType]; ok {
+		return "", code
+	}
 	var cmd struct {
 		UserID   string `json:"user_id"`
 		Username string `json:"username"`
@@ -278,15 +301,24 @@ func (h *Home) proxyCommand(commandType string, raw json.RawMessage) (result, er
 	_ = json.Unmarshal(raw, &cmd)
 	switch commandType {
 	case "config/auth/list":
-		users := make([]map[string]string, 0, 1+len(h.ExistingUsers))
-		users = append(users, map[string]string{"username": "someone-else"})
+		users := make([]map[string]any, 0, 1+len(h.ExistingUsers)+len(h.ExistingNames))
+		users = append(users, map[string]any{"id": "someone-else-id", "name": "Someone", "username": "someone-else"})
 		for _, name := range h.ExistingUsers {
-			users = append(users, map[string]string{"username": name})
+			users = append(users, map[string]any{"id": name + "-id", "name": name, "username": name})
+		}
+		for _, name := range h.ExistingNames {
+			users = append(users, map[string]any{"id": name + "-id", "name": name, "username": nil})
 		}
 		out, _ := json.Marshal(users)
 		return string(out), ""
 	case "config/auth/create":
 		h.Created = append(h.Created, cmd.Name)
+		var params map[string]json.RawMessage
+		_ = json.Unmarshal(raw, &params)
+		delete(params, "id")
+		delete(params, "type")
+		kept, _ := json.Marshal(params)
+		h.CreatedParams = append(h.CreatedParams, kept)
 		return `{"user":{"id":"` + NewUserID + `"}}`, ""
 	case "config/auth_provider/homeassistant/create":
 		h.Passwords[cmd.Username] = cmd.Password

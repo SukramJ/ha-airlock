@@ -8,22 +8,35 @@ creates that user itself.
 ## What happens on the first start
 
 1. Through the Supervisor's proxy, the App asks Core for the list of users.
-   If a user with the username `ha-airlock` exists, it stops here.
-2. It creates the user `ha-airlock`: an administrator who may log in from
+   If a user with the username `ha-airlock` exists, or a user named
+   `ha-airlock` without a login, it stops here and appends one
+   `provisioning` record with the reason to the audit log at
+   `/data/audit.jsonl`.
+2. It announces the user in the audit log: a `provisioning` record with
+   `"phase": "intent"` whose arguments are the parameters the user is
+   created with (name, group, local only, username). If the audit log
+   does not take it, the App creates nothing and stops.
+3. It creates the user `ha-airlock`: an administrator who may log in from
    local networks only.
-3. It gives the user a random password of 32 bytes.
-4. It logs in as that user once, directly at Core, and receives a refresh
+4. It gives the user a random password of 32 bytes.
+5. It logs in as that user once, directly at Core, and receives a refresh
    token.
-5. It writes the user's id, the refresh token and the client id to
+6. It writes the user's id, the refresh token and the client id to
    `/data/core-credential.json`, readable by its owner only. The password
    is not written anywhere.
-6. It appends a `provisioning` record to the audit log at
-   `/data/audit.jsonl` — the first record of that log.
-7. As the new user, it writes a logbook entry and creates a notification
-   in Home Assistant saying that the user was created.
+7. It appends the outcome: a `provisioning` record whose `intent` is the
+   `seq` of the announcement, with the result `created home assistant
+   user <id>`.
+8. As the new user, it writes a logbook entry and creates a notification
+   in Home Assistant saying that the user was created. This is not
+   announced in the audit log.
 
-If a step after 2 fails, the App deletes the user it just created and
-records the failure in the audit log.
+If a step after 3 fails, the App deletes the user it just created; the
+outcome's result is `failed: …` and ends with `the user <id> it created
+was removed`, or `was NOT removed: …` when Home Assistant refused the
+deletion. If the audit log does not take the outcome, the user and the
+credential stay and the App stops; its next start closes the
+announcement as `outcome_unknown` and uses the credential.
 
 ## What happens on every later start
 
@@ -35,6 +48,10 @@ It does not use the proxy and creates nothing.
 - **A user `ha-airlock` exists and no credential is stored.** The App did
   not create that user, or its data was removed. It never takes a user
   over. Delete the user in Home Assistant, then start the App again.
+- **A user named `ha-airlock` without a login exists.** A start stopped
+  after creating the user and before giving it a login; the audit log
+  then holds an announcement closed as `outcome_unknown`. Delete the user
+  in Home Assistant, then start the App again.
 - **Core refuses the stored credential**, for example because the refresh
   token was revoked. Delete the user in Home Assistant and the file
   `core-credential.json`, then start the App again.

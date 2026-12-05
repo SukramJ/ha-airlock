@@ -45,7 +45,9 @@ App the file is `/data/audit.jsonl`.
   appended is not made: the call is one record whose `result` is
   `refused: the write could not be announced in the audit log`, and an
   approval it used is used up. A read, a refusal and a call waiting for
-  approval stay one record. A change in the journal names its intent
+  approval stay one record. Creating ha-airlock's own Home Assistant
+  user on the first start is announced the same way (`provisioning`,
+  see `docs/own-user.md`). A change in the journal names its intent
   (`intent`). An outcome's `result` is cut at 64 KiB, marked `(cut)`;
   the log refuses an intent whose fields beside the arguments exceed
   1 MiB, so that every intent can be closed.

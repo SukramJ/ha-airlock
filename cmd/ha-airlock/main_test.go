@@ -196,9 +196,14 @@ func TestProvisionCommandCreatesTheUserAndRecordsIt(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dataDir, "core-credential.json")); err != nil {
 		t.Fatalf("credential file: %v", err)
 	}
-	summary, err := audit.VerifyFile(filepath.Join(dataDir, "audit.jsonl"))
-	if err != nil || summary.Records != 1 {
+	// The intent of the user, and its outcome.
+	auditPath := filepath.Join(dataDir, "audit.jsonl")
+	summary, err := audit.VerifyFile(auditPath)
+	if err != nil || summary.Records != 2 || len(summary.Open) != 0 {
 		t.Fatalf("audit log: %+v, %v", summary, err)
+	}
+	if recs := provisioningRecords(t, auditPath); len(recs) != 2 || recs[0].Phase != audit.PhaseIntent || recs[1].Intent != recs[0].Seq {
+		t.Fatalf("provisioning records = %+v, want the intent and its outcome", recs)
 	}
 	for _, secret := range []string{provisiontest.SupervisorToken, provisiontest.RefreshToken, provisiontest.AccessToken} {
 		if strings.Contains(out.String(), secret) {
