@@ -160,6 +160,19 @@ under way. A wrong invocation exits with status 2.
 The server runs the same check when it opens the log and refuses to append
 to a log that fails it.
 
+When a write or a sync of the log fails while the server runs, the
+server no longer knows whether the line reached the file. It then takes
+no more entries until it restarts: no write is made, since none can be
+announced, every tool call's result is withheld, the server's log says
+so once, and the page shows the log as broken, naming the failure. At
+the restart the log is read again; a line that reached the
+file whole is part of the chain, and an announcement among them is
+closed as `outcome_unknown`. A line that reached the file only in part
+fails the check, and the server does not start on it: it does not cut
+lines off its own log, so that tearing a line cannot remove one. Restore
+the log from a copy or cut the incomplete last line by hand, then start
+the server.
+
 ## Reading the log in Home Assistant
 
 The ha-airlock page in Home Assistant shows the log under **Activity →

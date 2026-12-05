@@ -1,0 +1,58 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package audit
+
+import "errors"
+
+// errInjected is the failure the stand-in files below report.
+var errInjected = errors.New("injected I/O failure")
+
+// syncFailsOnce writes every line whole, but reports the first sync after
+// it as failed: the line is in the file, the caller is told it is not.
+type syncFailsOnce struct {
+	appendFile
+	failed bool
+}
+
+func (f *syncFailsOnce) Sync() error {
+	if !f.failed {
+		f.failed = true
+		return errInjected
+	}
+	return f.appendFile.Sync()
+}
+
+// writeTornOnce writes half of the first line it is given and reports the
+// write as failed, as a full disk does.
+type writeTornOnce struct {
+	appendFile
+	torn bool
+}
+
+func (f *writeTornOnce) Write(p []byte) (int, error) {
+	if !f.torn {
+		f.torn = true
+		n, err := f.appendFile.Write(p[:len(p)/2])
+		if err != nil {
+			return n, err
+		}
+		return n, errInjected
+	}
+	return f.appendFile.Write(p)
+}
+
+// FailNextSync makes the next sync of l's file fail after its line was
+// written.
+func FailNextSync(l *Log) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.file = &syncFailsOnce{appendFile: l.file}
+}
+
+// TearNextWrite makes the next write to l's file stop halfway and fail.
+func TearNextWrite(l *Log) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.file = &writeTornOnce{appendFile: l.file}
+}
