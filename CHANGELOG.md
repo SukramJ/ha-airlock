@@ -601,6 +601,15 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- One process appends to an audit log (ADR 0013). The log takes an
+  exclusive lock on its file when it is opened and holds it until the
+  process ends; a second ha-airlock process on the same data directory
+  is refused before it appends a byte, with `the audit log is in use`,
+  and exits with status 1. Before, a second writer would have written
+  the same sequence number again and broken the chain. A filesystem or a
+  platform that does not take the lock does not start the server.
+  `audit verify` and the page read without it. Nothing is left on disk
+  after a crash (0.51.0-dev).
 - A creation under a deleted entity's key got that entity's registry
   entry back from Home Assistant: its labels, area, device class, entity
   id, name and the rest, which the owner's rules select on and the
@@ -799,6 +808,10 @@ All notable changes to ha-airlock are recorded here. The format follows
   declaration, and every declaration to code that sends it.
 
 ### Changed
+
+- `ha-airlock provision` beside a running server is refused, also when a
+  credential is stored and it would have written nothing: the server
+  holds the audit log (ADR 0013, 0.51.0-dev).
 
 - Creating ha-airlock's own Home Assistant user is announced in the audit
   log before the user is created (ADR 0012): an intent `provisioning`

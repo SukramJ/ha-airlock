@@ -12,6 +12,7 @@ package main
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"log/slog"
@@ -212,8 +213,9 @@ func seqList(seqs []uint64) string {
 // runProvision handles "provision": it makes sure ha-airlock has its own
 // Home Assistant user and a credential for it, and announces a creation in
 // the audit log before it and records its outcome after. It does not close
-// intents a process before it left open: beside a running server it would
-// close that server's writes in flight; the next start of the server does.
+// intents a process before it left open: ADR 0012 gives that to the
+// server's start. It cannot run beside a running server: the server holds
+// the audit log, and Open refuses a second writer.
 func runProvision(ctx context.Context, env environment, logger *slog.Logger) int {
 	if env.supervisorToken == "" {
 		logger.ErrorContext(ctx, "SUPERVISOR_TOKEN is not set; provisioning runs inside the App container")
@@ -225,6 +227,11 @@ func runProvision(ctx context.Context, env environment, logger *slog.Logger) int
 		return exitFailed
 	}
 	auditLog, err := audit.Open(filepath.Join(env.dataDir, "audit.jsonl"))
+	if errors.Is(err, audit.ErrInUse) {
+		logger.ErrorContext(ctx, "the audit log is in use: a ha-airlock server is running on this data directory. "+
+			"Provisioning is that server's own first step; stop the server to run it by hand.", slog.Any("error", err))
+		return exitFailed
+	}
 	if err != nil {
 		logger.ErrorContext(ctx, "cannot open the audit log", slog.Any("error", err))
 		return exitFailed

@@ -3,7 +3,10 @@
 
 package audit
 
-import "errors"
+import (
+	"errors"
+	"os"
+)
 
 // errInjected is the failure the stand-in files below report.
 var errInjected = errors.New("injected I/O failure")
@@ -55,4 +58,9 @@ func TearNextWrite(l *Log) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.file = &writeTornOnce{appendFile: l.file}
+}
+
+// WithLock has Open take the lock with lock instead of the platform's.
+func WithLock(lock func(*os.File) error) Option {
+	return func(l *Log) { l.lock = lock }
 }

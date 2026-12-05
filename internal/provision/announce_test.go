@@ -267,7 +267,11 @@ func TestEnsureEndsTheStartWhenTheOutcomeIsRefused(t *testing.T) {
 		t.Fatalf("audit log: %+v, %v; want the provisioning intent open", summary, verifyErr)
 	}
 
-	// The next start closes it as unknown.
+	// The next start, once this process has let go of the log, closes it
+	// as unknown.
+	if err := s.cfg.Audit.(*refusing).log.Close(); err != nil {
+		t.Fatalf("close audit log: %v", err)
+	}
 	next, err := audit.Open(s.auditPath)
 	if err != nil {
 		t.Fatalf("reopen audit log: %v", err)
