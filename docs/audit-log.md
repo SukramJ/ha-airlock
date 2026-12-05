@@ -94,7 +94,7 @@ App the file is `/data/audit.jsonl`.
   undo or the forget names the intent (`intent`). An undo or a forget
   whose intent cannot be appended does nothing: it is one record,
   `change_not_undone` or `change_not_forgotten`, whose `result` says it
-  could not be announced, and the page reports the failure. An undo or a
+  could not be announced, and the page says so: nothing was changed. An undo or a
   forget refused after reading Home Assistant stays one record, without
   `phase` or `intent`: nothing was written.
 - A creation Home Assistant gave a deleted entity's registry entry back,
@@ -173,7 +173,15 @@ none matches on that page. A filter can be saved under a name; saved
 filters belong to the administrator who saved them, and the page's
 address carries the filter, so a link opens the same view. Times are shown in the browser's time zone, the UTC time
 the log holds when the pointer rests on one. Arguments longer than 400 characters are
-shortened on the page; the file holds them in full. A list the rules
+shortened on the page; the file holds them in full. An announced write
+is two rows: the intent, named as an announcement ("Undo announced") and
+never with the words of a done write, says which record holds its
+outcome, or that none does yet; the outcome says which record announced
+it and shows the arguments it was announced with. Below the chain's
+state the page warns of every write whose outcome is not known
+(`outcome_unknown`), with a link to those records, and notes the writes
+announced without an outcome yet; on a running server such a write may
+still be in flight. A list the rules
 filtered shows its count beside the decision: "filtered · 3 omitted";
 the rules that set a decision are named below it.
 
@@ -194,7 +202,18 @@ each leaving out its own selection, so it shows what choosing another
 value would find. The whole chain is checked whatever the filter: a break
 is reported even when the filter selects none of the records around it.
 Each record holds `seq`, `time`, `hash` and the fields of `entry` above,
-in full. The route answers only an administrator, through Ingress, with
+in full. A record that is half of a write also holds `pair`, the other
+half: on an outcome its intent's `seq`, `time`, `event` and `arguments`
+(the outcome does not repeat them), on an intent its outcome's `seq`,
+`time` and `event`; an intent no outcome closes yet has none. The pair is
+named whatever the page and the filter, so a write split by either says
+where its other half is. `open` lists, for the whole log, the intents no
+outcome closes yet (`seq`, `time`, `event`, `client`, `tool`), and
+`unknown` the intents closed as `outcome_unknown`; both are absent when
+empty and on a broken chain. `?announcements=hide` leaves out the
+intents, in `total` and `facets` too, so each write is selected once, by
+its outcome; the overview's count of tool calls and its latest records
+use it. Any other value of `announcements` is refused. The route answers only an administrator, through Ingress, with
 the token the page carries.
 
 Every time the page is opened the server checks the whole chain, and

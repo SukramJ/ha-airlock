@@ -273,3 +273,85 @@ func TestAnIntentTheLogCouldNotCloseIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// Each half of a write names the other, whatever the page or the filter cuts
+// between them; the outcome carries the arguments only the intent holds.
+func TestReadNamesARecordsCounterpartAcrossThePageAndTheFilter(t *testing.T) {
+	t.Parallel()
+	plain := audit.Entry{Event: "tool_call", Client: "client-a", Tool: "states_get"}
+	path := forge(t, intent("switch_on"), plain, outcome(1), intent("switch_off"))
+	log, err := audit.Open(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	ctx := context.Background()
+	read := func(before uint64, filter audit.Filter) audit.Page {
+		t.Helper()
+		page, err := log.Read(ctx, before, 1, filter)
+		if err != nil {
+			t.Fatalf("read before %d: %v", before, err)
+		}
+		if len(page.Records) != 1 {
+			t.Fatalf("read before %d: %d records, want 1", before, len(page.Records))
+		}
+		return page
+	}
+
+	if page := read(0, audit.Filter{}); page.Records[0].Seq != 4 || len(page.Pairs) != 0 {
+		t.Fatalf("newest = %d, pairs %v; want the open intent 4 with no counterpart", page.Records[0].Seq, page.Pairs)
+	}
+	page := read(4, audit.Filter{})
+	got, ok := page.Pairs[3]
+	if page.Records[0].Seq != 3 || !ok || got.Seq != 1 || got.Event != "tool_call" ||
+		string(got.Arguments) != `{"entity_id":"input_boolean.ha_airlock_test"}` {
+		t.Fatalf("outcome 3: pairs %+v; want intent 1 with its arguments", page.Pairs)
+	}
+	if page := read(3, audit.Filter{}); page.Records[0].Seq != 2 || len(page.Pairs) != 0 {
+		t.Fatalf("plain record 2: pairs %v; want none", page.Pairs)
+	}
+	page = read(2, audit.Filter{})
+	got, ok = page.Pairs[1]
+	if page.Records[0].Seq != 1 || !ok || got.Seq != 3 || got.Event != "tool_call" || got.Arguments != nil {
+		t.Fatalf("intent 1 on the oldest page: pairs %+v; want outcome 3 without arguments", page.Pairs)
+	}
+	page = read(0, audit.Filter{Query: "ha_airlock_test", Tool: []string{"switch_on"}})
+	got, ok = page.Pairs[1]
+	if page.Records[0].Seq != 1 || !ok || got.Seq != 3 {
+		t.Fatalf("intent 1 found by its arguments: pairs %+v; want outcome 3 named although the filter leaves it out", page.Pairs)
+	}
+}
+
+// Hiding announcements selects each write once, by its outcome, and counts
+// it once in the total and the facets.
+func TestReadHidesAnnouncementsWhenAsked(t *testing.T) {
+	t.Parallel()
+	plain := audit.Entry{Event: "tool_call", Client: "client-a", Tool: "states_get"}
+	path := forge(t, intent("switch_on"), plain, outcome(1), intent("switch_off"))
+	log, err := audit.Open(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+
+	all, err := log.Read(context.Background(), 0, 10, audit.Filter{})
+	if err != nil || all.Total != 4 {
+		t.Fatalf("every record: total %d, %v; want 4", all.Total, err)
+	}
+	page, err := log.Read(context.Background(), 0, 10, audit.Filter{HideAnnouncements: true})
+	if err != nil {
+		t.Fatalf("read: %v", err)
+	}
+	if got := seqs(page.Records); page.Total != 2 || !slices.Equal(got, []uint64{3, 2}) {
+		t.Fatalf("records = %v, total %d; want [3 2], 2", got, page.Total)
+	}
+	if n := page.Facets[audit.FacetTool]["switch_on"]; n != 1 {
+		t.Fatalf("switch_on counted %d times, want once", n)
+	}
+	if _, ok := page.Pairs[3]; !ok {
+		t.Fatalf("outcome 3 lost its intent under the filter: %v", page.Pairs)
+	}
+	if (audit.Filter{HideAnnouncements: true}).Matches(&audit.Entry{Phase: audit.PhaseIntent}) {
+		t.Fatal("Matches selects an announcement the filter hides")
+	}
+}

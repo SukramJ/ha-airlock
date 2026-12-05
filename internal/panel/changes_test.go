@@ -186,6 +186,7 @@ func TestUndoAnswersWhatTheJournalSays(t *testing.T) {
 		"no undo":         {`{"id":"c3"}`, gate.ErrNoUndo, http.StatusConflict, true, panel.KeyUndoNotUndoable, ""},
 		"busy":            {`{"id":"c3"}`, gate.ErrBusy, http.StatusConflict, true, panel.KeyChangeBusy, ""},
 		"core failed":     {`{"id":"c3"}`, errors.New("home assistant said no"), http.StatusInternalServerError, true, panel.KeyUndoFailed, "home assistant said no"},
+		"not announced":   {`{"id":"c3"}`, fmt.Errorf("%w: %w", gate.ErrNotAnnounced, errors.New("disk full")), http.StatusInternalServerError, true, panel.KeyUndoNotAnnounced, "disk full"},
 		"no id":           {`{}`, nil, http.StatusBadRequest, false, panel.KeyChangeUnnamed, ""},
 		"another field":   {`{"id":"c3","by":"someone-else"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
 		"two values":      {`{"id":"c3"}{"id":"c2"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape, ""},
@@ -285,6 +286,7 @@ func TestForgetAnswersWhatTheGateSays(t *testing.T) {
 		"write running":      {`{"id":"c3"}`, changes.ErrWriting, http.StatusConflict, true, panel.KeyForgetWriting},
 		"busy":               {`{"id":"c3"}`, gate.ErrBusy, http.StatusConflict, true, panel.KeyChangeBusy},
 		"failed":             {`{"id":"c3"}`, errors.New("disk full"), http.StatusInternalServerError, true, panel.KeyForgetFailed},
+		"not announced":      {`{"id":"c3"}`, fmt.Errorf("%w: %w", gate.ErrNotAnnounced, errors.New("disk full")), http.StatusInternalServerError, true, panel.KeyForgetNotAnnounced},
 		"no id":              {`{}`, nil, http.StatusBadRequest, false, panel.KeyChangeUnnamed},
 		"another field":      {`{"id":"c3","by":"someone-else"}`, nil, http.StatusBadRequest, false, panel.KeyRequestShape},
 	} {

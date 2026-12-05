@@ -288,3 +288,71 @@ func TestServedUndoLeavesItsIntentBeforeItsOutcome(t *testing.T) {
 		t.Fatalf("an undo refused from the journal alone was announced: %d change_undone records", n)
 	}
 }
+
+// Through the composition root and the page's interface, a served write is
+// listed as a pair: its outcome names its intent and carries the call's
+// arguments, and the list asked to hide announcements counts it once. The
+// control: a served read has no other half.
+func TestServedAuditListShowsAWriteAsOnePair(t *testing.T) {
+	t.Parallel()
+	turnOn := map[string]string{"entity_id": "switch.x"}
+	e := registryEntry("switch.x", "demo", "null", "null")
+	r := startRegistryServer(t, []string{rule("on", `{"profile":"local"}`, `{"domains":["switch"]}`, "control", "allow")}, map[string]string{
+		"config/device_registry/list":        "[]",
+		"config/entity_registry/get":         e,
+		"config/entity_registry/get_entries": `{"switch.x":` + e + `}`,
+		"config/entity_registry/list":        `[` + e + `]`,
+		"get_states":                         `[{"entity_id":"switch.x","state":"off","attributes":{}}]`,
+	}, nil)
+	accessToken := r.authorize(t, "local")
+	if text, isError := r.callToolWith(t, accessToken, "switch_turn_on", turnOn); isError {
+		t.Fatalf("the action failed: %s", text)
+	}
+	if text, isError := r.callToolWith(t, accessToken, "states_get", map[string]any{"entity_ids": []string{"switch.x"}}); isError {
+		t.Fatalf("the read failed: %s", text)
+	}
+	type item struct {
+		Seq    uint64 `json:"seq"`
+		Phase  string `json:"phase"`
+		Intent uint64 `json:"intent"`
+		Pair   *struct {
+			Seq       uint64            `json:"seq"`
+			Event     string            `json:"event"`
+			Arguments map[string]string `json:"arguments"`
+		} `json:"pair"`
+	}
+	read := func(query string) (items []item, total int) {
+		t.Helper()
+		served := r.apiRequest(t, http.MethodGet, "/api/v1/audit?"+query, "admin-user-id", "system-admin", r.pageToken(t))
+		if served.status != http.StatusOK {
+			t.Fatalf("%s: status %d: %s", query, served.status, served.body)
+		}
+		var got struct {
+			Items []item `json:"items"`
+			Total int    `json:"total"`
+		}
+		if err := json.Unmarshal([]byte(served.body), &got); err != nil {
+			t.Fatalf("%s: %v: %s", query, err, served.body)
+		}
+		return got.Items, got.Total
+	}
+
+	items, total := read("tool=switch_turn_on")
+	if total != 2 || len(items) != 2 {
+		t.Fatalf("the write: %d records, total %d; want intent and outcome", len(items), total)
+	}
+	outcome, intent := items[0], items[1]
+	if intent.Phase != "intent" || intent.Pair == nil || intent.Pair.Seq != outcome.Seq {
+		t.Errorf("intent %+v does not name its outcome %d", intent, outcome.Seq)
+	}
+	if outcome.Intent != intent.Seq || outcome.Pair == nil || outcome.Pair.Seq != intent.Seq ||
+		outcome.Pair.Arguments["entity_id"] != "switch.x" {
+		t.Errorf("outcome %+v does not name its intent %d with the call's arguments", outcome, intent.Seq)
+	}
+	if hidden, total := read("tool=switch_turn_on&announcements=hide"); total != 1 || len(hidden) != 1 || hidden[0].Seq != outcome.Seq {
+		t.Errorf("announcements hidden: %+v, total %d; want the outcome alone", hidden, total)
+	}
+	if reads, _ := read("tool=states_get"); len(reads) != 1 || reads[0].Pair != nil {
+		t.Errorf("the read: %+v; want one record without another half", reads)
+	}
+}

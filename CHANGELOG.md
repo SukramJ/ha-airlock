@@ -586,6 +586,18 @@ All notable changes to ha-airlock are recorded here. The format follows
   status 3 on a log whose chain holds but that records writes without a
   known outcome, and names them. The gate does not announce its writes
   yet; it does from the next step (0.46.0-dev).
+- The page shows an announced write and its outcome as a pair (ADR 0012,
+  0.49.0-dev): an announcement is named as one ("Undo announced"), never
+  with the words of a done write, and says in which record its outcome
+  is; an outcome names its announcement and shows the arguments it was
+  announced with, also where the two are on different pages or one is
+  outside the filter. Below the chain's state, a warning names the
+  writes whose outcome is not known, and a note those announced without
+  an outcome yet. `api/v1/audit` carries `pair` on each half of a write
+  and `open` and `unknown` for the whole log; `?announcements=hide`
+  leaves out the announcements, so the overview counts and shows each
+  write once. An undo or a forget the audit log could not announce says
+  on the page, in the reader's language, that nothing was changed.
 
 ### Security
 

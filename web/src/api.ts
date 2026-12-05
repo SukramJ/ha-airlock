@@ -376,6 +376,33 @@ export interface AuditRecord {
   duration_ms?: number;
   omitted?: number;
   rules_hash?: string;
+  // phase "intent" marks the record that announced a write before it was
+  // made; intent, on an outcome, is the number of that announcement.
+  phase?: "intent";
+  intent?: number;
+  // pair is the record's counterpart as the server paired them over the
+  // whole log, whatever the page and the filter: an outcome's announcement
+  // with its arguments, or an announcement's outcome. It is absent while
+  // an announcement has no outcome, and on every record outside a pair.
+  pair?: AuditPair;
+}
+
+// The counterpart of an announced write: its record's number, time and
+// event; arguments only where the counterpart is the announcement.
+export interface AuditPair {
+  seq: number;
+  time: string;
+  event: string;
+  arguments?: unknown;
+}
+
+// A write announced in the log and not followed by its outcome yet.
+export interface AuditOpen {
+  seq: number;
+  time: string;
+  event: string;
+  client: string;
+  tool: string;
 }
 
 // A page of the audit log, newest first, in the list shape with the
@@ -384,6 +411,12 @@ export interface AuditRecord {
 export interface AuditList extends ListAnswer<AuditRecord> {
   verified: number;
   broken?: string;
+  // open and unknown are over the whole log, whatever the filter: the
+  // writes announced without an outcome yet, and the numbers of the
+  // records saying a write's outcome is not known. Both are absent when
+  // empty and on a broken chain.
+  open?: AuditOpen[];
+  unknown?: number[];
 }
 
 export const getAudit = (query?: URLSearchParams): Promise<AuditList> =>

@@ -13,6 +13,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -414,6 +415,90 @@ func TestAuditCarriesTheRecordsAsLogged(t *testing.T) {
 	if first["seq"] != float64(250) || first["decision"] != "filtered" || first["omitted"] != float64(3) ||
 		first["time"] != "2026-11-30T08:00:00Z" || fmt.Sprint(first["arguments"]) != "map[a:1]" {
 		t.Errorf("first record: %v", first)
+	}
+}
+
+// The list states each half of a write's other half, and, for the whole
+// log, the writes announced and not closed and those whose outcome is not
+// known; a page without any says nothing of them.
+func TestAuditStatesThePairAndTheWritesWithoutAnOutcome(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	at := time.Date(2026, 12, 5, 8, 0, 0, 0, time.FixedZone("CET", 3600))
+	f.audit.page = audit.Page{Verified: 3, Records: []audit.Record{
+		{Seq: 3, Time: at, Entry: audit.Entry{Event: "tool_call", Intent: 1}},
+		{Seq: 2, Time: at, Entry: audit.Entry{Event: "tool_call", Tool: "states_get"}},
+	}}
+	plain, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit", "", nil)
+	if plain != http.StatusOK || strings.Contains(string(data), `"pair"`) ||
+		strings.Contains(string(data), `"open"`) || strings.Contains(string(data), `"unknown"`) {
+		t.Fatalf("a page without pairs: status %d: %s", plain, data)
+	}
+
+	f.audit.page.Pairs = map[uint64]audit.Counterpart{3: {Seq: 1, Time: at, Event: "tool_call", Arguments: json.RawMessage(`{"a":1}`)}}
+	f.audit.page.Open = []audit.Record{{Seq: 4, Time: at, Entry: audit.Entry{Event: "change_undone", Client: "ha-airlock", Tool: "scene_set", Phase: audit.PhaseIntent}}}
+	f.audit.page.Unknown = []uint64{1}
+	_, _, data = f.do(t, f.admin(), http.MethodGet, "/api/v1/audit", "", nil)
+	var got struct {
+		Items []struct {
+			Seq  uint64 `json:"seq"`
+			Pair *struct {
+				Seq       uint64          `json:"seq"`
+				Time      string          `json:"time"`
+				Event     string          `json:"event"`
+				Arguments json.RawMessage `json:"arguments"`
+			} `json:"pair"`
+		} `json:"items"`
+		Open []struct {
+			Seq    uint64 `json:"seq"`
+			Time   string `json:"time"`
+			Event  string `json:"event"`
+			Client string `json:"client"`
+			Tool   string `json:"tool"`
+		} `json:"open"`
+		Unknown []uint64 `json:"unknown"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil {
+		t.Fatalf("%s: %v", data, err)
+	}
+	if p := got.Items[0].Pair; p == nil || p.Seq != 1 || p.Event != "tool_call" || p.Time != "2026-12-05T07:00:00Z" || string(p.Arguments) != `{"a":1}` {
+		t.Errorf("outcome 3: pair %+v; want intent 1 with its arguments, in UTC", p)
+	}
+	if got.Items[1].Pair != nil {
+		t.Errorf("record 2 has no other half: %+v", got.Items[1].Pair)
+	}
+	if len(got.Open) != 1 || got.Open[0].Seq != 4 || got.Open[0].Event != "change_undone" || got.Open[0].Client != "ha-airlock" ||
+		got.Open[0].Tool != "scene_set" || got.Open[0].Time != "2026-12-05T07:00:00Z" {
+		t.Errorf("open = %+v", got.Open)
+	}
+	if !slices.Equal(got.Unknown, []uint64{1}) {
+		t.Errorf("unknown = %v", got.Unknown)
+	}
+
+	f.audit.err = fmt.Errorf("line 3: %w", audit.ErrBroken)
+	_, _, data = f.do(t, f.admin(), http.MethodGet, "/api/v1/audit", "", nil)
+	if strings.Contains(string(data), `"open"`) || strings.Contains(string(data), `"unknown"`) {
+		t.Errorf("a broken chain names no open or unknown writes: %s", data)
+	}
+}
+
+// Announcements=hide asks the log to leave out the records that announce a
+// write; any other value is refused rather than read as none.
+func TestAuditHidesAnnouncementsOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	f.do(t, f.admin(), http.MethodGet, "/api/v1/audit", "", nil)
+	if f.audit.filter.HideAnnouncements {
+		t.Error("announcements hidden although not asked")
+	}
+	f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?announcements=hide", "", nil)
+	if !f.audit.filter.HideAnnouncements {
+		t.Error("announcements=hide did not reach the log")
+	}
+	f.audit.filter = audit.Filter{}
+	status, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit?announcements=show", "", nil)
+	if status != http.StatusBadRequest || !strings.Contains(string(data), `"error.audit.announcements"`) {
+		t.Errorf("announcements=show: status %d: %s", status, data)
 	}
 }
 

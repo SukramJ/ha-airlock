@@ -295,12 +295,31 @@ func classesOffered() []classOffered {
 }
 
 // record is an audit record in the form the log file holds it, with its
-// number, time and hash.
+// number, time and hash, and, where it is half of a write, the other half.
 type record struct {
 	Seq  uint64    `json:"seq"`
 	Time time.Time `json:"time"`
 	Hash string    `json:"hash"`
 	audit.Entry
+	Pair *pair `json:"pair,omitempty"`
+}
+
+// pair is the other half of a write (ADR 0012): an outcome's intent, with
+// the arguments only the intent holds, or an intent's outcome.
+type pair struct {
+	Seq       uint64          `json:"seq"`
+	Time      time.Time       `json:"time"`
+	Event     string          `json:"event"`
+	Arguments json.RawMessage `json:"arguments,omitempty"`
+}
+
+// openIntent is a write announced in the log that no record closes yet.
+type openIntent struct {
+	Seq    uint64    `json:"seq"`
+	Time   time.Time `json:"time"`
+	Event  string    `json:"event"`
+	Client string    `json:"client,omitempty"`
+	Tool   string    `json:"tool,omitempty"`
 }
 
 // auditLog returns up to limit records older than after that the filter
@@ -311,7 +330,10 @@ type record struct {
 // the whole log, and an empty page says no record matches. Next is the
 // after of the next page, empty when there is none. A log whose chain
 // breaks returns the records before the break and says where it broke,
-// whatever the filter.
+// whatever the filter. Announcements=hide leaves out the records that
+// announce a write, so each write is listed and counted once, by its
+// outcome. Open and unknown name, for the whole log, the writes announced
+// and not closed, and those closed as outcome_unknown.
 func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	query := r.URL.Query()
 	var after uint64
@@ -328,16 +350,28 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 		writeError(w, http.StatusBadRequest, KeyPageLimit)
 		return
 	}
+	hide := false
+	switch query.Get("announcements") {
+	case "":
+	case "hide":
+		hide = true
+	default:
+		writeError(w, http.StatusBadRequest, KeyAuditAnnouncements)
+		return
+	}
 	filter := audit.Filter{
-		Decision: selected(query, string(audit.FacetDecision)), Client: selected(query, string(audit.FacetClient)),
+		HideAnnouncements: hide,
+		Decision:          selected(query, string(audit.FacetDecision)), Client: selected(query, string(audit.FacetClient)),
 		Tool: selected(query, string(audit.FacetTool)), Event: selected(query, string(audit.FacetEvent)),
 		Rule: selected(query, string(audit.FacetRule)), Query: query.Get("q"),
 	}
 	page, err := a.audit.Read(r.Context(), after, limit, filter)
 	out := struct {
 		list[record]
-		Verified uint64 `json:"verified"`
-		Broken   string `json:"broken,omitempty"`
+		Verified uint64       `json:"verified"`
+		Broken   string       `json:"broken,omitempty"`
+		Open     []openIntent `json:"open,omitempty"`
+		Unknown  []uint64     `json:"unknown,omitempty"`
 	}{list: list[record]{Items: make([]record, 0, len(page.Records)), Total: page.Total, Facets: map[string][]facetValue{}}, Verified: page.Verified}
 	switch {
 	case errors.Is(err, audit.ErrBroken):
@@ -349,7 +383,20 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	for i := range page.Records {
 		rec := &page.Records[i]
-		out.Items = append(out.Items, record{Seq: rec.Seq, Time: rec.Time.UTC(), Hash: rec.Hash, Entry: rec.Entry})
+		item := record{Seq: rec.Seq, Time: rec.Time.UTC(), Hash: rec.Hash, Entry: rec.Entry}
+		if other, ok := page.Pairs[rec.Seq]; ok {
+			item.Pair = &pair{Seq: other.Seq, Time: other.Time.UTC(), Event: other.Event, Arguments: other.Arguments}
+		}
+		out.Items = append(out.Items, item)
+	}
+	// A broken chain says nothing of the writes left open: the walk stopped
+	// before it could know.
+	if out.Broken == "" {
+		for i := range page.Open {
+			o := &page.Open[i]
+			out.Open = append(out.Open, openIntent{Seq: o.Seq, Time: o.Time.UTC(), Event: o.Event, Client: o.Client, Tool: o.Tool})
+		}
+		out.Unknown = page.Unknown
 	}
 	for _, facet := range audit.Facets {
 		out.Facets[string(facet)] = facetValues(page.Facets[facet], nil)

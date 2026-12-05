@@ -3,10 +3,10 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { getAudit, getClients, type AuditList, type AuditRecord, type FacetValue, type ListAnswer } from "../api.js";
+import { getAudit, getClients, type AuditList, type AuditOpen, type AuditRecord, type FacetValue, type ListAnswer } from "../api.js";
 import { alert, controls } from "../controls.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
-import { decisionLabel, eventLabel } from "../labels.js";
+import { decisionLabel, eventLabel, pairState, recordLabel } from "../labels.js";
 import { listStyles, type Facet } from "./airlock-list.js";
 
 // argumentsShown bounds the arguments shown for one record, in characters;
@@ -22,6 +22,17 @@ export function shorten(args: unknown): string {
   const text = JSON.stringify(args);
   const chars = Array.from(text);
   return chars.length > argumentsShown ? `${chars.slice(0, argumentsShown).join("")} …` : text;
+}
+
+// Chain is the chain's state as the last answer gave it: how many records
+// it holds for and where it breaks (empty where it does not), the writes
+// announced without an outcome yet and the numbers of the records saying
+// a write's outcome is not known.
+interface Chain {
+  verified: number;
+  broken: string;
+  open: AuditOpen[];
+  unknown: number[];
 }
 
 // clientNames reads the approved clients' names by id, for the facets and
@@ -44,15 +55,20 @@ export async function clientNames(): Promise<Map<string, string>> {
 // whole log by decision, client, tool, event and rule and by the text,
 // and checks the whole chain on every read, saying where it breaks; this
 // view only shows what it answered. A row opens to the record's arguments,
-// rules and hash. Lit binds every recorded text as text, never as markup.
+// rules and hash. A write is announced in one record and has its outcome
+// in another: a row says which side it is and names its counterpart, and
+// below the chain's state the page warns of every write whose outcome is
+// not known and notes those without one yet. Lit binds every recorded
+// text as text, never as markup.
 export class AirlockAudit extends LitElement {
   static override properties = {
     chain: { state: true },
     names: { state: true },
   };
 
-  // chain is the chain's state as the last answer gave it.
-  declare chain: { verified: number; broken?: string } | undefined;
+  // chain is the chain's state as the last answer gave it, with the writes
+  // it names as open or of unknown outcome over the whole log.
+  declare chain: Chain | undefined;
   // names are the approved clients' names by id.
   declare names: Map<string, string>;
 
@@ -98,6 +114,18 @@ export class AirlockAudit extends LitElement {
       .deny {
         color: var(--error-color);
       }
+      .record.open > span:nth-child(3),
+      .record.announced > span:nth-child(3) {
+        font-style: italic;
+      }
+      .pair {
+        color: var(--secondary-text-color);
+      }
+      .pair.unknown,
+      dd.unknown,
+      .record.unknown > span:nth-child(3) {
+        color: var(--warning-color);
+      }
       @media (max-width: 720px) {
         .record {
           grid-template-columns: 3rem minmax(0, 1fr) minmax(0, 1fr);
@@ -134,11 +162,12 @@ export class AirlockAudit extends LitElement {
   }
 
   private onAnswer(e: CustomEvent<AuditList>): void {
-    const chain: { verified: number; broken?: string } = { verified: e.detail.verified };
-    if (e.detail.broken !== undefined) {
-      chain.broken = e.detail.broken;
-    }
-    this.chain = chain;
+    this.chain = {
+      verified: e.detail.verified,
+      broken: e.detail.broken ?? "",
+      open: e.detail.open ?? [],
+      unknown: e.detail.unknown ?? [],
+    };
   }
 
   private clientLabel(id: string): string {
@@ -187,17 +216,72 @@ export class AirlockAudit extends LitElement {
     return "";
   }
 
-  private renderChain(chain: { verified: number; broken?: string }) {
-    return chain.broken
-      ? alert("error", t("audit.broken.detail", { reason: chain.broken }), t("audit.broken.title"))
-      : html`<p class="ok">${tn("audit.intact", chain.verified)}</p>`;
+  private renderChain(chain: Chain) {
+    if (chain.broken) {
+      return alert("error", t("audit.broken.detail", { reason: chain.broken }), t("audit.broken.title"));
+    }
+    const unknown = chain.unknown.length;
+    const open = chain.open.length;
+    return html`<p class="ok">${tn("audit.intact", chain.verified)}</p>
+      ${unknown > 0
+        ? alert(
+            "warning",
+            html`${tn("audit.unknown", unknown)} <a href="#/activity/audit?event=outcome_unknown">${t("audit.unknown.link")}</a>`,
+            t("audit.unknown.title"),
+          )
+        : nothing}
+      ${open > 0 ? html`<p class="note">${tn("audit.open", open, { records: chain.open.map((o) => o.seq).join(", ") })}</p>` : nothing}`;
+  }
+
+  // renderMark says which side of an announced write a row is, and where
+  // its counterpart is; a record outside any pair has none.
+  private renderMark(r: AuditRecord) {
+    const state = pairState(r);
+    switch (state) {
+      case "announced":
+        return html`<br /><small class="pair">${t("audit.mark.announced", { seq: r.pair?.seq ?? "" })}</small>`;
+      case "open":
+        return html`<br /><small class="pair">${t("audit.mark.open")}</small>`;
+      case "unknown":
+        return html`<br /><small class="pair unknown">${t("audit.mark.unknown")}</small>`;
+      case "outcome":
+        return html`<br /><small class="pair">${t("audit.mark.outcome", { seq: r.intent ?? r.pair?.seq ?? "" })}</small>`;
+    }
+    return nothing;
+  }
+
+  // renderPair names the record's counterpart in the detail: an
+  // announcement's outcome, or an outcome's announcement and the
+  // arguments it was announced with.
+  private renderPair(r: AuditRecord) {
+    const state = pairState(r);
+    if (r.phase === "intent") {
+      const outcome = r.pair
+        ? t("audit.pair.record_event", { seq: r.pair.seq, event: eventLabel(r.pair.event) })
+        : t("audit.pair.none");
+      return html`<dt>${t("audit.label.outcome")}</dt>
+        <dd class=${state === "unknown" ? "unknown" : ""}>${outcome}</dd>`;
+    }
+    const seq = r.intent ?? r.pair?.seq;
+    if (state === "alone" || seq === undefined) {
+      return nothing;
+    }
+    const args = shorten(r.pair?.arguments);
+    return html`<dt>${t("audit.label.announced")}</dt>
+      <dd>${t("audit.pair.record", { seq })}</dd>
+      ${args
+        ? html`<dt>${t("audit.label.announced_arguments")}</dt>
+            <dd><code>${args}</code></dd>`
+        : nothing}`;
   }
 
   private renderRecord(r: AuditRecord) {
-    return html`<div class="record">
+    return html`<div class="record ${pairState(r)}">
       <span>${r.seq}</span>
       <span title=${utcTitle(r.time)}>${formatTime(r.time)}</span>
-      <span>${eventLabel(r.event)}${r.client ? html`<br /><small>${this.clientLabel(r.client)}</small>` : nothing}</span>
+      <span
+        >${recordLabel(r)}${this.renderMark(r)}${r.client ? html`<br /><small>${this.clientLabel(r.client)}</small>` : nothing}</span
+      >
       <span>${r.tool ?? ""}</span>
       <span class=${r.decision === "deny" ? "deny" : ""}
         >${r.decision ? decisionLabel(r.decision) : ""}${r.omitted ? ` · ${t("audit.omitted", { count: r.omitted })}` : ""}</span
@@ -209,6 +293,7 @@ export class AirlockAudit extends LitElement {
     const args = shorten(r.arguments);
     const rules = r.rules ?? [];
     return html`<dl>
+      ${this.renderPair(r)}
       ${args
         ? html`<dt>${t("audit.label.arguments")}</dt>
             <dd><code>${args}</code></dd>`
