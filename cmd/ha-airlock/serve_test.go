@@ -85,7 +85,10 @@ var testPace = watch.Pace{
 
 type running struct {
 	// stop stops the server and waits until it has.
-	stop    func()
+	stop func()
+	// exited is closed when run has returned; code is then its status.
+	exited  <-chan struct{}
+	code    int
 	home    *provisiontest.Home
 	dataDir string
 	// configDir is the folder the owner's policy file is read from.
@@ -173,14 +176,18 @@ func launch(t *testing.T, spec launchSpec) *running {
 		change(&env)
 	}
 	ctx, cancel := context.WithCancel(context.Background())
-	done := make(chan int, 1)
-	go func() { done <- run(ctx, []string{"serve"}, env, r.log) }()
+	exited := make(chan struct{})
+	r.exited = exited
+	go func() {
+		defer close(exited)
+		r.code = run(ctx, []string{"serve"}, env, r.log)
+	}()
 	var once sync.Once
 	r.stop = func() {
 		once.Do(func() {
 			cancel()
 			select {
-			case <-done:
+			case <-exited:
 			case <-time.After(15 * time.Second):
 				t.Error("the server did not stop")
 			}
@@ -196,13 +203,12 @@ func launch(t *testing.T, spec launchSpec) *running {
 		if a, ok := addrs["public"]; ok {
 			r.public = a.String()
 		}
-	case code := <-done:
+	case <-exited:
 		if spec.exited != nil {
-			*spec.exited = code
-			done <- code // for stop, which waits for the exit
+			*spec.exited = r.code
 			return r
 		}
-		t.Fatalf("the server exited with %d before listening; log:\n%s", code, r.log.String())
+		t.Fatalf("the server exited with %d before listening; log:\n%s", r.code, r.log.String())
 	case <-time.After(15 * time.Second):
 		t.Fatalf("the server did not start; log:\n%s", r.log.String())
 	}

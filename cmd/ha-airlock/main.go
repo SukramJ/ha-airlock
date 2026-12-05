@@ -77,6 +77,13 @@ type environment struct {
 	// administrator's wait for the turn to undo or forget; zero is the
 	// server's own, toolTimeout. A test shortens it.
 	toolTimeout time.Duration
+	// shutdownGrace is how long a stop waits for the requests in flight,
+	// and once more for those it cut; zero is the server's own,
+	// shutdownGrace. A test shortens it.
+	shutdownGrace time.Duration
+	// listen opens a listener; nil is the network's own. A test wraps it
+	// to make a listener fail.
+	listen func(ctx context.Context, network, addr string) (net.Listener, error)
 }
 
 const (
@@ -238,6 +245,8 @@ func runProvision(ctx context.Context, env environment, logger *slog.Logger) int
 	}
 	defer func() { _ = auditLog.Close() }()
 
+	// Below audit.Open: the audit log's lock is the data directory's
+	// (ADR 0014), and Ensure sweeps and writes the credential there.
 	cred, created, err := provision.Ensure(ctx, provision.Config{
 		ProxyURL:        "ws" + strings.TrimPrefix(env.supervisorURL, "http") + "/core/websocket",
 		SupervisorToken: env.supervisorToken,

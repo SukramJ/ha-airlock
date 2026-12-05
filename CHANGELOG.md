@@ -662,6 +662,18 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- The kill switch stays engaged after its flag file was lost: it starts
+  engaged when the flag exists or when the audit log's last
+  `kill_switch` record says engaged, and writes the flag again; a start
+  that cannot write it again stops. Deleting `/data/halted` by hand no
+  longer releases it; it is released on the sidebar page (ADR 0014,
+  0.52.0-dev).
+- A listener that fails ends the server; before, the App hung with the
+  audit log held until it was stopped (ADR 0014, 0.52.0-dev).
+- A request that outlives the stop's grace has its connection closed,
+  and the server waits one more grace for its handler before it releases
+  the audit log's lock; a handler that outlives that is logged
+  (ADR 0014, 0.52.0-dev).
 - The page names the provisioning records ("Creation of own user") and
   their decision `bootstrap` as "first start"; it read "first rules"
   (0.50.0-dev).
@@ -809,6 +821,14 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- Every file of the data directory — grants, journal of changes, rules,
+  preferences, registry baseline, own credential and the kill switch's
+  flag — is written to a temp file, synced, renamed into place, and its
+  directory synced after the rename. Temp files a killed write left
+  (one could hold the refresh token of ha-airlock's own user) are
+  removed when the store is opened at start. The audit log's lock is the
+  data directory's lock: nothing there is touched before it is taken.
+  No new dependency (ADR 0014, 0.52.0-dev).
 - `ha-airlock provision` beside a running server is refused, also when a
   credential is stored and it would have written nothing: the server
   holds the audit log (ADR 0013, 0.51.0-dev).

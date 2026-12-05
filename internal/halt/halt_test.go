@@ -25,7 +25,7 @@ func open(t *testing.T) (sw *halt.Switch, path, auditPath string, log *audit.Log
 	}
 	t.Cleanup(func() { _ = log.Close() })
 	path = filepath.Join(dir, "halted")
-	sw, err = halt.Open(path, log)
+	sw, err = halt.Open(context.Background(), path, log)
 	if err != nil {
 		t.Fatalf("open switch: %v", err)
 	}
@@ -69,7 +69,7 @@ func TestEngagedSwitchSurvivesARestart(t *testing.T) {
 		t.Fatalf("engage: %v", err)
 	}
 
-	again, err := halt.Open(path, log)
+	again, err := halt.Open(context.Background(), path, log)
 	if err != nil {
 		t.Fatalf("reopen: %v", err)
 	}
@@ -96,9 +96,112 @@ func (failingLog) Append(context.Context, audit.Entry) (audit.Receipt, error) {
 	return audit.Receipt{}, errors.New("disk full")
 }
 
+func (failingLog) Last(context.Context, string) (audit.Record, bool, error) {
+	return audit.Record{}, false, nil
+}
+
+func TestTheSwitchStaysEngagedWhenItsFlagIsLost(t *testing.T) {
+	t.Parallel()
+	sw, path, _, log := open(t)
+	if err := sw.Set(context.Background(), true, "admin"); err != nil {
+		t.Fatalf("engage: %v", err)
+	}
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := halt.Open(context.Background(), path, log)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if !again.Engaged() {
+		t.Fatal("the switch came back released although the audit log records it engaged")
+	}
+	if _, err := os.Stat(path); err != nil {
+		t.Fatalf("the flag was not stored again: %v", err)
+	}
+}
+
+func TestAFlagOutweighsARecordedRelease(t *testing.T) {
+	t.Parallel()
+	sw, path, _, log := open(t)
+	ctx := context.Background()
+	if err := sw.Set(ctx, true, "admin"); err != nil {
+		t.Fatalf("engage: %v", err)
+	}
+	if err := sw.Set(ctx, false, "admin"); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+	if err := os.WriteFile(path, []byte("engaged\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
+
+	again, err := halt.Open(ctx, path, log)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if !again.Engaged() {
+		t.Fatal("a flag file was overruled by the recorded release")
+	}
+}
+
+func TestAReleasedSwitchStartsReleased(t *testing.T) {
+	t.Parallel()
+	sw, path, _, log := open(t)
+	ctx := context.Background()
+	if err := sw.Set(ctx, true, "admin"); err != nil {
+		t.Fatalf("engage: %v", err)
+	}
+	if err := sw.Set(ctx, false, "admin"); err != nil {
+		t.Fatalf("release: %v", err)
+	}
+
+	again, err := halt.Open(ctx, path, log)
+	if err != nil {
+		t.Fatalf("reopen: %v", err)
+	}
+	if again.Engaged() {
+		t.Fatal("a released switch came back engaged")
+	}
+}
+
+// brokenLog cannot be read.
+type brokenLog struct{ failingLog }
+
+func (brokenLog) Last(context.Context, string) (audit.Record, bool, error) {
+	return audit.Record{}, false, errors.New("chain broken")
+}
+
+func TestASwitchWhoseLogCannotBeReadDoesNotOpen(t *testing.T) {
+	t.Parallel()
+	if _, err := halt.Open(context.Background(), filepath.Join(t.TempDir(), "halted"), brokenLog{}); err == nil {
+		t.Fatal("the switch opened without reading the audit log")
+	}
+}
+
+func TestALeftoverTempFileIsRemovedAtOpen(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	left, kept := filepath.Join(dir, ".halted-123"), filepath.Join(dir, ".halted-backup")
+	for _, p := range []string{left, kept} {
+		if err := os.WriteFile(p, []byte("x"), 0o600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := halt.Open(context.Background(), filepath.Join(dir, "halted"), failingLog{}); err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	if _, err := os.Stat(left); !errors.Is(err, os.ErrNotExist) {
+		t.Fatalf("the leftover temp file is still there: %v", err)
+	}
+	if _, err := os.Stat(kept); err != nil {
+		t.Fatalf("a file that is not a temp file was removed: %v", err)
+	}
+}
+
 func TestEngagingWorksWithoutTheAuditLogAndReleasingDoesNot(t *testing.T) {
 	t.Parallel()
-	sw, err := halt.Open(filepath.Join(t.TempDir(), "halted"), failingLog{})
+	sw, err := halt.Open(context.Background(), filepath.Join(t.TempDir(), "halted"), failingLog{})
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}

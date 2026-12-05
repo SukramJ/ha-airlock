@@ -140,6 +140,13 @@ App the file is `/data/audit.jsonl`.
 The file is created readable and writable by its owner only, and every line
 is flushed to stable storage before the append returns.
 
+The server also reads the log at start. The last `kill_switch` record
+(decision `engaged` or `released`, `approver` the Home Assistant user who
+pressed) decides with the flag file `/data/halted` whether the kill switch
+starts engaged: either one saying engaged is enough, so a lost flag does
+not release the switch
+([ADR 0014](adr/0014-the-audit-lock-is-the-data-directorys-lock.md)).
+
 ## One writer
 
 One ha-airlock process appends to a log

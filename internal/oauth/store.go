@@ -22,12 +22,12 @@ import (
 	"fmt"
 	"net/url"
 	"os"
-	"path/filepath"
 	"sort"
 	"sync"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/datafile"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -161,6 +161,9 @@ type Store struct {
 	access  map[string]*access
 }
 
+// grantsTemp is the pattern of the grants' temp file.
+const grantsTemp = ".grants-*"
+
 // Open loads the grants stored at path, or starts empty if the file does
 // not exist. Parked requests, codes and access tokens are not stored: they
 // are short-lived, and a client whose access token is gone uses its refresh
@@ -170,6 +173,12 @@ func Open(path string, log Appender) (*Store, error) {
 		path: path, audit: log, now: time.Now,
 		grants: map[string]*Grant{}, pending: map[string]*Pending{},
 		codes: map[string]*code{}, access: map[string]*access{},
+	}
+	// A write killed between its temp file and the rename left the temp
+	// file, a copy of the grants. Removing it is safe because Open runs
+	// under the data directory's lock (ADR 0014).
+	if err := datafile.Sweep(path, grantsTemp); err != nil {
+		return nil, fmt.Errorf("oauth: remove leftover temp files: %w", err)
 	}
 	data, err := os.ReadFile(path) //nolint:gosec // the path is the operator's configuration, not client input
 	if errors.Is(err, os.ErrNotExist) {
@@ -500,27 +509,7 @@ func (s *Store) saveLocked() error {
 	if err != nil {
 		return fmt.Errorf("oauth: store grants: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(s.path), ".grants-*")
-	if err != nil {
-		return fmt.Errorf("oauth: store grants: %w", err)
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("oauth: store grants: %w", err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("oauth: store grants: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("oauth: store grants: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("oauth: store grants: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), s.path); err != nil {
+	if err := datafile.Write(s.path, grantsTemp, data); err != nil {
 		return fmt.Errorf("oauth: store grants: %w", err)
 	}
 	return nil

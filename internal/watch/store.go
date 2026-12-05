@@ -11,9 +11,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"time"
 
+	"github.com/SukramJ/ha-airlock/internal/datafile"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -27,6 +27,10 @@ const maxFile = 64 << 20
 // fileVersion is the shape of the baseline file. A file of another shape
 // is unreadable, never taken for an empty baseline.
 const fileVersion = 1
+
+// baselineTemp names the temp file a write of the baseline goes through,
+// and what Open sweeps after a killed write.
+const baselineTemp = ".registry-baseline-*"
 
 // record is what the baseline holds of one entity: what a selector reads
 // of it and what deciding a call that names it reads besides, and the id
@@ -151,27 +155,7 @@ func save(path string, f *file) error {
 	if err != nil {
 		return fmt.Errorf("encode the baseline: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".registry-baseline-*")
-	if err != nil {
-		return fmt.Errorf("write the baseline: %w", err)
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write the baseline: %w", err)
-	}
-	if _, err := tmp.Write(append(data, '\n')); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write the baseline: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("write the baseline: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("write the baseline: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := datafile.Write(path, baselineTemp, append(data, '\n')); err != nil {
 		return fmt.Errorf("write the baseline: %w", err)
 	}
 	return nil
