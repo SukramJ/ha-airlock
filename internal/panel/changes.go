@@ -56,9 +56,12 @@ type ChangeView struct {
 	NameAfter  string `json:"name_after,omitempty"`
 	Note       string `json:"note,omitempty"`
 	// Creation and Deletion say that one of the two states is absent.
-	Creation bool        `json:"creation"`
-	Deletion bool        `json:"deletion"`
-	Rows     []ChangeRow `json:"rows"`
+	Creation bool `json:"creation"`
+	Deletion bool `json:"deletion"`
+	// UndoEmpties says that an undo of the change leaves an empty
+	// configuration where there was none (catalog.UndoEmpties).
+	UndoEmpties bool        `json:"undo_empties,omitempty"`
+	Rows        []ChangeRow `json:"rows"`
 	// Attached is what Home Assistant keeps beside an object a deletion
 	// removes and gives back on an undo, field by field, each value as
 	// the JSON it is; Referrers are the entities that name the object.
@@ -92,6 +95,7 @@ func viewOf(d *approval.Difference) *ChangeView {
 	v := &ChangeView{
 		Kind: d.Kind, Object: d.Object, Name: d.Name,
 		Creation: len(d.Before) == 0, Deletion: len(d.After) == 0,
+		UndoEmpties: catalog.UndoEmpties(catalog.Kind(d.Kind), d.Before, d.After),
 	}
 	v.Referrers = d.Referrers
 	if fields, ok := fieldsOf(d.Attached); ok {
@@ -150,7 +154,17 @@ func nameOf(kind string, state json.RawMessage) (string, bool) {
 	case catalog.KindScript, catalog.KindAutomation:
 		key = "alias"
 	case catalog.KindDashboard:
-		return "", true
+		// A dashboard's state holds its panel under dashboard
+		// (content.DashboardState); its title is its name.
+		var held struct {
+			Dashboard struct {
+				Title string `json:"title"`
+			} `json:"dashboard"`
+		}
+		if json.Unmarshal(state, &held) != nil {
+			return "", true
+		}
+		return held.Dashboard.Title, true
 	default:
 		return "", false
 	}

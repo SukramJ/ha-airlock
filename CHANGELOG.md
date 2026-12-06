@@ -612,6 +612,10 @@ All notable changes to ha-airlock are recorded here. The format follows
   sidebar page's "what acts" card decides a written dashboard like a
   repeated write of it. See `docs/changing-configuration.md`,
   *Dashboards*.
+- The sidebar page names a dashboard by its title on the changes and the
+  "what acts" card, and an undo that cannot give back what was before
+  says so before its second press: a save over a dashboard Home
+  Assistant held no views for is undone by empty views (0.56.0-dev).
 
 ### Security
 
@@ -682,6 +686,9 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- A `dashboard_get` whose views ha-airlock could not read was withheld
+  with the audit reason "the dashboard is not a JSON object"; the record
+  now names why the stored views were refused and where (0.56.0-dev).
 - A change that went to Home Assistant and got no answer — a timeout, a
   broken connection, a stop that cut the call — was recorded `error:`
   and, for an area, a label, the entity registry or a helper update or

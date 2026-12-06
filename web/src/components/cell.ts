@@ -77,12 +77,15 @@ export const undoStyles = css`
 // An undo the page offers: the change, the object it names in the page's
 // words (undoObject), and whether
 // the change created that object, undefined where the card cannot tell.
+// empties says the undo leaves an empty configuration where there was
+// none, as the server said it (undo_empties).
 // busy is the change an undo waits for, confirm the one waiting for its
 // second press; press is both presses, cancel drops the first.
 export interface Undo {
   id: string;
   what: string;
   creation: boolean;
+  empties?: boolean;
   busy: string;
   confirm: string;
   press: () => void;
@@ -101,7 +104,9 @@ export function renderUndo(u: Undo) {
   }
   const effect = u.creation
     ? t("changes.undo.deletes", { what: u.what })
-    : t("changes.undo.restores", { what: u.what });
+    : u.empties
+      ? t("changes.undo.empties", { what: u.what })
+      : t("changes.undo.restores", { what: u.what });
   return html`<p class="confirm" role="alert">${effect}</p>
     <button class="danger" ?disabled=${u.busy !== ""} @click=${u.press}>${t("changes.button.undo_confirm")}</button>
     <button class="plain" @click=${u.cancel}>${t("common.cancel")}</button>`;

@@ -64,6 +64,26 @@ const dashboardStorage = "storage"
 // ADR 0017, decision 11).
 var emptyDashboard = json.RawMessage(`{"views":[]}`)
 
+// UndoEmpties says that an undo of a change from before to after saves
+// emptyDashboard: a dashboard's configuration was absent before and is
+// there after, so the undo cannot give back what was before (ADR 0017,
+// decision 8). It is false for every other change, a creation and a
+// deletion included, whose undo deletes or creates the whole dashboard.
+func UndoEmpties(kind Kind, before, after json.RawMessage) bool {
+	if kind != KindDashboard || len(before) == 0 || len(after) == 0 {
+		return false
+	}
+	was, err := decodeDashboardState(before)
+	if err != nil {
+		return false
+	}
+	is, err := decodeDashboardState(after)
+	if err != nil {
+		return false
+	}
+	return string(was.Config) == "null" && string(is.Config) != "null"
+}
+
 const dashboardURLPathSchema = `"url_path": {"type": "string", "pattern": "^[a-z0-9]+(-[a-z0-9]+)*$", "maxLength": 64, ` +
 	`"description": "The dashboard's URL path as dashboard_list gives it, for example airlock-energy."}`
 

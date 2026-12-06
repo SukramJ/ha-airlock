@@ -285,7 +285,8 @@ weakness*).
 
 Undo of a save writes the earlier views back; where the dashboard had
 none, it saves empty views, not the dashboard Home Assistant would
-generate from every entity. Undo of a change of the fields sends the
+generate from every entity; the page says so before the undo's second
+press. Undo of a change of the fields sends the
 earlier fields, undo of a creation deletes the dashboard, and undo of a
 deletion creates it again under its URL path with its views; it is
 refused while another dashboard holds that path. Each undo is refused

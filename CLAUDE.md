@@ -46,7 +46,7 @@ Assistant App: one container beside Core.
   ha-airlock wrote that acts against the rules of today (ADR 0008,
   step 6), and what a change in Home Assistant's registries opened
   under the rules (ADR 0007, step 7). Not built:
-  the page's dashboard notes (ADR 0017, PR 4), any tier above R2. Other
+  any tier above R2. Other
   commands: `probe`, `provision`, `audit verify`.
 
 Every tool call passes one chain, in this order:
