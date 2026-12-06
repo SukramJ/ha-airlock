@@ -405,8 +405,13 @@ func TestServedDashboardGetWithholdsWhatItCannotRead(t *testing.T) {
 			if strings.Contains(r.auditText(t), "canary") {
 				t.Error("the audit log holds the withheld value")
 			}
-			if decision, _, _ := r.lastRecord(t, "dashboard_get"); decision != "allow" {
+			decision, _, result := r.lastRecord(t, "dashboard_get")
+			if decision != "allow" {
 				t.Errorf("the read was decided %q", decision)
+			}
+			// The record names why, at the place the check refused.
+			if name == "custom card" && !strings.Contains(result, "config.views[0].cards[0].type") {
+				t.Errorf("the record does not name the refused place: %s", result)
 			}
 		})
 	}

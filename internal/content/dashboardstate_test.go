@@ -92,3 +92,28 @@ func TestDashboardViewPassesTheClientsFormOnly(t *testing.T) {
 		t.Error("a custom card was given back")
 	}
 }
+
+// A stored configuration the read cannot give back in the client's form
+// reaches DashboardView as text: it is refused, and the refusal names why
+// the stored form was not read, at its place below config. The control: a
+// stored form that is readable, passed as text, is refused all the same.
+func TestDashboardViewRefusesTheStoredFormAsTextWithItsReason(t *testing.T) {
+	asText := func(stored string) json.RawMessage {
+		text, err := json.Marshal(stored)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return json.RawMessage(`{"dashboard":{"url_path":"airlock-energy","title":"Energy","show_in_sidebar":true,"require_admin":false},"config":` + string(text) + `}`)
+	}
+	_, refusal := DashboardView(asText(`{"views":[{"type":"masonry","cards":[{"type":"custom:x"}]}]}`))
+	if refusal == nil || refusal.Place != "config.views[0].cards[0].type" {
+		t.Errorf("a custom card as text: %v, want a refusal at config.views[0].cards[0].type", refusal)
+	}
+	stored, _, r := DashboardConfig(json.RawMessage(plainDashboard))
+	if r != nil {
+		t.Fatal(r)
+	}
+	if _, refusal := DashboardView(asText(string(stored))); refusal == nil || refusal.Place != "config" {
+		t.Errorf("control: a readable stored form as text: %v, want a refusal at config", refusal)
+	}
+}
