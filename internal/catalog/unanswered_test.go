@@ -112,3 +112,41 @@ func toolNamed(t *testing.T, name string) catalog.Tool {
 	t.Fatalf("no tool %s", name)
 	return catalog.Tool{}
 }
+
+// A helper create whose answer is lost and whose list then holds no new
+// helper stored nothing: its error says the write was not made, so that the
+// gate records an error, not an unknown outcome. The control: a new helper
+// as asked for is the create's, unconfirmed under its id.
+func TestAHelperCreateThatStoredNothingIsNotWritten(t *testing.T) {
+	t.Parallel()
+	lost := errors.New("read answer to input_boolean/create: context deadline exceeded")
+	guests := map[string]any{"id": "guests", "name": "Guests"}
+	tool := toolNamed(t, "input_boolean_create")
+	for name, row := range map[string]struct {
+		after   []map[string]any
+		written bool
+	}{
+		"nothing stored":      {[]map[string]any{}, false},
+		"stored as asked for": {[]map[string]any{guests}, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			core := &listsCore{lists: [][]map[string]any{{}, row.after}, create: lost}
+			plan, err := tool.Plan(context.Background(), core, json.RawMessage(`{"name":"Guests"}`))
+			if err != nil {
+				t.Fatal(err)
+			}
+			_, _, err = plan.Apply(context.Background(), core)
+			var notWritten *catalog.NotWritten
+			var unconfirmed *catalog.Unconfirmed
+			switch {
+			case !errors.Is(err, lost):
+				t.Fatalf("the create's own error is not kept: %v", err)
+			case row.written && (!errors.As(err, &unconfirmed) || unconfirmed.Key != "guests" || errors.As(err, &notWritten)):
+				t.Fatalf("a create that stored its helper: %v", err)
+			case !row.written && !errors.As(err, &notWritten):
+				t.Fatalf("a create that stored nothing is not NotWritten: %v", err)
+			}
+		})
+	}
+}

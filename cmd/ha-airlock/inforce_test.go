@@ -74,7 +74,9 @@ func (r *running) lastRecord(t *testing.T, tool string) (decision string, rules 
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
 			t.Fatal(err)
 		}
-		if rec := rec.Entry; rec.Event == "tool_call" && rec.Tool == tool {
+		// A tool call's record is tool_call, or outcome_unknown where its
+		// write got no answer (ADR 0016).
+		if rec := rec.Entry; (rec.Event == "tool_call" || rec.Event == "outcome_unknown") && rec.Tool == tool {
 			decision, rules, result, found = rec.Decision, rec.Rules, rec.Result, true
 		}
 	}

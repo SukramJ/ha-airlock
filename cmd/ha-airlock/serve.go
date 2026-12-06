@@ -320,6 +320,23 @@ func closeLeftOpen(ctx context.Context, auditLog *audit.Log, logger *slog.Logger
 	return nil
 }
 
+// unconfirmLeftOpen notes as unconfirmed every change in the journal
+// whose intent the audit log holds closed as unknown and that was never
+// settled as failed: it may have been made, so it stays standing and
+// undoable, never read as made (ADR 0016, decision 9). It reads every
+// intent closed as unknown, not only those closeLeftOpen closed now, so
+// that a start that failed after closing them is made good by the next.
+func unconfirmLeftOpen(ctx context.Context, auditLog *audit.Log, journal *changes.Journal, logger *slog.Logger) error {
+	noted, err := journal.UnconfirmUnknown(ctx, auditLog.ClosedUnknown(), "the server stopped before the outcome was recorded")
+	if err != nil {
+		return fmt.Errorf("note the changes whose outcome is unknown: %w", err)
+	}
+	for _, id := range noted {
+		logger.WarnContext(ctx, "a change made before this start has no known outcome; it is kept as unconfirmed", slog.String("change", id))
+	}
+	return nil
+}
+
 // newApp builds the server from its parts. This is the composition root:
 // the only place where the gate is given its rules and its audit log, and
 // the only place where a handler is given a listener's trust.
@@ -379,6 +396,9 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		return nil, err
 	}
 	store, killSwitch, journal, ruleSet := st.grants, st.halt, st.journal, st.rules
+	if err := unconfirmLeftOpen(ctx, auditLog, journal, logger); err != nil {
+		return nil, err
+	}
 	core := provision.NewCore(coreURL, cred)
 	notice := approvalNotice(core, logger)
 	// Waiting requests are kept in memory only: after a restart none

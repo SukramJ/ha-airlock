@@ -93,8 +93,12 @@ The third was recorded as the second:
    before repeating it.
 4. **R2.** A plain `Apply` error with an unanswered write is kept as an
    `Unconfirmed` change: journalled `unconfirmed`, standing, and
-   undoable. An undo of a write that did not land finds the object other
-   than the change left it and is refused (`gate.go:98`). An
+   undoable. The state after is read back on a context of its own; an
+   undo compares against what was read. Where the write did not land and
+   the read-back succeeded, the journal holds the state before as the
+   state left, and the undo writes it over itself, harmless. Where the
+   read-back failed too, the undo finds the object other than the change
+   asked for and is refused (`gate.go:98`). An
    `Unconfirmed` that comes from an unanswered write is recorded the same
    way: event `outcome_unknown`, result `unknown: <reason><notes>; change
    <id>`. An `Unconfirmed` after an answered write (an entity that has not
@@ -105,7 +109,9 @@ The third was recorded as the second:
    `unknown: change <id>: <reason>`, not `change_undo_failed` with
    `error:`. The journal does not mark the change undone. The creation's
    own record and the client's message then say that the take-back got
-   no answer and may have been made, not that it was not made.
+   no answer and may have been made, not that it was not made. A
+   creation whose own answer was lost and that is read back as a
+   restored entry is `outcome_unknown` too, whatever its take-back does.
 6. **The cause is named.** `hacore`'s `ctxErr` wraps the context's error
    with `context.Cause` when the two differ: `… context canceled: the
    server is stopping`. The gate does not import `mcpserver` and does
@@ -190,13 +196,17 @@ The third was recorded as the second:
   (`docs/audit-log.md`, "Checking a log"): it is true that its outcome is
   not known.
 - A change whose answer was lost is listed as made, unconfirmed. If it
-  did not land, its undo is refused because Home Assistant holds other
-  than the change left; the owner sees both on the page. A registry
+  did not land, its undo writes back what Home Assistant already holds,
+  or, where nothing could be read back, is refused; the owner sees both
+  on the page. A registry
   creation whose answer was lost has no object and no key on record, so
   its undo cannot name it (unverified; the plan names it).
 - An undo whose answer was lost leaves the change not undone in the
   journal while Home Assistant may hold its state before; a further undo
   is then refused. The record says unknown.
+- A tool that sends an undeclared request after a lost write is still
+  journalled failed: the undeclared request is a defect of ha-airlock and
+  its refusal wins (`gate.go`, the violation branch of `write`).
 - The read-back after a successful creation can keep the gate's tail up
   to three more timeouts after a stop (the state read back, the registry
   entry read back, a take-back); such a tail ends at the next start in

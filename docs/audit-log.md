@@ -51,14 +51,24 @@ App the file is `/data/audit.jsonl`.
   (`intent`). An outcome's `result` is cut at 64 KiB, marked `(cut)`;
   the log refuses an intent whose fields beside the arguments exceed
   1 MiB, so that every intent can be closed.
+- An outcome with the event `outcome_unknown` and a result `unknown: …`
+  closes a write whose outcome is not known: it went to Home Assistant
+  and no answer came, so it may have been carried out (ADR 0016). The
+  server appends it when a write's answer is lost — the call's deadline,
+  a broken connection, or a stop that cut the call (the result then
+  names "the server is stopping"). `error: …` means Home Assistant
+  refused the write, or it was never sent. A change whose answer was
+  lost is kept in the journal as not confirmed, and can be undone; an
+  undo whose answer was lost is an `outcome_unknown` too.
 - An announcement without an outcome means the server stopped between
   the two. When the server (`ha-airlock serve`) starts again, before it
   writes or serves anything else, it appends for each one a record with the event
   `outcome_unknown` that names it: the write was announced, and what
-  became of it is not known. It is a finding, not a broken log; the
-  server starts on it. A stop is one way there: a write still running
-  when the stop closes the connections is ended, and is usually closed
-  with an `error: …` outcome before the server exits; only a write that
+  became of it is not known. A change in the journal whose announcement
+  was closed so is listed as not confirmed. It is a finding, not a
+  broken log; the server starts on it. A stop is one way there: a write
+  still running when the stop closes the connections is ended, and is
+  closed with its outcome before the server exits; only a write that
   does not end in time is left open (ADR 0015).
 - `omitted` counts the items the owner's rules left out of a list; the
   `decision` of such a call is `filtered`. Which items were left out is
@@ -176,7 +186,8 @@ ha-airlock audit verify /path/to/audit.jsonl
 prints `ok: N records, head H` and exits with status 0, or names the first
 line that does not fit and exits with status 1. A log whose chain holds
 but that records writes without a known outcome — closed as
-`outcome_unknown` at a start, or still open — prints `chain holds: N
+`outcome_unknown`, because no answer came or at a start, or still
+open — prints `chain holds: N
 records, head H; writes without a known outcome: closed as unknown …;
 still open …` with their sequence numbers and exits with status 3. On a
 running server an announcement may still be open because its write is

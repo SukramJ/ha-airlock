@@ -943,8 +943,8 @@ const unansweredWait = 10 * time.Second
 // list holds now, under an id not held before, whose stored fields are
 // every field asked for, is the one the create added: it is kept made and
 // unconfirmed under that id, which made takes for the read-back and the
-// state after. Where the list holds no new helper, nothing was stored and
-// err stands. Where it cannot be read, or the new helpers are not exactly
+// state after. Where the list holds no new helper, nothing was stored:
+// NotWritten. Where it cannot be read, or the new helpers are not exactly
 // one that matches, the create may have been made under an id that cannot
 // be told, and claiming another's helper would let an undo delete it:
 // unconfirmed, without a key. A field Core stores in another form than it
@@ -983,7 +983,7 @@ func (d helperDomain) unanswered(ctx context.Context, core Core, state map[strin
 	}
 	switch {
 	case added == 0:
-		return err
+		return &NotWritten{Err: err}
 	case matched == "":
 		return &Unconfirmed{Err: fmt.Errorf("%w; a new %s is stored, none as asked for", err, d.noun.English)}
 	}

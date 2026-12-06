@@ -11,8 +11,10 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/httptrace"
 	"net/url"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 )
@@ -79,20 +81,32 @@ func NewREST(baseURL, token string) *REST {
 // Do sends one request and decodes the answer into out, which may be nil.
 // path is a declared path; key is set into its KeySegment (ExpandPath).
 // body, if not nil, is sent as JSON.
+//
+// An error marked ErrNotSent is one of a request that never reached Core:
+// a body that does not encode, a request that cannot be built, or a
+// transport error before the request's headers were written, before
+// which Core has nothing to act on. Any other error leaves open whether
+// Core acted on it.
 func (r *REST) Do(ctx context.Context, method, path, key string, body, out any) error { //nolint:revive // body and out are endpoint-specific JSON: any is the encoding/json contract
 	target := ExpandPath(path, key)
 	var payload io.Reader
 	if body != nil {
 		data, err := json.Marshal(body)
 		if err != nil {
-			return fmt.Errorf("encode %s %s: %w", method, path, err)
+			return fmt.Errorf("encode %s %s: %w: %w", method, path, ErrNotSent, err)
 		}
 		payload = bytes.NewReader(data)
 	}
 	req, err := http.NewRequestWithContext(ctx, method, r.baseURL+target, payload)
 	if err != nil {
-		return fmt.Errorf("build %s %s: %w", method, path, err)
+		return fmt.Errorf("build %s %s: %w: %w", method, path, ErrNotSent, err)
 	}
+	// Set by the transport, on its own goroutine, once the headers are
+	// written; read after client.Do has returned.
+	var wrote atomic.Bool
+	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteHeaders: func() { wrote.Store(true) },
+	}))
 	req.Header.Set("Authorization", "Bearer "+r.token)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
@@ -103,6 +117,9 @@ func (r *REST) Do(ctx context.Context, method, path, key string, body, out any) 
 		var urlErr *url.Error
 		if errors.As(err, &urlErr) {
 			err = urlErr.Err
+		}
+		if !wrote.Load() {
+			return fmt.Errorf("%s %s: %w: %w", method, target, ErrNotSent, ctxErr(ctx, err))
 		}
 		return fmt.Errorf("%s %s: %w", method, target, ctxErr(ctx, err))
 	}

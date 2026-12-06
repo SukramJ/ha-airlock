@@ -148,9 +148,9 @@ export const de: Record<keyof typeof en, string> = {
   "audit.mark.outcome": "angekündigt als Eintrag {seq}",
   "audit.unknown.title": "Der Ausgang eines Schreibvorgangs ist unbekannt.",
   "audit.unknown.one":
-    "{count} Schreibvorgang wurde angekündigt, sein Ausgang ist unbekannt: Der Server hat angehalten, bevor er ihn festhalten konnte. Prüfe in Home Assistant, ob er ausgeführt wurde.",
+    "{count} Schreibvorgang wurde angekündigt, sein Ausgang ist unbekannt: Home Assistant hat nicht geantwortet, oder der Server hat angehalten, bevor er ihn festhalten konnte. Prüfe in Home Assistant, ob er ausgeführt wurde.",
   "audit.unknown.other":
-    "{count} Schreibvorgänge wurden angekündigt, ihr Ausgang ist unbekannt: Der Server hat angehalten, bevor er sie festhalten konnte. Prüfe in Home Assistant, ob sie ausgeführt wurden.",
+    "{count} Schreibvorgänge wurden angekündigt, ihr Ausgang ist unbekannt: Home Assistant hat nicht geantwortet, oder der Server hat angehalten, bevor er sie festhalten konnte. Prüfe in Home Assistant, ob sie ausgeführt wurden.",
   "audit.unknown.link": "Diese Einträge zeigen",
   "audit.open.one": "{count} Schreibvorgang ist angekündigt und hat noch keinen Ausgang: Eintrag {records}.",
   "audit.open.other": "{count} Schreibvorgänge sind angekündigt und haben noch keinen Ausgang: Einträge {records}.",

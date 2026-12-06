@@ -8,6 +8,9 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-06 | ADR 0016 | Fable's low: an undeclared request after a lost write stays journalled failed (a defect of ha-airlock, its refusal wins); not changed | by default (recommendation) | ADR 0016, Consequences |
+| 2026-12-06 | ADR 0016 | Fable's medium: a creation whose answer was lost and that is read back as restored is `outcome_unknown`, whatever the take-back does | by default (recommendation) | ADR 0016, decision 5 |
+| 2026-12-06 | ADR 0016 | Guard's finding: an undo of a lost write that did not land and was read back writes the state before over itself, not refused; accepted and the ADR corrected | by default (recommendation) | ADR 0016, decision 4 |
 | 2026-12-06 | ADR 0016 | The pointer to 0016 is in the ADR index, not in the landed 0015 (`docs/adr/README.md`: a landed ADR is not edited) | by default (recommendation) | [ADR 0016](../docs/adr/0016-a-write-whose-answer-is-lost-is-recorded-as-unknown.md) |
 | 2026-12-06 | ADR 0016 | An undo or take-back whose answer is lost is `outcome_unknown`, the journal does not mark it undone | by default (recommendation) | ADR 0016, decision 5 |
 | 2026-12-06 | ADR 0016 | An answer that came but could not be decoded counts as unknown (claims less) | by default (recommendation) | ADR 0016, decision 1 |

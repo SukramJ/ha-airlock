@@ -16,6 +16,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 )
 
 // ErrUndeclared is what a confined connection answers for a request the
@@ -62,8 +63,9 @@ type confined struct {
 	mu    sync.Mutex
 	first *UndeclaredError
 	// passed says whether a request went on to Core; ended, that the
-	// tool's turn with this connection is over.
-	passed, ended bool
+	// tool's turn with this connection is over; lost, that a request that
+	// writes went to Core and got no answer (ADR 0016).
+	passed, ended, lost bool
 }
 
 // The stages at which the gate hands a tool a connection.
@@ -120,13 +122,18 @@ func (c *confined) Call(ctx context.Context, command string, params, out any) er
 	if command == "call_service" && !aimsAt(sent, c.targets) {
 		return c.refuse(request + " (aimed at other than the decided entities)")
 	}
-	if err := c.open(request, readsOnly(command)); err != nil {
+	read := readsOnly(command)
+	if err := c.open(request, read); err != nil {
 		return err
 	}
+	var err error
 	if sent == nil {
-		return c.core.Call(ctx, command, nil, out)
+		err = c.core.Call(ctx, command, nil, out)
+	} else {
+		err = c.core.Call(ctx, command, sent, out)
 	}
-	return c.core.Call(ctx, command, sent, out)
+	c.answered(read, err)
+	return err
 }
 
 // Do passes a declared REST request on and refuses every other.
@@ -135,10 +142,38 @@ func (c *confined) Do(ctx context.Context, method, path, key string, body, out a
 	if !c.admits(func(e catalog.Endpoint) bool { return e.AdmitsREST(method, path, key) }) {
 		return c.refuse(request)
 	}
-	if err := c.open(request, method == http.MethodGet); err != nil {
+	read := method == http.MethodGet
+	if err := c.open(request, read); err != nil {
 		return err
 	}
-	return c.core.Do(ctx, method, path, key, body, out)
+	err := c.core.Do(ctx, method, path, key, body, out)
+	c.answered(read, err)
+	return err
+}
+
+// answered notes a write whose answer was lost: a request that writes,
+// went to Core, and ended in neither success, nor Core's refusal, nor an
+// error marked as never sent. A deadline, a stop that cut the call and a
+// broken connection are such endings; Core may have carried the write
+// out. An answer that came and could not be decoded counts too: the side
+// that claims less. The mark is the gate's, not the tool's, so that a
+// tool that does not classify its errors records unknown, never an error
+// (ADR 0016).
+func (c *confined) answered(read bool, err error) {
+	if read || err == nil || !lostAnswer(err) {
+		return
+	}
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	c.lost = true
+}
+
+// lostAnswer says whether err leaves open what Core did: it is not Core's
+// own answer, and not an error of a request that never left.
+func lostAnswer(err error) bool {
+	var command *hacore.CommandError
+	var status *hacore.StatusError
+	return !errors.As(err, &command) && !errors.As(err, &status) && !errors.Is(err, hacore.ErrNotSent)
 }
 
 // open lets a declared request through, unless the tool's turn is over or
@@ -192,6 +227,22 @@ func (c *confined) sentAny() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.passed
+}
+
+// unanswered says whether a request that writes went to Core and got no
+// answer (answered).
+func (c *confined) unanswered() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.lost
+}
+
+// unknown says whether err ends a write whose outcome is not known: a
+// write over conn went unanswered, and the tool did not find that nothing
+// was stored (catalog.NotWritten). A tool can only narrow the verdict.
+func unknown(conn *confined, err error) bool {
+	var notWritten *catalog.NotWritten
+	return err != nil && conn.unanswered() && !errors.As(err, &notWritten)
 }
 
 // targetKeys are the keys by which Core finds the entities a service acts

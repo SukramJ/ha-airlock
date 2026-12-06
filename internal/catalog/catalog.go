@@ -399,6 +399,20 @@ func (u *Unconfirmed) Error() string { return "written, but not confirmed: " + u
 
 func (u *Unconfirmed) Unwrap() error { return u.Err }
 
+// NotWritten is the error an Apply returns when a write got no answer and
+// the tool then looked and found that nothing was stored, such as a helper
+// create whose list holds no new helper. Without it the gate takes a write
+// whose answer was lost to be of unknown outcome (ADR 0016): a tool may
+// only narrow that verdict, and this is how it says the write was not
+// made.
+type NotWritten struct {
+	Err error
+}
+
+func (n *NotWritten) Error() string { return n.Err.Error() + "; nothing was stored" }
+
+func (n *NotWritten) Unwrap() error { return n.Err }
+
 // All returns the catalogue. The slice is new on every call; the catalogue
 // itself cannot be changed.
 func All() []Tool {

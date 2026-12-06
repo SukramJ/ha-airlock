@@ -62,7 +62,7 @@ func (c *Core) Listen(ctx context.Context, eventTypes []string, interval time.Du
 func (c *Core) Do(ctx context.Context, method, path, key string, body, out any) error { //nolint:revive // endpoint-specific JSON: any is the encoding/json contract
 	token, err := c.auth.accessToken(ctx, c.cred)
 	if err != nil {
-		return err
+		return fmt.Errorf("%w: %w", hacore.ErrNotSent, err)
 	}
 	return hacore.NewREST(c.auth.baseURL, token).Do(ctx, method, path, key, body, out)
 }
