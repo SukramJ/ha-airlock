@@ -598,6 +598,20 @@ All notable changes to ha-airlock are recorded here. The format follows
   leaves out the announcements, so the overview counts and shows each
   write once. An undo or a forget the audit log could not announce says
   on the page, in the reader's language, that nothing was changed.
+- Dashboards in R2 (ADR 0017, 0.55.0-dev): `dashboard_list` and
+  `dashboard_get` read them, `dashboard_create`, `dashboard_update`,
+  `dashboard_save` and `dashboard_delete` change them, each after the
+  owner's approval and with undo. A dashboard is selected only by a rule
+  over everything (`configure:dashboard`). ha-airlock writes three cards
+  (heading, tile, entities) and every action of them itself: none, or a
+  tap on a tile's icon that toggles its light, switch or input_boolean.
+  Every entity a dashboard shows is decided for `read`, one it toggles
+  for `control`; a dashboard ha-airlock cannot read whole is withheld on
+  read and never written over; the views are read again before a save
+  and nothing is written when they changed since the approval. The
+  sidebar page's "what acts" card decides a written dashboard like a
+  repeated write of it. See `docs/changing-configuration.md`,
+  *Dashboards*.
 
 ### Security
 
@@ -659,6 +673,12 @@ All notable changes to ha-airlock are recorded here. The format follows
   takes away control of every YAML entity without a `unique_id`,
   harmless ones included; give it one. Generic thermostats and
   hygrostats are refused as `forwards` (ADR 0011, 0.45.0-dev).
+- No tool reaches a dashboard's resources (ADR 0017, decision 7): the
+  commands `lovelace/resources*` are on the floor no declaration passes,
+  the list included, whose first call can import resources from the
+  default dashboard. A dashboard defined in YAML is listed and its
+  configuration never requested: Home Assistant resolves `!secret` when
+  it reads one.
 
 ### Fixed
 

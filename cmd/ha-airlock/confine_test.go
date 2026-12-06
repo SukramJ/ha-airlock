@@ -154,6 +154,14 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		"timer":          {"name": "Tea", "duration": "0:05:00"},
 	}
 	switch {
+	case tool.Name == "dashboard_create":
+		return map[string]any{"url_path": "airlock-new", "title": "New", "config": dashboardHeading}
+	case tool.Name == "dashboard_save":
+		return map[string]any{"url_path": "airlock-energy", "config": dashboardHeading}
+	case tool.Name == "dashboard_update":
+		return map[string]any{"url_path": "airlock-energy", "title": "Power"}
+	case strings.HasPrefix(tool.Name, "dashboard_") && tool.Subjects.Source == catalog.SourceNamed:
+		return map[string]any{"url_path": "airlock-energy"}
 	case tool.Name == "scene_get":
 		return map[string]any{"entity_id": "scene.evening"}
 	case tool.Name == "scene_create":
@@ -238,7 +246,7 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.Mu.Unlock()
 			r.setRules(t, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
 				opens("label", everything), opens("entity", everything), opens("scene", everything), opens("script", everything),
-				opens("automation", everything))
+				opens("automation", everything), opens("dashboard", everything))
 			accessToken := r.authorize(t, "local")
 
 			driven := 0

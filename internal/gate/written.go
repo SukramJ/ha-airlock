@@ -293,7 +293,12 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 		// What an undo would find, by the undo's own check: the card and
 		// the undo cannot disagree on whether the object is as left.
 		plan, _, err := g.undoPlan(ctx, read.core, c)
+		dashboard := catalog.Kind(c.Kind) == catalog.KindDashboard
 		switch {
+		case errors.Is(err, ErrGone) && dashboard:
+			// A dashboard is no entity: one Core no longer lists is gone,
+			// and no registry is asked about it.
+			continue
 		case errors.Is(err, ErrGone):
 			// The editor's file no longer holds the object. That alone does
 			// not say Core runs it no more: Core loads every automation,
@@ -330,7 +335,7 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 		read.open = append(read.open, writtenPending{at: len(read.items), caller: caller, named: named, refusal: refusal})
 		ids = append(ids, named.Control...)
 		ids = append(ids, named.Read...)
-		if item.Object != "" {
+		if item.Object != "" && !dashboard {
 			ids = append(ids, item.Object)
 		}
 		read.items = append(read.items, item)
@@ -425,6 +430,19 @@ func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, caller rul
 ) {
 	class := rules.Configure(item.Kind)
 	switch {
+	case catalog.Kind(item.Kind) == catalog.KindDashboard:
+		// A dashboard is decided as a repeated write of it is: by its
+		// url_path, which only a rule over all selects (ADR 0017).
+		v, unknown := appUnknown(g.app, class)
+		if !unknown {
+			v = Decide(set, caller, class, rules.TargetDashboard, snap, []string{item.Object}, func(id string) (rules.Target, *rules.Target, error) {
+				return resolve.Dashboard(id), nil, nil
+			})
+		}
+		if v.Refusal != "" {
+			flag(item, "", v)
+			return
+		}
 	case item.keyLost:
 		// The editor holds the object, but no entity stands for its key:
 		// Core has not set it up, and nothing can be asked about it. The

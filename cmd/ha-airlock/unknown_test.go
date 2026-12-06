@@ -39,6 +39,23 @@ type withholder struct {
 
 	mu   sync.Mutex
 	held []string
+	// only, when set, is the one command type that is held; every other
+	// write is answered.
+	only string
+}
+
+// holdOnly holds only the command type, from now on.
+func (w *withholder) holdOnly(command string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.only = command
+}
+
+// holds says whether a write of the command type is held now.
+func (w *withholder) holds(command string) bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.on.Load() && (w.only == "" || w.only == command)
 }
 
 // withholding puts a withholder in front of the home's Core: the server
@@ -97,7 +114,7 @@ func writes(raw []byte) bool {
 		return msg.Domain != "persistent_notification" && msg.Domain != "logbook"
 	}
 	verb := msg.Type[strings.LastIndex(msg.Type, "/")+1:]
-	return slices.Contains([]string{"create", "update", "delete", "remove"}, verb)
+	return slices.Contains([]string{"create", "update", "delete", "remove", "save"}, verb)
 }
 
 func (w *withholder) note(request string) {
@@ -186,7 +203,7 @@ func (w *withholder) websocket(rw http.ResponseWriter, r *http.Request) {
 				Service string `json:"service"`
 			}
 			_ = json.Unmarshal(msg, &cmd)
-			if w.on.Load() {
+			if w.holds(cmd.Type) {
 				dropped.Store(cmd.ID, true)
 			}
 			request := cmd.Type
@@ -269,6 +286,8 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 	home.CoreResults["config/label_registry/list"] = labels
 	home.CoreResults["get_config"] = metricConfig
 	home.CoreResults["get_states"] = "[" + strings.Join(states, ",") + "]"
+	home.Dashboards = map[string]string{"airlock-energy": energyDashboard}
+	home.DashboardConfigs = map[string]string{"airlock-energy": storedDeskTile(t)}
 }
 
 // unknownArgs is argsFor in unknownWorld: a script is created under a
@@ -289,6 +308,7 @@ func unknownArgs(tool *catalog.Tool) map[string]any {
 var unknownRules = []string{
 	readEverything, controlEverything, opens("helper", everything), opens("area", everything), opens("label", everything),
 	opens("entity", everything), opens("scene", everything), opens("script", everything), opens("automation", everything),
+	opens("dashboard", everything),
 }
 
 // reached calls the tool as argsFor says, approved on the page where it

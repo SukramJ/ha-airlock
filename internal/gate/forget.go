@@ -150,6 +150,11 @@ func goneBy(err error) error {
 // object the editor no longer holds is gone too. The caller bounds ctx by
 // the gate's timeout.
 func (g *Gate) entityHalf(ctx context.Context, core catalog.Core, change *changes.Change) error {
+	// A dashboard has no entity: the list that no longer holds it is the
+	// whole test.
+	if catalog.Kind(change.Kind) == catalog.KindDashboard {
+		return nil
+	}
 	item := Written{Kind: change.Kind, Object: change.Object, Key: change.Key}
 	read := &writtenRead{core: core}
 	if err := read.locate(ctx, &item); err != nil {

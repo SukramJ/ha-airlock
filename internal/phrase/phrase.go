@@ -367,12 +367,26 @@ const (
 	SceneDelete
 	ScriptDelete
 	AutomationDelete
+	// DashboardWrite is said for every write of a dashboard: who sees it
+	// once written and what its cards do (ADR 0017: lovelace/config has no
+	// require_admin, components/lovelace/websocket.py:130-146; a card's
+	// action runs on the viewer's connection,
+	// panels/lovelace/common/handle-action.ts:166-178 @eb666715ed2).
+	DashboardWrite
+	// DashboardDelete is said for a deletion of a dashboard: Core deletes
+	// its configuration with it (components/lovelace/__init__.py:193-195
+	// @7cabde12812), and the undo creates both again (ADR 0017,
+	// decision 11).
+	DashboardDelete
 )
 
 // Notes returns every note but None, for a check that each is said in
 // every language.
 func Notes() []Note {
-	return []Note{AreaFloorMoves, SceneWrite, ScriptWrite, AutomationWrite, SceneDelete, ScriptDelete, AutomationDelete}
+	return []Note{
+		AreaFloorMoves, SceneWrite, ScriptWrite, AutomationWrite, SceneDelete, ScriptDelete, AutomationDelete,
+		DashboardWrite, DashboardDelete,
+	}
 }
 
 // In renders the note in the language l; None renders empty.
@@ -419,6 +433,29 @@ func (n Note) In(l Language) string {
 			"progress are stopped; other automations keep running. automations.yaml is written anew: comments in it " +
 			"are lost, and automations without an id get one. Each entity below is switched or read by the " +
 			"automation; beside it is the rule that allowed that."
+	case DashboardWrite:
+		if l == German {
+			return "Einmal geschrieben, sieht jeder das Dashboard, der es in Home Assistant öffnet, ohne ha-airlock. " +
+				"„Nur für Administratoren“ blendet es nur in der Seitenleiste aus: seine Konfiguration kann jeder " +
+				"Benutzer lesen. ha-airlock hat jede Aktion der Karten selbst geschrieben: keine, oder das Umschalten " +
+				"der Entität einer Kachel beim Tippen auf ihr Symbol, das über die Verbindung des Betrachters läuft. " +
+				"Jede Entität unten wird vom Dashboard gezeigt oder geschaltet; neben ihr steht die Regel, die das " +
+				"zugelassen hat."
+		}
+		return "Once written, the dashboard is shown to everyone who opens it in Home Assistant, without ha-airlock. " +
+			"Administrators only hides it from the sidebar only: any user can read its configuration. ha-airlock " +
+			"wrote every action of its cards itself: none, or the toggle of a tile's entity on a tap on its icon, " +
+			"which runs on the viewer's connection. Each entity below is shown or switched by the dashboard; beside " +
+			"it is the rule that allowed that."
+	case DashboardDelete:
+		if l == German {
+			return "Gelöscht verschwindet das Dashboard mit seiner Konfiguration aus der Seitenleiste. Rückgängig " +
+				"machen legt es unter seinem URL-Pfad wieder an, mit seinen Feldern und seinen Ansichten. Jede " +
+				"Entität unten wird darin genannt; neben ihr steht die Regel, die das zugelassen hat."
+		}
+		return "Once deleted, the dashboard and its configuration are gone from the sidebar. An undo creates it " +
+			"again under its URL path, with its fields and its views. Each entity below is named by it; beside it " +
+			"is the rule that allowed that."
 	case SceneDelete, ScriptDelete, AutomationDelete:
 		return n.deletion(l)
 	case None:
