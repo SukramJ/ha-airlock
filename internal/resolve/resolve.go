@@ -454,6 +454,12 @@ func Floor(id string) rules.Target { return rules.Target{Kind: rules.TargetFloor
 // Label resolves a label; a rule selects it by its id alone.
 func Label(id string) rules.Target { return rules.Target{Kind: rules.TargetLabel, ID: id} }
 
+// Dashboard resolves a dashboard by its url_path; only a rule over all
+// selects it.
+func Dashboard(urlPath string) rules.Target {
+	return rules.Target{Kind: rules.TargetDashboard, ID: urlPath}
+}
+
 // ErrAppUnknown reports that the slug of ha-airlock's own App is not
 // known, so its boundary cannot be drawn.
 var ErrAppUnknown = errors.New("the slug of ha-airlock's own App is not known")

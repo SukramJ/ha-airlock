@@ -224,6 +224,9 @@ const (
 	TargetFloor
 	// TargetLabel is a label of the label registry.
 	TargetLabel
+	// TargetDashboard is a dashboard, by its url_path. No selector list
+	// reaches it: only a rule over all matches (ADR 0017, decision 2).
+	TargetDashboard
 )
 
 // Target is one subject of a call, resolved from the registries. The
@@ -231,7 +234,8 @@ const (
 // responsibility, as noted per field.
 type Target struct {
 	Kind TargetKind
-	// ID is the entity id, or the id of the area, floor or label.
+	// ID is the entity id, the id of the area, floor or label, or a
+	// dashboard's url_path.
 	// Empty for TargetNone.
 	ID string
 	// InRegistry says whether an entity has an entry in the entity
@@ -313,6 +317,9 @@ func listMatches(name string, ids []string, t Target) bool {
 		return name == "labels" && slices.Contains(ids, t.ID)
 	case TargetNone:
 		return name == "domains" && t.Creates != "" && slices.Contains(ids, t.Creates)
+	case TargetDashboard:
+		// No list reaches a dashboard; only a rule over all does.
+		return false
 	}
 	return false
 }

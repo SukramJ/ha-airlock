@@ -8,6 +8,8 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-06 | ADR 0017 | The card table composes as well as checks, in `internal/content` (`DashboardConfig` / `Dashboard`), not composed in `catalog`: one table for write, read, undo and the page; a stored form is read only when it is exactly what is composed. G3 moves to `internal/content` | by default (recommendation) | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D2, §4 G3 |
+| 2026-12-06 | ADR 0017 | Bounds of a dashboard (20 views, 20 sections, 50 cards, 50 rows, texts of 255, `mdi:` icons only, view paths as hyphenated words) are ha-airlock's, not Core's | by default (recommendation) | `internal/content/dashboard.go` |
 | 2026-12-06 | ADR 0017 | D4b: `CONCEPT.md` §4 names dashboard resources in the Never row (code every viewer's browser runs) | owner chose | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D4 |
 | 2026-12-06 | ADR 0017 | D1: six tools (R0 list/get; R2 create, update, save, delete), `rules.TargetDashboard` matched only by a rule over `all`; reverses ADR 0006's no create/delete | by default (recommendation) | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D1 |
 | 2026-12-06 | ADR 0017 | D2: closed card table (heading, tile, entities), the server writes every action key; display entities decided for `read`, `toggle` on light/switch/input_boolean for `control`; everything else refused | by default (recommendation) | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D2 |

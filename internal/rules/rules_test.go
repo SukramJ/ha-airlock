@@ -410,12 +410,13 @@ func TestSelectorsMatchRegistryObjectsOnlyByWhatTheyCarry(t *testing.T) {
 	label := rules.Target{Kind: rules.TargetLabel, ID: "lbl"}
 	creation := rules.Target{Kind: rules.TargetNone, Creates: "input_boolean"}
 	system := rules.Target{Kind: rules.TargetNone}
+	dashboard := rules.Target{Kind: rules.TargetDashboard, ID: "hallway"}
 	cases := []struct {
 		name     string
 		selector rules.Selector
 		want     map[string]bool
 	}{
-		{"all", rules.Selector{All: true}, map[string]bool{"area": true, "floor": true, "label": true, "creation": true, "system": true}},
+		{"all", rules.Selector{All: true}, map[string]bool{"area": true, "floor": true, "label": true, "creation": true, "system": true, "dashboard": true}},
 		{"area", rules.Selector{Areas: []string{"hallway"}}, map[string]bool{"area": true}},
 		{"floor", rules.Selector{Floors: []string{"ground"}}, map[string]bool{"area": true, "floor": true}},
 		{"label", rules.Selector{Labels: []string{"lbl"}}, map[string]bool{"area": true, "label": true}},
@@ -425,7 +426,7 @@ func TestSelectorsMatchRegistryObjectsOnlyByWhatTheyCarry(t *testing.T) {
 		{"device class", rules.Selector{DeviceClasses: []string{"hallway"}}, map[string]bool{}},
 		{"area and a domain", rules.Selector{Areas: []string{"hallway"}, Domains: []string{"light"}}, map[string]bool{}},
 	}
-	targets := map[string]rules.Target{"area": area, "floor": floor, "label": label, "creation": creation, "system": system}
+	targets := map[string]rules.Target{"area": area, "floor": floor, "label": label, "creation": creation, "system": system, "dashboard": dashboard}
 	for _, tc := range cases {
 		set := []rules.Rule{{
 			ID: "r", Name: "r", Enabled: true, Subject: tc.selector,

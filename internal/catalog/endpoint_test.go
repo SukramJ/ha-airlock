@@ -128,3 +128,19 @@ func TestEndpointsReadAsTheToolListShowsThem(t *testing.T) {
 		}
 	}
 }
+
+// TestNoEndpointDeclaresADashboardResourceCommand pins that no tool can
+// declare a command of a dashboard's resources, the list included: a
+// resource is code every viewer's browser runs (ADR 0017, decision 7).
+func TestNoEndpointDeclaresADashboardResourceCommand(t *testing.T) {
+	for _, command := range []string{"lovelace/resources", "lovelace/resources/create", "lovelace/resources/update", "lovelace/resources/delete"} {
+		if catalog.Command(command).Valid() {
+			t.Errorf("%s is valid", command)
+		}
+	}
+	for _, command := range []string{"lovelace/config", "lovelace/config/save", "lovelace/dashboards/list"} {
+		if !catalog.Command(command).Valid() {
+			t.Errorf("control: %s is not valid", command)
+		}
+	}
+}
