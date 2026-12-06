@@ -18,10 +18,11 @@ import (
 	"errors"
 	"fmt"
 	"os"
-	"path/filepath"
 	"slices"
 	"sync"
 	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/datafile"
 )
 
 // Keep is how many changes the journal holds. The oldest go first, except
@@ -196,6 +197,11 @@ type Journal struct {
 // journal.
 func Open(path string, now func() time.Time) (*Journal, error) {
 	j := &Journal{path: path, now: now, writing: map[string]bool{}}
+	// Leftovers of a killed write. Safe to remove: Open runs under the data
+	// directory's lock (ADR 0014), so no other process is writing them.
+	if err := datafile.Sweep(path, ".changes-*"); err != nil {
+		return nil, fmt.Errorf("changes: remove leftover temp files: %w", err)
+	}
 	data, err := os.ReadFile(path) //nolint:gosec // the path is the operator's configuration, not client input
 	if errors.Is(err, os.ErrNotExist) {
 		return j, nil
@@ -425,27 +431,7 @@ func (j *Journal) save(changes []Change) error {
 	if err != nil {
 		return fmt.Errorf("changes: write the journal: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(j.path), ".changes-*")
-	if err != nil {
-		return fmt.Errorf("changes: write the journal: %w", err)
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("changes: write the journal: %w", err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("changes: write the journal: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("changes: write the journal: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("changes: write the journal: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), j.path); err != nil {
+	if err := datafile.Write(j.path, ".changes-*", data); err != nil {
 		return fmt.Errorf("changes: write the journal: %w", err)
 	}
 	return nil

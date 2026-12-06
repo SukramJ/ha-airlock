@@ -31,6 +31,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/datafile"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
@@ -200,6 +201,11 @@ func Open(cfg Config) (*Watcher, error) {
 	}
 	cfg.Core = readOnly{cfg.Core}
 	w := &Watcher{cfg: cfg, pending: map[string]string{}, poke: make(chan struct{}, 1)}
+	// Leftovers of a killed write. Safe to remove: Open runs under the data
+	// directory's lock (ADR 0014), so no other process is writing them.
+	if err := datafile.Sweep(cfg.Path, baselineTemp); err != nil {
+		return nil, fmt.Errorf("watch: remove leftover temp files: %w", err)
+	}
 	f, err := load(cfg.Path)
 	switch {
 	case err != nil:

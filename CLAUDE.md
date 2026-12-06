@@ -241,6 +241,7 @@ ha-airlock/
 │   ├── catalog/         — the static tool catalogue: every tool, its tier, its endpoints
 │   ├── content/         — reads configuration that acts (a scene) and names its entities, or refuses it (ADR 0008); pure, no I/O
 │   ├── changes/         — the journal of configuration changes: the state before and after, kept for undo (ADR 0006)
+│   ├── datafile/        — writes a data-directory file complete or not at all, synced with its directory; removes what a killed write left (ADR 0014)
 │   ├── gate/            — the one enforcement point: identity, rules, tool, redaction, audit
 │   ├── halt/            — the kill switch: one persistent flag the gate obeys
 │   ├── hacore/          — client for Core's WebSocket and REST API (hacoretest: its stand-in for tests)

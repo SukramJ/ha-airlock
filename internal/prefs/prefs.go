@@ -13,8 +13,9 @@ import (
 	"fmt"
 	"io"
 	"os"
-	"path/filepath"
 	"sync"
+
+	"github.com/SukramJ/ha-airlock/internal/datafile"
 )
 
 // MaxFile bounds the file the store reads: a file this long was not
@@ -84,6 +85,11 @@ type file struct {
 // is noticed instead of being overwritten by the next choice.
 func Open(path string) (*Store, error) {
 	s := &Store{path: path, users: map[string]Preferences{}}
+	// Leftovers of a killed write. Safe to remove: Open runs under the data
+	// directory's lock (ADR 0014), so no other process is writing them.
+	if err := datafile.Sweep(path, ".preferences-*"); err != nil {
+		return nil, fmt.Errorf("preferences: remove leftover temp files: %w", err)
+	}
 	f, err := os.Open(path) //nolint:gosec // the path is the App's data directory, not client input
 	if errors.Is(err, os.ErrNotExist) {
 		return s, nil
@@ -152,27 +158,7 @@ func (s *Store) Set(user string, p Preferences) error {
 // save replaces the file: written beside it, synced, then renamed over it,
 // so that a crash leaves the old file or the new one.
 func save(path string, data []byte) error {
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".preferences-*")
-	if err != nil {
-		return fmt.Errorf("preferences: write the file: %w", err)
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("preferences: write the file: %w", err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("preferences: write the file: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("preferences: write the file: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("preferences: write the file: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := datafile.Write(path, ".preferences-*", data); err != nil {
 		return fmt.Errorf("preferences: write the file: %w", err)
 	}
 	return nil

@@ -120,7 +120,12 @@ Client Registration) cannot connect.
 The sidebar page has a kill switch, at the top of the page. **Halt all
 tool calls** makes ha-airlock refuse every tool call of every application at
 once, until you release it; **Release** asks for a second press. The state
-survives a restart of the App. Halting works even if it cannot be written to
+survives a restart of the App. It comes back engaged also when its flag
+file, `/data/halted`, was lost, as long as the audit log records it
+engaged: the flag is written again at start. Deleting `/data/halted` by
+hand therefore does not release it; release it on the page
+([ADR 0014](adr/0014-the-audit-lock-is-the-data-directorys-lock.md)).
+Halting works even if it cannot be written to
 the audit log; releasing does not, and the page then says the switch is
 still engaged. Both are recorded in the audit log with the Home Assistant
 user who pressed.

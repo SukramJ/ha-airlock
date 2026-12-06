@@ -32,11 +32,11 @@ import (
 	"fmt"
 	"log/slog"
 	"os"
-	"path/filepath"
 	"time"
 	"unicode/utf8"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/datafile"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
 )
 
@@ -104,6 +104,12 @@ type Config struct {
 func Ensure(ctx context.Context, cfg Config) (cred Credential, created bool, err error) {
 	if cfg.Audit == nil {
 		return Credential{}, false, ErrNoAuditLog
+	}
+	// A write killed between its temp file and the rename left the temp
+	// file, which holds the refresh token. Removing it is safe because
+	// Ensure runs under the data directory's lock (ADR 0014).
+	if err := datafile.Sweep(cfg.CredentialPath, credentialTemp); err != nil {
+		return Credential{}, false, fmt.Errorf("remove leftover credential files: %w", err)
 	}
 	core := newCoreAuth(cfg.CoreURL)
 
@@ -396,6 +402,9 @@ func loadCredential(path string) (Credential, error) {
 	return cred, nil
 }
 
+// credentialTemp is the pattern of the credential's temp file.
+const credentialTemp = ".credential-*" //nolint:gosec // a file name pattern, not a credential
+
 // storeCredential writes the credential so that the file is either complete
 // or absent, and readable by its owner only.
 func storeCredential(path string, cred Credential) error {
@@ -403,27 +412,7 @@ func storeCredential(path string, cred Credential) error {
 	if err != nil {
 		return fmt.Errorf("store credential: %w", err)
 	}
-	tmp, err := os.CreateTemp(filepath.Dir(path), ".credential-*")
-	if err != nil {
-		return fmt.Errorf("store credential: %w", err)
-	}
-	defer func() { _ = os.Remove(tmp.Name()) }()
-	if err := tmp.Chmod(0o600); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("store credential: %w", err)
-	}
-	if _, err := tmp.Write(data); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("store credential: %w", err)
-	}
-	if err := tmp.Sync(); err != nil {
-		_ = tmp.Close()
-		return fmt.Errorf("store credential: %w", err)
-	}
-	if err := tmp.Close(); err != nil {
-		return fmt.Errorf("store credential: %w", err)
-	}
-	if err := os.Rename(tmp.Name(), path); err != nil {
+	if err := datafile.Write(path, credentialTemp, data); err != nil {
 		return fmt.Errorf("store credential: %w", err)
 	}
 	return nil

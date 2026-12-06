@@ -50,6 +50,31 @@ func (e *environment) timeout() time.Duration {
 	return toolTimeout
 }
 
+// shutdownGrace is how long a stop waits for the requests in flight, and
+// then once more for those it cut. Both fit into the ten seconds the
+// Supervisor gives an App without a timeout of its own before it kills
+// it (supervisor@0097bc7 supervisor/apps/validate.py:558,
+// supervisor/docker/interface.py:573-574); config.yaml sets none.
+const shutdownGrace = 4 * time.Second
+
+// grace is the environment's shutdown grace, shutdownGrace where none is
+// set.
+func (e *environment) grace() time.Duration {
+	if e.shutdownGrace > 0 {
+		return e.shutdownGrace
+	}
+	return shutdownGrace
+}
+
+// listener opens a listening socket: env.listen where set, the network's
+// own otherwise.
+func (e *environment) listener(ctx context.Context, network, addr string) (net.Listener, error) {
+	if e.listen != nil {
+		return e.listen(ctx, network, addr)
+	}
+	return (&net.ListenConfig{}).Listen(ctx, network, addr)
+}
+
 // sweepEvery is how often expired approvals are looked for.
 const sweepEvery = 20 * time.Second
 
@@ -244,7 +269,7 @@ func openState(ctx context.Context, env environment, auditLog *audit.Log, logger
 	if st.grants, err = oauth.Open(filepath.Join(env.dataDir, "grants.json"), auditLog); err != nil {
 		return state{}, err
 	}
-	if st.halt, err = halt.Open(filepath.Join(env.dataDir, "halted"), auditLog); err != nil {
+	if st.halt, err = halt.Open(ctx, filepath.Join(env.dataDir, "halted"), auditLog); err != nil {
 		return state{}, err
 	}
 	if st.journal, err = changes.Open(filepath.Join(env.dataDir, "changes.json"), env.now); err != nil {
@@ -290,6 +315,10 @@ func closeLeftOpen(ctx context.Context, auditLog *audit.Log, logger *slog.Logger
 // newApp builds the server from its parts. This is the composition root:
 // the only place where the gate is given its rules and its audit log, and
 // the only place where a handler is given a listener's trust.
+//
+// The audit log's lock is the data directory's lock (ADR 0014): nothing in
+// the data directory is opened, written or swept above audit.Open, so a
+// second process on the same directory stops there and touches nothing.
 func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, error) {
 	coreURL, err := supervisor.CoreURL(ctx, env.supervisorURL, env.supervisorToken, env.coreHost)
 	if err != nil {
@@ -419,9 +448,28 @@ func newSidebar(
 	return mux, nil
 }
 
-// serve runs the listeners until ctx ends, then shuts them down. Each
-// listener has one goroutine, which ends when its server is shut down.
+// serve runs the listeners until ctx ends or a listener fails, then shuts
+// them down. Each listener has one goroutine, which ends when its server
+// is shut down; the watcher and the sweeper end with the serve context.
+//
+// serve returns once no handler runs any more, because its caller then
+// releases the data directory's lock (ADR 0014): a stop lets the requests
+// in flight finish for one grace, then closes every connection, cancels
+// the requests' context and waits one grace more for the handlers it cut.
+// A handler that outlives that is logged and left: an MCP tool call runs
+// on a context the SDK detaches from its request, which neither cut ends.
+// Its caller closes the audit log before the process exits, so such a
+// call can append nothing; a Home Assistant write it announced stays
+// open and is closed as unknown at the next start (ADR 0012).
 func (a *app) serve(ctx context.Context, env environment) error {
+	ctx, cancelServe := context.WithCancel(ctx)
+	defer cancelServe()
+	// Requests run on their own context, so that a stop lets them finish
+	// rather than cancelling them; it is cancelled when the connections
+	// are closed.
+	requestCtx, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
+	defer cancelRequests()
+	var flight inFlight
 	type listener struct {
 		name    string
 		addr    string
@@ -439,14 +487,17 @@ func (a *app) serve(ctx context.Context, env environment) error {
 		errs    = make(chan error, len(listeners))
 	)
 	for _, l := range listeners {
-		ln, err := (&net.ListenConfig{}).Listen(ctx, "tcp", l.addr)
+		ln, err := env.listener(ctx, "tcp", l.addr)
 		if err != nil {
 			for _, s := range servers {
 				_ = s.Close()
 			}
 			return fmt.Errorf("listen for %s on %s: %w", l.name, l.addr, err)
 		}
-		srv := &http.Server{Handler: l.handler, ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute}
+		srv := &http.Server{
+			Handler: flight.track(l.handler), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+			BaseContext: func(net.Listener) context.Context { return requestCtx },
+		}
 		servers = append(servers, srv)
 		addrs[l.name] = ln.Addr()
 		a.logger.InfoContext(ctx, "listening", slog.String("listener", l.name), slog.String("address", ln.Addr().String()))
@@ -479,14 +530,119 @@ func (a *app) serve(ctx context.Context, env environment) error {
 	select {
 	case <-ctx.Done():
 	case failure = <-errs:
+		a.logger.ErrorContext(ctx, "a listener failed; the server stops", slog.Any("error", failure))
 	}
-	shutdownCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second)
-	defer cancel()
-	for _, srv := range servers {
-		_ = srv.Shutdown(shutdownCtx)
-	}
+	cancelServe()
+	a.shutdown(context.WithoutCancel(ctx), servers, &flight, cancelRequests, env.grace())
 	wg.Wait()
 	return failure
+}
+
+// shutdown stops the servers: gracefully for one grace, then by closing
+// every connection, and waits one grace more for the handlers so cut.
+func (a *app) shutdown(ctx context.Context, servers []*http.Server, flight *inFlight, cancelRequests context.CancelFunc, grace time.Duration) {
+	graceCtx, cancel := context.WithTimeout(ctx, grace)
+	defer cancel()
+	// Every server stops accepting at once; one that drained first must
+	// not accept while another drains.
+	shut := make([]error, len(servers))
+	var wg sync.WaitGroup
+	for i, srv := range servers {
+		wg.Go(func() { shut[i] = srv.Shutdown(graceCtx) })
+	}
+	wg.Wait()
+	failed := errors.Join(shut...)
+	if failed == nil {
+		flight.close()
+		return
+	}
+	a.logger.WarnContext(ctx, "requests still ran after the shutdown grace; their connections are closed", slog.Any("error", failed))
+	for _, srv := range servers {
+		_ = srv.Close()
+	}
+	cancelRequests()
+	flight.close()
+	if !flight.wait(grace) {
+		a.logger.ErrorContext(ctx, "a request outlived its closed connection; the server stops beside it",
+			slog.Int("requests", flight.running()), slog.Duration("grace", grace))
+	}
+}
+
+// inFlight counts the handlers that run. Once closed, a request that only
+// now reaches its handler is answered 503 and not run, so that the count
+// can only fall.
+type inFlight struct {
+	mu     sync.Mutex
+	n      int
+	closed bool
+	idle   chan struct{} // closed when closed and n is zero
+}
+
+// track wraps a handler so that it is counted while it runs.
+func (f *inFlight) track(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if !f.enter() {
+			http.Error(w, "the server is stopping", http.StatusServiceUnavailable)
+			return
+		}
+		defer f.leave()
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (f *inFlight) enter() bool {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return false
+	}
+	f.n++
+	return true
+}
+
+func (f *inFlight) leave() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	f.n--
+	if f.closed && f.n == 0 {
+		close(f.idle)
+	}
+}
+
+// close refuses every handler that has not yet started.
+func (f *inFlight) close() {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	if f.closed {
+		return
+	}
+	f.closed = true
+	f.idle = make(chan struct{})
+	if f.n == 0 {
+		close(f.idle)
+	}
+}
+
+// wait waits, after close, until no handler runs, or for d; it reports
+// whether none does.
+func (f *inFlight) wait(d time.Duration) bool {
+	f.mu.Lock()
+	idle := f.idle
+	f.mu.Unlock()
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-idle:
+		return true
+	case <-timer.C:
+		return false
+	}
+}
+
+func (f *inFlight) running() int {
+	f.mu.Lock()
+	defer f.mu.Unlock()
+	return f.n
 }
 
 // onlyFrom lets a request through only if it comes from one of the given
