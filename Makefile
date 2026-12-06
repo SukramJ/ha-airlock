@@ -34,8 +34,12 @@ build: ## compile every package and the server binary into bin/
 	CGO_ENABLED=0 $(GO) build -o bin/ha-airlock ./cmd/ha-airlock
 
 .PHONY: vet
-vet: ## run go vet
+vet: ## run go vet, also for the platforms whose files Linux does not compile
 	$(GO) vet ./...
+	# internal/audit/lock_other.go is built only off Linux's tag set: windows
+	# reaches it through !unix, solaris through its own exclusion.
+	GOOS=windows $(GO) vet ./...
+	GOOS=solaris $(GO) vet ./...
 
 .PHONY: test
 test: ## run the test suite
