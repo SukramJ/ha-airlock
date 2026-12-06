@@ -347,10 +347,11 @@ func postScene(ctx context.Context, core Core, key string, body json.RawMessage)
 // connection — may have been written, because Core finishes the write in
 // an executor once it has begun (:138), so it is unconfirmed, kept as made
 // and undone by its key. An undo of what was not written finds the object
-// other than the change left it and is refused.
+// other than the change left it and is refused. One that never left
+// (hacore.ErrNotSent) wrote nothing either.
 func unanswered(err error) error {
 	var answered *hacore.StatusError
-	if errors.As(err, &answered) {
+	if errors.As(err, &answered) || errors.Is(err, hacore.ErrNotSent) {
 		return err
 	}
 	return &Unconfirmed{Err: fmt.Errorf("no answer, it may have been written: %w", err)}

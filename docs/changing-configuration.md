@@ -337,6 +337,20 @@ undo cannot find it: check the helpers in Home Assistant and delete the
 one that was created by hand. A creation that never reached Home
 Assistant is listed as not made.
 
+A change that went to Home Assistant and got no answer — the call timed
+out, the connection broke, or the server stopped while it ran — may have
+been made. It is listed as not confirmed, with "no answer, it may have
+been written", never as not made, and the audit log closes it as
+`outcome_unknown` (ADR 0016). Undo takes it back if Home Assistant holds
+what the change asked for. If the write did not land, the undo writes
+back what Home Assistant already holds, or, where the state after could
+not be read, is refused. A creation whose answer
+was lost, of an area, a label or another registry object, has no key on
+record: check it in Home Assistant. The same holds for a change left
+running when the server stopped: at the next start it is listed as not
+confirmed. An undo whose answer was lost is recorded the same way, and
+the change stays listed as made.
+
 Home Assistant keeps a deleted entity's registry entry for 30 days, and
 a creation under the same key gets it back: its labels, area, device
 class, entity id, name, icon and the rest. The key of a script is its

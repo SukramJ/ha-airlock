@@ -348,7 +348,10 @@ func TestServedHelperCreationWhoseAnswerWasLostIsKeptByItsID(t *testing.T) {
 		if journal := r.journal(t); len(journal) != 1 || journal[0].Undone == nil {
 			t.Fatalf("the journal holds %+v, want one change undone", journal)
 		}
-		if decision, _, result := r.lastRecord(t, k.tool); decision != "restored_entry" || !strings.Contains(result, "labels") {
+		// The creation's own answer was lost: its outcome is unknown,
+		// though the take-back is done.
+		if decision, _, result := r.lastRecord(t, k.tool); decision != "restored_entry" || !strings.Contains(result, "labels") ||
+			!strings.HasPrefix(result, "unknown: ") {
 			t.Fatalf("the audit record: %s, %s", decision, result)
 		}
 	})

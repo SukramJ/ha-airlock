@@ -33,9 +33,11 @@ const handshakeTimeout = 15 * time.Second
 // ErrAuthInvalid reports that Core, or the proxy, refused the token.
 var ErrAuthInvalid = errors.New("home assistant refused the credential")
 
-// ErrNotSent marks the error of a command that never reached Core: no
-// token, no connection, or parameters that do not encode. Core did nothing
-// for it; any other error leaves open whether it did.
+// ErrNotSent marks the error of a command or a REST request that never
+// reached Core: no token, no connection, parameters that do not encode, or
+// a REST request whose headers were never written. Core did nothing for
+// it; any other error but Core's own answer (CommandError, StatusError)
+// leaves open whether it did.
 var ErrNotSent = errors.New("not sent")
 
 // CommandError is the error Core returned for a command.
@@ -208,10 +210,17 @@ func (c *Conn) bind(ctx context.Context) (release func()) {
 	return func() { stop() }
 }
 
-// ctxErr prefers the context's error over the network error it caused.
+// ctxErr prefers the context's error over the network error it caused,
+// and names the cause where the context carries one of its own, such as
+// a server that is stopping: "context canceled: the server is stopping".
+// Both stay matchable with errors.Is.
 func ctxErr(ctx context.Context, err error) error {
-	if ctxErr := ctx.Err(); ctxErr != nil {
-		return ctxErr
+	ctxErr := ctx.Err()
+	if ctxErr == nil {
+		return err
 	}
-	return err
+	if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, ctxErr) {
+		return fmt.Errorf("%w: %w", ctxErr, cause)
+	}
+	return ctxErr
 }

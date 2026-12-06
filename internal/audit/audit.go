@@ -85,9 +85,11 @@ var ErrFailed = errors.New("audit log takes no more entries until the server res
 // number.
 const PhaseIntent = "intent"
 
-// EventOutcomeUnknown is the outcome a server appends at start for an
-// intent a process before it left open: the write was announced, and what
-// became of it was never recorded.
+// EventOutcomeUnknown is the outcome of a write whose outcome is not
+// known: appended by the gate when a write went to Home Assistant and got
+// no answer, and by a server at start for an intent a process before it
+// left open (ADR 0016). The write was announced, and what became of it
+// was never recorded.
 const EventOutcomeUnknown = "outcome_unknown"
 
 // resultUnknown is the result of an outcome_unknown record.
@@ -238,7 +240,7 @@ func Open(path string, options ...Option) (*Log, error) {
 		_ = file.Close()
 		return nil, err
 	}
-	pairs := pairing{open: make(map[uint64]Record, len(summary.Open))}
+	pairs := pairing{open: make(map[uint64]Record, len(summary.Open)), unknown: slices.Clone(summary.Unknown)}
 	for i := range summary.Open {
 		pairs.open[summary.Open[i].Seq] = summary.Open[i]
 	}
@@ -299,6 +301,15 @@ func (l *Log) CloseLeftOpen(ctx context.Context) ([]uint64, error) {
 		closed = append(closed, r.Seq)
 	}
 	return closed, nil
+}
+
+// ClosedUnknown returns the intents the log holds closed as
+// outcome_unknown, in the order they were closed: those Open found,
+// those CloseLeftOpen closed and those appended since.
+func (l *Log) ClosedUnknown() []uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return slices.Clone(l.pairs.unknown)
 }
 
 // Append writes one entry and returns once it is on stable storage.

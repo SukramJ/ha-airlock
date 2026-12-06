@@ -54,6 +54,12 @@ test("each record of an announced write knows its side of the pair", () => {
   assert.equal(pairState(outcome), "outcome");
 });
 
+test("a record of an unknown outcome is a warning even with a duration and its announcement named", () => {
+  const timedOut: AuditRecord = { ...base, seq: 13, event: "outcome_unknown", intent: 10, duration_ms: 30000 };
+  assert.equal(pairState(timedOut), "unknown");
+  assert.equal(recordLabel(timedOut), "Outcome not known");
+});
+
 test("an announcement is named as one, never with the words of a done write", () => {
   assert.equal(recordLabel(announced), "Undo announced", "an announced undo must not read as done");
   assert.notEqual(recordLabel(announced), eventLabel("change_undone"));

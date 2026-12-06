@@ -46,3 +46,18 @@ func TestCoreCallSaysWhenTheCommandWasNotSent(t *testing.T) {
 		})
 	}
 }
+
+// A REST request for which no token could be had never reached Core, and
+// says so.
+func TestCoreDoWithoutATokenIsMarkedNotSent(t *testing.T) {
+	t.Parallel()
+	h := provisiontest.NewHome(t)
+	h.Mu.Lock()
+	h.RefreshStatus = http.StatusBadRequest
+	h.Mu.Unlock()
+	core := provision.NewCore(h.Core.URL, provision.Credential{RefreshToken: refreshToken, ClientID: h.Core.URL + "/"})
+	err := core.Do(context.Background(), http.MethodGet, "/api/config", "", nil, nil)
+	if err == nil || !errors.Is(err, hacore.ErrNotSent) {
+		t.Fatalf("err = %v, want ErrNotSent", err)
+	}
+}

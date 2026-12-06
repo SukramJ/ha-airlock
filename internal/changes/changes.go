@@ -267,6 +267,43 @@ func (j *Journal) Unconfirm(ctx context.Context, id, reason, key string) error {
 	})
 }
 
+// UnconfirmUnknown notes as unconfirmed, with reason, every change whose
+// intent is among intents, the audit log's intents closed as unknown, and
+// that is neither failed, nor unconfirmed, nor undone or forgotten: its
+// write was announced and its outcome never recorded, so it may have been
+// made, and it stays standing and undoable (ADR 0016, decision 9). It
+// returns the ids noted. Run at start, it is idempotent: a change noted
+// once is unconfirmed and skipped.
+func (j *Journal) UnconfirmUnknown(ctx context.Context, intents []uint64, reason string) ([]string, error) {
+	if err := ctx.Err(); err != nil {
+		return nil, fmt.Errorf("changes: unconfirm unknown: %w", err)
+	}
+	closed := make(map[uint64]bool, len(intents))
+	for _, seq := range intents {
+		closed[seq] = true
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	next := append([]Change{}, j.changes...)
+	var noted []string
+	for i := range next {
+		c := &next[i]
+		if c.Intent == 0 || !closed[c.Intent] || c.Failed != "" || c.Unconfirmed != "" || c.Undone != nil || c.Forgotten != nil {
+			continue
+		}
+		c.Unconfirmed = reason
+		noted = append(noted, c.ID)
+	}
+	if len(noted) == 0 {
+		return nil, nil
+	}
+	if err := j.save(next); err != nil {
+		return nil, err
+	}
+	j.changes = next
+	return noted, nil
+}
+
 // MarkRestored notes that Home Assistant gave a creation a deleted entry
 // back and why the creation could not be taken back.
 func (j *Journal) MarkRestored(ctx context.Context, id, reason string) error {

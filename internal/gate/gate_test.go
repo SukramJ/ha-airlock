@@ -4,6 +4,7 @@
 package gate_test
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -129,6 +130,64 @@ type home struct {
 	// sending: registered in between.
 	vanished    map[string]bool
 	appearsFrom map[string]int
+	// lost are the commands whose answer does not come back: the error
+	// they end in, and whether Home Assistant carried them out first.
+	// down, once a lost answer sets it, makes every command end in that
+	// error, as a connection that is gone does.
+	lost map[string]lostAnswer
+	down error
+	// labelNames are the names of labels in the registry where a write
+	// gave them one; the others are named as their id.
+	labelNames map[string]string
+}
+
+// lostAnswer is how a command ends whose answer does not come back.
+type lostAnswer struct {
+	err     error
+	carried bool
+	// breaks makes the connection gone after it: every command after it
+	// ends in err.
+	breaks bool
+}
+
+// Call carries the command out unless the connection is gone or its
+// answer is lost before it is carried out; a lost answer replaces what
+// Home Assistant answered.
+func (h *home) Call(ctx context.Context, command string, params, out any) error {
+	h.mu.Lock()
+	down := h.down
+	lost, isLost := h.lost[command]
+	if isLost && lost.breaks {
+		h.down = lost.err
+	}
+	h.mu.Unlock()
+	if down != nil {
+		return down
+	}
+	if !isLost {
+		return h.carry(ctx, command, params, out)
+	}
+	if lost.carried {
+		_ = h.carry(ctx, command, params, nil)
+	}
+	return lost.err
+}
+
+// loseAnswer makes the answer to command lost from now on.
+func (h *home) loseAnswer(command string, lost lostAnswer) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.lost == nil {
+		h.lost = map[string]lostAnswer{}
+	}
+	h.lost[command] = lost
+}
+
+// answerAgain ends every lost answer and a connection that is gone.
+func (h *home) answerAgain() {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	h.lost, h.down = nil, nil
 }
 
 // entry is an entity's registry entry, as Home Assistant gives it.
@@ -166,7 +225,7 @@ func (h *home) kept(labels []string) []string {
 	return out
 }
 
-func (h *home) Call(_ context.Context, command string, params, out any) error {
+func (h *home) carry(_ context.Context, command string, params, out any) error {
 	h.mu.Lock()
 	defer h.mu.Unlock()
 	raw, err := json.Marshal(params)
@@ -283,10 +342,25 @@ func (h *home) Call(_ context.Context, command string, params, out any) error {
 	case "config/label_registry/list":
 		list := []map[string]any{}
 		for _, id := range h.registry {
-			list = append(list, map[string]any{"label_id": id, "name": id})
+			list = append(list, map[string]any{"label_id": id, "name": cmp.Or(h.labelNames[id], id)})
 		}
 		answer, _ := json.Marshal(list)
 		return json.Unmarshal(answer, out)
+	case "config/label_registry/update":
+		var p struct {
+			LabelID string `json:"label_id"`
+			Name    string `json:"name"`
+		}
+		_ = json.Unmarshal(raw, &p)
+		if !slices.Contains(h.registry, p.LabelID) {
+			return &hacore.CommandError{Code: "not_found", Message: "Label not found"}
+		}
+		if h.labelNames == nil {
+			h.labelNames = map[string]string{}
+		}
+		h.updates = append(h.updates, command+" "+string(raw))
+		h.labelNames[p.LabelID] = p.Name
+		return decodeInto([]byte(`{"label_id":"`+p.LabelID+`"}`), out)
 	default:
 		return errors.New("unexpected command " + command)
 	}

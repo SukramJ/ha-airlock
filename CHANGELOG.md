@@ -662,6 +662,23 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- A change that went to Home Assistant and got no answer — a timeout, a
+  broken connection, a stop that cut the call — was recorded `error:`
+  and, for an area, a label, the entity registry or a helper update or
+  delete, listed as not made and beyond undo, though it may have landed.
+  It is now recorded as `outcome_unknown` with `unknown: …`, kept as not
+  confirmed and undoable; an R1 call and an undo get the same record,
+  and the client is told the action may have been carried out
+  (ADR 0016, 0.54.0-dev).
+- A stop or the call's deadline right after a creation was made no
+  longer takes the correct creation back: its read-back runs on a
+  timeout of its own (ADR 0016, 0.54.0-dev).
+- A change left running when the server stopped is listed as not
+  confirmed at the next start, not as made (ADR 0016, 0.54.0-dev).
+- A scene or script write whose token could not be obtained, or whose
+  request never reached Home Assistant, is listed as not made, not as
+  not confirmed (ADR 0016, 0.54.0-dev).
+
 - A public address that cannot be listened on no longer lets the
   sidebar's listener accept first: every listener is opened before any
   is served, and a start that cannot open one has run no handler
@@ -824,6 +841,13 @@ All notable changes to ha-airlock are recorded here. The format follows
   declaration, and every declaration to code that sends it.
 
 ### Changed
+
+- The audit log's `outcome_unknown` is appended by the server when a
+  write's answer is lost, not only at a start; the reason names the
+  cause, such as "the server is stopping". `error:` now means Home
+  Assistant refused the write or it was never sent. `audit verify` exits
+  3 on a log with such a write. The page's warning says Home Assistant
+  did not answer or the server stopped (ADR 0016, 0.54.0-dev).
 
 - A tool call still running when a stop closes the connections is ended:
   its context ends with the cut, and its record — for a write, the

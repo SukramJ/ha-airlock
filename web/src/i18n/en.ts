@@ -147,9 +147,9 @@ export const en = {
   "audit.mark.outcome": "announced as record {seq}",
   "audit.unknown.title": "A write's outcome is not known.",
   "audit.unknown.one":
-    "{count} write was announced and its outcome is not known: the server stopped before it could record it. Check in Home Assistant whether it was made.",
+    "{count} write was announced and its outcome is not known: Home Assistant did not answer, or the server stopped before it could record it. Check in Home Assistant whether it was made.",
   "audit.unknown.other":
-    "{count} writes were announced and their outcome is not known: the server stopped before it could record them. Check in Home Assistant whether they were made.",
+    "{count} writes were announced and their outcome is not known: Home Assistant did not answer, or the server stopped before it could record them. Check in Home Assistant whether they were made.",
   "audit.unknown.link": "Show these records",
   "audit.open.one": "{count} write is announced and has no outcome yet: record {records}.",
   "audit.open.other": "{count} writes are announced and have no outcome yet: records {records}.",
