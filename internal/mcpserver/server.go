@@ -47,8 +47,19 @@ func principalOf(extra *mcp.RequestExtra) *gate.Principal {
 	return &gate.Principal{Client: extra.TokenInfo.UserID, Profile: profile}
 }
 
-// New returns an MCP server offering exactly the given tools.
-func New(g *gate.Gate, tools []catalog.Tool, version string) *mcp.Server {
+// ErrStopped is the cause of a tool call's context when the server stops
+// while the call runs; context.Cause reads it.
+var ErrStopped = errors.New("the server is stopping")
+
+// New returns an MCP server offering exactly the given tools. Every tool
+// call it runs ends when stop ends: the SDK hands a tool handler a context
+// that its HTTP request's end does not cancel, so the server's stop has to
+// reach the call by this context. A nil stop is refused: a server whose
+// calls nothing can end does not start.
+func New(stop context.Context, g *gate.Gate, tools []catalog.Tool, version string) (*mcp.Server, error) {
+	if stop == nil {
+		return nil, errors.New("mcpserver: no stop context")
+	}
 	server := mcp.NewServer(&mcp.Implementation{Name: "ha-airlock", Version: version}, nil)
 	declared := make(map[string]bool, len(tools))
 	for i := range tools {
@@ -61,7 +72,7 @@ func New(g *gate.Gate, tools []catalog.Tool, version string) *mcp.Server {
 			InputSchema: tool.InputSchema,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: tool.Tier == catalog.R0},
 		}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			return callGate(ctx, g, req.Extra, req.Params.Name, req.Params.Arguments), nil
+			return callGate(ctx, stop, g, req.Extra, req.Params.Name, req.Params.Arguments), nil
 		})
 	}
 
@@ -72,17 +83,22 @@ func New(g *gate.Gate, tools []catalog.Tool, version string) *mcp.Server {
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			if method == "tools/call" {
 				if params, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok && !declared[params.Name] {
-					return callGate(ctx, g, req.GetExtra(), params.Name, params.Arguments), nil
+					return callGate(ctx, stop, g, req.GetExtra(), params.Name, params.Arguments), nil
 				}
 			}
 			return next(ctx, method, req)
 		}
 	})
-	return server
+	return server, nil
 }
 
-// callGate runs one call through the gate and renders the outcome.
-func callGate(ctx context.Context, g *gate.Gate, extra *mcp.RequestExtra, name string, args json.RawMessage) *mcp.CallToolResult {
+// callGate runs one call through the gate and renders the outcome. The
+// call's context keeps its values, the SDK's own cancellation and the
+// gate's timeout, and ends besides when stop ends.
+func callGate(ctx, stop context.Context, g *gate.Gate, extra *mcp.RequestExtra, name string, args json.RawMessage) *mcp.CallToolResult {
+	ctx, cancel := context.WithCancelCause(ctx)
+	defer cancel(nil)
+	defer context.AfterFunc(stop, func() { cancel(ErrStopped) })()
 	outcome, err := g.Call(ctx, principalOf(extra), name, args)
 	if errors.Is(err, audit.ErrFailed) {
 		// The log takes no more records until a restart: every further

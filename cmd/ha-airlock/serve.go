@@ -247,9 +247,17 @@ type app struct {
 	sweep func(context.Context)
 	// watch watches Home Assistant's registries until its ctx ends.
 	watch func(context.Context)
+	// requests is the context of everything a client started: the HTTP
+	// requests' base context and, through mcpserver, every tool call. cut
+	// ends it; shutdown calls cut when it closes the connections.
+	requests context.Context
+	cut      context.CancelFunc
 }
 
-func (a *app) close() { _ = a.audit.Close() }
+func (a *app) close() {
+	a.cut()
+	_ = a.audit.Close()
+}
 
 // state is what the server keeps in the App's data directory beside the
 // audit log.
@@ -328,7 +336,10 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if err != nil {
 		return nil, fmt.Errorf("open the audit log: %w", err)
 	}
-	a := &app{logger: logger, audit: auditLog}
+	// Requests run on their own context, so that a stop lets them finish
+	// rather than cancelling them.
+	requests, cut := context.WithCancel(context.WithoutCancel(ctx))
+	a := &app{logger: logger, audit: auditLog, requests: requests, cut: cut}
 	built := false
 	defer func() {
 		if !built {
@@ -402,25 +413,37 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	// Supervisor may reach them.
 	a.ingress = onlyFrom(peers, logged(sidebar, logger), logger)
 
+	if a.public, err = a.publicHandler(ctx, env, store, g, tools); err != nil {
+		return nil, err
+	}
+	built = true
+	return a, nil
+}
+
+// publicHandler builds what the public listener serves: the authorization
+// server and the MCP endpoint, whose tool calls end when a.requests ends.
+// It is nil, and the listener stays closed, without a usable public URL.
+func (a *app) publicHandler(ctx context.Context, env environment, store *oauth.Store, g *gate.Gate, tools []catalog.Tool) (http.Handler, error) {
 	opts, err := loadOptions(filepath.Join(env.dataDir, "options.json"))
 	if err != nil {
 		return nil, err
 	}
 	host, err := publicHost(opts.PublicURL)
 	if err != nil {
-		logger.WarnContext(ctx, "no MCP access: the public listener stays closed", slog.Any("reason", err))
-		built = true
-		return a, nil
+		a.logger.WarnContext(ctx, "no MCP access: the public listener stays closed", slog.Any("reason", err))
+		return nil, nil
 	}
-
-	authz := oauth.NewServer(store, env.clientMetadata, opts.PublicURL, logger)
+	// The requests' context is detached from ctx on purpose: a stop lets
+	// tool calls finish for one grace before the cut ends them (ADR 0015).
+	mcpServer, err := mcpserver.New(a.requests, g, tools, build.Version) //nolint:contextcheck // see above
+	if err != nil {
+		return nil, err
+	}
+	authz := oauth.NewServer(store, env.clientMetadata, opts.PublicURL, a.logger)
 	publicMux := http.NewServeMux()
 	authz.Register(publicMux)
-	publicMux.Handle(oauth.PathMCP,
-		mcpserver.Handler(mcpserver.New(g, tools, build.Version), authz.Verifier(), authz.ResourceMetadataURL(), host))
-	a.public = onlyHost(host, publicMux)
-	built = true
-	return a, nil
+	publicMux.Handle(oauth.PathMCP, mcpserver.Handler(mcpServer, authz.Verifier(), authz.ResourceMetadataURL(), host))
+	return onlyHost(host, publicMux), nil
 }
 
 // newSidebar builds the sidebar page: the application and its JSON
@@ -454,21 +477,22 @@ func newSidebar(
 //
 // serve returns once no handler runs any more, because its caller then
 // releases the data directory's lock (ADR 0014): a stop lets the requests
-// in flight finish for one grace, then closes every connection, cancels
-// the requests' context and waits one grace more for the handlers it cut.
-// A handler that outlives that is logged and left: an MCP tool call runs
-// on a context the SDK detaches from its request, which neither cut ends.
-// Its caller closes the audit log before the process exits, so such a
+// in flight finish for one grace, then closes every connection, ends the
+// requests' context and waits one grace more for the handlers it cut.
+// That context reaches every MCP tool call too, which the SDK otherwise
+// detaches from its request (ADR 0015): a call that honours it ends
+// inside the second grace, and a write it announced has its outcome on
+// record. What outlives the second grace — a handler that ignores its
+// context, or the gate's detached tail of a write — is logged and left.
+// The caller closes the audit log before the process exits, so such a
 // call can append nothing; a Home Assistant write it announced stays
 // open and is closed as unknown at the next start (ADR 0012).
+//
+// Every listener is opened before any is served: when one cannot be
+// opened, no handler has run and serve returns without waiting.
 func (a *app) serve(ctx context.Context, env environment) error {
 	ctx, cancelServe := context.WithCancel(ctx)
 	defer cancelServe()
-	// Requests run on their own context, so that a stop lets them finish
-	// rather than cancelling them; it is cancelled when the connections
-	// are closed.
-	requestCtx, cancelRequests := context.WithCancel(context.WithoutCancel(ctx))
-	defer cancelRequests()
 	var flight inFlight
 	type listener struct {
 		name    string
@@ -480,23 +504,29 @@ func (a *app) serve(ctx context.Context, env environment) error {
 		listeners = append(listeners, listener{"public", env.publicAddr, a.public})
 	}
 
+	opened := make([]net.Listener, 0, len(listeners))
+	for _, l := range listeners {
+		ln, err := env.listener(ctx, "tcp", l.addr)
+		if err != nil {
+			for _, o := range opened {
+				_ = o.Close()
+			}
+			return fmt.Errorf("listen for %s on %s: %w", l.name, l.addr, err)
+		}
+		opened = append(opened, ln)
+	}
+
 	var (
 		servers []*http.Server
 		addrs   = map[string]net.Addr{}
 		wg      sync.WaitGroup
 		errs    = make(chan error, len(listeners))
 	)
-	for _, l := range listeners {
-		ln, err := env.listener(ctx, "tcp", l.addr)
-		if err != nil {
-			for _, s := range servers {
-				_ = s.Close()
-			}
-			return fmt.Errorf("listen for %s on %s: %w", l.name, l.addr, err)
-		}
+	for i, l := range listeners {
+		ln := opened[i]
 		srv := &http.Server{
 			Handler: flight.track(l.handler), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
-			BaseContext: func(net.Listener) context.Context { return requestCtx },
+			BaseContext: func(net.Listener) context.Context { return a.requests },
 		}
 		servers = append(servers, srv)
 		addrs[l.name] = ln.Addr()
@@ -533,14 +563,14 @@ func (a *app) serve(ctx context.Context, env environment) error {
 		a.logger.ErrorContext(ctx, "a listener failed; the server stops", slog.Any("error", failure))
 	}
 	cancelServe()
-	a.shutdown(context.WithoutCancel(ctx), servers, &flight, cancelRequests, env.grace())
+	a.shutdown(context.WithoutCancel(ctx), servers, &flight, env.grace())
 	wg.Wait()
 	return failure
 }
 
 // shutdown stops the servers: gracefully for one grace, then by closing
 // every connection, and waits one grace more for the handlers so cut.
-func (a *app) shutdown(ctx context.Context, servers []*http.Server, flight *inFlight, cancelRequests context.CancelFunc, grace time.Duration) {
+func (a *app) shutdown(ctx context.Context, servers []*http.Server, flight *inFlight, grace time.Duration) {
 	graceCtx, cancel := context.WithTimeout(ctx, grace)
 	defer cancel()
 	// Every server stops accepting at once; one that drained first must
@@ -560,7 +590,7 @@ func (a *app) shutdown(ctx context.Context, servers []*http.Server, flight *inFl
 	for _, srv := range servers {
 		_ = srv.Close()
 	}
-	cancelRequests()
+	a.cut()
 	flight.close()
 	if !flight.wait(grace) {
 		a.logger.ErrorContext(ctx, "a request outlived its closed connection; the server stops beside it",

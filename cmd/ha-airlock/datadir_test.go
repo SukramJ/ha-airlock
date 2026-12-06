@@ -288,64 +288,316 @@ func TestARequestThatOutlivesTheShutdownIsCutBeforeTheServerReturns(t *testing.T
 	}
 }
 
-// A tool call that ignores its context outlives even the cut connection,
-// because the MCP SDK runs it detached from its request; the server waits
-// one grace for it, says so in the log, and returns. The control is the
-// same call let go before the stop: nothing outlives, nothing is logged.
-func TestAToolCallThatOutlivesTheCutIsLogged(t *testing.T) {
+// callInBackground calls the tool through the public listener on a
+// goroutine of its own and closes the returned channel once the call has
+// returned, whatever it returned: a call cut by the stop has no answer.
+func (r *running) callInBackground(accessToken, name string, args any) <-chan struct{} {
+	called := make(chan struct{})
+	go func() {
+		defer close(called)
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
+		defer cancel()
+		client := mcp.NewClient(&mcp.Implementation{Name: "wiring-test", Version: "1"}, nil)
+		session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
+			Endpoint:             publicURL + oauth.PathMCP,
+			HTTPClient:           &http.Client{Transport: throughProxy{addr: r.public, bearer: accessToken}},
+			DisableStandaloneSSE: true,
+		}, nil)
+		if err != nil {
+			return
+		}
+		defer func() { _ = session.Close() }()
+		params := &mcp.CallToolParams{Name: name}
+		if args != nil {
+			params.Arguments = args
+		}
+		_, _ = session.CallTool(ctx, params)
+	}()
+	return called
+}
+
+// replaceHandler serves the catalogue with the handler of the named tool
+// replaced.
+func replaceHandler(env *environment, name string, handler catalog.Handler) {
+	env.tools = catalog.All()
+	for i := range env.tools {
+		if tool := &env.tools[i]; tool.Name == name {
+			tool.Handler = handler
+		}
+	}
+}
+
+// auditRecord is what a test reads of one line of the audit log.
+type auditRecord struct {
+	Seq    uint64 `json:"seq"`
+	Event  string `json:"event"`
+	Tool   string `json:"tool"`
+	Result string `json:"result"`
+	Phase  string `json:"phase"`
+	Intent uint64 `json:"intent"`
+}
+
+// auditRecords reads the data directory's audit log once its chain has
+// verified, with what the verification found.
+func auditRecords(t *testing.T, dataDir string) ([]auditRecord, audit.Summary) {
+	t.Helper()
+	path := filepath.Join(dataDir, "audit.jsonl")
+	summary, err := audit.VerifyFile(path)
+	if err != nil {
+		t.Fatalf("audit log does not verify: %v", err)
+	}
+	data, err := os.ReadFile(path) //nolint:gosec // test file below t.TempDir
+	if err != nil {
+		t.Fatal(err)
+	}
+	var records []auditRecord
+	for line := range strings.SplitSeq(strings.TrimSpace(string(data)), "\n") {
+		var stored struct {
+			Entry auditRecord `json:"entry"`
+		}
+		if err := json.Unmarshal([]byte(line), &stored); err != nil {
+			t.Fatalf("audit line %q: %v", line, err)
+		}
+		records = append(records, stored.Entry)
+	}
+	return records, summary
+}
+
+// The MCP SDK hands a tool call a context that the end of its HTTP request
+// does not cancel; the server's cut reaches the call all the same, through
+// the requests' context the composition root hands mcpserver. A call that
+// honours its context ends inside the second grace: nothing is logged as
+// outliving the closed connection, and its audit record says it ended in
+// an error, for the audit covers every call, also at the cut. The control
+// is a call that ignores its context: it outlives the cut, and the server
+// waits one grace for it, says so in the log and returns.
+func TestAToolCallIsEndedAtTheCut(t *testing.T) {
 	t.Parallel()
-	for _, outlives := range []bool{false, true} {
-		t.Run(fmt.Sprintf("outlives=%t", outlives), func(t *testing.T) {
+	for _, honours := range []bool{true, false} {
+		name := map[bool]string{true: "honours", false: "ignores"}[honours]
+		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			entered, release := make(chan struct{}), make(chan struct{})
 			var once sync.Once
 			t.Cleanup(func() { once.Do(func() { close(release) }) })
 			r := launch(t, launchSpec{options: `{"public_url":"` + publicURL + `"}`, change: func(env *environment) {
-				env.shutdownGrace = 50 * time.Millisecond
-				env.tools = catalog.All()
-				for i := range env.tools {
-					if tool := &env.tools[i]; tool.Name == "system_log_list" {
-						tool.Handler = func(context.Context, catalog.Core, json.RawMessage) (json.RawMessage, error) {
-							close(entered)
-							<-release // the context is ignored on purpose
-							return json.RawMessage(`[]`), nil
-						}
+				env.shutdownGrace = 500 * time.Millisecond
+				replaceHandler(env, "system_log_list", func(ctx context.Context, _ catalog.Core, _ json.RawMessage) (json.RawMessage, error) {
+					close(entered)
+					if honours {
+						<-ctx.Done()
+						return nil, ctx.Err()
 					}
-				}
+					<-release // the context is ignored on purpose
+					return json.RawMessage(`[]`), nil
+				})
 			}})
-			accessToken := r.authorize(t, "local")
-			called := make(chan struct{})
-			go func() {
-				defer close(called)
-				ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
-				defer cancel()
-				client := mcp.NewClient(&mcp.Implementation{Name: "wiring-test", Version: "1"}, nil)
-				session, err := client.Connect(ctx, &mcp.StreamableClientTransport{
-					Endpoint:             publicURL + oauth.PathMCP,
-					HTTPClient:           &http.Client{Transport: throughProxy{addr: r.public, bearer: accessToken}},
-					DisableStandaloneSSE: true,
-				}, nil)
-				if err != nil {
-					return
-				}
-				defer func() { _ = session.Close() }()
-				_, _ = session.CallTool(ctx, &mcp.CallToolParams{Name: "system_log_list"})
-			}()
+			r.callInBackground(r.authorize(t, "local"), "system_log_list", nil)
 			select {
 			case <-entered:
 			case <-time.After(10 * time.Second):
 				t.Fatalf("the tool was not called; log:\n%s", r.log.String())
 			}
-			if !outlives {
-				once.Do(func() { close(release) })
-				<-called
+			r.stop()
+
+			log := r.log.String()
+			if !strings.Contains(log, "requests still ran after the shutdown grace") {
+				t.Fatalf("the call did not run into the cut; log:\n%s", log)
+			}
+			outlived := strings.Contains(log, "a request outlived its closed connection")
+			if !honours {
+				if !outlived {
+					t.Fatalf("a call that ignores its context is not logged as outliving the cut; log:\n%s", log)
+				}
+				return
+			}
+			if outlived {
+				t.Fatalf("a call that honours its context outlived the cut: the cut did not reach it; log:\n%s", log)
+			}
+			records, _ := auditRecords(t, r.dataDir)
+			var results []string
+			for _, rec := range records {
+				if rec.Event == "tool_call" && rec.Tool == "system_log_list" {
+					results = append(results, rec.Result)
+				}
+			}
+			if len(results) != 1 || !strings.HasPrefix(results[0], "error:") {
+				t.Fatalf("records of the cut call: %q, want one whose result is an error", results)
+			}
+		})
+	}
+}
+
+// A write cut at the stop has its outcome on record. One whose handler
+// honours its context ends inside the second grace: the gate records its
+// outcome, naming the intent, while the audit log is still open, and no
+// intent is left open. One whose handler ignores its context outlives the
+// stop: its intent stays open, and the next start closes it as
+// outcome_unknown. That second case is the first crossing of the seam
+// auditLog.CloseLeftOpen in serve, which ADR 0012's tests guard, through
+// a stop: it adds no guard of its own.
+//
+// The handler of switch_turn_on is replaced: the stand-in Home Assistant
+// answers its WebSocket commands with a responder of its own, which a
+// test cannot hold, so the call is held in the handler instead.
+func TestAWriteCutAtTheStopHasItsOutcome(t *testing.T) {
+	t.Parallel()
+	for _, honours := range []bool{true, false} {
+		name := map[bool]string{true: "honours", false: "ignores"}[honours]
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			entered, release := make(chan struct{}), make(chan struct{})
+			var once sync.Once
+			t.Cleanup(func() { once.Do(func() { close(release) }) })
+			options := `{"public_url":"` + publicURL + `"}`
+			r := launch(t, launchSpec{options: options, change: func(env *environment) {
+				env.shutdownGrace = 500 * time.Millisecond
+				replaceHandler(env, "switch_turn_on", func(ctx context.Context, _ catalog.Core, _ json.RawMessage) (json.RawMessage, error) {
+					close(entered)
+					if honours {
+						<-ctx.Done()
+						return nil, ctx.Err()
+					}
+					<-release // the context is ignored on purpose
+					return json.RawMessage(`null`), nil
+				})
+			}})
+			r.home.Mu.Lock()
+			r.home.CoreResults["config/entity_registry/get"] = `{"labels":[],"platform":"demo","name":null,"original_name":"Test",` +
+				`"device_id":null,"area_id":null,"device_class":null,"original_device_class":null,"entity_category":null}`
+			r.home.CoreResults["get_states"] = `[{"entity_id":"switch.guests","state":"off","attributes":{}}]`
+			r.home.Mu.Unlock()
+			r.setRules(t, readEverything, controlEverything)
+			r.callInBackground(r.authorize(t, "local"), "switch_turn_on", map[string]any{"entity_id": "switch.guests"})
+			select {
+			case <-entered:
+			case <-time.After(10 * time.Second):
+				t.Fatalf("the tool was not called; log:\n%s", r.log.String())
 			}
 			r.stop()
 
-			logged := strings.Contains(r.log.String(), "a request outlived its closed connection")
-			if logged != outlives {
-				t.Fatalf("outlives %t, logged %t; log:\n%s", outlives, logged, r.log.String())
+			records, summary := auditRecords(t, r.dataDir)
+			var intent uint64
+			for _, rec := range records {
+				if rec.Phase == audit.PhaseIntent && rec.Tool == "switch_turn_on" {
+					intent = rec.Seq
+				}
 			}
+			if intent == 0 {
+				t.Fatalf("the write was not announced: %+v", records)
+			}
+			if honours {
+				var outcomes []string
+				for _, rec := range records {
+					if rec.Intent == intent {
+						outcomes = append(outcomes, rec.Result)
+					}
+				}
+				if len(summary.Open) != 0 || len(outcomes) != 1 || !strings.HasPrefix(outcomes[0], "error:") {
+					t.Fatalf("open intents %+v, outcomes of intent %d: %q, want none open and one error; log:\n%s",
+						summary.Open, intent, outcomes, r.log.String())
+				}
+				return
+			}
+			if len(summary.Open) != 1 || summary.Open[0].Seq != intent {
+				t.Fatalf("open intents %+v, want intent %d open after the stop", summary.Open, intent)
+			}
+
+			restarted := launch(t, launchSpec{home: r.home, dataDir: r.dataDir, options: options})
+			restarted.stop()
+			records, summary = auditRecords(t, r.dataDir)
+			var unknown []string
+			for _, rec := range records {
+				if rec.Intent == intent {
+					unknown = append(unknown, rec.Event)
+				}
+			}
+			if len(summary.Open) != 0 || len(unknown) != 1 || unknown[0] != audit.EventOutcomeUnknown {
+				t.Fatalf("after the restart: open intents %+v, records naming intent %d: %q, want one %s",
+					summary.Open, intent, unknown, audit.EventOutcomeUnknown)
+			}
+		})
+	}
+}
+
+// watchedListener closes accepted at the first call of Accept.
+type watchedListener struct {
+	net.Listener
+	accepted chan struct{}
+	once     sync.Once
+}
+
+func (l *watchedListener) Accept() (net.Conn, error) {
+	l.once.Do(func() { close(l.accepted) })
+	return l.Listener.Accept()
+}
+
+// Every listener is opened before any is served: when the second cannot be
+// opened, the first has never accepted a connection, it is closed, run
+// fails and the data directory's lock is released. The second listener
+// waits for the first's Accept, for a while, before it fails, so that a
+// server started early is seen. The control is the same server without the
+// failure: both listeners serve.
+func TestAListenerThatCannotBeOpenedStartsNoServer(t *testing.T) {
+	t.Parallel()
+	for _, fails := range []bool{true, false} {
+		t.Run(fmt.Sprintf("fails=%t", fails), func(t *testing.T) {
+			t.Parallel()
+			var (
+				mu    sync.Mutex
+				first *watchedListener
+			)
+			change := func(env *environment) {
+				env.listen = func(ctx context.Context, network, addr string) (net.Listener, error) {
+					mu.Lock()
+					opened := first
+					mu.Unlock()
+					if opened != nil && fails {
+						select {
+						case <-opened.accepted:
+						case <-time.After(200 * time.Millisecond):
+						}
+						return nil, errors.New("listen failed on purpose")
+					}
+					ln, err := (&net.ListenConfig{}).Listen(ctx, network, addr)
+					if err != nil || opened != nil {
+						return ln, err
+					}
+					w := &watchedListener{Listener: ln, accepted: make(chan struct{})}
+					mu.Lock()
+					first = w
+					mu.Unlock()
+					return w, nil
+				}
+			}
+			options := `{"public_url":"` + publicURL + `"}`
+			if !fails {
+				r := launch(t, launchSpec{options: options, change: change})
+				if r.public == "" {
+					t.Fatalf("the public listener is not served; log:\n%s", r.log.String())
+				}
+				getPage(t, &http.Client{}, r.ingress+"/api/v1/status") // fails the test unless it is answered
+				return
+			}
+			var code int
+			r := launch(t, launchSpec{options: options, change: change, exited: &code})
+			if code != exitFailed || !strings.Contains(r.log.String(), "listen failed on purpose") {
+				t.Fatalf("exit %d; log:\n%s", code, r.log.String())
+			}
+			select {
+			case <-first.accepted:
+				t.Fatalf("the first listener accepted before every listener was open; log:\n%s", r.log.String())
+			default:
+			}
+			if conn, err := (&net.Dialer{Timeout: time.Second}).DialContext(t.Context(), "tcp", first.Addr().String()); err == nil {
+				_ = conn.Close()
+				t.Fatalf("the first listener is still open after run returned")
+			}
+			log, err := audit.Open(filepath.Join(r.dataDir, "audit.jsonl"))
+			if err != nil {
+				t.Fatalf("the audit log is still locked: %v", err)
+			}
+			_ = log.Close()
 		})
 	}
 }

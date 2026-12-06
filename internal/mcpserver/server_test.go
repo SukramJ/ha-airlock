@@ -118,7 +118,10 @@ func newFixtureWith(t *testing.T, wrap func(gate.Appender) gate.Appender) fixtur
 		Audit: wrap(log), Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Approvals: approvals,
 		Rules: soundRules{}, App: "local_ha_airlock",
 	})
-	server := mcpserver.New(g, catalog.All(), "test")
+	server, err := mcpserver.New(t.Context(), g, catalog.All(), "test")
+	if err != nil {
+		t.Fatalf("new server: %v", err)
+	}
 	// The handler needs the host it is served under, which exists only once
 	// the test server listens.
 	var handler http.Handler
@@ -182,6 +185,25 @@ func (f fixture) auditText(t *testing.T) string {
 		t.Fatalf("read audit log: %v", err)
 	}
 	return string(data)
+}
+
+// A server whose tool calls nothing could end is not built: without a stop
+// context New refuses, so the composition root cannot leave it out.
+func TestMCPServerWithoutAStopContextIsNotBuilt(t *testing.T) {
+	t.Parallel()
+	log, err := audit.Open(filepath.Join(t.TempDir(), "audit.jsonl"))
+	if err != nil {
+		t.Fatalf("open audit log: %v", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	g := gate.New(gate.Config{
+		Audit: log, Core: &fakeCore{}, Tools: catalog.All(), Timeout: 5 * time.Second,
+		Approvals: approval.New(log, nil, time.Now), Rules: soundRules{}, App: "local_ha_airlock",
+	})
+	//nolint:staticcheck // a nil context is what the test hands New on purpose
+	if server, err := mcpserver.New(nil, g, catalog.All(), "test"); err == nil || server != nil {
+		t.Fatalf("New without a stop context: a server built %t, error %v; want no server and an error", server != nil, err)
+	}
 }
 
 func TestServerOffersExactlyTheCatalogue(t *testing.T) {

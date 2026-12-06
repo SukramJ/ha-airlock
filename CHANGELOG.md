@@ -662,6 +662,10 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- A public address that cannot be listened on no longer lets the
+  sidebar's listener accept first: every listener is opened before any
+  is served, and a start that cannot open one has run no handler
+  (ADR 0015, 0.53.0-dev).
 - The kill switch stays engaged after its flag file was lost: it starts
   engaged when the flag exists or when the audit log's last
   `kill_switch` record says engaged, and writes the flag again; a start
@@ -821,6 +825,12 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- A tool call still running when a stop closes the connections is ended:
+  its context ends with the cut, and its record — for a write, the
+  outcome naming its intent — is written before the server returns. A
+  call that ignores its context is logged and left as before; a write in
+  it is closed as `outcome_unknown` at the next start. No new dependency
+  (ADR 0015, 0.53.0-dev).
 - Every file of the data directory — grants, journal of changes, rules,
   preferences, registry baseline, own credential and the kill switch's
   flag — is written to a temp file, synced, renamed into place, and its

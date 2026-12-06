@@ -3,6 +3,33 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-06 — tool-call cut built (ADR 0015, 0.53.0-dev)
+
+- Built per `notes/tool-call-cut-plan.md` (owner's decisions §9):
+  `app.requests`/`app.cut` in `newApp`; `mcpserver.New(stop, g, tools,
+  version)`, nil stop refused; `callGate` merges the stop
+  (`context.AfterFunc`, cause `mcpserver.ErrStopped`); `shutdown` calls
+  `a.cut()` after `Close`; `serve` opens every listener before serving
+  any. The public listener's build moved to `(*app).publicHandler`
+  (funlen); `//nolint:contextcheck` on the detached stop context, with
+  its reason.
+- Guards by `guard`, bite proofs reported for each (G7 honours red on
+  the `AfterFunc` line and on `a.cut()`; G8 red on `AfterFunc`; G9 on
+  the nil check; G10 on serving inside the listen loop and on the
+  dropped close). The coordinator re-ran the `AfterFunc` bite on G7: red
+  with "outlived the cut", green restored. G8 replaces the
+  `switch_turn_on` handler: `provisiontest.Home` gives a test no hold on
+  `call_service`.
+- Fable read the diff and ADR 0015: no high/medium; lows taken
+  (citations, the `not announced` ending of a cut before the intent,
+  `AfterFunc`'s own goroutine, close-then-cut only when the first grace
+  runs out).
+- **Not measured on the test instance:** needs a call that runs longer
+  than the first grace (plan §6); none known.
+- **Open:** `forget_test.go:384` flake under race; the `unknown:`
+  vocabulary for cut and timed-out writes (D-A option 2, own ADR); the
+  R2 tail at the cut (hunt candidate).
+
 ## 2026-12-06 — 0.52.0-dev measured; tool-call cut planned
 
 - **Measured on the test instance** (`notes/data-dir-lock-plan.md` §9):
