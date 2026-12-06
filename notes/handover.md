@@ -3,6 +3,42 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-06 — ADR 0017 (dashboards) written; PR 2 of 4 open
+
+- **Slice:** dashboards in R2, `notes/adr0017-dashboards-plan.md` (Fable),
+  cut into four PRs (§3). Decisions in `notes/decisions.md`; the owner
+  decided D4b (the Never row names dashboard resources), the rest by
+  default.
+- **PR 1 merged (#210):** ADR 0017, `CONCEPT.md` §4, fact notes
+  (`adr0017-dashboards-fact-note.md`, `adr0017-card-entries-fact-note.md`),
+  the plan. Fable read the ADR: nine corrections taken.
+- **PR 2 open (#211, auto-merge):** `content.DashboardConfig` /
+  `content.Dashboard` (the table composes and checks; a stored form is
+  read only when it equals the composed one), `lovelace/resources` on
+  `neverCommands`, `rules.TargetDashboard` + `resolve.Dashboard`. Guards
+  G1, G2, G3 (G3 now in `internal/content`) with bite proofs.
+- **Measured (plan §8):** the dashboard id is `slugify(url_path)`, not
+  the `url_path` (`airlock-m9` → `airlock_m9`): the journal key is the
+  `url_path`, update/delete take the id from the list in the same call.
+  No concurrency check on save; `lovelace_updated` = `{url_path}`,
+  `context.user_id` null. The test instance lists no `lovelace`
+  dashboard. Test instance on 0.54.0-dev, started clean.
+- **Next: PR 3** (plan §3 row 3, guards G4–G12 of §4): the six tools in
+  `internal/catalog/dashboards.go` (compose through
+  `content.DashboardConfig`), `KindDashboard.Acts()` true, the gate's
+  `contentCheck`/`actingOf` case and target resolution for
+  `TargetDashboard` (`gate.go` `target`, `filter.go` `subjects`: both
+  fail closed today), journal and undo (D8, absent before →
+  `{"views": []}`), `hacoretest` lovelace stand-in, phrase nouns,
+  `docs/tools.md` regenerated, CHANGELOG (Added + Security: the floor),
+  `CLAUDE.md` state paragraph, `config.yaml` 0.55.0-dev. Then M10–M12
+  on the test instance; M1, M2, M4–M7 (YAML dashboard, secrets canary,
+  non-admin viewer, headless taps) still open, plan §5.
+- **Then PR 4:** the page (D9), 0.56.0-dev.
+- **Tooling:** `make ci` needs `$(go env GOPATH)/bin` on `PATH`
+  (gofumpt, golangci-lint). Lovelace measurement script: aiohttp over
+  the admin token (python3 has aiohttp, not websockets).
+
 ## 2026-12-06 — ADR 0016 built (unknown outcome, 0.54.0-dev)
 
 - Built per `notes/unknown-outcome-plan.md` with M1/M2, one PR, three
