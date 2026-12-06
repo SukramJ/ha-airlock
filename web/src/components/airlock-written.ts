@@ -44,9 +44,9 @@ function changedSince(w: WrittenItem): string {
     : t("written.changed_since");
 }
 
-// The scenes, scripts and automations ha-airlock wrote that still stand,
-// each decided by the server as a repeated write of its present state
-// would be: flagged first, then undecided and allowed, as the server
+// The scenes, scripts, automations and dashboards ha-airlock wrote that
+// still stand, each decided by the server as a repeated write of its
+// present state would be: flagged first, then undecided and allowed, as the server
 // orders them, on the one list (facets state, kind and client, filtered by
 // the server). The view decides nothing; undo is the changes view's, with
 // the standing change. It reads the list again when the page's rulesHash
