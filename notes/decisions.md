@@ -8,6 +8,15 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-06 | ADR 0017 | D4b: `CONCEPT.md` §4 names dashboard resources in the Never row (code every viewer's browser runs) | owner chose | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D4 |
+| 2026-12-06 | ADR 0017 | D1: six tools (R0 list/get; R2 create, update, save, delete), `rules.TargetDashboard` matched only by a rule over `all`; reverses ADR 0006's no create/delete | by default (recommendation) | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D1 |
+| 2026-12-06 | ADR 0017 | D2: closed card table (heading, tile, entities), the server writes every action key; display entities decided for `read`, `toggle` on light/switch/input_boolean for `control`; everything else refused | by default (recommendation) | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D2 |
+| 2026-12-06 | ADR 0017 | D3: a config is returned only when read whole; no write over a state before that cannot be read | by default (recommendation) | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D3 |
+| 2026-12-06 | ADR 0017 | D4a: `lovelace/resources` (list included) on the code floor `neverCommands` | by default (recommendation) | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D4 |
+| 2026-12-06 | ADR 0017 | D5: YAML dashboards listed only, `lovelace/config` never sent for them; D6: the default dashboard (`url_path` null) not addressable | by default (recommendation) | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D5, D6 |
+| 2026-12-06 | ADR 0017 | D7: read-compare-write, the one-round-trip window stated as a known weakness (Core's save has no hash) | by default (recommendation) | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D7 |
+| 2026-12-06 | ADR 0017 | D8: undo per tool, an absent before restored as `{"views": []}`; D9: page flag in this slice (PR 4); D10: watcher out | by default (recommendation) | [adr0017-dashboards-plan](./adr0017-dashboards-plan.md) D8-D10 |
+| 2026-12-06 | ADR 0017 | Next slice: dashboards in R2 (own ADR per ADR 0008 decision 2), before R3 and before the ADR 0016 lows; the test instance updated to 0.54.0-dev first | by default (recommendation), owner agreed | notes/adr0017-dashboards-fact-note.md |
 | 2026-12-06 | ADR 0016 | Fable's low: an undeclared request after a lost write stays journalled failed (a defect of ha-airlock, its refusal wins); not changed | by default (recommendation) | ADR 0016, Consequences |
 | 2026-12-06 | ADR 0016 | Fable's medium: a creation whose answer was lost and that is read back as restored is `outcome_unknown`, whatever the take-back does | by default (recommendation) | ADR 0016, decision 5 |
 | 2026-12-06 | ADR 0016 | Guard's finding: an undo of a lost write that did not land and was read back writes the state before over itself, not refused; accepted and the ADR corrected | by default (recommendation) | ADR 0016, decision 4 |
