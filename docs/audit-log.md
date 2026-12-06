@@ -56,7 +56,10 @@ App the file is `/data/audit.jsonl`.
   writes or serves anything else, it appends for each one a record with the event
   `outcome_unknown` that names it: the write was announced, and what
   became of it is not known. It is a finding, not a broken log; the
-  server starts on it.
+  server starts on it. A stop is one way there: a write still running
+  when the stop closes the connections is ended, and is usually closed
+  with an `error: …` outcome before the server exits; only a write that
+  does not end in time is left open (ADR 0015).
 - `omitted` counts the items the owner's rules left out of a list; the
   `decision` of such a call is `filtered`. Which items were left out is
   not recorded. A list for which no rule allows reading is not run: its

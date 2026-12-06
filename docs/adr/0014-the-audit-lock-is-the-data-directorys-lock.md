@@ -1,6 +1,6 @@
 # ADR 0014 — The audit log's lock is the data directory's lock; every store is written durably
 
-Status: accepted, 2026-12-06. Amends ADR 0013: its open point on the
+Status: accepted, 2026-12-06; amended by ADR 0015. Amends ADR 0013: its open point on the
 other stores in the data directory is answered here, and the lock it
 introduced is declared the lock of the whole directory. The owner
 decided the four points on 2026-12-05, all as recommended, and the form
@@ -172,6 +172,8 @@ Each red first where the plan says so, with its bite line
   logged, and it ends at the latest with the tool timeout. Ending it at
   the hard cut is a follow-up decided by the owner on 2026-12-06: a
   server-wide stop context merged into every tool call's context.
+  Built by ADR 0015, which reverses this consequence for every call
+  that honours its context.
 - Accepted, each needing two faults or an unusual name: an engage whose
   record failed, followed by the loss of its flag, starts released (the
   record that would keep it engaged does not exist); `Sweep` also removes
