@@ -3,6 +3,30 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-06 — 0.52.0-dev measured; tool-call cut planned
+
+- **Measured on the test instance** (`notes/data-dir-lock-plan.md` §9):
+  control on 0.51.0-dev starts released after the flag is deleted and
+  leaves the leftovers; 0.52.0-dev starts engaged from the last
+  `kill_switch` record and removes every `<prefix><digits>` leftover,
+  keeps `.rules-abc`; released and restarted it stays released. Chain
+  ok, 9 records.
+- **The test instance as it is left:** App 0.52.0-dev, kill switch
+  released, rules `d7dde984…`, no planted file. The SSH App
+  `a0d7b954_ssh` has a new key `ha-airlock-measure`, private half in the
+  session scratchpad (`measure_key`); if gone, set a new one through
+  `/addons/a0d7b954_ssh/options`. The App's `/data` is
+  `/data/apps/data/816cd011_ha_airlock` inside `hassio_supervisor`
+  (the App's image has no shell).
+- **Planned:** `notes/tool-call-cut-plan.md` (Fable), owner's decisions
+  §9: gate unchanged (a cut write ends `error: …` inside the grace,
+  `outcome_unknown` at the next start otherwise), the `Listen` low folded
+  in, ADR 0015, `0.53.0-dev`.
+- **Next:** build per the plan in a fresh Opus session; `cmd/ha-airlock`
+  and `internal/mcpserver` in the coordinating session, `guard` may build
+  G7–G10 from §3. Flake candidate still open: `forget_test.go:384` under
+  race.
+
 ## 2026-12-05 — one writer per audit log built (#201, 0.51.0-dev) and measured
 
 - ADR 0013 written from `notes/audit-lock-plan.md` §6.1; Fable read it

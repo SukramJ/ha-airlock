@@ -281,3 +281,22 @@ Owner's decisions (wizard, 2026-12-06):
   all-digit name of the owner's).
 - Still open, low: a `Listen` error on the second listener closes the
   first server without the in-flight wait (`serve.go`, listen loop).
+
+## 9. Measured on the test instance (2026-12-06)
+
+Admin token, `.measure/ws` and `m10`, the App's `/data` reached through
+the SSH App (`docker exec hassio_supervisor`, `/data/apps/data/<slug>`).
+
+- **Control, 0.51.0-dev:** kill switch engaged on the page (seq 8,
+  `engaged`), `halted` deleted, `.halted-123`, `.rules-456`, `.rules-abc`
+  planted, restart → `halted:false`, all three files still there.
+- **0.52.0-dev** (store reload, update 50 s): the update's start already
+  wrote `halted` from record seq 8 and removed `.halted-123` and
+  `.rules-456`; `.rules-abc` stayed (not all digits). Then `halted`
+  deleted, seven leftovers planted (`.halted-`, `.changes-`,
+  `.preferences-`, `.grants-`, `.credential-`, `.registry-baseline-`,
+  `.rules-` with digits), restart → `halted:true`, all seven gone.
+  Negative control: released on the page (seq 9), restart →
+  `halted:false`. `audit verify` on a copy: ok, 9 records. No restart
+  loop.
+- Follow-up planned in `notes/tool-call-cut-plan.md`.
