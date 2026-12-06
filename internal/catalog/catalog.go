@@ -60,7 +60,7 @@ const (
 // such a write is checked by its content, and every entity it names is
 // decided by the rules (ADR 0008).
 func (k Kind) Acts() bool {
-	return k == KindScene || k == KindScript || k == KindAutomation
+	return k == KindScene || k == KindScript || k == KindAutomation || k == KindDashboard
 }
 
 // EditorPlatform returns the platform of the entities that stand for
@@ -430,7 +430,8 @@ func All() []Tool {
 	tools = append(tools, registryTools()...)
 	tools = append(tools, sceneTools()...)
 	tools = append(tools, scriptTools()...)
-	return withListNotes(append(tools, automationTools()...))
+	tools = append(tools, automationTools()...)
+	return withListNotes(append(tools, dashboardTools()...))
 }
 
 // withListNotes ends the description of every list with how the owner's

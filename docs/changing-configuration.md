@@ -6,8 +6,9 @@ toggles (`input_boolean`), buttons (`input_button`), numbers
 and times (`input_datetime`), counters (`counter`) and timers (`timer`);
 areas, labels and entities in the registries; scenes made in Home
 Assistant's scene editor (*Scenes*, below); scripts made in its
-script editor (*Scripts*, below); and automations made in its automation
-editor (*Automations*, below). Nothing else of Home
+script editor (*Scripts*, below); automations made in its automation
+editor (*Automations*, below); and dashboards (*Dashboards*, below).
+Nothing else of Home
 Assistant's configuration can be changed through ha-airlock today. A text helper in the password mode holds a secret: its
 configuration is not shown to an application, it is neither changed nor
 deleted, and none is created. A change never runs without your
@@ -22,7 +23,8 @@ A rule with the class `configure:<kind>` opens a kind of configuration
 (`docs/rules.md`): `configure:helper` for the helpers, `configure:area`,
 `configure:label` and `configure:entity` for the registries,
 `configure:scene` for scenes, `configure:script` for scripts,
-`configure:automation` for automations. Its effect is
+`configure:automation` for automations, `configure:dashboard` for
+dashboards. Its effect is
 `ask` or `deny`; `allow` is refused when the rules are applied, because
 configuration is never changed without your approval. For example, to let
 the `local` profile change and create toggle helpers:
@@ -219,6 +221,75 @@ check reads them and every entity they name is one your rules let the
 application read; otherwise all three are left out together and the
 answer says `content_withheld`. An automation that uses a device
 trigger, a template or a blueprint is read without them.
+
+## Dashboards
+
+`dashboard_create` creates a dashboard in the sidebar under a new URL
+path, with its title and its views; `dashboard_update` changes its
+title, icon, and whether it is shown in the sidebar and to
+administrators only; `dashboard_save` replaces all of its views;
+`dashboard_delete` deletes it with its views. `dashboard_list` and
+`dashboard_get` read them. A dashboard is named by its URL path as
+`dashboard_list` gives it, such as `airlock-energy`; a new one needs a
+hyphen in it. The default dashboard is reached only where Home Assistant
+lists it as `lovelace`, never by leaving the path out. A dashboard is selected only by a rule for `all`
+(`docs/rules.md`): open them with `configure:dashboard` over
+`{"all": true}`.
+
+A dashboard acts later, when someone opens it and taps a card, on that
+person's connection and without ha-airlock. So ha-airlock writes
+dashboards in one shape only, and writes every action of every card
+itself:
+
+- views of the type `sections` (grid sections of cards) or `masonry`
+  (cards); a title, a path, an `mdi:` icon;
+- three cards: `heading` (a text, `title` or `subtitle`, an icon),
+  `tile` (one entity, a name, an icon, a theme colour, vertical or not)
+  and `entities` (a title and rows of entity, name and icon);
+- no action, no feature, no custom card, no `visibility`, no badge, no
+  background, no strategy, no resource and no template mark anywhere.
+  Every tap, hold and double tap does nothing, except where a tile asks
+  for `"control": "toggle"`: then a tap on its icon toggles its own
+  entity, which must be a light, a switch or an `input_boolean`.
+
+Every entity a dashboard shows is decided for `read`, and an entity a
+tile toggles also for `control`, for the application that writes it,
+with the lock minimum; one refusal refuses the whole dashboard. The
+approval card lists every entity with the rule that decided it, and
+notes that everyone who opens the dashboard sees it and that "for
+administrators only" hides it from the sidebar only: any user of Home
+Assistant can read a dashboard's configuration.
+
+What ha-airlock cannot read it neither shows nor writes over:
+
+- `dashboard_get` returns the views, in the form `dashboard_save`
+  takes, only where they are exactly what ha-airlock would write and
+  every entity in them is one your rules let the application read;
+  otherwise it returns the dashboard's fields with `content_withheld`.
+- A dashboard whose stored views ha-airlock cannot read — one you
+  built with other cards in the editor, a map dashboard — is neither
+  saved over, changed nor deleted; the application is not told why, the
+  audit log says why.
+- A dashboard defined in Home Assistant's files (`mode: yaml`) is
+  listed and never read or written: Home Assistant fills in `!secret`
+  values when it reads one.
+- Dashboard resources — the code a custom card loads into every
+  viewer's browser — are not reachable by any tool, whatever the rules
+  say.
+
+Home Assistant keeps no version of a dashboard: ha-airlock reads the
+views again immediately before it saves and writes nothing when they
+changed since you approved, but an edit in the dashboard editor in the
+moment between that read and the save is overwritten (ADR 0017, *Known
+weakness*).
+
+Undo of a save writes the earlier views back; where the dashboard had
+none, it saves empty views, not the dashboard Home Assistant would
+generate from every entity. Undo of a change of the fields sends the
+earlier fields, undo of a creation deletes the dashboard, and undo of a
+deletion creates it again under its URL path with its views; it is
+refused while another dashboard holds that path. Each undo is refused
+when the dashboard has changed since.
 
 ## Approve a change
 
@@ -455,5 +526,7 @@ goes, the earlier changes of its object go with it.
 
 - Every other kind of configuration, and the other helper domains.
 - Switching an automation on or off or triggering it (ADR 0008).
+- Further cards, rows and actions on a dashboard, and a rule that
+  selects a dashboard by its URL path (ADR 0017).
 - ADR 0006 describes the whole design and what is still unverified;
-  ADR 0008 the check of configuration that acts.
+  ADR 0008 the check of configuration that acts; ADR 0017 dashboards.

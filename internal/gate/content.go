@@ -31,9 +31,22 @@ func contentCheck(kind catalog.Kind) func(json.RawMessage) (content.Named, *cont
 		return content.Script
 	case catalog.KindAutomation:
 		return content.Automation
+	case catalog.KindDashboard:
+		return content.DashboardState
 	default:
 		return nil
 	}
+}
+
+// viewCheck returns the check that reads what a read of configuration of
+// the kind returns: the check of its kind, except for a dashboard, whose
+// read returns its configuration in the form a client writes, so that it
+// is checked as one (content.DashboardView).
+func viewCheck(kind catalog.Kind) func(json.RawMessage) (content.Named, *content.Refusal) {
+	if kind == catalog.KindDashboard {
+		return content.DashboardView
+	}
+	return contentCheck(kind)
 }
 
 // check is the content check the gate uses for the kind: contentCheck,
@@ -45,6 +58,17 @@ func (g *Gate) check(kind catalog.Kind) func(json.RawMessage) (content.Named, *c
 		return nil
 	}
 	return contentCheck(kind)
+}
+
+// checkView is the check the gate uses for a read of the kind: viewCheck,
+// unless a test took the kind's check away.
+func (g *Gate) checkView(kind catalog.Kind) func(json.RawMessage) (content.Named, *content.Refusal) {
+	g.mu.Lock()
+	defer g.mu.Unlock()
+	if g.unchecked[kind] {
+		return nil
+	}
+	return viewCheck(kind)
 }
 
 // acting is what a read of configuration of a kind that acts holds of what
@@ -75,6 +99,13 @@ func actingOf(kind catalog.Kind) (acting, bool) {
 		return acting{
 			keys: []string{"triggers", "conditions", "actions"}, flag: "content_withheld",
 			passive: []string{"alias", "description", "mode", "max"},
+		}, true
+	case catalog.KindDashboard:
+		// The configuration is always there, null where Core holds none
+		// (content.DashboardState); the panel's fields act on nothing.
+		return acting{
+			keys: []string{"config"}, required: []string{"config"}, flag: "content_withheld",
+			passive: []string{"dashboard"},
 		}, true
 	default:
 		return acting{}, false
@@ -172,7 +203,7 @@ func (g *Gate) withholdUnreadable(ctx context.Context, set []rules.Rule, caller 
 			return nil, "the result of a kind that acts holds no " + key
 		}
 	}
-	if check := g.check(tool.Kind); check == nil {
+	if check := g.checkView(tool.Kind); check == nil {
 		reason = "no content check is wired for the kind " + string(tool.Kind)
 	} else if named, refusal := check(result); refusal != nil {
 		reason = refusal.Error()

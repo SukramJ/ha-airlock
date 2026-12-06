@@ -3,6 +3,27 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-06 — ADR 0017 PR 3 built (dashboard tools, 0.55.0-dev)
+
+- **Built** on `feature/adr0017-dashboard-tools`: six tools
+  (`internal/catalog/dashboards.go`), one recorded state
+  `{dashboard, config}` for all four writes (`content.DashboardState`),
+  read in client form checked by `content.DashboardView` (gate
+  `viewCheck`), `checksBefore` (D3) in the gate, `lovelace/config` in
+  `readsOnly`, `TargetDashboard` in `target`/`subjects`, phrase notes
+  `DashboardWrite`/`DashboardDelete`, the lovelace stand-in
+  (`provisiontest/lovelace.go`), and the gate half of D9 (`written.go`,
+  `forget.go`) moved in from PR 4. Decisions: `notes/decisions.md`
+  (seven rows "ADR 0017 PR 3").
+- **Guards** G4–G12 in `cmd/ha-airlock/dashboards_test.go`,
+  `internal/catalog/dashboards_test.go`, the written case and the loops of
+  `confine_test.go`/`unknown_test.go`; each bite proven red and restored
+  (script in the session scratchpad, not kept). G5 needed the YAML
+  fixture to carry an id; G12's two-write bite is in `internal/catalog`.
+- **Next:** M10–M12 on the test instance once 0.55.0-dev is there
+  (plan §5); then PR 4 = the page only (web, i18n, the absent-before
+  note on undo), 0.56.0-dev.
+
 ## 2026-12-06 — ADR 0017 (dashboards) written; PR 2 of 4 open
 
 - **Slice:** dashboards in R2, `notes/adr0017-dashboards-plan.md` (Fable),

@@ -178,14 +178,16 @@ func join(shape catalog.Shape, top map[string]json.RawMessage, kept []json.RawMe
 }
 
 // subjects returns how the items' subjects resolve, read once for the
-// call. Labels and floors are selected by their id alone, and need no
-// read.
+// call. Labels, floors and dashboards are selected by their id alone, and
+// need no read.
 func (g *Gate) subjects(ctx context.Context, of rules.TargetKind, ids []string) (func(string) (rules.Target, error), error) {
 	switch of {
 	case rules.TargetLabel:
 		return func(id string) (rules.Target, error) { return resolve.Label(id), nil }, nil
 	case rules.TargetFloor:
 		return func(id string) (rules.Target, error) { return resolve.Floor(id), nil }, nil
+	case rules.TargetDashboard:
+		return func(id string) (rules.Target, error) { return resolve.Dashboard(id), nil }, nil
 	case rules.TargetEntity, rules.TargetArea:
 	default:
 		return nil, &refusal{

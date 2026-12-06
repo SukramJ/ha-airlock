@@ -157,6 +157,12 @@ is about while its `except` does not.
   only *everything* and an area selector naming it match, never a floor
   or a label selector. Where your rules would let the call go on, it is
   refused as `unresolved`.
+- A dashboard is selected by a rule over *everything* only: no selector
+  list reaches it. `dashboard_list` holds the dashboards such a rule lets
+  the client read; a rule over a domain, an area or a label lets it read
+  none. A change of a dashboard is decided by `configure:dashboard` over
+  *everything*, and every entity the dashboard shows or toggles by your
+  rules (`docs/changing-configuration.md`, *Dashboards*).
 - A list (`entities_list`, `states_get`, the helper lists, `area_list`,
   `floor_list`, `label_list`) is refused when no enabled rule that
   applies to the client allows `read`, whatever its subject; with such a

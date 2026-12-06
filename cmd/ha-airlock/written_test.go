@@ -203,9 +203,12 @@ func TestServedWrittenAutomationIsFlaggedOnceItsClientMayNotConfigureIt(t *testi
 // server, the update that renames its stored object to Late, and states
 // named Late that hold one reason each to refuse it.
 type actingCase struct {
-	start   func(t *testing.T) (*running, string)
-	tool    string
-	entity  string
+	start  func(t *testing.T) (*running, string)
+	tool   string
+	entity string
+	// rename is the update's arguments where they are not entity_id and
+	// name.
+	rename  map[string]any
 	put     func(r *running, state string)
 	reasons map[string]actingReason
 }
@@ -270,6 +273,20 @@ func actingCases(t *testing.T) map[catalog.Kind]actingCase {
 				"template":              {script(template), "content_refused"},
 			},
 		},
+		catalog.KindDashboard: {
+			start: func(t *testing.T) (*running, string) {
+				t.Helper()
+				return startDashboardServer(t, storedTile(t, "light.allowed", false))
+			},
+			tool: "dashboard_update", rename: map[string]any{"url_path": "airlock-energy", "title": "Late"},
+			put: func(r *running, state string) { r.putConfig("airlock-energy", state) },
+			reasons: map[string]actingReason{
+				"denied target":  {storedTile(t, "light.denied", true), "deny"},
+				"lock minimum":   {storedTile(t, "lock.x", false), "lock_minimum"},
+				"unknown entity": {storedTile(t, "light.nowhere", false), "unknown_entity"},
+				"custom card":    {customCanary, "content_refused"},
+			},
+		},
 		catalog.KindAutomation: {
 			start: func(t *testing.T) (*running, string) {
 				t.Helper()
@@ -306,6 +323,9 @@ func TestServedWrittenItemIsDecidedAsARepeatedWriteIs(t *testing.T) {
 				t.Parallel()
 				r, accessToken := c.start(t)
 				rename := map[string]any{"entity_id": c.entity, "name": "Late"}
+				if c.rename != nil {
+					rename = c.rename
+				}
 				if text, isError := r.writeServed(t, accessToken, c.tool, rename); isError {
 					t.Fatalf("the served write failed: %s", text)
 				}

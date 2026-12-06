@@ -181,6 +181,23 @@ type Home struct {
 	// as deleted (helpers/collection.py:482-485 @cb180946f06). A domain
 	// without a store is answered from CoreResults.
 	Helpers map[string]map[string]string
+	// Dashboards, when not nil, is the lovelace stand-in (lovelaceCommand):
+	// every dashboard as lovelace/dashboards/list gives it, by url_path, as
+	// JSON with its id and mode.
+	Dashboards map[string]string
+	// DashboardConfigs are the dashboards' configurations by url_path, as
+	// JSON; one not here answers config_not_found.
+	DashboardConfigs map[string]string
+	// Unnamed counts the lovelace/config commands that arrived without a
+	// url_path string, or with force: the default dashboard, or a read
+	// that can fire an event. A test that drives the dashboard tools
+	// expects none.
+	Unnamed int
+	// ConfigReads counts the lovelace/config reads answered, and
+	// OnConfigRead, when set, is called with Mu held after each with its
+	// count: a test changes what a later read finds.
+	ConfigReads  int
+	OnConfigRead func(h *Home, n int)
 	// deleted are the entries a DELETE removed, by platform and unique id,
 	// as Core keeps them (helpers/entity_registry.py:1826-1862
 	// @cb180946f06).
@@ -379,6 +396,9 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 		h.CoreMessages = append(h.CoreMessages, commandType+" "+string(raw))
 		if code, ok := h.CoreFail[commandType]; ok {
 			return "", code
+		}
+		if h.Dashboards != nil && strings.HasPrefix(commandType, "lovelace/") {
+			return h.lovelaceCommand(commandType, raw)
 		}
 		if domain, verb, ok := strings.Cut(commandType, "/"); ok && h.Helpers[domain] != nil {
 			if result, errorCode, handled := h.helperCommand(domain, verb, raw); handled {

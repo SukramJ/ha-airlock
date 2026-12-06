@@ -69,6 +69,7 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 		if s.Source == catalog.SourceListed {
 			of := map[string]rules.TargetKind{
 				"area_list": rules.TargetArea, "floor_list": rules.TargetFloor, "label_list": rules.TargetLabel,
+				"dashboard_list": rules.TargetDashboard,
 			}[tool.Name]
 			if of == rules.TargetNone {
 				of = rules.TargetEntity
@@ -149,6 +150,9 @@ func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
 		return `{"area_id":"living_room","name":"Living room"}`, `{"area_id":"Living Room"}`, []string{"living_room"}
 	case rules.TargetLabel:
 		return `{"label_id":"garden","name":"Garden"}`, `{"label_id":"Garden!"}`, []string{"garden"}
+	case rules.TargetDashboard:
+		// The default dashboard, url_path null, is never named.
+		return `{"url_path":"airlock-kitchen"}`, `{"url_path":null}`, []string{"airlock-kitchen"}
 	default:
 	}
 	if strings.HasPrefix(tool.Name, "script_") {
@@ -223,8 +227,9 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 	// The thirty-one control tools, sixteen helper updates and deletions, the
 	// area, label and entity updates, scene_get, scene_update, script_get,
 	// script_update, automation_get, automation_update, and the deletions
-	// of a scene, a script and an automation.
-	if named != 59 {
-		t.Errorf("%d tools name their subjects, want 59", named)
+	// of a scene, a script and an automation, and dashboard_get,
+	// dashboard_update, dashboard_save and dashboard_delete.
+	if named != 63 {
+		t.Errorf("%d tools name their subjects, want 63", named)
 	}
 }

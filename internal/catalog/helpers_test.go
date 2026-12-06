@@ -40,6 +40,8 @@ var changeCases = func() map[string]catalog.Kind {
 		"script_create": catalog.KindScript, "script_update": catalog.KindScript, "script_delete": catalog.KindScript,
 		"automation_create": catalog.KindAutomation, "automation_update": catalog.KindAutomation,
 		"automation_delete": catalog.KindAutomation,
+		"dashboard_create":  catalog.KindDashboard, "dashboard_update": catalog.KindDashboard,
+		"dashboard_save": catalog.KindDashboard, "dashboard_delete": catalog.KindDashboard,
 	}
 	for domain := range helperCases {
 		for _, verb := range []string{"_create", "_update", "_delete"} {

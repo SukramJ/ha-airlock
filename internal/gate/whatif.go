@@ -114,6 +114,11 @@ func (r readOnly) Do(ctx context.Context, method, path, key string, body, out an
 // both at core 640ddbbc619, which only answer.
 func readsOnly(command string) bool {
 	return command == "get_states" || command == "get_config" || command == "config/entity_registry/get_entries" || command == "search/related" ||
+		// A dashboard's configuration: without force a read of what Core
+		// holds (components/lovelace/websocket.py:130-146, dashboard.py:137-144
+		// @7cabde12812); no tool sends force, and none reads a YAML
+		// dashboard, whose read can fire an event (dashboard.py:232-241).
+		command == "lovelace/config" ||
 		command == "repairs/list_issues" || command == "logbook/get_events" ||
 		strings.HasSuffix(command, "/list") ||
 		strings.HasSuffix(command, "/get") ||

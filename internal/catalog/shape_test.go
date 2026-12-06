@@ -49,6 +49,7 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 			id := map[rules.TargetKind]string{
 				rules.TargetEntity: "entity_id", rules.TargetArea: "area_id",
 				rules.TargetLabel: "label_id", rules.TargetFloor: "floor_id",
+				rules.TargetDashboard: "url_path",
 			}[tool.Subjects.Of]
 			if r.ID != id {
 				t.Errorf("tool %q lists subjects of kind %d by %q, want %q", tool.Name, tool.Subjects.Of, r.ID, id)
@@ -90,9 +91,9 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 	}
 	// entities_list, states_get, eight helper lists, the area, label and
 	// floor lists, the logbook, scene_list, scene_get, script_list and
-	// automation_list.
-	if listed != 18 {
-		t.Errorf("%d tools declare a result shape, want 18", listed)
+	// automation_list, and dashboard_list.
+	if listed != 19 {
+		t.Errorf("%d tools declare a result shape, want 19", listed)
 	}
 }
 
@@ -129,6 +130,11 @@ func (h listedHome) Call(_ context.Context, command string, _, out any) error {
 		answer = []map[string]any{{"area_id": "kitchen", "name": "Kitchen", "aliases": []string{}, "labels": []string{}}}
 	case "config/label_registry/list":
 		answer = []map[string]any{{"label_id": "garden", "name": "Garden"}}
+	case "lovelace/dashboards/list":
+		answer = []map[string]any{
+			{"id": "airlock_a", "url_path": "airlock-a", "mode": "storage", "title": "A", "show_in_sidebar": true, "require_admin": false},
+			{"url_path": "yaml-b", "mode": "yaml", "title": "B", "show_in_sidebar": true, "require_admin": false},
+		}
 	case "config/floor_registry/list":
 		answer = []map[string]any{{"floor_id": "ground", "name": "Ground", "aliases": []string{}}}
 	default:

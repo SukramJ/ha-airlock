@@ -891,6 +891,8 @@ func target(ctx context.Context, reg *resolve.Registries, of rules.TargetKind, i
 		return resolve.Floor(id), nil
 	case rules.TargetLabel:
 		return resolve.Label(id), nil
+	case rules.TargetDashboard:
+		return resolve.Dashboard(id), nil
 	default:
 		return rules.Target{}, fmt.Errorf("subjects of kind %d cannot be named", of)
 	}
@@ -987,16 +989,9 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 	// plan §2). The arguments give nothing of that state, so a refusal never
 	// names its place to the client.
 	deletion := !creation && len(plan.After) == 0
-	var acted []approval.Entity
-	if tool.Kind.Acts() {
-		decided, given := plan.After, args
-		if deletion {
-			decided, given = plan.Before, nil
-		}
-		var stopped *Outcome
-		if acted, stopped = g.decideContent(ctx, core, set, caller, tool, given, decided, entry); stopped != nil {
-			return c, stopped
-		}
+	acted, stopped := g.decideActing(ctx, core, set, caller, tool, args, &plan, entry)
+	if stopped != nil {
+		return c, stopped
 	}
 
 	c.request = approval.Request{
@@ -1035,6 +1030,46 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 	return c, nil
 }
 
+// decideActing decides a change of configuration that acts by its
+// content: the state it would leave, or the state before for a deletion,
+// and the state before as well where the kind's undo writes it back whole.
+// A kind that does not act passes.
+func (g *Gate) decideActing(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
+	args json.RawMessage, plan *catalog.Change, entry *audit.Entry,
+) ([]approval.Entity, *Outcome) {
+	if !tool.Kind.Acts() {
+		return nil, nil
+	}
+	creation := len(plan.Before) == 0
+	deletion := !creation && len(plan.After) == 0
+	decided, given := plan.After, args
+	if deletion {
+		decided, given = plan.Before, nil
+	}
+	acted, stopped := g.decideContent(ctx, core, set, caller, tool, given, decided, entry)
+	if stopped != nil {
+		return nil, stopped
+	}
+	// A state before the check refuses is not replaced either where the
+	// kind's undo would write it back whole (ADR 0017, decision 6):
+	// ha-airlock writes nothing it cannot read.
+	if checksBefore(tool.Kind) && !creation && !deletion {
+		if _, refusal := g.checkContent(tool.Kind, plan.Before); refusal != nil {
+			entry.Decision, entry.Result = refusal.decision, "refused: the state before: "+refusal.reason
+			return nil, &Outcome{Message: storedRefused}
+		}
+	}
+	return acted, nil
+}
+
+// checksBefore says whether a change of configuration of the kind is
+// refused where the check refuses the state before: a dashboard's undo
+// writes the state before back whole, and ha-airlock writes nothing it
+// cannot read (ADR 0017, decision 6). A script or an automation is
+// changed field by field, and a field the call keeps is checked in the
+// state after.
+func checksBefore(kind catalog.Kind) bool { return kind == catalog.KindDashboard }
+
 // noteOf is the note a change of configuration that acts carries: what
 // Core does with a write of the kind, or with its deletion.
 func noteOf(kind catalog.Kind, deletion bool) phrase.Note {
@@ -1054,6 +1089,11 @@ func noteOf(kind catalog.Kind, deletion bool) phrase.Note {
 			return phrase.AutomationDelete
 		}
 		return phrase.AutomationWrite
+	case catalog.KindDashboard:
+		if deletion {
+			return phrase.DashboardDelete
+		}
+		return phrase.DashboardWrite
 	default:
 		return phrase.None
 	}
