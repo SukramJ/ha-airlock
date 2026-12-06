@@ -72,8 +72,9 @@ target kinds, none a dashboard (`internal/rules/rules.go:216-227`).
    `config_not_found` (`src/panels/lovelace/ha-panel-lovelace.ts:373-375`,
    `:513-517` @eb666715ed2), at that commit one `sections` view with one
    heading card and no entity (`src/panels/lovelace/views/default-view.ts:5-12`,
-   `default-section.ts:3-18`); what the instance's frontend generates is
-   unverified), `dashboard_update` (the panel fields `title`, `icon`,
+   `default-section.ts:3-18`); measured on the test instance as a user
+   who is not an administrator: one heading card, no entity, M15),
+   `dashboard_update` (the panel fields `title`, `icon`,
    `show_in_sidebar`, `require_admin`), `dashboard_save` (the config,
    whole) and `dashboard_delete`. A dashboard is named by its `url_path`
    (a hyphen is required, `dashboard.py:291-294`). Its id is not the
@@ -124,7 +125,16 @@ target kinds, none a dashboard (`internal/rules/rules.go:216-227`).
    action key of the card type itself: `none`, or `toggle` where the
    client asked for it through `control: toggle` on a `light`, `switch`
    or `input_boolean`. The stored config has no gesture that falls
-   through to `more-info`. It also writes `show_header_toggle: false` on
+   through to `more-info`. On a tile whose icon toggles, the icon's
+   hold and double tap are stored as `none` and so are not bound
+   (`hasAction` is false for `none`, `src/panels/lovelace/common/has-action.ts:4-6`;
+   `hui-tile-card.ts:323-324`), and the action handler then ends a hold
+   and each click of a double tap as a tap
+   (`common/directives/action-handler-directive.ts:286-287`, `:313-314`
+   @eb666715ed2) — read at the pin; measured on the instance's frontend
+   (M5): a hold on that icon switches the entity once and a double tap
+   twice. No stored key makes them inert while the
+   tap toggles; they act on the same entity, decided for `control`. It also writes `show_header_toggle: false` on
    an `entities` card and `type: simple-entity` on each of its rows.
    `more-info` is not accepted in the first cut: the dialog controls.
 5. **Every entity is decided** (D2): literal entity ids only; the lock
@@ -241,7 +251,12 @@ section 4, names the bite line of each.
   domains. A client that wants more gets a refusal that names the place;
   each extension is an entry with a read.
 - `require_admin` is shown as what it is: it hides the sidebar entry
-  and does not protect the content.
+  and does not protect the content. Measured (M7, M7b): a user who is
+  not an administrator reads the config of a `require_admin` dashboard
+  by `lovelace/config` and is refused its save (`unauthorized`);
+  `lovelace/dashboards/list` lists the dashboard to them; their
+  sidebar shows no entry for it (no administrator was compared) and its
+  URL sends them to `/home/overview`.
 - A dashboard's config is not more private than before: any user of the
   house can read it in Home Assistant (`websocket.py:130-146`). What
   ha-airlock adds is that it does not show the model what the rules do
@@ -288,11 +303,35 @@ section 4, names the bite line of each.
   dependency, no new endpoint kind. One check governs read, write, undo
   and the page.
 
+## Measured
+
+On the test instance (Core 2026.12.0, its frontend), as a user in
+`system-users` logged in through the login page; the log is
+`notes/adr0017-dashboards-plan.md` §10.
+
+- **The card entries (M5).** Tap, hold and double tap on the heading,
+  a display tile (card and icon), a tile with `control: toggle` (card
+  and icon) and an entities row: no dialog, no service call, the URL
+  unchanged, except the control icon (decision 4). The control: on a
+  copy whose keys were `more-info` (the heading: `navigate`), every one
+  of these gestures opened the dialog or navigated, or switched (the
+  control icon's tap, kept `toggle`).
+- **The viewer in the context (M6).** The state switched by the
+  control icon carries the viewer's user id; switched by ha-airlock's
+  control tool, the App's user; by the administrator's token, the
+  administrator: three ids.
+- **The instance's frontend switched by `input_boolean.turn_on` /
+  `turn_off`.** `toggleEntity` at the pin calls `<domain>.toggle` when
+  the domain has one (`src/panels/lovelace/common/entity/toggle-entity.ts:13-15`
+  @eb666715ed2), and Core registers `input_boolean.toggle`
+  (`homeassistant/components/input_boolean/services.py:43-45`
+  @7cabde12812); so the instance's frontend is, inferred, not the pin.
+  Either call acts on the decided entity only.
+
 ## Unverified
 
-- Core's permission check on a card's service call: that it runs with
-  the viewer's rights is read in the frontend only. The measurement
-  reads the user in the state's context, not the check.
+- Core's permission check on a card's service call: M6 reads the user
+  in the state's context, not the check.
 - That `render_template` has no per-user limit, and the fields of
   `HassServiceTarget`: neither is reachable, no template and no target is
   accepted.
@@ -302,12 +341,9 @@ section 4, names the bite line of each.
 - Whether the default in YAML mode is listed as `lovelace`; if it is
   not, it is not addressable.
 - That a dashboard cannot change its mode without a restart.
-- The card entries as behaviour: each is read at the pinned frontend
-  (decision 3), none is measured yet; the measurement taps every gesture
-  as a viewer who is not an administrator. That Core registers `toggle`
-  for `light`, `switch` and `input_boolean` is not read here.
-- How the frontend routes a non-administrator to a `require_admin`
-  dashboard.
+- The card entries on a later frontend: measured on the instance's
+  only (above). That Core registers `toggle` for `light` and `switch`
+  is not read here.
 - Who sends `config` as a string; a string state before is refused by
   decision 6 whoever sent it.
 - Whether `lovelace_updated` names a user in its context.

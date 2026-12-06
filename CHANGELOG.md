@@ -686,6 +686,11 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- The documentation said a hold or a double tap on a tile's icon that
+  toggles does nothing; Home Assistant's frontend takes them as one and
+  two taps on that icon, measured on a test instance (ADR 0017,
+  *Measured*). The approval of a dashboard write says so too
+  (0.56.3-dev).
 - A dashboard's earlier panel change (`dashboard_update`) can be undone
   after the undo of a later `dashboard_save` left the dashboard with
   empty views where it had none: the journal keeps what every undo

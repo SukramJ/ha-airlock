@@ -250,7 +250,9 @@ itself:
   background, no strategy, no resource and no template mark anywhere.
   Every tap, hold and double tap does nothing, except where a tile asks
   for `"control": "toggle"`: then a tap on its icon toggles its own
-  entity, which must be a light, a switch or an `input_boolean`.
+  entity, which must be a light, a switch or an `input_boolean`. Home
+  Assistant's frontend takes a hold on that icon as a tap and a double
+  tap as two taps, so they toggle the same entity too.
 
 Every entity a dashboard shows is decided for `read`, and an entity a
 tile toggles also for `control`, for the application that writes it,

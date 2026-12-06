@@ -8,6 +8,8 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-06 | ADR 0017 measured | M5 contrary for the control icon's hold and double tap (they act as taps): the entry stays, the ADR, the docs and the approval note say it (0.56.3-dev); not taken: binding them to another action (any bound key acts) or dropping `control: toggle` | by default (recommendation) | [adr0017-dashboards-plan §10](./adr0017-dashboards-plan.md) |
+| 2026-12-06 | ADR 0017 measured | M7b and M15 run as the viewer only: the login page needs the administrator's password, which the session does not hold; M7b's admin control not performed | by default (recommendation) | [adr0017-dashboards-plan §10](./adr0017-dashboards-plan.md) |
 | 2026-12-06 | ADR 0017 follow-up | Fable's medium taken: the chain of undos counts only while no later change of the object stands, so S does not widen the known no-op limit (a standing later save of the state an undo left no longer lets the older change be undone under it) | by default (recommendation) | Fable review in this session |
 | 2026-12-06 | ADR 0017 follow-up | F1: the journal keeps what an undo left; an undo accepts the state a later undo of ha-airlock left (not: null = empty views; not: lovelace/config/delete) | by default (recommendation) | [adr0017-followup-plan §1](./adr0017-followup-plan.md) |
 | 2026-12-06 | ADR 0017 follow-up | F2: decision 11 kept; its reason is that the frontend restores "no config" by a save and never sends lovelace/config/delete | by default (recommendation) | [adr0017-followup-plan §1](./adr0017-followup-plan.md) |
