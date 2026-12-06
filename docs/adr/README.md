@@ -15,7 +15,7 @@ state before, and whether the cut is right.
 - [0005 — An action waits for approval and is repeated; entities are released by a label](0005-actions-wait-for-approval-and-entities-are-released-by-label.md) — the release by label is superseded by 0007
 - [0006 — A configuration change is shown as a difference, bound to the state it was shown against, and can be undone](0006-configuration-changes-are-shown-as-a-difference-and-can-be-undone.md)
 - [0007 — Access is decided by rules over Home Assistant's own selectors; a denial cannot be lifted](0007-access-is-decided-by-rules-over-home-assistant-selectors.md)
-- [0008 — Configuration that acts is written only in a shape the server can read, and every entity it names is decided by the rules](0008-configuration-that-acts-is-checked-by-its-content.md) — supersedes 0006's *Configuration that acts* and *Dashboards*
+- [0008 — Configuration that acts is written only in a shape the server can read, and every entity it names is decided by the rules](0008-configuration-that-acts-is-checked-by-its-content.md) — supersedes 0006's *Configuration that acts* and *Dashboards*; its decision 2 taken by 0017
 - [0009 — A control tool takes one entity and at most one value of a checked kind; each kind of entity gets its own record](0009-a-control-tool-takes-one-entity-and-a-checked-value.md) — supersedes 0005's "no service data"
 - [0010 — Covers and valves are opened, closed, stopped and set to a position; gas valves join the lock minimum](0010-covers-and-valves-are-opened-closed-and-positioned.md) — amends 0007's minimum for locks
 - [0011 — Climate devices, fans and humidifiers are set, a temperature in the unit Home Assistant reads it in; no entity without a registry entry is controlled](0011-climate-fans-and-humidifiers-are-set-in-the-units-home-assistant-reads.md) — supersedes 0010's sentence on unregistered template entities
@@ -24,6 +24,7 @@ state before, and whether the cut is right.
 - [0014 — The audit log's lock is the data directory's lock; every store is written durably](0014-the-audit-lock-is-the-data-directorys-lock.md) — amends 0013; amended by 0015
 - [0015 — A stop ends the tool calls it cuts](0015-a-stop-ends-the-tool-calls-it-cuts.md) — amends 0014; its open point closed by 0016
 - [0016 — A write whose answer is lost is recorded as unknown](0016-a-write-whose-answer-is-lost-is-recorded-as-unknown.md) — amends 0012
+- [0017 — Dashboards are written in a shape whose every action the server sets](0017-dashboards-are-written-in-a-shape-whose-every-action-the-server-sets.md) — takes 0008's decision 2; reverses 0006's "no tool creates or deletes a dashboard"
 
 Decisions without an ADR yet are recorded in
 [`CONCEPT.md`](https://github.com/SukramJ/ha-airlock/blob/main/CONCEPT.md) §3.
