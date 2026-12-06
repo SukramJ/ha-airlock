@@ -405,8 +405,13 @@ func TestServedDashboardGetWithholdsWhatItCannotRead(t *testing.T) {
 			if strings.Contains(r.auditText(t), "canary") {
 				t.Error("the audit log holds the withheld value")
 			}
-			if decision, _, _ := r.lastRecord(t, "dashboard_get"); decision != "allow" {
+			decision, _, result := r.lastRecord(t, "dashboard_get")
+			if decision != "allow" {
 				t.Errorf("the read was decided %q", decision)
+			}
+			// The record names why, at the place the check refused.
+			if name == "custom card" && !strings.Contains(result, "config.views[0].cards[0].type") {
+				t.Errorf("the record does not name the refused place: %s", result)
 			}
 		})
 	}
@@ -781,5 +786,62 @@ func TestADashboardCreationWhoseSaveAnswerIsLostIsUnknown(t *testing.T) {
 	}
 	if made := r.changes(t); len(made) != 1 || !made[0].Undoable {
 		t.Errorf("the change is not kept for undo: %+v", made)
+	}
+}
+
+// The page says where an undo cannot give back what was before: a save
+// over a dashboard Home Assistant held no configuration for is undone by
+// an empty one, and both the change and the written item say so, beside
+// the dashboard's title as its name. The controls: a save over a
+// configuration and a change of the panel over none are restored as they
+// were, and say nothing.
+func TestServedDashboardPageSaysWhereAnUndoLeavesNoViews(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, tool, stored string
+		args               map[string]any
+		empties            bool
+	}{
+		{"save over none", "dashboard_save", "", map[string]any{"url_path": "airlock-energy", "config": dashboardHeading}, true},
+		{"save over a configuration", "dashboard_save", storedTile(t, "light.allowed", false), map[string]any{"url_path": "airlock-energy", "config": dashboardHeading}, false},
+		{"update over none", "dashboard_update", "", map[string]any{"url_path": "airlock-energy", "title": "Power"}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r, accessToken := startDashboardServer(t, c.stored)
+			if text, isError := r.writeServed(t, accessToken, c.tool, c.args); isError {
+				t.Fatalf("write: %s", text)
+			}
+			got := r.apiRequest(t, http.MethodGet, "/api/v1/changes", "admin-user-id", "system-admin", r.pageToken(t))
+			var listed struct {
+				Items []struct {
+					Change struct {
+						NameBefore  string `json:"name_before"`
+						UndoEmpties bool   `json:"undo_empties"`
+					} `json:"change"`
+				} `json:"items"`
+			}
+			if err := json.Unmarshal([]byte(got.body), &listed); err != nil || len(listed.Items) != 1 {
+				t.Fatalf("api/v1/changes: %d %s", got.status, got.body)
+			}
+			if listed.Items[0].Change.UndoEmpties != c.empties {
+				t.Errorf("the change says undo_empties %t, want %t", listed.Items[0].Change.UndoEmpties, c.empties)
+			}
+			if listed.Items[0].Change.NameBefore != "Energy" {
+				t.Errorf("the change names the dashboard %q, want its title", listed.Items[0].Change.NameBefore)
+			}
+			got = r.apiRequest(t, http.MethodGet, "/api/v1/written", "admin-user-id", "system-admin", r.pageToken(t))
+			var written struct {
+				Items []struct {
+					UndoEmpties bool `json:"undo_empties"`
+				} `json:"items"`
+			}
+			if err := json.Unmarshal([]byte(got.body), &written); err != nil || len(written.Items) != 1 {
+				t.Fatalf("api/v1/written: %d %s", got.status, got.body)
+			}
+			if written.Items[0].UndoEmpties != c.empties {
+				t.Errorf("the written item says undo_empties %t, want %t", written.Items[0].UndoEmpties, c.empties)
+			}
+		})
 	}
 }

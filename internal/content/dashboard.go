@@ -157,6 +157,9 @@ func dashAt(place, key string) string {
 	if place == "" {
 		return key
 	}
+	if key == "" {
+		return place
+	}
 	return place + "." + key
 }
 

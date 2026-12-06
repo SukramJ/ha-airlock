@@ -73,8 +73,9 @@ type Written struct {
 	Present, Held json.RawMessage
 	ChangedSince  bool
 	// Creation says the standing change created the object: its undo
-	// deletes it.
-	Creation bool
+	// deletes it. UndoEmpties says its undo leaves an empty configuration
+	// where there was none (catalog.UndoEmpties).
+	Creation, UndoEmpties bool
 	// keyLost says no entity of Home Assistant holds the object's editor
 	// key: Object is then only the id the change recorded, which may be
 	// another object's now.
@@ -281,6 +282,7 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 		item := Written{
 			Kind: c.Kind, Object: c.Object, Key: c.Key, Change: c.ID, Time: c.Time, Client: c.Client, Tool: c.Tool,
 			Held: c.Held(), Creation: len(c.Before) == 0,
+			UndoEmpties: catalog.UndoEmpties(catalog.Kind(c.Kind), c.Before, c.After),
 		}
 		if late {
 			read.items = append(read.items, undecided(item, errWrittenLate))

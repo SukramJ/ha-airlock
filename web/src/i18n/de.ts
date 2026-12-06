@@ -190,6 +190,8 @@ export const de: Record<keyof typeof en, string> = {
   "changes.forget.done": "Vergessen: {what}.",
   "changes.undo.deletes": "Rückgängig machen löscht in Home Assistant: {what}.",
   "changes.undo.restores": "Rückgängig machen stellt in Home Assistant den Stand vor der Änderung wieder her: {what}.",
+  "changes.undo.empties":
+    "Rückgängig machen lässt dies in Home Assistant ohne Ansichten zurück: {what}. Vor der Änderung hielt Home Assistant keine Konfiguration dafür und zeigte eine selbst erzeugte; Rückgängig machen bringt diese nicht zurück.",
   "changes.check.unchecked": "Konnte nicht mit Home Assistant abgeglichen werden; beim Drücken wird erneut geprüft.",
   "changes.check.not_undoable": "Rückgängig machen nicht angeboten: Diese Änderung kann dieser Server nicht rückgängig machen.",
   "changes.check.rule_label": "Rückgängig machen nicht angeboten: Das Objekt ist ein Label, das die Regeln des Besitzers nennen.",

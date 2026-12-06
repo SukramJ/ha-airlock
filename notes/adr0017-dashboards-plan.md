@@ -546,3 +546,61 @@ Script and full output: the session's scratchpad (`m_lovelace.py`, `.out`); not 
 - **M3, first half.** The list held only `map` (`mode: storage`); no
   `lovelace` entry — on this instance the default dashboard is not
   listed, so by D6 it is not addressable (fail closed).
+
+## 9. Measured after PR 3 (2026-12-06, test instance, App 0.55.0-dev, Core 2026.12.0)
+
+Driver `.measure/m10` (MCP over the published port with an approved
+client, page API through Ingress with the admin token's session);
+direct reads and the outside edits through `.measure/ws`. Approvals
+were pressed through the page API (test instance, free to use). The
+App was updated by `/store/reload` and `/store/addons/…/update` (41 s);
+the port 8443 had to be published again (`network` was `null`).
+
+- **M10, passed.** Rules `read-everything` + `configure:dashboard ask`
+  over all + `control` allow on `input_boolean.ha_airlock_test`:
+  `create` (a tile with `control: toggle`), `update`, `save` each parked,
+  ran once approved; the approval showed both uses of the entity with
+  their rules and the stored form with every action key (`icon_tap_action:
+  toggle`, the rest `none`). `deny` over all and no rule: the four
+  writes refused ("the owner's rules do not allow this call"); `read`
+  denied and no read rule: `list` and `get` refused; a rule over a
+  domain only: `list` empty (`filtered`), `get` refused. Every call has
+  its record (seq 12–50). Control: each decision is the others'.
+- **M11, passed.** A storage dashboard holding `custom:x` with the canary
+  `canary-m11-9d2e`: `dashboard_get` → `content_withheld: true`, panel
+  fields only; `save`, `update`, `delete` → `content_refused` ("what Home
+  Assistant holds of it already cannot be written"); no approval opened;
+  the canary in neither a result nor the audit log. Control: the direct
+  read returns the canary. **Found:** the withheld read's record gave
+  the reason "config.: the dashboard is not a JSON object" — fixed in
+  PR 4 (the record names the refused card's place).
+- **M4, measured.** A YAML dashboard `airlock-yaml` (`configuration.yaml`,
+  file `airlock-m11.yaml`, a view title `!secret m11_canary`):
+  `lovelace/config` as admin returns `canary-secret-4b7e` resolved.
+  Control: a storage config holding the string `!secret m11_canary`
+  returns the string. **M11, YAML half, passed:** listed with `mode:
+  yaml`; `get`, `save`, `update`, `delete` through ha-airlock → "defined
+  in YAML: ha-airlock neither reads nor writes it"; canary in no result
+  and not in the audit log.
+- **M2, measured.** `lovelace/dashboards/update` and `…/delete` with
+  `airlock_yaml` (and with `airlock-yaml`) → `not_found: Unable to find
+  dashboard_id`. Control: `update` of a storage dashboard by its id
+  succeeds. **M3, measured:** `lovelace/config/save` on the YAML
+  dashboard → `error: Not supported`; the list shows `mode: yaml`.
+- **M12, passed.** Binding: a save approved, the views changed outside,
+  the call repeated → a new request whose "now" is the outside edit,
+  nothing saved; approved again and repeated without an edit → saved.
+  Undo: `save` → the views before; `update` (title, icon) → the fields
+  before, the icon gone; `create` → the dashboard gone
+  (`config_not_found`); `delete` → panel back, views byte-identical;
+  `save` over none → `{"views":[]}`. Refused: undo of a save after an
+  outside edit → 409 `changed_since`, views unchanged; after putting
+  back the state as left → undone (control). Undo of a deletion while
+  another dashboard holds the url_path → 409, the other untouched.
+- **Left on the test instance:** App 0.55.0-dev, rules `c4cf9cb8…`
+  (read, control on the test helper, `configure:dashboard ask`); the
+  dashboards `airlock-m10`, `airlock-m11c`, `airlock-m12d` (the other),
+  `airlock-m12e`, `airlock-yaml`; `configuration.yaml` and
+  `secrets.yaml` with the M4 lines (backups `*.pre-m11`); the SSH App
+  holds a new key `ha-airlock-measure` (private half in the session
+  scratchpad).

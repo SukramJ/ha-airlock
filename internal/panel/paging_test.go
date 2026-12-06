@@ -24,7 +24,16 @@ import (
 // "" for a kind whose state no tool records a name of.
 var nameKeys = map[catalog.Kind]string{
 	catalog.KindHelper: "name", catalog.KindArea: "name", catalog.KindLabel: "name", catalog.KindScene: "name",
-	catalog.KindEntity: "name", catalog.KindScript: "alias", catalog.KindAutomation: "alias", catalog.KindDashboard: "",
+	catalog.KindEntity: "name", catalog.KindScript: "alias", catalog.KindAutomation: "alias", catalog.KindDashboard: "dashboard.title",
+}
+
+// namedState is a state that holds name under key; a dotted key is a
+// field of an object ("dashboard.title").
+func namedState(key, name string) json.RawMessage {
+	if outer, inner, nested := strings.Cut(key, "."); nested {
+		return json.RawMessage(fmt.Sprintf(`{%q:{%q:%q}}`, outer, inner, name))
+	}
+	return json.RawMessage(fmt.Sprintf(`{%q:%q}`, key, name))
 }
 
 // Every kind of configuration is named from its recorded states: a rename
@@ -45,8 +54,7 @@ func TestEveryKindIsNamedFromItsStates(t *testing.T) {
 		}
 		before, after := json.RawMessage(`{"x":1}`), json.RawMessage(`{"x":2}`)
 		if key != "" {
-			before = json.RawMessage(fmt.Sprintf(`{%q:"Old %s"}`, key, kind))
-			after = json.RawMessage(fmt.Sprintf(`{%q:"New %s"}`, key, kind))
+			before, after = namedState(key, "Old "+string(kind)), namedState(key, "New "+string(kind))
 		}
 		f.changes.list = append(f.changes.list,
 			changes.Change{ID: string(kind) + "-rename", Time: at, Client: "c", Kind: string(kind), Object: "o", Before: before, After: after},

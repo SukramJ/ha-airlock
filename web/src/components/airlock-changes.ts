@@ -284,6 +284,7 @@ export class AirlockChanges extends LitElement {
             id: m.id,
             what: objectOf(m),
             creation: c.creation,
+            empties: c.undo_empties === true,
             busy: this.busy,
             confirm: this.confirm,
             press: () => void this.undo(m.id),

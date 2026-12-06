@@ -189,6 +189,8 @@ export const en = {
   "changes.forget.done": "Forgotten: {what}.",
   "changes.undo.deletes": "Undo deletes this in Home Assistant: {what}.",
   "changes.undo.restores": "Undo puts this back in Home Assistant as it was before the change: {what}.",
+  "changes.undo.empties":
+    "Undo leaves this in Home Assistant without views: {what}. Before the change Home Assistant held no configuration for it and showed one it generated; undo does not bring that back.",
   "changes.check.unchecked": "Could not be checked against Home Assistant; the undo checks again when pressed.",
   "changes.check.not_undoable": "Not offered for undo: this server cannot take this change back.",
   "changes.check.rule_label": "Not offered for undo: the object is a label the owner's rules name.",

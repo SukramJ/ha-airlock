@@ -286,6 +286,7 @@ export class AirlockWritten extends LitElement {
             id: w.change,
             what: undoObject(w.kind, what, name),
             creation: w.creation,
+            empties: w.undo_empties === true,
             busy: this.busy,
             confirm: this.confirm,
             press: () => void this.undo(w.change),

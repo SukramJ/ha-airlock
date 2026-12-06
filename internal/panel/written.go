@@ -110,7 +110,10 @@ type writtenItem struct {
 	Entities     []writtenEntity   `json:"entities"`
 	ChangedSince bool              `json:"changed_since"`
 	Creation     bool              `json:"creation"`
-	View         *ChangeView       `json:"view,omitempty"`
+	// UndoEmpties says the undo leaves an empty configuration where there
+	// was none (catalog.UndoEmpties).
+	UndoEmpties bool        `json:"undo_empties,omitempty"`
+	View        *ChangeView `json:"view,omitempty"`
 }
 
 // writtenEntity is an entity an allowed item names, under the field names
@@ -198,7 +201,7 @@ func (a *API) written(w http.ResponseWriter, r *http.Request, _ string) {
 			Kind: it.Kind, Object: it.Object, Key: it.Key, Change: it.Change, Time: it.Time.UTC(),
 			Client: it.Client, ClientName: names[it.Client], Tool: it.Tool, State: it.State,
 			Decision: it.Decision, Place: it.Place, Reason: it.Reason, Rules: it.Rules,
-			ChangedSince: it.ChangedSince, Creation: it.Creation,
+			ChangedSince: it.ChangedSince, Creation: it.Creation, UndoEmpties: it.UndoEmpties,
 		}
 		if item.Rules == nil {
 			item.Rules = []string{}

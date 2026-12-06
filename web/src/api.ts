@@ -446,6 +446,10 @@ export interface ChangeView {
   note?: string;
   creation: boolean;
   deletion: boolean;
+  // undo_empties says an undo leaves an empty configuration where Home
+  // Assistant held none before the change, and so does not give back
+  // what was before.
+  undo_empties?: boolean;
   rows: ChangeRow[];
   // For a deletion: what Home Assistant keeps beside the deleted object
   // (its registry entry), each value as the JSON it is, which an undo
@@ -532,6 +536,8 @@ export interface WrittenItem {
   entities: { id: string; name?: string; rules?: string[]; use?: "control" | "read" }[];
   changed_since: boolean;
   creation: boolean;
+  // undo_empties: as ChangeView's, for the standing change.
+  undo_empties?: boolean;
   view?: ChangeView;
 }
 

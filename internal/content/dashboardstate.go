@@ -37,8 +37,21 @@ func DashboardState(state json.RawMessage) (Named, *Refusal) {
 // state with the configuration in the form a client writes, and says which
 // entities it names. It passes only what DashboardConfig composes, so that
 // what a client reads is what it could have written.
+//
+// dashboard_get passes a stored form it could not give back as a client's
+// as text. Text is never passed; its refusal is the reason the stored form
+// was not read, so that the audit record names it.
 func DashboardView(view json.RawMessage) (Named, *Refusal) {
 	return dashboardWhole(view, func(client json.RawMessage) (Named, *Refusal) {
+		if kind(client) == '"' {
+			var stored string
+			if err := json.Unmarshal(client, &stored); err == nil {
+				if _, r := DashboardClient(json.RawMessage(stored)); r != nil {
+					return Named{}, r
+				}
+			}
+			return Named{}, &Refusal{Reason: "the stored configuration is not read as a client's"}
+		}
 		_, named, r := DashboardConfig(client)
 		return named, r
 	})
