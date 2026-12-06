@@ -15,9 +15,15 @@ import (
 // token management, which no tool declares whatever the rules say (the
 // Never list, CONCEPT.md §4): components/config/auth.py:23-112,
 // components/config/auth_provider_homeassistant.py:33-131,
-// components/auth/__init__.py:599-801 @cb180946f06. A floor, not the whole
-// Never list as commands.
-var neverCommands = []string{"auth/", "config/auth/", "config/auth_provider/"}
+// components/auth/__init__.py:599-801 @cb180946f06; and of a dashboard's
+// resources, which are code every viewer's browser loads as a script
+// (frontend common/dom/load_resource.ts:4-36 @eb666715ed2). The list is
+// refused with the writes: its first call in a run imports a resources key
+// from the default dashboard's configuration
+// (components/lovelace/websocket.py:109-111, resources.py:97-130
+// @7cabde12812; ADR 0017, decision 7). A floor, not the whole Never list
+// as commands.
+var neverCommands = []string{"auth/", "config/auth/", "config/auth_provider/", "lovelace/resources"}
 
 // Endpoint is one thing a tool may send Home Assistant: a WebSocket
 // command, one service through call_service, or a REST method on a path.
