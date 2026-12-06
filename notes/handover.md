@@ -3,6 +3,27 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-06 — next slice chosen (owner's wizard)
+
+- **Slice:** close ADR 0015. (1) A `hunt` over the R2 tail at the cut
+  (take-back after a cut write, plan §1.2, not guarded); (2) its own ADR
+  for an `unknown:` vocabulary of cut and timed-out writes
+  (`notes/tool-call-cut-plan.md` §5 D-A option 2): today such a write is
+  recorded `error: …` although its outcome is not known.
+- **Folded in, own PR:** the race flake `forget_test.go:384`; a cross
+  `go vet` that compiles `internal/audit/lock_other.go` in `make ci` and
+  `.github/workflows/ci.yml`.
+- **Planned:** `notes/unknown-outcome-plan.md` (Fable plan + hunt §8);
+  owner's decisions §9, all as recommended, M1/M2 of the hunt folded in.
+- **Built here, own PR:** the flake fix (the test waits for the server's
+  "undo: the request went away" before freeing the turn; mechanism
+  proved by delaying only `turn`'s ctx.Done: old test 6/6 red at :384,
+  new 6/6 green) and `make vet` for windows and solaris (bite: an
+  undefined name in `lock_other.go` red in both).
+- **Next:** build ADR 0016 per the plan in a fresh Opus session: write
+  the ADR first (Fable reads it against the plan), then gate/hacore in
+  the coordinating session, `guard` for G1–G9 and the guards of M1/M2.
+
 ## 2026-12-06 — tool-call cut built (ADR 0015, 0.53.0-dev)
 
 - Built per `notes/tool-call-cut-plan.md` (owner's decisions §9):
