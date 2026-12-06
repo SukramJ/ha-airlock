@@ -3,6 +3,46 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-06 — ADR 0017 finished: PR 4 merged (#213), M2–M4, M10–M13 measured
+
+- **Measured** on the test instance (plan §9): M10 (six tools under ask,
+  deny, no rule, domain-only rule; every call recorded), M11 (custom
+  card and YAML dashboard with a `!secret` canary: withheld / refused,
+  canary in no result and no record), M12 (binding to the state before;
+  undo of all four tools; refused after an outside edit and over a new
+  panel), M2–M4 (YAML dashboard: not addressable by id, save "Not
+  supported", `!secret` resolved for the admin). M13 on 0.56.0-dev,
+  headless (de): the undo note "lässt … ohne Ansichten zurück" with the
+  title; a dashboard with a control flagged "nicht mehr erlaubt … bei
+  config.views[0].cards[0].control" after the control rule went
+  (control: "erlaubt" before); undo from the card deleted it; 0 console
+  errors. Control for the note: on 0.55.0-dev the confirmation said
+  "stellt … wieder her: Dashboard airlock-m13e".
+- **PR 4 (#213, 0.56.0-dev):** dashboards named by title; `undo_empties`
+  (`catalog.UndoEmpties`) on changes and written items, worded in the
+  undo's confirmation; fix found by M11: the withheld `dashboard_get`
+  records the real reason and place; Fable's lows taken.
+- **Fix PR (0.56.1-dev):** the "what acts" card's note and two docs pages
+  name dashboards (found by M13).
+- **Open (medium, from PR 3, Fable):** after an emptying undo of a save,
+  an earlier `dashboard_update` over a dashboard without views cannot be
+  undone (held `null` vs `{"views":[]}`, `internal/gate/undocheck.go:203-207`).
+  Fail closed. Plan §9, last paragraph. Also still open from plan §5:
+  M5–M7 (non-admin viewer taps, the viewer's user in the context,
+  `require_admin` read) — need a second Home Assistant user.
+- **Test instance as left:** App 0.56.x-dev, port 8443 published (the
+  update had reset `network` to null: publish again via
+  `/addons/<slug>/options` `{"network":{"8443/tcp":8443}}`), rules
+  read + control on the test helper + `configure:dashboard ask`;
+  dashboards `airlock-m10`, `-m11c`, `-m12d`, `-m12e`, `-m13e`,
+  `airlock-yaml`; M4 lines in `configuration.yaml`/`secrets.yaml`
+  (backups `*.pre-m11`); SSH App key `ha-airlock-measure`, private half
+  in this session's scratchpad (gone after a reboot: set a new one).
+  Headless script: `<scratchpad>/pw/page.mjs` (playwright-core 1.58.2,
+  `chromium_headless_shell-1255/chrome-headless-shell-linux64`).
+- **Next:** a fresh session; Fable plans the next slice (the open medium
+  above, M5–M7, or what the owner names).
+
 ## 2026-12-06 — ADR 0017 PR 3 built (dashboard tools, 0.55.0-dev)
 
 - **Built** on `feature/adr0017-dashboard-tools`: six tools
