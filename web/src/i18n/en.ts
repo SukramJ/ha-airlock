@@ -520,7 +520,7 @@ export const en = {
   "stop.unknown_entity": "the configuration names an entity Home Assistant does not know",
   "stop.undo": "an undo",
   "stop.forget": "a forget",
-  "written.note": "Scenes, scripts and automations ha-airlock wrote that still stand, each checked against the rules in force as writing it again would be. \"No longer allowed\" changes nothing in Home Assistant: what was written runs until you undo or change it.",
+  "written.note": "Scenes, scripts, automations and dashboards ha-airlock wrote that still stand, each checked against the rules in force as writing it again would be. \"No longer allowed\" changes nothing in Home Assistant: what was written stays in effect until you undo or change it.",
   "written.empty": "ha-airlock wrote no scene, script or automation that still stands.",
   "written.title": "{kind} {what}",
   "written.title_named": "{kind} \"{name}\" ({what})",

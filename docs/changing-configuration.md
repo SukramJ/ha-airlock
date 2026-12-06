@@ -441,12 +441,12 @@ Where the take-back fails, the change stays made and is listed as
 ## Written to Home Assistant
 
 Beside the changes, **Activity → Written to Home Assistant** lists
-each scene, script and automation whose newest change through ha-airlock
-was made and not undone. It reads what Home Assistant holds of each now,
+each scene, script, automation and dashboard whose newest change through
+ha-airlock was made and not undone. It reads what Home Assistant holds of each now,
 as an undo would, and decides it as a repeated write of that state would
 be decided, up to the approval: under the rules in force, for the
 application that wrote it, the object itself (`configure:scene`,
-`configure:script`, `configure:automation`) and then every entity it
+`configure:script`, `configure:automation`, `configure:dashboard`) and then every entity it
 names, by the same check a write passes. Each item is one of:
 
 - **allowed**, with the entities it names, what it does with each, and

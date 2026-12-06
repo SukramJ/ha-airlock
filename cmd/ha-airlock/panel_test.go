@@ -428,7 +428,7 @@ func TestServedPageMountsTheWrittenCard(t *testing.T) {
 			t.Errorf("the served page lacks %s", want)
 		}
 	}
-	if !drawsText(got.body, "written.note", `'Scenes, scripts and automations ha-airlock wrote that still stand`) {
+	if !drawsText(got.body, "written.note", `'Scenes, scripts, automations and dashboards ha-airlock wrote that still stand`) {
 		t.Error("the served page does not draw written.note")
 	}
 }

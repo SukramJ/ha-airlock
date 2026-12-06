@@ -686,6 +686,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- The sidebar page's "what acts" card said it lists scenes, scripts and
+  automations; it names dashboards too (0.56.1-dev).
 - A `dashboard_get` whose views ha-airlock could not read was withheld
   with the audit reason "the dashboard is not a JSON object"; the record
   now names why the stored views were refused and where (0.56.0-dev).

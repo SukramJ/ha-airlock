@@ -521,7 +521,7 @@ export const de: Record<keyof typeof en, string> = {
   "stop.unknown_entity": "die Konfiguration nennt eine Entität, die Home Assistant nicht kennt",
   "stop.undo": "ein Rückgängigmachen",
   "stop.forget": "ein Vergessen",
-  "written.note": "Szenen, Skripte und Automationen, die ha-airlock geschrieben hat und die noch stehen, jeweils gegen die geltenden Regeln geprüft, wie ein erneutes Schreiben geprüft würde. „Nicht mehr erlaubt“ ändert nichts in Home Assistant: Was geschrieben wurde, läuft, bis du es rückgängig machst oder änderst.",
+  "written.note": "Szenen, Skripte, Automationen und Dashboards, die ha-airlock geschrieben hat und die noch stehen, jeweils gegen die geltenden Regeln geprüft, wie ein erneutes Schreiben geprüft würde. „Nicht mehr erlaubt“ ändert nichts in Home Assistant: Was geschrieben wurde, wirkt weiter, bis du es rückgängig machst oder änderst.",
   "written.empty": "ha-airlock hat keine Szene, kein Skript und keine Automation geschrieben, die noch steht.",
   "written.title": "{kind} {what}",
   "written.title_named": "{kind} „{name}“ ({what})",

@@ -86,7 +86,7 @@ what the draft would change:
   reading of Home Assistant; when Home Assistant cannot be read the page
   says so and shows the rules' difference alone. Tools that name no entity
   appear in the rules' difference only;
-- of the scenes, scripts and automations ha-airlock wrote that still
+- of the scenes, scripts, automations and dashboards ha-airlock wrote that still
   stand (`docs/changing-configuration.md`, *Written to Home Assistant*),
   each one the draft would decide otherwise than the rules in
   force: from allowed to no longer allowed or back, with the draft's rule and the
