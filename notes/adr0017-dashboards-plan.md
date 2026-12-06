@@ -604,3 +604,19 @@ the port 8443 had to be published again (`network` was `null`).
   `secrets.yaml` with the M4 lines (backups `*.pre-m11`); the SSH App
   holds a new key `ha-airlock-measure` (private half in the session
   scratchpad).
+
+### Fable's read of PR 4 (2026-12-06)
+
+No finding on the security path (a text config never passes; the reason
+that now enters the record is the one the save path already records).
+Taken: `composeConfig` names a place-less refusal as `config: …` (was
+`config.the …`, guarded by `TestDashboardSaveNamesWhereItsConfigIsRefused`,
+bite shown); the gate and the changes list read `undo_empties` from the
+same state (`Held()`); the "what acts" card's drift view carries no
+`undo_empties`; a stale comment. **Open (medium, from PR 3):** after an
+emptying undo of a save, an earlier `dashboard_update` over a dashboard
+without views stands again with config `null` held, while Home Assistant
+holds `{"views":[]}`: its undo is refused as changed since
+(`internal/gate/undocheck.go:203-207`). Fail closed, but a dead end for
+the owner; a fix would let the undo check read `null` and the empty
+config alike for a dashboard. Not built; next slice.

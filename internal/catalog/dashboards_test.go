@@ -548,3 +548,20 @@ func sameValue(a, b string) bool {
 	ey, _ := json.Marshal(y)
 	return bytes.Equal(ex, ey)
 }
+
+// A config the check refuses at no place is named as config itself, and a
+// refusal at a place below it under config: the client reads where.
+func TestDashboardSaveNamesWhereItsConfigIsRefused(t *testing.T) {
+	t.Parallel()
+	for config, want := range map[string]string{
+		`[1]`: "config: ",
+		`{"views":[{"type":"masonry","cards":[{"type":"custom:x"}]}]}`: "config.views[0].cards[0].type: ",
+	} {
+		home := newLovelaceHome()
+		_, err := dashboardTool(t, "dashboard_save").Plan(context.Background(), home,
+			json.RawMessage(`{"url_path":"airlock-energy","config":`+config+`}`))
+		if err == nil || !strings.HasPrefix(err.Error(), want) {
+			t.Errorf("save of %s: %v, want it to start %q", config, err, want)
+		}
+	}
+}

@@ -144,7 +144,7 @@ func viewOf(d *approval.Difference) *ChangeView {
 // nameOf returns the name a recorded state of the kind carries, "" where
 // it carries none: a script or an automation is named by its alias, a
 // helper, an area, a label, a scene or an entity by its name (an entity's
-// may be null), and no tool records a dashboard's. It reports whether it
+// may be null), and a dashboard by the title of its panel. It reports whether it
 // knows the kind, so that a kind added without a case is found by a test.
 func nameOf(kind string, state json.RawMessage) (string, bool) {
 	var key string

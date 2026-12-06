@@ -277,6 +277,9 @@ func composeConfig(raw json.RawMessage) (json.RawMessage, error) {
 	}
 	stored, _, refusal := content.DashboardConfig(raw)
 	if refusal != nil {
+		if refusal.Place == "" {
+			return nil, fmt.Errorf("config: %s", refusal.Reason)
+		}
 		return nil, fmt.Errorf("config.%s", refusal.Error())
 	}
 	return stored, nil

@@ -282,7 +282,7 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 		item := Written{
 			Kind: c.Kind, Object: c.Object, Key: c.Key, Change: c.ID, Time: c.Time, Client: c.Client, Tool: c.Tool,
 			Held: c.Held(), Creation: len(c.Before) == 0,
-			UndoEmpties: catalog.UndoEmpties(catalog.Kind(c.Kind), c.Before, c.After),
+			UndoEmpties: catalog.UndoEmpties(catalog.Kind(c.Kind), c.Before, c.Held()),
 		}
 		if late {
 			read.items = append(read.items, undecided(item, errWrittenLate))

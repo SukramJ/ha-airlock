@@ -212,6 +212,9 @@ func (a *API) written(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		if len(it.Present) != 0 {
 			item.View = viewOf(&approval.Difference{Kind: it.Kind, Object: it.Object, Before: it.Held, After: it.Present})
+			// The view lays the state as left beside the present one; it
+			// is no change, and no undo of it is offered.
+			item.View.UndoEmpties = false
 		}
 		out = append(out, item)
 	}
