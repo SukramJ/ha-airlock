@@ -68,9 +68,12 @@ target kinds, none a dashboard (`internal/rules/rules.go:216-227`).
    (`lovelace/dashboards/list`) and `dashboard_get` (the list, then
    `lovelace/config` with the `url_path`, never `force`). R2:
    `dashboard_create` (the dashboard and its config in one change: a
-   dashboard without a config shows the generated default
-   (`panels/lovelace/ha-panel-lovelace.ts:355`), which, inferred, names
-   every entity), `dashboard_update` (the panel fields `title`, `icon`,
+   dashboard without a config shows a default the frontend generates on
+   `config_not_found` (`src/panels/lovelace/ha-panel-lovelace.ts:373-375`,
+   `:513-517` @eb666715ed2), at that commit one `sections` view with one
+   heading card and no entity (`src/panels/lovelace/views/default-view.ts:5-12`,
+   `default-section.ts:3-18`); what the instance's frontend generates is
+   unverified), `dashboard_update` (the panel fields `title`, `icon`,
    `show_in_sidebar`, `require_admin`), `dashboard_save` (the config,
    whole) and `dashboard_delete`. A dashboard is named by its `url_path`
    (a hyphen is required, `dashboard.py:291-294`). Its id is not the
@@ -162,12 +165,21 @@ target kinds, none a dashboard (`internal/rules/rules.go:216-227`).
     `Left` reads back what Core holds.
 11. **Undo per tool, no new mechanism** (D8). A save is undone by saving
     the config before, an absent before by saving `{"views": []}`, not
-    by `lovelace/config/delete`, which would bring the generated
-    default. An update is undone by the fields before; a creation by
+    by `lovelace/config/delete`: the frontend itself removes a config
+    by saving the default it generates (`lovelace.deleteConfig`,
+    `src/panels/lovelace/ha-panel-lovelace.ts:479-496`, called from
+    `src/panels/lovelace/hui-editor.ts:216` @eb666715ed2) and never sends
+    the command, whose data function has no caller
+    (`src/data/lovelace/config/types.ts:56-63`); Core's tests send it
+    only to see it fail (`tests/components/lovelace/test_dashboard.py:132-136`
+    @7cabde12812). An undo built on it would have no caller that works. An update is undone by the fields before; a creation by
     deleting the dashboard; a deletion by creating it under the same
     `url_path` and saving its config, refused when the `url_path` is a
     panel again. If that save fails, the dashboard is deleted again and
     ADR 0016 decides what is recorded. Every undo is refused when the state held is not the
+    state after, or the state ha-airlock's own undo of a later change
+    of the same dashboard left, read back and kept by the journal
+    (`changes.Undo.Left`), where that later change started from the
     state after.
 12. **The page flags a written dashboard** (D9) as ADR 0008 step 6 does
     for the other acting kinds: a rule tightened after the write shows
@@ -251,7 +263,11 @@ section 4, names the bite line of each.
   it was read at, and the measurement repeats the claim per entry on the
   instance's version.
 - **An absent state before is not restored exactly**: the undo leaves an
-  empty config where there was none.
+  empty config where there was none. An earlier change of the
+  dashboard can still be undone over it while no later change of the
+  dashboard stands and the journal holds what the undo left, read back
+  (decision 11); where that read failed, or the entry was cut, the
+  earlier change stays refused.
 
 ## Better than others, better than before, the right cut
 

@@ -284,9 +284,11 @@ moment between that read and the save is overwritten (ADR 0017, *Known
 weakness*).
 
 Undo of a save writes the earlier views back; where the dashboard had
-none, it saves empty views, not the dashboard Home Assistant would
-generate from every entity; the page says so before the undo's second
-press. Undo of a change of the fields sends the
+none, it saves empty views: Home Assistant's own dashboard editor also
+removes a configuration by saving one (the default it generates), not
+by deleting it; the page says so before the
+undo's second press. An earlier change of the same dashboard can still
+be undone after it, as long as no later change of the dashboard stands. Undo of a change of the fields sends the
 earlier fields, undo of a creation deletes the dashboard, and undo of a
 deletion creates it again under its URL path with its views; it is
 refused while another dashboard holds that path. Each undo is refused

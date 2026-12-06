@@ -78,6 +78,10 @@ type Home struct {
 	// CoreFail answers each command it names with that error code
 	// instead of a result.
 	CoreFail map[string]string
+	// CoreFailThen changes CoreFail once a command has been answered
+	// without an error: by the command's type, the failures that hold
+	// from then on. It is used once and removed.
+	CoreFailThen map[string]map[string]string
 	// Events are the events Core's WebSocket pushes to its subscriptions.
 	Events *hacoretest.Events
 	// CoreThen changes CoreResults once a command has been answered: by
@@ -398,7 +402,15 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 			return "", code
 		}
 		if h.Dashboards != nil && strings.HasPrefix(commandType, "lovelace/") {
-			return h.lovelaceCommand(commandType, raw)
+			result, errorCode = h.lovelaceCommand(commandType, raw)
+			if then, ok := h.CoreFailThen[commandType]; ok && errorCode == "" {
+				if h.CoreFail == nil {
+					h.CoreFail = map[string]string{}
+				}
+				maps.Copy(h.CoreFail, then)
+				delete(h.CoreFailThen, commandType)
+			}
+			return result, errorCode
 		}
 		if domain, verb, ok := strings.Cut(commandType, "/"); ok && h.Helpers[domain] != nil {
 			if result, errorCode, handled := h.helperCommand(domain, verb, raw); handled {

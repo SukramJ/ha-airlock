@@ -203,10 +203,64 @@ func (g *Gate) undoPlan(ctx context.Context, core catalog.Core, change *changes.
 	}
 	present, errPresent := changes.Hash(plan.Before)
 	left, errLeft := changes.Hash(change.Held())
-	if errPresent != nil || errLeft != nil || present != left || plan.Apply == nil {
+	if errPresent != nil || errLeft != nil || plan.Apply == nil || (present != left && !g.undoneSince(change, left, present)) {
 		return plan, rulesHash, ErrChangedSince
 	}
 	return plan, rulesHash, nil
+}
+
+// undoneSince says whether present is a state ha-airlock's own undo of a
+// later change of the same object left, where that later change started
+// from the state change left (held, its hash), directly or through
+// another such undo. An undo need not restore its state before exactly:
+// the undo of a dashboard's first save leaves an empty configuration
+// where Home Assistant held none (catalog.UndoEmpties). What the undo
+// left is read back from Home Assistant and kept by the journal
+// (changes.Undo.Left), so the object is still compared against a state
+// the journal read, never one the gate composes. A later change that is
+// still standing ends the search: the older change waits for its undo,
+// as it would if the later one had left a state of the chain. One that
+// started from another state, and an undo whose
+// result was not read add nothing: the change stays refused. The last is
+// skipped explicitly: an empty state hashes as absent, and an undo that
+// read nothing must not vouch for an object that is gone.
+func (g *Gate) undoneSince(change *changes.Change, held, present string) bool {
+	if g.journal == nil {
+		return false
+	}
+	// The journal lists newest first: what comes before change is later.
+	list := g.journal.List()
+	var later []*changes.Change
+	for i := range list {
+		c := &list[i]
+		if c.ID == change.ID {
+			break
+		}
+		if c.Of() != change.Of() || c.Failed != "" || c.Forgotten != nil {
+			continue
+		}
+		if c.Undone == nil {
+			// A later change still stands: its undo comes first, and
+			// a state it happens to share with an undo is no link.
+			return false
+		}
+		if len(c.Undone.Left) != 0 {
+			later = append(later, c)
+		}
+	}
+	reached := map[string]bool{held: true}
+	for grew := true; grew; {
+		grew = false
+		for _, c := range later {
+			before, errBefore := changes.Hash(c.Before)
+			after, errAfter := changes.Hash(c.Undone.Left)
+			if errBefore != nil || errAfter != nil || !reached[before] || reached[after] {
+				continue
+			}
+			reached[after], grew = true, true
+		}
+	}
+	return reached[present]
 }
 
 // revertRefusal names why a Revert did not plan the undo. Gone where Home

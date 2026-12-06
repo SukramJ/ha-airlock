@@ -141,13 +141,13 @@ func TestUndoIsNotedOnceAndSurvivesReopening(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := j.MarkUndone(context.Background(), "no-such-id", changes.Admin{ID: "admin"}, 0); !errors.Is(err, changes.ErrUnknown) {
+	if err := j.MarkUndone(context.Background(), "no-such-id", changes.Admin{ID: "admin"}, 0, nil); !errors.Is(err, changes.ErrUnknown) {
 		t.Fatalf("unknown id: %v", err)
 	}
-	if err := j.MarkUndone(context.Background(), recorded.ID, changes.Admin{ID: "admin-user-id"}, 0); err != nil {
+	if err := j.MarkUndone(context.Background(), recorded.ID, changes.Admin{ID: "admin-user-id"}, 0, nil); err != nil {
 		t.Fatalf("mark undone: %v", err)
 	}
-	if err := j.MarkUndone(context.Background(), recorded.ID, changes.Admin{ID: "someone-else"}, 0); !errors.Is(err, changes.ErrUndone) {
+	if err := j.MarkUndone(context.Background(), recorded.ID, changes.Admin{ID: "someone-else"}, 0, nil); !errors.Is(err, changes.ErrUndone) {
 		t.Fatalf("second undo: %v", err)
 	}
 	got, ok := open(t, path).Get(recorded.ID)
@@ -346,7 +346,7 @@ func TestStandingChangeThatActsOutlivesTheRingUntilItNoLongerStands(t *testing.T
 
 	// Once undone, a change is cut like any other.
 	for _, id := range []string{newer.ID, standing.ID} {
-		if err := j.MarkUndone(ctx, id, changes.Admin{ID: "admin"}, 0); err != nil {
+		if err := j.MarkUndone(ctx, id, changes.Admin{ID: "admin"}, 0, nil); err != nil {
 			t.Fatal(err)
 		}
 	}
@@ -456,7 +456,7 @@ func TestCutLetsAnObjectsChangesGoWithItsDeletion(t *testing.T) {
 		t.Parallel()
 		j := open(t, filepath.Join(t.TempDir(), "changes.json"))
 		created, deleted := record(t, j, creation("k2")), record(t, j, deletion("k2"))
-		if err := j.MarkUndone(ctx, deleted.ID, changes.Admin{ID: "admin"}, 0); err != nil {
+		if err := j.MarkUndone(ctx, deleted.ID, changes.Admin{ID: "admin"}, 0, nil); err != nil {
 			t.Fatal(err)
 		}
 		fill(t, j, changes.Keep)
@@ -520,7 +520,7 @@ func TestForgetMarksTheObjectsMadeChangesOnceAndOnlyFromItsStandingChange(t *tes
 	}
 	first := record(automation("evening"))
 	undone := record(automation("evening"))
-	if err := j.MarkUndone(ctx, undone.ID, changes.Admin{ID: "admin"}, 0); err != nil {
+	if err := j.MarkUndone(ctx, undone.ID, changes.Admin{ID: "admin"}, 0, nil); err != nil {
 		t.Fatal(err)
 	}
 	failed := record(automation("evening"))
@@ -642,5 +642,52 @@ func TestForgetRefusesAChangeWhoseWriteIsStillRunning(t *testing.T) {
 		if _, err := j.Forget(ctx, c.ID, changes.Admin{ID: "admin"}, 0); err != nil {
 			t.Fatalf("control: change %s once settled: %v", c.ID, err)
 		}
+	}
+}
+
+// The journal keeps what an undo left, read back, across reopening; a
+// journal written before it was kept opens, its undone entries without it.
+func TestMarkUndoneKeepsWhatTheUndoLeft(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "changes.json")
+	j := open(t, path)
+	recorded, err := j.Record(context.Background(), update("guest_mode"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	left := json.RawMessage(`{"state":"off","left":"by the undo"}`)
+	if err := j.MarkUndone(context.Background(), recorded.ID, changes.Admin{ID: "admin"}, 7, left); err != nil {
+		t.Fatalf("mark undone: %v", err)
+	}
+	left[2] = 'X' // the journal holds its own copy
+	got, ok := open(t, path).Get(recorded.ID)
+	if !ok || got.Undone == nil || string(got.Undone.Left) != `{"state":"off","left":"by the undo"}` || got.Undone.Intent != 7 {
+		t.Fatalf("after reopening: %+v", got.Undone)
+	}
+
+	raw, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var list []map[string]any
+	if err := json.Unmarshal(raw, &list); err != nil {
+		t.Fatal(err)
+	}
+	for _, c := range list {
+		if undone, ok := c["undone"].(map[string]any); ok {
+			delete(undone, "left")
+		}
+	}
+	old, err := json.Marshal(list)
+	if err != nil {
+		t.Fatal(err)
+	}
+	oldPath := filepath.Join(t.TempDir(), "changes.json")
+	if err := os.WriteFile(oldPath, old, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	got, ok = open(t, oldPath).Get(recorded.ID)
+	if !ok || got.Undone == nil || len(got.Undone.Left) != 0 || got.Undone.By != "admin" {
+		t.Fatalf("a journal of the old form: %+v", got.Undone)
 	}
 }

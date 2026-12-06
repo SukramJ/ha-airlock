@@ -59,9 +59,12 @@ const maxURLPath = 64
 const dashboardStorage = "storage"
 
 // emptyDashboard is what an undo saves where the state before had no
-// configuration: lovelace/config/delete would make the frontend generate a
-// dashboard (panels/lovelace/ha-panel-lovelace.ts:373-374 @eb666715ed2;
-// ADR 0017, decision 11).
+// configuration, as the frontend itself removes one by saving the
+// default it generates (src/panels/lovelace/ha-panel-lovelace.ts:479-496
+// @eb666715ed2) and
+// never sends lovelace/config/delete (ADR 0017, decision 11). The
+// journal keeps what the undo left, so an earlier change of the
+// dashboard is still undone over it (gate undoneSince).
 var emptyDashboard = json.RawMessage(`{"views":[]}`)
 
 // UndoEmpties says that an undo of a change from before to after saves

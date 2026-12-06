@@ -686,6 +686,12 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- A dashboard's earlier panel change (`dashboard_update`) can be undone
+  after the undo of a later `dashboard_save` left the dashboard with
+  empty views where it had none: the journal keeps what every undo
+  left, read back from Home Assistant, and an older change's undo
+  accepts that state; an undo whose result could not be read says so
+  and vouches for nothing (0.56.2-dev).
 - The sidebar page's "what acts" card said it lists scenes, scripts and
   automations; it names dashboards too (0.56.1-dev).
 - A `dashboard_get` whose views ha-airlock could not read was withheld
