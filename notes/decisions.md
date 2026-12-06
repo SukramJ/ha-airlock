@@ -8,6 +8,12 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-06 | ADR 0016 | The pointer to 0016 is in the ADR index, not in the landed 0015 (`docs/adr/README.md`: a landed ADR is not edited) | by default (recommendation) | [ADR 0016](../docs/adr/0016-a-write-whose-answer-is-lost-is-recorded-as-unknown.md) |
+| 2026-12-06 | ADR 0016 | An undo or take-back whose answer is lost is `outcome_unknown`, the journal does not mark it undone | by default (recommendation) | ADR 0016, decision 5 |
+| 2026-12-06 | ADR 0016 | An answer that came but could not be decoded counts as unknown (claims less) | by default (recommendation) | ADR 0016, decision 1 |
+| 2026-12-06 | ADR 0016 | REST sent-point is `httptrace` `WroteHeaders` (tighter than `GotConn`, equally safe); the editors' `unanswered` passes `ErrNotSent` through | by default (recommendation) | ADR 0016, decision 7 |
+| 2026-12-06 | ADR 0016 | M1: read-back after a successful Apply on detached bounded contexts; a read-back that fails on its own context still takes back (ADR 0007 fail-closed kept), the hunt's "unknown instead of take-back" not taken | by default (recommendation) | ADR 0016, decision 8 |
+| 2026-12-06 | ADR 0016 | M2: at start, every journal change whose intent the log holds closed as unknown (all such intents, so idempotent; Fable's medium) and that is not failed, unconfirmed, undone or forgotten is noted unconfirmed | by default (recommendation) | ADR 0016, decision 9 |
 | 2026-12-06 | ADR 0016 | §8 M1 and M2 of the hunt folded into ADR 0016 and this slice | owner chose | [unknown-outcome-plan §9](./unknown-outcome-plan.md) |
 | 2026-12-06 | ADR 0016 | D-7: undo and take-back under the same rule, in this slice | owner chose | [unknown-outcome-plan §9](./unknown-outcome-plan.md) |
 | 2026-12-06 | ADR 0016 | D-6: no resolving of an unknown write by read-back | owner chose | [unknown-outcome-plan §9](./unknown-outcome-plan.md) |

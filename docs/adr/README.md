@@ -19,10 +19,11 @@ state before, and whether the cut is right.
 - [0009 — A control tool takes one entity and at most one value of a checked kind; each kind of entity gets its own record](0009-a-control-tool-takes-one-entity-and-a-checked-value.md) — supersedes 0005's "no service data"
 - [0010 — Covers and valves are opened, closed, stopped and set to a position; gas valves join the lock minimum](0010-covers-and-valves-are-opened-closed-and-positioned.md) — amends 0007's minimum for locks
 - [0011 — Climate devices, fans and humidifiers are set, a temperature in the unit Home Assistant reads it in; no entity without a registry entry is controlled](0011-climate-fans-and-humidifiers-are-set-in-the-units-home-assistant-reads.md) — supersedes 0010's sentence on unregistered template entities
-- [0012 — A write is announced to the audit log before it is made; an announcement without an outcome is a finding](0012-a-write-is-announced-to-the-audit-log-before-it-is-made.md)
+- [0012 — A write is announced to the audit log before it is made; an announcement without an outcome is a finding](0012-a-write-is-announced-to-the-audit-log-before-it-is-made.md) — amended by 0016
 - [0013 — One process appends to an audit log; the log takes the lock itself](0013-one-process-appends-to-an-audit-log.md) — makes the premise of 0012's point 9 hold; amended by 0014
 - [0014 — The audit log's lock is the data directory's lock; every store is written durably](0014-the-audit-lock-is-the-data-directorys-lock.md) — amends 0013; amended by 0015
-- [0015 — A stop ends the tool calls it cuts](0015-a-stop-ends-the-tool-calls-it-cuts.md) — amends 0014
+- [0015 — A stop ends the tool calls it cuts](0015-a-stop-ends-the-tool-calls-it-cuts.md) — amends 0014; its open point closed by 0016
+- [0016 — A write whose answer is lost is recorded as unknown](0016-a-write-whose-answer-is-lost-is-recorded-as-unknown.md) — amends 0012
 
 Decisions without an ADR yet are recorded in
 [`CONCEPT.md`](https://github.com/SukramJ/ha-airlock/blob/main/CONCEPT.md) §3.
