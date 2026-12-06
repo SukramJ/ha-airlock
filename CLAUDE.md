@@ -359,6 +359,23 @@ herausragend"). Taken over here on 2026-11-12.
   would want, that too. A report never ends with a bare list of questions.
   Agents' reports may list questions; the coordinator turns them into the
   wizard before it ends its turn.
+- **The recommendation is the default.** Set by the owner on 2026-12-06
+  ("Fast immer stimme ich deinen Empfehlungen zu … dokumentierst alle
+  Entscheidungen … schneide die slices grösser"). The assistant decides
+  as it recommends and documents the decision instead of asking: in the
+  plan's decision section (the options, the choice, the reason, marked
+  *by default (recommendation)* or *owner chose*) and as one line in
+  [`notes/decisions.md`](./notes/decisions.md). The status at the end of
+  a slice names what was decided by default. The wizard above is kept
+  for what is still asked: a decided scope boundary (the Never list, CGo,
+  a copyleft dependency, the Supervisor required); any write to the
+  owner's Home Assistant (the test instance stays free); and a decision
+  where the assistant is unsure, the options weigh about the same, the
+  best architecture is not what the owner would likely want, or the
+  choice is hard to reverse (the audit log's format once released).
+  Slices are cut larger: a whole ADR with what it needs, or several
+  related open points, in several pull requests where one diff would be
+  too big. Reviewed.
 
 ---
 
@@ -473,7 +490,9 @@ Token"), taken over from go-fabric.
 
 1. **Describe the approach before coding** — files, approach, trade-offs;
    wait for approval. Trivial edits may proceed directly.
-2. **Clarify ambiguous requirements** — as a wizard, before guessing.
+2. **Clarify ambiguous requirements** — decided by default and documented
+   where the recommendation is clear, as a wizard where it is not
+   ([the architecture standard](#the-architecture-standard)).
 3. **Suggest edge cases and tests after implementation.**
 4. **Learn from corrections** — find the root cause.
 
