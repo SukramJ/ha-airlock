@@ -168,6 +168,16 @@ Each red first where the plan says so, with its bite line
 - Every store write costs a directory sync more; the kill switch's
   start costs a second walk of the audit log.
 - A stop can take up to two graces when a request does not end.
+- An MCP tool call that ignores its context outlives both graces; it is
+  logged, and it ends at the latest with the tool timeout. Ending it at
+  the hard cut is a follow-up decided by the owner on 2026-12-06: a
+  server-wide stop context merged into every tool call's context.
+- Accepted, each needing two faults or an unusual name: an engage whose
+  record failed, followed by the loss of its flag, starts released (the
+  record that would keep it engaged does not exist); `Sweep` also removes
+  a file of the owner's named with the store's prefix and digits only,
+  such as `.rules-20261205`, because that is the suffix `os.CreateTemp`
+  appends.
 - No new dependency.
 
 ## Better than others, better than before, the right cut

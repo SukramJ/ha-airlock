@@ -260,3 +260,24 @@ not durability.
   only after it.
 - Version: `0.52.0-dev` (minor: the kill switch behaves differently at
   start; deleting `/data/halted` no longer releases it).
+
+## 8. After the build (2026-12-06)
+
+Built as ADR 0014, PR #204. Fable read the diff: no high findings. The
+three medium ones are fixed in the PR (the grace now fits the
+Supervisor's stop timeout, G7 guards the in-flight wait, the comment on
+detached MCP tool calls is corrected).
+
+Owner's decisions (wizard, 2026-12-06):
+
+- **Follow-up slice:** end MCP tool calls at the hard cut. A server-wide
+  stop context is merged into every tool call's context in `mcpserver`
+  and cancelled in `(*app).shutdown` after `Close`. Guard: G7 turns
+  around, so the tool call ends and nothing is logged. A write cut this
+  way stays an open intent and is closed as unknown at the next start
+  (ADR 0012).
+- **Low findings accepted:** written into ADR 0014 under Consequences
+  (an engage without a record plus a lost flag; `Sweep` on an
+  all-digit name of the owner's).
+- Still open, low: a `Listen` error on the second listener closes the
+  first server without the in-flight wait (`serve.go`, listen loop).
