@@ -3,6 +3,32 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-06 — ADR 0016 built (unknown outcome, 0.54.0-dev)
+
+- Built per `notes/unknown-outcome-plan.md` with M1/M2, one PR, three
+  commits: the rule "the recommendation is the default" (`CLAUDE.md`,
+  `notes/decisions.md`), ADR 0016, the code.
+- Seam: `confined.answered` marks a write sent and unanswered; `unknown`
+  in the gate; `catalog.NotWritten` narrows; R1 `handlerError`, R2 via
+  `g.unconfirmed`, undo/take-back via `unansweredError`, `readBack`
+  records `unknown:` for a lost creation. hacore: `ctxErr` names the
+  cause, REST `ErrNotSent` before `WroteHeaders`. M1: read-back on
+  detached contexts. M2: `unconfirmLeftOpen` over `audit.ClosedUnknown`.
+- Guards by `guard` (three agents), each bite reported red and restored;
+  the coordinator re-ran the readBack bite. G3 runs all 69 tools above
+  R0 through a test relay that withholds answers.
+- Defect found by the M2 guard and by Fable: `audit.Open` did not seed
+  `pairs.unknown` from the summary; fixed (`audit.go:243`).
+- Decided by default: see `notes/decisions.md` (M1 keeps the fail-closed
+  take-back, M2 idempotent over every closed intent, WroteHeaders, undo
+  of a lost write that did not land writes Before over itself).
+- **Not measured on the test instance:** no call is known that loses its
+  answer after send (ADR 0016, Unverified).
+- **Open (lows, not taken):** an undeclared request after a lost write
+  stays failed; Fable's unverified: a helper update answered with an
+  error after the store; NotWritten when the list is read before Core
+  processed the create.
+
 ## 2026-12-06 — next slice chosen (owner's wizard)
 
 - **Slice:** close ADR 0015. (1) A `hunt` over the R2 tail at the cut
