@@ -3,6 +3,42 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-06 — ADR 0017 follow-up: undo fix merged (#216), M5–M7, M14, M15 measured
+
+- **PR A (#216, 0.56.2-dev, merged):** the journal keeps what each undo
+  left (`changes.Undo.Left`, read back in `sendUndo`); `undoPlan`
+  accepts a state ha-airlock's own undo of a later change left
+  (`undoneSince`, transitive, only while no later change of the object
+  stands — Fable's medium). Guards G1–G6 plus a standing-no-op case,
+  each with its bite; the empty-`Left` skip has no bite (defence, in
+  `notes/decisions.md`). ADR 0017 decisions 1/11 corrected to the pin.
+- **Measured** (`notes/adr0017-dashboards-plan.md` §10): M5 (all inert
+  except the control icon, whose **hold and double tap act as one and
+  two taps** — contrary to the ADR's words), M6 (three user ids), M7
+  (non-admin reads a `require_admin` config, save `unauthorized`), M7b
+  (listed, not in the sidebar, URL sends to `/home/overview`), M14 (fix
+  on 0.56.2-dev; control 409 on 0.56.1-dev; F3 old entry still 409),
+  M15 (no config renders one heading card, no entity). M7b's admin
+  control and M15 as admin not run: no admin password for the login
+  page.
+- **PR B (docs/adr0017-measured, 0.56.3-dev):** ADR 0017 *Measured*,
+  decision 4 and Consequences; docs page; the approval note names hold
+  and double tap.
+- **Test instance as left:** App 0.56.2-dev (0.56.3-dev after PR B:
+  reload the store, update, check `network` 8443); rules as before
+  (hash `c4cf9cb8…`); the measurement objects removed; the earlier
+  dashboards (`airlock-m10`, `-m11c`, `-m12d`, `-m12e`, `-m13e`,
+  `airlock-yaml`) and the M4 lines in `configuration.yaml` stay.
+  Drivers (untracked): `.measure/m10` (token file in this session's
+  scratchpad), `.measure/ws`, `.measure/viewer` (login flow as a
+  non-admin). Headless scripts in this session's scratchpad (`pw/m5.mjs`;
+  gone after a reboot; playwright-core 1.58.2 with the cached
+  `chromium_headless_shell-1255`).
+- **Open:** nothing from ADR 0017. Unverified stays: Core's permission
+  check on a card's service call; a later frontend.
+- **Next:** a fresh session; Fable plans the next slice (an ADR beyond
+  R2, or what the owner names).
+
 ## 2026-12-06 — ADR 0017 finished: PR 4 merged (#213), M2–M4, M10–M13 measured
 
 - **Measured** on the test instance (plan §9): M10 (six tools under ask,

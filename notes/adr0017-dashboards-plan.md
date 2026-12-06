@@ -604,3 +604,47 @@ the port 8443 had to be published again (`network` was `null`).
   `secrets.yaml` with the M4 lines (backups `*.pre-m11`); the SSH App
   holds a new key `ha-airlock-measure` (private half in the session
   scratchpad).
+
+## 10. Measured after the follow-up (2026-12-06, test instance, Core 2026.12.0, App 0.56.1-dev / 0.56.2-dev)
+
+Plan: [`adr0017-followup-plan.md`](./adr0017-followup-plan.md) §4.
+Set-up: user `airlock-viewer` in `system-users` (`config/auth/create`,
+`config/auth_provider/homeassistant/create`, admin token); on its own
+connection `auth/current_user` said `is_admin: false`, so the rows
+count. Helper `input_boolean.airlock_m5`; rule `ctrl-m5` (control
+allow, that entity). `airlock-m5` written through ha-airlock
+(`dashboard_create`, approved through the page API): heading, display
+tile, tile with `control: toggle`, entities card. Stored as read back:
+every action key `none`, the control tile's `icon_tap_action: toggle`,
+the row `simple-entity`. `airlock-m5n` (admin token): the same with
+every key `more-info`, the control tile's icon tap kept `toggle`, the
+heading's tap `navigate` (the heading binds tap only,
+`hui-heading-card.ts:121-122`). Headless: playwright-core 1.58.2,
+login through the login page as the viewer, every `call_service` frame
+the page sent, `ha-more-info-dialog._entityId`, the URL.
+
+| # | Result | Control |
+| --- | --- | --- |
+| M5 | `airlock-m5`, 18 gestures (6 targets × tap, hold 700 ms, double tap): no dialog, no URL change, no `call_service`, except the control icon: tap → `input_boolean.turn_on`; hold → one `turn_off`; double tap → `turn_on` + `turn_off`. **Contrary for hold and double tap of the control icon**: unbound (`none` is no action), they act as one and two taps. Same entity; no other entity, no dialog | `airlock-m5n`: every one of the 18 gestures opened the dialog for the helper, navigated (heading), or switched (control icon tap): every gesture performable |
+| M6 | after the viewer's icon tap: `context.user_id` = the viewer (`b9ec8a1a…`) | ha-airlock's `input_boolean_turn_on`: the App user `ha-airlock` (`bb9a3b2c…`); REST with the admin token: the administrator (`34601605…`). Three ids |
+| M7 | `dashboard_update require_admin: true` on `airlock-m5` (through ha-airlock); the viewer's `lovelace/config` → the config | same connection: `lovelace/config/save` → `unauthorized`; `is_admin: false` |
+| M7b | the viewer's `lovelace/dashboards/list` lists `airlock-m5` with `require_admin: true`; opening `/airlock-m5` lands on `/home/overview`, no sidebar entry | the viewer opens `airlock-m5n` (not `require_admin`) and sees its cards (M5's control). The admin in the browser was not run: no admin password for the login page |
+| M14 | 0.56.2-dev, `airlock-m14` made without config (as the UI does): `dashboard_update`, `dashboard_save`, undo, undo → both 200, title back, config `{"views":[]}` | the same on 0.56.1-dev (`airlock-m14c`): first undo leaves `{"views":[]}`, second 409 `changed_since`. F3: that old entry on 0.56.2-dev → still 409 |
+| M15 | as the viewer (no admin password): `airlock-m15` without config renders one `hui-heading-card`, no entity | after a save with one tile: one `hui-tile-card` on `input_boolean.airlock_m5` |
+
+Also seen: the instance's frontend switches `input_boolean` by
+`turn_on`/`turn_off`; the pin's `toggleEntity` calls `<domain>.toggle`
+when the domain has one (`toggle-entity.ts:13-15` @eb666715ed2) and
+Core registers `input_boolean.toggle` (`input_boolean/services.py:43-45`
+@7cabde12812): the instance's frontend is, inferred, not the pin.
+
+Consequence: the ADR, the docs page and the approval note say that a
+hold or a double tap on a toggling icon acts as one or two taps
+(0.56.3-dev). No stored key makes them inert while the tap toggles
+(a bound key is an action); the effect is the decided toggle of the
+same entity, so the entry stays.
+
+Removed afterwards: the viewer, `input_boolean.airlock_m5`, rule
+`ctrl-m5` (the rule set's hash is the one before), dashboards
+`airlock-m5`, `-m5n`, `-m14`, `-m14c`, `-m15`. Their journal entries
+stay on the instance's page.

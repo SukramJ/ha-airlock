@@ -438,13 +438,15 @@ func (n Note) In(l Language) string {
 			return "Einmal geschrieben, sieht jeder das Dashboard, der es in Home Assistant öffnet, ohne ha-airlock. " +
 				"„Nur für Administratoren“ blendet es nur in der Seitenleiste aus: seine Konfiguration kann jeder " +
 				"Benutzer lesen. ha-airlock hat jede Aktion der Karten selbst geschrieben: keine, oder das Umschalten " +
-				"der Entität einer Kachel beim Tippen auf ihr Symbol, das über die Verbindung des Betrachters läuft. " +
+				"der Entität einer Kachel beim Tippen auf ihr Symbol (Halten wirkt wie einmal, Doppeltippen wie zweimal " +
+				"Tippen), das über die Verbindung des Betrachters läuft. " +
 				"Jede Entität unten wird vom Dashboard gezeigt oder geschaltet; neben ihr steht die Regel, die das " +
 				"zugelassen hat."
 		}
 		return "Once written, the dashboard is shown to everyone who opens it in Home Assistant, without ha-airlock. " +
 			"Administrators only hides it from the sidebar only: any user can read its configuration. ha-airlock " +
-			"wrote every action of its cards itself: none, or the toggle of a tile's entity on a tap on its icon, " +
+			"wrote every action of its cards itself: none, or the toggle of a tile's entity on a tap on its icon " +
+			"(a hold acts as one tap, a double tap as two), " +
 			"which runs on the viewer's connection. Each entity below is shown or switched by the dashboard; beside " +
 			"it is the rule that allowed that."
 	case DashboardDelete:
