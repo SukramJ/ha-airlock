@@ -13,6 +13,12 @@ All notable changes to ha-airlock are recorded here. The format follows
   recorder, the picker showed that Home Assistant could not be read. It
   now offers no statistic and marks one a rule names as unknown, as the
   list of integrations already did. Any other failure is still shown.
+- **A dashboard configuration refused as a whole is named `config: …`**
+  (ADR 0017): the refusal the client reads ran the field and the reason
+  together ("config.the …").
+- **The page's word that an undo leaves an empty dashboard** (ADR 0017)
+  is read from what the change left in Home Assistant also in the list
+  of what ha-airlock wrote, as the list of changes already read it.
 
 ## [0.112.2] - 2026-12-21
 

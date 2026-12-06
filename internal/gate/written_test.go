@@ -143,6 +143,49 @@ func TestWrittenReadsOnlyAndFailsClosed(t *testing.T) {
 	}
 }
 
+// Whether an undo leaves an empty configuration is read from the state the
+// change left in Home Assistant, as the list of changes reads it, not from
+// the one it meant to write. The control is the same change that left what
+// it wrote.
+func TestWrittenReadsAnEmptyingUndoFromWhatTheChangeLeft(t *testing.T) {
+	t.Parallel()
+	const (
+		none  = `{"dashboard":{"url_path":"airlock-energy"},"config":null}`
+		wrote = `{"dashboard":{"url_path":"airlock-energy"},"config":{"views":[{}]}}`
+	)
+	for _, c := range []struct {
+		name, left string
+		empties    bool
+	}{
+		{"it left what it wrote", wrote, true},
+		{"it left no configuration", none, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, defaultRules())
+			g := gate.New(gate.Config{
+				Audit: noAudit{t}, Core: &restHome{home: f.home}, Tools: catalog.All(),
+				Timeout: 5 * time.Second, Journal: f.journal, Rules: f.rules, App: testSlug,
+			})
+			ctx := context.Background()
+			made, err := f.journal.Record(ctx, changes.Change{
+				Client: "client-a", Tool: "dashboard_save", Kind: string(catalog.KindDashboard), Key: "airlock-energy",
+				Before: json.RawMessage(none), After: json.RawMessage(wrote),
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := f.journal.Settle(ctx, made.ID, "", "", json.RawMessage(c.left)); err != nil {
+				t.Fatal(err)
+			}
+			items := g.Written(ctx, defaultRules(), localCaller)
+			if len(items) != 1 || items[0].UndoEmpties != c.empties {
+				t.Errorf("items = %+v, want one with UndoEmpties %t", items, c.empties)
+			}
+		})
+	}
+}
+
 // What a repeated write would meet before the content is met here too: a
 // present state too large to put before the owner is flagged, and, while
 // the App's slug is unknown, an item whose entity was never learned is
