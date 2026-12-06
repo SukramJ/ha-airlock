@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"io"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"sync"
@@ -375,6 +376,18 @@ func TestServedUndoDoesNotWaitBehindAnotherBeyondOneTimeout(t *testing.T) {
 			cancel()
 			if err == nil {
 				t.Fatal("the fourth undo answered before its request ended")
+			}
+			// The server learns that the request has gone only when it reads
+			// the closed connection, after the client has returned. The turn
+			// is freed once the server has said so: freed earlier, the
+			// fourth could take it before it knew, which is not the case
+			// this test is about.
+			gone := regexp.MustCompile(`msg="undo: the request went away" change=` + regexp.QuoteMeta(third) + `\b`)
+			for deadline := time.Now().Add(4 * timeout); !gone.MatchString(r.log.String()); {
+				if time.Now().After(deadline) {
+					t.Fatalf("the server did not see the fourth undo's request go; log:\n%s", r.log.String())
+				}
+				time.Sleep(timeout / 40)
 			}
 			close(release)
 			<-answered
