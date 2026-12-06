@@ -122,7 +122,11 @@ func (h *helpers) tools(f *fixture) []catalog.Tool {
 				return object, json.RawMessage(`{}`), nil
 			}
 		}
-		return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Run, Object: "take_back"}, Object: object, Before: json.RawMessage(present), After: state, Apply: apply}, nil
+		var left func(context.Context, catalog.Core, string) (json.RawMessage, error)
+		if len(state) != 0 {
+			left = h.left
+		}
+		return catalog.Change{Sentence: phrase.Sentence{Form: phrase.Run, Object: "take_back"}, Object: object, Before: json.RawMessage(present), After: state, Apply: apply, Left: left}, nil
 	}
 	named := catalog.Subjects{Source: catalog.SourceNamed, Of: rules.TargetEntity, Named: func(args json.RawMessage) ([]string, error) {
 		entity, _, err := decode(args)
@@ -810,4 +814,114 @@ func TestPlanSendsHomeAssistantNoWriteEvenADeclaredOne(t *testing.T) {
 	if slices.Contains(f.home.sent(), declaredWrite) {
 		t.Errorf("Home Assistant received %s from the plan of the way back", declaredWrite)
 	}
+}
+
+// undoLeaving takes the change id back while Home Assistant stores holds
+// in place of the state the undo sends, as it does where it fills in a
+// default: the undo does not restore the state before exactly.
+func undoLeaving(t *testing.T, f *fixture, h *helpers, id, holds string) {
+	t.Helper()
+	h.mu.Lock()
+	h.holds = holds
+	h.mu.Unlock()
+	defer func() {
+		h.mu.Lock()
+		h.holds = ""
+		h.mu.Unlock()
+	}()
+	if err := f.gate.Undo(context.Background(), id, changes.Admin{ID: "admin-1"}); err != nil {
+		t.Fatalf("undo of %s: %v", id, err)
+	}
+}
+
+// An undo that does not restore its state before exactly leaves the
+// object as no change left it. An older change of the object is still
+// undone over it, when that state is what ha-airlock's own undo left,
+// read back, of a later change that started from the state the older one
+// left: through any number of such undos, of that object only, and never
+// over an undo whose result was not read.
+func TestUndoPlanFollowsTheStatesItsOwnUndosLeft(t *testing.T) {
+	t.Parallel()
+	const (
+		visitors  = `{"name":"Visitors"}`
+		guests    = `{"name":"Guests"}`
+		filledIn  = `{"name":"Visitors","step":1}`
+		filledTwo = `{"name":"Visitors","step":2}`
+	)
+	t.Run("one undo left another state", func(t *testing.T) {
+		t.Parallel()
+		f, h := changing(t, changeRules())
+		older := made(t, f, "helper_set", setGuest)
+		later := made(t, f, "helper_set", `{"entity_id":"input_boolean.guest","name":"Later"}`)
+		undoLeaving(t, f, h, later.ID, filledIn)
+		if got, _ := f.journal.Get(later.ID); string(got.Undone.Left) != filledIn {
+			t.Fatalf("the journal keeps %s as what the undo left, want %s", got.Undone.Left, filledIn)
+		}
+		if err := f.gate.Undo(context.Background(), older.ID, changes.Admin{ID: "admin-1"}); err != nil {
+			t.Fatalf("undo of the older change: %v", err)
+		}
+		if h.state("input_boolean.guest") != guests {
+			t.Fatalf("state after the undo = %s", h.state("input_boolean.guest"))
+		}
+	})
+	t.Run("two undos, the newer one taken back last", func(t *testing.T) {
+		t.Parallel()
+		f, h := changing(t, changeRules())
+		older := made(t, f, "helper_set", setGuest)
+		second := made(t, f, "helper_set", `{"entity_id":"input_boolean.guest","name":"Second"}`)
+		undoLeaving(t, f, h, second.ID, filledIn)
+		third := made(t, f, "helper_set", `{"entity_id":"input_boolean.guest","name":"Third"}`)
+		undoLeaving(t, f, h, third.ID, filledTwo)
+		if err := f.gate.Undo(context.Background(), older.ID, changes.Admin{ID: "admin-1"}); err != nil {
+			t.Fatalf("undo of the oldest change over two undos: %v", err)
+		}
+	})
+	t.Run("a link of another object", func(t *testing.T) {
+		t.Parallel()
+		f, h := changing(t, changeRules())
+		h.set("input_boolean.other", visitors)
+		f.home.setLabels("input_boolean.other", "airlock")
+		older := made(t, f, "helper_set", setGuest)
+		other := made(t, f, "helper_set", `{"entity_id":"input_boolean.other","name":"Other"}`)
+		undoLeaving(t, f, h, other.ID, filledIn)
+		h.set("input_boolean.guest", filledIn)
+		if err := f.gate.Undo(context.Background(), older.ID, changes.Admin{ID: "admin-1"}); !errors.Is(err, gate.ErrChangedSince) {
+			t.Fatalf("undo over a state another object's undo left: %v", err)
+		}
+	})
+	t.Run("an undo whose result was not read", func(t *testing.T) {
+		t.Parallel()
+		f, h := changing(t, changeRules())
+		older := made(t, f, "helper_set", setGuest)
+		later := made(t, f, "helper_set", `{"entity_id":"input_boolean.guest","name":"Later"}`)
+		h.mu.Lock()
+		h.unreadable = true
+		h.mu.Unlock()
+		undoLeaving(t, f, h, later.ID, filledIn)
+		h.mu.Lock()
+		h.unreadable = false
+		h.mu.Unlock()
+		if got, _ := f.journal.Get(later.ID); got.Undone == nil || len(got.Undone.Left) != 0 {
+			t.Fatalf("the journal keeps %+v", got.Undone)
+		}
+		if result, _ := lastRecord(t, f)["result"].(string); !strings.Contains(result, "the state the undo left could not be read back") {
+			t.Fatalf("audit result = %q", result)
+		}
+		if err := f.gate.Undo(context.Background(), older.ID, changes.Admin{ID: "admin-1"}); !errors.Is(err, gate.ErrChangedSince) {
+			t.Fatalf("undo over an undo whose result was not read: %v", err)
+		}
+	})
+	t.Run("an undo that restores exactly", func(t *testing.T) {
+		t.Parallel()
+		f, h := changing(t, changeRules())
+		older := made(t, f, "helper_set", setGuest)
+		later := made(t, f, "helper_set", `{"entity_id":"input_boolean.guest","name":"Later"}`)
+		undoLeaving(t, f, h, later.ID, "")
+		if h.state("input_boolean.guest") != visitors {
+			t.Fatalf("state after the later undo = %s", h.state("input_boolean.guest"))
+		}
+		if err := f.gate.Undo(context.Background(), older.ID, changes.Admin{ID: "admin-1"}); err != nil {
+			t.Fatalf("undo of the older change: %v", err)
+		}
+	})
 }

@@ -845,3 +845,223 @@ func TestServedDashboardPageSaysWhereAnUndoLeavesNoViews(t *testing.T) {
 		})
 	}
 }
+
+// emptiedBehindAnUpdate makes, on a dashboard without a configuration, a
+// panel change and then a save, and takes the save back: Home Assistant
+// then holds an empty configuration where the panel change left none. It
+// returns the panel change's id.
+func emptiedBehindAnUpdate(t *testing.T, r *running, accessToken string) string {
+	t.Helper()
+	if text, isError := r.writeServed(t, accessToken, "dashboard_update", map[string]any{"url_path": "airlock-energy", "title": "Power"}); isError {
+		t.Fatalf("update: %s", text)
+	}
+	if text, isError := r.writeServed(t, accessToken, "dashboard_save", map[string]any{"url_path": "airlock-energy", "config": dashboardHeading}); isError {
+		t.Fatalf("save: %s", text)
+	}
+	made := r.changes(t)
+	if len(made) != 2 || made[0].Tool != "dashboard_save" || made[1].Tool != "dashboard_update" {
+		t.Fatalf("changes: %+v", made)
+	}
+	if got := r.undo(t, made[0].ID); got.status != http.StatusOK {
+		t.Fatalf("undo of the save: %d %s", got.status, got.body)
+	}
+	if got, _ := r.storedConfig("airlock-energy"); got != `{"views":[]}` {
+		t.Fatalf("after the undo of the save %s, want an empty configuration", got)
+	}
+	return made[1].ID
+}
+
+// An undo of a save over a dashboard without a configuration leaves an
+// empty one, not none: the panel change before the save is still undone,
+// because the state is the one ha-airlock's own undo left, read back and
+// kept in the journal. The panel goes back, the empty configuration stays,
+// and each undo is one audit record.
+func TestServedDashboardUpdateIsUndoneBehindAnEmptyingUndo(t *testing.T) {
+	t.Parallel()
+	r, accessToken := startDashboardServer(t, "")
+	update := emptiedBehindAnUpdate(t, r, accessToken)
+	if got := r.undo(t, update); got.status != http.StatusOK {
+		t.Fatalf("undo of the panel change behind the emptying undo: %d %s", got.status, got.body)
+	}
+	r.home.Mu.Lock()
+	var item map[string]any
+	_ = json.Unmarshal([]byte(r.home.Dashboards["airlock-energy"]), &item)
+	r.home.Mu.Unlock()
+	if item["title"] != "Energy" {
+		t.Errorf("after the undo the panel is %v, want the title Energy", item)
+	}
+	if got, _ := r.storedConfig("airlock-energy"); got != `{"views":[]}` {
+		t.Errorf("after the undo the configuration is %s, want the empty one the save's undo left", got)
+	}
+	done := 0
+	for _, e := range r.auditEvents(t, "change_undone") {
+		if strings.HasPrefix(string(e["result"]), `"ok: change`) {
+			done++
+		}
+	}
+	if done != 2 {
+		t.Errorf("undo outcomes recorded: %d, want 2", done)
+	}
+}
+
+// retitle changes the dashboard's title in the stand-in, as the owner
+// does in Home Assistant's own settings.
+func (r *running) retitle(t *testing.T, path, title string) {
+	t.Helper()
+	r.home.Mu.Lock()
+	defer r.home.Mu.Unlock()
+	var item map[string]any
+	if err := json.Unmarshal([]byte(r.home.Dashboards[path]), &item); err != nil {
+		t.Fatal(err)
+	}
+	item["title"] = title
+	raw, err := json.Marshal(item)
+	if err != nil {
+		t.Fatal(err)
+	}
+	r.home.Dashboards[path] = string(raw)
+}
+
+// The panel change behind an emptying undo is undone only over the state
+// that undo left: not over an empty configuration the owner saved, not
+// while the later save stands, not over an edit after the undo, and not
+// where the later save started from another state than the panel change
+// left. Each refusal writes nothing. The control: the same sequence
+// without any of these passes.
+func TestServedDashboardUndoBehindAnEmptyingUndoStaysBound(t *testing.T) {
+	t.Parallel()
+	update := map[string]any{"url_path": "airlock-energy", "title": "Power"}
+	save := map[string]any{"url_path": "airlock-energy", "config": dashboardHeading}
+	for _, c := range []struct {
+		name string
+		// arrange makes the changes and returns the panel change's id.
+		arrange func(t *testing.T, r *running, accessToken string) string
+		undone  bool
+	}{
+		{"the control: an emptying undo of the later save", emptiedBehindAnUpdate, true},
+		{"the owner saved an empty configuration", func(t *testing.T, r *running, accessToken string) string {
+			t.Helper()
+			if text, isError := r.writeServed(t, accessToken, "dashboard_update", update); isError {
+				t.Fatalf("update: %s", text)
+			}
+			r.putConfig("airlock-energy", `{"views":[]}`)
+			return r.changes(t)[0].ID
+		}, false},
+		{"the later save stands", func(t *testing.T, r *running, accessToken string) string {
+			t.Helper()
+			if text, isError := r.writeServed(t, accessToken, "dashboard_update", update); isError {
+				t.Fatalf("update: %s", text)
+			}
+			if text, isError := r.writeServed(t, accessToken, "dashboard_save", save); isError {
+				t.Fatalf("save: %s", text)
+			}
+			return r.changes(t)[1].ID
+		}, false},
+		{"a later save of the state the emptying undo left stands", func(t *testing.T, r *running, accessToken string) string {
+			t.Helper()
+			id := emptiedBehindAnUpdate(t, r, accessToken)
+			if text, isError := r.writeServed(t, accessToken, "dashboard_save", map[string]any{"url_path": "airlock-energy", "config": map[string]any{"views": []any{}}}); isError {
+				t.Fatalf("save of empty views: %s", text)
+			}
+			return id
+		}, false},
+		{"an edit after the emptying undo", func(t *testing.T, r *running, accessToken string) string {
+			t.Helper()
+			id := emptiedBehindAnUpdate(t, r, accessToken)
+			r.putConfig("airlock-energy", storedTile(t, "light.allowed", false))
+			return id
+		}, false},
+		{"the later save started from another state", func(t *testing.T, r *running, accessToken string) string {
+			t.Helper()
+			if text, isError := r.writeServed(t, accessToken, "dashboard_update", update); isError {
+				t.Fatalf("update: %s", text)
+			}
+			r.retitle(t, "airlock-energy", "Other")
+			if text, isError := r.writeServed(t, accessToken, "dashboard_save", save); isError {
+				t.Fatalf("save: %s", text)
+			}
+			made := r.changes(t)
+			if got := r.undo(t, made[0].ID); got.status != http.StatusOK {
+				t.Fatalf("undo of the save: %d %s", got.status, got.body)
+			}
+			return made[1].ID
+		}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r, accessToken := startDashboardServer(t, "")
+			id := c.arrange(t, r, accessToken)
+			writes := len(r.lovelaceWrites())
+			got := r.undo(t, id)
+			if c.undone {
+				if got.status != http.StatusOK {
+					t.Fatalf("undo: %d %s", got.status, got.body)
+				}
+				return
+			}
+			if got.status != http.StatusConflict || !strings.Contains(got.body, "changed_since") {
+				t.Fatalf("undo: %d %s, want refused as changed since", got.status, got.body)
+			}
+			if now := r.lovelaceWrites(); len(now) != writes {
+				t.Errorf("the refused undo wrote: %v", now[writes:])
+			}
+		})
+	}
+}
+
+// An undo whose state left cannot be read back is undone all the same,
+// and its audit record says so; but it vouches for no state, so the
+// panel change behind it stays refused.
+func TestAnUndoWhoseStateLeftCannotBeReadIsStillUndone(t *testing.T) {
+	t.Parallel()
+	r, accessToken := startDashboardServer(t, "")
+	if text, isError := r.writeServed(t, accessToken, "dashboard_update", map[string]any{"url_path": "airlock-energy", "title": "Power"}); isError {
+		t.Fatalf("update: %s", text)
+	}
+	if text, isError := r.writeServed(t, accessToken, "dashboard_save", map[string]any{"url_path": "airlock-energy", "config": dashboardHeading}); isError {
+		t.Fatalf("save: %s", text)
+	}
+	made := r.changes(t)
+	r.home.Mu.Lock()
+	r.home.CoreFailThen = map[string]map[string]string{"lovelace/config/save": {"lovelace/config": "unknown_error"}}
+	r.home.Mu.Unlock()
+	if got := r.undo(t, made[0].ID); got.status != http.StatusOK {
+		t.Fatalf("undo of the save: %d %s", got.status, got.body)
+	}
+	r.home.Mu.Lock()
+	delete(r.home.CoreFail, "lovelace/config")
+	r.home.Mu.Unlock()
+	if now := r.changes(t); now[0].Undoable {
+		t.Errorf("the save is still offered for undo: %+v", now[0])
+	}
+	noted := false
+	for _, e := range r.auditEvents(t, "change_undone") {
+		if strings.Contains(string(e["result"]), "the state the undo left could not be read back") {
+			noted = true
+		}
+	}
+	if !noted {
+		t.Errorf("no undo record says the state left was not read:\n%s", r.auditText(t))
+	}
+	if got := r.undo(t, made[1].ID); got.status != http.StatusConflict {
+		t.Fatalf("undo of the panel change behind an unread undo: %d %s", got.status, got.body)
+	}
+}
+
+// The "what acts" card asks what the undo asks: the panel change behind
+// an emptying undo is not shown as changed since.
+func TestServedWrittenShowsADashboardAsLeftBehindAnEmptyingUndo(t *testing.T) {
+	t.Parallel()
+	r, accessToken := startDashboardServer(t, "")
+	update := emptiedBehindAnUpdate(t, r, accessToken)
+	items := r.written(t)
+	if len(items) != 1 || items[0].Change != update {
+		t.Fatalf("written: %+v", items)
+	}
+	if items[0].ChangedSince {
+		t.Errorf("the panel change is shown as changed since: %+v", items[0])
+	}
+	if changed := r.changes(t); changed[1].Check != "as_left" {
+		t.Errorf("the changes list checks the panel change as %q: %s", changed[1].Check, changed[1].CheckDetail)
+	}
+}

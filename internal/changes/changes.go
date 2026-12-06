@@ -58,12 +58,17 @@ var (
 // then, empty in an undo recorded before names were. Intent is the
 // sequence number of the audit log's record that announced the undo or
 // the forget before it was made (ADR 0012), zero in a mark made before
-// they were announced.
+// they were announced. Left is the object as Home Assistant held it once
+// the undo had run, read back: an undo need not restore the state before
+// byte for byte, as the undo of a dashboard's first save leaves an empty
+// configuration where there was none. Absent where it could not be read,
+// for a forget, and in an undo recorded before it was kept.
 type Undo struct {
-	By     string    `json:"by"`
-	ByName string    `json:"by_name,omitempty"`
-	Time   time.Time `json:"time"`
-	Intent uint64    `json:"intent,omitempty"`
+	By     string          `json:"by"`
+	ByName string          `json:"by_name,omitempty"`
+	Time   time.Time       `json:"time"`
+	Intent uint64          `json:"intent,omitempty"`
+	Left   json.RawMessage `json:"left,omitempty"`
 }
 
 // Admin is the administrator who takes a change back: the Home Assistant
@@ -378,9 +383,10 @@ func (j *Journal) Settle(ctx context.Context, id, object, failed string, left js
 }
 
 // MarkUndone notes that an administrator took the change back, under the
-// audit log's record intent that announced it. Like Record, it has
-// happened only if it is on disk.
-func (j *Journal) MarkUndone(ctx context.Context, id string, by Admin, intent uint64) error {
+// audit log's record intent that announced it, and what the undo left as
+// read back from Home Assistant, nil where it was not read. Like Record,
+// it has happened only if it is on disk.
+func (j *Journal) MarkUndone(ctx context.Context, id string, by Admin, intent uint64, left json.RawMessage) error {
 	if err := ctx.Err(); err != nil {
 		return fmt.Errorf("changes: mark undone: %w", err)
 	}
@@ -394,7 +400,7 @@ func (j *Journal) MarkUndone(ctx context.Context, id string, by Admin, intent ui
 		if next[i].Undone != nil {
 			return ErrUndone
 		}
-		next[i].Undone = &Undo{By: by.ID, ByName: by.Name, Time: j.now().UTC(), Intent: intent}
+		next[i].Undone = &Undo{By: by.ID, ByName: by.Name, Time: j.now().UTC(), Intent: intent, Left: bytes.Clone(left)}
 		if err := j.save(next); err != nil {
 			return err
 		}
@@ -528,6 +534,7 @@ func clone(c *Change) Change {
 	out.Before, out.After, out.Left, out.Attached = bytes.Clone(c.Before), bytes.Clone(c.After), bytes.Clone(c.Left), bytes.Clone(c.Attached)
 	if c.Undone != nil {
 		undone := *c.Undone
+		undone.Left = bytes.Clone(c.Undone.Left)
 		out.Undone = &undone
 	}
 	if c.Forgotten != nil {

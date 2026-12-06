@@ -86,7 +86,7 @@ type Journal interface {
 	Get(id string) (changes.Change, bool)
 	// List returns the changes, newest first.
 	List() []changes.Change
-	MarkUndone(ctx context.Context, id string, by changes.Admin, intent uint64) error
+	MarkUndone(ctx context.Context, id string, by changes.Admin, intent uint64, left json.RawMessage) error
 	Forget(ctx context.Context, id string, by changes.Admin, intent uint64) ([]string, error)
 }
 
@@ -1314,7 +1314,7 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, plan *cata
 	backCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
 	defer cancel()
 	began := g.now()
-	takeBack, err := g.undoCreation(backCtx, id)
+	takeBack, takenLeft, err := g.undoCreation(backCtx, id)
 	if takeBack != nil {
 		takeBack.DurationMS = g.now().Sub(began).Milliseconds()
 	}
@@ -1343,7 +1343,7 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, plan *cata
 			"ha-airlock's page"}, true
 	}
 	note := ""
-	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, changes.Admin{ID: TakenBackBy, Name: TakenBackBy}, takeBack.Intent); err != nil {
+	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, changes.Admin{ID: TakenBackBy, Name: TakenBackBy}, takeBack.Intent, takenLeft); err != nil {
 		note = "; the journal could not note the undo"
 	}
 	takeBack.Result = "ok: change " + id + " taken back"
@@ -1361,22 +1361,23 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, plan *cata
 // announced before it is sent and recorded as an undo by ha-airlock
 // (ADR 0012): it returns the outcome that closes the intent, for readBack
 // to complete and append once the journal is marked, or nil where nothing
-// was announced, and so nothing sent.
-func (g *Gate) undoCreation(ctx context.Context, id string) (*audit.Entry, error) {
+// was announced, and so nothing sent; and what the take-back left, as
+// sendUndo read it back.
+func (g *Gate) undoCreation(ctx context.Context, id string) (*audit.Entry, json.RawMessage, error) {
 	change, ok := g.journal.Get(id)
 	if !ok {
-		return nil, changes.ErrUnknown
+		return nil, nil, changes.ErrUnknown
 	}
 	plan, hash, err := g.undoPlan(ctx, g.core, &change)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	entry := undoEntry(&change, TakenBackBy, hash)
-	_, err = g.sendUndo(ctx, &change, &plan, &entry)
+	_, left, err := g.sendUndo(ctx, &change, &plan, &entry)
 	if errors.Is(err, ErrNotAnnounced) {
-		return nil, errors.New("the take-back could not be announced in the audit log")
+		return nil, nil, errors.New("the take-back could not be announced in the audit log")
 	}
-	return &entry, err
+	return &entry, left, err
 }
 
 // undoEntry is the record of an undo of change, for approver: the
@@ -1409,27 +1410,42 @@ func actsOn(id string) (json.RawMessage, error) {
 // marked. An error wrapping ErrNotAnnounced means nothing was sent; it
 // wraps the cause, which the page answers by: a request gone away, or a
 // log that takes no more records (audit.ErrFailed).
-func (g *Gate) sendUndo(ctx context.Context, change *changes.Change, plan *catalog.Change, entry *audit.Entry) (object string, err error) {
+//
+// Once the undo is done it reads the object back over the same
+// connection, as the forward path does, and returns it as left, for the
+// journal to keep: an undo need not restore the state before exactly,
+// and a check of an older change compares against what was left
+// (undoneSince). left is nil where the plan reads nothing back or the
+// read failed; the undo stands all the same.
+func (g *Gate) sendUndo(ctx context.Context, change *changes.Change, plan *catalog.Change, entry *audit.Entry) (object string, left json.RawMessage, err error) {
 	if entry.Arguments, err = actsOn(change.ID); err != nil {
 		entry.Arguments = nil
-		return "", fmt.Errorf("%w: %w", ErrNotAnnounced, err)
+		return "", nil, fmt.Errorf("%w: %w", ErrNotAnnounced, err)
 	}
 	if err := g.announce(ctx, entry); err != nil {
 		entry.Arguments = nil
-		return "", fmt.Errorf("%w: %w", ErrNotAnnounced, err)
+		return "", nil, fmt.Errorf("%w: %w", ErrNotAnnounced, err)
 	}
 	tool := g.tools[change.Tool]
 	conn := confine(g.core, &tool, back, writes)
 	object, _, err = plan.Apply(ctx, conn)
+	// Created again with less than was kept beside it is an undo done.
+	gave := (*catalog.Differs)(nil)
+	if done := err == nil || errors.As(err, &gave); done && plan.Left != nil {
+		leftCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
+		if read, readErr := plan.Left(leftCtx, conn, object); readErr == nil {
+			left = read
+		}
+		cancel()
+	}
 	conn.end()
 	if v := conn.violation(); v != nil {
-		return "", v
+		return "", nil, v
 	}
-	// Created again with less than was kept beside it is an undo done.
-	if gave := (*catalog.Differs)(nil); !errors.As(err, &gave) && unknown(conn, err) {
-		return object, &unansweredError{err: err}
+	if !errors.As(err, &gave) && unknown(conn, err) {
+		return object, nil, &unansweredError{err: err}
 	}
-	return object, err
+	return object, left, err
 }
 
 // Undo takes a recorded change back, for the administrator by. It is not a
@@ -1511,7 +1527,7 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 		}
 		return fail("change_not_undone", "not undone: change "+change.ID+": "+err.Error(), err)
 	}
-	object, err := g.sendUndo(runCtx, &change, &plan, &entry)
+	object, left, err := g.sendUndo(runCtx, &change, &plan, &entry)
 	if errors.Is(err, ErrNotAnnounced) {
 		return fail("change_not_undone", "not undone: change "+change.ID+": "+err.Error(), err)
 	}
@@ -1533,7 +1549,10 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 		return fail("change_undo_failed", "error: "+message, errors.New(message))
 	}
 	note := ""
-	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, by, entry.Intent); err != nil {
+	if plan.Left != nil && left == nil {
+		note += "; the state the undo left could not be read back"
+	}
+	if err := g.journal.MarkUndone(context.WithoutCancel(ctx), id, by, entry.Intent, left); err != nil {
 		note += "; the journal could not note the undo"
 	}
 	if len(differs) > 0 {
