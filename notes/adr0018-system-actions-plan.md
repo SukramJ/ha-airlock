@@ -309,6 +309,24 @@ page's API), admin token for Core's backup commands.
   the next App start.
 - **Left as before:** rules `c4cf9cb8…`; the client approved local.
 
+## 6e. Measured after PR 5 (2026-12-07, test instance, App 0.60.0-dev)
+
+- **M6 passes**, headless (playwright-core, chromium headless shell
+  1255), in German and English. A parked `backup_create` shows the
+  server's `StartBackup` sentence and the warning "Eine Systemaktion …
+  kann nicht rückgängig gemacht werden" / "A system action … cannot be
+  undone". The rule editor offers "Backup starten" / "Start a backup" and
+  "Home Assistant Core neu starten" / "Restart Home Assistant Core"; a
+  new rule with `system:backup` and no subject shows the "whole" note,
+  which goes once the subject is "alles" / "everything" (control: no
+  note before the class is chosen). 0 page errors, 0 console errors.
+- **Control of the warning** on a non-system call: only in tests
+  (`TestAWaitingSystemActionIsMarkedAsOne`, the deletion assertion in
+  `cmd/ha-airlock`); not measured on the instance.
+- **Left:** the call denied; the measurement rule `m6-system` removed;
+  the client re-authorized local (token in the old scratchpad path the
+  driver names).
+
 ## 7. Risks and unverified
 
 - U1 decides before PR 3: if retention deletes, the approval says so.

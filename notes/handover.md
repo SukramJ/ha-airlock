@@ -3,6 +3,19 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-07 — ADR 0018 PR 5 (#227) merged: the page; M6 measured — ADR 0018 done
+
+- **PR 5 (#227, 0.60.0-dev):** rule editor offers `system:backup` /
+  `system:restart` (from the served catalogue, `classes[].whole`, a note
+  where the subject is not all); `api/v1/approvals` `system` flag, the
+  page's warning "cannot be undone"; en/de; `docs/system-actions.md`.
+  Guards with bites: `TestTheRuleEditorOffersEverySystemActionAsAWhole`
+  (cmd), `TestAWaitingSystemActionIsMarkedAsOne` (panel), backup marked
+  and deletion not (cmd). No Fable read: display only, no security path.
+- **Measured:** M6 (plan §6e) passes headless in de and en, 0 errors.
+- **Next:** ADR 0019 (App start/stop/configure, updates; refuses the own
+  slug and `self`, decision D8): a Fable plan first, fresh session.
+
 ## 2026-12-07 — ADR 0018 PR 4 (#225) merged: core_restart; M4, M5 measured
 
 - **PR 4 (#225, 0.59.0-dev):** `core_restart` (R3, `system:restart`,
