@@ -18,6 +18,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/hacore/hacoretest"
 	"github.com/SukramJ/ha-airlock/internal/probe"
+	"github.com/SukramJ/ha-airlock/internal/supervisor"
 )
 
 const testToken = "supervisor-token-for-test"
@@ -86,11 +87,10 @@ func fakeSupervisor(t *testing.T, infoStatus, proxyStatus, corePort int) *httpte
 func run(t *testing.T, supervisorURL string) probe.Report {
 	t.Helper()
 	p := probe.New(probe.Config{
-		SupervisorURL:   supervisorURL,
-		SupervisorToken: testToken,
-		CoreHost:        "127.0.0.1",
-		Timeout:         5 * time.Second,
-		Logger:          slog.New(slog.DiscardHandler),
+		Supervisor: supervisor.API{URL: supervisorURL, Token: testToken},
+		CoreHost:   "127.0.0.1",
+		Timeout:    5 * time.Second,
+		Logger:     slog.New(slog.DiscardHandler),
 	})
 	ctx, cancel := context.WithTimeout(context.Background(), 20*time.Second)
 	t.Cleanup(cancel)

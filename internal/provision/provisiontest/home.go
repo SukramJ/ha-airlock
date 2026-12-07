@@ -12,11 +12,14 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"os"
+	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/hacore/hacoretest"
 )
@@ -42,6 +45,9 @@ type Home struct {
 	// Supervisor serves /core/info and the proxy's /core/websocket.
 	Supervisor *httptest.Server
 	Core       *httptest.Server
+	// supervisorMux is the Supervisor's handler, served once more on a
+	// socket by SupervisorSocket.
+	supervisorMux *http.ServeMux
 
 	Mu            sync.Mutex
 	ExistingUsers []string // usernames present before provisioning
@@ -297,7 +303,51 @@ func NewHome(t *testing.T) *Home {
 	sup.Handle("/core/websocket", hacoretest.HandlerFunc(SupervisorToken, h.proxyCommand))
 	h.Supervisor = httptest.NewServer(sup)
 	t.Cleanup(h.Supervisor.Close)
+	h.supervisorMux = sup
 	return h
+}
+
+// SupervisorSocket serves the same Supervisor on a Unix socket and returns
+// its path. As on the real socket the caller is identified by the socket
+// (supervisor@0097bc7 supervisor/api/middleware/security.py:349-360): a
+// request that carries a token is refused, so a token sent where it is not
+// needed shows. The proxy's WebSocket takes the auth frame a container
+// without a token sends, an empty one; the real proxy ignores the frame's
+// content (supervisor/api/proxy.py:377-381).
+func (h *Home) SupervisorSocket(t *testing.T) string {
+	t.Helper()
+	// A short directory: a socket path is bounded to about a hundred bytes.
+	dir, err := os.MkdirTemp("", "sup")
+	if err != nil {
+		t.Fatalf("socket directory: %v", err)
+	}
+	t.Cleanup(func() { _ = os.RemoveAll(dir) })
+	path := filepath.Join(dir, "api.sock")
+	var lc net.ListenConfig
+	listener, err := lc.Listen(t.Context(), "unix", path)
+	if err != nil {
+		t.Fatalf("listen on the socket: %v", err)
+	}
+	proxy := hacoretest.HandlerFunc("", h.proxyCommand)
+	srv := &http.Server{
+		ReadHeaderTimeout: 5 * time.Second,
+		Handler: http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.Header.Get("Authorization") != "" {
+				http.Error(w, "a token on the socket", http.StatusBadRequest)
+				return
+			}
+			if r.URL.Path == "/core/websocket" {
+				proxy.ServeHTTP(w, r)
+				return
+			}
+			r = r.Clone(r.Context())
+			r.Header.Set("Authorization", "Bearer "+SupervisorToken)
+			h.supervisorMux.ServeHTTP(w, r)
+		}),
+	}
+	go func() { _ = srv.Serve(listener) }()
+	t.Cleanup(func() { _ = srv.Close() })
+	return path
 }
 
 func (h *Home) proxyCommand(commandType string, raw json.RawMessage) (result, errorCode string) {
@@ -885,9 +935,4 @@ var emptyRegistries = map[string]string{
 	"config/floor_registry/list":                   `[]`,
 	"get_states":                                   `[]`,
 	"search/related":                               `{}`,
-}
-
-// ProxyURL is the WebSocket URL of the stand-in's proxy to Core.
-func (h *Home) ProxyURL() string {
-	return "ws" + strings.TrimPrefix(h.Supervisor.URL, "http") + "/core/websocket"
 }

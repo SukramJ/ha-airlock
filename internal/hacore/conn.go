@@ -76,7 +76,13 @@ type serverMessage struct {
 // Dial connects to url and authenticates with token. The token is sent in
 // the auth message only, never in a header or the URL.
 func Dial(ctx context.Context, url, token string) (*Conn, error) {
-	dialer := websocket.Dialer{HandshakeTimeout: handshakeTimeout}
+	return DialVia(ctx, nil, url, token)
+}
+
+// DialVia is Dial over the connection netDial opens, whatever the URL's
+// host: the Supervisor's Unix socket. A nil netDial is the network's own.
+func DialVia(ctx context.Context, netDial func(ctx context.Context, network, addr string) (net.Conn, error), url, token string) (*Conn, error) {
+	dialer := websocket.Dialer{HandshakeTimeout: handshakeTimeout, NetDialContext: netDial}
 	ws, resp, err := dialer.DialContext(ctx, url, nil)
 	if resp != nil {
 		_ = resp.Body.Close()

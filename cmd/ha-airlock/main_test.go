@@ -19,6 +19,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/hacore/hacoretest"
 	"github.com/SukramJ/ha-airlock/internal/provision"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
+	"github.com/SukramJ/ha-airlock/internal/supervisor"
 )
 
 func TestRunWithoutArgumentsPrintsTheVersion(t *testing.T) {
@@ -86,11 +87,11 @@ func TestProbeCommandRunsEveryCheckAndKeepsTheTokenOutOfTheLog(t *testing.T) {
 	mux.Handle("/core/websocket", hacoretest.Handler(token, map[string]string{
 		"auth/current_user": `{"id":"abc","name":"Supervisor","is_admin":true,"is_owner":false}`,
 	}))
-	supervisor := httptest.NewServer(mux)
-	t.Cleanup(supervisor.Close)
+	sup := httptest.NewServer(mux)
+	t.Cleanup(sup.Close)
 
 	var out bytes.Buffer
-	env := environment{supervisorURL: supervisor.URL, supervisorToken: token, coreHost: "127.0.0.1"}
+	env := environment{supervisorAPI: supervisor.API{URL: sup.URL, Token: token}, coreHost: "127.0.0.1"}
 
 	code := run(context.Background(), []string{"probe"}, env, &out)
 
@@ -178,10 +179,9 @@ func TestProvisionCommandCreatesTheUserAndRecordsIt(t *testing.T) {
 	home := provisiontest.NewHome(t)
 	dataDir := t.TempDir()
 	env := environment{
-		supervisorURL:   home.Supervisor.URL,
-		supervisorToken: provisiontest.SupervisorToken,
-		coreHost:        "127.0.0.1",
-		dataDir:         dataDir,
+		supervisorAPI: supervisor.API{URL: home.Supervisor.URL, Token: provisiontest.SupervisorToken},
+		coreHost:      "127.0.0.1",
+		dataDir:       dataDir,
 	}
 	var out bytes.Buffer
 
@@ -231,10 +231,9 @@ func TestProvisionCommandStopsAtAUserItDidNotCreate(t *testing.T) {
 	home := provisiontest.NewHome(t)
 	home.ExistingUsers = []string{provision.Username}
 	env := environment{
-		supervisorURL:   home.Supervisor.URL,
-		supervisorToken: provisiontest.SupervisorToken,
-		coreHost:        "127.0.0.1",
-		dataDir:         t.TempDir(),
+		supervisorAPI: supervisor.API{URL: home.Supervisor.URL, Token: provisiontest.SupervisorToken},
+		coreHost:      "127.0.0.1",
+		dataDir:       t.TempDir(),
 	}
 	var out bytes.Buffer
 

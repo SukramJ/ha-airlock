@@ -89,7 +89,7 @@ func withholding(t *testing.T, home *provisiontest.Home) (w *withholder, configu
 	}))
 	t.Cleanup(supervisor.Close)
 	return w, func(env *environment) {
-		env.supervisorURL = supervisor.URL
+		env.supervisorAPI.URL = supervisor.URL
 		env.toolTimeout = heldFor
 	}
 }

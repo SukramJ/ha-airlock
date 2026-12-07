@@ -40,9 +40,10 @@ import (
 // under which an App reaches the Supervisor and Core are the ones the
 // Supervisor writes into the App's hosts file.
 type environment struct {
-	supervisorURL   string
-	supervisorToken string
-	coreHost        string
+	// supervisorAPI is the way to the Supervisor's API: its socket where
+	// the Supervisor names one, else TCP with the App's token.
+	supervisorAPI supervisor.API
+	coreHost      string
 	// dataDir is the directory the Supervisor keeps for the App across
 	// restarts and updates.
 	dataDir string
@@ -99,13 +100,12 @@ const (
 func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	env := environment{
-		supervisorURL:   "http://supervisor",
-		supervisorToken: os.Getenv("SUPERVISOR_TOKEN"),
-		coreHost:        "homeassistant",
-		dataDir:         "/data",
-		configDir:       "/config",
-		ingressAddr:     ":8099",
-		publicAddr:      ":8443",
+		supervisorAPI: supervisor.FromEnvironment(os.Getenv),
+		coreHost:      "homeassistant",
+		dataDir:       "/data",
+		configDir:     "/config",
+		ingressAddr:   ":8099",
+		publicAddr:    ":8443",
 		supervisorPeers: func(ctx context.Context) ([]netip.Addr, error) {
 			return lookupSupervisor(ctx, "supervisor")
 		},
@@ -155,17 +155,16 @@ func run(ctx context.Context, args []string, env environment, stdout io.Writer) 
 }
 
 func runProbe(ctx context.Context, env environment, logger *slog.Logger) int {
-	if env.supervisorToken == "" {
-		logger.ErrorContext(ctx, "SUPERVISOR_TOKEN is not set; the probe runs inside the App container")
+	if !env.supervisorAPI.Reachable() {
+		logger.ErrorContext(ctx, "neither SUPERVISOR_SOCKET nor SUPERVISOR_TOKEN is set; the probe runs inside the App container")
 		return exitUsage
 	}
 	logger.InfoContext(ctx, "probe starts", slog.String("version", build.Version))
 	report := probe.New(probe.Config{
-		SupervisorURL:   env.supervisorURL,
-		SupervisorToken: env.supervisorToken,
-		CoreHost:        env.coreHost,
-		Timeout:         10 * time.Second,
-		Logger:          logger,
+		Supervisor: env.supervisorAPI,
+		CoreHost:   env.coreHost,
+		Timeout:    10 * time.Second,
+		Logger:     logger,
 	}).Run(ctx)
 	if !report.OK() {
 		logger.WarnContext(ctx, "probe finished: not every way is open")
@@ -224,11 +223,11 @@ func seqList(seqs []uint64) string {
 // server's start. It cannot run beside a running server: the server holds
 // the audit log, and Open refuses a second writer.
 func runProvision(ctx context.Context, env environment, logger *slog.Logger) int {
-	if env.supervisorToken == "" {
-		logger.ErrorContext(ctx, "SUPERVISOR_TOKEN is not set; provisioning runs inside the App container")
+	if !env.supervisorAPI.Reachable() {
+		logger.ErrorContext(ctx, "neither SUPERVISOR_SOCKET nor SUPERVISOR_TOKEN is set; provisioning runs inside the App container")
 		return exitUsage
 	}
-	coreURL, err := supervisor.CoreURL(ctx, env.supervisorURL, env.supervisorToken, env.coreHost)
+	coreURL, err := supervisor.CoreURL(ctx, env.supervisorAPI, env.coreHost)
 	if err != nil {
 		logger.ErrorContext(ctx, "cannot learn where Core listens", slog.Any("error", err))
 		return exitFailed
@@ -248,12 +247,11 @@ func runProvision(ctx context.Context, env environment, logger *slog.Logger) int
 	// Below audit.Open: the audit log's lock is the data directory's
 	// (ADR 0014), and Ensure sweeps and writes the credential there.
 	cred, created, err := provision.Ensure(ctx, provision.Config{
-		ProxyURL:        "ws" + strings.TrimPrefix(env.supervisorURL, "http") + "/core/websocket",
-		SupervisorToken: env.supervisorToken,
-		CoreURL:         coreURL,
-		CredentialPath:  filepath.Join(env.dataDir, "core-credential.json"),
-		Audit:           auditLog,
-		Logger:          logger,
+		Supervisor:     env.supervisorAPI,
+		CoreURL:        coreURL,
+		CredentialPath: filepath.Join(env.dataDir, "core-credential.json"),
+		Audit:          auditLog,
+		Logger:         logger,
 	})
 	if err != nil {
 		logger.ErrorContext(ctx, "provisioning failed", slog.Any("error", err))
