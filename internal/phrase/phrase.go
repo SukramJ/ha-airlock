@@ -64,7 +64,10 @@ type Form int
 // Mode, SetSpeed and SetHumidity an entity and a Percent (ADR 0011).
 // StartBackup names nothing: a backup with the settings stored in Home
 // Assistant, whose retention may remove older automatic backups, reported
-// when it starts (ADR 0018, decision 5).
+// when it starts (ADR 0018, decision 5). RestartCore names nothing: a
+// restart of Core, during which every automation and ha-airlock's own
+// connection stop, and which gives no answer when it runs, so its outcome
+// is recorded as unknown (ADR 0018, decision 6).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -86,6 +89,7 @@ const (
 	SetSpeed
 	SetHumidity
 	StartBackup
+	RestartCore
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -259,6 +263,9 @@ func (s Sentence) english() string {
 	case StartBackup:
 		return "Start a backup with the settings stored in Home Assistant. Under their retention it may remove " +
 			"older automatic backups; it is reported when it starts, not when it finishes"
+	case RestartCore:
+		return "Restart Home Assistant Core. Until it is back, every automation stops and ha-airlock cannot reach " +
+			"Home Assistant; a restart that runs gives no answer, so its outcome is recorded as unknown"
 	}
 	return ""
 }
@@ -309,6 +316,10 @@ func (s Sentence) german() string {
 	case StartBackup:
 		return "Ein Backup mit den in Home Assistant gespeicherten Einstellungen starten. Nach deren " +
 			"Aufbewahrungsregel kann es ältere automatische Backups entfernen; gemeldet wird der Start, nicht das Ende"
+	case RestartCore:
+		return "Home Assistant Core neu starten. Bis er zurück ist, halten alle Automationen an und ha-airlock " +
+			"erreicht Home Assistant nicht; ein Neustart, der läuft, antwortet nicht, daher wird sein Ergebnis als " +
+			"unbekannt verzeichnet"
 	}
 	return ""
 }

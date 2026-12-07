@@ -273,6 +273,26 @@ Admin token over Core's WebSocket (`.measure/ws`), before any code.
   the admin token (the `supervisor/api` pass-through answers text with
   `unknown_error`).
 
+## 6c. Measured after PR 3 (2026-12-07, test instance, App 0.58.0-dev)
+
+Driver `.measure/m10` (MCP through the published port, approval on the
+page's API), admin token for Core's backup commands.
+
+- **M4 passes.** No `system:` rule: `backup_create` denied ("no rule
+  allows it", audit `deny`), `backup_list` allowed under `read-everything`
+  (`diagnose`). With `system:backup ask` (agent `hassio.local` set for
+  the measurement): the first call answers "waiting for approval" at
+  once and parks with the server's `StartBackup` sentence; approved on
+  the page, the repeated call ran: `{"backup_job_id":…,"started":true}`,
+  audit intent (164) then outcome `ok` (165) naming the intent; backup
+  `f01ef560` made with automatic settings. Controls: `deny` beside `ask`
+  → `refused: denied by m4-deny`; a client approved with the remote
+  profile → `remote_profile`, refused before the rules, while its
+  `backup_list` runs.
+- **Left as before:** rules back at `c4cf9cb8…`, `agent_ids: []`, backup
+  `f01ef560` deleted; the remote-profile approval replaced the local
+  one of the same client id (`m10 auth` approves it again).
+
 ## 7. Risks and unverified
 
 - U1 decides before PR 3: if retention deletes, the approval says so.
@@ -283,6 +303,10 @@ Admin token over Core's WebSocket (`.measure/ws`), before any code.
   ADR.
 - A Core restart cuts every waiting approval and parked call; ADR 0015
   covers a stop of the App, not of Core: read `internal/halt` before PR 4.
+  Read for PR 4: approvals live in the App's process and survive; the
+  gate dials Core per call (`internal/provision/core.go:30-40`), so the
+  call after a restart connects anew; `internal/halt` is the kill switch
+  and plays no part. Measured on the instance in M5.
 - A backup holds `secrets.yaml` and `.storage/auth*`; no tool reads,
   downloads or restores one (D2).
 - PR 0: provisioning through the proxy may have to stay on TCP (U5).
