@@ -3,6 +3,36 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-07 — ADR 0019 PR 2 (#231) merged: the frame
+
+- **PR 2 (#231, 0.61.0-dev):** `rules.TargetApp` (slug; `resolve.Registries.App`
+  by identifier `("hassio", slug)` and model "Home Assistant App"),
+  `system:app`/`system:update`; own App (slug or `self`, any case) stopped
+  in `gate.Decide` for every class before placement, and in
+  `confined.Call` (`forApp`, own slug passed to `confine` at every site);
+  `catalog.systemServices` a table of shapes (`ShapeBare`, `ShapeApp`,
+  `ShapeInstall`), R3 only, shape chosen case-insensitively;
+  `hassio/update/` on `neverCommands`; `update.install|skip|clear_skipped`
+  on `content.NeverService` (departs from plan D4 "unchanged", logged);
+  D11 stop `hassio_entity` (after `own_app`), also in configuration that
+  acts; i18n `stop.hassio_entity`; `docs/rules.md`,
+  `docs/approving-actions.md`.
+- **Guards with bites:** G1, G2 (whole table), G3 (catalog/content), G4,
+  G5, `TestAnAppToolThatSendsAnotherSlugIsRefused` (gate,
+  `apps_test.go`), G6, G7 (`confine_test.go`), G10 served
+  `TestNoAppsSwitchIsControlledWhateverTheRules` + scene case.
+- **Fable read:** no bypass; lows taken; unverified: a slug with a
+  trailing newline passes Core's pattern (moot: the decided slug must
+  equal a registry identifier).
+- **Not done:** M6 (plan §6: enabled App switch, `switch.turn_off`
+  stopped as `hassio_entity` on the test instance, App 0.61.0-dev;
+  control: 0.60.0-dev stopped the App) — needs the App updated there
+  first (store reload, see memory gotchas).
+- **Next:** M6, then PR 3 (0.62.0-dev): `app_list`, `update_list`,
+  `update_release_notes`, `provisiontest` hassio stand-in, G12. The
+  approval/page must name an App by its registry name (today
+  `names()` reads states only): PR 4/PR 6.
+
 ## 2026-12-07 — ADR 0019 merged (#229), M1 measured
 
 - **ADR 0019** (`docs/adr/0019-…`), plan with fact note F1–F21, decisions
