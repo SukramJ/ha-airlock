@@ -73,7 +73,7 @@ MCP client
 | **R2 Configuration** | Automations, scripts, scenes, helpers, dashboards, areas and labels | approval with diff | blocked |
 | **R3 System & Apps** | Start / stop / configure Apps, backups, updates, Core restart | approval | blocked |
 | **R4 Files / YAML** | Read and write below `/config` behind a path allowlist | approval with diff and config check | blocked |
-| **Never** | Shell or code execution (dashboard resources included: code every viewer's browser runs, [ADR 0017](docs/adr/0017-dashboards-are-written-in-a-shape-whose-every-action-the-server-sets.md)), user and token management, `secrets.yaml`, `.storage/auth*`, installing Apps from third-party repositories or HACS | — | — |
+| **Never** | Shell or code execution (dashboard resources included: code every viewer's browser runs, [ADR 0017](docs/adr/0017-dashboards-are-written-in-a-shape-whose-every-action-the-server-sets.md)), user and token management, `secrets.yaml`, `.storage/auth*`, restoring a backup and the backup encryption key ([ADR 0018](docs/adr/0018-system-actions-go-through-core-and-a-backup-comes-first.md)), installing Apps from third-party repositories or HACS | — | — |
 
 As built, the default for R1 in the local profile is stricter than this
 table: the tools switch `light`, `switch` and `input_boolean` (ADR
@@ -257,6 +257,8 @@ Assistant OS / Supervised).
   is therefore the smallest role for the R0 and R3 scope, and it is broad:
   it also opens `/store.*`, `/docker/.+`, `/os/…` and `/security/.+`. It
   costs one point of the App's security rating (`apps/utils.py:76-77`).
+  The first R3 actions go through Core instead and the role stays
+  `default` ([ADR 0018](docs/adr/0018-system-actions-go-through-core-and-a-backup-comes-first.md), decision 1).
 - The Core proxy is gated by `homeassistant_api`, not by the role
   (`api/proxy.py:127-149`, WebSocket `:383-388`). The App's own
   `Authorization` header is not forwarded (`proxy.py:160-164`); the request

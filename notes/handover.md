@@ -3,6 +3,18 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-06 — next slice planned: R3 begins (ADR 0018)
+
+- **Plan:** `notes/adr0018-system-actions-plan.md` (Fable; supervisor
+  `0097bc7`, core `7cabde12812`): frame for R3, `backup_list`,
+  `backup_create`, `core_restart`; Apps to ADR 0019. PR 0 (Supervisor
+  socket instead of the deprecated TCP API) beside it.
+- **Decided:** D1 through Core, role stays `default`; D2 Never floor
+  (both owner chose); D3–D9 by default. Rows in `notes/decisions.md`.
+- **Next:** measurements M0–M3 on the test instance (answer U1–U5),
+  then PR 0 and PR 1 (ADR 0018 text, `CONCEPT.md` §4/§9; Fable reads the
+  ADR against the fact note).
+
 ## 2026-12-06 — ADR 0017 follow-up: undo fix merged (#216), M5–M7, M14, M15 measured
 
 - **PR A (#216, 0.56.2-dev, merged):** the journal keeps what each undo
