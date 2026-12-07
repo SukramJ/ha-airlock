@@ -4,6 +4,8 @@
 package catalog_test
 
 import (
+	"slices"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
@@ -197,6 +199,80 @@ func TestOnlyAnR3ToolDeclaresRestartAndNoneDeclaresStop(t *testing.T) {
 		catalog.Service("homeassistant", "stop"), catalog.Service("homeassistant", "reload_all"),
 		catalog.Service("HomeAssistant", "Restart"), catalog.Service("hassio", "addon_stop"),
 		catalog.Service("backup", "create"), catalog.Service("shell_command", "x"),
+	} {
+		for _, tier := range catalog.Tiers() {
+			if e.ValidFor(tier) {
+				t.Errorf("%s is declarable by a tool of %s", e, tier)
+			}
+		}
+	}
+}
+
+// G1 of ADR 0019: no tool, whatever its tier, declares writing to an
+// App's stdin, which is code execution, or an update by slug through
+// hassio/update/, which passes beside the gate's stop of the own App and
+// writes the backup options (decision 3). Nor does the catalogue.
+func TestNoToolDeclaresStdinOrASlugTypedUpdate(t *testing.T) {
+	t.Parallel()
+	never := []catalog.Endpoint{
+		catalog.Service("hassio", "app_stdin"), catalog.Service("hassio", "addon_stdin"),
+		catalog.Command("hassio/update/addon"), catalog.Command("hassio/update/core"),
+		catalog.Command("hassio/update/config/info"), catalog.Command("hassio/update/config/update"),
+	}
+	for _, e := range never {
+		for _, tier := range catalog.Tiers() {
+			if e.ValidFor(tier) {
+				t.Errorf("%s is declarable by a tool of %s", e, tier)
+			}
+		}
+	}
+	for _, tool := range catalog.All() {
+		for _, e := range tool.Endpoints {
+			if slices.ContainsFunc(never, func(n catalog.Endpoint) bool { return n.String() == e.String() }) {
+				t.Errorf("%s declares %s", tool.Name, e)
+			}
+		}
+	}
+	if !catalog.Command("hassio/addon_info").Valid() {
+		t.Error("control: a hassio command outside hassio/update/ is not declarable")
+	}
+}
+
+// G2 of ADR 0019: starting, stopping and restarting an App and installing
+// an update are declarable by a tool of R3 and by no other tier, however
+// the name is written; the legacy addon_* services and update.skip by
+// none (decisions 3 and 4).
+func TestOnlyAnR3ToolDeclaresAnAppServiceOrInstall(t *testing.T) {
+	t.Parallel()
+	for _, e := range []catalog.Endpoint{
+		catalog.Service("hassio", "app_start"), catalog.Service("hassio", "app_stop"),
+		catalog.Service("hassio", "app_restart"), catalog.Service("update", "install"),
+	} {
+		for _, tier := range catalog.Tiers() {
+			if got := e.ValidFor(tier); got != (tier == catalog.R3) {
+				t.Errorf("%s for a tool of %s: %t", e, tier, got)
+			}
+		}
+		if e.Valid() {
+			t.Errorf("%s is valid without a tier", e)
+		}
+	}
+	// Every service of the table, in any case, not only the four named.
+	for _, s := range catalog.SystemServices() {
+		domain, service, _ := strings.Cut(s, ".")
+		for _, e := range []catalog.Endpoint{catalog.Service(domain, service), catalog.Service(strings.ToUpper(domain), strings.ToUpper(service))} {
+			for _, tier := range catalog.Tiers() {
+				if tier != catalog.R3 && e.ValidFor(tier) {
+					t.Errorf("%s is declarable by a tool of %s", e, tier)
+				}
+			}
+		}
+	}
+	for _, e := range []catalog.Endpoint{
+		catalog.Service("Update", "Install"), catalog.Service("hassio", "App_Start"),
+		catalog.Service("hassio", "addon_start"), catalog.Service("hassio", "addon_stop"),
+		catalog.Service("hassio", "host_reboot"), catalog.Service("hassio", "backup_full"),
+		catalog.Service("update", "skip"), catalog.Service("update", "clear_skipped"),
 	} {
 		for _, tier := range catalog.Tiers() {
 			if e.ValidFor(tier) {

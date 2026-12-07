@@ -554,3 +554,27 @@ func TestAScriptStillCannotRestart(t *testing.T) {
 		}
 	}
 }
+
+// G3 of ADR 0019: the catalogue lets a tool of R3 start, stop and restart
+// an App and install an update (decision 4); configuration that acts
+// still cannot, and it is refused as on the Never floor, not merely as a
+// service the check does not know.
+func TestAScriptStillCannotStartAnApp(t *testing.T) {
+	t.Parallel()
+	const never = "ha-airlock never calls this service, whatever the rules say"
+	for _, step := range []string{
+		`{"action":"hassio.app_start","data":{"app":"core_mosquitto"}}`,
+		`{"action":"hassio.app_stop","data":{"app":"core_mosquitto"}}`,
+		`{"action":"hassio.app_restart","data":{"app":"core_mosquitto"}}`,
+		`{"action":"hassio.app_stdin","data":{"app":"core_mosquitto","input":"x"}}`,
+		`{"action":"update.install","target":{"entity_id":"update.mosquitto_update"}}`,
+	} {
+		if _, refusal := content.Script(json.RawMessage(script(step))); refusal == nil || refusal.Reason != never {
+			t.Errorf("script %s: %+v", step, refusal)
+		}
+		automation := `{"alias":"A","triggers":[{"trigger":"homeassistant","event":"start"}],"actions":[` + step + `]}`
+		if _, refusal := content.Automation(json.RawMessage(automation)); refusal == nil || refusal.Reason != never {
+			t.Errorf("automation %s: %+v", step, refusal)
+		}
+	}
+}

@@ -645,6 +645,26 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- The frame for Apps and updates (ADR 0019, 0.61.0-dev): an App is a
+  subject of its own, by its slug, read from the device registry where a
+  device carries the identifier `("hassio", slug)` and the model of an
+  App; only a rule over all reaches it, under the classes `system:app`
+  and `system:update`. ha-airlock's own App, by its slug or as `self`, is
+  refused to every App call whatever the rules say, and no App call runs
+  while its slug is unknown. The services of system actions are a table
+  of shapes, each declarable by a tool of R3 only and checked at the
+  connection: `homeassistant.restart` bare; `hassio.app_start`,
+  `app_stop`, `app_restart` with data exactly `{app: <decided slug>}`,
+  never the own App or `self`; `update.install` aimed at the decided
+  entity with data exactly `{backup: <bool>}`, no version. The Never
+  floor gains `hassio/update/` (an update by slug past the own-App stop)
+  and keeps `hassio.app_stdin` off; scripts and automations can call
+  neither the App services nor `update.install`, `update.skip` or
+  `update.clear_skipped`. **Tightened:** no entity of the `hassio`
+  integration is controlled any more (`hassio_entity`): an App's switch,
+  which starts and stops the App, was controllable at R1 where a rule
+  allowed it, and is now refused whatever the rules say, also in
+  scenes, scripts and automations. No tool uses the frame yet.
 - The frame of system actions (ADR 0018, 0.57.0-dev): a rule class
   `system:<kind>` (`system:backup`, `system:restart`) that takes `ask` or
   `deny` only and selects nothing but `all`; every call of tier R3 waits

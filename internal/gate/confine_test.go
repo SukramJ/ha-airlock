@@ -33,7 +33,7 @@ func TestConfinedCoreRefusesWhatTheToolDoesNotDeclare(t *testing.T) {
 		catalog.Command("a/delete").UndoOnly(), catalog.Command("call_service"),
 	}}
 	core := &recordingCore{}
-	c := confine(core, tool, forward, writes, "light.desk")
+	c := confine(core, tool, forward, writes, "", "light.desk")
 	passed := []error{
 		c.Call(ctx, "a/list", nil, nil),
 		c.Call(ctx, "call_service", map[string]any{"domain": "light", "service": "turn_on", "target": map[string]any{"entity_id": []string{"light.desk"}}}, nil),
@@ -73,7 +73,7 @@ func TestConfinedCoreRefusesWhatTheToolDoesNotDeclare(t *testing.T) {
 		t.Errorf("first violation = %v", v)
 	}
 
-	undo := confine(core, tool, back, writes)
+	undo := confine(core, tool, back, writes, "")
 	if err := undo.Call(ctx, "a/delete", nil, nil); err != nil {
 		t.Errorf("the way back may send what is declared for undo: %v", err)
 	}
@@ -82,7 +82,7 @@ func TestConfinedCoreRefusesWhatTheToolDoesNotDeclare(t *testing.T) {
 func TestConfinedCoreOfAToolThatDeclaresNothingRefusesEverything(t *testing.T) {
 	t.Parallel()
 	core := &recordingCore{}
-	c := confine(core, &catalog.Tool{Name: "t"}, back, writes)
+	c := confine(core, &catalog.Tool{Name: "t"}, back, writes, "")
 	if err := c.Call(context.Background(), "get_states", nil, nil); !errors.Is(err, ErrUndeclared) {
 		t.Errorf("err = %v", err)
 	}
@@ -105,7 +105,7 @@ func TestConfinedCoreOfAPlanReadsOnlyAndEndsWithItsTurn(t *testing.T) {
 		catalog.REST("GET", "/api/x/{key}"), catalog.REST("POST", "/api/x/{key}"),
 	}}
 	core := &recordingCore{}
-	c := confine(core, tool, forward, reads)
+	c := confine(core, tool, forward, reads, "")
 	if err := c.Call(ctx, "a/list", nil, nil); err != nil {
 		t.Errorf("a plan's read: %v", err)
 	}
@@ -125,7 +125,7 @@ func TestConfinedCoreOfAPlanReadsOnlyAndEndsWithItsTurn(t *testing.T) {
 		t.Errorf("Core received %v", core.sent)
 	}
 
-	later := confine(core, tool, forward, writes)
+	later := confine(core, tool, forward, writes, "")
 	later.end()
 	if err := later.Call(ctx, "a/list", nil, nil); !errors.Is(err, ErrUndeclared) || later.sentAny() {
 		t.Errorf("a request after the turn: err = %v", err)
@@ -150,15 +150,15 @@ func TestDeleteToolPostsAndCreateToolDeletesOnlyOnTheWayBack(t *testing.T) {
 			if !ok {
 				t.Fatalf("no tool %s", tool)
 			}
-			if err := confine(&recordingCore{}, &declared, forward, writes).Do(ctx, method, path, "k", nil, nil); !errors.Is(err, ErrUndeclared) {
+			if err := confine(&recordingCore{}, &declared, forward, writes, "").Do(ctx, method, path, "k", nil, nil); !errors.Is(err, ErrUndeclared) {
 				t.Errorf("%s sent %s forward: %v", tool, method, err)
 			}
-			if err := confine(&recordingCore{}, &declared, back, writes).Do(ctx, method, path, "k", nil, nil); err != nil {
+			if err := confine(&recordingCore{}, &declared, back, writes, "").Do(ctx, method, path, "k", nil, nil); err != nil {
 				t.Errorf("%s may not send %s on its way back: %v", tool, method, err)
 			}
 		}
 		deletion, _ := catalog.Lookup(kind + "_delete")
-		if err := confine(&recordingCore{}, &deletion, forward, writes).Do(ctx, "DELETE", path, "k", nil, nil); err != nil {
+		if err := confine(&recordingCore{}, &deletion, forward, writes, "").Do(ctx, "DELETE", path, "k", nil, nil); err != nil {
 			t.Errorf("%s_delete may not delete forward: %v", kind, err)
 		}
 	}
@@ -212,13 +212,13 @@ func TestConfinedServiceCallActsOnTheDecidedEntitiesOnly(t *testing.T) {
 	}
 	for name, raw := range passes {
 		core := &recordingCore{}
-		if err := confine(core, tool, forward, writes, "input_number.desk", "input_number.hall").Call(ctx, "call_service", raw, nil); err != nil || len(core.sent) != 1 {
+		if err := confine(core, tool, forward, writes, "", "input_number.desk", "input_number.hall").Call(ctx, "call_service", raw, nil); err != nil || len(core.sent) != 1 {
 			t.Errorf("%s: err = %v, sent %v", name, err, core.sent)
 		}
 	}
 	for name, raw := range refused {
 		core := &recordingCore{}
-		c := confine(core, tool, forward, writes, "input_number.desk", "input_number.hall")
+		c := confine(core, tool, forward, writes, "", "input_number.desk", "input_number.hall")
 		if err := c.Call(ctx, "call_service", raw, nil); !errors.Is(err, ErrUndeclared) || len(core.sent) != 0 || c.violation() == nil {
 			t.Errorf("%s: err = %v, sent %v", name, err, core.sent)
 		}
@@ -226,7 +226,112 @@ func TestConfinedServiceCallActsOnTheDecidedEntitiesOnly(t *testing.T) {
 	// A connection the gate made without decided entities passes no
 	// service call at all.
 	core := &recordingCore{}
-	if err := confine(core, tool, forward, writes).Call(ctx, "call_service", call(desk), nil); !errors.Is(err, ErrUndeclared) || len(core.sent) != 0 {
+	if err := confine(core, tool, forward, writes, "").Call(ctx, "call_service", call(desk), nil); !errors.Is(err, ErrUndeclared) || len(core.sent) != 0 {
 		t.Errorf("without decided entities: err = %v, sent %v", err, core.sent)
+	}
+}
+
+// G6 of ADR 0019: an App service passes to a tool of R3 only with data
+// that is exactly the slug of a decided App, and no target; never the own
+// App's slug or "self", even where it was among the decided, and nothing
+// where the own slug is not known (decisions 4 and 6).
+func TestAnAppServiceCarriesOnlyTheDecidedSlug(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	tool := &catalog.Tool{Name: "t", Tier: catalog.R3, Endpoints: []catalog.Endpoint{catalog.Service("hassio", "app_stop")}}
+	call := func(rest string) json.RawMessage {
+		return json.RawMessage(`{"domain":"hassio","service":"app_stop"` + rest + `}`)
+	}
+	const own = "816cd011_ha_airlock"
+	passes := map[string]json.RawMessage{
+		"the decided App":         call(`,"service_data":{"app":"core_mosquitto"}`),
+		"the other decided App":   call(`,"service_data":{"app":"core_samba"}`),
+		"data before the service": json.RawMessage(`{"service_data":{"app":"core_mosquitto"},"domain":"hassio","service":"app_stop"}`),
+	}
+	refused := map[string]json.RawMessage{
+		"no data":                 call(``),
+		"empty data":              call(`,"service_data":{}`),
+		"another App":             call(`,"service_data":{"app":"core_ssh"}`),
+		"the own App":             call(`,"service_data":{"app":"` + own + `"}`),
+		"the own App, upper case": call(`,"service_data":{"app":"816CD011_HA_AIRLOCK"}`),
+		"self":                    call(`,"service_data":{"app":"self"}`),
+		"Self":                    call(`,"service_data":{"app":"Self"}`),
+		"the legacy key":          call(`,"service_data":{"addon":"core_mosquitto"}`),
+		"a second key":            call(`,"service_data":{"app":"core_mosquitto","input":"x"}`),
+		"the slug twice":          call(`,"service_data":{"app":"core_mosquitto","app":"core_ssh"}`),
+		"a list of slugs":         call(`,"service_data":{"app":["core_mosquitto"]}`),
+		"null":                    call(`,"service_data":{"app":null}`),
+		"a target":                call(`,"service_data":{"app":"core_mosquitto"},"target":{"entity_id":["update.x"]}`),
+		"a response asked for":    call(`,"service_data":{"app":"core_mosquitto"},"return_response":true`),
+		"data that is a list":     call(`,"service_data":[{"app":"core_mosquitto"}]`),
+	}
+	decided := []string{"core_mosquitto", "core_samba", own, "self", "Self", "816CD011_HA_AIRLOCK"}
+	for name, raw := range passes {
+		core := &recordingCore{}
+		if err := confine(core, tool, forward, writes, own, decided...).Call(ctx, "call_service", raw, nil); err != nil || len(core.sent) != 1 {
+			t.Errorf("%s: err = %v, sent %v", name, err, core.sent)
+		}
+	}
+	for name, raw := range refused {
+		core := &recordingCore{}
+		c := confine(core, tool, forward, writes, own, decided...)
+		if err := c.Call(ctx, "call_service", raw, nil); !errors.Is(err, ErrUndeclared) || len(core.sent) != 0 || c.violation() == nil {
+			t.Errorf("%s: err = %v, sent %v", name, err, core.sent)
+		}
+	}
+	core := &recordingCore{}
+	if err := confine(core, tool, forward, writes, "", decided...).Call(ctx, "call_service", passes["the decided App"], nil); !errors.Is(err, ErrUndeclared) || len(core.sent) != 0 {
+		t.Errorf("without the own slug: err = %v, sent %v", err, core.sent)
+	}
+	r1 := &catalog.Tool{Name: "t", Tier: catalog.R1, Endpoints: tool.Endpoints}
+	if err := confine(&recordingCore{}, r1, forward, writes, own, decided...).Call(ctx, "call_service", passes["the decided App"], nil); !errors.Is(err, ErrUndeclared) {
+		t.Errorf("a tool of R1: err = %v", err)
+	}
+}
+
+// G7 of ADR 0019: an install passes to a tool of R3 only aimed at the
+// decided entities, with data that is exactly a backup choice: no version,
+// nothing else (decisions 4 and 9).
+func TestInstallCarriesNoVersionAndOnlyTheDecidedEntity(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	tool := &catalog.Tool{Name: "t", Tier: catalog.R3, Endpoints: []catalog.Endpoint{catalog.Service("update", "install")}}
+	call := func(rest string) json.RawMessage {
+		return json.RawMessage(`{"domain":"update","service":"install"` + rest + `}`)
+	}
+	broker := `,"target":{"entity_id":["update.mosquitto_update"]}`
+	passes := map[string]json.RawMessage{
+		"with a backup":    call(broker + `,"service_data":{"backup":true}`),
+		"without a backup": call(broker + `,"service_data":{"backup":false}`),
+		"spaced":           call(broker + `,"service_data":{ "backup" : true }`),
+	}
+	refused := map[string]json.RawMessage{
+		"no data":                call(broker),
+		"empty data":             call(broker + `,"service_data":{}`),
+		"a version":              call(broker + `,"service_data":{"backup":true,"version":"1.0"}`),
+		"a version alone":        call(broker + `,"service_data":{"version":"1.0"}`),
+		"backup as text":         call(broker + `,"service_data":{"backup":"true"}`),
+		"backup as a number":     call(broker + `,"service_data":{"backup":1}`),
+		"backup null":            call(broker + `,"service_data":{"backup":null}`),
+		"backup twice":           call(broker + `,"service_data":{"backup":false,"backup":true}`),
+		"another entity":         call(`,"target":{"entity_id":["update.home_assistant_core_update"]},"service_data":{"backup":true}`),
+		"no target":              call(`,"service_data":{"backup":true}`),
+		"an entity in the data":  call(broker + `,"service_data":{"backup":true,"entity_id":"update.x"}`),
+		"a response asked for":   call(broker + `,"service_data":{"backup":true},"return_response":true`),
+		"an area beside":         call(`,"target":{"entity_id":["update.mosquitto_update"],"area_id":["house"]},"service_data":{"backup":true}`),
+		"data that is not a map": call(broker + `,"service_data":[true]`),
+	}
+	for name, raw := range passes {
+		core := &recordingCore{}
+		if err := confine(core, tool, forward, writes, "own", "update.mosquitto_update").Call(ctx, "call_service", raw, nil); err != nil || len(core.sent) != 1 {
+			t.Errorf("%s: err = %v, sent %v", name, err, core.sent)
+		}
+	}
+	for name, raw := range refused {
+		core := &recordingCore{}
+		c := confine(core, tool, forward, writes, "own", "update.mosquitto_update")
+		if err := c.Call(ctx, "call_service", raw, nil); !errors.Is(err, ErrUndeclared) || len(core.sent) != 0 || c.violation() == nil {
+			t.Errorf("%s: err = %v, sent %v", name, err, core.sent)
+		}
 	}
 }

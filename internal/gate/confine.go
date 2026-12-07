@@ -12,6 +12,7 @@ import (
 	"io"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
@@ -58,9 +59,13 @@ type confined struct {
 	// planning admits reads only: a plan is made before the approval
 	// and writes nothing.
 	planning bool
-	// targets are the entities the owner's rules decided for this call.
-	// A service call may name these and nothing else (ADR 0009).
+	// targets are the subjects the owner's rules decided for this call:
+	// entities, or the slugs of Apps. A service call may name these and
+	// nothing else (ADR 0009, ADR 0019).
 	targets []string
+	// own is the slug of ha-airlock's own App, empty where it is not
+	// known; no App service names it, nor "self" (ADR 0019, decision 6).
+	own string
 
 	mu    sync.Mutex
 	first *UndeclaredError
@@ -81,10 +86,14 @@ const (
 // confine returns core confined to what tool declares. undo is true for
 // the work that takes a change back: the tool's Revert and the apply of
 // its plan. planning is true for a plan, the tool's Plan or Revert, which
-// may only read. targets are the entities decided for the call; without
-// them no service call passes.
-func confine(core catalog.Core, tool *catalog.Tool, undo, planning bool, targets ...string) *confined {
-	return &confined{core: core, tool: tool.Name, tier: tool.Tier, endpoints: tool.Endpoints, undo: undo, planning: planning, targets: targets}
+// may only read. own is the slug of ha-airlock's own App; where it is
+// empty, no App service passes. targets are the subjects decided for the
+// call; without them no service call passes.
+func confine(core catalog.Core, tool *catalog.Tool, undo, planning bool, own string, targets ...string) *confined {
+	return &confined{
+		core: core, tool: tool.Name, tier: tool.Tier, endpoints: tool.Endpoints, undo: undo, planning: planning,
+		own: own, targets: targets,
+	}
 }
 
 // end closes the tool's turn: whatever it sends later over a connection it
@@ -98,8 +107,11 @@ func (c *confined) end() {
 // Call passes a declared WebSocket command on and refuses every other.
 // For call_service, the service is read from the command's own domain and
 // service fields, exactly as Core reads them, and the call must aim at the
-// decided entities only (aimsAt); a system service, admitted to a tool of
-// R3 only, is sent bare, with no target and no data (bare).
+// decided entities only (aimsAt). A system service, admitted to a tool of
+// R3 only, is sent in its shape (catalog.ServiceShape): bare, with no
+// target and no data (bare); to a decided App other than the own, by its
+// slug alone (forApp); or to the decided entities with a backup choice
+// and nothing else (aimsAt, backupOnly).
 //
 // The parameters are encoded once: what is checked is what is sent.
 func (c *confined) Call(ctx context.Context, command string, params, out any) error { //nolint:revive // command-specific JSON: any is the encoding/json contract
@@ -122,12 +134,28 @@ func (c *confined) Call(ctx context.Context, command string, params, out any) er
 	if !c.admits(func(e catalog.Endpoint) bool { return e.AdmitsCommand(command, domain, service) }) {
 		return c.refuse(request)
 	}
-	if command == "call_service" && catalog.SystemService(domain, service) {
-		if !bare(sent) {
-			return c.refuse(request + " (a system service takes no target and no data)")
+	if command == "call_service" {
+		// Core lowers the domain and the service it calls (core.py:2961-2964
+		// @7cabde12812): the shape is chosen as Core will read the call, so
+		// that a declaration admitted in another case still meets its shape.
+		switch catalog.SystemService(strings.ToLower(domain), strings.ToLower(service)) {
+		case catalog.ShapeBare:
+			if !bare(sent) {
+				return c.refuse(request + " (a system service takes no target and no data)")
+			}
+		case catalog.ShapeApp:
+			if !forApp(sent, c.targets, c.own) {
+				return c.refuse(request + " (an App service takes the decided App's slug and nothing else, never the own App)")
+			}
+		case catalog.ShapeInstall:
+			if !aimsAt(sent, c.targets) || !backupOnly(sent) {
+				return c.refuse(request + " (an install takes the decided entities and a backup choice, nothing else)")
+			}
+		default:
+			if !aimsAt(sent, c.targets) {
+				return c.refuse(request + " (aimed at other than the decided entities)")
+			}
 		}
-	} else if command == "call_service" && !aimsAt(sent, c.targets) {
-		return c.refuse(request + " (aimed at other than the decided entities)")
 	}
 	read := readsOnly(command)
 	if err := c.open(request, read); err != nil {
@@ -317,6 +345,50 @@ func bare(raw json.RawMessage) bool {
 	_, domain := command["domain"]
 	_, service := command["service"]
 	return domain && service
+}
+
+// forApp says whether a call_service command names its domain, its
+// service and data that holds exactly the key app, whose value is the slug
+// of a decided App: no target, which Core would merge into the data
+// (core.py:2995-2996 @640ddbbc619), and never ha-airlock's own App, by its
+// slug or as "self", in any case (ADR 0019, decisions 4 and 6). Where own
+// is empty the own App cannot be told apart, and nothing passes.
+func forApp(raw json.RawMessage, decided []string, own string) bool {
+	command, ok := object(raw)
+	if !ok || len(command) != 3 || own == "" {
+		return false
+	}
+	_, domain := command["domain"]
+	_, service := command["service"]
+	data, ok := object(command["service_data"])
+	if !domain || !service || !ok || len(data) != 1 {
+		return false
+	}
+	// A JSON null decodes into a string without an error, and leaves it
+	// empty: the value must be a string.
+	var slug string
+	if value := data["app"]; len(value) == 0 || value[0] != '"' || json.Unmarshal(value, &slug) != nil {
+		return false
+	}
+	return slices.Contains(decided, slug) && !strings.EqualFold(slug, own) && !strings.EqualFold(slug, "self")
+}
+
+// backupOnly says whether a call_service command carries data that holds
+// exactly the key backup, a JSON boolean: no version, so the update
+// installed is the one the entity offers (ADR 0019, decision 9).
+func backupOnly(raw json.RawMessage) bool {
+	command, ok := object(raw)
+	if !ok {
+		return false
+	}
+	data, ok := object(command["service_data"])
+	if !ok || len(data) != 1 {
+		return false
+	}
+	// Compared as written: a JSON null decodes into a bool without an
+	// error.
+	value := string(data["backup"])
+	return value == "true" || value == "false"
 }
 
 // object reads raw as one JSON object, refusing a key that occurs twice.

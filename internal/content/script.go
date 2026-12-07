@@ -64,17 +64,20 @@ var knownServices = []string{
 }
 
 // neverDomains and neverServices are refused whatever the rules say: they
-// spawn a shell, execute code, reach the Supervisor or the backups, or stop
-// Home Assistant (CLAUDE.md, the Never list; ADR 0008, A service call).
+// spawn a shell, execute code, reach the Supervisor or the backups, stop
+// Home Assistant (CLAUDE.md, the Never list; ADR 0008, A service call), or
+// install an update, which a tool of R3 does only with an approval, or
+// skip one, which hides it from the owner (ADR 0019, decisions 3 and 4).
 var (
 	neverDomains  = []string{"shell_command", "python_script", "pyscript", "command_line", "hassio", "backup"}
-	neverServices = []string{"homeassistant.restart", "homeassistant.stop"}
+	neverServices = []string{"homeassistant.restart", "homeassistant.stop", "update.install", "update.skip", "update.clear_skipped"}
 )
 
 // NeverService reports whether service, written domain.service, is on the
 // list that no rule opens: every service of shell_command, python_script,
 // pyscript, command_line, hassio and backup, homeassistant.restart,
-// homeassistant.stop and every homeassistant.reload_*. Case is ignored:
+// homeassistant.stop, update.install, update.skip, update.clear_skipped
+// and every homeassistant.reload_*. Case is ignored:
 // Core lowers a service name when it validates it (cv.:630-637).
 func NeverService(service string) bool {
 	service = strings.ToLower(service)

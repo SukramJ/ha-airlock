@@ -386,7 +386,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	if tool.Tier == catalog.R0 {
 		stage = reads
 	}
-	conn := confine(g.core, tool, forward, stage, c.verdict.named...)
+	conn := confine(g.core, tool, forward, stage, g.app, c.verdict.named...)
 	result, err := tool.Handler(runCtx, conn, args)
 	conn.end()
 	if v := conn.violation(); v != nil {
@@ -790,6 +790,22 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 	}
 	unregistered := ""
 	for _, id := range ids {
+		// No rule opens ha-airlock's own App, named by its slug or as
+		// "self", to any call; nor any App while the slug is unknown
+		// (ADR 0019, decision 6). Asked before the App is placed, so that
+		// "self", which names no App in the registry, is told as the own
+		// App.
+		if of == rules.TargetApp {
+			own, err := reg.OwnApp(rules.Target{Kind: rules.TargetApp, ID: id})
+			switch {
+			case err != nil:
+				return stop("own_app_unknown", "the App's own slug cannot be told apart: "+err.Error(),
+					"ha-airlock cannot tell its own App apart, so it acts on no App")
+			case own:
+				hold(stop("own_app", id+" is ha-airlock's own App",
+					"ha-airlock does not start, stop or update its own App"))
+			}
+		}
 		before, moved, err := locate(id)
 		if notHeld := (*resolve.NotHeld)(nil); errors.As(err, &notHeld) && before.ID != "" {
 			hold(unreadable(err))
@@ -823,6 +839,16 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 				hold(stop("own_app", id+" belongs to ha-airlock's own App",
 					"ha-airlock does not control or change its own App"))
 			}
+		}
+		// An App's switch of the hassio integration starts or stops the
+		// App when it is controlled (components/hassio/switch.py:67-82
+		// @7cabde12812): that is an action of tier R3, never control, and
+		// no entity of the integration is controlled (ADR 0019, decision
+		// 11). The own App's stop above is the more exact reason, and told
+		// first.
+		if class == rules.Control && before.Kind == rules.TargetEntity && before.Integration == "hassio" {
+			hold(stop("hassio_entity", id+" belongs to the hassio integration, which starts and stops Apps",
+				"ha-airlock starts and stops an App only as a system action, never by controlling one of its entities"))
 		}
 	}
 	v := judged(rules.Decide(set, caller, class, targets), ids)
@@ -910,6 +936,8 @@ func target(ctx context.Context, reg *resolve.Registries, of rules.TargetKind, i
 		return resolve.Label(id), nil
 	case rules.TargetDashboard:
 		return resolve.Dashboard(id), nil
+	case rules.TargetApp:
+		return reg.App(id)
 	default:
 		return rules.Target{}, fmt.Errorf("subjects of kind %d cannot be named", of)
 	}
@@ -965,7 +993,7 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		return c, &Outcome{Message: "this server cannot record configuration changes, so it makes none"}
 	}
 
-	conn := confine(core, tool, forward, reads)
+	conn := confine(core, tool, forward, reads, g.app)
 	plan, err := tool.Plan(ctx, conn, args)
 	conn.end()
 	if v := conn.violation(); v != nil {
@@ -1135,7 +1163,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		entry.Result = "refused: the change could not be recorded in the journal"
 		return Outcome{Message: "the change could not be recorded for undo, so it was not made"}
 	}
-	conn := confine(g.core, tool, forward, writes)
+	conn := confine(g.core, tool, forward, writes, g.app)
 	defer conn.end()
 	object, result, err := plan.Apply(runCtx, conn)
 	if v := conn.violation(); v != nil {
@@ -1444,7 +1472,7 @@ func (g *Gate) sendUndo(ctx context.Context, change *changes.Change, plan *catal
 		return "", nil, fmt.Errorf("%w: %w", ErrNotAnnounced, err)
 	}
 	tool := g.tools[change.Tool]
-	conn := confine(g.core, &tool, back, writes)
+	conn := confine(g.core, &tool, back, writes, g.app)
 	object, _, err = plan.Apply(ctx, conn)
 	// Created again with less than was kept beside it is an undo done.
 	gave := (*catalog.Differs)(nil)

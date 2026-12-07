@@ -100,6 +100,12 @@ const (
 	SystemBackup Class = systemPrefix + "backup"
 	// SystemRestart is restarting Home Assistant's Core.
 	SystemRestart Class = systemPrefix + "restart"
+	// SystemApp is starting, stopping or restarting an App (ADR 0019,
+	// decision 5).
+	SystemApp Class = systemPrefix + "app"
+	// SystemUpdate is installing an update of an App or of Core
+	// (ADR 0019, decision 7).
+	SystemUpdate Class = systemPrefix + "update"
 )
 
 // System is the class of one kind of system action (ADR 0018).
@@ -257,6 +263,9 @@ const (
 	// TargetDashboard is a dashboard, by its url_path. No selector list
 	// reaches it: only a rule over all matches (ADR 0017, decision 2).
 	TargetDashboard
+	// TargetApp is an App of the Supervisor, by its slug. No selector list
+	// reaches it: only a rule over all matches (ADR 0019, decision 5).
+	TargetApp
 )
 
 // Target is one subject of a call, resolved from the registries. The
@@ -265,7 +274,7 @@ const (
 type Target struct {
 	Kind TargetKind
 	// ID is the entity id, the id of the area, floor or label, or a
-	// dashboard's url_path.
+	// dashboard's url_path, or an App's slug.
 	// Empty for TargetNone.
 	ID string
 	// InRegistry says whether an entity has an entry in the entity
@@ -347,8 +356,9 @@ func listMatches(name string, ids []string, t Target) bool {
 		return name == "labels" && slices.Contains(ids, t.ID)
 	case TargetNone:
 		return name == "domains" && t.Creates != "" && slices.Contains(ids, t.Creates)
-	case TargetDashboard:
-		// No list reaches a dashboard; only a rule over all does.
+	case TargetDashboard, TargetApp:
+		// No list reaches a dashboard or an App; only a rule over all
+		// does.
 		return false
 	}
 	return false

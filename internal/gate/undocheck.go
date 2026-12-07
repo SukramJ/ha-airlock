@@ -189,7 +189,7 @@ func (g *Gate) undoPlan(ctx context.Context, core catalog.Core, change *changes.
 		}
 		rulesHash = hash
 	}
-	conn := confine(answering{core: core}, &tool, back, reads)
+	conn := confine(answering{core: core}, &tool, back, reads, g.app)
 	plan, err = tool.Revert(ctx, conn, catalog.Recorded{
 		Object: change.Object, Key: change.Key, Before: change.Before, Held: change.Held(), Attached: change.Attached,
 		Age: g.now().Sub(change.Time),
