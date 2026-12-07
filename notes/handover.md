@@ -3,17 +3,31 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-06 — next slice planned: R3 begins (ADR 0018)
+## 2026-12-07 — ADR 0018 merged (#218): R3 frame, measurements M0–M3
 
-- **Plan:** `notes/adr0018-system-actions-plan.md` (Fable; supervisor
-  `0097bc7`, core `7cabde12812`): frame for R3, `backup_list`,
-  `backup_create`, `core_restart`; Apps to ADR 0019. PR 0 (Supervisor
-  socket instead of the deprecated TCP API) beside it.
-- **Decided:** D1 through Core, role stays `default`; D2 Never floor
-  (both owner chose); D3–D9 by default. Rows in `notes/decisions.md`.
-- **Next:** measurements M0–M3 on the test instance (answer U1–U5),
-  then PR 0 and PR 1 (ADR 0018 text, `CONCEPT.md` §4/§9; Fable reads the
-  ADR against the fact note).
+- **Merged:** ADR 0018 (`docs/adr/0018-…`), plan with fact note and
+  §6a measurements (`notes/adr0018-system-actions-plan.md`), `CONCEPT.md`
+  §4 Never row, §9 role note. Fable read the ADR: seven corrections
+  taken (citations; `hassio/` dropped from the Never floor, owner chose).
+- **Measured** (plan §6a): `backup/config/info` returns the password in
+  clear; retention removes older automatic backups (control: off removes
+  none); busy and empty-agent refusals; `homeassistant.restart` closes
+  the WebSocket without an answer (→ `outcome_unknown`), refused over an
+  invalid configuration. Socket in the App container not measured.
+- **Decided:** D1, D2 (narrowed) owner; D3–D9 and the M3 row by default
+  (`notes/decisions.md`).
+- **Test instance:** unchanged config and backups (test backups
+  deleted); SSH App key `ha-airlock-measure` renewed, private half in
+  this session's scratchpad (`measure_key`, gone after a reboot); admin
+  WS helper `.measure/ws` (build to the scratchpad).
+- **Next:** PR 0 (Supervisor socket, 0.56.4-dev: read first whether
+  `internal/hacore` can dial a Unix socket; the proxy wants one auth
+  frame, content ignored), then PR 2 (frame: `system:` class with
+  ask/deny only, R3 always approved at `gate.go:357` and
+  `whatif.go:75`, the first profile floor, `neverCommands` + an exact
+  list for `backup/generate`, the catalogue's service floor split from
+  `content.NeverService`), guards G1–G6/G10 with bites. Security paths:
+  built in the coordinating session, not by an agent.
 
 ## 2026-12-06 — ADR 0017 follow-up: undo fix merged (#216), M5–M7, M14, M15 measured
 
