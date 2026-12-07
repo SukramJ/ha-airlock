@@ -25,6 +25,7 @@ state before, and whether the cut is right.
 - [0015 — A stop ends the tool calls it cuts](0015-a-stop-ends-the-tool-calls-it-cuts.md) — amends 0014; its open point closed by 0016
 - [0016 — A write whose answer is lost is recorded as unknown](0016-a-write-whose-answer-is-lost-is-recorded-as-unknown.md) — amends 0012
 - [0017 — Dashboards are written in a shape whose every action the server sets](0017-dashboards-are-written-in-a-shape-whose-every-action-the-server-sets.md) — takes 0008's decision 2; reverses 0006's "no tool creates or deletes a dashboard"
+- [0018 — System actions go through Core, always approved; a backup comes first](0018-system-actions-go-through-core-and-a-backup-comes-first.md) — opens R3
 
 Decisions without an ADR yet are recorded in
 [`CONCEPT.md`](https://github.com/SukramJ/ha-airlock/blob/main/CONCEPT.md) §3.
