@@ -182,7 +182,8 @@ func join(shape catalog.Shape, top map[string]json.RawMessage, kept []json.RawMe
 		if err := json.Unmarshal(top[shape.Absent], &given); err != nil {
 			return nil, err
 		}
-		absent := slices.Concat(given, denied)
+		// Concat of two empty lists is nil, which would encode as null.
+		absent := append([]string{}, slices.Concat(given, denied)...)
 		slices.Sort(absent)
 		if top[shape.Absent], err = json.Marshal(slices.Compact(absent)); err != nil {
 			return nil, err

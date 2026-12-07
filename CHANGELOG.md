@@ -761,6 +761,9 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- A listed read that names what is missing (`states_get`,
+  `update_release_notes`) returned `"missing": null` instead of an empty
+  list when nothing was missing (0.62.1-dev).
 - The documentation said a hold or a double tap on a tile's icon that
   toggles does nothing; Home Assistant's frontend takes them as one and
   two taps on that icon, measured on a test instance (ADR 0017,

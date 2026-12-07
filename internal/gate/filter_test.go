@@ -89,6 +89,10 @@ func TestDeniedStateReadsLikeAMissingOne(t *testing.T) {
 	if got := string(data["missing"]); got != `["light.cellar","light.gone"]` {
 		t.Errorf("missing = %s, want the denied and the unknown entity alike", got)
 	}
+	// Nothing missing is an empty list, as the tool returns it, not null.
+	if _, data := f.callList(t, "states_get", `{"entity_ids":["light.kitchen"]}`, "states", "entity_id"); string(data["missing"]) != `[]` {
+		t.Errorf("missing with nothing missing = %s, want []", data["missing"])
+	}
 }
 
 func TestLimitIsAppliedAfterTheFilter(t *testing.T) {
