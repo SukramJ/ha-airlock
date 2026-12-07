@@ -120,6 +120,10 @@ func readsOnly(command string) bool {
 		// dashboard, whose read can fire an event (dashboard.py:232-241).
 		command == "lovelace/config" ||
 		command == "repairs/list_issues" || command == "logbook/get_events" ||
+		// The backups and the manager's state: lists what each backup
+		// location holds and answers (components/backup/websocket.py:66-100,
+		// manager.py:729-791 @7cabde12812).
+		command == "backup/info" ||
 		strings.HasSuffix(command, "/list") ||
 		strings.HasSuffix(command, "/get") ||
 		strings.HasSuffix(command, "/list_composite_splits")

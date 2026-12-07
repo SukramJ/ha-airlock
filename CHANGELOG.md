@@ -616,6 +616,16 @@ All notable changes to ha-airlock are recorded here. The format follows
   "what acts" card, and an undo that cannot give back what was before
   says so before its second press: a save over a dashboard Home
   Assistant held no views for is undone by empty views (0.56.0-dev).
+- The first system action and its read (ADR 0018, 0.58.0-dev):
+  `backup_create` (R3, class `system:backup`) starts a backup with the
+  settings stored in Home Assistant and takes no argument; it waits for
+  an administrator's approval every time, under a rule that asks, and the
+  approval names the retention that may remove older automatic backups
+  and that the backup is reported started, not finished. A busy backup
+  manager and settings without a backup location are error results.
+  `backup_list` (R0, class `diagnose`) returns the backups and the
+  manager's state through a field allow-list: no password, no agent
+  error text, no instance id.
 
 ### Security
 

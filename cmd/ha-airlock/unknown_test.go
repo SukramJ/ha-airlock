@@ -99,7 +99,8 @@ func withholding(t *testing.T, home *provisiontest.Home) (w *withholder, configu
 const heldFor = time.Second
 
 // writes says whether a WebSocket command changes Home Assistant: a
-// service call, or a command that creates, updates or deletes. The
+// service call, a command that creates, updates or deletes, or one that
+// starts a backup. The
 // notices and logbook entries the server writes beside a call are its
 // own, not a tool's.
 func writes(raw []byte) bool {
@@ -112,6 +113,9 @@ func writes(raw []byte) bool {
 	}
 	if msg.Type == "call_service" {
 		return msg.Domain != "persistent_notification" && msg.Domain != "logbook"
+	}
+	if msg.Type == "backup/generate_with_automatic_settings" {
+		return true
 	}
 	verb := msg.Type[strings.LastIndex(msg.Type, "/")+1:]
 	return slices.Contains([]string{"create", "update", "delete", "remove", "save"}, verb)
@@ -228,6 +232,7 @@ var helperDomains = []string{"input_boolean", "input_button", "input_number", "i
 // the light light.desk; every rule needed opens it.
 func unknownWorld(t *testing.T, home *provisiontest.Home) {
 	t.Helper()
+	home.Backup = &provisiontest.Backup{Agents: []string{"hassio.local"}}
 	entries := map[string]string{
 		"light.desk":         desk,
 		"scene.evening":      storedSceneEntry,
@@ -304,8 +309,10 @@ func unknownArgs(tool *catalog.Tool) map[string]any {
 }
 
 // unknownRules are the rules of unknownWorld: read and control
-// everything, and every kind of configuration opened with approval.
+// everything, every kind of configuration opened with approval, and
+// backups asked for.
 var unknownRules = []string{
+	askForBackups,
 	readEverything, controlEverything, opens("helper", everything), opens("area", everything), opens("label", everything),
 	opens("entity", everything), opens("scene", everything), opens("script", everything), opens("automation", everything),
 	opens("dashboard", everything),
@@ -318,7 +325,7 @@ var unknownRules = []string{
 func (r *running) reached(t *testing.T, w *withholder, accessToken string, tool *catalog.Tool, hold bool) (text string, outcome auditRecord, held []string) {
 	t.Helper()
 	args := unknownArgs(tool)
-	if tool.Tier == catalog.R2 {
+	if tool.Tier == catalog.R2 || tool.Tier == catalog.R3 {
 		if text, _ := r.callToolWith(t, accessToken, tool.Name, args); !strings.HasPrefix(text, "NOT RUN YET") {
 			t.Fatalf("before the approval: %s", text)
 		}

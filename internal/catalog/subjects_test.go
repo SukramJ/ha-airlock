@@ -15,8 +15,10 @@ import (
 )
 
 // diagnosing are the tools ADR 0007 puts in the class diagnose: they return
-// free text about the system, which no rule can filter by entity.
-var diagnosing = []string{"system_log_list", "repairs_list_issues", "config_entries_list", "trace_list"}
+// free text about the system, which no rule can filter by entity; and the
+// list of backups, which is about the system as a whole (ADR 0018,
+// decision 5).
+var diagnosing = []string{"system_log_list", "repairs_list_issues", "config_entries_list", "trace_list", "backup_list"}
 
 func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 	t.Parallel()
@@ -30,6 +32,7 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 			catalog.R0: {rules.Read, rules.Diagnose},
 			catalog.R1: {rules.Control},
 			catalog.R2: {rules.Configure(string(tool.Kind))},
+			catalog.R3: {rules.SystemBackup, rules.SystemRestart},
 		}[tool.Tier]
 		if !slices.Contains(want, tool.Class) {
 			t.Errorf("tool %q (tier %s) has class %q; the tier allows %v", tool.Name, tool.Tier, tool.Class, want)
@@ -46,6 +49,9 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 			rules.Read:     {catalog.SourceListed},
 			rules.Control:  {catalog.SourceNamed},
 		}[tool.Class]
+		if _, system := tool.Class.SystemKind(); system {
+			sources = []catalog.Source{catalog.SourceNone}
+		}
 		if _, configures := tool.Class.Kind(); configures {
 			sources = []catalog.Source{catalog.SourceNamed, catalog.SourceCreated}
 		}
