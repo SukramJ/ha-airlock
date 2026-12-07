@@ -465,6 +465,14 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		entry.Decision, entry.Result = "undeclared_change", "refused"
 		return cleared{}, &Outcome{Message: "the tool does not declare what it changes"}
 	}
+	// A tier the gate does not know how to run, and a system class on a
+	// tool that is not a system action, run nothing: the always-approval
+	// and the profile floor below are bound to R3 (ADR 0018).
+	if _, system := tool.Class.SystemKind(); !slices.Contains([]catalog.Tier{catalog.R0, catalog.R1, catalog.R2, catalog.R3}, tool.Tier) ||
+		(system && tool.Tier != catalog.R3) {
+		entry.Decision, entry.Result = "undeclared_action", "refused: the tool's tier or class is not one the gate runs"
+		return cleared{}, &Outcome{Message: "the tool does not declare what it does"}
+	}
 	// A system action is open to a client of the local profile only,
 	// whatever the rules say (ADR 0018, decision 4): the first floor by
 	// profile, before the rules, so that no rule set opens it to a remote

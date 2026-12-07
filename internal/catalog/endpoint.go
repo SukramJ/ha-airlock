@@ -173,8 +173,20 @@ func (e Endpoint) Valid() bool {
 		// A service called over REST would pass beside the check of its
 		// target, which reads the WebSocket command (ADR 0009); no tool
 		// declares one.
+		// The Supervisor's proxy and the backups' downloads are the REST
+		// side of the Never floor of commands: /api/hassio/ passes on to
+		// the Supervisor, a backup's restore included
+		// (components/hassio/http.py:52-55 @7cabde12812), and
+		// /api/backup/ downloads a backup, which holds secrets.yaml and
+		// .storage/auth* (components/backup/http.py:40) (ADR 0018,
+		// decision 2).
 		segments, ok := pathSegments(e.path)
-		return ok && len(segments) > 0 && !slices.Equal(segments[:min(2, len(segments))], []string{"api", "services"})
+		if !ok || len(segments) == 0 {
+			return false
+		}
+		head := segments[:min(2, len(segments))]
+		return !slices.Equal(head, []string{"api", "services"}) && !slices.Equal(head, []string{"api", "hassio"}) &&
+			!slices.Equal(head, []string{"api", "backup"})
 	default:
 		return false
 	}

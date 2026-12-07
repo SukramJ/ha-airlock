@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-07 | ADR 0018 PR 2 | Fable's lows taken: REST paths under `/api/hassio/` and `/api/backup/` on the floor (restore, download); the gate runs only R0–R3 and a `system:` class only on R3 (`undeclared_action`). The page's class offer (`classesOffered` without `system:`) goes to PR 5; fails closed | by default (recommendation) | [adr0018-system-actions-plan](./adr0018-system-actions-plan.md) §4 |
 | 2026-12-07 | ADR 0018 PR 2 | `system:<kind>` takes the open kind shape of `configure:<kind>`, not a closed list; a rule over it must have subject `all` and no `except` (validation), Accepts/bound keep it at ask or deny | by default (recommendation) | [adr0018-system-actions-plan](./adr0018-system-actions-plan.md) D3 |
 | 2026-12-07 | ADR 0018 PR 2 | Always-approval in one predicate `alwaysApproved` (R2, R3) used for the key, the approval and the forecast; `approval()` refuses an empty key (defence, no bite: no path reaches it) | by default (recommendation) | [adr0018-system-actions-plan](./adr0018-system-actions-plan.md) D4 |
 | 2026-12-07 | ADR 0018 PR 2 | Profile floor in `preflight` before the rules for R3 only (decision `remote_profile`); R4 untouched, and the catalogue test refuses any R4 tool | by default (recommendation) | [adr0018-system-actions-plan](./adr0018-system-actions-plan.md) D4 |

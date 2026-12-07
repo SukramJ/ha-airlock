@@ -162,6 +162,16 @@ func TestNoToolDeclaresASupervisorPassThroughOrABackupSecret(t *testing.T) {
 			}
 		}
 	}
+	for _, rest := range []catalog.Endpoint{
+		catalog.REST("POST", "/api/hassio/backups/{key}/restore/full"), catalog.REST("GET", "/api/hassio/addons"),
+		catalog.REST("GET", "/api/backup/download/{key}"),
+	} {
+		for _, tier := range catalog.Tiers() {
+			if rest.ValidFor(tier) {
+				t.Errorf("%s is declarable by a tool of %s", rest, tier)
+			}
+		}
+	}
 	for _, command := range []string{"backup/generate_with_automatic_settings", "backup/info"} {
 		if !catalog.Command(command).Valid() {
 			t.Errorf("control: %s is not declarable", command)
