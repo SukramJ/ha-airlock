@@ -3,6 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-07 — ADR 0018 PR 4 (#225) merged: core_restart; M4, M5 measured
+
+- **PR 4 (#225, 0.59.0-dev):** `core_restart` (R3, `system:restart`,
+  `homeassistant.restart` bare, phrase form `RestartCore`); a lost
+  answer is `outcome_unknown` through `handlerError`; Core's refusal
+  passes on the error code only (its text quotes the invalid option's
+  value). Guards G8 `TestARestartWhoseAnswerIsLostIsUnknown` (control:
+  the refusal), `TestARefusedRestartCarriesNotCoresText`, deny without
+  ask; all with bites. The served confinement guard drives R3 in its own
+  stage `atSystem` (60 calls/min per client) and sneaks
+  `homeassistant.stop` for the restarting tool.
+- **Fable read:** no bypass; low-medium (refusal text) and lows taken;
+  unverified: a Supervisor-client timeout in Core while the restart goes
+  on (`notes/decisions.md`, rows "ADR 0018 PR 4").
+- **Measured:** M4 (plan §6c) and M5 (§6d) pass on the test instance
+  (App 0.59.0-dev). `audit verify` there not performed.
+- **Driver:** `.measure/m10` gains `callask:<approve|deny> <tool> <json>`
+  and `PROFILE=remote` for `auth`; token in this session's scratchpad.
+- **Next:** PR 5 (0.60.0-dev): the page (approval wording, "cannot be
+  undone", `classesOffered` offers `system:backup`/`system:restart`,
+  labels), `docs/system-actions.md`, i18n; then M6 headless.
+
 ## 2026-12-07 — ADR 0018 PR 3 (#223) merged: backup_list, backup_create
 
 - **PR 3 (#223, 0.58.0-dev):** `backup_create` (R3, `system:backup`,
