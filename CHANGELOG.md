@@ -619,6 +619,21 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- The frame of system actions (ADR 0018, 0.57.0-dev): a rule class
+  `system:<kind>` (`system:backup`, `system:restart`) that takes `ask` or
+  `deny` only and selects nothing but `all`; every call of tier R3 waits
+  for an approval whatever the rules say, and a client of the remote
+  profile is refused it before the rules (`remote_profile`). The Never
+  floor grows: no tool declares the Supervisor's commands (`supervisor/`,
+  whose `supervisor/api` passes any Supervisor endpoint on), the backup
+  commands that read or change the encryption key, delete, restore or
+  test a key, or `backup/generate`, which takes a client's password.
+  Restarting Core is declarable by a tool of R3 only and is sent bare,
+  with no target and no data; scripts and automations still cannot
+  restart. No REST path under `/api/hassio/` or `/api/backup/` is
+  declarable. The gate runs tools of R0 to R3 only, and a `system:`
+  class only on R3. An approval is never bound to a call without a key.
+  No tool of R3 is in the catalogue yet.
 - One process appends to an audit log (ADR 0013). The log takes an
   exclusive lock on its file when it is opened and holds it until the
   process ends; a second ha-airlock process on the same data directory

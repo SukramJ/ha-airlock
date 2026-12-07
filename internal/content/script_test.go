@@ -536,3 +536,21 @@ func TestScriptCheckRefusesAStateCoreMayReadAsAnUnreadEntity(t *testing.T) {
 		}
 	}
 }
+
+// G3: the catalogue lets one tool of R3 restart Core (ADR 0018, decision
+// 6); configuration that acts still cannot, whether as a script or an
+// automation, and it is refused as on the Never floor, not merely as a
+// service the check does not know.
+func TestAScriptStillCannotRestart(t *testing.T) {
+	t.Parallel()
+	const never = "ha-airlock never calls this service, whatever the rules say"
+	for _, step := range []string{`{"action":"homeassistant.restart"}`, `{"service":"homeassistant.restart","data":{"safe_mode":false}}`} {
+		if _, refusal := content.Script(json.RawMessage(script(step))); refusal == nil || refusal.Reason != never {
+			t.Errorf("script %s: %+v", step, refusal)
+		}
+		automation := `{"alias":"A","triggers":[{"trigger":"homeassistant","event":"start"}],"actions":[` + step + `]}`
+		if _, refusal := content.Automation(json.RawMessage(automation)); refusal == nil || refusal.Reason != never {
+			t.Errorf("automation %s: %+v", step, refusal)
+		}
+	}
+}

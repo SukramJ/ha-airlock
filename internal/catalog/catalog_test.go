@@ -72,6 +72,14 @@ func TestEveryToolIsFullyDeclared(t *testing.T) {
 		if tool.Kind != "" && !slices.Contains(catalog.Kinds(), tool.Kind) {
 			t.Errorf("tool %q has kind %q, which is not a kind", tool.Name, tool.Kind)
 		}
+		// A system action is governed by a system class, and a system
+		// class governs nothing else (ADR 0018, decision 3).
+		if _, system := tool.Class.SystemKind(); system != (tool.Tier == catalog.R3) {
+			t.Errorf("tool %q (tier %s, class %s): a system class exactly for a tool of R3", tool.Name, tool.Tier, tool.Class)
+		}
+		if tool.Tier == catalog.R4 {
+			t.Errorf("tool %q: no tool of R4 is built", tool.Name)
+		}
 		if (tool.Act != nil) != (tool.Tier != catalog.R0 && !changes) {
 			t.Errorf("tool %q (tier %s): a tool states its action exactly when it is above R0 and has no plan", tool.Name, tool.Tier)
 		}

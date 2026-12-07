@@ -502,6 +502,7 @@ export const en = {
   "stop.undeclared_change": "the tool does not declare what it changes",
   "stop.restored_entry": "Home Assistant gave the creation what it kept of a deleted object, or it could not be read back",
   "stop.undeclared_action": "the tool does not declare what it does",
+  "stop.remote_profile": "a system action is open only to an application approved with the profile local",
   "stop.undeclared_endpoint": "the tool tried to send Home Assistant a request it does not declare",
   "stop.undeclared_subjects": "the tool does not declare what it is about",
   "stop.own_app_unknown": "the App's own entities cannot be told apart",
