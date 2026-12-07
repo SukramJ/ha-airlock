@@ -293,6 +293,22 @@ page's API), admin token for Core's backup commands.
   `f01ef560` deleted; the remote-profile approval replaced the local
   one of the same client id (`m10 auth` approves it again).
 
+## 6d. Measured after PR 4 (2026-12-07, test instance, App 0.59.0-dev)
+
+- **M5 passes.** Rule `system:restart ask`; the first call parked with
+  the `RestartCore` sentence, approved on the page; the repeated call
+  answered in 0.17 s "home assistant did not answer; the action may have
+  been carried out…" (`websocket: close 1000`); audit intent (177), then
+  `outcome_unknown` (178) naming it. Core refused connections from
+  09:29:34 (the watcher logged it and waited) and answered again at
+  09:29:47, ~16 s after the call; the watcher compared the registries
+  anew; `backup_list` after it ran (179). Control: the App's last start
+  in its log is 09:29:13 (the update), none after the restart.
+- **Not performed:** `audit verify` on the App's log (the App's `/data`
+  is reachable from no shell on the instance); the chain is checked at
+  the next App start.
+- **Left as before:** rules `c4cf9cb8…`; the client approved local.
+
 ## 7. Risks and unverified
 
 - U1 decides before PR 3: if retention deletes, the approval says so.
