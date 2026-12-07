@@ -29,11 +29,16 @@ import (
 // clear, measured; backup/config/update, components/backup/websocket.py:358,
 // :388), delete a backup (:135), restore one, which writes back the
 // configuration directory with .storage/auth* (:161), or test a key on
-// one (:199) (ADR 0018, decision 2). A floor, not the whole Never list as
-// commands.
+// one (:199) (ADR 0018, decision 2). And hassio/update/, whose commands
+// update an App by its slug, past the gate's stop of the own App, and
+// write the options of the backup before an update
+// (components/hassio/websocket_api.py:249-355 @7cabde12812); an update
+// goes through update.install instead (ADR 0019, decision 3). A floor,
+// not the whole Never list as commands.
 var neverCommands = []string{
 	"auth/", "config/auth/", "config/auth_provider/", "lovelace/resources",
 	"supervisor/", "backup/config", "backup/delete", "backup/restore", "backup/can_decrypt_on_download",
+	"hassio/update/",
 }
 
 // neverExact are commands on the floor that share their prefix with one
@@ -43,12 +48,41 @@ var neverCommands = []string{
 // declarable (ADR 0018, decisions 2 and 5).
 var neverExact = []string{"backup/generate"}
 
-// systemServices are the services on the Never floor that one tool of
-// tier R3 may still declare, and no tool of another tier: restarting
-// Core (ADR 0018, decision 6). content.NeverService keeps refusing it in
-// configuration that acts, so a script or an automation still cannot
-// restart Home Assistant.
-var systemServices = []string{"homeassistant.restart"}
+// ServiceShape is the one shape in which the gate's connection lets a
+// system service through (ADR 0019, decision 4).
+type ServiceShape int
+
+const (
+	// ShapeNone is a service that is no system service.
+	ShapeNone ServiceShape = iota
+	// ShapeBare is a service sent with its domain and name and nothing
+	// else: no target, no data.
+	ShapeBare
+	// ShapeApp is a service sent with no target and data exactly
+	// {"app": <slug>}, the slug one the rules decided and never the own
+	// App's or "self".
+	ShapeApp
+	// ShapeInstall is a service aimed at the decided entities, with data
+	// exactly {"backup": <bool>}: no version, whatever the entity offers.
+	ShapeInstall
+)
+
+// systemServices are the services that one tool of tier R3 may declare,
+// and no tool of another tier, each with the shape it is sent in:
+// restarting Core (ADR 0018, decision 6); starting, stopping and
+// restarting an App by its slug (components/hassio/services.py:77,
+// :97-99, :211-233 @7cabde12812); installing an update
+// (components/update/services.py:95-104) (ADR 0019, decision 4).
+// Each is on content.NeverService as well, so no other tier declares it
+// and a script or an automation still cannot restart Home Assistant,
+// start an App or install an update.
+var systemServices = map[string]ServiceShape{
+	"homeassistant.restart": ShapeBare,
+	"hassio.app_start":      ShapeApp,
+	"hassio.app_stop":       ShapeApp,
+	"hassio.app_restart":    ShapeApp,
+	"update.install":        ShapeInstall,
+}
 
 // Endpoint is one thing a tool may send Home Assistant: a WebSocket
 // command, one service through call_service, or a REST method on a path.
@@ -162,6 +196,9 @@ func (e Endpoint) Valid() bool {
 		}
 		return e.command != "" && e.command != serviceCommand && !slices.Contains(neverExact, e.command)
 	case endpointService:
+		// Every system service is on this floor, in any case
+		// (TestOnlyAnR3ToolDeclaresAnAppServiceOrInstall); only ValidFor
+		// lets a tool of R3 declare one.
 		if content.NeverService(e.domain + "." + e.service) {
 			return false
 		}
@@ -194,19 +231,20 @@ func (e Endpoint) Valid() bool {
 
 // ValidFor reports whether a tool of the tier may declare the endpoint:
 // every valid endpoint, and for a tool of R3 also exactly a service of
-// systemServices (ADR 0018, decision 6). The gate confines a tool by it.
+// systemServices (ADR 0018, decision 6; ADR 0019, decision 4). The gate
+// confines a tool by it.
 func (e Endpoint) ValidFor(tier Tier) bool {
 	if e.Valid() {
 		return true
 	}
-	return tier == R3 && e.kind == endpointService && SystemService(e.domain, e.service)
+	return tier == R3 && e.kind == endpointService && SystemService(e.domain, e.service) != ShapeNone
 }
 
-// SystemService reports whether domain.service is a service of
-// systemServices: one that acts on Home Assistant as a whole, names no
-// entity and is sent with no data (ADR 0018, decision 6).
-func SystemService(domain, service string) bool {
-	return slices.Contains(systemServices, domain+"."+service)
+// SystemService returns the shape of domain.service where it is a service
+// of systemServices, written exactly so, and ShapeNone for every other.
+// The gate's connection lets a system service through in its shape only.
+func SystemService(domain, service string) ServiceShape {
+	return systemServices[domain+"."+service]
 }
 
 // Undo says whether the endpoint is for taking a change back only.

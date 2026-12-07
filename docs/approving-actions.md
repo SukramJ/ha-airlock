@@ -32,7 +32,9 @@ switched. The application is told that the rules do not allow the call;
 it is not told whether the entity exists.
 
 ha-airlock's own App, the switch that stops it included, is never
-switched, whatever a rule says.
+switched, whatever a rule says. Nor is any other entity of the `hassio`
+integration: an App's switch starts and stops the App, which is a
+system action, never switching.
 
 ## Approve a call
 

@@ -22,6 +22,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -45,6 +46,10 @@ type device struct {
 	Identifiers [][]json.RawMessage `json:"identifiers"`
 	Labels      []string            `json:"labels"`
 	Parent      *string             `json:"parent_device_id"`
+	// Model tells an App's device from Core's, the Supervisor's, the
+	// host's and the OS's, which carry a hassio identifier as well
+	// (helpers/device_registry.py:843 @7cabde12812; ADR 0019, decision 5).
+	Model *string `json:"model"`
 	// Name and NameByUser are shown, never decided on
 	// (helpers/device_registry.py:846-847 @cb180946f06).
 	Name       *string `json:"name"`
@@ -460,18 +465,54 @@ func Dashboard(urlPath string) rules.Target {
 	return rules.Target{Kind: rules.TargetDashboard, ID: urlPath}
 }
 
+// appModel is the model of an App's device
+// (components/hassio/const.py:256, coordinator.py:1122 @7cabde12812).
+const appModel = "Home Assistant App"
+
+// App resolves an App by its slug: the device registry holds a device
+// with the identifier ("hassio", slug) (components/hassio/entity.py:100-102
+// @7cabde12812) and the model of an App. The identifier alone would also
+// take Core, the Supervisor, the host and the OS, whose devices carry
+// ("hassio", "core") and the like (entity.py:145, :174, :197, :214). A
+// slug the registry does not hold as an App resolves to the slug alone
+// with a NotHeld error, so that the rules decide it first.
+func (r *Registries) App(slug string) (rules.Target, error) {
+	t := rules.Target{Kind: rules.TargetApp, ID: slug}
+	for _, d := range r.devices {
+		if deref(d.Model) != appModel {
+			continue
+		}
+		for _, ident := range d.Identifiers {
+			if len(ident) == 2 && isString(ident[0], "hassio") && isString(ident[1], slug) {
+				return t, nil
+			}
+		}
+	}
+	return t, &NotHeld{"there is no App " + slug}
+}
+
+// selfSlug is the word by which the Supervisor names the App that asks
+// (supervisor/api/apps.py:172-176 @0097bc7). Through Core it names no
+// App, but it is ha-airlock's own wherever it is read so.
+const selfSlug = "self"
+
 // ErrAppUnknown reports that the slug of ha-airlock's own App is not
 // known, so its boundary cannot be drawn.
 var ErrAppUnknown = errors.New("the slug of ha-airlock's own App is not known")
 
-// OwnApp reports whether the entity lies on a device of ha-airlock's own
-// App: a device, or a device above it, that carries the identifier
-// ("hassio", slug) (components/hassio/entity.py:100-102 @78677c03648).
-// Every device that carries it counts, not the first: linked devices share
-// identifiers (components/config/device_registry.py:113-141).
+// OwnApp reports whether the target is ha-airlock's own App. An App is,
+// by its slug or by the word "self", in any case (ADR 0019, decision 6).
+// An entity is where it lies on a device of the own App: a device, or a
+// device above it, that carries the identifier ("hassio", slug)
+// (components/hassio/entity.py:100-102 @78677c03648). Every device that
+// carries it counts, not the first: linked devices share identifiers
+// (components/config/device_registry.py:113-141).
 func (r *Registries) OwnApp(t rules.Target) (bool, error) {
 	if r.app == "" {
 		return false, ErrAppUnknown
+	}
+	if t.Kind == rules.TargetApp {
+		return strings.EqualFold(t.ID, r.app) || strings.EqualFold(t.ID, selfSlug), nil
 	}
 	for _, id := range t.Devices {
 		for _, ident := range r.devices[id].Identifiers {

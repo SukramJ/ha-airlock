@@ -1142,16 +1142,19 @@ const (
 // The App's own slug reaches the gate as main builds it: the switch that
 // stops ha-airlock lies on the App's device, and no rule lets a client
 // switch it, while a rule that opens every switch does open others.
-func TestTheAppsOwnSwitchIsNotControlledWhateverTheRules(t *testing.T) {
+func TestNoAppsSwitchIsControlledWhateverTheRules(t *testing.T) {
 	t.Parallel()
 	allSwitches := `{"id":"all-switches","name":"All switches","enabled":true,"clients":{},"subject":{"domains":["switch"]},` +
 		`"except":{},"classes":["control"],"effect":"allow"}`
 	for name, c := range map[string]struct {
-		device, decision string
-		runs             bool
+		device, platform, decision string
+		runs                       bool
 	}{
-		"the App's switch": {`"app"`, `"decision":"own_app"`, false},
-		"another switch":   {`null`, `"decision":"allow"`, true},
+		"the App's switch": {`"app"`, "hassio", `"decision":"own_app"`, false},
+		// Another App's switch would stop that App: an action of R3,
+		// never control (ADR 0019, decision 11).
+		"another App's switch": {`null`, "hassio", `"decision":"hassio_entity"`, false},
+		"another switch":       {`null`, "mqtt", `"decision":"allow"`, true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -1159,7 +1162,7 @@ func TestTheAppsOwnSwitchIsNotControlledWhateverTheRules(t *testing.T) {
 			r.home.Mu.Lock()
 			r.home.CoreResults["config/device_registry/list"] = `[{"id":"app","area_id":null,"labels":[],"parent_device_id":null,` +
 				`"identifiers":[["hassio","` + provisiontest.AppSlug + `"]]}]`
-			r.home.CoreResults["config/entity_registry/get"] = `{"labels":[],"name":null,"original_name":"Running","device_id":` + c.device + `,"platform":"hassio"}`
+			r.home.CoreResults["config/entity_registry/get"] = `{"labels":[],"name":null,"original_name":"Running","device_id":` + c.device + `,"platform":"` + c.platform + `"}`
 			r.home.Mu.Unlock()
 			r.setRules(t, readEverything, allSwitches)
 			accessToken := r.authorize(t, "local")

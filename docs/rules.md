@@ -197,6 +197,10 @@ is about while its `except` does not.
   changes nothing at all, and the log says why. Where the rules refuse
   anyway, the refusal is theirs: it does not tell a client that the entity
   belongs to the App.
+- An entity of the `hassio` integration, such as an App's switch, which
+  starts and stops the App. No call controls one, whatever a rule says,
+  and configuration that acts cannot name one for control. Where the
+  rules refuse anyway, the refusal is theirs.
 - Groups and other entities that act on further entities when they are
   switched: the integrations `group`, `switch_as_x` and `template`, and an
   entity without a registry entry whose state lists members. The entities

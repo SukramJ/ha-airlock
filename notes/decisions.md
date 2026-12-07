@@ -8,6 +8,11 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-07 | ADR 0019 PR 2 | `update.install`, `update.skip`, `update.clear_skipped` join `content.NeverService` (plan D4 said "unchanged"): a script or automation would otherwise install or hide an update without an approval, and the catalogue floor then needs no second, unguardable check (its bite stayed green) | by default (recommendation) | ADR 0019, decisions 3 and 4 |
+| 2026-12-07 | ADR 0019 PR 2 | Own-App stop for `TargetApp` applies to every class (reads too), asked before the App is placed so that `self` is told as `own_app`; slug and `self` compared case-insensitively | by default (recommendation) | ADR 0019, decision 6 |
+| 2026-12-07 | ADR 0019 PR 2 | The `hassio_entity` stop is held after `own_app` (the more exact reason) and applies to every entity of the integration, also in configuration that acts (one stop in `gate.Decide`) | by default (recommendation) | ADR 0019, decision 11 |
+| 2026-12-07 | ADR 0019 PR 2 | G10 is the served test `TestNoAppsSwitchIsControlledWhateverTheRules` (cmd, through the composition root) instead of a gate-level one; G5 at gate level (no App tool is served before PR 4), its bite the `TargetApp` arm (the earlier `appUnknown` stop is a redundant first line) | by default (recommendation) | plan §5 |
+| 2026-12-07 | ADR 0019 PR 2 | No phrase forms in PR 2: they come with the tools that use them (PR 4, PR 5); the page's `own_app` wording for an App is PR 6 | by default (recommendation) | plan §4 |
 | 2026-12-07 | ADR 0019 | D2: configuring an App is left out (no Core route beside the `supervisor/api` pass-through; D1 of ADR 0018 kept, `hassio_role` stays `default`) | owner chose | [adr0019-apps-updates-plan](./adr0019-apps-updates-plan.md) D2 |
 | 2026-12-07 | ADR 0019 | D3: `hassio.app_stdin`/`addon_stdin` named in `CONCEPT.md` §4 as code execution; `hassio/update/` on `neverCommands` | owner chose | [adr0019-apps-updates-plan](./adr0019-apps-updates-plan.md) D3 |
 | 2026-12-07 | ADR 0019 | D8: an App from a third-party repository may be updated; the approval names repository and versions (the Never row is about installing) | owner chose | [adr0019-apps-updates-plan](./adr0019-apps-updates-plan.md) D8 |
