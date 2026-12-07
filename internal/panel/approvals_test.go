@@ -60,6 +60,7 @@ type shownCall struct {
 	Tool       string `json:"tool"`
 	Summary    string `json:"summary"`
 	Arguments  string `json:"arguments"`
+	System     bool   `json:"system"`
 	Entities   []struct {
 		ID    string `json:"id"`
 		Name  string `json:"name"`
@@ -134,6 +135,33 @@ func TestWaitingCallIsListedWithItsEntitiesStates(t *testing.T) {
 	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/approvals", "", nil)
 	if strings.Contains(string(data), "secret-key-of-the-binding") {
 		t.Fatalf("the list shows the key: %s", data)
+	}
+}
+
+// A waiting call says whether it is a system action, which cannot be
+// undone, by the tier of the served tool: a switch is not, a backup is,
+// and a tool the catalogue does not serve is marked as one, so that the
+// warning is never missing where it applies.
+func TestAWaitingSystemActionIsMarkedAsOne(t *testing.T) {
+	t.Parallel()
+	f := newFixtureOn(t, rulestore.View{}, false, &countingCore{states: `[]`})
+	created := time.Now()
+	for i, tool := range []string{"light_turn_on", "backup_create", "core_restart", "not_served"} {
+		f.waiting.list = append(f.waiting.list, approval.Request{
+			ID: tool, Client: "c", Tool: tool, Sentence: phrase.Sentence{Form: phrase.Run, Object: tool},
+			CreatedAt: created.Add(time.Duration(i) * time.Second), Expires: created.Add(approval.WaitFor),
+		})
+	}
+
+	want := map[string]bool{"light_turn_on": false, "backup_create": true, "core_restart": true, "not_served": true}
+	got := f.approvals(t)
+	if len(got) != len(want) {
+		t.Fatalf("%d calls listed", len(got))
+	}
+	for _, c := range got {
+		if c.System != want[c.Tool] {
+			t.Errorf("%s: system %t", c.Tool, c.System)
+		}
 	}
 }
 

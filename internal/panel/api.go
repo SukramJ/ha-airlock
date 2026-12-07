@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"slices"
 	"strconv"
 	"sync"
 	"time"
@@ -262,28 +263,39 @@ func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {
 		Broken     string         `json:"broken"`
 		Acceptable bool           `json:"acceptable"`
 		Classes    []classOffered `json:"classes"`
-	}{view.Text, view.Hash, view.Rules, view.Broken, view.Acceptable, classesOffered()})
+	}{view.Text, view.Hash, view.Rules, view.Broken, view.Acceptable, classesOffered(a.tools)})
 }
 
 // classOffered is a class of call a rule can govern, with the effects a
-// rule governing it may have, for the rule editor's form. The rule set
-// itself is still judged by the server when it is checked.
+// rule governing it may have, for the rule editor's form. Whole says a
+// rule over the class must select all with no exception: a system action
+// has no subject to select (ADR 0018, decision 3). The rule set itself is
+// still judged by the server when it is checked.
 type classOffered struct {
 	Class   rules.Class    `json:"class"`
 	Effects []rules.Effect `json:"effects"`
+	Whole   bool           `json:"whole"`
 }
 
-// classesOffered lists every class: read, diagnose, control and the
-// configuration of each kind of the catalogue.
-func classesOffered() []classOffered {
+// classesOffered lists every class: read, diagnose, control, the
+// configuration of each kind of the catalogue and each system action a
+// served tool is.
+func classesOffered(tools []catalog.Tool) []classOffered {
 	all := make([]rules.Class, 0, 3+len(catalog.Kinds()))
 	all = append(all, rules.Read, rules.Diagnose, rules.Control)
 	for _, kind := range catalog.Kinds() {
 		all = append(all, rules.Configure(string(kind)))
 	}
+	for i := range tools {
+		class := tools[i].Class
+		if _, ok := class.SystemKind(); ok && !slices.Contains(all, class) {
+			all = append(all, class)
+		}
+	}
 	out := make([]classOffered, 0, len(all))
 	for _, c := range all {
-		offered := classOffered{Class: c, Effects: []rules.Effect{}}
+		_, system := c.SystemKind()
+		offered := classOffered{Class: c, Effects: []rules.Effect{}, Whole: system}
 		for _, e := range []rules.Effect{rules.Allow, rules.Ask, rules.Deny} {
 			if c.Accepts(e) {
 				offered.Effects = append(offered.Effects, e)

@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 )
 
@@ -59,8 +60,13 @@ type waitingCall struct {
 	Arguments string          `json:"arguments"`
 	Entities  []waitingEntity `json:"entities"`
 	Change    *ChangeView     `json:"change,omitempty"`
-	Created   time.Time       `json:"created"`
-	Expires   time.Time       `json:"expires"`
+	// System says the call is a system action (tier R3, ADR 0018): it
+	// keeps no journal and cannot be undone, and the page says so. A tool
+	// the served catalogue does not hold is marked too: the warning errs
+	// on the side of being shown.
+	System  bool      `json:"system"`
+	Created time.Time `json:"created"`
+	Expires time.Time `json:"expires"`
 	// Waiting is how long the call has waited, in whole seconds, by the
 	// server's clock.
 	Waiting int64 `json:"waiting_seconds"`
@@ -87,6 +93,7 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, user string) 
 			Arguments: string(p.Arguments), Entities: make([]waitingEntity, 0, len(p.Entities)),
 			Created: p.CreatedAt.UTC(), Expires: p.Expires.UTC(), Waiting: int64(now.Sub(p.CreatedAt) / time.Second),
 		}
+		call.System = a.isSystemAction(p.Tool)
 		if call.Arguments == "" {
 			call.Arguments = "{}"
 		}
@@ -103,6 +110,17 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, user string) 
 	writeJSON(w, struct {
 		Approvals []waitingCall `json:"approvals"`
 	}{out})
+}
+
+// isSystemAction says whether the served tool of the name is a system
+// action, or is not served at all.
+func (a *API) isSystemAction(name string) bool {
+	for i := range a.tools {
+		if a.tools[i].Name == name {
+			return a.tools[i].Tier == catalog.R3
+		}
+	}
+	return true
 }
 
 // statesOf reads the present state of every entity the waiting calls act

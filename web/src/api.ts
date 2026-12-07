@@ -649,6 +649,9 @@ export interface WaitingCall {
   arguments: string;
   entities: WaitingEntity[];
   change?: ChangeView;
+  // system says the call is a system action (ADR 0018): it keeps no
+  // journal and cannot be undone. The server sets it from the tool's tier.
+  system: boolean;
   created: string;
   expires: string;
   waiting_seconds: number;
@@ -686,7 +689,7 @@ export interface RuleSet {
   acceptable: boolean;
   // classes are the classes a rule can govern, each with the effects a
   // rule governing it may have: what the rule form offers.
-  classes: { class: string; effects: string[] }[];
+  classes: { class: string; effects: string[]; whole: boolean }[];
 }
 
 export const getRuleSet = (): Promise<RuleSet> => getJSON<RuleSet>("api/v1/rules");

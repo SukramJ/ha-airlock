@@ -364,7 +364,21 @@ export class AirlockRuleForm extends LitElement {
         )}
       </div>
       ${takes(effect) ? nothing : html`<div class="note stop">${t("rules.form.effect_refused")}</div>`}
+      ${this.wholeRefused(rule) ? html`<div class="note stop">${t("rules.form.whole_refused")}</div>` : nothing}
     </fieldset>`;
+  }
+
+  // wholeRefused says a chosen class takes a subject of all with no
+  // exception, and the rule selects less or leaves something out: the
+  // server refuses the draft and says why.
+  private wholeRefused(rule: rt.JsonObject): boolean {
+    const whole = rt.classes(rule).some((c) => this.classes.find((o) => o.class === c)?.whole ?? false);
+    if (!whole) {
+      return false;
+    }
+    const except = rule["except"];
+    const leavesOut = typeof except === "object" && except !== null && Object.keys(except).length > 0;
+    return !rt.selectsAll(rule, "subject") || leavesOut;
   }
 }
 

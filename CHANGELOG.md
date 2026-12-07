@@ -636,6 +636,12 @@ All notable changes to ha-airlock are recorded here. The format follows
   unknown; Home Assistant's refusal over an invalid configuration is an
   error result that names Home Assistant's error code, not its text,
   which can quote a configuration value.
+- The page knows the system actions (ADR 0018, 0.60.0-dev): the rule
+  editor offers "Start a backup" (`system:backup`) and "Restart Home
+  Assistant Core" (`system:restart`) with ask and deny, and marks a rule
+  over one whose subject is not everything or that leaves something out;
+  a waiting system action is marked on the approvals as one that cannot
+  be undone. English and German. See `docs/system-actions.md`.
 
 ### Security
 

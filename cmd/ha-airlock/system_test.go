@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"maps"
 	"net/http"
+	"slices"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -194,5 +195,40 @@ func TestTheRestartReachesCoreFromATierR3ToolOnly(t *testing.T) {
 	}
 	if text, isError := approved("restart_r3"); isError || len(serviceCalls(r.home, "homeassistant.restart")) != 1 {
 		t.Fatalf("control: the approved tool of R3 did not restart Core (isError %t): %s", isError, text)
+	}
+}
+
+// The rule editor of the server as main builds it offers every system
+// action a served tool is, with ask and deny only and a subject of all:
+// a class the editor does not offer can be governed only as text.
+func TestTheRuleEditorOffersEverySystemActionAsAWhole(t *testing.T) {
+	t.Parallel()
+	r := startServerIn(t, `{"public_url":"`+publicURL+`"}`, nil)
+	got := r.apiRequest(t, http.MethodGet, "/api/v1/rules", "admin-user-id", "system-admin", r.pageToken(t))
+	var view struct {
+		Classes []struct {
+			Class   string   `json:"class"`
+			Effects []string `json:"effects"`
+			Whole   bool     `json:"whole"`
+		} `json:"classes"`
+	}
+	if got.status != http.StatusOK || json.Unmarshal([]byte(got.body), &view) != nil {
+		t.Fatalf("api/v1/rules: status %d: %s", got.status, got.body)
+	}
+	offered := map[string]bool{}
+	for _, c := range view.Classes {
+		_, system := rules.Class(c.Class).SystemKind()
+		if c.Whole != system {
+			t.Errorf("%s: whole %t", c.Class, c.Whole)
+		}
+		if system && !slices.Equal(c.Effects, []string{"ask", "deny"}) {
+			t.Errorf("%s: effects %v, want ask and deny", c.Class, c.Effects)
+		}
+		offered[c.Class] = true
+	}
+	for _, tool := range catalog.All() {
+		if !offered[string(tool.Class)] {
+			t.Errorf("%s: its class %s is not offered", tool.Name, tool.Class)
+		}
 	}
 }

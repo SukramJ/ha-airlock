@@ -225,6 +225,8 @@ export const de: Record<keyof typeof en, string> = {
     "Die Spalte „Jetzt“ hat ha-airlock aus Home Assistant gelesen; die Spalte „Nachher“ ist das, was die Anwendung verlangt. Ändert sich das Objekt, bevor der Aufruf läuft, gilt die Freigabe nicht.",
   "approvals.note.summary":
     "Die fett gedruckte Zeile hat ha-airlock aus den Argumenten geschrieben, nicht die Anwendung. Die Freigabe gilt für genau diesen Aufruf, einmal.",
+  "approvals.title.system": "Eine Systemaktion",
+  "approvals.note.system": "Sie wirkt auf Home Assistant als Ganzes und kann nicht rückgängig gemacht werden: ha-airlock hält keinen Stand davor fest, und die Seite bietet dafür kein Rückgängig.",
 
   "clients.done.approved": "Mit dem Profil {profile} freigegeben. Die Anwendung fährt von selbst fort.",
   "clients.done.denied": "Abgelehnt. Die Anwendung wird darüber informiert.",
@@ -351,6 +353,7 @@ export const de: Record<keyof typeof en, string> = {
   "rules.form.classes": "Zugriffsarten",
   "rules.form.effect": "Wirkung",
   "rules.form.effect_refused": "* Eine gewählte Zugriffsart nimmt diese Wirkung nicht; die Prüfung lehnt die Änderungen ab.",
+  "rules.form.whole_refused": "* Eine gewählte Zugriffsart ist eine Systemaktion: Sie hat kein Ziel, das sich auswählen ließe. Die Regel muss für „alles“ gelten, ohne Ausnahme, sonst lehnt die Prüfung die Änderungen ab.",
   "rules.form.remove_rule": "Regel löschen",
   "rules.form.remove_confirm": "Zum Löschen erneut drücken – gilt erst nach „Anwenden“",
   "rules.form.search": "Nach Name oder ID suchen; Enter übernimmt eine ID wie getippt",
@@ -564,6 +567,8 @@ export const de: Record<keyof typeof en, string> = {
   "label.class.control": "Steuern",
   "label.class.diagnose": "Diagnose",
   "label.class.configure": "{kinds} ändern",
+  "label.class.system:backup": "Backup starten",
+  "label.class.system:restart": "Home Assistant Core neu starten",
   "label.kind.helper": "Helfer",
   "label.kind.area": "Bereich",
   "label.kind.label": "Label",

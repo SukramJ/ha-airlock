@@ -616,15 +616,18 @@ func TestAGuardWithoutATokenAcceptsNone(t *testing.T) {
 
 // The rule set names every class a rule can govern with the effects it
 // may have, as the engine accepts them: the form offers no effect the
-// server would refuse for the class.
+// server would refuse for the class, and says which class takes a subject
+// of all only.
 func TestRuleSetOffersEveryClassWithItsEffects(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, rulestore.View{Hash: "h"}, false)
 	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/rules", "", nil)
 	for _, want := range []string{
-		`{"class":"read","effects":["allow","deny"]}`,
-		`{"class":"control","effects":["allow","ask","deny"]}`,
-		`{"class":"configure:automation","effects":["ask","deny"]}`,
+		`{"class":"read","effects":["allow","deny"],"whole":false}`,
+		`{"class":"control","effects":["allow","ask","deny"],"whole":false}`,
+		`{"class":"configure:automation","effects":["ask","deny"],"whole":false}`,
+		`{"class":"system:backup","effects":["ask","deny"],"whole":true}`,
+		`{"class":"system:restart","effects":["ask","deny"],"whole":true}`,
 	} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("the rule set lacks %s: %s", want, data)

@@ -42,6 +42,9 @@ export function getNamed(kind: SelectorList, ids: string[]): Promise<NameList> {
 export interface ClassOffered {
   class: string;
   effects: string[];
+  // whole says a rule over the class selects all, with no exception: a
+  // system action has no subject to select.
+  whole: boolean;
 }
 
 // getClasses reads the classes the server offers with the rule set.
