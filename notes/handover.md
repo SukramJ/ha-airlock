@@ -3,6 +3,26 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-07 — ADR 0018 PR 3 (#223) merged: backup_list, backup_create
+
+- **PR 3 (#223, 0.58.0-dev):** `backup_create` (R3, `system:backup`,
+  `backup/generate_with_automatic_settings` without parameters, phrase
+  form `StartBackup` naming retention and "reported when it starts");
+  `backup_list` (R0 `diagnose`, `backup/info` through a typed allow-list,
+  `agents_with_errors` ids only); `backup/info` in `readsOnly`;
+  `provisiontest.Backup` stand-in. Guards G7, G9 + refusal-is-error,
+  deny without ask, list on the read connection: all with bites. The
+  cross-cutting tests (`TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare`,
+  `TestEveryWritingToolRecordsALostAnswerAsUnknown`) now drive R3 too.
+- **Fable read:** no bypass. Medium (a Core error may come while a
+  backup runs, Supervisor timeout, unpinned: unverified) and lows
+  documented in `notes/decisions.md`, rows "ADR 0018 PR 3".
+- **Not measured:** M4 on the test instance (App still 0.56.4-dev there;
+  update to 0.58.0-dev first, `system:` rules only via the API, the page
+  offers no `system:` class until PR 5).
+- **Next:** M4, then PR 4 (`core_restart`, G8, read `internal/halt`
+  first), PR 5 (page, `docs/system-actions.md`, i18n).
+
 ## 2026-12-07 — ADR 0018 PR 0 (#220) and PR 2 (#221) merged
 
 - **PR 0 (#220, 0.56.4-dev):** `supervisor.API` (URL, token, socket from
