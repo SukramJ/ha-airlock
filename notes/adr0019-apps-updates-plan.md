@@ -323,6 +323,19 @@ Unverified:
   start app nowhere_app: App nowhere_app does not exist"; `app_stop` on
   `self` answered "Failed to stop app self: Self is not an App" (F14
   confirmed on a real Supervisor). Neither changed Samba.
+- **M4, through ha-airlock 0.63.0-dev** (store reload, update; `network`
+  kept; `.measure/m10`, client of profile local, rule `m4-apps`
+  `system:app` ask over all, rules restored afterwards, hash
+  `c4cf9cb8…`). Each call parked, the approval named "Samba share" beside
+  `core_samba` with the server's sentence; once approved: `app_restart`
+  7.8 s (audit seq 224/225, intent then `ok`), `app_stop` 4.5 s → Samba
+  `stopped` (229/230), `app_start` 3.9 s → `started` (233/234); result
+  `{"app":"core_samba","done":…}`. **Controls:** denied on the page, the
+  repeat was refused and Samba stayed `started` (204/205); own slug
+  refused `own_app` without an approval (210); `self` refused
+  `invalid_arguments` (211); `nowhere_app` refused `unresolved` (212). An
+  approval not used in 2 min expired, not run (226). The page shows an
+  App's state line as "state unknown": PR 6.
 
 ## 7. Risks and unverified
 

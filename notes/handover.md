@@ -3,6 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-07 — ADR 0019 PR 4 (#235) merged: App actions; M4 measured
+
+- **PR 4 (#235, 0.63.0-dev):** `app_start`, `app_stop`, `app_restart`
+  (`internal/catalog/app_actions.go`): R3, `system:app`, `SourceNamed`
+  over `TargetApp`; `self` refused by shape; data exactly `{app: slug}`;
+  a refusal passes Core's error code only. Approval names the App by
+  the device registry (`gate.appNames`). Rule editor label of
+  `system:app` (en/de). Served guards: confinement (`atSystem` with a
+  Hassio stand-in), unknown outcome (device list canned), and
+  `TestServedAppActions*` in `cmd/ha-airlock/apps_test.go`.
+- **Fable read:** medium taken — the Supervisor's options-refusal text
+  reaches Core's log and `system_log_list`; `redact` key pattern now
+  matches `mqtt_password`, `wpa_psk`, `network_key`. Unverified:
+  voluptuous at the Supervisor's pin; aiohasupervisor's message passing.
+- **M4 measured** (plan §6c): directly and through the App; controls
+  hold (own App, `self`, unknown slug, denial).
+- **Open for PR 6 (page):** an App in the approval shows "state unknown"
+  (`internal/panel/approvals.go` reads entity states); `docs/system-actions.md`
+  already describes the App actions.
+- **Next:** PR 5 (0.64.0-dev): `update_install` (Apps, Core), D7, D9,
+  D10; M2, M3, M5 first where they decide the shape (U2, U3, U5).
+
 ## 2026-12-07 — ADR 0019 PR 3 (#233) merged: the reads; M6 measured
 
 - **M6** (plan §6b): 0.60.0-dev stopped Samba through `switch.samba_share`
