@@ -139,6 +139,9 @@ func (r *running) approvedDeletion(t *testing.T, accessToken string, d *deletabl
 	if len(waiting) != 1 {
 		t.Fatalf("%s: %d waiting", d.domain, len(waiting))
 	}
+	if waiting[0].System {
+		t.Fatalf("%s: a deletion, which can be undone, is shown as a system action", d.domain)
+	}
 	if got := r.decide(t, waiting[0].ID, true); got.status != http.StatusOK {
 		t.Fatalf("%s: approve: status %d: %s", d.domain, got.status, got.body)
 	}

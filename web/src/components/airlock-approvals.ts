@@ -258,6 +258,7 @@ export class AirlockApprovals extends LitElement {
             </p>
             ${renderKept(change)}`
         : nothing}
+      ${c.system ? alert("warning", t("approvals.note.system"), t("approvals.title.system")) : nothing}
       <p class="note">${t("approvals.note.summary")}</p>
       <button class="accent" ?disabled=${this.busy !== ""} @click=${() => void this.decide(c.id, true)}>
         ${this.busy === c.id ? t("common.sending") : t("common.approve")}

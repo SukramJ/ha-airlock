@@ -102,6 +102,7 @@ type waitingCall struct {
 	ID       string          `json:"id"`
 	Tool     string          `json:"tool"`
 	Summary  string          `json:"summary"`
+	System   bool            `json:"system"`
 	Entities json.RawMessage `json:"entities"`
 	Change   *struct {
 		Kind   string            `json:"kind"`

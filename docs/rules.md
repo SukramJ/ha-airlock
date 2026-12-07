@@ -220,7 +220,8 @@ is about while its `except` does not.
 - A system action (tier R3, a `system:<kind>` class, ADR 0018) for a
   client of the remote profile, whatever a rule says; for a local client
   it always waits for an approval, as a change of configuration does. A
-  rule over it is about the whole system: its subject is `all`.
+  rule over it is about the whole system: its subject is `all`. See
+  `docs/system-actions.md`.
 - What the catalogue does not have: "allow everything" allows the tools
   in `docs/tools.md`, nothing more.
 

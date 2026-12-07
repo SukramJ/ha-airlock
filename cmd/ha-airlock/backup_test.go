@@ -83,6 +83,9 @@ func TestBackupCreateSendsOnlyTheArgumentlessCommand(t *testing.T) {
 	if want := (phrase.Sentence{Form: phrase.StartBackup}).In(phrase.English); waiting.Summary != want {
 		t.Fatalf("the owner was asked %q, want %q", waiting.Summary, want)
 	}
+	if !waiting.System {
+		t.Fatal("the page is not told that the waiting backup is a system action, which cannot be undone")
+	}
 	sent := backupMessages(r.home)
 	if len(sent) != 1 {
 		t.Fatalf("Home Assistant received %v, want the one backup command", sent)

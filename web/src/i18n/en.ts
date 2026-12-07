@@ -224,6 +224,8 @@ export const en = {
     'The column "Now" was read from Home Assistant by ha-airlock; the column "After" is what the application asks for. If the object changes before the call runs, the approval does not apply.',
   "approvals.note.summary":
     "The line in bold was written by ha-airlock from the arguments, not by the application. The approval is for exactly this call, once.",
+  "approvals.title.system": "A system action",
+  "approvals.note.system": "It acts on Home Assistant as a whole and cannot be undone: ha-airlock keeps no record of the state before it, and the page has no undo for it.",
 
   "clients.done.approved": "Approved with the profile {profile}. The application continues on its own.",
   "clients.done.denied": "Denied. The application is told so.",
@@ -349,6 +351,7 @@ export const en = {
   "rules.form.classes": "Types of access",
   "rules.form.effect": "Effect",
   "rules.form.effect_refused": "* A chosen type of access does not take this effect; the check will refuse the changes.",
+  "rules.form.whole_refused": "* A chosen type of access is a system action: it has no subject to select. The rule must apply to \"everything\" with no exception, or the check will refuse the changes.",
   "rules.form.remove_rule": "Delete rule",
   "rules.form.remove_confirm": "Press again to delete – takes effect after \"Apply\"",
   "rules.form.search": "Search by name or id; Enter takes an id as typed",
@@ -564,6 +567,8 @@ export const en = {
   "label.class.control": "Control",
   "label.class.diagnose": "Diagnose",
   "label.class.configure": "Change {kinds}",
+  "label.class.system:backup": "Start a backup",
+  "label.class.system:restart": "Restart Home Assistant Core",
   "label.kind.helper": "Helper",
   "label.kind.area": "Area",
   "label.kind.label": "Label",
