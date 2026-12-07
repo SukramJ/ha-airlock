@@ -290,6 +290,9 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 	home.CoreResults["config/area_registry/list"] = "[" + kitchenArea + "]"
 	home.CoreResults["config/label_registry/list"] = labels
 	home.CoreResults["get_config"] = metricConfig
+	// The App the App actions name.
+	home.CoreResults["config/device_registry/list"] = `[{"id":"dev-core_samba","identifiers":[["hassio","core_samba"]],` +
+		`"model":"Home Assistant App","name":"Samba share","labels":[],"area_id":null}]`
 	home.CoreResults["get_states"] = "[" + strings.Join(states, ",") + "]"
 	home.Dashboards = map[string]string{"airlock-energy": energyDashboard}
 	home.DashboardConfigs = map[string]string{"airlock-energy": storedDeskTile(t)}
@@ -310,9 +313,9 @@ func unknownArgs(tool *catalog.Tool) map[string]any {
 
 // unknownRules are the rules of unknownWorld: read and control
 // everything, every kind of configuration opened with approval, and
-// backups and restarts asked for.
+// backups, restarts and App actions asked for.
 var unknownRules = []string{
-	askForBackups, askForRestarts,
+	askForBackups, askForRestarts, askForApps,
 	readEverything, controlEverything, opens("helper", everything), opens("area", everything), opens("label", everything),
 	opens("entity", everything), opens("scene", everything), opens("script", everything), opens("automation", everything),
 	opens("dashboard", everything),

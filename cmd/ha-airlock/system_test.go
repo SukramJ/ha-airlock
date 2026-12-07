@@ -22,6 +22,8 @@ import (
 const (
 	askForBackups = `{"id":"backups","name":"Backups","enabled":true,"clients":{},"subject":{"all":true},` +
 		`"except":{},"classes":["system:backup"],"effect":"ask"}`
+	askForApps = `{"id":"apps","name":"Apps","enabled":true,"clients":{},"subject":{"all":true},` +
+		`"except":{},"classes":["system:app"],"effect":"ask"}`
 	allowControlForAll = `{"id":"control-all","name":"Control for every client","enabled":true,"clients":{},` +
 		`"subject":{"all":true},"except":{},"classes":["control"],"effect":"allow"}`
 )

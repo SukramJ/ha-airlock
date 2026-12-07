@@ -1,7 +1,8 @@
-# Letting an application start a backup or restart Home Assistant
+# Letting an application start a backup, restart Home Assistant or start and stop an App
 
-ha-airlock can start a backup of Home Assistant and restart Home
-Assistant Core for an application you approved. These are system actions
+ha-airlock can start a backup of Home Assistant, restart Home
+Assistant Core, and start, stop or restart an App for an application you
+approved. These are system actions
 (tier R3, ADR 0018): they act on Home Assistant as a whole, not on one
 entity or one object of configuration, and they cannot be undone. Each
 call waits for your approval on the page, whatever your rules say.
@@ -10,6 +11,7 @@ call waits for your approval on the page, whatever your rules say.
 | --- | --- | --- |
 | `backup_create` | `system:backup` | Starts a backup with the settings stored in Home Assistant's backup settings: locations, contents, name and encryption. It takes no arguments. |
 | `core_restart` | `system:restart` | Restarts Home Assistant Core. It takes no arguments. |
+| `app_start`, `app_stop`, `app_restart` | `system:app` | Starts, stops or restarts one App, named by its slug as `app_list` gives it (ADR 0019). |
 | `backup_list` | `diagnose` | Lists the backups and whether one is being made. A read, not a system action. |
 
 `docs/tools.md` describes every tool as the application sees it.
@@ -35,8 +37,8 @@ backup:
 }
 ```
 
-On the page, the rule editor offers both classes as "Start a backup" and
-"Restart Home Assistant Core". It marks a rule over one of them whose
+On the page, the rule editor offers the classes as "Start a backup",
+"Restart Home Assistant Core" and "Start, stop or restart an App". It marks a rule over one of them whose
 subject is not "everything" or that leaves something out; the check
 refuses such a rule. As everywhere in the rules, the strictest effect
 wins: a rule that denies `system:restart` beside one that asks denies it.
@@ -51,7 +53,14 @@ wins: a rule that denies `system:restart` beside one that asks denies it.
   downloads its content, or reads or changes the backup settings, which
   hold the encryption key. No tool stops Home Assistant or restarts it
   into safe mode, and no tool reaches the Supervisor's API. These are on
-  the Never list (`CONCEPT.md` §4): no rule opens them.
+  the Never list (`CONCEPT.md` §4): no rule opens them. No tool changes
+  an App's configuration, writes to an App's input, or installs or
+  removes an App.
+- **ha-airlock's own App** is never started, stopped or restarted,
+  named by its slug or as `self`, whatever a rule says; the audit log
+  records `own_app`. While ha-airlock does not know its own slug, it acts
+  on no App (`own_app_unknown`). A slug that names no App Home Assistant
+  holds is refused as well (`unresolved`).
 
 ## Approving a system action
 
@@ -63,7 +72,10 @@ sentence ha-airlock wrote, not the application:
   it is reported when it starts, not when it finishes;
 - for a restart, that every automation stops and ha-airlock cannot reach
   Home Assistant until Core is back, and that its outcome is recorded as
-  unknown.
+  unknown;
+- for an App, its slug, and beside it the name Home Assistant shows for
+  the App's device; for a stop or a restart, that what the App serves is
+  gone until it is back.
 
 The page marks the call as a system action that cannot be undone. The
 approval is for exactly this call, once, as every approval is
@@ -85,3 +97,8 @@ outcome.
   refuses the restart, with an error, when the configuration is not
   valid. ha-airlock itself is not restarted; its next call after Core is
   back connects anew.
+- **An App action** returns once the Supervisor has done it. Where Home
+  Assistant refuses it, the application is told Home Assistant's error
+  code, not its message: the Supervisor's refusal of a start can quote
+  the App's options, a password among them. The Supervisor's log says
+  why.

@@ -310,6 +310,20 @@ Unverified:
   to the hassio integration, which starts and stops Apps", 23 ms, and
   `core_samba` stayed `started`. D11 holds on a real Home Assistant.
 
+## 6c. Measured (2026-12-07, test instance)
+
+- **M4, direct** (`.measure/ws` with the admin token, Samba
+  `core_samba`, state read through `supervisor/api`
+  `/addons/core_samba/info` before and after each call):
+  `hassio.app_stop` answered `{"context":…}` after 3.9 s, state
+  `started` → `stopped`; `app_start` after 3.8 s → `started`;
+  `app_restart` after 7.9 s → `started`. Every answer came after the
+  Supervisor was done, well inside the tool's 30 s. **Control:**
+  `app_start` on `nowhere_app` answered `home_assistant_error` "Failed to
+  start app nowhere_app: App nowhere_app does not exist"; `app_stop` on
+  `self` answered "Failed to stop app self: Self is not an App" (F14
+  confirmed on a real Supervisor). Neither changed Samba.
+
 ## 7. Risks and unverified
 
 - U2 decides D10: if Core cancels an install when the socket closes,

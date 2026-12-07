@@ -67,7 +67,8 @@ type Form int
 // when it starts (ADR 0018, decision 5). RestartCore names nothing: a
 // restart of Core, during which every automation and ha-airlock's own
 // connection stop, and which gives no answer when it runs, so its outcome
-// is recorded as unknown (ADR 0018, decision 6).
+// is recorded as unknown (ADR 0018, decision 6). StartApp, StopApp and
+// RestartApp name an App by its slug (ADR 0019, decision 5).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -90,6 +91,9 @@ const (
 	SetHumidity
 	StartBackup
 	RestartCore
+	StartApp
+	StopApp
+	RestartApp
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -266,6 +270,12 @@ func (s Sentence) english() string {
 	case RestartCore:
 		return "Restart Home Assistant Core. Until it is back, every automation stops and ha-airlock cannot reach " +
 			"Home Assistant; a restart that runs gives no answer, so its outcome is recorded as unknown"
+	case StartApp:
+		return "Start the App " + s.Object
+	case StopApp:
+		return "Stop the App " + s.Object + ". What it serves stops with it until it is started again"
+	case RestartApp:
+		return "Restart the App " + s.Object + ". What it serves is gone until it is back"
 	}
 	return ""
 }
@@ -320,6 +330,12 @@ func (s Sentence) german() string {
 		return "Home Assistant Core neu starten. Bis er zurück ist, halten alle Automationen an und ha-airlock " +
 			"erreicht Home Assistant nicht; ein Neustart, der läuft, antwortet nicht, daher wird sein Ergebnis als " +
 			"unbekannt verzeichnet"
+	case StartApp:
+		return "Die App " + s.Object + " starten"
+	case StopApp:
+		return "Die App " + s.Object + " stoppen. Was sie bereitstellt, hält mit ihr an, bis sie wieder gestartet wird"
+	case RestartApp:
+		return "Die App " + s.Object + " neu starten. Was sie bereitstellt, fehlt, bis sie zurück ist"
 	}
 	return ""
 }

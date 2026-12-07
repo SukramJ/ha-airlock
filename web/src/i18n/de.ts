@@ -570,6 +570,7 @@ export const de: Record<keyof typeof en, string> = {
   "label.class.configure": "{kinds} ändern",
   "label.class.system:backup": "Backup starten",
   "label.class.system:restart": "Home Assistant Core neu starten",
+  "label.class.system:app": "Eine App starten, stoppen oder neu starten",
   "label.kind.helper": "Helfer",
   "label.kind.area": "Bereich",
   "label.kind.label": "Label",

@@ -515,7 +515,12 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 			entry.Decision, entry.Result = "undeclared_action", "refused: the tool acts on other entities than it declares"
 			return c, &Outcome{Message: "the tool does not declare what it does"}
 		}
-		c.request.Sentence, c.request.Entities = action.Sentence, names(ctx, core, action.Entities)
+		c.request.Sentence = action.Sentence
+		if tool.Subjects.Of == rules.TargetApp {
+			c.request.Entities = appNames(ctx, core, action.Entities)
+		} else {
+			c.request.Entities = names(ctx, core, action.Entities)
+		}
 	case tool.Tier != catalog.R0:
 		entry.Decision, entry.Result = "undeclared_action", "refused"
 		return c, &Outcome{Message: "the tool does not declare what it does"}
@@ -1724,6 +1729,49 @@ func names(ctx context.Context, core catalog.Core, ids []string) []approval.Enti
 			case reg.OriginalName != nil:
 				entity.Name = *reg.OriginalName
 			}
+		}
+		entities = append(entities, entity)
+	}
+	return entities
+}
+
+// appNames returns the Apps by their slugs with the names Home Assistant
+// shows for their devices, for the approval page: the owner's name, else
+// the App's, as the frontend names a device
+// (src/common/entity/compute_device_name.ts:8 @b92b7af); Core names an
+// App's device after the App (components/hassio/coordinator.py:1114-1132
+// @7cabde12812). An
+// App is the device of the App model with the identifier ("hassio", slug),
+// as resolve.Registries places it. A name that cannot be read is left out;
+// it decides nothing.
+func appNames(ctx context.Context, core catalog.Core, slugs []string) []approval.Entity {
+	entities := make([]approval.Entity, 0, len(slugs))
+	var devices []struct {
+		Identifiers [][]json.RawMessage `json:"identifiers"`
+		Model       *string             `json:"model"`
+		Name        *string             `json:"name"`
+		NameByUser  *string             `json:"name_by_user"`
+	}
+	if err := core.Call(ctx, "config/device_registry/list", nil, &devices); err != nil {
+		devices = nil
+	}
+	for _, slug := range slugs {
+		entity := approval.Entity{ID: slug}
+		for _, d := range devices {
+			if d.Model == nil || *d.Model != "Home Assistant App" || !slices.ContainsFunc(d.Identifiers, func(ident []json.RawMessage) bool {
+				var domain, id string
+				return len(ident) == 2 && json.Unmarshal(ident[0], &domain) == nil && domain == "hassio" &&
+					json.Unmarshal(ident[1], &id) == nil && id == slug
+			}) {
+				continue
+			}
+			switch {
+			case d.NameByUser != nil && *d.NameByUser != "":
+				entity.Name = *d.NameByUser
+			case d.Name != nil:
+				entity.Name = *d.Name
+			}
+			break
 		}
 		entities = append(entities, entity)
 	}

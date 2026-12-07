@@ -4,9 +4,11 @@
 package main
 
 import (
+	"encoding/json"
 	"strings"
 	"testing"
 
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -100,5 +102,97 @@ func TestServedAppReadsHoldNotTheOwnAppAndFollowTheRules(t *testing.T) {
 	}
 	if decision, deciding, _ := r.lastRecord(t, "app_list"); decision != "filtered" || len(deciding) != 0 {
 		t.Errorf("app_list recorded %s by %v, want the Apps left out by no rule", decision, deciding)
+	}
+}
+
+// appServices are the services of the domain hassio the stand-in
+// received, as sent.
+func appServices(home *provisiontest.Home) []json.RawMessage {
+	home.Mu.Lock()
+	defer home.Mu.Unlock()
+	var out []json.RawMessage
+	for i, s := range home.Services {
+		if strings.HasPrefix(s, "hassio.") {
+			out = append(out, home.ServiceCalls[i])
+		}
+	}
+	return out
+}
+
+// On the server as main builds it, each App action waits for the owner
+// under a rule that asks, names the App by its slug and the name Home
+// Assistant shows, and once approved sends its one service with the data
+// {app: slug} and nothing else.
+func TestServedAppActionsWaitForTheOwnerAndSendTheSlugAlone(t *testing.T) {
+	t.Parallel()
+	r := startAppServer(t)
+	r.setRules(t, askForApps)
+	accessToken := r.authorize(t, rules.ProfileLocal)
+
+	for i, c := range []struct {
+		tool string
+		form phrase.Form
+	}{{"app_start", phrase.StartApp}, {"app_stop", phrase.StopApp}, {"app_restart", phrase.RestartApp}} {
+		args := map[string]any{"app": "core_samba"}
+		if text, _ := r.callToolWith(t, accessToken, c.tool, args); !strings.Contains(text, "NOT RUN YET") {
+			t.Fatalf("%s: the first call did not wait: %s", c.tool, text)
+		}
+		waiting := r.approvals(t)
+		if len(waiting) != 1 || !waiting[0].System ||
+			waiting[0].Summary != (phrase.Sentence{Form: c.form, Object: "core_samba"}).In(phrase.English) ||
+			!strings.Contains(string(waiting[0].Entities), `{"id":"core_samba","name":"Samba share",`) {
+			t.Fatalf("%s: waiting %+v, entities %s", c.tool, waiting, waiting[0].Entities)
+		}
+		if len(appServices(r.home)) != i {
+			t.Fatalf("%s: a service reached Home Assistant before the approval", c.tool)
+		}
+		r.decide(t, waiting[0].ID, true)
+		text, isError := r.callToolWith(t, accessToken, c.tool, args)
+		if isError || !strings.Contains(text, `"app":"core_samba"`) {
+			t.Fatalf("%s after the approval: %s", c.tool, text)
+		}
+		sent := appServices(r.home)
+		if len(sent) != i+1 {
+			t.Fatalf("%s: Home Assistant received %d App services", c.tool, len(sent))
+		}
+		var got map[string]json.RawMessage
+		if err := json.Unmarshal(sent[i], &got); err != nil {
+			t.Fatal(err)
+		}
+		delete(got, "id")
+		delete(got, "type")
+		if len(got) != 3 || string(got["domain"]) != `"hassio"` || string(got["service"]) != `"`+c.tool+`"` ||
+			string(got["service_data"]) != `{"app":"core_samba"}` {
+			t.Fatalf("%s: Home Assistant received %s", c.tool, sent[i])
+		}
+	}
+}
+
+// No App action reaches the own App, named by its slug or as self, an App
+// Home Assistant does not hold, or any App without a rule that asks:
+// nothing waits and no service reaches Home Assistant. The control is the
+// test above, where the same server and rule let Samba through.
+func TestServedAppActionsRefuseTheOwnAppAnUnknownAppAndNoRule(t *testing.T) {
+	t.Parallel()
+	r := startAppServer(t)
+	r.setRules(t, askForApps)
+	accessToken := r.authorize(t, rules.ProfileLocal)
+	for slug, want := range map[string]string{
+		provisiontest.AppSlug: "own_app", strings.ToUpper(provisiontest.AppSlug): "own_app", "nowhere": "unresolved",
+		"self": "", // refused by its shape, before the rules
+	} {
+		text, isError := r.callToolWith(t, accessToken, "app_stop", map[string]any{"app": slug})
+		decision, _, _ := r.lastRecord(t, "app_stop")
+		if !isError || len(r.approvals(t)) != 0 || (want != "" && decision != want) {
+			t.Errorf("%s: isError %t, decision %q, waiting %d: %s", slug, isError, decision, len(r.approvals(t)), text)
+		}
+	}
+	r.setRules(t, readEverything, askForBackups)
+	text, isError := r.callToolWith(t, accessToken, "app_stop", map[string]any{"app": "core_samba"})
+	if decision, _, _ := r.lastRecord(t, "app_stop"); !isError || decision != "deny" || len(r.approvals(t)) != 0 {
+		t.Errorf("without a rule for Apps: isError %t, decision %q: %s", isError, decision, text)
+	}
+	if sent := appServices(r.home); len(sent) != 0 {
+		t.Errorf("Home Assistant received %d App services", len(sent))
 	}
 }

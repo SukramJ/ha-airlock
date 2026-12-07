@@ -32,7 +32,7 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 			catalog.R0: {rules.Read, rules.Diagnose},
 			catalog.R1: {rules.Control},
 			catalog.R2: {rules.Configure(string(tool.Kind))},
-			catalog.R3: {rules.SystemBackup, rules.SystemRestart},
+			catalog.R3: {rules.SystemBackup, rules.SystemRestart, rules.SystemApp},
 		}[tool.Tier]
 		if !slices.Contains(want, tool.Class) {
 			t.Errorf("tool %q (tier %s) has class %q; the tier allows %v", tool.Name, tool.Tier, tool.Class, want)
@@ -49,8 +49,13 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 			rules.Read:     {catalog.SourceListed},
 			rules.Control:  {catalog.SourceNamed},
 		}[tool.Class]
+		// A system action is about nothing, but for an App action, which
+		// names its App (ADR 0019, decision 5).
 		if _, system := tool.Class.SystemKind(); system {
 			sources = []catalog.Source{catalog.SourceNone}
+			if tool.Class == rules.SystemApp {
+				sources = []catalog.Source{catalog.SourceNamed}
+			}
 		}
 		if _, configures := tool.Class.Kind(); configures {
 			sources = []catalog.Source{catalog.SourceNamed, catalog.SourceCreated}
@@ -159,6 +164,9 @@ func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
 	case rules.TargetDashboard:
 		// The default dashboard, url_path null, is never named.
 		return `{"url_path":"airlock-kitchen"}`, `{"url_path":null}`, []string{"airlock-kitchen"}
+	case rules.TargetApp:
+		// The word that names the App that asks is no slug here.
+		return `{"app":"core_samba"}`, `{"app":"self"}`, []string{"core_samba"}
 	default:
 	}
 	if strings.HasPrefix(tool.Name, "script_") {
@@ -234,8 +242,9 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 	// area, label and entity updates, scene_get, scene_update, script_get,
 	// script_update, automation_get, automation_update, and the deletions
 	// of a scene, a script and an automation, and dashboard_get,
-	// dashboard_update, dashboard_save and dashboard_delete.
-	if named != 63 {
-		t.Errorf("%d tools name their subjects, want 63", named)
+	// dashboard_update, dashboard_save and dashboard_delete, and the three
+	// App actions.
+	if named != 66 {
+		t.Errorf("%d tools name their subjects, want 66", named)
 	}
 }
