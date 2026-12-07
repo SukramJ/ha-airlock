@@ -3,6 +3,34 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-07 — ADR 0018 PR 0 (#220) and PR 2 (#221) merged
+
+- **PR 0 (#220, 0.56.4-dev):** `supervisor.API` (URL, token, socket from
+  `SUPERVISOR_SOCKET`); probe, provision, serve over the socket, no token
+  there; `hacore.DialVia`. Measured on the test instance (plan §6b):
+  `way=socket`, slug and Core address read over it. Unverified there:
+  the proxy WebSocket over the socket (stand-in only).
+- **PR 2 (#221, 0.57.0-dev):** `system:<kind>` class (ask/deny, subject
+  `all` only); `alwaysApproved` (R2, R3); remote profile refused R3
+  before the rules (`remote_profile`); Never floor + `supervisor/`,
+  backup key/delete/restore/can_decrypt, `backup/generate` exact, REST
+  `/api/hassio/`, `/api/backup/`; `Endpoint.ValidFor(tier)` admits
+  `homeassistant.restart` to R3 only, sent bare (`confine.bare`); the
+  gate runs R0–R3 only, `system:` only on R3. Guards G1–G6 + confined
+  restart, all with bites. Fable read: no high/medium; lows taken.
+- **Decided by default:** seven rows "ADR 0018 PR 0/2" in
+  `notes/decisions.md`.
+- **Open for PR 5:** `internal/panel/api.go` `classesOffered` offers no
+  `system:` class (fails closed); labels for the classes on the page.
+- **Test instance:** App 0.56.4-dev (update to 0.57.0-dev with PR 3);
+  logs via `/api/hassio/addons/816cd011_ha_airlock/logs` and the admin
+  token.
+- **Next:** PR 3 (`backup_list` R0 diagnose with a field allow-list,
+  G9; `backup_create` R3 `system:backup`, G7; `provisiontest` backup
+  stand-in; approval sentence names retention and "started"; busy and
+  no-agent as error results), then PR 4 (`core_restart`, G8, read
+  `internal/halt` first), PR 5 (page, docs, i18n).
+
 ## 2026-12-07 — ADR 0018 merged (#218): R3 frame, measurements M0–M3
 
 - **Merged:** ADR 0018 (`docs/adr/0018-…`), plan with fact note and
