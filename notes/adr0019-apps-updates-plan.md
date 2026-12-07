@@ -275,6 +275,26 @@ Unverified:
 - **M6** (PR 2): an enabled App switch, `switch.turn_off`: stopped
   with D11. Control: 0.60.0-dev stops the App.
 
+## 6a. Measured (2026-12-07, test instance, App 0.60.0-dev)
+
+- **M1** (`config/device_registry/list`, `config/entity_registry/list`,
+  admin token, read only). Devices with a `hassio` identifier: `core`,
+  `supervisor`, `host`, `OS` with models "Home Assistant Core",
+  "… Supervisor", "… Host", "… Operating System"; every App with its
+  slug as identifier and model "Home Assistant App", manufacturer the
+  repository's name ("Official apps", "Home Assistant Community Apps",
+  "go-fabric-server Add-ons", "ha-airlock"). The entity registry list
+  carries `unique_id` (U8 closed). Update entities of platform `hassio`:
+  one each for Core, Supervisor, OS and every App, unique_id
+  `<slug>_version_latest` and `home_assistant_{core,supervisor,os}_version_latest`;
+  the `host` device has none; ha-airlock's own is
+  `update.ha_airlock_update` on `("hassio", "816cd011_ha_airlock")`.
+  **Control:** the update entities of platforms `mqtt` and `demo` carry
+  neither a `hassio` identifier nor the App model, so the D5/D7 check
+  (identifier and model) separates them. U7 (an App slug equal to
+  `core`, `supervisor`, `OS`, `host`) is not measurable here: no such App
+  exists; the model check of D5 makes the answer irrelevant.
+
 ## 7. Risks and unverified
 
 - U2 decides D10: if Core cancels an install when the socket closes,

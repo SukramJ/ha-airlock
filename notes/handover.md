@@ -3,6 +3,31 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-07 — ADR 0019 merged (#229), M1 measured
+
+- **ADR 0019** (`docs/adr/0019-…`), plan with fact note F1–F21, decisions
+  D1–D13, guards G1–G12, measurements M1–M6
+  (`notes/adr0019-apps-updates-plan.md`); `CONCEPT.md` §4 rows R3 and
+  Never. Owner chose D2 (configure not built), D3 (stdin as code
+  execution, `hassio/update/` on `neverCommands`), D8 (third-party Apps
+  may be updated, approval names repository and versions); the rest by
+  default. Fable read the ADR: nine corrections taken (plan §8).
+- **D11 tightens existing behaviour:** class Control on a `hassio`
+  entity is stopped in `gate.Decide` (today an enabled App switch stops
+  an App at R1).
+- **Measured:** M1 (plan §6a): App devices carry identifier
+  `("hassio", slug)` and model "Home Assistant App"; the entity registry
+  carries `unique_id`; mqtt/demo update entities carry neither (control).
+- **Not on this machine:** `../../GitHub-Ext/ha-mcp/` (U1, the ha-mcp
+  comparison is unverified).
+- **Next:** PR 2 (0.61.0-dev), the frame, security paths, built in the
+  coordinating session: `TargetApp` (identifier and model, D5), own-App
+  and `self` stop in `gate.Decide` and `confined.Call` (D6), classes
+  `system:app`/`system:update`, `systemServices` as a table of shapes
+  (D4), `hassio/update/` floor (D3), the hassio Control stop (D11);
+  guards G1–G7, G10 with bites; M6 after. Then PR 3 reads, PR 4 App
+  actions, M2/M3, PR 5 `update_install`, PR 6 page.
+
 ## 2026-12-07 — ADR 0018 PR 5 (#227) merged: the page; M6 measured — ADR 0018 done
 
 - **PR 5 (#227, 0.60.0-dev):** rule editor offers `system:backup` /
