@@ -26,6 +26,9 @@ type filtered struct {
 	deciding []string
 }
 
+// errOwnApp says an item is ha-airlock's own App, which no list holds.
+var errOwnApp = errors.New("ha-airlock's own App")
+
 // refusal is why the filter withheld a result.
 type refusal struct {
 	decision, reason, message string
@@ -95,10 +98,14 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 			d = *nothingLeftOut
 		} else {
 			target, err := subjects(ids[i])
-			if err != nil {
+			switch {
+			case errors.Is(err, errOwnApp):
+				d = rules.Decision{Effect: rules.Deny}
+			case err != nil:
 				return filtered{}, unresolvedItems(err)
+			default:
+				d = itemDecision(set, caller, tool.Class, target, shape.Registered)
 			}
-			d = itemDecision(set, caller, tool.Class, target, shape.Registered)
 		}
 		for _, id := range d.Deciding {
 			if !slices.Contains(out.deciding, id) {
@@ -188,7 +195,7 @@ func (g *Gate) subjects(ctx context.Context, of rules.TargetKind, ids []string) 
 		return func(id string) (rules.Target, error) { return resolve.Floor(id), nil }, nil
 	case rules.TargetDashboard:
 		return func(id string) (rules.Target, error) { return resolve.Dashboard(id), nil }, nil
-	case rules.TargetEntity, rules.TargetArea:
+	case rules.TargetEntity, rules.TargetArea, rules.TargetApp:
 	default:
 		return nil, &refusal{
 			decision: "undeclared_subjects", reason: fmt.Sprintf("the items are subjects of kind %d, which cannot be listed", of),
@@ -209,6 +216,22 @@ func (g *Gate) subjects(ctx context.Context, of rules.TargetKind, ids []string) 
 	}
 	if of == rules.TargetArea {
 		return snapshot.Area, nil
+	}
+	if of == rules.TargetApp {
+		return func(slug string) (rules.Target, error) {
+			// ha-airlock's own App is listed to no one, as no rule opens
+			// it to any call (ADR 0019, decision 6); while its slug is
+			// unknown no App is listed. An App the registry no longer
+			// holds was removed in between and cannot be decided.
+			own, err := snapshot.OwnApp(rules.Target{Kind: rules.TargetApp, ID: slug})
+			switch {
+			case err != nil:
+				return rules.Target{}, err
+			case own:
+				return rules.Target{}, errOwnApp
+			}
+			return snapshot.App(slug)
+		}, nil
 	}
 	return snapshot.Entity, nil
 }

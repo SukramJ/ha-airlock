@@ -642,6 +642,18 @@ All notable changes to ha-airlock are recorded here. The format follows
   over one whose subject is not everything or that leaves something out;
   a waiting system action is marked on the approvals as one that cannot
   be undone. English and German. See `docs/system-actions.md`.
+- The reads of Apps and updates (ADR 0019, 0.62.0-dev), all of class
+  `read`, through Core only: `app_list` (the installed Apps with slug,
+  name, version, repository and update entity; whether an App runs only
+  where its running sensor is enabled, else null; no App's configuration
+  is read), `update_list` (the update entities of the Supervisor
+  integration, for Core, the Supervisor, the OS and each App, with the
+  installed and the latest version and whether one is being installed)
+  and `update_release_notes` (one update entity's release notes, marked
+  as third-party text). An App is listed only under a rule over all, and
+  ha-airlock's own App never, whatever the rules say; no App is listed
+  while the own slug is unknown. An update entity the rules hide reads
+  like one Home Assistant does not hold. See `docs/tools.md`.
 
 ### Security
 

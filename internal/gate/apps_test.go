@@ -6,6 +6,7 @@ package gate_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -163,5 +164,35 @@ func TestAnAppToolThatSendsAnotherSlugIsRefused(t *testing.T) {
 		if r := lastRecord(t, &f); r["decision"] != "undeclared_endpoint" {
 			t.Errorf("%s: record = %v", name, r)
 		}
+	}
+}
+
+// app_list holds no App the rules do not open, and never ha-airlock's
+// own App, whatever they say (ADR 0019, decision 6): an App is opened by
+// a rule over all only. Where the own slug is not known, no App is
+// listed.
+func TestAppListHoldsNeitherTheOwnAppNorOneNoRuleOpens(t *testing.T) {
+	t.Parallel()
+	f := appFixture(t, with(nil, rules.Allow, rules.Read), startApp)
+	if ids, _ := f.callList(t, "app_list", `{}`, "apps", "slug"); !slices.Equal(ids, []string{"core_mosquitto"}) {
+		t.Errorf("app_list under a rule over all = %v, want only the broker", ids)
+	}
+
+	entities := []rules.Rule{{
+		ID: "kitchen", Enabled: true, Subject: rules.Selector{Entities: []string{"light.kitchen"}},
+		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	}}
+	f = appFixture(t, entities, startApp)
+	if ids, _ := f.callList(t, "app_list", `{}`, "apps", "slug"); len(ids) != 0 {
+		t.Errorf("app_list under a rule over one entity = %v, want none", ids)
+	}
+
+	f = appFixture(t, with(nil, rules.Allow, rules.Read), startApp)
+	f.gate = gate.New(gate.Config{Audit: openLog(t, &f), Core: f.home, Timeout: 5 * time.Second, Rules: f.rules, Approvals: f.approvals, Tools: catalog.All()})
+	if out := f.call(t, localClient, "app_list", `{}`); out.Allowed && len(out.Output) != 0 {
+		t.Errorf("app_list without the own slug returned %s", out.Output)
+	}
+	if r := lastRecord(t, &f); r["decision"] != "unresolved" {
+		t.Errorf("record = %v", r)
 	}
 }
