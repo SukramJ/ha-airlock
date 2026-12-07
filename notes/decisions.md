@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-07 | ADR 0019 PR 2 | Fable read: no bypass; three lows taken (a served scene case for `hassio_entity`, G2 over the whole table, the shape chosen as Core lowers the call); latent: a trailing newline in a slug passes Core's pattern, moot while the decided slug must equal a registry identifier (unverified what aiohasupervisor sends) | by default (recommendation) | ADR 0019 |
 | 2026-12-07 | ADR 0019 PR 2 | `update.install`, `update.skip`, `update.clear_skipped` join `content.NeverService` (plan D4 said "unchanged"): a script or automation would otherwise install or hide an update without an approval, and the catalogue floor then needs no second, unguardable check (its bite stayed green) | by default (recommendation) | ADR 0019, decisions 3 and 4 |
 | 2026-12-07 | ADR 0019 PR 2 | Own-App stop for `TargetApp` applies to every class (reads too), asked before the App is placed so that `self` is told as `own_app`; slug and `self` compared case-insensitively | by default (recommendation) | ADR 0019, decision 6 |
 | 2026-12-07 | ADR 0019 PR 2 | The `hassio_entity` stop is held after `own_app` (the more exact reason) and applies to every entity of the integration, also in configuration that acts (one stop in `gate.Decide`) | by default (recommendation) | ADR 0019, decision 11 |

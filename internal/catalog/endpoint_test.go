@@ -5,6 +5,7 @@ package catalog_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
@@ -254,6 +255,17 @@ func TestOnlyAnR3ToolDeclaresAnAppServiceOrInstall(t *testing.T) {
 		}
 		if e.Valid() {
 			t.Errorf("%s is valid without a tier", e)
+		}
+	}
+	// Every service of the table, in any case, not only the four named.
+	for _, s := range catalog.SystemServices() {
+		domain, service, _ := strings.Cut(s, ".")
+		for _, e := range []catalog.Endpoint{catalog.Service(domain, service), catalog.Service(strings.ToUpper(domain), strings.ToUpper(service))} {
+			for _, tier := range catalog.Tiers() {
+				if tier != catalog.R3 && e.ValidFor(tier) {
+					t.Errorf("%s is declarable by a tool of %s", e, tier)
+				}
+			}
 		}
 	}
 	for _, e := range []catalog.Endpoint{

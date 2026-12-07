@@ -46,6 +46,7 @@ func sceneEntities(allowedArea string) map[string]string {
 		"scene.x":                   sceneEntity("scene.x", "homeassistant", "null", "null", "null", "airlock"),
 		"group.x":                   sceneEntity("group.x", "group", "null", "null", "null", "airlock"),
 		"switch.ha_airlock_running": sceneEntity("switch.ha_airlock_running", "hassio", `"app"`, "null", "null", "airlock"),
+		"switch.broker_running":     sceneEntity("switch.broker_running", "hassio", "null", "null", "null", "airlock"),
 		"light.g":                   "null",
 		"light.g_free":              "null",
 		"light.yaml":                "null",
@@ -199,6 +200,8 @@ func TestServedSceneWriteDecidesEveryEntityItNames(t *testing.T) {
 		"light.g_free":              "deny",
 		"light.yaml":                "unregistered",
 		"switch.ha_airlock_running": "own_app",
+		// Another App's switch would stop that App (ADR 0019, decision 11).
+		"switch.broker_running": "hassio_entity",
 	} {
 		t.Run(entity, func(t *testing.T) {
 			t.Parallel()

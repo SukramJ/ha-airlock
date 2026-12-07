@@ -240,6 +240,16 @@ func (e Endpoint) ValidFor(tier Tier) bool {
 	return tier == R3 && e.kind == endpointService && SystemService(e.domain, e.service) != ShapeNone
 }
 
+// SystemServices returns every system service, written domain.service.
+func SystemServices() []string {
+	out := make([]string, 0, len(systemServices))
+	for s := range systemServices {
+		out = append(out, s)
+	}
+	slices.Sort(out)
+	return out
+}
+
 // SystemService returns the shape of domain.service where it is a service
 // of systemServices, written exactly so, and ShapeNone for every other.
 // The gate's connection lets a system service through in its shape only.

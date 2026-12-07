@@ -135,7 +135,10 @@ func (c *confined) Call(ctx context.Context, command string, params, out any) er
 		return c.refuse(request)
 	}
 	if command == "call_service" {
-		switch catalog.SystemService(domain, service) {
+		// Core lowers the domain and the service it calls (core.py:2961-2964
+		// @7cabde12812): the shape is chosen as Core will read the call, so
+		// that a declaration admitted in another case still meets its shape.
+		switch catalog.SystemService(strings.ToLower(domain), strings.ToLower(service)) {
 		case catalog.ShapeBare:
 			if !bare(sent) {
 				return c.refuse(request + " (a system service takes no target and no data)")
