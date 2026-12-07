@@ -656,6 +656,16 @@ All notable changes to ha-airlock are recorded here. The format follows
   whatever the rules say; no App is listed while the own slug is
   unknown. An update entity the rules hide reads
   like one Home Assistant does not hold. See `docs/tools.md`.
+- The App actions (ADR 0019, 0.63.0-dev): `app_start`, `app_stop` and
+  `app_restart`, system actions of class `system:app`, each on one App
+  named by its slug. Every call waits for an approval, which names the
+  App by its slug and the name Home Assistant shows; the service is sent
+  with the data `{app: slug}` and nothing else. ha-airlock's own App, by
+  its slug or as `self`, and a slug Home Assistant holds no App for are
+  refused whatever the rules say. A refusal passes on Home Assistant's
+  error code, never the Supervisor's message, which can quote an App's
+  options. The rule editor offers the class. See
+  `docs/system-actions.md`.
 
 ### Security
 

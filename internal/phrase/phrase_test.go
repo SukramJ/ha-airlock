@@ -62,6 +62,17 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 				"erreicht Home Assistant nicht; ein Neustart, der läuft, antwortet nicht, daher wird sein Ergebnis als " +
 				"unbekannt verzeichnet",
 		},
+		{phrase.Sentence{Form: phrase.StartApp, Object: "core_samba"}, "Start the App core_samba", "Die App core_samba starten"},
+		{
+			phrase.Sentence{Form: phrase.StopApp, Object: "core_samba"},
+			"Stop the App core_samba. What it serves stops with it until it is started again",
+			"Die App core_samba stoppen. Was sie bereitstellt, hält mit ihr an, bis sie wieder gestartet wird",
+		},
+		{
+			phrase.Sentence{Form: phrase.RestartApp, Object: "core_samba"},
+			"Restart the App core_samba. What it serves is gone until it is back",
+			"Die App core_samba neu starten. Was sie bereitstellt, fehlt, bis sie zurück ist",
+		},
 		{
 			phrase.Sentence{Form: phrase.SetOpen, Object: "cover.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
 			"Set cover.t to 40% open", "cover.t auf 40\u00a0% offen stellen",

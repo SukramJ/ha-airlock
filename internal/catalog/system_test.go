@@ -15,7 +15,7 @@ import (
 )
 
 // systemTested are the tools of R3 this file tests.
-var systemTested = []string{"backup_create", "core_restart"}
+var systemTested = []string{"backup_create", "core_restart", "app_start", "app_stop", "app_restart"}
 
 const backupCanary = "canary-7f3a9e"
 

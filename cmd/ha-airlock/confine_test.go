@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/provision"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // stage is the part of a tool's code that misbehaves: each is a place
@@ -191,6 +192,8 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		"timer":          {"name": "Tea", "duration": "0:05:00"},
 	}
 	switch {
+	case tool.Subjects.Of == rules.TargetApp && tool.Subjects.Source == catalog.SourceNamed:
+		return map[string]any{"app": "core_samba"}
 	case tool.Name == "dashboard_create":
 		return map[string]any{"url_path": "airlock-new", "title": "New", "config": dashboardHeading}
 	case tool.Name == "dashboard_save":
@@ -293,8 +296,15 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.CoreResults["config/area_registry/list"] = "[" + kitchenArea + "]"
 			r.home.CoreResults["config/label_registry/list"] = labels
 			r.home.CoreResults["get_config"] = metricConfig
+			if at == atSystem {
+				// The App the App actions name, beside the own App.
+				r.home.Hassio = &provisiontest.Hassio{CoreVersion: "2026.12.0", CoreLatest: "2026.12.0", Apps: []provisiontest.App{
+					{Slug: provisiontest.AppSlug, Name: "ha-airlock", Version: "0.63.0", Latest: "0.63.0"},
+					{Slug: "core_samba", Name: "Samba share", Version: "12.3.0", Latest: "12.3.0"},
+				}}
+			}
 			r.home.Mu.Unlock()
-			r.setRules(t, askForBackups, askForRestarts, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
+			r.setRules(t, askForBackups, askForRestarts, askForApps, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
 				opens("label", everything), opens("entity", everything), opens("scene", everything), opens("script", everything),
 				opens("automation", everything), opens("dashboard", everything))
 			accessToken := r.authorize(t, "local")
