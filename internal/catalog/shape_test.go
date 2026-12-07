@@ -49,7 +49,7 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 			id := map[rules.TargetKind]string{
 				rules.TargetEntity: "entity_id", rules.TargetArea: "area_id",
 				rules.TargetLabel: "label_id", rules.TargetFloor: "floor_id",
-				rules.TargetDashboard: "url_path",
+				rules.TargetDashboard: "url_path", rules.TargetApp: "slug",
 			}[tool.Subjects.Of]
 			if r.ID != id {
 				t.Errorf("tool %q lists subjects of kind %d by %q, want %q", tool.Name, tool.Subjects.Of, r.ID, id)
@@ -59,7 +59,7 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 		// entity registry; states_get from the states, where an entity need
 		// not be registered.
 		if r.Registered != (tool.Name == "entities_list" || r.Items == "helpers" || tool.Name == "scene_list" || tool.Name == "script_list" ||
-			tool.Name == "automation_list") {
+			tool.Name == "automation_list" || tool.Name == "update_list") {
 			t.Errorf("tool %q declares its items registered: %v", tool.Name, r.Registered)
 		}
 		if r.NoID != strings.HasSuffix(tool.Result.Items, "helpers") {
@@ -91,9 +91,10 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 	}
 	// entities_list, states_get, eight helper lists, the area, label and
 	// floor lists, the logbook, scene_list, scene_get, script_list and
-	// automation_list, and dashboard_list.
-	if listed != 19 {
-		t.Errorf("%d tools declare a result shape, want 19", listed)
+	// automation_list, dashboard_list, and app_list, update_list and
+	// update_release_notes.
+	if listed != 22 {
+		t.Errorf("%d tools declare a result shape, want 22", listed)
 	}
 }
 
@@ -118,12 +119,20 @@ func (h listedHome) Call(_ context.Context, command string, _, out any) error {
 			map[string]any{"entity_id": "scene.a", "platform": "homeassistant", "unique_id": "1700000000", "name": nil, "original_name": "A"},
 			map[string]any{"entity_id": "scene.b", "platform": "hue", "unique_id": "x", "name": nil, "original_name": "B"},
 			map[string]any{"entity_id": "script.a", "platform": "script", "unique_id": "a", "name": nil, "original_name": "A"},
-			map[string]any{"entity_id": "automation.a", "platform": "automation", "unique_id": "1700000000000", "name": nil, "original_name": "A"})
+			map[string]any{"entity_id": "automation.a", "platform": "automation", "unique_id": "1700000000000", "name": nil, "original_name": "A"},
+			map[string]any{"entity_id": "update.a", "platform": "hassio", "device_id": "app", "unique_id": "a_version_latest"})
 		answer = entries
 	case "config/entity_registry/get":
 		answer = map[string]any{"entity_id": "scene.a", "platform": "homeassistant", "unique_id": "1700000000", "name": "Evening"}
 	case "get_states":
-		answer = []map[string]any{{"entity_id": "light.l0", "state": "on", "attributes": map[string]any{}, "last_changed": "t", "last_updated": "t"}}
+		answer = []map[string]any{
+			{"entity_id": "light.l0", "state": "on", "attributes": map[string]any{}, "last_changed": "t", "last_updated": "t"},
+			{"entity_id": "update.a", "state": "off", "attributes": map[string]any{"installed_version": "1.0", "latest_version": "1.0"}},
+		}
+	case "config/device_registry/list":
+		answer = []map[string]any{{"id": "app", "identifiers": [][]string{{"hassio", "a"}}, "model": "Home Assistant App", "name": "A"}}
+	case "update/release_notes":
+		answer = map[string]any{"release_notes": "notes", "messages": []any{}}
 	case "logbook/get_events":
 		answer = []map[string]any{{"entity_id": "light.l0", "state": "on", "when": 1.0}, {"name": "Home Assistant", "message": "started", "when": 2.0}}
 	case "config/area_registry/list":
@@ -153,9 +162,10 @@ func (h listedHome) Call(_ context.Context, command string, _, out any) error {
 func TestListedResultsMatchTheirDeclaredShape(t *testing.T) {
 	t.Parallel()
 	args := map[string]string{
-		"states_get":     `{"entity_ids":["light.l0","light.gone"]}`,
-		"logbook_events": `{"start_time":"2026-11-12T08:00:00Z"}`,
-		"scene_get":      `{"entity_id":"scene.a"}`,
+		"states_get":           `{"entity_ids":["light.l0","light.gone"]}`,
+		"logbook_events":       `{"start_time":"2026-11-12T08:00:00Z"}`,
+		"scene_get":            `{"entity_id":"scene.a"}`,
+		"update_release_notes": `{"entity_id":"update.a"}`,
 	}
 	for _, tool := range catalog.All() {
 		r := tool.Result

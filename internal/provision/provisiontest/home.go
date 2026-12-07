@@ -198,6 +198,9 @@ type Home struct {
 	// Backup, when not nil, is the backup manager's stand-in
 	// (backupCommand).
 	Backup *Backup
+	// Hassio, when not nil, is the Supervisor integration's stand-in
+	// (hassioCommand).
+	Hassio *Hassio
 	// DashboardConfigs are the dashboards' configurations by url_path, as
 	// JSON; one not here answers config_not_found.
 	DashboardConfigs map[string]string
@@ -456,6 +459,11 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 		}
 		if h.Backup != nil && strings.HasPrefix(commandType, "backup/") {
 			return h.backupCommand(commandType)
+		}
+		if h.Hassio != nil {
+			if result, errorCode, handled := h.hassioCommand(commandType, raw); handled {
+				return result, errorCode
+			}
 		}
 		if h.Dashboards != nil && strings.HasPrefix(commandType, "lovelace/") {
 			result, errorCode = h.lovelaceCommand(commandType, raw)

@@ -75,7 +75,7 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 		if s.Source == catalog.SourceListed {
 			of := map[string]rules.TargetKind{
 				"area_list": rules.TargetArea, "floor_list": rules.TargetFloor, "label_list": rules.TargetLabel,
-				"dashboard_list": rules.TargetDashboard,
+				"dashboard_list": rules.TargetDashboard, "app_list": rules.TargetApp,
 			}[tool.Name]
 			if of == rules.TargetNone {
 				of = rules.TargetEntity

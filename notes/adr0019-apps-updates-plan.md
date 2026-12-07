@@ -295,6 +295,21 @@ Unverified:
   `core`, `supervisor`, `OS`, `host`) is not measurable here: no such App
   exists; the model check of D5 makes the answer irrelevant.
 
+## 6b. Measured (2026-12-07, test instance)
+
+- **M6** (`.measure/m10`, OAuth client of profile local, rule `m6-samba`:
+  `switch.samba_share` class control allow; the switch enabled for the
+  measurement and disabled again, rules restored, hash `c4cf9cb8…`).
+  **Control**, App 0.60.0-dev: `switch_turn_off` on `switch.samba_share`
+  answered `called switch.turn_off`, audit seq 188/189 `allow`, and the
+  Supervisor reported `core_samba` `stopped` (started again by hand).
+  **Measured**, App 0.61.0-dev (store reload, update; `network` kept):
+  the same call answered "ha-airlock starts and stops an App only as a
+  system action, never by controlling one of its entities", audit seq 191
+  decision `hassio_entity`, result "refused: switch.samba_share belongs
+  to the hassio integration, which starts and stops Apps", 23 ms, and
+  `core_samba` stayed `started`. D11 holds on a real Home Assistant.
+
 ## 7. Risks and unverified
 
 - U2 decides D10: if Core cancels an install when the socket closes,

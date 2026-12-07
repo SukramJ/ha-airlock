@@ -124,6 +124,11 @@ func readsOnly(command string) bool {
 		// location holds and answers (components/backup/websocket.py:66-100,
 		// manager.py:729-791 @7cabde12812).
 		command == "backup/info" ||
+		// An update entity's release notes: read from where the update
+		// comes from, an App's changelog from the Supervisor
+		// (components/update/__init__.py:125-174, hassio/update.py:166-182
+		// @7cabde12812).
+		command == "update/release_notes" ||
 		strings.HasSuffix(command, "/list") ||
 		strings.HasSuffix(command, "/get") ||
 		strings.HasSuffix(command, "/list_composite_splits")

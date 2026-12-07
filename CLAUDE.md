@@ -29,8 +29,8 @@ Assistant App: one container beside Core.
   App's container runs: it provisions its own Home Assistant user, serves
   the sidebar page through Ingress and, behind the owner's HTTPS reverse
   proxy, the OAuth 2.1 authorization server and the MCP endpoint. Every
-  tool call passes `internal/gate`. The catalogue holds twenty-seven read-only
-  tools (R0), thirty-one control tools (R1: switching, the helpers' values of ADR 0009, covers and valves of ADR 0010, climate devices, fans and humidifiers of ADR 0011, a temperature stated in the unit the gate reads) and forty-two tools that change
+  tool call passes `internal/gate`. The catalogue holds thirty read-only
+  tools (R0, among them the reads of Apps and updates of ADR 0019), thirty-one control tools (R1: switching, the helpers' values of ADR 0009, covers and valves of ADR 0010, climate devices, fans and humidifiers of ADR 0011, a temperature stated in the unit the gate reads) and forty-two tools that change
   configuration (R2: the eight helper domains, areas, labels, the
   entity registry, scenes, scripts and automations, whose every entity is
   decided by the rules, ADR 0008, and which can be deleted and the

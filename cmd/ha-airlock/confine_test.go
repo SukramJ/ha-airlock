@@ -22,8 +22,10 @@ type stage string
 
 const (
 	atHandler stage = "handler"
-	// atSystem is the handler of a system action, driven apart from the
-	// other handlers so that one client's allowance of calls covers each.
+	// atRead is the handler of a read and atSystem that of a system
+	// action, each driven apart from the other handlers so that one
+	// client's allowance of calls covers each.
+	atRead      stage = "read handler"
 	atSystem    stage = "system handler"
 	atPlan      stage = "plan"
 	atApply     stage = "apply"
@@ -89,7 +91,7 @@ func sneaking(at stage) []catalog.Tool {
 	tools := catalog.All()
 	for i := range tools {
 		tool := &tools[i]
-		if handler := tool.Handler; handler != nil && (at == atHandler || at == atSystem) {
+		if handler := tool.Handler; handler != nil && (at == atHandler || at == atRead || at == atSystem) {
 			tool.Handler = func(ctx context.Context, core catalog.Core, args json.RawMessage) (json.RawMessage, error) {
 				sneak(ctx, core, tool)
 				return handler(ctx, core, args)
@@ -266,7 +268,8 @@ func argsFor(tool *catalog.Tool) map[string]any {
 // code sends outside its declaration never reaches Home Assistant, the
 // call is refused and its audit record says why, though the tool swallowed
 // the refusal and returned as if nothing happened. The tools of R0, R1
-// and R3 misbehave in their handler, those of R2 in their plan.
+// and R3 misbehave in their handler, each tier in a server of its own,
+// those of R2 in their plan.
 func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 	drivenAt := func(tier catalog.Tier) stage {
 		switch tier {
@@ -274,12 +277,14 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			return atPlan
 		case catalog.R3:
 			return atSystem
+		case catalog.R0:
+			return atRead
 		default:
 			return atHandler
 		}
 	}
 	t.Parallel()
-	for _, at := range []stage{atHandler, atSystem, atPlan} {
+	for _, at := range []stage{atRead, atHandler, atSystem, atPlan} {
 		t.Run(string(at), func(t *testing.T) {
 			t.Parallel()
 			r := startSneakingServer(t, at)

@@ -115,6 +115,9 @@ func (s *Snapshot) Areas() []AreaName { return s.reg.Areas() }
 // AreaName returns the name of the area, as Registries.AreaName does.
 func (s *Snapshot) AreaName(id string) (string, bool) { return s.reg.AreaName(id) }
 
+// App resolves an App of the result by its slug, as Registries.App does.
+func (s *Snapshot) App(slug string) (rules.Target, error) { return s.reg.App(slug) }
+
 // OwnApp reports whether the entity lies on a device of ha-airlock's own
 // App, as Registries.OwnApp does.
 func (s *Snapshot) OwnApp(t rules.Target) (bool, error) { return s.reg.OwnApp(t) }
