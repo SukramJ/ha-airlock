@@ -72,7 +72,7 @@ func (g *Gate) WhatIf(ctx context.Context, set []rules.Rule, caller rules.Caller
 		f.Stopped, f.Message = true, stopped.Message
 		return f
 	}
-	f.NeedsApproval = c.key != "" || c.tool.Tier == catalog.R2
+	f.NeedsApproval = c.key != "" || alwaysApproved(c.tool.Tier)
 	f.Object = c.plan.Object
 	return f
 }

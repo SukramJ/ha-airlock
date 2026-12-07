@@ -39,7 +39,8 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 	tool := catalog.Tool{
 		Name: "probe_" + string(tier),
 		Tier: tier,
-		// The tiers above R2 have no class: no rule can open them.
+		// R3 is a system action about no subject; R4 has no class, and
+		// no rule can open it.
 		Handler: func(context.Context, catalog.Core, json.RawMessage) (json.RawMessage, error) {
 			runs.Add(1)
 			return json.RawMessage(`{"password":"` + secretInResult + `","state":"on"}`), nil
@@ -75,6 +76,9 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 		tool.Act = func(json.RawMessage, catalog.Facts) (catalog.Action, error) {
 			return catalog.Action{Sentence: phrase.Sentence{Form: phrase.Run, Object: "probe " + string(tier)}, Entities: []string{"light.kitchen"}}, nil
 		}
+	case catalog.R3:
+		tool.Class, tool.Subjects = rules.SystemBackup, catalog.Subjects{Source: catalog.SourceNone}
+		fallthrough
 	default:
 		tool.Act = func(json.RawMessage, catalog.Facts) (catalog.Action, error) {
 			return catalog.Action{Sentence: phrase.Sentence{Form: phrase.Run, Object: "probe " + string(tier)}}, nil
@@ -608,8 +612,10 @@ func TestAllowedCallReturnsRedactedDataWithTheNoticeAndIsRecorded(t *testing.T) 
 
 // Every tier, under the default rules and for both profiles: only the
 // local profile's diagnosis runs, its control of a labelled entity waits
-// for an approval; every refusal is recorded and runs nothing. The tiers
-// above R2 have no class, so no rule reaches them.
+// for an approval; every refusal is recorded and runs nothing. A system
+// action is refused to every profile but the local one before the rules
+// (ADR 0018, decision 4), and to the local one by no rule; R4 has no
+// class, so no rule reaches it.
 func TestRulesDecideEveryTierForEveryProfile(t *testing.T) {
 	t.Parallel()
 	for _, profile := range []string{rules.ProfileLocal, rules.ProfileRemote, "unknown"} {
@@ -633,7 +639,9 @@ func TestRulesDecideEveryTierForEveryProfile(t *testing.T) {
 				wantDecision = "allow"
 			case profile == rules.ProfileLocal && tier == catalog.R1:
 				wantDecision, wantResult = "ask", "waiting for approval"
-			case tier == catalog.R3 || tier == catalog.R4:
+			case tier == catalog.R3 && profile != rules.ProfileLocal:
+				wantDecision, wantResult = "remote_profile", "refused"
+			case tier == catalog.R4:
 				wantDecision, wantResult = "undeclared_subjects", "refused: the tool does not declare what it is about"
 			}
 			if len(records) != 1 || records[0]["decision"] != wantDecision {
@@ -671,11 +679,19 @@ func TestEveryEffectOfARuleDecidesEveryClass(t *testing.T) {
 		{catalog.R2, helper, rules.Allow, "waits"},
 		{catalog.R2, helper, rules.Ask, "waits"},
 		{catalog.R2, helper, rules.Deny, "refused"},
+		{catalog.R3, rules.SystemBackup, rules.Allow, "waits"},
+		{catalog.R3, rules.SystemBackup, rules.Ask, "waits"},
+		{catalog.R3, rules.SystemBackup, rules.Deny, "refused"},
 	}
 	remote := &gate.Principal{Client: "c", Profile: rules.ProfileRemote}
 	for _, c := range cases {
 		f := newFixture(t, with(nil, c.effect, c.class))
-		out := f.call(t, remote, "probe_"+string(c.tier), `{}`)
+		caller := remote
+		if c.tier == catalog.R3 {
+			// A system action is the local profile's only.
+			caller = &gate.Principal{Client: "c", Profile: rules.ProfileLocal}
+		}
+		out := f.call(t, caller, "probe_"+string(c.tier), `{}`)
 		got := "refused"
 		switch {
 		case out.Allowed && f.runs[c.tier].Load() == 1:

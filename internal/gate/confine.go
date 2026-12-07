@@ -47,7 +47,9 @@ func (e *UndeclaredError) Unwrap() error { return ErrUndeclared }
 type confined struct {
 	core catalog.Core
 	tool string
-	// tier is the tool's: a tool of R0 gets a connection that only reads.
+	// tier is the tool's: a tool of R0 gets a connection that only reads,
+	// and only a tool of R3 one that admits a system service
+	// (catalog.Endpoint.ValidFor).
 	tier catalog.Tier
 	// endpoints is the declaration; undo admits also the endpoints that
 	// are for taking a change back only.
@@ -96,7 +98,8 @@ func (c *confined) end() {
 // Call passes a declared WebSocket command on and refuses every other.
 // For call_service, the service is read from the command's own domain and
 // service fields, exactly as Core reads them, and the call must aim at the
-// decided entities only (aimsAt).
+// decided entities only (aimsAt); a system service, admitted to a tool of
+// R3 only, is sent bare, with no target and no data (bare).
 //
 // The parameters are encoded once: what is checked is what is sent.
 func (c *confined) Call(ctx context.Context, command string, params, out any) error { //nolint:revive // command-specific JSON: any is the encoding/json contract
@@ -119,7 +122,11 @@ func (c *confined) Call(ctx context.Context, command string, params, out any) er
 	if !c.admits(func(e catalog.Endpoint) bool { return e.AdmitsCommand(command, domain, service) }) {
 		return c.refuse(request)
 	}
-	if command == "call_service" && !aimsAt(sent, c.targets) {
+	if command == "call_service" && catalog.SystemService(domain, service) {
+		if !bare(sent) {
+			return c.refuse(request + " (a system service takes no target and no data)")
+		}
+	} else if command == "call_service" && !aimsAt(sent, c.targets) {
 		return c.refuse(request + " (aimed at other than the decided entities)")
 	}
 	read := readsOnly(command)
@@ -198,7 +205,7 @@ func (c *confined) open(request string, read bool) error {
 
 func (c *confined) admits(match func(catalog.Endpoint) bool) bool {
 	for _, e := range c.endpoints {
-		if e.Valid() && (c.undo || !e.Undo()) && match(e) {
+		if e.ValidFor(c.tier) && (c.undo || !e.Undo()) && match(e) {
 			return true
 		}
 	}
@@ -298,6 +305,18 @@ func aimsAt(raw json.RawMessage, decided []string) bool {
 		}
 	}
 	return true
+}
+
+// bare says whether a call_service command names its domain and service
+// and nothing else: no target, no data, no response wanted.
+func bare(raw json.RawMessage) bool {
+	command, ok := object(raw)
+	if !ok || len(command) != 2 {
+		return false
+	}
+	_, domain := command["domain"]
+	_, service := command["service"]
+	return domain && service
 }
 
 // object reads raw as one JSON object, refusing a key that occurs twice.

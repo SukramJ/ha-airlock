@@ -352,9 +352,10 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	if stopped != nil {
 		return *stopped
 	}
-	// A change of configuration always waits for an approval (ADR 0006);
-	// its preflight ends with the key or stops it.
-	if c.key != "" || c.tool.Tier == catalog.R2 {
+	// A change of configuration and a system action always wait for an
+	// approval (ADR 0006, ADR 0018); their preflight ends with the key or
+	// stops them.
+	if c.key != "" || alwaysApproved(c.tool.Tier) {
 		if outcome, approved := g.approval(ctx, &c.request, c.key, entry); !approved {
 			return outcome
 		}
@@ -464,6 +465,14 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		entry.Decision, entry.Result = "undeclared_change", "refused"
 		return cleared{}, &Outcome{Message: "the tool does not declare what it changes"}
 	}
+	// A system action is open to a client of the local profile only,
+	// whatever the rules say (ADR 0018, decision 4): the first floor by
+	// profile, before the rules, so that no rule set opens it to a remote
+	// client.
+	if tool.Tier == catalog.R3 && caller.Profile != rules.ProfileLocal {
+		entry.Decision, entry.Result = "remote_profile", "refused"
+		return cleared{}, &Outcome{Message: "a system action is open to a client of the local profile only"}
+	}
 
 	// The rules decide every call as it comes, with Home Assistant's
 	// registries as they are then. A call repeated after its approval is
@@ -504,7 +513,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		return c, &Outcome{Message: "the tool does not declare what it does"}
 	}
 
-	if c.verdict.Effect == rules.Ask {
+	if c.verdict.Effect == rules.Ask || alwaysApproved(tool.Tier) {
 		key, err := approval.Key(caller.Client, toolName, args)
 		if c.binding != "" {
 			// A call stated with another fact is another approval: an
@@ -1624,6 +1633,12 @@ func (g *Gate) approval(ctx context.Context, request *approval.Request, key stri
 		entry.Result = "refused: no approval is possible"
 		return Outcome{Message: "this call needs an approval, and this server cannot ask for one"}, false
 	}
+	// An approval binds to the call's key; without one it would bind to
+	// nothing, or to every other call without one.
+	if key == "" {
+		entry.Result = "refused: the call has no key to bind an approval to"
+		return Outcome{Message: "this call needs an approval, and it could not be bound to the call"}, false
+	}
 	request.Key = key
 	status, approver, err := g.approve.Resolve(ctx, request)
 	switch {
@@ -1646,6 +1661,13 @@ func (g *Gate) approval(ctx context.Context, request *approval.Request, key stri
 			"arguments. The request waits for " + approval.WaitFor.String() + "; an approval must be used within " +
 			approval.UseWithin.String() + "."}, false
 	}
+}
+
+// alwaysApproved says whether every call of a tool of the tier waits for
+// an approval, whatever the rules say: a change of configuration
+// (ADR 0006) and a system action (ADR 0018, decision 4).
+func alwaysApproved(tier catalog.Tier) bool {
+	return tier == catalog.R2 || tier == catalog.R3
 }
 
 // names returns the entities with the names Home Assistant shows, for the

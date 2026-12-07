@@ -16,7 +16,7 @@ func TestEveryDeclaredEndpointIsOneTheGateCanEnforce(t *testing.T) {
 	t.Parallel()
 	for _, tool := range catalog.All() {
 		for _, e := range tool.Endpoints {
-			if !e.Valid() {
+			if !e.ValidFor(tool.Tier) {
 				t.Errorf("tool %s declares %s, which is not a valid endpoint", tool.Name, e)
 			}
 		}
@@ -141,6 +141,57 @@ func TestNoEndpointDeclaresADashboardResourceCommand(t *testing.T) {
 	for _, command := range []string{"lovelace/config", "lovelace/config/save", "lovelace/dashboards/list"} {
 		if !catalog.Command(command).Valid() {
 			t.Errorf("control: %s is not valid", command)
+		}
+	}
+}
+
+// G1: no tool can declare the Supervisor's pass-through or a backup
+// command that reads the encryption key, deletes, restores or takes a
+// client's password, whatever its tier (ADR 0018, decision 2). The
+// argumentless backup and the backup list stay declarable.
+func TestNoToolDeclaresASupervisorPassThroughOrABackupSecret(t *testing.T) {
+	t.Parallel()
+	for _, command := range []string{
+		"supervisor/api", "supervisor/event", "supervisor/subscribe",
+		"backup/config/info", "backup/config/update", "backup/delete", "backup/restore",
+		"backup/can_decrypt_on_download", "backup/generate",
+	} {
+		for _, tier := range catalog.Tiers() {
+			if catalog.Command(command).ValidFor(tier) {
+				t.Errorf("%s is declarable by a tool of %s", command, tier)
+			}
+		}
+	}
+	for _, command := range []string{"backup/generate_with_automatic_settings", "backup/info"} {
+		if !catalog.Command(command).Valid() {
+			t.Errorf("control: %s is not declarable", command)
+		}
+	}
+}
+
+// G2: restarting Core is declarable by a tool of R3 and by no other tier;
+// stopping Core and every other service of the Never floor by none
+// (ADR 0018, decision 6).
+func TestOnlyAnR3ToolDeclaresRestartAndNoneDeclaresStop(t *testing.T) {
+	t.Parallel()
+	restart := catalog.Service("homeassistant", "restart")
+	for _, tier := range catalog.Tiers() {
+		if got := restart.ValidFor(tier); got != (tier == catalog.R3) {
+			t.Errorf("homeassistant.restart for a tool of %s: %t", tier, got)
+		}
+	}
+	if restart.Valid() {
+		t.Error("homeassistant.restart is valid without a tier")
+	}
+	for _, e := range []catalog.Endpoint{
+		catalog.Service("homeassistant", "stop"), catalog.Service("homeassistant", "reload_all"),
+		catalog.Service("HomeAssistant", "Restart"), catalog.Service("hassio", "addon_stop"),
+		catalog.Service("backup", "create"), catalog.Service("shell_command", "x"),
+	} {
+		for _, tier := range catalog.Tiers() {
+			if e.ValidFor(tier) {
+				t.Errorf("%s is declarable by a tool of %s", e, tier)
+			}
 		}
 	}
 }

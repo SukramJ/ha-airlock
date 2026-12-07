@@ -183,6 +183,10 @@ func TestEachClassAcceptsItsEffectsOnly(t *testing.T) {
 		{rules.Configure("helper"), []rules.Effect{rules.Ask, rules.Deny}},
 		{rules.Configure("area"), []rules.Effect{rules.Ask, rules.Deny}},
 		{rules.Class("configure:"), nil},
+		{rules.SystemBackup, []rules.Effect{rules.Ask, rules.Deny}},
+		{rules.SystemRestart, []rules.Effect{rules.Ask, rules.Deny}},
+		{rules.Class("system:"), nil},
+		{rules.Class("system:Backup"), nil},
 		{rules.Class("configure:Helper"), nil},
 		{rules.Class("write"), nil},
 	}
@@ -219,6 +223,46 @@ func TestARuleSetThatSkippedValidationStillCannotAllowConfigurationOrParkARead(t
 	}
 	if got := rules.Decide(set, local, rules.Control, none).Effect; got != rules.Deny {
 		t.Errorf("control under an unknown effect = %s, want deny", got)
+	}
+}
+
+// G5: a system action never runs on a rule alone (ADR 0018, decision 3).
+// A rule over one that allows is refused, and one that skipped validation
+// still asks; no match denies, a denial beside an approval denies, and a
+// rule over one selects nothing but all.
+func TestASystemRuleCannotAllow(t *testing.T) {
+	t.Parallel()
+	rule := func(effect rules.Effect, subject, except rules.Selector) rules.Rule {
+		return rules.Rule{ID: "s-" + string(effect), Name: "s", Enabled: true, Subject: subject, Except: except, Classes: []rules.Class{rules.SystemBackup}, Effect: effect}
+	}
+	all := rules.Selector{All: true}
+	if err := rules.Validate([]rules.Rule{rule(rules.Allow, all, rules.Selector{})}); err == nil {
+		t.Error("a rule that allows a backup is accepted")
+	}
+	if err := rules.Validate([]rules.Rule{rule(rules.Ask, all, rules.Selector{})}); err != nil {
+		t.Errorf("control: a rule that asks for a backup is refused: %v", err)
+	}
+	for name, sel := range map[string][2]rules.Selector{
+		"a domain":     {{Domains: []string{"backup"}}, {}},
+		"an exception": {all, {Domains: []string{"backup"}}},
+	} {
+		if err := rules.Validate([]rules.Rule{rule(rules.Ask, sel[0], sel[1])}); err == nil {
+			t.Errorf("%s over a system action is accepted", name)
+		}
+	}
+	none := []rules.Target{{Kind: rules.TargetNone}}
+	if got := rules.Decide([]rules.Rule{rule(rules.Allow, all, rules.Selector{})}, local, rules.SystemBackup, none).Effect; got != rules.Ask {
+		t.Errorf("a backup under an allow rule that skipped validation = %s, want ask", got)
+	}
+	if got := rules.Decide(nil, local, rules.SystemBackup, none); got.Effect != rules.Deny || !got.NoMatch {
+		t.Errorf("a backup under no rule = %+v, want denied as no match", got)
+	}
+	both := []rules.Rule{rule(rules.Ask, all, rules.Selector{}), rule(rules.Deny, all, rules.Selector{})}
+	if got := rules.Decide(both, local, rules.SystemBackup, none).Effect; got != rules.Deny {
+		t.Errorf("a backup under ask and deny = %s, want deny", got)
+	}
+	if got := rules.Decide(both[:1], local, rules.SystemRestart, none).Effect; got != rules.Deny {
+		t.Errorf("a restart under a rule for backups = %s, want deny", got)
 	}
 }
 

@@ -91,8 +91,34 @@ func (c Class) Kind() (string, bool) {
 	return kind, true
 }
 
+// systemPrefix starts the class of every kind of system action.
+const systemPrefix = "system:"
+
+// The system actions (ADR 0018, decision 3).
+const (
+	// SystemBackup is starting a backup of Home Assistant.
+	SystemBackup Class = systemPrefix + "backup"
+	// SystemRestart is restarting Home Assistant's Core.
+	SystemRestart Class = systemPrefix + "restart"
+)
+
+// System is the class of one kind of system action (ADR 0018).
+func System(kind string) Class { return Class(systemPrefix + kind) }
+
+// SystemKind returns the kind of system action a system class names.
+func (c Class) SystemKind() (string, bool) {
+	kind, ok := strings.CutPrefix(string(c), systemPrefix)
+	if !ok || !kindShape.MatchString(kind) {
+		return "", false
+	}
+	return kind, true
+}
+
 func (c Class) valid() bool {
 	if c == Read || c == Diagnose || c == Control {
+		return true
+	}
+	if _, ok := c.SystemKind(); ok {
 		return true
 	}
 	_, ok := c.Kind()
@@ -100,8 +126,9 @@ func (c Class) valid() bool {
 }
 
 // Accepts says whether a rule governing the class may have the effect.
-// Reads take allow or deny, control takes all three, configuration takes
-// ask or deny: it is never changed without an approval (ADR 0006).
+// Reads take allow or deny, control takes all three, configuration and a
+// system action take ask or deny: neither runs without an approval
+// (ADR 0006, ADR 0018).
 func (c Class) Accepts(e Effect) bool {
 	switch {
 	case !e.valid():
@@ -110,6 +137,9 @@ func (c Class) Accepts(e Effect) bool {
 		return e != Ask
 	case c == Control:
 		return true
+	}
+	if _, ok := c.SystemKind(); ok {
+		return e != Allow
 	}
 	if _, ok := c.Kind(); ok {
 		return e != Allow
@@ -594,6 +624,11 @@ func validateRule(r *Rule) error {
 		}
 		if !class.Accepts(r.Effect) {
 			return fmt.Errorf("class %s does not accept the effect %s", class, r.Effect)
+		}
+		// A system action has no subject to select (ADR 0018, decision
+		// 3): a rule over one is about all, with no exception.
+		if _, ok := class.SystemKind(); ok && (!r.Subject.All || !r.Except.empty()) {
+			return fmt.Errorf("class %s has no subject to select: the subject is all, with no exception", class)
 		}
 	}
 	if err := validateClients(r.Clients); err != nil {

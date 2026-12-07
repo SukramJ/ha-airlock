@@ -21,9 +21,34 @@ import (
 // refused with the writes: its first call in a run imports a resources key
 // from the default dashboard's configuration
 // (components/lovelace/websocket.py:109-111, resources.py:97-130
-// @7cabde12812; ADR 0017, decision 7). A floor, not the whole Never list
-// as commands.
-var neverCommands = []string{"auth/", "config/auth/", "config/auth_provider/", "lovelace/resources"}
+// @7cabde12812; ADR 0017, decision 7). Further the Supervisor's commands,
+// whose supervisor/api passes any Supervisor endpoint and method on under
+// Core's identity (components/hassio/const.py:78,
+// websocket_api.py:111-155 @7cabde12812), and the backup commands that
+// read or change the encryption key (backup/config/info answers it in
+// clear, measured; backup/config/update, components/backup/websocket.py:358,
+// :388), delete a backup (:135), restore one, which writes back the
+// configuration directory with .storage/auth* (:161), or test a key on
+// one (:199) (ADR 0018, decision 2). A floor, not the whole Never list as
+// commands.
+var neverCommands = []string{
+	"auth/", "config/auth/", "config/auth_provider/", "lovelace/resources",
+	"supervisor/", "backup/config", "backup/delete", "backup/restore", "backup/can_decrypt_on_download",
+}
+
+// neverExact are commands on the floor that share their prefix with one
+// that is not: backup/generate takes a password from the client
+// (components/backup/websocket.py:233-241 @7cabde12812), while
+// backup/generate_with_automatic_settings takes none (:268) and is
+// declarable (ADR 0018, decisions 2 and 5).
+var neverExact = []string{"backup/generate"}
+
+// systemServices are the services on the Never floor that one tool of
+// tier R3 may still declare, and no tool of another tier: restarting
+// Core (ADR 0018, decision 6). content.NeverService keeps refusing it in
+// configuration that acts, so a script or an automation still cannot
+// restart Home Assistant.
+var systemServices = []string{"homeassistant.restart"}
 
 // Endpoint is one thing a tool may send Home Assistant: a WebSocket
 // command, one service through call_service, or a REST method on a path.
@@ -135,7 +160,7 @@ func (e Endpoint) Valid() bool {
 				return false
 			}
 		}
-		return e.command != "" && e.command != serviceCommand
+		return e.command != "" && e.command != serviceCommand && !slices.Contains(neverExact, e.command)
 	case endpointService:
 		if content.NeverService(e.domain + "." + e.service) {
 			return false
@@ -153,6 +178,23 @@ func (e Endpoint) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// ValidFor reports whether a tool of the tier may declare the endpoint:
+// every valid endpoint, and for a tool of R3 also exactly a service of
+// systemServices (ADR 0018, decision 6). The gate confines a tool by it.
+func (e Endpoint) ValidFor(tier Tier) bool {
+	if e.Valid() {
+		return true
+	}
+	return tier == R3 && e.kind == endpointService && SystemService(e.domain, e.service)
+}
+
+// SystemService reports whether domain.service is a service of
+// systemServices: one that acts on Home Assistant as a whole, names no
+// entity and is sent with no data (ADR 0018, decision 6).
+func SystemService(domain, service string) bool {
+	return slices.Contains(systemServices, domain+"."+service)
 }
 
 // Undo says whether the endpoint is for taking a change back only.

@@ -112,9 +112,11 @@ Apply is refused, and nothing changes, when
   set are refused;
 - a rule is one the engine does not run: no or a repeated `id`, an empty
   `name`, an effect a class does not accept (`read` and `diagnose` take
-  `allow` or `deny`, `control` all three, `configure:<kind>` `ask` or
-  `deny`), a subject that names nothing, an `except` of `all`, or clients
-  that name both a profile and a client;
+  `allow` or `deny`, `control` all three, `configure:<kind>` and
+  `system:<kind>` `ask` or `deny`), a subject that names nothing, an
+  `except` of `all`, a rule over a `system:<kind>` class whose subject is
+  not `all` or that has an `except`, or clients that name both a profile
+  and a client;
 - the rules changed since the page read them, for example on another page;
 - the draft loosens the rules and does not carry what its check answered
   against the rules in force, or carries another value;
@@ -126,8 +128,9 @@ applied is not kept as typed.
 
 ## How a call is decided
 
-Every tool has an action class: `read`, `diagnose`, `control` or
-`configure:<kind>` (`docs/tools.md` lists them). A rule counts for a call
+Every tool has an action class: `read`, `diagnose`, `control`,
+`configure:<kind>` or, for a system action, `system:<kind>`
+(`system:backup`, `system:restart`; `docs/tools.md` lists the tools). A rule counts for a call
 when it is enabled, applies to the client (all clients, a profile, or one
 client), governs the tool's class, and its `subject` selects what the call
 is about while its `except` does not.
@@ -214,6 +217,10 @@ is about while its `except` does not.
   class is the one Home Assistant shows; a cover or a valve without a
   class is decided by your rules alone. No tool controls a lock or an
   alarm panel.
+- A system action (tier R3, a `system:<kind>` class, ADR 0018) for a
+  client of the remote profile, whatever a rule says; for a local client
+  it always waits for an approval, as a change of configuration does. A
+  rule over it is about the whole system: its subject is `all`.
 - What the catalogue does not have: "allow everything" allows the tools
   in `docs/tools.md`, nothing more.
 
