@@ -256,6 +256,23 @@ Admin token over Core's WebSocket (`.measure/ws`), before any code.
   SSH App key `ha-airlock-measure` renewed (private half in this
   session's scratchpad).
 
+## 6b. Measured after PR 0 (2026-12-07, test instance, App 0.56.4-dev)
+
+- **M0 after PR 0.** After the update the App logged `the supervisor is
+  reached way=socket`, then `home assistant user is ready
+  created=false` and no `own cannot be told apart`: the container has
+  `SUPERVISOR_SOCKET` (U5's open half settled), and `/core/info` and
+  `/addons/self/info` were answered over the socket. Control: the
+  served tests' bite — with the socket branch removed the same requests
+  go to the host and fail (`no such host`); the log line says `tcp`
+  where no socket is named. Not exercised on the instance: the proxy's
+  WebSocket over the socket (the credential existed, so provisioning
+  did not dial it) — **unverified** there, carried by
+  `TestProvisionReachesTheSupervisorOverItsSocket` against the stand-in
+  only. Logs read through Core's `/api/hassio/addons/<slug>/logs` with
+  the admin token (the `supervisor/api` pass-through answers text with
+  `unknown_error`).
+
 ## 7. Risks and unverified
 
 - U1 decides before PR 3: if retention deletes, the approval says so.
