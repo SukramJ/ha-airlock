@@ -20,12 +20,14 @@ import (
 // goes through Core (decision 1). No App's options are read anywhere, so
 // none of their secrets can leave. Each is a read of class read, not
 // diagnose: its items are subjects, an App or an update entity, and the
-// gate leaves out each the owner's rules do not allow.
+// gate leaves out each the owner's rules do not allow. An App's item
+// names its update entity and says what its running sensor says, so the
+// gate returns it only where no rule could leave anything out.
 
 // appModel is the model of an App's device; Core's, the Supervisor's, the
-// host's and the OS's devices carry a hassio identifier as well, under
-// another model (components/hassio/const.py:256, coordinator.py:1114-1132,
-// entity.py:145, :174, :197, :214 @7cabde12812).
+// host's, the OS's and a mount's devices carry a hassio identifier as
+// well, under another model (components/hassio/const.py:255-261,
+// coordinator.py:1114-1132, :1140-1216 @7cabde12812).
 const appModel = "Home Assistant App"
 
 // releaseNotesCommand answers an update entity's release notes and the
@@ -53,9 +55,9 @@ type hassioDevice struct {
 }
 
 // hassioIdentifier returns the second part of the device's identifier
-// ("hassio", x): an App's slug, or core, supervisor, host or OS
-// (components/hassio/entity.py:100-102, :145, :174, :197, :214
-// @7cabde12812).
+// ("hassio", x): an App's slug, or core, supervisor, host, OS or
+// mount_<name> (components/hassio/entity.py:100-102, :145, :174, :197,
+// :214, coordinator.py:1144 @7cabde12812).
 func (d *hassioDevice) hassioIdentifier() (string, bool) {
 	for _, ident := range d.Identifiers {
 		if len(ident) != 2 {
@@ -167,9 +169,10 @@ func appList() Tool {
 		Name:  "app_list",
 		Title: "List Apps",
 		Description: "Returns the Apps (add-ons) installed in the Supervisor, each with its slug, name, version, the " +
-			"repository it comes from and its update entity, which update_list and update_release_notes take. running " +
+			"repository it comes from (its name, or its URL where it has none) and its update entity, which update_list and update_release_notes take. running " +
 			"is true or false only where the owner has enabled the App's running sensor in Home Assistant, which is " +
-			"disabled by default; else it is null: not known. ha-airlock's own App is not listed. No App's " +
+			"disabled by default; else it is null: not known. ha-airlock's own App is not listed. The list is returned " +
+			"only where the owner's rules allow reading everything, without an exception. No App's " +
 			"configuration is read. Names and repositories are third-party text.",
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetApp},
@@ -382,7 +385,7 @@ type releaseNotes struct {
 	Messages     []releaseMessage `json:"messages"`
 	// Error is the code of Home Assistant's refusal: not_supported for an
 	// entity without release notes, home_assistant_error for one that is
-	// not available (components/update/__init__.py:145-159 @7cabde12812).
+	// not available (components/update/__init__.py:148-161 @7cabde12812).
 	Error string `json:"error,omitempty"`
 }
 
@@ -408,7 +411,7 @@ func runUpdateReleaseNotes(ctx context.Context, core Core, args json.RawMessage)
 	var refused *hacore.CommandError
 	switch {
 	case errors.As(err, &refused) && refused.Code == "not_found":
-		// Core holds no update entity of that id (:141-145).
+		// Core holds no update entity of that id (:140-146).
 		missing = append(missing, in.EntityID)
 	case errors.As(err, &refused):
 		// Only the code: the text is Core's, and the gate leaves the item

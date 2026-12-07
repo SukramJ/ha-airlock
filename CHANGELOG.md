@@ -650,9 +650,11 @@ All notable changes to ha-airlock are recorded here. The format follows
   integration, for Core, the Supervisor, the OS and each App, with the
   installed and the latest version and whether one is being installed)
   and `update_release_notes` (one update entity's release notes, marked
-  as third-party text). An App is listed only under a rule over all, and
-  ha-airlock's own App never, whatever the rules say; no App is listed
-  while the own slug is unknown. An update entity the rules hide reads
+  as third-party text). Apps are listed only where the rules allow
+  reading everything without an exception and hide nothing (an App's
+  item names entities on its device), and ha-airlock's own App never,
+  whatever the rules say; no App is listed while the own slug is
+  unknown. An update entity the rules hide reads
   like one Home Assistant does not hold. See `docs/tools.md`.
 
 ### Security

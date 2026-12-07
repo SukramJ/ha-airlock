@@ -14,6 +14,8 @@ import (
 const (
 	readTheKitchen = `{"id":"kitchen","name":"Kitchen","enabled":true,"clients":{},"subject":{"entities":["light.kitchen"]},` +
 		`"except":{},"classes":["read"],"effect":"allow"}`
+	readAllButTheKitchen = `{"id":"all-but","name":"All but","enabled":true,"clients":{},"subject":{"all":true},` +
+		`"except":{"entities":["light.kitchen"]},"classes":["read"],"effect":"allow"}`
 	hideSambaUpdate = `{"id":"hide-samba","name":"Hide","enabled":true,"clients":{},"subject":{"entities":["update.core_samba_update"]},` +
 		`"except":{},"classes":["read"],"effect":"deny"}`
 )
@@ -36,8 +38,9 @@ func startAppServer(t *testing.T) *running {
 	return r
 }
 
-// On the server as main builds it, app_list holds the Apps a rule over all
-// opens to reads, never ha-airlock's own; update_list and
+// On the server as main builds it, app_list holds the Apps only where a
+// rule over all opens reads and nothing is left out, never ha-airlock's
+// own; update_list and
 // update_release_notes are decided over the update entity, and an entity
 // the rules hide reads like one Home Assistant does not hold.
 func TestServedAppReadsHoldNotTheOwnAppAndFollowTheRules(t *testing.T) {
@@ -75,6 +78,19 @@ func TestServedAppReadsHoldNotTheOwnAppAndFollowTheRules(t *testing.T) {
 	if !strings.Contains(hidden, `"missing":["update.core_samba_update"]`) || strings.Contains(hidden, "12.4.0") ||
 		strings.Replace(absent, "update.nowhere", "update.core_samba_update", 1) != hidden {
 		t.Errorf("a hidden update reads unlike one Home Assistant does not hold:\n%s\n%s", hidden, absent)
+	}
+
+	// An App's item names its update entity and its running sensor: where
+	// a rule hides one, or a rule over all leaves something out, no App
+	// is listed.
+	text, isError = r.callToolWith(t, accessToken, "app_list", map[string]any{})
+	if isError || !strings.Contains(text, `"apps":[]`) {
+		t.Errorf("app_list with the Samba update hidden: %s", text)
+	}
+	r.setRules(t, readAllButTheKitchen)
+	text, isError = r.callToolWith(t, accessToken, "app_list", map[string]any{})
+	if isError || !strings.Contains(text, `"apps":[]`) {
+		t.Errorf("app_list under a rule over all with an exception: %s", text)
 	}
 
 	r.setRules(t, readTheKitchen)

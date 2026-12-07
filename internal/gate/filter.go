@@ -103,6 +103,13 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 				d = rules.Decision{Effect: rules.Deny}
 			case err != nil:
 				return filtered{}, unresolvedItems(err)
+			case target.Kind == rules.TargetApp:
+				// An App's item says what entities on its device say, its
+				// update entity and its running sensor, which a rule can
+				// hide; and no selector reaches an App, so an exception
+				// would not leave one out. It is returned only where
+				// nothing could be left out.
+				d = rules.Unfiltered(set, caller, tool.Class)
 			default:
 				d = itemDecision(set, caller, tool.Class, target, shape.Registered)
 			}

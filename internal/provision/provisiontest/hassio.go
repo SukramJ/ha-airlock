@@ -138,9 +138,10 @@ func (hs *Hassio) entries() []map[string]any {
 	return out
 }
 
-// update is the state of an update entity: on where the latest version
-// is another than the installed one (components/update/entity.py:342-357
-// @7cabde12812).
+// update is the state of an update entity. Core sets on where the latest
+// version is newer than the installed one and not skipped
+// (components/update/entity.py:324-355 @7cabde12812); the stand-in, which
+// skips nothing, sets on where the two differ.
 func update(id, title, installed, latest string) map[string]any {
 	state := "off"
 	if !strings.EqualFold(installed, latest) {
