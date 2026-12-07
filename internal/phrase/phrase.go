@@ -62,6 +62,9 @@ type Form int
 // open, as Core's position of a cover or a valve is (ADR 0010).
 // SetTemperature names an entity and a Temperature, SetMode an entity and a
 // Mode, SetSpeed and SetHumidity an entity and a Percent (ADR 0011).
+// StartBackup names nothing: a backup with the settings stored in Home
+// Assistant, whose retention may remove older automatic backups, reported
+// when it starts (ADR 0018, decision 5).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -82,6 +85,7 @@ const (
 	SetMode
 	SetSpeed
 	SetHumidity
+	StartBackup
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -252,6 +256,9 @@ func (s Sentence) english() string {
 		return "Set " + s.Object + " to " + s.Value.In(English) + " speed"
 	case SetHumidity:
 		return "Set " + s.Object + " to " + s.Value.In(English) + " humidity"
+	case StartBackup:
+		return "Start a backup with the settings stored in Home Assistant. Under their retention it may remove " +
+			"older automatic backups; it is reported when it starts, not when it finishes"
 	}
 	return ""
 }
@@ -299,6 +306,9 @@ func (s Sentence) german() string {
 		return s.Object + " auf " + s.Value.In(German) + " Geschwindigkeit stellen"
 	case SetHumidity:
 		return s.Object + " auf " + s.Value.In(German) + " Luftfeuchtigkeit stellen"
+	case StartBackup:
+		return "Ein Backup mit den in Home Assistant gespeicherten Einstellungen starten. Nach deren " +
+			"Aufbewahrungsregel kann es ältere automatische Backups entfernen; gemeldet wird der Start, nicht das Ende"
 	}
 	return ""
 }

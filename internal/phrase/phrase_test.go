@@ -48,6 +48,13 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 		{phrase.Sentence{Form: phrase.Close, Object: "valve.t"}, "Close valve.t", "valve.t schließen"},
 		{phrase.Sentence{Form: phrase.Stop, Object: "cover.t"}, "Stop cover.t", "cover.t anhalten"},
 		{
+			phrase.Sentence{Form: phrase.StartBackup},
+			"Start a backup with the settings stored in Home Assistant. Under their retention it may remove " +
+				"older automatic backups; it is reported when it starts, not when it finishes",
+			"Ein Backup mit den in Home Assistant gespeicherten Einstellungen starten. Nach deren " +
+				"Aufbewahrungsregel kann es ältere automatische Backups entfernen; gemeldet wird der Start, nicht das Ende",
+		},
+		{
 			phrase.Sentence{Form: phrase.SetOpen, Object: "cover.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
 			"Set cover.t to 40% open", "cover.t auf 40\u00a0% offen stellen",
 		},

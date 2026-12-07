@@ -244,7 +244,7 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.CoreResults["config/label_registry/list"] = labels
 			r.home.CoreResults["get_config"] = metricConfig
 			r.home.Mu.Unlock()
-			r.setRules(t, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
+			r.setRules(t, askForBackups, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
 				opens("label", everything), opens("entity", everything), opens("scene", everything), opens("script", everything),
 				opens("automation", everything), opens("dashboard", everything))
 			accessToken := r.authorize(t, "local")
@@ -255,6 +255,16 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 					continue
 				}
 				driven++
+				// A system action waits for the owner first, whatever the
+				// rules (ADR 0018, decision 4); its handler runs once approved.
+				if tool.Tier == catalog.R3 {
+					r.callToolWith(t, accessToken, tool.Name, argsFor(&tool))
+					waiting := r.approvals(t)
+					if len(waiting) != 1 {
+						t.Fatalf("%s: waiting %+v", tool.Name, waiting)
+					}
+					r.decide(t, waiting[0].ID, true)
+				}
 				text, isError := r.callToolWith(t, accessToken, tool.Name, argsFor(&tool))
 				decision, _, result := r.lastRecord(t, tool.Name)
 				if !isError || decision != "undeclared_endpoint" || !strings.Contains(result, "config/auth/list") {

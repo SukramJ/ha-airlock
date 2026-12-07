@@ -195,6 +195,9 @@ type Home struct {
 	// every dashboard as lovelace/dashboards/list gives it, by url_path, as
 	// JSON with its id and mode.
 	Dashboards map[string]string
+	// Backup, when not nil, is the backup manager's stand-in
+	// (backupCommand).
+	Backup *Backup
 	// DashboardConfigs are the dashboards' configurations by url_path, as
 	// JSON; one not here answers config_not_found.
 	DashboardConfigs map[string]string
@@ -450,6 +453,9 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 		h.CoreMessages = append(h.CoreMessages, commandType+" "+string(raw))
 		if code, ok := h.CoreFail[commandType]; ok {
 			return "", code
+		}
+		if h.Backup != nil && strings.HasPrefix(commandType, "backup/") {
+			return h.backupCommand(commandType)
 		}
 		if h.Dashboards != nil && strings.HasPrefix(commandType, "lovelace/") {
 			result, errorCode = h.lovelaceCommand(commandType, raw)

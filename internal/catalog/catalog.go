@@ -425,6 +425,7 @@ func All() []Tool {
 		entitiesList(),
 		statesGet(),
 	}
+	tools = append(tools, systemTools()...)
 	tools = append(tools, controlTools()...)
 	tools = append(tools, helperTools()...)
 	tools = append(tools, registryTools()...)
