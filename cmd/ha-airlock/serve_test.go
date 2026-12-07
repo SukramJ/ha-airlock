@@ -35,6 +35,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
+	"github.com/SukramJ/ha-airlock/internal/supervisor"
 	"github.com/SukramJ/ha-airlock/internal/watch"
 )
 
@@ -157,8 +158,7 @@ func launch(t *testing.T, spec launchSpec) *running {
 	}
 	listening := make(chan map[string]net.Addr, 1)
 	env := environment{
-		supervisorURL:   home.Supervisor.URL,
-		supervisorToken: provisiontest.SupervisorToken,
+		supervisorAPI:   supervisor.API{URL: home.Supervisor.URL, Token: provisiontest.SupervisorToken},
 		coreHost:        "127.0.0.1",
 		dataDir:         r.dataDir,
 		configDir:       r.configDir,

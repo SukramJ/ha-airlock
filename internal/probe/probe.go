@@ -17,10 +17,10 @@ import (
 	"net"
 	"net/http"
 	"strconv"
-	"strings"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/hacore"
+	"github.com/SukramJ/ha-airlock/internal/supervisor"
 )
 
 // Outcome is the verdict on one check.
@@ -72,11 +72,8 @@ func (r Report) OK() bool {
 
 // Config is what a Prober needs to know about its surroundings.
 type Config struct {
-	// SupervisorURL is the base URL of the Supervisor API, without a
-	// trailing slash.
-	SupervisorURL string
-	// SupervisorToken is the token the Supervisor issued to this App.
-	SupervisorToken string
+	// Supervisor is the way to the Supervisor's API.
+	Supervisor supervisor.API
 	// CoreHost is the name under which Core is reached directly. The port
 	// and the scheme are not configured; they are read from the Supervisor.
 	CoreHost string
@@ -87,15 +84,17 @@ type Config struct {
 
 // Prober runs the checks.
 type Prober struct {
-	cfg    Config
-	client *http.Client
+	cfg Config
+	// supervisor reaches the Supervisor's API, client Core directly.
+	supervisor, client *http.Client
 }
 
 // New returns a Prober. Redirects are not followed, so every status reported
 // is the one the probed endpoint itself gave.
 func New(cfg Config) *Prober {
 	return &Prober{
-		cfg: cfg,
+		cfg:        cfg,
+		supervisor: cfg.Supervisor.Client(cfg.Timeout),
 		client: &http.Client{
 			Timeout: cfg.Timeout,
 			CheckRedirect: func(*http.Request, []*http.Request) error {
@@ -130,8 +129,8 @@ func (p *Prober) Run(ctx context.Context) Report {
 	info, infoResult := p.coreInfo(ctx)
 	add(infoResult)
 
-	add(p.expectStatus(ctx, CheckCoreProxy,
-		p.cfg.SupervisorURL+"/core/api/config", p.cfg.SupervisorToken, http.StatusOK))
+	add(p.expectStatus(ctx, CheckCoreProxy, p.supervisor, p.cfg.Supervisor.Authorize,
+		p.cfg.Supervisor.URL+"/core/api/config", http.StatusOK))
 
 	add(p.proxyIdentity(ctx))
 
@@ -151,7 +150,7 @@ func (p *Prober) Run(ctx context.Context) Report {
 	direct := scheme + "://" + net.JoinHostPort(p.cfg.CoreHost, strconv.Itoa(info.Data.Port)) + "/api/"
 	// No credential on purpose: Core answering 401 proves both that the
 	// container reaches it and that it is Core's own auth that answers.
-	add(p.expectStatus(ctx, CheckCoreDirect, direct, "", http.StatusUnauthorized))
+	add(p.expectStatus(ctx, CheckCoreDirect, p.client, func(*http.Request) {}, direct, http.StatusUnauthorized))
 
 	return report
 }
@@ -161,7 +160,7 @@ func (p *Prober) coreInfo(ctx context.Context) (coreInfo, Result) {
 	var info coreInfo
 	res := Result{Check: CheckCoreInfo}
 
-	body, status, err := p.get(ctx, p.cfg.SupervisorURL+"/core/info", p.cfg.SupervisorToken)
+	body, status, err := p.get(ctx, p.supervisor, p.cfg.Supervisor.Authorize, p.cfg.Supervisor.URL+"/core/info")
 	res.Status = status
 	if err != nil {
 		res.Outcome = OutcomeUnreachable
@@ -197,8 +196,9 @@ func (p *Prober) proxyIdentity(ctx context.Context) Result {
 	defer cancel()
 
 	// The proxy's WebSocket lives beside its HTTP API, under the ws scheme.
-	url := "ws" + strings.TrimPrefix(p.cfg.SupervisorURL, "http") + "/core/websocket"
-	conn, err := hacore.Dial(ctx, url, p.cfg.SupervisorToken)
+	// Over the socket the proxy awaits one auth frame and ignores its
+	// content (supervisor@0097bc7 supervisor/api/proxy.py:377-381).
+	conn, err := hacore.DialVia(ctx, p.cfg.Supervisor.NetDial(), p.cfg.Supervisor.WebSocketURL("/core/websocket"), p.cfg.Supervisor.Token)
 	if err != nil {
 		res.Outcome = OutcomeUnreachable
 		if errors.Is(err, hacore.ErrAuthInvalid) {
@@ -225,9 +225,9 @@ func (p *Prober) proxyIdentity(ctx context.Context) Result {
 }
 
 // expectStatus requests url and compares the status with want.
-func (p *Prober) expectStatus(ctx context.Context, check, url, token string, want int) Result {
+func (p *Prober) expectStatus(ctx context.Context, check string, client *http.Client, authorize func(*http.Request), url string, want int) Result {
 	res := Result{Check: check}
-	_, status, err := p.get(ctx, url, token)
+	_, status, err := p.get(ctx, client, authorize, url)
 	res.Status = status
 	switch {
 	case err != nil:
@@ -246,16 +246,14 @@ func (p *Prober) expectStatus(ctx context.Context, check, url, token string, wan
 // fields of one small document.
 const maxBody = 1 << 20
 
-// get performs one GET. An empty token sends no Authorization header.
-func (p *Prober) get(ctx context.Context, url, token string) (body []byte, status int, err error) {
+// get performs one GET with client; authorize sets its credential, if any.
+func (p *Prober) get(ctx context.Context, client *http.Client, authorize func(*http.Request), url string) (body []byte, status int, err error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, http.NoBody)
 	if err != nil {
 		return nil, 0, fmt.Errorf("build request: %w", err)
 	}
-	if token != "" {
-		req.Header.Set("Authorization", "Bearer "+token)
-	}
-	resp, err := p.client.Do(req)
+	authorize(req)
+	resp, err := client.Do(req)
 	if err != nil {
 		return nil, 0, fmt.Errorf("request: %w", err)
 	}

@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/provision"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
+	"github.com/SukramJ/ha-airlock/internal/supervisor"
 )
 
 // auditLines counts the lines of a server's audit log.
@@ -30,10 +31,9 @@ func auditLines(t *testing.T, r *running) int {
 // and stand-in Home Assistant.
 func provisionBeside(r *running) (code int, log string) {
 	env := environment{
-		supervisorURL:   r.home.Supervisor.URL,
-		supervisorToken: provisiontest.SupervisorToken,
-		coreHost:        "127.0.0.1",
-		dataDir:         r.dataDir,
+		supervisorAPI: supervisor.API{URL: r.home.Supervisor.URL, Token: provisiontest.SupervisorToken},
+		coreHost:      "127.0.0.1",
+		dataDir:       r.dataDir,
 	}
 	var out bytes.Buffer
 	code = run(context.Background(), []string{"provision"}, env, &out)

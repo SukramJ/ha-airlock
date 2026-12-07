@@ -8,6 +8,8 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-07 | ADR 0018 PR 0 | No token on the Supervisor's socket (the socket is the identity, `security.py:349-360`); the proxy's auth frame still carries the token where one is set (content ignored, `proxy.py:377-381`); a socket that fails is an error, no fall-back to TCP | by default (recommendation) | [adr0018-system-actions-plan](./adr0018-system-actions-plan.md) D9 |
+| 2026-12-07 | ADR 0018 PR 0 | One `supervisor.API` (URL, token, socket) carried by probe, provision and serve; `hacore.DialVia` takes the socket dial; Core itself is still dialled directly | by default (recommendation) | [adr0018-system-actions-plan](./adr0018-system-actions-plan.md) D9 |
 | 2026-12-07 | ADR 0018 | D2 narrowed after Fable's read: `hassio/` off the Never floor (it holds only Core's update commands, not a pass-through); `supervisor/` stays | owner chose | [adr0018-system-actions-plan](./adr0018-system-actions-plan.md) D2 |
 | 2026-12-06 | ADR 0018 measured | M3: a restart that runs never answers (Core closes the connection); `core_restart` records it `outcome_unknown` under ADR 0016 and the approval says so; a refusal over an invalid configuration is an error result; no declared `check_config` before it (Core checks, `services.py:154-171`) | by default (recommendation) | [adr0018-system-actions-plan](./adr0018-system-actions-plan.md) §6a |
 | 2026-12-06 | ADR 0018 | D1: R3 goes through Core as ha-airlock's own user over the confined connection; `hassio_role` stays `default` (departs from `CONCEPT.md` §9, manager as the smallest R3 role) | owner chose | [adr0018-system-actions-plan](./adr0018-system-actions-plan.md) D1 |

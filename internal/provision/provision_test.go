@@ -18,6 +18,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/provision"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
+	"github.com/SukramJ/ha-airlock/internal/supervisor"
 )
 
 const (
@@ -48,12 +49,11 @@ func newSetup(t *testing.T, h *provisiontest.Home) setup {
 		auditPath: auditPath,
 		log:       &logBuf,
 		cfg: provision.Config{
-			ProxyURL:        h.ProxyURL(),
-			SupervisorToken: supervisorToken,
-			CoreURL:         h.Core.URL,
-			CredentialPath:  filepath.Join(dir, "core-credential.json"),
-			Audit:           auditLog,
-			Logger:          slog.New(slog.NewTextHandler(&logBuf, nil)),
+			Supervisor:     supervisor.API{URL: h.Supervisor.URL, Token: supervisorToken},
+			CoreURL:        h.Core.URL,
+			CredentialPath: filepath.Join(dir, "core-credential.json"),
+			Audit:          auditLog,
+			Logger:         slog.New(slog.NewTextHandler(&logBuf, nil)),
 		},
 	}
 }

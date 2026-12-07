@@ -38,6 +38,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/datafile"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
+	"github.com/SukramJ/ha-airlock/internal/supervisor"
 )
 
 const (
@@ -85,10 +86,9 @@ type Credential struct {
 
 // Config is what provisioning needs.
 type Config struct {
-	// ProxyURL is the WebSocket URL of the Supervisor's proxy to Core.
-	ProxyURL string
-	// SupervisorToken authenticates against the proxy.
-	SupervisorToken string
+	// Supervisor is the way to the Supervisor's API, whose proxy to Core
+	// acts as the Supervisor's own user.
+	Supervisor supervisor.API
 	// CoreURL is Core's own base URL, without a trailing slash.
 	CoreURL string
 	// CredentialPath is the file the credential is kept in.
@@ -138,7 +138,7 @@ func Ensure(ctx context.Context, cfg Config) (cred Credential, created bool, err
 // intent and its outcome; or, when the log refused the outcome, an intent
 // that the next start closes as unknown.
 func provisionUser(ctx context.Context, cfg Config, core *coreAuth) (Credential, error) {
-	proxy, err := hacore.Dial(ctx, cfg.ProxyURL, cfg.SupervisorToken)
+	proxy, err := hacore.DialVia(ctx, cfg.Supervisor.NetDial(), cfg.Supervisor.WebSocketURL("/core/websocket"), cfg.Supervisor.Token)
 	if err != nil {
 		return Credential{}, refused(ctx, cfg.Audit, fmt.Errorf("provision: %w", err))
 	}

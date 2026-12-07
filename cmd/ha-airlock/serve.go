@@ -214,8 +214,8 @@ func policyFiles(configDir, dataDir string) []panel.Notice {
 // user, then serves the sidebar page to the Supervisor and, if a public URL
 // is configured, the authorization server and the MCP endpoint.
 func runServe(ctx context.Context, env environment, logger *slog.Logger) int {
-	if env.supervisorToken == "" {
-		logger.ErrorContext(ctx, "SUPERVISOR_TOKEN is not set; the server runs inside the App container")
+	if !env.supervisorAPI.Reachable() {
+		logger.ErrorContext(ctx, "neither SUPERVISOR_SOCKET nor SUPERVISOR_TOKEN is set; the server runs inside the App container")
 		return exitUsage
 	}
 	app, err := newApp(ctx, env, logger)
@@ -345,7 +345,8 @@ func unconfirmLeftOpen(ctx context.Context, auditLog *audit.Log, journal *change
 // the data directory is opened, written or swept above audit.Open, so a
 // second process on the same directory stops there and touches nothing.
 func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, error) {
-	coreURL, err := supervisor.CoreURL(ctx, env.supervisorURL, env.supervisorToken, env.coreHost)
+	logger.InfoContext(ctx, "the supervisor is reached", slog.String("way", env.supervisorAPI.Way()))
+	coreURL, err := supervisor.CoreURL(ctx, env.supervisorAPI, env.coreHost)
 	if err != nil {
 		return nil, fmt.Errorf("learn where Core listens: %w", err)
 	}
@@ -369,12 +370,11 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	}
 
 	cred, created, err := provision.Ensure(ctx, provision.Config{
-		ProxyURL:        "ws" + strings.TrimPrefix(env.supervisorURL, "http") + "/core/websocket",
-		SupervisorToken: env.supervisorToken,
-		CoreURL:         coreURL,
-		CredentialPath:  filepath.Join(env.dataDir, "core-credential.json"),
-		Audit:           auditLog,
-		Logger:          logger,
+		Supervisor:     env.supervisorAPI,
+		CoreURL:        coreURL,
+		CredentialPath: filepath.Join(env.dataDir, "core-credential.json"),
+		Audit:          auditLog,
+		Logger:         logger,
 	})
 	if err != nil {
 		return nil, fmt.Errorf("provision the Home Assistant user: %w", err)
@@ -387,7 +387,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	}
 	// Without the App's slug its own entities cannot be told apart; the
 	// gate then controls and configures nothing, and the server runs on.
-	slug, err := supervisor.AppSlug(ctx, env.supervisorURL, env.supervisorToken)
+	slug, err := supervisor.AppSlug(ctx, env.supervisorAPI)
 	if err != nil {
 		logger.ErrorContext(ctx, "no entity is controlled or configured: the App's own cannot be told apart", slog.Any("reason", err))
 	}

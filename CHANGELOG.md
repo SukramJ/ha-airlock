@@ -882,6 +882,12 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- ha-airlock reaches the Supervisor over the Unix socket the Supervisor
+  mounts into the App's container (`SUPERVISOR_SOCKET`), sending no token
+  there, and over TCP with `SUPERVISOR_TOKEN` only where no socket is
+  named: the Supervisor deprecates an App's TCP API calls. The start logs
+  the way taken (`way=socket` or `way=tcp`); without either the commands
+  stop with a usage error (0.56.4-dev).
 - The audit log's `outcome_unknown` is appended by the server when a
   write's answer is lost, not only at a start; the reason names the
   cause, such as "the server is stopping". `error:` now means Home
