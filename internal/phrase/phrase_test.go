@@ -55,6 +55,14 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 				"Aufbewahrungsregel kann es ältere automatische Backups entfernen; gemeldet wird der Start, nicht das Ende",
 		},
 		{
+			phrase.Sentence{Form: phrase.RestartCore},
+			"Restart Home Assistant Core. Until it is back, every automation stops and ha-airlock cannot reach " +
+				"Home Assistant; a restart that runs gives no answer, so its outcome is recorded as unknown",
+			"Home Assistant Core neu starten. Bis er zurück ist, halten alle Automationen an und ha-airlock " +
+				"erreicht Home Assistant nicht; ein Neustart, der läuft, antwortet nicht, daher wird sein Ergebnis als " +
+				"unbekannt verzeichnet",
+		},
+		{
 			phrase.Sentence{Form: phrase.SetOpen, Object: "cover.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
 			"Set cover.t to 40% open", "cover.t auf 40\u00a0% offen stellen",
 		},

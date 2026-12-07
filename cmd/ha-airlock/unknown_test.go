@@ -310,9 +310,9 @@ func unknownArgs(tool *catalog.Tool) map[string]any {
 
 // unknownRules are the rules of unknownWorld: read and control
 // everything, every kind of configuration opened with approval, and
-// backups asked for.
+// backups and restarts asked for.
 var unknownRules = []string{
-	askForBackups,
+	askForBackups, askForRestarts,
 	readEverything, controlEverything, opens("helper", everything), opens("area", everything), opens("label", everything),
 	opens("entity", everything), opens("scene", everything), opens("script", everything), opens("automation", everything),
 	opens("dashboard", everything),

@@ -626,6 +626,16 @@ All notable changes to ha-airlock are recorded here. The format follows
   `backup_list` (R0, class `diagnose`) returns the backups and the
   manager's state through a field allow-list: no password, no agent
   error text, no instance id.
+- `core_restart` (R3, class `system:restart`, ADR 0018, 0.59.0-dev)
+  restarts Home Assistant Core. It takes no argument and sends
+  `homeassistant.restart` with no data: no safe mode, never a stop. It
+  waits for an administrator's approval every time, under a rule that
+  asks; the approval says that automations stop and ha-airlock cannot
+  reach Home Assistant until Core is back. A restart that runs closes
+  the connection without an answer and is recorded as an outcome
+  unknown; Home Assistant's refusal over an invalid configuration is an
+  error result that names Home Assistant's error code, not its text,
+  which can quote a configuration value.
 
 ### Security
 

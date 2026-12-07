@@ -35,8 +35,8 @@ Assistant App: one container beside Core.
   entity registry, scenes, scripts and automations, whose every entity is
   decided by the rules, ADR 0008, and which can be deleted and the
   deletion undone, and dashboards in the one shape whose every action the
-  server writes, ADR 0017) and one system action (R3: a backup with
-  the settings stored in Home Assistant, ADR 0018); `docs/tools.md` is generated
+  server writes, ADR 0017) and two system actions (R3: a backup with
+  the settings stored in Home Assistant and a restart of Core, ADR 0018); `docs/tools.md` is generated
   from it. Every call is decided by the owner's rules over Home
   Assistant's selectors (ADR 0007): the strictest effect wins, no match
   denies, ha-airlock's own App is opened by no rule. R1 waits for an
@@ -47,7 +47,7 @@ Assistant App: one container beside Core.
   ha-airlock wrote that acts against the rules of today (ADR 0008,
   step 6), and what a change in Home Assistant's registries opened
   under the rules (ADR 0007, step 7). Not built:
-  the rest of R3 (the restart, Apps, updates) and R4. Other
+  the rest of R3 (Apps, updates) and R4. Other
   commands: `probe`, `provision`, `audit verify`.
 
 Every tool call passes one chain, in this order:

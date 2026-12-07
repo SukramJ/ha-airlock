@@ -6,9 +6,11 @@ package catalog
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"slices"
 
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -25,7 +27,7 @@ const (
 // systemTools are the system actions and the read that shows what they
 // did (ADR 0018).
 func systemTools() []Tool {
-	return []Tool{backupList(), backupCreate()}
+	return []Tool{backupList(), backupCreate(), coreRestart()}
 }
 
 // backupList reads the backups and whether one is being made.
@@ -183,4 +185,65 @@ func runBackupCreate(ctx context.Context, core Core, args json.RawMessage) (json
 		return nil, fmt.Errorf("encode result: %w", err)
 	}
 	return out, nil
+}
+
+// coreRestart restarts Home Assistant's Core. It takes no argument and
+// sends the service with no data: no safe mode, never a stop (ADR 0018,
+// decision 6).
+func coreRestart() Tool {
+	return Tool{
+		Name:  "core_restart",
+		Title: "Restart Home Assistant Core",
+		Description: "Restarts Home Assistant Core. It takes no arguments. Home Assistant checks its configuration " +
+			"first and refuses the restart, with an error, when the configuration is not valid. Until Core is back, " +
+			"every automation stops and no tool can reach Home Assistant. A restart that runs gives no answer: the " +
+			"call ends with its outcome unknown, and the next call after Core is back shows the result. Every call " +
+			"waits for an administrator's approval and cannot be undone.",
+		Tier:  R3,
+		Class: rules.SystemRestart, Subjects: Subjects{Source: SourceNone},
+		Endpoints:   []Endpoint{Service("homeassistant", "restart")},
+		InputSchema: json.RawMessage(`{"type": "object", "properties": {}, "additionalProperties": false}`),
+		Act: func(args json.RawMessage, _ Facts) (Action, error) {
+			if err := decodeArgs(args, &struct{}{}); err != nil {
+				return Action{}, err
+			}
+			return Action{Sentence: phrase.Sentence{Form: phrase.RestartCore}}, nil
+		},
+		Handler: runCoreRestart,
+	}
+}
+
+func runCoreRestart(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
+	if err := decodeArgs(args, &struct{}{}); err != nil {
+		return nil, err
+	}
+	// Core checks the configuration before it restarts and refuses over an
+	// invalid one with an error answer
+	// (components/homeassistant/services.py:154-172 @7cabde12812), as it
+	// does during a database upgrade (:144-147); on a Supervisor system the
+	// restart that passes is handed to the Supervisor
+	// (components/hassio/__init__.py:567-577). Measured: that restart
+	// closes the connection without an answer (plan §6a), so the gate
+	// records the call's outcome as unknown (ADR 0016). An answer that does
+	// come is passed on as the request accepted.
+	params := struct {
+		Domain  string `json:"domain"`
+		Service string `json:"service"`
+	}{Domain: "homeassistant", Service: "restart"}
+	var answer json.RawMessage
+	if err := core.Call(ctx, "call_service", params, &answer); err != nil {
+		// Core's refusal over an invalid configuration quotes the
+		// configuration, an option's value included, which can be a
+		// resolved secret that no redaction pattern knows
+		// (config.py:496-503 @7cabde12812). The client is told the code,
+		// as for a control tool's refusal; the reason is in Home
+		// Assistant's log and notification.
+		var refused *hacore.CommandError
+		if errors.As(err, &refused) {
+			return nil, fmt.Errorf("call_service homeassistant.restart: Home Assistant refused the restart (%s); "+
+				"it refuses one over an invalid configuration or during a database upgrade, its log says why", refused.Code)
+		}
+		return nil, fmt.Errorf("call_service homeassistant.restart: %w", err)
+	}
+	return json.RawMessage(`{"restart_requested":true}`), nil
 }

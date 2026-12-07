@@ -4,16 +4,18 @@
 package catalog_test
 
 import (
+	"context"
 	"encoding/json"
 	"strings"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 )
 
 // systemTested are the tools of R3 this file tests.
-var systemTested = []string{"backup_create"}
+var systemTested = []string{"backup_create", "core_restart"}
 
 const backupCanary = "canary-7f3a9e"
 
@@ -118,5 +120,50 @@ func TestBackupCreateSendsItsCommandWithoutParameters(t *testing.T) {
 	}
 	if out != `{"started":true,"backup_job_id":"job-1"}` {
 		t.Fatalf("result %s", out)
+	}
+}
+
+// core_restart states the restart in the server's words, acts on no
+// entity, and sends the one service it declares with no target and no
+// data: no safe mode a client could ask for.
+func TestCoreRestartSendsTheBareService(t *testing.T) {
+	t.Parallel()
+	tool, _ := catalog.Lookup("core_restart")
+	action, err := tool.Act(json.RawMessage(`{}`), catalog.Facts{})
+	if err != nil || action.Sentence != (phrase.Sentence{Form: phrase.RestartCore}) || len(action.Entities) != 0 {
+		t.Fatalf("action %+v, %v", action, err)
+	}
+	for _, args := range []string{`{"safe_mode":true}`, `{"entity_id":"homeassistant.core"}`, `[]`} {
+		if _, err := tool.Act(json.RawMessage(args), catalog.Facts{}); err == nil {
+			t.Errorf("Act took %s", args)
+		}
+		if _, _, err := runTool(t, "core_restart", args, `null`); err == nil {
+			t.Errorf("the handler took %s", args)
+		}
+	}
+
+	out, core, err := runTool(t, "core_restart", `{}`, `null`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(core.commands) != 1 || core.commands[0] != "call_service" || core.params[0] != `{"domain":"homeassistant","service":"restart"}` {
+		t.Fatalf("sent %v %v", core.commands, core.params)
+	}
+	if out != `{"restart_requested":true}` {
+		t.Fatalf("result %s", out)
+	}
+}
+
+// Core's refusal over an invalid configuration quotes an option's value,
+// which can be a resolved secret: core_restart passes on the code, never
+// Core's words. The control is the code, which is there.
+func TestARefusedRestartCarriesNotCoresText(t *testing.T) {
+	t.Parallel()
+	tool, _ := catalog.Lookup("core_restart")
+	message := "The system cannot restart because the configuration is not valid: Invalid config for 'x': " +
+		"expected int for dictionary value 'x->api_key', got '" + backupCanary + "'"
+	_, err := tool.Handler(context.Background(), declared(t, "core_restart", refusingCore{&hacore.CommandError{Code: "home_assistant_error", Message: message}}, false), json.RawMessage(`{}`))
+	if err == nil || strings.Contains(err.Error(), backupCanary) || !strings.Contains(err.Error(), "home_assistant_error") {
+		t.Fatalf("error %v", err)
 	}
 }

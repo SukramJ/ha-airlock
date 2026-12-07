@@ -82,7 +82,7 @@ type Home struct {
 	// NoAppSlug makes the Supervisor fail to say the App's slug.
 	NoAppSlug bool
 	// CoreFail answers each command it names with that error code
-	// instead of a result.
+	// instead of a result; a call_service is named by its domain.service.
 	CoreFail map[string]string
 	// CoreFailThen changes CoreFail once a command has been answered
 	// without an error: by the command's type, the failures that hold
@@ -500,9 +500,12 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 		called += " " + id
 	}
 	h.Mu.Lock()
+	defer h.Mu.Unlock()
 	h.Services = append(h.Services, called)
 	h.ServiceCalls = append(h.ServiceCalls, append(json.RawMessage(nil), raw...))
-	h.Mu.Unlock()
+	if code, ok := h.CoreFail[called]; ok {
+		return "", code
+	}
 	return `null`, ""
 }
 
