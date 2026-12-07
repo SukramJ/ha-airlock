@@ -669,6 +669,12 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A credential in text, such as a log line, is now removed also where
+  its key word ends a longer key (`mqtt_password`, `wpa_psk`), and the
+  keys `psk` and `network_key` count as credentials: the Supervisor's
+  refusal to start an App over invalid options quotes the App's options,
+  and Core writes that refusal into its log, which `system_log_list`
+  reads (0.63.0-dev).
 - The frame for Apps and updates (ADR 0019, 0.61.0-dev): an App is a
   subject of its own, by its slug, read from the device registry where a
   device carries the identifier `("hassio", slug)` and the model of an

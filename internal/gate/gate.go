@@ -1737,7 +1737,10 @@ func names(ctx context.Context, core catalog.Core, ids []string) []approval.Enti
 
 // appNames returns the Apps by their slugs with the names Home Assistant
 // shows for their devices, for the approval page: the owner's name, else
-// the App's (components/hassio/coordinator.py:1114-1132 @7cabde12812). An
+// the App's, as the frontend names a device
+// (src/common/entity/compute_device_name.ts:8 @b92b7af); Core names an
+// App's device after the App (components/hassio/coordinator.py:1114-1132
+// @7cabde12812). An
 // App is the device of the App model with the identifier ("hassio", slug),
 // as resolve.Registries places it. A name that cannot be read is left out;
 // it decides nothing.

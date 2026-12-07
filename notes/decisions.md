@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-07 | ADR 0019 PR 4 | Fable read, medium taken: the Supervisor's refusal the tool withholds reaches Core's log and so `system_log_list`; the string redaction's key pattern now matches a key word at the end of a longer key and knows `psk` and `network_key` (test-first). Citations corrected. Unverified: voluptuous' `humanize_error` at the Supervisor's pinned version; whether aiohasupervisor passes the message on (read only up to Core) | by default (recommendation) | ADR 0019, decision 4 |
 | 2026-12-07 | ADR 0019 PR 4 | An App action's refusal passes Core's error code only, not its message: the Supervisor's refusal of a start over invalid options quotes the values (`supervisor/apps/app.py:1131-1150`, `exceptions.py:1030` @`0097bc7`), as `core_restart` does for Core's | by default (recommendation) | ADR 0019, decision 4 |
 | 2026-12-07 | ADR 0019 PR 4 | The approval names an App by its slug and the device registry's name (`name_by_user`, else `name`) of the device of the App model with `("hassio", slug)`, read by the gate (`appNames`) beside `names()` for entities | by default (recommendation) | ADR 0019, decision 5 |
 | 2026-12-07 | ADR 0019 PR 4 | The rule editor's label of `system:app` ships now (the class is offered from the catalogue as soon as a tool declares it); the approval's state line for an App ("state unknown") is left to PR 6, the page | by default (recommendation) | plan §4 |

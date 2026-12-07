@@ -40,8 +40,11 @@ var patterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\b(bearer|basic)\s+[A-Za-z0-9._~+/=-]{8,}`),
 	// The user and password of a URL.
 	regexp.MustCompile(`://[^/\s:@]+:[^/\s@]+@`),
-	// key=value and key: value pairs whose key names a credential.
-	regexp.MustCompile(`(?i)\b(password|passwd|secret|token|api[_-]?key|access[_-]?key)["']?\s*[=:]\s*["']?[^\s"',;&]{4,}`),
+	// key=value and key: value pairs whose key names a credential, also
+	// where the key word ends a longer key, as in mqtt_password or wpa_psk:
+	// an App's options quoted in the Supervisor's refusal of invalid ones
+	// carry such keys (supervisor/apps/app.py:1146-1150 @0097bc7).
+	regexp.MustCompile(`(?i)\b[a-z0-9_-]*(password|passwd|secret|token|api[_-]?key|access[_-]?key|psk|network[_-]?key)["']?\s*[=:]\s*["']?[^\s"',;&]{4,}`),
 }
 
 // JSON returns raw with sensitive values replaced, and how many were.

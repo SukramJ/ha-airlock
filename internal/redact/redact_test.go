@@ -59,6 +59,11 @@ func TestStringRemovesCredentialShapes(t *testing.T) {
 		"url userinfo":   "connecting to mqtt://homeassistant:hunter2pass@192.168.1.5:1883",
 		"key equals":     "login failed for password=hunter2pass on host",
 		"key colon json": `config was {"api_key": "abcd1234efgh"}`,
+		// An App's options as the Supervisor's refusal of invalid ones
+		// quotes them, a Python dict, keys prefixed with what they belong to.
+		"prefixed password": `App x has invalid options: expected int. Got {'mqtt_password': 'hunter2pass'}`,
+		"wifi psk":          `Got {'ssid': 'home', 'wpa_psk': 'hunter2pass'}`,
+		"network key":       `Got {'network_key': 'abcd1234efgh'}`,
 	}
 	secrets := []string{"c2lnbmF0dXJlLXZhbHVl", "abcdefghijklmnop123456", "dXNlcjpwYXNzd29yZA==", "hunter2pass", "abcd1234efgh"}
 	for name, text := range cases {

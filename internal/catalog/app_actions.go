@@ -19,7 +19,7 @@ import (
 // The App actions of ADR 0019: starting, stopping and restarting one App
 // through Core's services hassio.app_start, app_stop and app_restart,
 // which take the data {app: slug} and nothing else
-// (components/hassio/services.py:97-99, :211-233 @7cabde12812). Each is a
+// (components/hassio/services.py:97-99, :212-233 @7cabde12812). Each is a
 // system action (decision 13): the subject is the App by its slug
 // (decision 5), every call waits for an approval, and ha-airlock's own App
 // is refused before the rules (decision 6).
@@ -136,11 +136,11 @@ func runAppAction(ctx context.Context, core Core, a appAction, args json.RawMess
 		ServiceData map[string]string `json:"service_data"`
 	}{Domain: "hassio", Service: a.service, ServiceData: map[string]string{"app": slug}}
 	// Core's handler awaits the Supervisor and answers once it is done
-	// (components/hassio/services.py:218-229 @7cabde12812).
+	// (components/hassio/services.py:218-228 @7cabde12812).
 	var answer json.RawMessage
 	if err := core.Call(ctx, "call_service", params, &answer); err != nil {
 		// Core's refusal carries the Supervisor's message
-		// (services.py:224-229). For a start that message can quote the
+		// (services.py:225-228). For a start that message can quote the
 		// App's options, a password among them: the Supervisor writes the
 		// options first and its refusal of invalid ones holds voluptuous'
 		// account of the values (supervisor/apps/app.py:1131-1150,
