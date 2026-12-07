@@ -3,6 +3,32 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-07 — ADR 0019 PR 3 (#233) merged: the reads; M6 measured
+
+- **M6** (plan §6b): 0.60.0-dev stopped Samba through `switch.samba_share`
+  (control); 0.61.0-dev refused the same call as `hassio_entity`, Samba
+  stayed started. Switch disabled again, rules restored.
+- **PR 3 (#233, 0.62.0-dev):** `app_list`, `update_list`,
+  `update_release_notes`, class `read` (not `diagnose` as D12 said:
+  `diagnose` is about no subject here). Gate filter decides an App by
+  slug: never the own App, no App while the slug is unknown, an App only
+  under `rules.Unfiltered` (its item names entities on its device; Fable's
+  medium). `update/release_notes` in `readsOnly`; release notes are a
+  one-item list with `missing`. `provisiontest.Hassio` stand-in. The
+  served confinement guard drives R0 in its own server (`atRead`): R0+R1
+  outgrew 60 calls/min. Decisions in `notes/decisions.md`.
+- **Measured on the test instance (0.62.0-dev):** all three reads answer
+  real data; own App absent from `app_list`; Samba's changelog returned;
+  `update.nowhere` missing. Found `"missing": null` when nothing is
+  missing (gate `join`, also `states_get`): fixed in 0.62.1-dev
+  (`fix/absent-list-empty`).
+- **Unverified:** whether a hidden entity's release-notes read is told
+  by its timing (Fable).
+- **Next:** PR 4 (0.63.0-dev): `app_start`, `app_stop`, `app_restart`
+  (R3, `system:app`, `ShapeApp`), stand-in services, M4 on the test
+  instance (Samba as the test App). The approval/page must name an App by
+  its registry name (today `names()` reads states only).
+
 ## 2026-12-07 — ADR 0019 PR 2 (#231) merged: the frame
 
 - **PR 2 (#231, 0.61.0-dev):** `rules.TargetApp` (slug; `resolve.Registries.App`
