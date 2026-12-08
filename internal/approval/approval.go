@@ -76,6 +76,9 @@ type Entity struct {
 	// condition reads it; empty otherwise. An entity used both ways is
 	// listed once for each.
 	Use string
+	// App says that ID is an App's slug, not an entity: Home Assistant
+	// keeps no state for it that the page could show (ADR 0019).
+	App bool
 }
 
 // Difference is what a configuration change would replace, as the owner is

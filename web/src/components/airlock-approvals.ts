@@ -205,10 +205,12 @@ export class AirlockApprovals extends LitElement {
       <dl>
         ${c.entities.map(
           (e) =>
-            html`<dt>${t("common.label.entity")}</dt>
+            html`<dt>${e.kind === "app" ? t("common.label.app") : t("common.label.entity")}</dt>
               <dd>${e.id}${e.name ? ` — ${e.name}` : ""}</dd>
-              <dt>${t("approvals.label.state_now")}</dt>
-              <dd>${e.known ? e.state : t("approvals.state_unknown")}</dd>
+              ${e.kind === "app"
+                ? nothing
+                : html`<dt>${t("approvals.label.state_now")}</dt>
+                    <dd>${e.known ? e.state : t("approvals.state_unknown")}</dd>`}
               ${e.rules?.length
                 ? html`<dt>${t("approvals.label.decided_by")}</dt>
                     <dd>

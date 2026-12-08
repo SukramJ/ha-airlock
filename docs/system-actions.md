@@ -87,7 +87,10 @@ sentence ha-airlock wrote, not the application:
   unknown;
 - for an App, its slug, and beside it the name Home Assistant shows for
   the App's device; for a stop or a restart, that what the App serves is
-  gone until it is back;
+  gone until it is back. Below the sentence the App is listed as an App,
+  by slug and name, with no state line: an App is not an entity, and its
+  running sensor is off unless you enabled it, so `app_list` is where
+  to read whether it runs;
 - for an update, the App's slug or Core, the installed and the latest
   version, and that Home Assistant makes a backup first: for an App, of
   the App alone, after which it deletes the App's older update backups

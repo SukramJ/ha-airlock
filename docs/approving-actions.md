@@ -54,7 +54,9 @@ box per call, oldest first:
 - the entity's id and the name Home Assistant shows for it;
 - the state the entity is in when the list is read, or "not known" if
   Home Assistant did not say; the card reads the list again every ten
-  seconds and after each decision;
+  seconds and after each decision. An App (a system action,
+  `docs/system-actions.md`) is listed as an App, with its slug and name
+  and no state;
 - the application that asks, the tool and the arguments it sent, and
   how long the call has waited.
 

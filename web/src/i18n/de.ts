@@ -25,6 +25,7 @@ export const de: Record<keyof typeof en, string> = {
   "common.label.rules": "Regeln",
   "common.label.area": "Bereich",
   "common.label.entity": "Entität",
+  "common.label.app": "App",
   "common.label.waiting_since": "Wartet seit",
   "common.error.status": "Der Server antwortete mit {status}.",
 

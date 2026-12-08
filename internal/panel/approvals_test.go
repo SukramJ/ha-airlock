@@ -64,6 +64,7 @@ type shownCall struct {
 	Entities   []struct {
 		ID    string `json:"id"`
 		Name  string `json:"name"`
+		Kind  string `json:"kind"`
 		State string `json:"state"`
 		Known bool   `json:"known"`
 	} `json:"entities"`
@@ -283,5 +284,33 @@ func TestADecisionMustNameTheCallAndTheVerdict(t *testing.T) {
 	}
 	if len(f.waiting.decided) != 0 {
 		t.Fatalf("decided %v", f.waiting.decided)
+	}
+}
+
+// An App a waiting call acts on is listed as an App, by its slug and name,
+// with no state: Home Assistant keeps none for it, so no states are read
+// for a call that names only an App.
+func TestAWaitingAppIsListedAsAnAppWithoutAState(t *testing.T) {
+	t.Parallel()
+	core := &countingCore{states: `[{"entity_id":"core_samba","state":"on"}]`}
+	f := newFixtureOn(t, rulestore.View{}, false, core)
+	created := time.Now()
+	f.waiting.list = []approval.Request{{
+		ID: "a1", Client: "c", Tool: "app_stop", Sentence: phrase.Sentence{Form: phrase.StopApp, Object: "core_samba"},
+		Arguments: json.RawMessage(`{"app":"core_samba"}`),
+		Entities:  []approval.Entity{{ID: "core_samba", Name: "Samba share", App: true}},
+		CreatedAt: created, Expires: created.Add(approval.WaitFor),
+	}}
+
+	got := f.approvals(t)
+
+	if len(got) != 1 || len(got[0].Entities) != 1 {
+		t.Fatalf("listed %+v", got)
+	}
+	if e := got[0].Entities[0]; e.ID != "core_samba" || e.Name != "Samba share" || e.Kind != "app" || e.State != "" || e.Known {
+		t.Fatalf("the App is listed as %+v", e)
+	}
+	if core.calls != 0 {
+		t.Fatalf("states were read %d times for a call that names only an App", core.calls)
 	}
 }
