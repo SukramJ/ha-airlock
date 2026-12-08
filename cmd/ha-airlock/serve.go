@@ -268,13 +268,22 @@ func (a *app) close() {
 
 // openFiles opens Home Assistant's configuration folder at dir, mounted
 // read-only by the map homeassistant_config (ADR 0020). Without it the
-// server runs on and every file tool refuses: the start-up says why.
-func openFiles(ctx context.Context, dir string, logger *slog.Logger) *hafiles.Root {
+// server runs on and every file tool refuses: the start-up says why. Before
+// every read the helper at helper searches the folder for a secrets.yaml
+// that includes other files: the App's AppArmor profile lets only the
+// helper read one. Without a helper every read refuses.
+func openFiles(ctx context.Context, dir, helper string, logger *slog.Logger) *hafiles.Root {
 	if dir == "" {
 		logger.WarnContext(ctx, "no file is read: no folder of Home Assistant's configuration is named")
 		return nil
 	}
-	root, err := hafiles.Open(dir)
+	var scan hafiles.Scanner
+	if helper != "" {
+		scan = hafiles.Helper(helper)
+	} else {
+		logger.WarnContext(ctx, "no file is read: no helper to search for a secrets.yaml is named")
+	}
+	root, err := hafiles.Open(dir, scan)
 	if err != nil {
 		logger.WarnContext(ctx, "no file is read: Home Assistant's configuration folder is not mounted", slog.String("folder", dir), slog.Any("reason", err))
 		return nil
@@ -431,7 +440,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	approvals := approval.New(auditLog, notice, env.now)
 	a.sweep = approvals.Sweep
 	tools := env.tools
-	a.files = openFiles(ctx, env.haConfigDir, logger)
+	a.files = openFiles(ctx, env.haConfigDir, env.secretsHelper, logger)
 	// A folder that is not mounted is no folder, never a nil root in the
 	// interface: the gate refuses every file tool.
 	var folder gate.Folder

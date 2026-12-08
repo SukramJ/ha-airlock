@@ -25,7 +25,10 @@ links out of a tool's result is a floor in code (`internal/hafiles`, the
 only package that opens the folder) that no rule can open, a refusal of
 every read while a `secrets.yaml` holds a YAML tag, and redaction by key
 of what is read ([`docs/files.md`](./docs/files.md), ADR 0020 and 0021).
-An AppArmor profile that would keep the process itself out of those
-paths is not built yet. A way past the floor — a path, a link, a name, an
+The App's AppArmor profile keeps the server's process itself out of
+every name containing "secret", out of `.storage/` and from writing the
+folder; one helper with no input may read files named `secrets.yaml`
+(`apparmor.txt`, ADR 0020 decision 4). Its network rules are not
+enforced by every kernel. A way past the floor — a path, a link, a name, an
 `!include` that yields a secret or anything under `.storage/` — is in
 scope.

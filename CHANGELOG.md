@@ -8,6 +8,16 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- An AppArmor profile, `apparmor.txt` (ADR 0020, decision 4;
+  0.69.0-dev): Docker's default profile plus the file floor, held under
+  the process. The server cannot open a name containing "secret" or
+  anything under `.storage/` in Home Assistant's configuration folder,
+  nor write there. The search for a `secrets.yaml` that includes other
+  files (ADR 0021) runs in a helper, `/app/ha-airlock-secrets`, the only
+  program the profile lets read one; it takes no input and answers with
+  one word, and any other answer refuses the read. The Supervisor's
+  security rating of the App rises by one.
+
 - The audit record of a file tool holds its accesses as a field of their
   own, `files` (0.68.0-dev): for each read the path, the bytes, the
   SHA-256 and the values redacted; for each listing the folder and what

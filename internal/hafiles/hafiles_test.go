@@ -26,7 +26,7 @@ func tree(t *testing.T, files map[string]string) (string, *hafiles.Root) {
 			t.Fatal(err)
 		}
 	}
-	root, err := hafiles.Open(dir)
+	root, err := hafiles.Open(dir, hafiles.InProcess)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -107,11 +107,11 @@ func TestSecretsStorageAndCodeFoldersAreRefusedWhateverTheRules(t *testing.T) {
 		"templates.jinja":                       hafiles.ReasonKind,
 	}
 	for p, reason := range refused {
-		_, err := root.Read(p)
+		_, err := root.Read(t.Context(), p)
 		refusedFor(t, err, reason)
 	}
 	for _, p := range []string{"configuration.yaml", "packages/lights.yaml", "blueprints/automation/a/motion.yaml", "custom_templates/macros.jinja", "custom_templates/sub/more.jinja"} {
-		if f, err := root.Read(p); err != nil || len(f.Data) == 0 {
+		if f, err := root.Read(t.Context(), p); err != nil || len(f.Data) == 0 {
 			t.Errorf("%s: not read: %v", p, err)
 		}
 	}
@@ -167,16 +167,16 @@ func TestAPathThatLeavesTheMountIsRefused(t *testing.T) {
 		t.Fatal(err)
 	}
 	for _, p := range []string{"../o.yaml", "a/../../o.yaml", "/etc/o.yaml", "a//b.yaml", "./a/b.yaml", "a/./b.yaml", `a\b.yaml`, ""} {
-		_, err := root.Read(p)
+		_, err := root.Read(t.Context(), p)
 		refusedFor(t, err, hafiles.ReasonShape)
 	}
 	for _, p := range []string{"out/o.yaml", "o.yaml"} {
-		_, err := root.Read(p)
+		_, err := root.Read(t.Context(), p)
 		refusedFor(t, err, hafiles.ReasonLink)
 	}
 	_, err := root.List("out")
 	refusedFor(t, err, hafiles.ReasonLink)
-	if _, err := root.Read("a/b.yaml"); err != nil {
+	if _, err := root.Read(t.Context(), "a/b.yaml"); err != nil {
 		t.Fatalf("the control is not read: %v", err)
 	}
 }
@@ -186,7 +186,7 @@ func TestAPathThatLeavesTheMountIsRefused(t *testing.T) {
 func TestALinkToSecretsUnderAnotherNameIsRefused(t *testing.T) {
 	t.Parallel()
 	dir, root := tree(t, map[string]string{"secrets.yaml": "pw: hunter2\n", "plain.yaml": "a: 1\n"})
-	if _, err := root.Read("plain.yaml"); err != nil {
+	if _, err := root.Read(t.Context(), "plain.yaml"); err != nil {
 		t.Fatalf("the control is not read: %v", err)
 	}
 	if err := os.Symlink("secrets.yaml", filepath.Join(dir, "soft.yaml")); err != nil {
@@ -198,11 +198,11 @@ func TestALinkToSecretsUnderAnotherNameIsRefused(t *testing.T) {
 	if err := os.Link(filepath.Join(dir, "plain.yaml"), filepath.Join(dir, "plain2.yaml")); err != nil {
 		t.Fatal(err)
 	}
-	_, err := root.Read("soft.yaml")
+	_, err := root.Read(t.Context(), "soft.yaml")
 	refusedFor(t, err, hafiles.ReasonLink)
-	_, err = root.Read("hard.yaml")
+	_, err = root.Read(t.Context(), "hard.yaml")
 	refusedFor(t, err, hafiles.ReasonNames)
-	_, err = root.Read("plain.yaml")
+	_, err = root.Read(t.Context(), "plain.yaml")
 	refusedFor(t, err, hafiles.ReasonNames)
 	l, err := root.List("")
 	if err != nil {
@@ -223,16 +223,16 @@ func TestALargeOrBinaryFileIsRefusedNotCut(t *testing.T) {
 		"nul.yaml":   "a: \x00\n",
 		"latin.yaml": "a: \xe9\n",
 	})
-	_, err := root.Read("big.yaml")
+	_, err := root.Read(t.Context(), "big.yaml")
 	var tl *hafiles.TooLarge
 	if !errors.As(err, &tl) || tl.Size != hafiles.MaxSize+1 || !errors.Is(err, hafiles.ErrRefused) {
 		t.Fatalf("a large file is not refused with its size: %v", err)
 	}
 	for _, p := range []string{"nul.yaml", "latin.yaml"} {
-		_, err := root.Read(p)
+		_, err := root.Read(t.Context(), p)
 		refusedFor(t, err, hafiles.ReasonText)
 	}
-	if f, err := root.Read("edge.yaml"); err != nil || len(f.Data) != hafiles.MaxSize {
+	if f, err := root.Read(t.Context(), "edge.yaml"); err != nil || len(f.Data) != hafiles.MaxSize {
 		t.Fatalf("a file of the bound is not read whole: %v", err)
 	}
 }
@@ -256,7 +256,7 @@ func TestASecretsFileThatIncludesStopsEveryRead(t *testing.T) {
 	} {
 		_, root := tree(t, map[string]string{tc.where: tc.content, "priv/creds.yaml": "k: hunter2\n", "configuration.yaml": "a: 1\n"})
 		for _, p := range []string{"priv/creds.yaml", "configuration.yaml"} {
-			_, err := root.Read(p)
+			_, err := root.Read(t.Context(), p)
 			if tc.refused {
 				refusedFor(t, err, hafiles.ReasonIncludes)
 			} else if err != nil {
@@ -269,7 +269,7 @@ func TestASecretsFileThatIncludesStopsEveryRead(t *testing.T) {
 func TestAMissingFileIsNotFound(t *testing.T) {
 	t.Parallel()
 	_, root := tree(t, map[string]string{"a.yaml": "a: 1\n"})
-	if _, err := root.Read("b.yaml"); !errors.Is(err, hafiles.ErrNotFound) {
+	if _, err := root.Read(t.Context(), "b.yaml"); !errors.Is(err, hafiles.ErrNotFound) {
 		t.Fatalf("got %v", err)
 	}
 	if _, err := root.List("nothing"); !errors.Is(err, hafiles.ErrNotFound) {

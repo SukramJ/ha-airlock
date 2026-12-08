@@ -54,6 +54,10 @@ type environment struct {
 	// haConfigDir is Home Assistant's configuration folder, hafiles.Mount
 	// in the App; empty opens none, and every file tool refuses.
 	haConfigDir string
+	// secretsHelper is the program that searches haConfigDir for a
+	// secrets.yaml that includes other files, hafiles.HelperPath in the
+	// App; empty refuses every file read.
+	secretsHelper string
 	// ingressAddr is where the Supervisor reaches the sidebar page,
 	// publicAddr where the owner's reverse proxy reaches everything else.
 	ingressAddr string
@@ -109,6 +113,7 @@ func main() {
 		dataDir:       "/data",
 		configDir:     "/config",
 		haConfigDir:   hafiles.Mount,
+		secretsHelper: hafiles.HelperPath,
 		ingressAddr:   ":8099",
 		publicAddr:    ":8443",
 		supervisorPeers: func(ctx context.Context) ([]netip.Addr, error) {

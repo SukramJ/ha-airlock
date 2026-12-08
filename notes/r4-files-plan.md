@@ -273,6 +273,48 @@ branches; the configuration restored, hash checked):
   message (unread why). No requirement install showed in Core's log
   (the install part of F6 is not measured). After restore: `valid` again.
 
+Measured the same day for PR 6 (`measure/r4-m6`, Apps `ha_airlock_m6p`
+with the profile, `_m6c`/`_m6n` without, `_m6s` a seeder; all removed
+with their repository and branch, the seed `m6b/` deleted):
+
+- **M6.** Docker's default profile plus three denies: label
+  `<slug>_ha_airlock_m6p (enforce)`; `secrets.yaml`,
+  `secrets.yaml.pre-m11`, `.storage/auth`, `.storage/core.config_entries`,
+  `/proc/self/root/homeassistant/secrets.yaml` and a listing of
+  `.storage` give EACCES; `configuration.yaml` reads, `/data` writes,
+  Core through the Supervisor's proxy 200, Ingress 200 (control without
+  session 401), stop 0.5 s; rating 8 against 7. **Control** (no
+  `apparmor.txt`, label `docker-default`): every one of them reads.
+- **Found:** ADR 0021's search reads every `secrets.yaml`, so under the
+  profile every read would refuse (`ReasonSearch`). Fable (plan note in
+  this session): privilege separation, a helper in a nested profile;
+  alternatives (exempt `secrets.yaml` from the deny; drop D4) weaker.
+- **M6b.** A child profile entered by `cx` on an exact path (it wins over
+  the `ix` that `file,` implies): the helper read `secrets.yaml`, listed
+  `/homeassistant` and `.storage`, and was refused `secrets.yaml.pre-m11`,
+  `configuration.yaml`, `.storage/auth`, `/data/options.json` and a write
+  to `/data`. A TCP connection from it to `172.30.32.2:80` **succeeded**
+  despite `deny network`: this kernel does not enforce AppArmor's
+  network rules (the parent's connection, 401, is the control).
+- **M6b with the real code** (`internal/hafiles` and
+  `cmd/ha-airlock-secrets` of the PR at `/app/ha-airlock-secrets`, a
+  driver at `/app/ha-airlock`, `apparmor.txt` of the PR, distroless):
+  the profile loads with `@{profile_name}`; direct opens of
+  `secrets.yaml`, `.storage/auth`, `m6b/secrets/x.yaml`,
+  `m6b/secrets.yaml` EACCES, `configuration.yaml` reads; the in-process
+  search answers `search` (it cannot read), the helper `includes` with
+  an `!include` seeded — the transition is the only way that answer can
+  arise; with the include replaced, `configuration.yaml` (488 bytes) and
+  `m6b/plain.yaml` read; listing the root shows 8, hides 16 (stat is not
+  refused); SIGTERM reaches the driver, stop 0.6 s. **Control**
+  (`apparmor: false`, label `unconfined`, rating 6): the same answers,
+  and every direct open succeeds.
+- Not measured: the server binary itself under the profile (a second
+  ha-airlock refuses to provision beside the first); the helper's
+  timeout kill under the profile; an exec from the helper. After the
+  merge: update the test instance to 0.69.0-dev, check `apparmor:
+  profile`, rating 8, a file read, Ingress, a Core call.
+
 ## 7. Risks and unverified
 
 - The mount gives the process the whole folder, `secrets.yaml` and `.storage/auth*` included; no narrower map exists (F1). Until D4 holds, the floor is code alone. G1–G4 carry it.
