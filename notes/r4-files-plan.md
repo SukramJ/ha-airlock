@@ -320,11 +320,13 @@ with their repository and branch, the seed `m6b/` deleted):
   and sleeps: the read refused with `ReasonSearch` after 30 s, so the
   kill reaches the child profile. **Control** (`apparmor: false`): the
   write open succeeds, `secrets.yaml` reads; the timeout is the same.
-- Not measured: the server binary itself under the profile (a second
-  ha-airlock refuses to provision beside the first); an exec from the
-  helper. After the
-  merge: update the test instance to 0.69.0-dev, check `apparmor:
-  profile`, rating 8, a file read, Ingress, a Core call.
+- **After the merge (#246), the server itself** updated to 0.69.0-dev on
+  the test instance: `apparmor: profile`, rating 8, started; the
+  provisioned user found, the registries compared (Core reached),
+  `config_file_read configuration.yaml` read (488 bytes, so the helper
+  answered "none" under the profile), `secrets.yaml` refused by the
+  floor, the listing hides 16, Ingress 200 (control without session
+  401). Not measured: an exec from the helper.
 
 ## 7. Risks and unverified
 
