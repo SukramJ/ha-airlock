@@ -3,6 +3,29 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-08 — R4 PR 6 (#246, 0.69.0-dev): AppArmor, the helper
+
+- **Built:** `apparmor.txt` (Docker's default plus the floor: no write
+  below `/homeassistant` or to `/app`, no "secret" name, no `.storage/`);
+  ADR 0021's search moved into `cmd/ha-airlock-secrets`
+  (`/app/ha-airlock-secrets`, nested profile `secrets_scan`), run by
+  `hafiles.Helper` (empty env, 30 s, one word). `hafiles.Open(dir,
+  Scanner)`, `Read(ctx, p)`; nil scanner refuses. Guards with bites
+  (repoguard ×3, hafiles ×3); the server tests run the built helper.
+- **Measured** (§6a M6, M6b, M6c, after merge): denies hold on the bind
+  mount, helper transition/confinement/timeout kill work, the server
+  runs under the profile on the test instance (rating 8, file read,
+  Ingress, Core). **The kernel does not enforce AppArmor network
+  rules.** Not measured: exec from the helper.
+- **Decided by default:** privilege separation; Docker-default parity
+  instead of an allowlist; 0.69.0-dev (`notes/decisions.md`).
+- **R4 is complete** (plan §4 PR 1–6).
+- **Open (carried):** a least-privilege allowlist profile (complain mode
+  with the real binary on the test instance, journal of the host);
+  `check_config` requirement install (F6); `system_log_list` and Core's
+  value-quoting messages; the influxdb block.
+- **Next:** choose the next slice (`CONCEPT.md` §4 / the open points).
+
 ## 2026-12-08 — R4 PR 5 (#244, 0.68.0-dev): the page and the docs
 
 - **Built:** `audit.Entry.Files` (op, path, shown/hidden, bytes,
