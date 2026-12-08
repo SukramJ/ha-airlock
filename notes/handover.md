@@ -3,6 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-08 — ADR 0019 PR 6 (#239) merged: the page — ADR 0019 done
+
+- **PR 6 (#239, 0.65.0-dev):** `approval.Entity.App`, set in
+  `gate.appNames`; `api/v1/approvals` lists an App with `kind: "app"`,
+  no state, and reads no states for it; the page labels it "App" with
+  no state line (was "not known"). `common.label.app` en/de;
+  `docs/approving-actions.md`, `docs/system-actions.md`. The class
+  labels `system:app`/`system:update` and the docs of the App actions
+  and `update_install` were already in PR 4/5; `CLAUDE.md` state needed
+  no change.
+- **Guards with bites:** `TestAWaitingAppIsListedAsAnAppWithoutAState`
+  (panel), `TestServedAppActionsWaitForTheOwnerAndSendTheSlugAlone`
+  extended (composition root).
+- **Decided by default:** no running state for an App on the page
+  (`notes/decisions.md`).
+- **Not measured:** the page on the test instance (0.65.0-dev not
+  installed there; no admin browser session). The served test covers
+  the list.
+- **Open (carried):** F12's retention deletion unmeasured; device
+  spoofing by another integration unverified; pinning Core's version.
+- **Next:** R4 (no ADR yet): plan with Fable first.
+
 ## 2026-12-08 — ADR 0019 PR 5 (#237) merged: update_install; M2, M3, M5
 
 - **PR 5 (#237, 0.64.0-dev):** `update_install` (`internal/catalog/updates.go`):
