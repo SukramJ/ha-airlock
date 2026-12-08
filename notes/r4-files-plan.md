@@ -207,6 +207,33 @@ The existing `TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare` must cover th
 - **M6** (before PR 6): an `apparmor.txt` with the two denies. Reading `secrets.yaml` from the container fails with permission denied while `configuration.yaml` reads; the App still serves Ingress, reaches Core and writes `/data` (U4). Control: without the profile `secrets.yaml` reads.
 - **M7**: sizes of the YAML files on the test instance against the 256 KiB bound. The owner's instance is not read for this without asking.
 
+## 6a. Measured (2026-12-08, test instance, a temporary App)
+
+A temporary App (`measure/r4-m1` branch, slug `ha_airlock_m1`, alpine,
+`map: homeassistant_config:ro, addon_config:ro`, root like ha-airlock's
+distroless image) was installed from the store, run once and removed
+with its repository and branch. It printed metadata only, never content.
+
+- **M1.** `/proc/mounts`: `/homeassistant ro`, `/config ro`, `/data rw`.
+  `/homeassistant` lists Core's folder (`configuration.yaml`,
+  `.storage`, `deps`, `www`, `tts`, `blueprints`, `home-assistant_v2.db`,
+  …). `touch /homeassistant/.m1_probe`: "Read-only file system".
+  **Control:** `touch /data/m1_probe` succeeded. So `:ro` holds in the
+  container (D3).
+- **Owner and mode as the process sees them:** every file `uid=0 gid=0`;
+  `secrets.yaml` 644, `.storage/auth` 600, `core.config_entries` 644.
+  The process runs as root (`uid=0`), so mode 600 does not keep it out:
+  only the code floor (and D4) does. Measured: `secrets.yaml` is
+  readable (192 bytes counted, not read).
+- **Finding for D2:** the folder holds `secrets.yaml.pre-m11` and
+  `configuration.yaml.pre-demo`, copies under other names. D7 (`*.yaml`
+  only) keeps the first out, but a copy named e.g. `secrets-old.yaml`
+  would pass a floor by basename. PR 2 refuses every basename that
+  starts with `secrets` (case ignored), decided by default.
+- **M7 (part):** the largest YAML outside `.storage` is 2.6 KiB
+  (a blueprint); `configuration.yaml` 488 bytes. Far below 256 KiB.
+- **M2:** not measured (the temporary App was new, not an update).
+
 ## 7. Risks and unverified
 
 - The mount gives the process the whole folder, `secrets.yaml` and `.storage/auth*` included; no narrower map exists (F1). Until D4 holds, the floor is code alone. G1–G4 carry it.

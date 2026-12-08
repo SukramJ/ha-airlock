@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-08 | R4 M1 | The file floor refuses every basename starting with `secrets` (case ignored), not only `secrets.yaml`: M1 found secrets copies under other names | by default (recommendation) | [r4-files-plan §6a](./r4-files-plan.md) |
 | 2026-12-08 | R4 plan | D3–D13 (read-only mount `homeassistant_config:ro`, `internal/hafiles` sole opener, AppArmor after M6, class `files` without path selector, local profile only, `*.yaml` + `custom_templates/*.jinja`, links refused, 256 KiB, `redact.YAML` line scanner, `config_check` R0 `diagnose`, audit hash not content, no journal, `config_file_list` one level with a hidden count) | by default (recommendation) | [r4-files-plan §3](./r4-files-plan.md) |
 | 2026-12-08 | R4 plan | D2: file floor whatever the rules: `secrets.yaml` at any depth, `.storage/` whole, dot components, `custom_components/`, `python_scripts/`, `pyscript/`, `www/`, `deps/`, `tts/`, `image/`, `backups/`, and all outside D7; extends the Never row | owner chose | [r4-files-plan §3](./r4-files-plan.md) |
 | 2026-12-08 | R4 plan | D1 (a): R4 is reads plus `config_check`; no file write is built; a later write only as a server-shaped file ha-airlock owns, one ADR per domain (changes the write scope of 2026-11-12) | owner chose | [r4-files-plan §0, §3](./r4-files-plan.md) |
