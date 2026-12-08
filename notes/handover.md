@@ -3,6 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-08 — R4 PR 5 (#244, 0.68.0-dev): the page and the docs
+
+- **Built:** `audit.Entry.Files` (op, path, shown/hidden, bytes,
+  SHA-256, redactions) instead of text appended to `result`; the search
+  finds a read by path or hash; the page's record detail shows
+  "Configuration files" (en/de). `README.md` (status, what the App can
+  reach), `SECURITY.md` (what it can read, the floor the only line until
+  AppArmor), `docs/audit-log.md`, `docs/files.md`, `config.yaml`
+  description. Guards with bites (gate, served, audit search).
+- **Decided by default:** the structured field (`notes/decisions.md`).
+- **Measured (test instance):** 0.66.0-dev recorded the read in
+  `result`, no `files` (control); 0.68.0-dev records `files` for a read
+  and a listing (`get:/api/v1/audit?tool=config_file_read`). The page's
+  rendering itself is not measured (no admin browser session); the
+  search on the instance is not a clean control (old records hold the
+  path in `result`), the unit test covers it.
+- **Open (carried):** `check_config` requirement install (F6);
+  `system_log_list` and Core's value-quoting messages; the influxdb block.
+- **Next:** PR 6 AppArmor (`apparmor.txt`, D4) after M6 — measure first
+  whether a profile can deny `secrets.yaml` and `.storage/` under the
+  `homeassistant_config` map while the rest stays readable.
+
 ## 2026-12-08 — R4 measured (M2–M5); PR 4 `config_check` (0.67.0-dev)
 
 - **Measured on the test instance** (`notes/r4-files-plan.md` §6a): M2,
