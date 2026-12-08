@@ -26,9 +26,9 @@ func readRepoFile(t *testing.T, name string) string {
 }
 
 // supervisorProfileLine is the Supervisor's match for a profile's name, line
-// by line from the start (supervisor/utils/apparmor.py:12, :24-27
-// @0097bc7): a second match refuses the file, and with it the install
-// (:36-40; apps/app.py:1484-1517).
+// by line from the start (supervisor/utils/apparmor.py:11, :24-27
+// @0097bc7): a second name refuses the file, and with it the install
+// (:38-42; apps/app.py:1485-1517).
 var supervisorProfileLine = regexp.MustCompile(`^profile ([^ ]+).*$`)
 
 // TestAppArmorProfileHasOneTopLevelProfile holds apparmor.txt to what the
@@ -56,6 +56,7 @@ var profileRules = []string{
 	"deny /homeassistant/**[sS][eE][cC][rR][eE][tT]* rwlkmx,",
 	"deny /homeassistant/**[sS][eE][cC][rR][eE][tT]*/{,**} rwlkmx,",
 	"deny /homeassistant/.storage/{,**} rwlkmx,",
+	"deny /app/** wlk,",
 	hafiles.HelperPath + " cx -> secrets_scan,",
 	"profile secrets_scan flags=(attach_disconnected,mediate_deleted) {",
 	hafiles.HelperPath + " mr,",

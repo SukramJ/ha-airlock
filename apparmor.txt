@@ -3,7 +3,7 @@
 #
 # The App's AppArmor profile (ADR 0020, decision 4). The Supervisor loads
 # it in place of Docker's default and names it after the App's slug
-# (supervisor/apps/app.py:1484-1517, utils/apparmor.py:56-72 @0097bc7);
+# (supervisor/apps/app.py:1485-1517, utils/apparmor.py:57-73 @0097bc7);
 # only the one top-level profile line is renamed, so no rule names the
 # profile literally.
 #
@@ -70,6 +70,10 @@ profile ha_airlock flags=(attach_disconnected,mediate_deleted) {
   deny /homeassistant/**[sS][eE][cC][rR][eE][tT]*/{,**} rwlkmx,
   deny /homeassistant/.storage/{,**} rwlkmx,
 
+  # The image is never written: a server that could replace the helper
+  # would have its own code run in the helper's profile.
+  deny /app/** wlk,
+
   # The one program that reads a secrets.yaml runs in its own profile: it
   # lists folders and reads files named secrets.yaml, and answers the
   # server with one word (cmd/ha-airlock-secrets, ADR 0021).
@@ -77,6 +81,10 @@ profile ha_airlock flags=(attach_disconnected,mediate_deleted) {
 
   profile secrets_scan flags=(attach_disconnected,mediate_deleted) {
     #include <abstractions/base>
+
+    # The server reads as root past a file's mode; so does the helper.
+    capability dac_override,
+    capability dac_read_search,
 
     /app/ha-airlock-secrets mr,
     /dev/null rw,

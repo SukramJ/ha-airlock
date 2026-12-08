@@ -448,7 +448,7 @@ func secretsInclude(fsys fs.FS) string {
 
 // HelperPath is where the image puts the helper (Dockerfile). apparmor.txt
 // moves an exec of exactly this path into the profile secrets_scan, which
-// may read files named secrets.yaml and list folders, and nothing else.
+// may read files named secrets.yaml and list folders, and nothing else below the mount.
 const HelperPath = "/app/ha-airlock-secrets"
 
 // helperTimeout bounds one search by the helper.

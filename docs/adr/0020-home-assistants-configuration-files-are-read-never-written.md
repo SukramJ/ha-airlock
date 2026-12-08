@@ -112,10 +112,13 @@ after the write leaves unchecked YAML live on disk.
      server runs before every read, with no argument, no environment and
      nothing on its input. The profile moves that exec into a nested
      profile `secrets_scan`, which lists folders and reads files named
-     `secrets.yaml` and nothing else. The helper answers one word; any
+     `secrets.yaml`, and below `/homeassistant` nothing else (it keeps
+     the system files of AppArmor's base abstraction). The server's
+     profile denies every write to `/app`, so the server cannot replace
+     the helper. The helper answers one word; any
      other answer, a failed helper and one that does not end within 30 s
-     refuse the read. The server that faces the network opens no secret
-     under any path bug; the code that may read one takes no input.
+     refuse the read. A path bug in the server that faces the network opens
+     no secret; the code that may read one takes no input.
    - Hard links stay on the code floor alone: AppArmor decides by path.
    - Measured on the test instance (Home Assistant OS 19.0.dev,
      Supervisor 2026.12.0), with the real `internal/hafiles` and helper
@@ -126,8 +129,10 @@ after the write leaves unchecked YAML live on disk.
      Ingress and a stop (0.6 s) work, the rating rises from 7 to 8. With
      an `!include` seeded in a `secrets.yaml` the helper answered
      `includes` while the main process could not read the file; without
-     it, reads passed. Control: the same App with `apparmor: false` read
-     every file directly.
+     it, reads passed. A helper that does not end was killed and the read
+     refused after 30 s; an open of the helper for writing was refused.
+     Control: the same App with `apparmor: false` read every file
+     directly and could open the helper for writing.
    - The network rules of the profile are not enforced by that kernel
      (measured: the helper's profile denies the network, and a TCP
      connection from it succeeded). They hold only where a kernel

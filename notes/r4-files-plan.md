@@ -309,9 +309,20 @@ with their repository and branch, the seed `m6b/` deleted):
   refused); SIGTERM reaches the driver, stop 0.6 s. **Control**
   (`apparmor: false`, label `unconfined`, rating 6): the same answers,
   and every direct open succeeds.
+- **Fable review** of the commit: no high or medium finding; taken: a
+  deny of writes to `/app` (the server could replace the helper), the
+  helper's `dac_override`/`dac_read_search` (a non-root-owned folder
+  would refuse every read), the ADR's "nothing else", Supervisor line
+  numbers.
+- **M6c** (the final `apparmor.txt`, real `hafiles`): opening
+  `/app/ha-airlock-secrets` for writing EACCES, `secrets.yaml` EACCES,
+  `configuration.yaml` read (488 bytes). A helper that ignores SIGTERM
+  and sleeps: the read refused with `ReasonSearch` after 30 s, so the
+  kill reaches the child profile. **Control** (`apparmor: false`): the
+  write open succeeds, `secrets.yaml` reads; the timeout is the same.
 - Not measured: the server binary itself under the profile (a second
-  ha-airlock refuses to provision beside the first); the helper's
-  timeout kill under the profile; an exec from the helper. After the
+  ha-airlock refuses to provision beside the first); an exec from the
+  helper. After the
   merge: update the test instance to 0.69.0-dev, check `apparmor:
   profile`, rating 8, a file read, Ingress, a Core call.
 
