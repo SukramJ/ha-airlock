@@ -69,6 +69,29 @@ This is redaction by key name, not a proof. A credential under an unusual
 key, inside a URL or in a comment can leave the server. The text is
 untrusted input for the assistant: a comment can carry instructions.
 
+## Checking the configuration
+
+`config_check` (tier R0, class `diagnose`) runs Home Assistant's check of
+its configuration files, as the button in its developer tools does, and
+returns `valid` or `invalid` with Core's errors and warnings. It needs a
+rule over `diagnose`, which the first rule set has; it reads no file
+itself and is open to both profiles like every diagnosis.
+
+Core's messages quote what the files hold: a schema error ends in the
+value it rejected, and can show a whole section with a password beside
+the faulty key. So each message is rebuilt from what the server
+recognises: the integration, the file, the line and the path of keys
+(`Invalid config for 'http' at configuration.yaml, line 26: the value at
+'http->ssl_profile' is invalid: [redacted]`). A message naming an
+unknown or a missing key is kept, as it names keys only. Everything else
+a message says is replaced, and so is a message of a form the server
+does not know. Read the file at that line with `config_file_read`, which
+redacts by key.
+
+The check writes no file, but it is not free of effect: Core loads every
+integration the files name and installs what such an integration requires
+and is missing.
+
 ## What the audit log records
 
 The path, the number of bytes read, the SHA-256 of those bytes and the

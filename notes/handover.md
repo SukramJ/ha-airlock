@@ -3,6 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-08 — R4 measured (M2–M5); PR 4 `config_check` (0.67.0-dev)
+
+- **Measured on the test instance** (`notes/r4-files-plan.md` §6a): M2,
+  M3, M5 with 0.66.0-dev; M4 directly. U7: `check_config` quotes values.
+  M2's control showed `config.yaml:3-6` wrong: a rebuild at an unchanged
+  version takes the store copy after a store reload (Fable, supervisor
+  `apps/app.py:1443-1444`); comment and `CLAUDE.md` fixed.
+- **Built:** `config_check` (R0, `diagnose`); `redact.CheckConfig`
+  rebuilds each message from a recognised skeleton; the R0 connection
+  admits exactly that POST (`gate.restReadsOnly`, R0 only). ADR 0020
+  D10 amended. Guards with bites: G12 served, redactor table, gate
+  both directions, catalog single declarer.
+- **Test instance state:** rule `files-m5` (allow `files`) left in the
+  rule set; `.measure/m10` token path points at this session's scratchpad
+  and prints up to 6000 characters.
+- **Open:** requirement install of `check_config` unmeasured (F6);
+  whether Core's log lines (system_log_list) carry the same value-quoting
+  messages — unread, a candidate for the same redactor; the influxdb
+  block raised no message (unread why).
+- **Next:** PR 5 page/docs (`README`/`SECURITY.md` on what the App reads,
+  the audit view of a file read); PR 6 AppArmor after M6.
+
 ## 2026-12-08 — R4 PR 2 (#242, 0.66.0-dev): the frame and both file tools
 
 - **Built:** `homeassistant_config:ro`; `internal/hafiles` (sole opener,

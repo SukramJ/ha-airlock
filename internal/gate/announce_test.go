@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -335,6 +336,36 @@ func TestToolOfR0CannotWriteWhatItDeclares(t *testing.T) {
 			records := f.records(t)
 			if sent != tc.passes || len(records) != 1 || (records[0]["decision"] == "undeclared_endpoint") == tc.passes {
 				t.Fatalf("sent %t, outcome %+v, records %v", sent, out, records)
+			}
+		})
+	}
+}
+
+// Of the REST requests that are not a GET, a tool of R0 sends Core's check
+// of the configuration alone (restReadsOnly): another POST it declares is
+// refused as a write. The control is the check, which passes the gate (and
+// meets this stand-in, which speaks no REST).
+func TestToolOfR0PostsOnlyTheConfigurationCheck(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, path, key string
+		passes          bool
+	}{{"write", "/api/config/scene/config/{key}", "evening", false}, {"check", "/api/config/core/check_config", "", true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			var runs atomic.Int32
+			tool := probeTool(catalog.R0, &runs)
+			tool.Name = "probe_posting_read"
+			tool.Endpoints = []catalog.Endpoint{catalog.REST(http.MethodPost, tc.path)}
+			tool.Handler = func(ctx context.Context, core catalog.Core, _ json.RawMessage) (json.RawMessage, error) {
+				return json.RawMessage(`{}`), core.Do(ctx, http.MethodPost, tc.path, tc.key, nil, nil)
+			}
+			f := newFixture(t, defaultRules(), tool)
+
+			out := f.call(t, localClient, "probe_posting_read", `{}`)
+			records := f.records(t)
+			if len(records) != 1 || (records[0]["decision"] == "undeclared_endpoint") == tc.passes {
+				t.Fatalf("outcome %+v, records %v", out, records)
 			}
 		})
 	}

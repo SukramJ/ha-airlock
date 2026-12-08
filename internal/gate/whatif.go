@@ -133,3 +133,17 @@ func readsOnly(command string) bool {
 		strings.HasSuffix(command, "/get") ||
 		strings.HasSuffix(command, "/list_composite_splits")
 }
+
+// restReadsOnly says whether a REST request only reads: a GET, and Core's
+// check of the configuration, a POST without a body that loads the files
+// on disk and answers whether they are valid (components/config/core.py:27-47,
+// helpers/check_config.py:149-164 @7cabde12812): the tool of R0 that
+// ADR 0020 decides (decision 10). The check is not free of effect: Core
+// loads the integrations the files name and installs what they require and
+// is missing (ADR 0020, F6). That is Core's own check, as its developer
+// tools run it, and the tool's description says so to the owner. The
+// check is a read for a tool of R0 alone: a plan of R2 that sent it would
+// run it before the approval.
+func restReadsOnly(method, path string, tier catalog.Tier) bool {
+	return method == http.MethodGet || tier == catalog.R0 && method == http.MethodPost && path == "/api/config/core/check_config"
+}
