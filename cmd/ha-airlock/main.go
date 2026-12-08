@@ -29,6 +29,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/build"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/hafiles"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/probe"
 	"github.com/SukramJ/ha-airlock/internal/provision"
@@ -50,6 +51,9 @@ type environment struct {
 	// configDir is the App's own configuration folder, where the owner
 	// keeps the policy file. The App only reads it.
 	configDir string
+	// haConfigDir is Home Assistant's configuration folder, hafiles.Mount
+	// in the App; empty opens none, and every file tool refuses.
+	haConfigDir string
 	// ingressAddr is where the Supervisor reaches the sidebar page,
 	// publicAddr where the owner's reverse proxy reaches everything else.
 	ingressAddr string
@@ -104,6 +108,7 @@ func main() {
 		coreHost:      "homeassistant",
 		dataDir:       "/data",
 		configDir:     "/config",
+		haConfigDir:   hafiles.Mount,
 		ingressAddr:   ":8099",
 		publicAddr:    ":8443",
 		supervisorPeers: func(ctx context.Context) ([]netip.Addr, error) {

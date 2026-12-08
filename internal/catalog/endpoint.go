@@ -102,6 +102,9 @@ type Endpoint struct {
 	// method and path are a REST call's; a path segment "{key}" stands
 	// for one key, set in escaped.
 	method, path string
+	// file is what a file endpoint admits below Home Assistant's
+	// configuration folder: a listing or a read. There is no write.
+	file FileAccess
 	// undoOnly limits the endpoint to taking a change back.
 	undoOnly bool
 	// note is shown to the owner after the endpoint, and changes nothing
@@ -116,7 +119,33 @@ const (
 	endpointCommand
 	endpointService
 	endpointREST
+	endpointFile
 )
+
+// FileAccess is what a file endpoint admits (ADR 0020, decision 5). There
+// is a listing and a read, and no value for a write: the folder is mounted
+// read-only, and no tool may declare that it writes it.
+type FileAccess int
+
+// The accesses to Home Assistant's configuration folder.
+const (
+	fileNone FileAccess = iota
+	// FileListing lists one folder.
+	FileListing
+	// FileReading reads one file.
+	FileReading
+)
+
+func (a FileAccess) String() string {
+	switch a {
+	case FileListing:
+		return "list"
+	case FileReading:
+		return "read"
+	case fileNone:
+	}
+	return "nothing"
+}
 
 // serviceCommand is the WebSocket command that calls a service. It is
 // never declared as a command: a tool declares the one service it calls.
@@ -142,6 +171,13 @@ func REST(method, path string) Endpoint {
 	return Endpoint{kind: endpointREST, method: method, path: path}
 }
 
+// File declares an access to Home Assistant's configuration folder,
+// mounted read-only: FileListing or FileReading. The gate hands a tool
+// that declares one a handle to the folder; no other tool gets one.
+func File(access FileAccess) Endpoint {
+	return Endpoint{kind: endpointFile, file: access}
+}
+
 // UndoOnly limits the endpoint to taking back a change the tool made.
 func (e Endpoint) UndoOnly() Endpoint {
 	e.undoOnly = true
@@ -165,6 +201,8 @@ func (e Endpoint) String() string {
 		s = "websocket: " + serviceCommand + " (" + e.domain + "." + e.service + ")"
 	case endpointREST:
 		s = "rest: " + e.method + " " + e.path
+	case endpointFile:
+		s = "file: " + e.file.String() + " (Home Assistant's configuration folder, read-only)"
 	default:
 		return "nothing"
 	}
@@ -224,16 +262,26 @@ func (e Endpoint) Valid() bool {
 		head := segments[:min(2, len(segments))]
 		return !slices.Equal(head, []string{"api", "services"}) && !slices.Equal(head, []string{"api", "hassio"}) &&
 			!slices.Equal(head, []string{"api", "backup"})
+	case endpointFile:
+		// A listing and a read, and nothing else: no write is declarable
+		// (TestNoEndpointDeclaresAFileWrite).
+		return e.file == FileListing || e.file == FileReading
 	default:
 		return false
 	}
 }
 
 // ValidFor reports whether a tool of the tier may declare the endpoint:
-// every valid endpoint, and for a tool of R3 also exactly a service of
+// every valid endpoint, a file endpoint for a tool of R4 only and nothing
+// else for one, and for a tool of R3 also exactly a service of
 // systemServices (ADR 0018, decision 6; ADR 0019, decision 4). The gate
 // confines a tool by it.
 func (e Endpoint) ValidFor(tier Tier) bool {
+	// The configuration folder is R4's alone, and R4 reaches nothing else
+	// (ADR 0020, decision 5).
+	if (e.kind == endpointFile) != (tier == R4) {
+		return false
+	}
 	if e.Valid() {
 		return true
 	}
@@ -259,6 +307,16 @@ func SystemService(domain, service string) ServiceShape {
 
 // Undo says whether the endpoint is for taking a change back only.
 func (e Endpoint) Undo() bool { return e.undoOnly }
+
+// AdmitsFile reports whether e admits the access to Home Assistant's
+// configuration folder.
+func (e Endpoint) AdmitsFile(access FileAccess) bool {
+	return e.kind == endpointFile && e.Valid() && e.file == access
+}
+
+// IsFile says whether e is an access to Home Assistant's configuration
+// folder.
+func (e Endpoint) IsFile() bool { return e.kind == endpointFile }
 
 // AdmitsCommand reports whether e admits the WebSocket command. For
 // call_service, domain and service are the ones the call names; a Service

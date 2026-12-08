@@ -94,9 +94,12 @@ type running struct {
 	dataDir string
 	// configDir is the folder the owner's policy file is read from.
 	configDir string
-	ingress   string
-	public    string // empty when the public listener is closed
-	log       *safeBuffer
+	// haConfigDir is Home Assistant's configuration folder, with
+	// configuration.yaml holding credentialInFile under a sensitive key.
+	haConfigDir string
+	ingress     string
+	public      string // empty when the public listener is closed
+	log         *safeBuffer
 }
 
 // startServer runs "ha-airlock serve" against a stand-in Home Assistant
@@ -143,7 +146,7 @@ func launch(t *testing.T, spec launchSpec) *running {
 		home.CoreResults = map[string]string{"system_log/list": `[{"name":"homeassistant.components.mqtt","level":"ERROR",
 		"message":["cannot connect to mqtt://user:` + credentialInLog + `@broker:1883"],"count":2}]`}
 	}
-	r := &running{home: home, dataDir: cmpOr(spec.dataDir, t.TempDir()), configDir: t.TempDir(), log: &safeBuffer{}}
+	r := &running{home: home, dataDir: cmpOr(spec.dataDir, t.TempDir()), configDir: t.TempDir(), haConfigDir: haConfigFolder(t), log: &safeBuffer{}}
 	optionsJSON, change := spec.options, spec.change
 	if optionsJSON != "" {
 		if err := os.WriteFile(filepath.Join(r.dataDir, "options.json"), []byte(optionsJSON), 0o600); err != nil {
@@ -162,6 +165,7 @@ func launch(t *testing.T, spec launchSpec) *running {
 		coreHost:        "127.0.0.1",
 		dataDir:         r.dataDir,
 		configDir:       r.configDir,
+		haConfigDir:     r.haConfigDir,
 		ingressAddr:     "127.0.0.1:0",
 		publicAddr:      "127.0.0.1:0",
 		supervisorPeers: func(context.Context) ([]netip.Addr, error) { return peers, nil },

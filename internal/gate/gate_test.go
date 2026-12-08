@@ -27,6 +27,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
+	"github.com/SukramJ/ha-airlock/internal/hafiles"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -39,8 +40,8 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 	tool := catalog.Tool{
 		Name: "probe_" + string(tier),
 		Tier: tier,
-		// R3 is a system action about no subject; R4 has no class, and
-		// no rule can open it.
+		// R3 is a system action about no subject; R4 reads a file of the
+		// fixture's folder.
 		Handler: func(context.Context, catalog.Core, json.RawMessage) (json.RawMessage, error) {
 			runs.Add(1)
 			return json.RawMessage(`{"password":"` + secretInResult + `","state":"on"}`), nil
@@ -76,6 +77,17 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 		tool.Act = func(json.RawMessage, catalog.Facts) (catalog.Action, error) {
 			return catalog.Action{Sentence: phrase.Sentence{Form: phrase.Run, Object: "probe " + string(tier)}, Entities: []string{"light.kitchen"}}, nil
 		}
+	case catalog.R4:
+		tool.Handler, tool.Class, tool.Subjects = nil, rules.Files, catalog.Subjects{Source: catalog.SourceNone}
+		tool.Endpoints = []catalog.Endpoint{catalog.File(catalog.FileReading)}
+		tool.ReadFiles = func(ctx context.Context, files catalog.Files, _ json.RawMessage) (json.RawMessage, error) {
+			runs.Add(1)
+			f, err := files.Read(ctx, probeFile)
+			if err != nil {
+				return nil, err
+			}
+			return json.Marshal(map[string]string{"text": f.Text, "state": "on"})
+		}
 	case catalog.R3:
 		tool.Class, tool.Subjects = rules.SystemBackup, catalog.Subjects{Source: catalog.SourceNone}
 		fallthrough
@@ -85,6 +97,25 @@ func probeTool(tier catalog.Tier, runs *atomic.Int32) catalog.Tool {
 		}
 	}
 	return tool
+}
+
+// probeFile is the file the probe of R4 reads, holding secretInResult
+// under a sensitive key.
+const probeFile = "probe.yaml"
+
+// configFolder is a configuration folder with probeFile.
+func configFolder(t *testing.T) *hafiles.Root {
+	t.Helper()
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, probeFile), []byte("mqtt:\n  password: "+secretInResult+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	root, err := hafiles.Open(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = root.Close() })
+	return root
 }
 
 // testSlug is the slug of ha-airlock's own App in the tests.
@@ -487,7 +518,7 @@ func newLoggedFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, set 
 	}
 	f.gate = gate.New(gate.Config{
 		Audit: appender, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Halted: f.halted.Load, Approvals: f.approvals,
-		Journal: f.journal, Rules: f.rules, App: testSlug,
+		Journal: f.journal, Rules: f.rules, App: testSlug, Files: configFolder(t),
 	})
 	return f
 }
@@ -613,9 +644,9 @@ func TestAllowedCallReturnsRedactedDataWithTheNoticeAndIsRecorded(t *testing.T) 
 // Every tier, under the default rules and for both profiles: only the
 // local profile's diagnosis runs, its control of a labelled entity waits
 // for an approval; every refusal is recorded and runs nothing. A system
-// action is refused to every profile but the local one before the rules
-// (ADR 0018, decision 4), and to the local one by no rule; R4 is not run
-// at all.
+// action and a read of files are refused to every profile but the local
+// one before the rules (ADR 0018, decision 4; ADR 0020, decision 6), and
+// to the local one by no rule.
 func TestRulesDecideEveryTierForEveryProfile(t *testing.T) {
 	t.Parallel()
 	for _, profile := range []string{rules.ProfileLocal, rules.ProfileRemote, "unknown"} {
@@ -639,10 +670,8 @@ func TestRulesDecideEveryTierForEveryProfile(t *testing.T) {
 				wantDecision = "allow"
 			case profile == rules.ProfileLocal && tier == catalog.R1:
 				wantDecision, wantResult = "ask", "waiting for approval"
-			case tier == catalog.R3 && profile != rules.ProfileLocal:
+			case (tier == catalog.R3 || tier == catalog.R4) && profile != rules.ProfileLocal:
 				wantDecision, wantResult = "remote_profile", "refused"
-			case tier == catalog.R4:
-				wantDecision, wantResult = "undeclared_action", "refused: the tool's tier or class is not one the gate runs"
 			}
 			if len(records) != 1 || records[0]["decision"] != wantDecision {
 				t.Errorf("%s/%s: audit records = %v", profile, tier, records)
@@ -682,13 +711,17 @@ func TestEveryEffectOfARuleDecidesEveryClass(t *testing.T) {
 		{catalog.R3, rules.SystemBackup, rules.Allow, "waits"},
 		{catalog.R3, rules.SystemBackup, rules.Ask, "waits"},
 		{catalog.R3, rules.SystemBackup, rules.Deny, "refused"},
+		{catalog.R4, rules.Files, rules.Allow, "ran"},
+		{catalog.R4, rules.Files, rules.Ask, "refused"},
+		{catalog.R4, rules.Files, rules.Deny, "refused"},
 	}
 	remote := &gate.Principal{Client: "c", Profile: rules.ProfileRemote}
 	for _, c := range cases {
 		f := newFixture(t, with(nil, c.effect, c.class))
 		caller := remote
-		if c.tier == catalog.R3 {
-			// A system action is the local profile's only.
+		if c.tier == catalog.R3 || c.tier == catalog.R4 {
+			// A system action and a read of files are the local
+			// profile's only.
 			caller = &gate.Principal{Client: "c", Profile: rules.ProfileLocal}
 		}
 		out := f.call(t, caller, "probe_"+string(c.tier), `{}`)

@@ -3,6 +3,29 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-08 — R4 PR 2 (#242, 0.66.0-dev): the frame and both file tools
+
+- **Built:** `homeassistant_config:ro`; `internal/hafiles` (sole opener,
+  floor, links, hard links, 256 KiB, UTF-8, the `secrets.yaml` scan);
+  endpoint kind `File` (R4 only); `Tool.ReadFiles` over `catalog.Files`
+  (no Core); gate R4 ⇔ class `files`, local floor, not announced,
+  redaction in the handle, audit hash; `redact.YAML`; class `files` in
+  the rule editor; `config_file_list`, `config_file_read`; `docs/files.md`.
+  Plan's PR 2 and 3 merged into one (by default).
+- **U3 read (Fable):** `secrets.yaml` can `!include` any file →
+  ADR 0021: no read while any `secrets.yaml` holds a tag (also escaped,
+  `%TAG`) or is a link/no regular file; names *containing* `secret`.
+- **Fable review taken whole** (1 high: symlinked `secrets.yaml`;
+  medium: comments ending a block, multi-line values). Every guard has a
+  bite proof (G1–G11, the served confinement test now drives R4).
+- **Not measured:** M2 (map after the bump), M3/M5 with the built App on
+  the test instance; owner's instance not touched.
+- **Next:** measure M2/M3/M5 on the test instance after #242 merges
+  (install 0.66.0-dev, a rule for `files`, read through `.measure/m10`);
+  then PR 4 `config_check` (0.67.0-dev, M4); PR 5 page/docs
+  (`CLAUDE.md`, README/SECURITY on what the App reads); PR 6 AppArmor
+  after M6.
+
 ## 2026-12-08 — R4 planned, ADR 0020 (PR 1, #241); M1 measured
 
 - **Plan:** `notes/r4-files-plan.md` (Fable). Owner chose D1 (a): R4 is

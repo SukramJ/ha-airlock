@@ -568,6 +568,7 @@ export const de: Record<keyof typeof en, string> = {
   "label.class.read": "Lesen",
   "label.class.control": "Steuern",
   "label.class.diagnose": "Diagnose",
+  "label.class.files": "Konfigurationsdateien lesen",
   "label.class.configure": "{kinds} ändern",
   "label.class.system:backup": "Backup starten",
   "label.class.system:restart": "Home Assistant Core neu starten",

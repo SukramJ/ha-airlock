@@ -179,6 +179,7 @@ func TestEachClassAcceptsItsEffectsOnly(t *testing.T) {
 	}{
 		{rules.Read, []rules.Effect{rules.Allow, rules.Deny}},
 		{rules.Diagnose, []rules.Effect{rules.Allow, rules.Deny}},
+		{rules.Files, []rules.Effect{rules.Allow, rules.Deny}},
 		{rules.Control, []rules.Effect{rules.Allow, rules.Ask, rules.Deny}},
 		{rules.Configure("helper"), []rules.Effect{rules.Ask, rules.Deny}},
 		{rules.Configure("area"), []rules.Effect{rules.Ask, rules.Deny}},

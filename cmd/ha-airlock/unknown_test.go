@@ -374,7 +374,8 @@ func TestEveryWritingToolRecordsALostAnswerAsUnknown(t *testing.T) {
 	t.Parallel()
 	tiers := map[catalog.Tier]int{}
 	for _, tool := range catalog.All() {
-		if tool.Tier == catalog.R0 {
+		// R0 and R4 only read: R4 reaches no Core at all.
+		if tool.Tier == catalog.R0 || tool.Tier == catalog.R4 {
 			continue
 		}
 		tiers[tool.Tier]++

@@ -26,6 +26,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/hafiles"
 	"github.com/SukramJ/ha-airlock/internal/halt"
 	"github.com/SukramJ/ha-airlock/internal/mcpserver"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
@@ -252,11 +253,34 @@ type app struct {
 	// ends it; shutdown calls cut when it closes the connections.
 	requests context.Context
 	cut      context.CancelFunc
+	// files is Home Assistant's configuration folder, nil where it is
+	// not mounted.
+	files *hafiles.Root
 }
 
 func (a *app) close() {
 	a.cut()
 	_ = a.audit.Close()
+	if a.files != nil {
+		_ = a.files.Close()
+	}
+}
+
+// openFiles opens Home Assistant's configuration folder at dir, mounted
+// read-only by the map homeassistant_config (ADR 0020). Without it the
+// server runs on and every file tool refuses: the start-up says why.
+func openFiles(ctx context.Context, dir string, logger *slog.Logger) *hafiles.Root {
+	if dir == "" {
+		logger.WarnContext(ctx, "no file is read: no folder of Home Assistant's configuration is named")
+		return nil
+	}
+	root, err := hafiles.Open(dir)
+	if err != nil {
+		logger.WarnContext(ctx, "no file is read: Home Assistant's configuration folder is not mounted", slog.String("folder", dir), slog.Any("reason", err))
+		return nil
+	}
+	logger.InfoContext(ctx, "Home Assistant's configuration folder is mounted, read-only", slog.String("folder", dir))
+	return root
 }
 
 // state is what the server keeps in the App's data directory beside the
@@ -407,10 +431,17 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	approvals := approval.New(auditLog, notice, env.now)
 	a.sweep = approvals.Sweep
 	tools := env.tools
+	a.files = openFiles(ctx, env.haConfigDir, logger)
+	// A folder that is not mounted is no folder, never a nil root in the
+	// interface: the gate refuses every file tool.
+	var folder gate.Folder
+	if a.files != nil {
+		folder = a.files
+	}
 	g := gate.New(gate.Config{
 		Audit: auditLog, Core: core, Tools: tools,
 		Timeout: env.timeout(), Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
-		Rules: ruleSet, App: slug, Now: env.now,
+		Rules: ruleSet, App: slug, Now: env.now, Files: folder,
 	})
 	watcher, err := watch.Open(watch.Config{
 		Path: filepath.Join(env.dataDir, "registry-baseline.json"), Core: core, Listen: core.Listen, App: slug,

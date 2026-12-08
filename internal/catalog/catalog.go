@@ -15,6 +15,7 @@ import (
 	"slices"
 	"time"
 
+	"github.com/SukramJ/ha-airlock/internal/hafiles"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -33,7 +34,8 @@ const (
 	R2 Tier = "R2"
 	// R3 acts on the system and on Apps.
 	R3 Tier = "R3"
-	// R4 reads and writes files.
+	// R4 reads Home Assistant's configuration files; it writes none
+	// (ADR 0020, decision 1).
 	R4 Tier = "R4"
 )
 
@@ -101,6 +103,34 @@ type Core interface {
 // is JSON that has not been redacted yet.
 type Handler func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error)
 
+// Files is Home Assistant's configuration folder as the gate hands it to a
+// tool of R4: it lists and reads what the tool declares, below the floor
+// of internal/hafiles, and nothing else (ADR 0020, decision 5). What it
+// reads comes redacted: the tool never holds a file's own bytes.
+type Files interface {
+	// List lists one folder, "" for the configuration folder itself.
+	List(ctx context.Context, folder string) (hafiles.Listing, error)
+	// Read reads one file, its text redacted by redact.YAML.
+	Read(ctx context.Context, path string) (FileText, error)
+}
+
+// FileText is a file as Files reads it: the text with sensitive values
+// replaced, and what the bytes read were.
+type FileText struct {
+	Path string
+	// Size and SHA256 are of the bytes read, before redaction.
+	Size     int
+	SHA256   string
+	Modified time.Time
+	// Text is the redacted text; Redactions, how many values it lost.
+	Text       string
+	Redactions int
+}
+
+// FilesHandler runs a tool of R4 over Home Assistant's configuration
+// folder. It gets no connection to Core.
+type FilesHandler func(ctx context.Context, files Files, args json.RawMessage) (json.RawMessage, error)
+
 // Tool is one declared tool.
 type Tool struct {
 	Name        string
@@ -126,6 +156,9 @@ type Tool struct {
 	// InputSchema is the JSON Schema of the arguments.
 	InputSchema json.RawMessage
 	Handler     Handler
+	// ReadFiles runs a tool of R4, which has it and no Handler; no other
+	// tool has it.
+	ReadFiles FilesHandler
 	// Act states what a call would do. Every tool above R0 has it, and no
 	// tool of R0: a tool that changes something says what, to the gate and
 	// to the owner. It is given the facts the tool Reads, as the gate read
@@ -435,6 +468,7 @@ func All() []Tool {
 	tools = append(tools, sceneTools()...)
 	tools = append(tools, scriptTools()...)
 	tools = append(tools, automationTools()...)
+	tools = append(tools, fileTools()...)
 	return withListNotes(append(tools, dashboardTools()...))
 }
 

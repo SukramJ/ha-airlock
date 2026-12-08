@@ -33,6 +33,7 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 			catalog.R1: {rules.Control},
 			catalog.R2: {rules.Configure(string(tool.Kind))},
 			catalog.R3: {rules.SystemBackup, rules.SystemRestart, rules.SystemApp, rules.SystemUpdate},
+			catalog.R4: {rules.Files},
 		}[tool.Tier]
 		if !slices.Contains(want, tool.Class) {
 			t.Errorf("tool %q (tier %s) has class %q; the tier allows %v", tool.Name, tool.Tier, tool.Class, want)
@@ -46,6 +47,7 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 		// names what it acts on, a change names its object or creates one.
 		sources := map[rules.Class][]catalog.Source{
 			rules.Diagnose: {catalog.SourceNone},
+			rules.Files:    {catalog.SourceNone},
 			rules.Read:     {catalog.SourceListed},
 			rules.Control:  {catalog.SourceNamed},
 		}[tool.Class]

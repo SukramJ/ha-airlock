@@ -99,6 +99,15 @@ Unverified:
 - U1. ha-mcp's file tools.
 - U2. The File editor and Studio Code Server Apps' `map` and behaviour.
 - U3. `annotatedyaml`: tags, the secrets lookup upward through folders.
+  **Read 2026-12-08 (Fable, annotatedyaml 1.0.2, measured in a scratch
+  folder):** only `secrets.yaml` is opened (`const.py:3`, `loader.py:77`),
+  upward from the tagged file's folder to the root, first definition wins
+  (`loader.py:51-71`, `:360`); the stop is lexical (`:58`). `secrets.yaml`
+  is loaded with the full loader (`:82`): `!include` inside it serves
+  secrets from a file of any name (measured, with control). Tags:
+  `!include`, four `!include_dir_*` (skip dot names and the basename
+  `secrets.yaml`), `!env_var` (value of the environment; a default is in
+  the raw text), `!secret`, `!input` (`:369-379`). Taken in ADR 0021.
 - U4. Whether AppArmor `deny` rules on `/homeassistant/secrets.yaml` and `/homeassistant/.storage/**` mediate a bind mount as the path is seen in the container.
 - U5. Go's `os.Root` behaviour for a symlink that stays inside the root (standard library documentation, not read here).
 - U6. Whether the owner sees a changed `map` anywhere in the UI at update.

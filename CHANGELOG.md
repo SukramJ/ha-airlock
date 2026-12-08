@@ -8,6 +8,21 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- Reading Home Assistant's configuration files (tier R4, class `files`,
+  ADR 0020 and ADR 0021; 0.66.0-dev): `config_file_list` lists one folder
+  with a count of what is hidden, `config_file_read` returns one `*.yaml`
+  file (or a template under `custom_templates/`) in a range of lines. The
+  App maps the folder read-only (`homeassistant_config:ro`), and
+  `internal/hafiles` is the only code that opens it. Never read, whatever
+  the rules say: names containing `secret`, names starting with a dot,
+  `.storage/`, the folders of code and served files, links, hard links,
+  files over 256 KiB or not UTF-8, and anything while a `secrets.yaml`
+  holds a tag or is a link. Local profile only; no rule set allows it by default. The
+  text is redacted by `redact.YAML` (values and blocks under sensitive
+  keys; `!secret name` kept); the audit record holds the path, the size
+  and the SHA-256 of the bytes read, never the content. The rule editor
+  offers the class. See `docs/files.md`.
+
 - The concept (`CONCEPT.md`), the assistant guide (`CLAUDE.md`), and the
   repository skeleton: module, build and lint gates, licence-header guard.
 - The read-out of phase 0 in `CONCEPT.md` §8 and §9, and the first two

@@ -33,6 +33,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
+	"github.com/SukramJ/ha-airlock/internal/hafiles"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
@@ -137,6 +138,9 @@ type Config struct {
 	// Now is the clock the journal's times are read against, such as the
 	// age of a deletion an undo would take back. Nil is time.Now.
 	Now func() time.Time
+	// Files is Home Assistant's configuration folder (ADR 0020). Nil
+	// means it is not mounted: every tool of R4 refuses.
+	Files Folder
 }
 
 // callsPerMinute is how many tool calls a client of a profile may make per
@@ -174,6 +178,7 @@ type Gate struct {
 	journal Journal
 	rules   Rules
 	now     func() time.Time
+	files   Folder
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
@@ -216,9 +221,15 @@ func New(cfg Config) *Gate {
 	if ruleSet == nil {
 		ruleSet = noRules{}
 	}
+	// A folder that failed to open is no folder: a nil root in the
+	// interface would pass the check and then fail on every read.
+	files := cfg.Files
+	if root, ok := files.(*hafiles.Root); ok && root == nil {
+		files = nil
+	}
 	return &Gate{
 		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: cfg.Core, tools: byName, timeout: cfg.Timeout,
-		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: now, buckets: map[string]*bucket{},
+		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: now, files: files, buckets: map[string]*bucket{},
 		admin: make(chan struct{}, 1),
 	}
 }
@@ -369,6 +380,12 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		return outcome
 	}
 
+	// A tool of R4 reads files and nothing else: it gets no connection to
+	// Core, and nothing is announced, because nothing is written.
+	if tool.Tier == catalog.R4 {
+		return g.readFiles(runCtx, tool, args, entry)
+	}
+
 	// Every tier above R0 writes (ADR 0012, decision 3): announced first,
 	// under the call's own context, so that a caller gone before the
 	// announcement leaves nothing announced and nothing sent. The approval
@@ -465,11 +482,13 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		entry.Decision, entry.Result = "undeclared_change", "refused"
 		return cleared{}, &Outcome{Message: "the tool does not declare what it changes"}
 	}
-	// A tier the gate does not know how to run, and a system class on a
-	// tool that is not a system action, run nothing: the always-approval
-	// and the profile floor below are bound to R3 (ADR 0018).
-	if _, system := tool.Class.SystemKind(); !slices.Contains([]catalog.Tier{catalog.R0, catalog.R1, catalog.R2, catalog.R3}, tool.Tier) ||
-		(system && tool.Tier != catalog.R3) {
+	// A tier the gate does not know how to run, a system class on a tool
+	// that is not a system action, and the class of files on a tool that
+	// does not read files, or the reverse, run nothing: the
+	// always-approval and the profile floor below are bound to R3
+	// (ADR 0018), the folder to R4 (ADR 0020).
+	if _, system := tool.Class.SystemKind(); !slices.Contains(catalog.Tiers(), tool.Tier) ||
+		(system && tool.Tier != catalog.R3) || (tool.Class == rules.Files) != (tool.Tier == catalog.R4) {
 		entry.Decision, entry.Result = "undeclared_action", "refused: the tool's tier or class is not one the gate runs"
 		return cleared{}, &Outcome{Message: "the tool does not declare what it does"}
 	}
@@ -480,6 +499,12 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 	if tool.Tier == catalog.R3 && caller.Profile != rules.ProfileLocal {
 		entry.Decision, entry.Result = "remote_profile", "refused"
 		return cleared{}, &Outcome{Message: "a system action is open to a client of the local profile only"}
+	}
+	// So is a read of Home Assistant's configuration files (ADR 0020,
+	// decision 6).
+	if tool.Tier == catalog.R4 && caller.Profile != rules.ProfileLocal {
+		entry.Decision, entry.Result = "remote_profile", "refused"
+		return cleared{}, &Outcome{Message: "a read of Home Assistant's configuration files is open to a client of the local profile only"}
 	}
 
 	// The rules decide every call as it comes, with Home Assistant's
@@ -524,7 +549,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		} else {
 			c.request.Entities = names(ctx, core, action.Entities)
 		}
-	case tool.Tier != catalog.R0:
+	case tool.Tier != catalog.R0 && tool.Tier != catalog.R4:
 		entry.Decision, entry.Result = "undeclared_action", "refused"
 		return c, &Outcome{Message: "the tool does not declare what it does"}
 	}
@@ -628,7 +653,7 @@ func stop(decision, refusal, message string) Verdict {
 func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, tool *catalog.Tool, args json.RawMessage) Verdict {
 	s := tool.Subjects
 	undeclared := stop("undeclared_subjects", "the tool does not declare what it is about", "the tool does not declare what it is about")
-	reads := tool.Class == rules.Read || tool.Class == rules.Diagnose
+	reads := tool.Class.Reads()
 	if v, unknown := appUnknown(g.app, tool.Class); unknown {
 		return v
 	}
@@ -708,7 +733,7 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 // unknown: without it its own entities cannot be told apart, so nothing
 // is controlled or configured at all.
 func appUnknown(app string, class rules.Class) (Verdict, bool) {
-	if app != "" || class == rules.Read || class == rules.Diagnose {
+	if app != "" || class.Reads() {
 		return Verdict{}, false
 	}
 	return stop("own_app_unknown", "the App's own entities cannot be told apart: "+resolve.ErrAppUnknown.Error(),
@@ -786,7 +811,7 @@ type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
 // does not depend on the subject — the App's slug unknown, a subject or a
 // registry that cannot be read at all — stops before them.
 func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.TargetKind, reg Registry, ids []string, locate Resolver) Verdict {
-	reads := class == rules.Read || class == rules.Diagnose
+	reads := class.Reads()
 	var targets []rules.Target
 	// held is the first stop that depends on a subject, in the arguments'
 	// order; it is told only where the rules do not deny.
