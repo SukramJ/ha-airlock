@@ -10,7 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"strings"
+	"slices"
 	"sync"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
@@ -46,7 +46,7 @@ type confinedFiles struct {
 	first *UndeclaredError
 	ended bool
 	// record is what was listed and read, for the audit record.
-	record []string
+	record []audit.FileAccess
 }
 
 func confineFiles(folder Folder, tool *catalog.Tool) *confinedFiles {
@@ -62,7 +62,7 @@ func (c *confinedFiles) List(ctx context.Context, folder string) (hafiles.Listin
 	if err != nil {
 		return hafiles.Listing{}, fmt.Errorf("list: %w", err)
 	}
-	c.note(fmt.Sprintf("listed %q: %d shown, %d hidden", folder, len(l.Entries), l.Hidden))
+	c.note(audit.FileAccess{Op: "list", Path: folder, Shown: len(l.Entries), Hidden: l.Hidden})
 	return l, nil
 }
 
@@ -82,7 +82,7 @@ func (c *confinedFiles) Read(ctx context.Context, path string) (catalog.FileText
 	out := catalog.FileText{
 		Path: f.Path, Size: len(f.Data), SHA256: hex.EncodeToString(sum[:]), Modified: f.Modified, Text: text, Redactions: n,
 	}
-	c.note(fmt.Sprintf("read %q: %d bytes, sha256 %s, %d redactions", path, out.Size, out.SHA256, n))
+	c.note(audit.FileAccess{Op: "read", Path: path, Bytes: out.Size, SHA256: out.SHA256, Redactions: n})
 	return out, nil
 }
 
@@ -126,10 +126,10 @@ func (c *confinedFiles) refuse(request string) error {
 	return err
 }
 
-func (c *confinedFiles) note(s string) {
+func (c *confinedFiles) note(a audit.FileAccess) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.record = append(c.record, s)
+	c.record = append(c.record, a)
 }
 
 func (c *confinedFiles) end() {
@@ -144,11 +144,11 @@ func (c *confinedFiles) violation() *UndeclaredError {
 	return c.first
 }
 
-// files is what was listed and read, joined for the audit record.
-func (c *confinedFiles) files() string {
+// files is what was listed and read, for the audit record.
+func (c *confinedFiles) files() []audit.FileAccess {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return strings.Join(c.record, "; ")
+	return slices.Clone(c.record)
 }
 
 // readFiles runs a tool of R4 over the configuration folder. It is not
@@ -173,8 +173,8 @@ func (g *Gate) readFiles(ctx context.Context, tool *catalog.Tool, args json.RawM
 		return Outcome{Allowed: true, Message: message}
 	}
 	outcome := finish(result, entry)
-	if record := files.files(); record != "" && outcome.Output != nil {
-		entry.Result += "; " + record
+	if outcome.Output != nil {
+		entry.Files = files.files()
 	}
 	return outcome
 }

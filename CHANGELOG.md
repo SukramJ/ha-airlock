@@ -8,6 +8,14 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- The audit record of a file tool holds its accesses as a field of their
+  own, `files` (0.68.0-dev): for each read the path, the bytes, the
+  SHA-256 and the values redacted; for each listing the folder and what
+  was shown and hidden. They were appended to `result` before. The page
+  shows them in the record's detail under "Configuration files", and its
+  search finds a read by the path or the hash. `README.md` and
+  `SECURITY.md` say what the App can reach and read, and that no AppArmor
+  profile confines it yet.
 - `config_check` (tier R0, class `diagnose`, ADR 0020; 0.67.0-dev): runs
   Home Assistant's check of its configuration files and returns `valid` or
   `invalid` with Core's errors and warnings. Core's messages quote the

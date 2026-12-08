@@ -594,3 +594,21 @@ func TestReadReportsABreakTheFilterDoesNotSelect(t *testing.T) {
 		t.Fatalf("page = %s, want the matching record before the break", got)
 	}
 }
+
+// The page's search finds a file read by the file's name and by its hash,
+// though neither stands in the result.
+func TestTheQueryFindsAFileReadByItsPathAndHash(t *testing.T) {
+	t.Parallel()
+	sum := strings.Repeat("ab", 32)
+	entry := &audit.Entry{Event: "tool_call", Tool: "config_file_read", Result: "ok", Files: []audit.FileAccess{
+		{Op: "read", Path: "packages/mqtt.yaml", Bytes: 120, SHA256: sum, Redactions: 1},
+	}}
+	for _, q := range []string{"Packages/MQTT", sum[:12]} {
+		if !(audit.Filter{Query: q}).Matches(entry) {
+			t.Errorf("query %q does not find the read", q)
+		}
+	}
+	if (audit.Filter{Query: "automations.yaml"}).Matches(entry) {
+		t.Error("a query for another file finds the read")
+	}
+}

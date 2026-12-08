@@ -52,9 +52,14 @@ func TestAFileReadIsRedactedAndRecordedWithoutItsContent(t *testing.T) {
 	}
 	records := f.records(t)
 	raw, _ := json.Marshal(records)
-	result, _ := records[0]["result"].(string)
+	files, _ := records[0]["files"].([]any)
+	if len(files) != 1 {
+		t.Fatalf("the record holds %d file accesses, want 1: %v", len(files), records[0])
+	}
+	read, _ := files[0].(map[string]any)
+	sum, _ := read["sha256"].(string)
 	if strings.Contains(string(raw), secretInResult) || strings.Contains(string(raw), "mqtt") ||
-		!strings.Contains(result, `read "probe.yaml": `) || !strings.Contains(result, "sha256 ") || !strings.Contains(result, "1 redactions") {
+		read["op"] != "read" || read["path"] != "probe.yaml" || len(sum) != 64 || read["redactions"] != float64(1) {
 		t.Fatalf("record = %s", raw)
 	}
 	if len(records) != 1 {
