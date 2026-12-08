@@ -68,7 +68,10 @@ type Form int
 // restart of Core, during which every automation and ha-airlock's own
 // connection stop, and which gives no answer when it runs, so its outcome
 // is recorded as unknown (ADR 0018, decision 6). StartApp, StopApp and
-// RestartApp name an App by its slug (ADR 0019, decision 5).
+// RestartApp name an App by its slug (ADR 0019, decision 5). UpdateApp
+// names an App by its slug and the versions From and To; UpdateCore the
+// versions only. Each says the backup made before it (ADR 0019,
+// decision 9).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -94,6 +97,8 @@ const (
 	StartApp
 	StopApp
 	RestartApp
+	UpdateApp
+	UpdateCore
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -211,6 +216,9 @@ type Sentence struct {
 	// Value is set for SetTo, SetOpen, SetTemperature, SetMode, SetSpeed
 	// and SetHumidity.
 	Value Value
+	// From and To are the installed and the latest version, of a checked
+	// shape, for UpdateApp and UpdateCore.
+	From, To string
 }
 
 // In renders the sentence in the language l.
@@ -276,6 +284,14 @@ func (s Sentence) english() string {
 		return "Stop the App " + s.Object + ". What it serves stops with it until it is started again"
 	case RestartApp:
 		return "Restart the App " + s.Object + ". What it serves is gone until it is back"
+	case UpdateApp:
+		return "Update the App " + s.Object + " from " + s.From + " to its latest version, " + s.To + " as Home Assistant last read it. Home Assistant first makes a " +
+			"backup of the App and then deletes its older update backups beyond the number it keeps"
+	case UpdateCore:
+		return "Update Home Assistant Core from " + s.From + " to its latest version, " + s.To + " as Home Assistant last read it. Home Assistant first makes a backup, " +
+			"with the settings stored in it where they are set, whose retention may remove older automatic backups. " +
+			"Until Core is back, every automation stops and ha-airlock cannot reach Home Assistant, so the outcome " +
+			"is recorded as unknown"
 	}
 	return ""
 }
@@ -336,6 +352,14 @@ func (s Sentence) german() string {
 		return "Die App " + s.Object + " stoppen. Was sie bereitstellt, hält mit ihr an, bis sie wieder gestartet wird"
 	case RestartApp:
 		return "Die App " + s.Object + " neu starten. Was sie bereitstellt, fehlt, bis sie zurück ist"
+	case UpdateApp:
+		return "Die App " + s.Object + " von " + s.From + " auf ihre neueste Version aktualisieren, nach dem letzten Stand von Home Assistant " + s.To + ". Home Assistant sichert " +
+			"zuerst die App und löscht dann ihre älteren Update-Backups über die Zahl hinaus, die es behält"
+	case UpdateCore:
+		return "Home Assistant Core von " + s.From + " auf die neueste Version aktualisieren, nach dem letzten Stand von Home Assistant " + s.To + ". Home Assistant macht zuerst " +
+			"ein Backup, mit den darin gespeicherten Einstellungen, wo sie gesetzt sind, deren Aufbewahrungsregel " +
+			"ältere automatische Backups entfernen kann. Bis Core zurück ist, halten alle Automationen an und " +
+			"ha-airlock erreicht Home Assistant nicht, daher wird das Ergebnis als unbekannt verzeichnet"
 	}
 	return ""
 }

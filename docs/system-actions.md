@@ -1,8 +1,8 @@
-# Letting an application start a backup, restart Home Assistant or start and stop an App
+# Letting an application start a backup, restart Home Assistant, start and stop an App or install an update
 
 ha-airlock can start a backup of Home Assistant, restart Home
-Assistant Core, and start, stop or restart an App for an application you
-approved. These are system actions
+Assistant Core, start, stop or restart an App, and install an App's or
+Core's update for an application you approved. These are system actions
 (tier R3, ADR 0018): they act on Home Assistant as a whole, not on one
 entity or one object of configuration, and they cannot be undone. Each
 call waits for your approval on the page, whatever your rules say.
@@ -12,6 +12,7 @@ call waits for your approval on the page, whatever your rules say.
 | `backup_create` | `system:backup` | Starts a backup with the settings stored in Home Assistant's backup settings: locations, contents, name and encryption. It takes no arguments. |
 | `core_restart` | `system:restart` | Restarts Home Assistant Core. It takes no arguments. |
 | `app_start`, `app_stop`, `app_restart` | `system:app` | Starts, stops or restarts one App, named by its slug as `app_list` gives it (ADR 0019). |
+| `update_install` | `system:update` | Installs the latest version of one App or of Home Assistant Core, named by its update entity as `update_list` gives it, with a backup first (ADR 0019). |
 | `backup_list` | `diagnose` | Lists the backups and whether one is being made. A read, not a system action. |
 
 `docs/tools.md` describes every tool as the application sees it.
@@ -38,7 +39,7 @@ backup:
 ```
 
 On the page, the rule editor offers the classes as "Start a backup",
-"Restart Home Assistant Core" and "Start, stop or restart an App". It marks a rule over one of them whose
+"Restart Home Assistant Core", "Start, stop or restart an App" and "Install an App's or Core's update". It marks a rule over one of them whose
 subject is not "everything" or that leaves something out; the check
 refuses such a rule. As everywhere in the rules, the strictest effect
 wins: a rule that denies `system:restart` beside one that asks denies it.
@@ -61,6 +62,17 @@ wins: a rule that denies `system:restart` beside one that asks denies it.
   records `own_app`. While ha-airlock does not know its own slug, it acts
   on no App (`own_app_unknown`). A slug that names no App Home Assistant
   holds is refused as well (`unresolved`).
+- **Updates other than an App's or Core's.** `update_install` refuses
+  the Supervisor's update, the operating system's, and every other
+  integration's update entity (HACS, device firmware), whatever a rule
+  says: the Supervisor replaces itself under the call, and an update of
+  the operating system takes effect only at the next reboot of the host.
+  ha-airlock's own App is not updated (`own_app`). An entity whose state
+  is not "on" has no update available and is refused: Home Assistant
+  itself would install a "latest" version that is older than the
+  installed one. No version can be chosen: the Supervisor installs the
+  latest it knows, which can be newer than the one Home Assistant last
+  read and the approval names.
 
 ## Approving a system action
 
@@ -75,7 +87,20 @@ sentence ha-airlock wrote, not the application:
   unknown;
 - for an App, its slug, and beside it the name Home Assistant shows for
   the App's device; for a stop or a restart, that what the App serves is
-  gone until it is back.
+  gone until it is back;
+- for an update, the App's slug or Core, the installed and the latest
+  version, and that Home Assistant makes a backup first: for an App, of
+  the App alone, after which it deletes the App's older update backups
+  beyond the number it keeps (one, unless you changed it); for Core, with
+  the backup settings stored in Home Assistant where they are set, whose
+  retention may remove older automatic backups, else a backup of Core
+  and its database without a password. For Core it says that
+  every automation stops until Core is back and that the outcome is
+  recorded as unknown.
+
+The approval of an update is bound to what ha-airlock read of the
+entity: when a newer version is published while the call waits, the
+call is asked for again with the new version.
 
 The page marks the call as a system action that cannot be undone. The
 approval is for exactly this call, once, as every approval is
@@ -102,3 +127,13 @@ outcome.
   code, not its message: the Supervisor's refusal of a start can quote
   the App's options, a password among them. The Supervisor's log says
   why.
+- **An App's update** returns once the backup is made and the update
+  installed; measured on a test instance at about 15 seconds. One that
+  takes longer than the tool's 30 seconds ends with the outcome unknown;
+  Home Assistant carries it on all the same, and `update_list` shows
+  what is installed. Where Home Assistant refuses it, the application is
+  told the error code, not the message.
+- **An update of Core** gives no answer: Core stops for it and closes
+  ha-airlock's connection, so the call ends with the outcome unknown
+  (`outcome_unknown`), as a restart does. `update_list` shows the
+  version once Core is back.

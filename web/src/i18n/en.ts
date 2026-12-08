@@ -571,6 +571,7 @@ export const en = {
   "label.class.system:backup": "Start a backup",
   "label.class.system:restart": "Restart Home Assistant Core",
   "label.class.system:app": "Start, stop or restart an App",
+  "label.class.system:update": "Install an App's or Core's update",
   "label.kind.helper": "Helper",
   "label.kind.area": "Area",
   "label.kind.label": "Label",

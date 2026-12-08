@@ -44,6 +44,15 @@ func (a App) sensor() string { return "binary_sensor." + a.Slug + "_running" }
 
 const coreUpdate = "update.home_assistant_core_update"
 
+// The supported features of Core's update entity,
+// INSTALL|SPECIFIC_VERSION|BACKUP|PROGRESS, and of an App's,
+// INSTALL|BACKUP|RELEASE_NOTES|PROGRESS (components/hassio/update.py:109-114,
+// :429-433; update/const.py:34-41 @7cabde12812).
+const (
+	coreFeatures = 15
+	appFeatures  = 29
+)
+
 // hassioCommand answers the commands the stand-in takes; handled is false
 // for any other.
 func (h *Home) hassioCommand(commandType string, raw json.RawMessage) (result, errorCode string, handled bool) {
@@ -65,6 +74,19 @@ func (h *Home) hassioCommand(commandType string, raw json.RawMessage) (result, e
 		return marshal(devices), "", true
 	case "config/entity_registry/list":
 		return marshal(hs.entries()), "", true
+	case "config/entity_registry/get":
+		// An entity of the stand-in is answered by it; any other is left to
+		// the Home's canned answer.
+		var asked struct {
+			EntityID string `json:"entity_id"`
+		}
+		_ = json.Unmarshal(raw, &asked)
+		for _, e := range hs.entries() {
+			if e["entity_id"] == asked.EntityID {
+				return marshal(e), "", true
+			}
+		}
+		return "", "", false
 	case "config/entity_registry/get_entries":
 		var asked struct {
 			EntityIDs []string `json:"entity_ids"`
@@ -83,9 +105,9 @@ func (h *Home) hassioCommand(commandType string, raw json.RawMessage) (result, e
 		}
 		return marshal(got), "", true
 	case "get_states":
-		states := []map[string]any{update(coreUpdate, "Home Assistant Core", hs.CoreVersion, hs.CoreLatest)}
+		states := []map[string]any{update(coreUpdate, "Home Assistant Core", hs.CoreVersion, hs.CoreLatest, coreFeatures)}
 		for _, a := range hs.Apps {
-			states = append(states, update(a.UpdateEntity(), a.Name, a.Version, a.Latest))
+			states = append(states, update(a.UpdateEntity(), a.Name, a.Version, a.Latest, appFeatures))
 			if a.Running != nil {
 				state := "off"
 				if *a.Running {
@@ -142,13 +164,14 @@ func (hs *Hassio) entries() []map[string]any {
 // version is newer than the installed one and not skipped
 // (components/update/entity.py:324-355 @7cabde12812); the stand-in, which
 // skips nothing, sets on where the two differ.
-func update(id, title, installed, latest string) map[string]any {
+func update(id, title, installed, latest string, features int) map[string]any {
 	state := "off"
 	if !strings.EqualFold(installed, latest) {
 		state = "on"
 	}
 	return map[string]any{"entity_id": id, "state": state, "attributes": map[string]any{
 		"title": title, "installed_version": installed, "latest_version": latest, "in_progress": false,
+		"supported_features": features,
 	}}
 }
 

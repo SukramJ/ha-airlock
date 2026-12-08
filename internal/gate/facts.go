@@ -5,6 +5,8 @@ package gate
 
 import (
 	"context"
+	"encoding/json"
+	"errors"
 	"fmt"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
@@ -16,8 +18,9 @@ import (
 // own confined connection, so that a tool states what it does from what
 // the gate read and cannot send the read itself. A fact that cannot be
 // read, or is not one the server knows, is an error: no sentence is said
-// with a guessed unit.
-func readFacts(ctx context.Context, core catalog.Core, reads catalog.Fact) (catalog.Facts, error) {
+// with a guessed unit. named are the entities the rules decided; a fact
+// about an entity is read about those only.
+func readFacts(ctx context.Context, core catalog.Core, reads catalog.Fact, named []string) (catalog.Facts, error) {
 	var facts catalog.Facts
 	switch reads {
 	case 0:
@@ -44,6 +47,84 @@ func readFacts(ctx context.Context, core catalog.Core, reads catalog.Fact) (cata
 			return facts, fmt.Errorf("the temperature unit %q is not one the server knows", config.UnitSystem.Temperature)
 		}
 		return facts, nil
+	case catalog.Update:
+		if len(named) != 1 {
+			return facts, fmt.Errorf("an update is read about one entity, not %d", len(named))
+		}
+		update, err := readUpdate(ctx, core, named[0])
+		if err != nil {
+			return facts, fmt.Errorf("read the update entity %s: %w", named[0], err)
+		}
+		facts.Update = update
+		return facts, nil
 	}
 	return facts, fmt.Errorf("the tool reads a fact the gate does not know: %d", reads)
+}
+
+// readUpdate reads an update entity: its registry entry
+// (components/config/entity_registry.py, entity_registry/get
+// @7cabde12812), its device's model and hassio identifier from the device
+// registry, and its state. An entity Home Assistant does not hold, or
+// holds no state of, is an error: nothing is stated about it.
+func readUpdate(ctx context.Context, core catalog.Core, id string) (*catalog.UpdateFact, error) {
+	var entry struct {
+		Platform string  `json:"platform"`
+		DeviceID *string `json:"device_id"`
+	}
+	if err := core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &entry); err != nil {
+		return nil, err
+	}
+	fact := &catalog.UpdateFact{Entity: id, Platform: entry.Platform}
+	if entry.DeviceID != nil && *entry.DeviceID != "" {
+		// Each part of an identifier is kept as it came: Core types it as
+		// a pair of strings but does not check it
+		// (helpers/device_registry.py:638 @78677c03648).
+		var devices []struct {
+			ID          string              `json:"id"`
+			Identifiers [][]json.RawMessage `json:"identifiers"`
+			Model       *string             `json:"model"`
+		}
+		if err := core.Call(ctx, "config/device_registry/list", nil, &devices); err != nil {
+			return nil, err
+		}
+		for _, d := range devices {
+			if d.ID != *entry.DeviceID {
+				continue
+			}
+			if d.Model != nil {
+				fact.Model = *d.Model
+			}
+			for _, ident := range d.Identifiers {
+				var domain, value string
+				if len(ident) == 2 && json.Unmarshal(ident[0], &domain) == nil && domain == "hassio" &&
+					json.Unmarshal(ident[1], &value) == nil {
+					fact.HassioID = value
+					break
+				}
+			}
+			break
+		}
+	}
+	// Each attribute is kept as it came and read leniently: one of another
+	// type reads as absent, and the tool refuses what it needs and lacks.
+	var states []struct {
+		EntityID   string                     `json:"entity_id"`
+		State      string                     `json:"state"`
+		Attributes map[string]json.RawMessage `json:"attributes"`
+	}
+	if err := core.Call(ctx, "get_states", nil, &states); err != nil {
+		return nil, err
+	}
+	for _, s := range states {
+		if s.EntityID != id {
+			continue
+		}
+		fact.State = s.State
+		_ = json.Unmarshal(s.Attributes["installed_version"], &fact.Installed)
+		_ = json.Unmarshal(s.Attributes["latest_version"], &fact.Latest)
+		_ = json.Unmarshal(s.Attributes["supported_features"], &fact.Features)
+		_ = json.Unmarshal(s.Attributes["in_progress"], &fact.InProgress)
+		return fact, nil
+	}
+	return nil, errors.New("no state of it in Home Assistant")
 }

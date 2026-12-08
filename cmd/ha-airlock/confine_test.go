@@ -194,6 +194,8 @@ func argsFor(tool *catalog.Tool) map[string]any {
 	switch {
 	case tool.Subjects.Of == rules.TargetApp && tool.Subjects.Source == catalog.SourceNamed:
 		return map[string]any{"app": "core_samba"}
+	case tool.Name == "update_install":
+		return map[string]any{"entity_id": "update.core_samba_update"}
 	case tool.Name == "dashboard_create":
 		return map[string]any{"url_path": "airlock-new", "title": "New", "config": dashboardHeading}
 	case tool.Name == "dashboard_save":
@@ -297,14 +299,15 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.CoreResults["config/label_registry/list"] = labels
 			r.home.CoreResults["get_config"] = metricConfig
 			if at == atSystem {
-				// The App the App actions name, beside the own App.
+				// The App the App actions name, with the update
+				// update_install installs, beside the own App.
 				r.home.Hassio = &provisiontest.Hassio{CoreVersion: "2026.12.0", CoreLatest: "2026.12.0", Apps: []provisiontest.App{
 					{Slug: provisiontest.AppSlug, Name: "ha-airlock", Version: "0.63.0", Latest: "0.63.0"},
-					{Slug: "core_samba", Name: "Samba share", Version: "12.3.0", Latest: "12.3.0"},
+					{Slug: "core_samba", Name: "Samba share", Version: "12.3.0", Latest: "12.4.0"},
 				}}
 			}
 			r.home.Mu.Unlock()
-			r.setRules(t, askForBackups, askForRestarts, askForApps, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
+			r.setRules(t, askForBackups, askForRestarts, askForApps, askForUpdates, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
 				opens("label", everything), opens("entity", everything), opens("scene", everything), opens("script", everything),
 				opens("automation", everything), opens("dashboard", everything))
 			accessToken := r.authorize(t, "local")

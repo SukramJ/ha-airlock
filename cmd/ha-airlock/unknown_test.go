@@ -238,8 +238,13 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 		"scene.evening":      storedSceneEntry,
 		"script.evening":     storedScriptEntry,
 		"automation.evening": storedAutomationEntry,
+		// The update update_install names, on Samba's device.
+		"update.core_samba_update": `{"entity_id":"update.core_samba_update","labels":[],"device_id":"dev-core_samba",` +
+			`"area_id":null,"platform":"hassio","unique_id":"core_samba_version_latest","name":null,"original_name":null,` +
+			`"icon":null,"device_class":null,"original_device_class":null,"entity_category":null}`,
 	}
-	var states []string
+	states := []string{`{"entity_id":"update.core_samba_update","state":"on","attributes":{"installed_version":"12.3.0",` +
+		`"latest_version":"12.4.0","in_progress":false,"supported_features":29}}`}
 	all := catalog.All()
 	for i := range all {
 		tool := &all[i]
@@ -313,9 +318,9 @@ func unknownArgs(tool *catalog.Tool) map[string]any {
 
 // unknownRules are the rules of unknownWorld: read and control
 // everything, every kind of configuration opened with approval, and
-// backups, restarts and App actions asked for.
+// backups, restarts, App actions and updates asked for.
 var unknownRules = []string{
-	askForBackups, askForRestarts, askForApps,
+	askForBackups, askForRestarts, askForApps, askForUpdates,
 	readEverything, controlEverything, opens("helper", everything), opens("area", everything), opens("label", everything),
 	opens("entity", everything), opens("scene", everything), opens("script", everything), opens("automation", everything),
 	opens("dashboard", everything),
