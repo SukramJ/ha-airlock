@@ -8,6 +8,13 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- `config_check` (tier R0, class `diagnose`, ADR 0020; 0.67.0-dev): runs
+  Home Assistant's check of its configuration files and returns `valid` or
+  `invalid` with Core's errors and warnings. Core's messages quote the
+  configuration, so each is rebuilt from the integration, the file, the
+  line and the path of keys, and the rest is replaced (`redact.CheckConfig`);
+  a message of a form the server does not know is replaced whole. The
+  gate's connection for R0 admits this one POST as a read.
 - Reading Home Assistant's configuration files (tier R4, class `files`,
   ADR 0020 and ADR 0021; 0.66.0-dev): `config_file_list` lists one folder
   with a count of what is hidden, `config_file_read` returns one `*.yaml`

@@ -134,6 +134,16 @@ after the write leaves unchecked YAML live on disk.
     `POST /api/config/core/check_config` without a body, as the frontend
     does (`src/data/core.ts:39-40` @`b92b7af`). Its strings pass
     `redact.String`.
+    - Amended 2026-12-08 (measured, M4): Core's messages quote the
+      configuration (`… for dictionary value 'http->ssl_profile', got
+      'hunter2-in-error'`), in forms no single marker finds
+      (`config.py:474-504`, `:555`, `helpers/check_config.py:108`, `:164`
+      @`7cabde12812`). Each message is rebuilt by `redact.CheckConfig`
+      from the integration, the file, the line and the path of keys; the
+      rest, and a message of an unknown form, is replaced. The gate's
+      connection for R0 admits this one POST as a read
+      (`gate.restReadsOnly`); every other POST of a tool of R0 stays
+      refused.
     - Like the button in Home Assistant, the check can install an
       integration's requirements and import its code. The tool's
       description says so.

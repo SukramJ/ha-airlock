@@ -453,6 +453,7 @@ func All() []Tool {
 		systemLogList(),
 		repairsListIssues(),
 		configEntriesList(),
+		configCheck(),
 		traceList(),
 		logbookEvents(),
 		entitiesList(),

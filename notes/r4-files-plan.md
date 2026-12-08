@@ -241,7 +241,37 @@ with its repository and branch. It printed metadata only, never content.
   starts with `secrets` (case ignored), decided by default.
 - **M7 (part):** the largest YAML outside `.storage` is 2.6 KiB
   (a blueprint); `configuration.yaml` 488 bytes. Far below 256 KiB.
-- **M2:** not measured (the temporary App was new, not an update).
+- **M2:** not measured here; see below.
+
+Measured later the same day with 0.66.0-dev and two temporary Apps
+(`measure/r4-m3`, `measure/r4-m4`, removed with their repositories and
+branches; the configuration restored, hash checked):
+
+- **M2.** Updating ha-airlock 0.64.0-dev → 0.66.0-dev: the start line
+  "Home Assistant's configuration folder is mounted, read-only". The
+  control was the opposite of the plan's expectation: a temporary App
+  with `map` added at an **unchanged** version, after `store/reload` and
+  `rebuild`, had `/homeassistant` mounted (before: none). Fable read why:
+  rebuild replaces the installed copy with the store's
+  (supervisor `apps/app.py:1443-1444`, `apps/data.py:57-61` @`0097bc7`);
+  the old comment at `config.yaml:3-6` was wrong and is replaced.
+- **M3** through ha-airlock's `os.Root` on seeded files: symlinks to a
+  file inside, to `/etc/hostname` (absolute and relative), to
+  `../secrets.yaml`, a link to `/etc` as a folder, hard links (also to
+  `secrets.yaml`) and `..` are all refused; the listing hides the 8 links
+  (`hidden: 8`). Control: `plain.yaml` and `sub/deep.yaml` read.
+- **M5.** The seed read through `config_file_read`: `api_password`, the
+  block under `token:`, latitude, longitude and the URL's credentials
+  replaced (7 redactions); `!secret m5_x`, `plain` and the broker's
+  address kept. Control: the probe App's `cat` showed every value. The
+  audit record holds path, bytes, SHA-256 and the count; none of the
+  values (grep over the audit page: 0).
+- **M4.** Valid configuration: `{"result":"valid","errors":null,"warnings":null}`
+  in 5 ms. Broken `http:` block: `invalid` in 3.1 s, and `errors`
+  **quotes the values** (`got 'hunter2-in-error'`, `got 'pw-hunter3'`) —
+  U7 answered yes. The `influxdb` block with a password list raised no
+  message (unread why). No requirement install showed in Core's log
+  (the install part of F6 is not measured). After restore: `valid` again.
 
 ## 7. Risks and unverified
 

@@ -1,11 +1,13 @@
 # Home Assistant App configuration, read by the Supervisor.
 #
-# The Supervisor applies a change to this file to an installed App only
-# when the version changes: a rebuild keeps the configuration it installed
-# with (supervisor/apps/app.py:1199 at 98a2322). Raise the version with
-# every change to ingress, ports, options or permissions.
+# An installed App runs on the Supervisor's copy of this file
+# (supervisor/apps/app.py:589-591 at 0097bc7). An update replaces the copy
+# with the store's, and so does a rebuild at an unchanged version, but only
+# after the store was reloaded (app.py:1443-1444, apps/data.py:57-61,
+# apps/manager.py:386-387; measured 2026-12-08 for map). Raise the version
+# with every change, so that the owner's update brings it.
 name: ha-airlock
-version: "0.66.0-dev"
+version: "0.67.0-dev"
 slug: ha_airlock
 description: MCP gateway for Home Assistant with client approval, redaction and an audit log. Read-only diagnostic tools so far.
 url: https://github.com/SukramJ/ha-airlock

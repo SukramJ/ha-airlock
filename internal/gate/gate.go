@@ -397,8 +397,9 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		}
 	}
 	// A tool of R0 is not announced, so it gets a connection that only
-	// reads: a write it declared would otherwise reach Home Assistant
-	// without an intent on record.
+	// reads (and sends Core's check of the configuration, restReadsOnly):
+	// a write it declared would otherwise reach Home Assistant without an
+	// intent on record.
 	stage := writes
 	if tool.Tier == catalog.R0 {
 		stage = reads

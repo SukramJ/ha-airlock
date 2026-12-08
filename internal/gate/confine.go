@@ -10,7 +10,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"net/http"
 	"slices"
 	"strings"
 	"sync"
@@ -177,7 +176,7 @@ func (c *confined) Do(ctx context.Context, method, path, key string, body, out a
 	if !c.admits(func(e catalog.Endpoint) bool { return e.AdmitsREST(method, path, key) }) {
 		return c.refuse(request)
 	}
-	read := method == http.MethodGet
+	read := restReadsOnly(method, path, c.tier)
 	if err := c.open(request, read); err != nil {
 		return err
 	}

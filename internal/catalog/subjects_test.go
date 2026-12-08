@@ -17,8 +17,9 @@ import (
 // diagnosing are the tools ADR 0007 puts in the class diagnose: they return
 // free text about the system, which no rule can filter by entity; and the
 // list of backups, which is about the system as a whole (ADR 0018,
-// decision 5).
-var diagnosing = []string{"system_log_list", "repairs_list_issues", "config_entries_list", "trace_list", "backup_list"}
+// decision 5); and the check of the configuration files (ADR 0020,
+// decision 10).
+var diagnosing = []string{"system_log_list", "repairs_list_issues", "config_entries_list", "trace_list", "backup_list", "config_check"}
 
 func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 	t.Parallel()
