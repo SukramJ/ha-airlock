@@ -1759,7 +1759,7 @@ func appNames(ctx context.Context, core catalog.Core, slugs []string) []approval
 		devices = nil
 	}
 	for _, slug := range slugs {
-		entity := approval.Entity{ID: slug}
+		entity := approval.Entity{ID: slug, App: true}
 		for _, d := range devices {
 			if d.Model == nil || *d.Model != "Home Assistant App" || !slices.ContainsFunc(d.Identifiers, func(ident []json.RawMessage) bool {
 				var domain, id string

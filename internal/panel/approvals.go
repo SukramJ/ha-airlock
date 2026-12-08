@@ -30,10 +30,14 @@ type Approvals interface {
 const statesTimeout = 5 * time.Second
 
 // waitingEntity is an entity a waiting call acts on, with the state Home
-// Assistant gives it now. Known is false when it gave none.
+// Assistant gives it now. Known is false when it gave none. An App is
+// listed here too, by its slug, with Kind "app" and no state: an App is
+// not an entity, and its running sensor is disabled unless the owner
+// enabled it (ADR 0019), so the page names it and shows no state line.
 type waitingEntity struct {
 	ID    string `json:"id"`
 	Name  string `json:"name,omitempty"`
+	Kind  string `json:"kind,omitempty"`
 	State string `json:"state"`
 	Known bool   `json:"known"`
 	// Rules are the rules that decided the entity, for an entity named by
@@ -98,6 +102,10 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, user string) 
 			call.Arguments = "{}"
 		}
 		for _, e := range p.Entities {
+			if e.App {
+				call.Entities = append(call.Entities, waitingEntity{ID: e.ID, Name: e.Name, Kind: "app"})
+				continue
+			}
 			state, known := states[e.ID]
 			call.Entities = append(call.Entities, waitingEntity{ID: e.ID, Name: e.Name, State: state, Known: known, Rules: e.Rules, Use: e.Use})
 		}
@@ -125,12 +133,15 @@ func (a *API) isSystemAction(name string) bool {
 
 // statesOf reads the present state of every entity the waiting calls act
 // on. Core has no command for single states over the WebSocket API, so all
-// are read and the named ones kept. A failure is logged and answers none.
+// are read and the named ones kept; an App is no entity and asks for none.
+// A failure is logged and answers none.
 func (a *API) statesOf(ctx context.Context, waiting []approval.Request) map[string]string {
 	var ids []string
 	for i := range waiting {
 		for _, e := range waiting[i].Entities {
-			ids = append(ids, e.ID)
+			if !e.App {
+				ids = append(ids, e.ID)
+			}
 		}
 	}
 	if len(ids) == 0 {

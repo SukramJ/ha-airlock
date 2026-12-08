@@ -24,6 +24,7 @@ export const en = {
   "common.label.rules": "Rules",
   "common.label.area": "Area",
   "common.label.entity": "Entity",
+  "common.label.app": "App",
   "common.label.waiting_since": "Waiting since",
   "common.error.status": "The server answered {status}.",
 

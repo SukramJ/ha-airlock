@@ -140,7 +140,7 @@ func TestServedAppActionsWaitForTheOwnerAndSendTheSlugAlone(t *testing.T) {
 		waiting := r.approvals(t)
 		if len(waiting) != 1 || !waiting[0].System ||
 			waiting[0].Summary != (phrase.Sentence{Form: c.form, Object: "core_samba"}).In(phrase.English) ||
-			!strings.Contains(string(waiting[0].Entities), `{"id":"core_samba","name":"Samba share",`) {
+			!strings.Contains(string(waiting[0].Entities), `{"id":"core_samba","name":"Samba share","kind":"app","state":"","known":false}`) {
 			t.Fatalf("%s: waiting %+v, entities %s", c.tool, waiting, waiting[0].Entities)
 		}
 		if len(appServices(r.home)) != i {

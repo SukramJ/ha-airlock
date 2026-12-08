@@ -683,6 +683,10 @@ All notable changes to ha-airlock are recorded here. The format follows
   App's update answers once installed; Core's closes the connection and
   is recorded as an outcome unknown. The rule editor offers the class.
   See `docs/system-actions.md`.
+- The page (ADR 0019, 0.65.0-dev): an App a waiting call acts on is
+  listed as an App, by its slug and the name Home Assistant shows, with
+  no state line, instead of an entity whose state is "not known"; no
+  states are read for it.
 
 ### Security
 

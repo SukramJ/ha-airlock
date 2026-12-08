@@ -627,6 +627,8 @@ export function deleteFilter(view: string, name: string): Promise<SavedFilters> 
 export interface WaitingEntity {
   id: string;
   name?: string;
+  // kind "app" says id is an App's slug: it has no state to show.
+  kind?: "app";
   state: string;
   known: boolean;
   // rules decided the entity, where configuration that acts names it.
