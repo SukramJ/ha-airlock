@@ -27,6 +27,7 @@ state before, and whether the cut is right.
 - [0017 — Dashboards are written in a shape whose every action the server sets](0017-dashboards-are-written-in-a-shape-whose-every-action-the-server-sets.md) — takes 0008's decision 2; reverses 0006's "no tool creates or deletes a dashboard"
 - [0018 — System actions go through Core, always approved; a backup comes first](0018-system-actions-go-through-core-and-a-backup-comes-first.md) — opens R3
 - [0019 — Apps are started, stopped and updated through Core, never the own App; configuring an App is not built](0019-apps-are-started-and-stopped-and-updated-through-core-never-the-own.md) — continues 0018; decides the `hassio/` floor 0018 left open
+- [0020 — Home Assistant's configuration files are read through a read-only mount, never written](0020-home-assistants-configuration-files-are-read-never-written.md) — decides R4: reads behind a floor and the config check; no file write
 
 Decisions without an ADR yet are recorded in
 [`CONCEPT.md`](https://github.com/SukramJ/ha-airlock/blob/main/CONCEPT.md) §3.

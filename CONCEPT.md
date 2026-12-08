@@ -39,7 +39,7 @@ Owner decisions of 2026-11-12:
 | --- | --- |
 | Architecture | A Go App: one container beside Home Assistant Core, one static binary, the only place where auth, policy and audit are enforced |
 | Access | Clients authenticate with OAuth 2.1 against an authorization server inside the App, behind the owner's HTTPS reverse proxy. Each approved client gets one of two profiles, local or remote, assigned by the owner at approval ([ADR 0004](docs/adr/0004-the-authorization-server-lives-in-the-app.md)) |
-| Write scope | Device control, configuration, system and Apps, files / YAML — each switchable per policy |
+| Write scope | Device control, configuration, system and Apps — each switchable per policy. Files / YAML are read, never written (owner, 2026-12-08, [ADR 0020](docs/adr/0020-home-assistants-configuration-files-are-read-never-written.md)) |
 | Diagnosis | Analysing problems with Home Assistant comprehensively is a first-class goal |
 | Approval | Out-of-band, inside Home Assistant — never through the model's channel. Given in the Ingress UI only; a push notification is a notice ([ADR 0002](docs/adr/0002-approval-in-the-ingress-ui-only.md)) |
 | Cut | One Go App, no integration inside Core ([ADR 0001](docs/adr/0001-one-go-app-no-core-integration.md)) |
@@ -72,8 +72,8 @@ MCP client
 | **R1 Control** | Service calls on released entities | allowed; lock, alarm, garage door with approval | allowlist only, sensitive domains blocked |
 | **R2 Configuration** | Automations, scripts, scenes, helpers, dashboards, areas and labels | approval with diff | blocked |
 | **R3 System & Apps** | Start / stop Apps, backups, updates of Apps and Core, Core restart; configuring an App is not built ([ADR 0019](docs/adr/0019-apps-are-started-and-stopped-and-updated-through-core-never-the-own.md)) | approval | blocked |
-| **R4 Files / YAML** | Read and write below `/config` behind a path allowlist | approval with diff and config check | blocked |
-| **Never** | Shell or code execution (an App's stdin included, [ADR 0019](docs/adr/0019-apps-are-started-and-stopped-and-updated-through-core-never-the-own.md); dashboard resources included: code every viewer's browser runs, [ADR 0017](docs/adr/0017-dashboards-are-written-in-a-shape-whose-every-action-the-server-sets.md)), user and token management, `secrets.yaml`, `.storage/auth*`, restoring a backup and the backup encryption key ([ADR 0018](docs/adr/0018-system-actions-go-through-core-and-a-backup-comes-first.md)), installing Apps from third-party repositories or HACS | — | — |
+| **R4 Files / YAML** | Read YAML below Home Assistant's configuration through a read-only mount, behind a floor in code; writing is not built ([ADR 0020](docs/adr/0020-home-assistants-configuration-files-are-read-never-written.md)) | allow or deny by rule, redacted | blocked |
+| **Never** | Shell or code execution (an App's stdin included, [ADR 0019](docs/adr/0019-apps-are-started-and-stopped-and-updated-through-core-never-the-own.md); dashboard resources included: code every viewer's browser runs, [ADR 0017](docs/adr/0017-dashboards-are-written-in-a-shape-whose-every-action-the-server-sets.md)), user and token management, `secrets.yaml`, `.storage/auth*` (for files the whole of `.storage/`, with `custom_components/`, `python_scripts/`, `www/` and the rest of [ADR 0020](docs/adr/0020-home-assistants-configuration-files-are-read-never-written.md)'s floor), restoring a backup and the backup encryption key ([ADR 0018](docs/adr/0018-system-actions-go-through-core-and-a-backup-comes-first.md)), installing Apps from third-party repositories or HACS | — | — |
 
 As built, the default for R1 in the local profile is stricter than this
 table: the tools switch `light`, `switch` and `input_boolean` (ADR
@@ -130,7 +130,7 @@ leaves the house (section 6, redaction).
   public URL (ADR 0004).
 - **Kill switch** in the UI, and rate limits per client.
 - **Static tool catalogue.** No dynamic tools, no generic "call any API".
-- **Reversibility.** A snapshot before every R2 / R4 write, with undo; a Home
+- **Reversibility.** A snapshot before every R2 write, with undo; a Home
   Assistant backup before an R3 update.
 
 ## 6. Transparency
