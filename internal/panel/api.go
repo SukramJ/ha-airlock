@@ -277,12 +277,12 @@ type classOffered struct {
 	Whole   bool           `json:"whole"`
 }
 
-// classesOffered lists every class: read, diagnose, control, the
+// classesOffered lists every class: read, diagnose, files, control, the
 // configuration of each kind of the catalogue and each system action a
 // served tool is.
 func classesOffered(tools []catalog.Tool) []classOffered {
-	all := make([]rules.Class, 0, 3+len(catalog.Kinds()))
-	all = append(all, rules.Read, rules.Diagnose, rules.Control)
+	all := make([]rules.Class, 0, 4+len(catalog.Kinds()))
+	all = append(all, rules.Read, rules.Diagnose, rules.Files, rules.Control)
 	for _, kind := range catalog.Kinds() {
 		all = append(all, rules.Configure(string(kind)))
 	}

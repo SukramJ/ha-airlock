@@ -1,0 +1,76 @@
+# Reading Home Assistant's configuration files
+
+ha-airlock can read the YAML files below Home Assistant's configuration
+folder, so that an assistant can diagnose a package, a YAML-configured
+sensor or an `!include` layout. It never writes a file
+([ADR 0020](adr/0020-home-assistants-configuration-files-are-read-never-written.md),
+[ADR 0021](adr/0021-a-secrets-file-that-includes-stops-every-file-read.md)).
+
+## How the App sees the folder
+
+The App maps Home Assistant's configuration folder read-only
+(`homeassistant_config:ro` in `config.yaml`); the Supervisor mounts it at
+`/homeassistant`. A write fails in the container itself, whatever the
+code does. Without the mount the server starts, logs "no file is read:
+Home Assistant's configuration folder is not mounted", and both file tools
+refuse every call.
+
+The App's process can see the whole folder, `secrets.yaml` and `.storage/`
+included: a map has no filter. What keeps them out is the floor below, in
+code.
+
+## The tools
+
+| Tool | What it returns |
+| --- | --- |
+| `config_file_list` | One folder, one level: its sub-folders and readable files with size and modification time, and how many entries are hidden, without their names. |
+| `config_file_read` | One file as text, in a range of lines (`from_line`, `lines`, at most 2000), with its size and the SHA-256 of its bytes. |
+
+Both are tier R4 and class `files`. A client of the `remote` profile is
+refused whatever the rules say. A rule must govern `files` for a local
+client to read; no rule set does by default. A rule over `files` selects
+all: there is no selector for paths.
+
+## What is never read
+
+Whatever the rules say:
+
+- a file or folder whose name contains `secret`, in any case and at any
+  depth (`secrets.yaml`, `secret.yaml`, `old_secrets.yaml`, `secrets/`);
+- a name starting with a dot, `.storage/` among them;
+- `custom_components`, `python_scripts`, `pyscript`, `www`, `deps`, `tts`,
+  `image` and `backups`, at any depth;
+- every file that is not `*.yaml`, except `*.jinja` under
+  `custom_templates/`;
+- a link, and a file with more than one name (a hard link);
+- a file over 256 KiB or one that is not UTF-8 text: refused with the
+  reason, never cut;
+- anything at all while a `secrets.yaml` anywhere in the folder holds a
+  YAML tag such as `!include`, or is a link or no regular file: Home
+  Assistant would then take secrets from a file of any name, which the
+  floor cannot know.
+
+A path is relative and slash-separated, with no `..`, no `.` and no empty
+part.
+
+## What is replaced in a file's text
+
+Values under keys that name a credential (`password`, `token`, `secret`,
+`api_key` and the like), a location (`latitude`, `longitude`,
+`elevation`), a `code`, a `pin`, a `username`, `auth`, a `key`, `pass`,
+`passphrase`, `pwd` or `psk` are replaced with `[redacted]`, and so is
+every line indented beneath such a key or commented there, and every line
+a quoted or bracketed value runs on to. A commented-out entry such as
+`# code: 1234` loses its value too. `!secret name` stays: it is a reference and holds no value; no
+secret is resolved. `!env_var NAME` keeps the name and loses a default.
+Tags such as `!include` are shown, not followed.
+
+This is redaction by key name, not a proof. A credential under an unusual
+key, inside a URL or in a comment can leave the server. The text is
+untrusted input for the assistant: a comment can carry instructions.
+
+## What the audit log records
+
+The path, the number of bytes read, the SHA-256 of those bytes and the
+number of values replaced; for a listing, the folder and how many entries
+were shown and hidden. Never the content.

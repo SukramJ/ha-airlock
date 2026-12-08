@@ -69,12 +69,30 @@ func JSON(raw json.RawMessage) (clean json.RawMessage, redactions int, err error
 func String(s string) (clean string, redactions int) {
 	count := 0
 	for _, pattern := range patterns {
-		s = pattern.ReplaceAllStringFunc(s, func(string) string {
+		s = pattern.ReplaceAllStringFunc(s, func(m string) string {
+			// A value already removed, and a reference that holds no
+			// value, as a redacted file shows them, stay as they are.
+			if kept(m) {
+				return m
+			}
 			count++
 			return Mark
 		})
 	}
 	return s, count
+}
+
+// kept says whether a key=value or key: value match holds exactly a
+// removed value or a reference, and no part of a value beside it.
+func kept(m string) bool {
+	// The key holds no separator: the first one ends it, and all that
+	// follows is the value.
+	i := strings.IndexAny(m, ":=")
+	if i < 0 {
+		return false
+	}
+	v := strings.Trim(m[i+1:], " \t\"'")
+	return v == Mark || v == "!secret" || v == "!env_var"
 }
 
 // walk redacts one decoded JSON value. any is the shape encoding/json gives

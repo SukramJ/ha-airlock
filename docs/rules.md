@@ -111,7 +111,7 @@ Apply is refused, and nothing changes, when
 - it is not this shape: unknown fields, another `version` or text after the
   set are refused;
 - a rule is one the engine does not run: no or a repeated `id`, an empty
-  `name`, an effect a class does not accept (`read` and `diagnose` take
+  `name`, an effect a class does not accept (`read`, `diagnose` and `files` take
   `allow` or `deny`, `control` all three, `configure:<kind>` and
   `system:<kind>` `ask` or `deny`), a subject that names nothing, an
   `except` of `all`, a rule over a `system:<kind>` class whose subject is
@@ -128,7 +128,8 @@ applied is not kept as typed.
 
 ## How a call is decided
 
-Every tool has an action class: `read`, `diagnose`, `control`,
+Every tool has an action class: `read`, `diagnose`, `files` (reading
+Home Assistant's configuration files, `docs/files.md`), `control`,
 `configure:<kind>` or, for a system action, `system:<kind>`
 (`system:backup`, `system:restart`; `docs/tools.md` lists the tools). A rule counts for a call
 when it is enabled, applies to the client (all clients, a profile, or one

@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // fakeCore answers system_log/list with n entries and records what it was
@@ -56,11 +57,15 @@ func TestEveryToolIsFullyDeclared(t *testing.T) {
 			t.Errorf("tool %q declares no Home Assistant endpoint", tool.Name)
 		}
 		// A tool that changes configuration works through its plan and
-		// has nothing else to run; every other tool has a handler, and
-		// states its action exactly when it is above R0.
-		changes := tool.Tier == catalog.R2
-		if (tool.Plan != nil) != changes || (tool.Revert != nil) != changes || (tool.Handler == nil) != changes {
+		// has nothing else to run; a tool that reads files, through the
+		// folder alone; every other tool has a handler, and states its
+		// action exactly when it is above R0.
+		changes, files := tool.Tier == catalog.R2, tool.Tier == catalog.R4
+		if (tool.Plan != nil) != changes || (tool.Revert != nil) != changes || (tool.Handler == nil) != (changes || files) {
 			t.Errorf("tool %q (tier %s): a plan and a way back, and no handler, exactly for a tool of R2", tool.Name, tool.Tier)
+		}
+		if (tool.ReadFiles != nil) != files || (tool.Class == rules.Files) != files {
+			t.Errorf("tool %q (tier %s, class %s): a file handler and the class of files exactly for a tool of R4", tool.Name, tool.Tier, tool.Class)
 		}
 		// A kind is declared by every tool of R2, and by a named read of
 		// configuration that acts, which the gate passes through the
@@ -77,10 +82,7 @@ func TestEveryToolIsFullyDeclared(t *testing.T) {
 		if _, system := tool.Class.SystemKind(); system != (tool.Tier == catalog.R3) {
 			t.Errorf("tool %q (tier %s, class %s): a system class exactly for a tool of R3", tool.Name, tool.Tier, tool.Class)
 		}
-		if tool.Tier == catalog.R4 {
-			t.Errorf("tool %q: no tool of R4 is built", tool.Name)
-		}
-		if (tool.Act != nil) != (tool.Tier != catalog.R0 && !changes) {
+		if (tool.Act != nil) != (tool.Tier != catalog.R0 && !changes && !files) {
 			t.Errorf("tool %q (tier %s): a tool states its action exactly when it is above R0 and has no plan", tool.Name, tool.Tier)
 		}
 		var schema struct {

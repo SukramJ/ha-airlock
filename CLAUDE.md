@@ -38,7 +38,10 @@ Assistant App: one container beside Core.
   server writes, ADR 0017) and six system actions (R3: a backup with
   the settings stored in Home Assistant and a restart of Core, ADR 0018;
   starting, stopping and restarting an App, never the own, and installing
-  an App's or Core's update, ADR 0019); `docs/tools.md` is generated
+  an App's or Core's update, ADR 0019) and two reads of Home Assistant's
+  configuration files (R4: through a read-only mount, behind a floor in
+  `internal/hafiles`, local profile only, ADR 0020 and ADR 0021; no file
+  is written); `docs/tools.md` is generated
   from it. Every call is decided by the owner's rules over Home
   Assistant's selectors (ADR 0007): the strictest effect wins, no match
   denies, ha-airlock's own App is opened by no rule. R1 waits for an
@@ -49,7 +52,7 @@ Assistant App: one container beside Core.
   ha-airlock wrote that acts against the rules of today (ADR 0008,
   step 6), and what a change in Home Assistant's registries opened
   under the rules (ADR 0007, step 7). Not built:
-  R4. Other
+  `config_check` and the AppArmor profile of ADR 0020. Other
   commands: `probe`, `provision`, `audit verify`.
 
 Every tool call passes one chain, in this order:
@@ -247,6 +250,7 @@ ha-airlock/
 │   ├── changes/         — the journal of configuration changes: the state before and after, kept for undo (ADR 0006)
 │   ├── datafile/        — writes a data-directory file complete or not at all, synced with its directory; removes what a killed write left (ADR 0014)
 │   ├── gate/            — the one enforcement point: identity, rules, tool, redaction, audit
+│   ├── hafiles/         — the only opener of Home Assistant's configuration folder (read-only mount): the floor, the limits (ADR 0020, 0021)
 │   ├── halt/            — the kill switch: one persistent flag the gate obeys
 │   ├── hacore/          — client for Core's WebSocket and REST API (hacoretest: its stand-in for tests)
 │   ├── mcpserver/       — the catalogue over MCP; every call goes to the gate

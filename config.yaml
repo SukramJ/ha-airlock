@@ -5,7 +5,7 @@
 # with (supervisor/apps/app.py:1199 at 98a2322). Raise the version with
 # every change to ingress, ports, options or permissions.
 name: ha-airlock
-version: "0.65.0-dev"
+version: "0.66.0-dev"
 slug: ha_airlock
 description: MCP gateway for Home Assistant with client approval, redaction and an audit log. Read-only diagnostic tools so far.
 url: https://github.com/SukramJ/ha-airlock
@@ -33,6 +33,12 @@ panel_icon: mdi:shield-lock-outline
 # supervisor/apps/app.py:1408-1418 and :1642 at 98a2322).
 map:
   - addon_config:ro
+  # Home Assistant's configuration folder, mounted read-only at
+  # /homeassistant: the file tools read YAML below it through
+  # internal/hafiles, which refuses secrets, .storage and code whatever the
+  # rules say, and nothing writes it (ADR 0020;
+  # supervisor/docker/app.py:519-530 at 0097bc7).
+  - homeassistant_config:ro
 
 # The authorization server and the MCP endpoint. The port is not published
 # after installation. Publish it only towards a reverse proxy that serves it

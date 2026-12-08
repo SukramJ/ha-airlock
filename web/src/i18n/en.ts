@@ -568,6 +568,7 @@ export const en = {
   "label.class.read": "Read",
   "label.class.control": "Control",
   "label.class.diagnose": "Diagnose",
+  "label.class.files": "Read configuration files",
   "label.class.configure": "Change {kinds}",
   "label.class.system:backup": "Start a backup",
   "label.class.system:restart": "Restart Home Assistant Core",

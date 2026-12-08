@@ -71,7 +71,15 @@ const (
 	Diagnose Class = "diagnose"
 	// Control is acting on a device or helper.
 	Control Class = "control"
+	// Files is reading Home Assistant's configuration files (ADR 0020,
+	// decision 6). Like a diagnosis, its results are free text that no
+	// rule can filter, so it is decided over all.
+	Files Class = "files"
 )
+
+// Reads says whether the class only reads: allowed or denied, never parked
+// for approval, and filtered where its items can be told apart.
+func (c Class) Reads() bool { return c == Read || c == Diagnose || c == Files }
 
 // configurePrefix starts the class of every kind of configuration.
 const configurePrefix = "configure:"
@@ -121,7 +129,7 @@ func (c Class) SystemKind() (string, bool) {
 }
 
 func (c Class) valid() bool {
-	if c == Read || c == Diagnose || c == Control {
+	if c.Reads() || c == Control {
 		return true
 	}
 	if _, ok := c.SystemKind(); ok {
@@ -139,7 +147,7 @@ func (c Class) Accepts(e Effect) bool {
 	switch {
 	case !e.valid():
 		return false
-	case c == Read || c == Diagnose:
+	case c.Reads():
 		return e != Ask
 	case c == Control:
 		return true
