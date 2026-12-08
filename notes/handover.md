@@ -3,6 +3,31 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-08 — R4 planned, ADR 0020 (PR 1, #241); M1 measured
+
+- **Plan:** `notes/r4-files-plan.md` (Fable). Owner chose D1 (a): R4 is
+  reads of YAML through `homeassistant_config:ro` plus `config_check`;
+  no file is written; and D2: the file floor (`secrets*`, `.storage/`
+  whole, dot components, code and served folders). D3–D13 by default.
+  ADR 0020 written by Opus, read by Fable (six findings taken).
+- **M1** (plan §6a): `:ro` holds (control: `/data` writable); the
+  process is root and can read `secrets.yaml` and `.storage/auth`, so
+  the code floor is the only line until AppArmor (D4, M6). Copies such
+  as `secrets.yaml.pre-m11` exist: the floor refuses every basename
+  starting with `secrets` (by default).
+- **How to measure the mount:** a temporary App on an orphan branch
+  `measure/<name>` of this repo, added to the test instance's store as
+  `https://github.com/SukramJ/ha-airlock#measure/<name>` via
+  `.measure/ws supervisor/api` (`/store/repositories`, install, start,
+  logs over `/api/hassio/addons/<slug>/logs`), then uninstalled, the
+  repository deleted (`/store/repositories/<hash>`) and the branch
+  removed. Using the Samba credentials was refused by auto mode.
+- **Open:** U3 `annotatedyaml` (secrets lookup, tags) before PR 2; M2
+  (map after a version bump), M3 (`os.Root` and links), M6 (AppArmor).
+- **Next:** PR 2 (0.66.0-dev): the frame (map, `internal/hafiles`,
+  endpoint kind `File`, R4 in the gate, class `files`, `redact.YAML`).
+  Security paths: implemented in the coordinating session.
+
 ## 2026-12-08 — ADR 0019 PR 6 (#239) merged: the page — ADR 0019 done
 
 - **PR 6 (#239, 0.65.0-dev):** `approval.Entity.App`, set in
