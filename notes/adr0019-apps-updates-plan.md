@@ -386,7 +386,24 @@ Unverified:
   in the audit record. Unverified: device spoofing by another
   integration (platform is checked), whether the Supervisor pushes Core
   a refresh.
-- **M5:** after the merge, through the App (0.64.0-dev).
+- **M5** (2026-12-08, through ha-airlock 0.64.0-dev; the App updated
+  from 0.63.0-dev by `update.install {backup: true}` with the admin
+  token, 44 s, `network` kept; `.measure/m10`, client of profile local,
+  rule `m5-updates` `system:update` ask over all, rules restored
+  afterwards, hash `c4cf9cb8…`). `update_install` on
+  `update.ha_airlock_update`: refused "ha-airlock does not control or
+  change its own App", audit seq 238 decision `own_app`, no facts read,
+  no intent, nothing waiting; the entity stayed 0.64.0-dev, not in
+  progress. **Control:** the same call on `update.samba_share_update`
+  passed the rules (seq 239 `ask`), the gate read its facts and refused
+  it as "no update available" (state off): a different stop, after the
+  point where the own App is stopped. No App with an update was left on
+  the test instance, so an install reaching Core through ha-airlock is
+  **not measured** here; the served test carries it. Also refused before
+  any approval: Supervisor (240), OS (241), `update.demo_add_on`
+  (platform demo, 242), `update.nowhere_update` (`unresolved`, 243).
+  The update of ha-airlock made the backup of its first update; the
+  deletion of an older one (F12) is measurable at the next.
 
 ## 7. Risks and unverified
 

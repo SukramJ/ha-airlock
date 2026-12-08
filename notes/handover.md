@@ -3,6 +3,32 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-08 — ADR 0019 PR 5 (#237) merged: update_install; M2, M3, M5
+
+- **PR 5 (#237, 0.64.0-dev):** `update_install` (`internal/catalog/updates.go`):
+  R3, `system:update`, `SourceNamed` over `TargetEntity`; the gate reads
+  the entity as fact `catalog.Update` (`gate/facts.go` `readUpdate`:
+  registry entry, device model and hassio identifier, state) and binds
+  the approval to it; `Act` refuses non-hassio, Supervisor, OS, state
+  not `on`, in progress, no BACKUP, a version of no safe shape. Sent:
+  `{backup: true}`, no version. Facts redacted in the audit record.
+  Phrase forms `UpdateApp`, `UpdateCore` (From/To). Stand-in: update
+  states carry `supported_features`, `config/entity_registry/get`.
+- **Measured (plan §6d):** M2 (App install carries on after the socket
+  closes, ~15 s), M3 (Core closes the socket 1000 after ~55 s: unknown;
+  backup partial = Core+DB+ssl), M5 (own App refused `own_app`).
+  **Mishap:** the OS entity (latest older than installed, state off) was
+  installed by a direct call meant as a control; undone by boot slot B.
+- **Fable read:** medium taken as wording (the Supervisor installs its
+  own latest; approval says "X as Home Assistant last read it").
+  Open: pinning Core's version (SPECIFIC_VERSION), would change D9.
+- **Open:** F12's retention deletion unmeasured (next ha-airlock update
+  on the test instance with `backup: true` deletes the first update
+  backup); device spoofing by another integration unverified.
+- **Next:** PR 6 (0.65.0-dev): the page — an App in the approval shows
+  "state unknown" (`internal/panel/approvals.go`), i18n, `docs`,
+  `CLAUDE.md` state; then R4.
+
 ## 2026-12-07 — ADR 0019 PR 4 (#235) merged: App actions; M4 measured
 
 - **PR 4 (#235, 0.63.0-dev):** `app_start`, `app_stop`, `app_restart`
