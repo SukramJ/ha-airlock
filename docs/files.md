@@ -15,9 +15,15 @@ code does. Without the mount the server starts, logs "no file is read:
 Home Assistant's configuration folder is not mounted", and both file tools
 refuse every call.
 
-The App's process can see the whole folder, `secrets.yaml` and `.storage/`
-included: a map has no filter. What keeps them out is the floor below, in
-code.
+The mount holds the whole folder, `secrets.yaml` and `.storage/`
+included: a map has no filter. What keeps them out of a result is the
+floor below, in code. Under it, the App's AppArmor profile
+(`apparmor.txt`) denies the server's process every name containing
+"secret", everything under `.storage/` and every write below the folder.
+The search for a `secrets.yaml` that includes other files runs in a
+helper, `/app/ha-airlock-secrets`, the only program the profile lets read
+a file named `secrets.yaml`; it answers the server with one word. Where
+AppArmor is turned off for the App, the floor in code stands alone.
 
 ## The tools
 

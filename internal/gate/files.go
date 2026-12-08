@@ -28,7 +28,7 @@ var ErrNotMounted = errors.New("the configuration folder of Home Assistant is no
 // internal/hafiles, which holds the floor and the limits.
 type Folder interface {
 	List(folder string) (hafiles.Listing, error)
-	Read(path string) (hafiles.File, error)
+	Read(ctx context.Context, path string) (hafiles.File, error)
 }
 
 // confinedFiles is the configuration folder the gate hands a tool of R4:
@@ -73,7 +73,7 @@ func (c *confinedFiles) Read(ctx context.Context, path string) (catalog.FileText
 	if err := c.pass(ctx, catalog.FileReading); err != nil {
 		return catalog.FileText{}, err
 	}
-	f, err := c.folder.Read(path)
+	f, err := c.folder.Read(ctx, path)
 	if err != nil {
 		return catalog.FileText{}, fmt.Errorf("read: %w", err)
 	}

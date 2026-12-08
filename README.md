@@ -43,8 +43,10 @@ What the App's container is given, whatever the rules allow a client:
   included, and cannot write any. The file tools read YAML only through a
   floor in code that refuses secrets, `.storage/`, code folders and links
   whatever the rules say, and only for a client of the `local` profile
-  ([`docs/files.md`](./docs/files.md)). No AppArmor profile confines the
-  process yet: the floor is the only line.
+  ([`docs/files.md`](./docs/files.md)). The App's AppArmor profile
+  keeps the server's process itself out of every name containing
+  "secret" and out of `.storage/`; only a small helper may read a
+  `secrets.yaml`, to see whether it includes other files.
 - **Its own configuration folder, read-only**, and its own data folder,
   where the audit log, the rules, the journal of changes and its Core
   credential are kept.

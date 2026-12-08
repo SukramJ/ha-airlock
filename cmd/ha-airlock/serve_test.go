@@ -166,6 +166,7 @@ func launch(t *testing.T, spec launchSpec) *running {
 		dataDir:         r.dataDir,
 		configDir:       r.configDir,
 		haConfigDir:     r.haConfigDir,
+		secretsHelper:   builtHelper,
 		ingressAddr:     "127.0.0.1:0",
 		publicAddr:      "127.0.0.1:0",
 		supervisorPeers: func(context.Context) ([]netip.Addr, error) { return peers, nil },

@@ -110,7 +110,7 @@ func configFolder(t *testing.T) *hafiles.Root {
 	if err := os.WriteFile(filepath.Join(dir, probeFile), []byte("mqtt:\n  password: "+secretInResult+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	root, err := hafiles.Open(dir)
+	root, err := hafiles.Open(dir, hafiles.InProcess)
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -53,8 +53,10 @@ Assistant App: one container beside Core.
   shows the audit log and the changes, with undo, and flags what
   ha-airlock wrote that acts against the rules of today (ADR 0008,
   step 6), and what a change in Home Assistant's registries opened
-  under the rules (ADR 0007, step 7). Not built:
-  the AppArmor profile of ADR 0020. Other
+  under the rules (ADR 0007, step 7). The App's
+  AppArmor profile (`apparmor.txt`) holds the file floor a second time
+  under the process; only the helper `ha-airlock-secrets` may read a
+  `secrets.yaml` (ADR 0020, decision 4). Other
   commands: `probe`, `provision`, `audit verify`.
 
 Every tool call passes one chain, in this order:
@@ -243,6 +245,7 @@ ha-airlock/
 ├── CONCEPT.md  CLAUDE.md  CHANGELOG.md  Makefile
 ├── config.yaml  Dockerfile  repository.yaml  — the Home Assistant App: Supervisor config, image, App repository
 ├── cmd/ha-airlock/      — the server (composition root)
+├── cmd/ha-airlock-secrets/ — the helper that alone may read a secrets.yaml (apparmor.txt): one word back
 ├── internal/
 │   ├── approval/        — tool calls waiting for an administrator: bound to client, tool and arguments, single use
 │   ├── audit/           — the audit log: hash-chained JSON lines, verification, one writer by a lock on the file

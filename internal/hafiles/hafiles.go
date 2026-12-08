@@ -12,11 +12,14 @@
 package hafiles
 
 import (
+	"bytes"
+	"context"
 	"errors"
 	"fmt"
 	"io"
 	"io/fs"
 	"os"
+	"os/exec"
 	"path"
 	"regexp"
 	"slices"
@@ -115,15 +118,24 @@ func (t *TooLarge) Unwrap() error { return ErrRefused }
 // Root is Home Assistant's configuration folder, opened once.
 type Root struct {
 	root *os.Root
+	dir  string
+	scan Scanner
 }
 
-// Open opens the folder at dir, which is Mount in the App.
-func Open(dir string) (*Root, error) {
+// A Scanner says why nothing is read while a secrets.yaml below dir
+// includes other files (ADR 0021), empty where none does. It is the only
+// code that reads a secrets.yaml.
+type Scanner func(ctx context.Context, dir string) string
+
+// Open opens the folder at dir, which is Mount in the App. scan searches
+// it for a secrets.yaml that includes other files before every read; a nil
+// scan refuses every read.
+func Open(dir string, scan Scanner) (*Root, error) {
 	r, err := os.OpenRoot(dir)
 	if err != nil {
 		return nil, fmt.Errorf("open Home Assistant's configuration folder: %w", err)
 	}
-	return &Root{root: r}, nil
+	return &Root{root: r, dir: dir, scan: scan}, nil
 }
 
 // Close closes the folder.
@@ -156,11 +168,15 @@ type File struct {
 // the floor admits it, no link is on its way, it has one name, it holds at
 // most MaxSize bytes of UTF-8 text, and no secrets.yaml includes other
 // files.
-func (r *Root) Read(p string) (File, error) {
+func (r *Root) Read(ctx context.Context, p string) (File, error) {
 	if reason := admitted(p, false); reason != "" {
 		return File{}, &Refusal{Path: p, Reason: reason}
 	}
-	if reason := r.secretsInclude(); reason != "" {
+	reason := ReasonSearch
+	if r.scan != nil {
+		reason = r.scan(ctx, r.dir)
+	}
+	if reason != "" {
 		return File{}, &Refusal{Path: p, Reason: reason}
 	}
 	info, err := r.walk(p, false)
@@ -366,8 +382,20 @@ func admitted(p string, folder bool) string {
 // word, as in a password, is no tag.
 var yamlTag = regexp.MustCompile(`(?m)(?:^|[\s\[\]{},])!|^%TAG`)
 
+// InProcess searches dir for a secrets.yaml that includes other files in
+// this process. The helper runs it; the server runs the helper (Helper),
+// because the App's AppArmor profile denies the server every secrets.yaml.
+func InProcess(_ context.Context, dir string) string {
+	r, err := os.OpenRoot(dir)
+	if err != nil {
+		return ReasonSearch
+	}
+	defer func() { _ = r.Close() }()
+	return secretsInclude(r.FS())
+}
+
 // secretsInclude returns why nothing is read while a secrets.yaml anywhere
-// below the root includes other files, empty where none does.
+// below fsys includes other files, empty where none does.
 //
 // annotatedyaml loads secrets.yaml with its full loader, so !include and
 // the !include_dir_* tags work inside it, and the secrets then come from a
@@ -376,10 +404,10 @@ var yamlTag = regexp.MustCompile(`(?m)(?:^|[\s\[\]{},])!|^%TAG`)
 // Any secrets.yaml is searched, because the lookup starts in the folder of
 // the file that carries !secret (loader.py:51-61, :360). A tag in a
 // comment counts too: the search does not parse.
-func (r *Root) secretsInclude() string {
+func secretsInclude(fsys fs.FS) string {
 	walked := 0
 	reason := ""
-	err := fs.WalkDir(r.root.FS(), ".", func(p string, d fs.DirEntry, err error) error {
+	err := fs.WalkDir(fsys, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
@@ -397,7 +425,7 @@ func (r *Root) secretsInclude() string {
 			reason = ReasonSecretsKind
 			return fs.SkipAll
 		}
-		f, err := r.root.Open(p)
+		f, err := fsys.Open(p)
 		if err != nil {
 			return err
 		}
@@ -416,4 +444,77 @@ func (r *Root) secretsInclude() string {
 		return ReasonSearch
 	}
 	return reason
+}
+
+// HelperPath is where the image puts the helper (Dockerfile). apparmor.txt
+// moves an exec of exactly this path into the profile secrets_scan, which
+// may read files named secrets.yaml and list folders, and nothing else below the mount.
+const HelperPath = "/app/ha-airlock-secrets"
+
+// helperTimeout bounds one search by the helper.
+const helperTimeout = 30 * time.Second
+
+// The helper's answer is one of these words and a newline; every other
+// answer, an exit other than 0 and a helper that does not end in time
+// refuse the read.
+var answers = map[string]string{
+	"none":     "",
+	"includes": ReasonIncludes,
+	"kind":     ReasonSecretsKind,
+	"search":   ReasonSearch,
+}
+
+// Answer is the helper's answer for dir: InProcess as a word.
+func Answer(ctx context.Context, dir string) string {
+	reason := InProcess(ctx, dir)
+	for word, r := range answers {
+		if r == reason {
+			return word + "\n"
+		}
+	}
+	return "search\n"
+}
+
+// Helper runs the program at program in dir, with no argument, no environment
+// and nothing on its input, and takes its one-word answer: the process
+// that serves the network never opens a secrets.yaml itself.
+func Helper(program string) Scanner {
+	return func(ctx context.Context, dir string) string {
+		ctx, cancel := context.WithTimeout(ctx, helperTimeout)
+		defer cancel()
+		cmd := exec.CommandContext(ctx, program)
+		cmd.Dir = dir
+		// An empty list, not nil: nil would hand the helper the server's
+		// environment, the Supervisor's token among it.
+		cmd.Env = []string{}
+		cmd.WaitDelay = time.Second
+		var out capped
+		cmd.Stdout = &out
+		if err := cmd.Run(); err != nil || out.over {
+			return ReasonSearch
+		}
+		word, ok := strings.CutSuffix(out.buf.String(), "\n")
+		if !ok {
+			return ReasonSearch
+		}
+		reason, ok := answers[word]
+		if !ok {
+			return ReasonSearch
+		}
+		return reason
+	}
+}
+
+// capped keeps at most 64 bytes of the helper's answer; more marks it over.
+type capped struct {
+	buf  bytes.Buffer
+	over bool
+}
+
+func (c *capped) Write(p []byte) (int, error) {
+	if c.buf.Len()+len(p) > 64 {
+		c.over = true
+		return 0, errors.New("the answer is too long")
+	}
+	return c.buf.Write(p)
 }

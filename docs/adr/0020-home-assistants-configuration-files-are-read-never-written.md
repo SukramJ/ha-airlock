@@ -102,6 +102,41 @@ after the write leaves unchecked YAML live on disk.
    `secrets.yaml` and `.storage/**` under `/homeassistant` is shipped
    only if measurement M6 shows that it holds on the bind mount. If M6
    fails, the code floor stands alone.
+   - *Amended 2026-12-08, built (0.69.0-dev), M6 measured.* The profile
+     is Docker's default profile plus the floor: no write below
+     `/homeassistant`, no name containing "secret" at any depth (as a
+     file or a folder), nothing under `.storage/`.
+   - The search of ADR 0021 must read every `secrets.yaml`, which the
+     profile denies the server. It moved into a helper,
+     `/app/ha-airlock-secrets` (`cmd/ha-airlock-secrets`), that the
+     server runs before every read, with no argument, no environment and
+     nothing on its input. The profile moves that exec into a nested
+     profile `secrets_scan`, which lists folders and reads files named
+     `secrets.yaml`, and below `/homeassistant` nothing else (it keeps
+     the system files of AppArmor's base abstraction). The server's
+     profile denies every write to `/app`, so the server cannot replace
+     the helper. The helper answers one word; any
+     other answer, a failed helper and one that does not end within 30 s
+     refuse the read. A path bug in the server that faces the network opens
+     no secret; the code that may read one takes no input.
+   - Hard links stay on the code floor alone: AppArmor decides by path.
+   - Measured on the test instance (Home Assistant OS 19.0.dev,
+     Supervisor 2026.12.0), with the real `internal/hafiles` and helper
+     in a temporary App under this profile: `secrets.yaml`,
+     `.storage/auth`, a file in a folder `secrets/` and a nested
+     `secrets.yaml` are refused to the main process ("permission
+     denied"), `configuration.yaml` reads, `/data` is written, Core,
+     Ingress and a stop (0.6 s) work, the rating rises from 7 to 8. With
+     an `!include` seeded in a `secrets.yaml` the helper answered
+     `includes` while the main process could not read the file; without
+     it, reads passed. A helper that does not end was killed and the read
+     refused after 30 s; an open of the helper for writing was refused.
+     Control: the same App with `apparmor: false` read every file
+     directly and could open the helper for writing.
+   - The network rules of the profile are not enforced by that kernel
+     (measured: the helper's profile denies the network, and a TCP
+     connection from it succeeded). They hold only where a kernel
+     mediates the network; nothing in the floor depends on them.
 5. **One opener.** A new package `internal/hafiles` is the only code that
    opens the mount.
    - It holds one `os.Root`, the floor and the limits, and returns bytes
@@ -186,7 +221,9 @@ Plan §5, G1–G12. Among them:
 
 - The App's process can see the whole configuration folder,
   `secrets.yaml` and `.storage/` included (the map has no filter).
-  Until decision 4 holds, only the code floor keeps them out.
+  The code floor keeps them out of a result, and the App's AppArmor
+  profile keeps the server's process from opening them (decision 4);
+  where the owner turns AppArmor off, the code floor stands alone.
 - The owner writes YAML with Home Assistant's own editors, as before.
   ha-airlock can read what the owner wrote and check it.
 - `CONCEPT.md` §5's snapshot before a write applies to R2 only.
@@ -225,7 +262,7 @@ Plan §2 U1–U9:
 - ha-mcp and the two editor Apps;
 - `annotatedyaml`'s tags, and whether it finds a secrets file under
   another name or path (read before the frame is built);
-- AppArmor on a bind mount (M6);
+- AppArmor on a bind mount (M6; measured 2026-12-08, decision 4);
 - `os.Root` with a link that stays inside;
 - what the owner sees of a new map at update;
 - whether the check's errors quote values (M4);
