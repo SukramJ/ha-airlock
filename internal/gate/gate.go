@@ -497,13 +497,16 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 	c.request = approval.Request{Client: caller.Client, Tool: toolName, Sentence: phrase.Sentence{Form: phrase.Run, Object: toolName}, Arguments: entry.Arguments}
 	switch {
 	case tool.Act != nil:
-		facts, err := readFacts(ctx, core, tool.Reads)
+		facts, err := readFacts(ctx, core, tool.Reads, c.verdict.named)
 		if err != nil {
 			message, _ := redact.String(err.Error())
 			entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "refused: "+message
 			return c, &Outcome{Message: "what this call needs to be stated could not be read in Home Assistant, so it was not decided"}
 		}
-		entry.Facts, c.binding = facts.Binding(), facts.Binding()
+		// What was read is Home Assistant's text, an App's versions among
+		// it: the record keeps it redacted, the key binds it as read.
+		entry.Facts, _ = redact.String(facts.Binding())
+		c.binding = facts.Binding()
 		action, err := tool.Act(args, facts)
 		if err != nil {
 			message, _ := redact.String(err.Error())

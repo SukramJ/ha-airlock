@@ -420,9 +420,10 @@ func TestTemperatureIsStatedInTheUnitTheGateRead(t *testing.T) {
 		!strings.HasSuffix(core.params[0], `"service_data":{"temperature":21.50}}`) {
 		t.Errorf("sent %v, %v", core.params, err)
 	}
-	// No other tool makes the gate read anything.
+	// No other tool makes the gate read anything, but update_install the
+	// update entity (ADR 0019, decision 9).
 	for _, other := range catalog.All() {
-		if other.Name != tool.Name && other.Reads != 0 {
+		if other.Name != tool.Name && other.Reads != 0 && (other.Name != "update_install" || other.Reads != catalog.Update) {
 			t.Errorf("%s reads %v", other.Name, other.Reads)
 		}
 	}

@@ -337,6 +337,57 @@ Unverified:
   approval not used in 2 min expired, not run (226). The page shows an
   App's state line as "state unknown": PR 6.
 
+## 6d. Measured (2026-12-08, test instance, direct with the admin token)
+
+- **M2** (`update.go_fabric_server_update`, 0.5.0 → 0.12.0, features 29,
+  `add_on_backup_retain_copies` 1): `call_service update.install`
+  `{backup: true}`, the client's socket closed 3 s after sending.
+  `in_progress` true at +4 s, `update_percentage` 70 at +8 s, installed
+  0.12.0 and state off by +15 s. A backup "go-fabric-server 0.5.0",
+  partial, the App alone, at the moment of the call. **U2 closed:** Core
+  carries the install on after the caller's socket is gone. Negative
+  control: had Core cancelled, the installed version would have stayed
+  0.5.0 with `in_progress` false. The deletion of an older update backup
+  (F12) is **not measured**: the App had no earlier update backup;
+  measurable at the second update of ha-airlock on the test instance
+  (each with `backup: true`).
+- **M2 control:** `update.samba_share_update` and Core's entity without
+  an update answered `home_assistant_error` "No update available for …"
+  in 20-40 ms; nothing changed.
+- **Mishap, OS** (meant as a control, not in the plan): the OS entity,
+  installed 19.0.dev20261022, latest 18.5.rc1, state **off**, was
+  installed by `update.install {backup: true}` in 24.8 s: Core checks
+  only installed != latest (update/services.py:24-33 @7cabde12812). A
+  backup "Home Assistant Core 2026.12.0" was made and slot A got 18.5.rc1
+  pending. Undone: `/os/boot-slot {boot_slot: B}` rebooted the host into
+  19.0.dev20261022, `version_pending` null. It is why the tool takes only
+  state `on` (decisions 2026-12-08).
+- **M3** (Core): `update.install {backup: false, version: 2026.11.0}`:
+  the socket was closed by Core with `close 1000 (normal)` after 59 s,
+  no answer and no error code; Core came back as 2026.11.0. Then the
+  tool's own call, `{backup: true}` and no version: closed 1000 after
+  52 s, Core came back as 2026.12.1 (`in_progress` true for a moment
+  after the start, then false). **U3 closed:** the socket sees a close,
+  never an answer; through `hacore` that is a sent call without an
+  answer, so `outcome_unknown`. The backup before it was "Home Assistant
+  Core 2026.11.0", **partial** (`homeassistant` true, folder `ssl`, no
+  Apps), 200 MB; no automatic backup is configured there. F12 corrected
+  by Fable: without automatic settings Core requests a manual backup of
+  Home Assistant with its database, no Apps, no folders, no password
+  (hassio/backup.py:885-894); the writer adds `ssl` and sends it as
+  partial (:310-312, :374-375). No older backup was removed.
+- **Fable read of PR 5** (2026-12-08): medium taken as wording — the
+  approved "to X" is Core's cached latest (coordinator 5 min Core, 15 min
+  Apps), the Supervisor installs its own latest (update_helper.py:35,
+  :55-57); App updates cannot be pinned, so the sentence says "its
+  latest version, X as Home Assistant last read it". Pinning Core's
+  version (SPECIFIC_VERSION) is open for later. Lows taken: the state
+  "on" comment corrected (incomparable versions); the facts are redacted
+  in the audit record. Unverified: device spoofing by another
+  integration (platform is checked), whether the Supervisor pushes Core
+  a refresh.
+- **M5:** after the merge, through the App (0.64.0-dev).
+
 ## 7. Risks and unverified
 
 - U2 decides D10: if Core cancels an install when the socket closes,

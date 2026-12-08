@@ -32,7 +32,7 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 			catalog.R0: {rules.Read, rules.Diagnose},
 			catalog.R1: {rules.Control},
 			catalog.R2: {rules.Configure(string(tool.Kind))},
-			catalog.R3: {rules.SystemBackup, rules.SystemRestart, rules.SystemApp},
+			catalog.R3: {rules.SystemBackup, rules.SystemRestart, rules.SystemApp, rules.SystemUpdate},
 		}[tool.Tier]
 		if !slices.Contains(want, tool.Class) {
 			t.Errorf("tool %q (tier %s) has class %q; the tier allows %v", tool.Name, tool.Tier, tool.Class, want)
@@ -50,10 +50,11 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 			rules.Control:  {catalog.SourceNamed},
 		}[tool.Class]
 		// A system action is about nothing, but for an App action, which
-		// names its App (ADR 0019, decision 5).
+		// names its App, and an update, which names its entity (ADR 0019,
+		// decision 5).
 		if _, system := tool.Class.SystemKind(); system {
 			sources = []catalog.Source{catalog.SourceNone}
-			if tool.Class == rules.SystemApp {
+			if tool.Class == rules.SystemApp || tool.Class == rules.SystemUpdate {
 				sources = []catalog.Source{catalog.SourceNamed}
 			}
 		}
@@ -178,6 +179,9 @@ func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
 	if strings.HasPrefix(tool.Name, "scene_") {
 		return `{"entity_id":"scene.kitchen","name":"Kitchen"}`, `{"entity_id":"light.kitchen","name":"Kitchen"}`, []string{"scene.kitchen"}
 	}
+	if tool.Name == "update_install" {
+		return `{"entity_id":"` + sambaUpdate + `"}`, `{"entity_id":"switch.samba"}`, []string{sambaUpdate}
+	}
 	if tool.Name == "entity_update" {
 		return `{"entity_id":"lock.front_door","name":"Front"}`, `{"entity_id":"front_door"}`, []string{"lock.front_door"}
 	}
@@ -208,8 +212,12 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 		if err != nil || !slices.Equal(got, want) {
 			t.Errorf("tool %q: named subjects of %s are %v (%v), want %v", tool.Name, valid, got, err, want)
 		}
+		facts := celsius
+		if tool.Reads == catalog.Update {
+			facts = sambaFacts()
+		}
 		if tool.Act != nil {
-			action, err := tool.Act(json.RawMessage(valid), celsius)
+			action, err := tool.Act(json.RawMessage(valid), facts)
 			if err != nil || !slices.Equal(action.Entities, got) {
 				t.Errorf("tool %q: it acts on %v (%v), but declares the subjects %v", tool.Name, action.Entities, err, got)
 			}
@@ -223,7 +231,7 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 		core := &fakeCore{}
 		switch {
 		case tool.Act != nil:
-			if _, err := tool.Act(json.RawMessage(invalid), celsius); err == nil {
+			if _, err := tool.Act(json.RawMessage(invalid), facts); err == nil {
 				t.Errorf("tool %q acts on %s", tool.Name, invalid)
 			}
 		case tool.Plan != nil:
@@ -242,9 +250,9 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 	// area, label and entity updates, scene_get, scene_update, script_get,
 	// script_update, automation_get, automation_update, and the deletions
 	// of a scene, a script and an automation, and dashboard_get,
-	// dashboard_update, dashboard_save and dashboard_delete, and the three
-	// App actions.
-	if named != 66 {
-		t.Errorf("%d tools name their subjects, want 66", named)
+	// dashboard_update, dashboard_save and dashboard_delete, the three
+	// App actions and update_install.
+	if named != 67 {
+		t.Errorf("%d tools name their subjects, want 67", named)
 	}
 }

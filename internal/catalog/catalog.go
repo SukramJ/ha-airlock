@@ -428,6 +428,7 @@ func All() []Tool {
 	tools = append(tools, systemTools()...)
 	tools = append(tools, appTools()...)
 	tools = append(tools, appActionTools()...)
+	tools = append(tools, updateInstall())
 	tools = append(tools, controlTools()...)
 	tools = append(tools, helperTools()...)
 	tools = append(tools, registryTools()...)
@@ -491,12 +492,24 @@ const (
 	// administrator can change it while ha-airlock runs
 	// (components/config/core.py:63-96).
 	TemperatureUnit Fact = iota + 1
+	// Update is what the decided update entity is and offers: its
+	// platform, the model and the hassio identifier of its device, its
+	// state, its versions and features (ADR 0019, decisions 7 and 9). An
+	// install takes no version, so the Supervisor installs what it holds
+	// as the latest when it runs (components/update/services.py:65,
+	// hassio/update_helper.py:35, :55-57 @7cabde12812): the versions the
+	// owner approves are bound, as Home Assistant last read them.
+	Update
 )
 
 // String names the fact as docs/tools.md lists it.
 func (f Fact) String() string {
-	if f == TemperatureUnit {
+	switch f {
+	case TemperatureUnit:
 		return "the temperature unit (websocket: get_config)"
+	case Update:
+		return "the update entity, its device and its state (websocket: config/entity_registry/get, " +
+			"config/device_registry/list, get_states)"
 	}
 	return ""
 }
@@ -505,14 +518,42 @@ func (f Fact) String() string {
 type Facts struct {
 	// TemperatureUnit is set where the tool Reads it.
 	TemperatureUnit phrase.Unit
+	// Update is set where the tool Reads it.
+	Update *UpdateFact
+}
+
+// UpdateFact is an update entity as the gate read it, every field as Home
+// Assistant gave it; what it means is the tool's to judge.
+type UpdateFact struct {
+	Entity   string
+	Platform string
+	// Model and HassioID are of the entity's device: its model and the
+	// second part of its identifier ("hassio", x); empty where the entity
+	// has no device or the device no such identifier.
+	Model, HassioID string
+	// State is the entity's state: on where Core holds an update
+	// available (components/update/entity.py:338-355 @7cabde12812).
+	State string
+	// Installed and Latest are the versions; empty where absent or not a
+	// string.
+	Installed, Latest string
+	// Features are the entity's supported features.
+	Features int
+	// InProgress is true where an install runs.
+	InProgress bool
 }
 
 // Binding is what an approval is bound to beside client, tool and
 // arguments: a call under another fact is another approval. Empty where
 // nothing was read.
 func (f Facts) Binding() string {
-	if f.TemperatureUnit == 0 {
-		return ""
+	switch {
+	case f.TemperatureUnit != 0:
+		return "temperature_unit=" + f.TemperatureUnit.String()
+	case f.Update != nil:
+		u := f.Update
+		raw, _ := json.Marshal([]any{u.Entity, u.Platform, u.Model, u.HassioID, u.State, u.Installed, u.Latest, u.Features})
+		return "update=" + string(raw)
 	}
-	return "temperature_unit=" + f.TemperatureUnit.String()
+	return ""
 }

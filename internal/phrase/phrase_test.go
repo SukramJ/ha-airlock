@@ -74,6 +74,24 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 			"Die App core_samba neu starten. Was sie bereitstellt, fehlt, bis sie zurück ist",
 		},
 		{
+			phrase.Sentence{Form: phrase.UpdateApp, Object: "core_samba", From: "12.3.0", To: "12.4.0"},
+			"Update the App core_samba from 12.3.0 to its latest version, 12.4.0 as Home Assistant last read it. Home Assistant first makes a backup of the App and then " +
+				"deletes its older update backups beyond the number it keeps",
+			"Die App core_samba von 12.3.0 auf ihre neueste Version aktualisieren, nach dem letzten Stand von Home Assistant 12.4.0. Home Assistant sichert zuerst die App und löscht " +
+				"dann ihre älteren Update-Backups über die Zahl hinaus, die es behält",
+		},
+		{
+			phrase.Sentence{Form: phrase.UpdateCore, From: "2026.11.0", To: "2026.12.1"},
+			"Update Home Assistant Core from 2026.11.0 to its latest version, 2026.12.1 as Home Assistant last read it. Home Assistant first makes a backup, with the " +
+				"settings stored in it where they are set, whose retention may remove older automatic backups. Until " +
+				"Core is back, every automation stops and ha-airlock cannot reach Home Assistant, so the outcome is " +
+				"recorded as unknown",
+			"Home Assistant Core von 2026.11.0 auf die neueste Version aktualisieren, nach dem letzten Stand von Home Assistant 2026.12.1. Home Assistant macht zuerst ein Backup, " +
+				"mit den darin gespeicherten Einstellungen, wo sie gesetzt sind, deren Aufbewahrungsregel ältere " +
+				"automatische Backups entfernen kann. Bis Core zurück ist, halten alle Automationen an und ha-airlock " +
+				"erreicht Home Assistant nicht, daher wird das Ergebnis als unbekannt verzeichnet",
+		},
+		{
 			phrase.Sentence{Form: phrase.SetOpen, Object: "cover.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
 			"Set cover.t to 40% open", "cover.t auf 40\u00a0% offen stellen",
 		},

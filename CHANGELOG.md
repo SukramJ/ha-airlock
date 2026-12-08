@@ -666,6 +666,23 @@ All notable changes to ha-airlock are recorded here. The format follows
   error code, never the Supervisor's message, which can quote an App's
   options. The rule editor offers the class. See
   `docs/system-actions.md`.
+- The update (ADR 0019, 0.64.0-dev): `update_install`, a system action
+  of class `system:update` on one update entity, an App's or Core's.
+  Every call waits for an approval, which names the App by its slug (or
+  Core) and the installed and the latest version, and says that Home
+  Assistant makes a backup first; for an App, that it then deletes the
+  App's older update backups beyond the number it keeps. The service is
+  sent aimed at the entity alone with `{backup: true}` and no version;
+  the approval is bound to what the gate read of the entity, so a newer
+  version Home Assistant reads while the call waits is asked for again;
+  the Supervisor installs the latest it knows, which can be newer still. Refused
+  whatever the rules say: the Supervisor's and the operating system's
+  updates, every other integration's, ha-airlock's own App, and an
+  entity that has no update available by its state (Home Assistant
+  itself installs an older "latest" version where the two differ). An
+  App's update answers once installed; Core's closes the connection and
+  is recorded as an outcome unknown. The rule editor offers the class.
+  See `docs/system-actions.md`.
 
 ### Security
 
