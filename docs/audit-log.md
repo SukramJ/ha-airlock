@@ -22,8 +22,13 @@ App the file is `/data/audit.jsonl`.
   stand in the file.
 - The other fields of `entry` describe the event: `event`, `client`,
   `tool`, `arguments`, `decision`, `approver`, `diff`, `result`,
-  `duration_ms`, `omitted`, `rules_hash`, `phase`, `intent`. Empty ones
-  are left out.
+  `duration_ms`, `omitted`, `files`, `rules_hash`, `phase`, `intent`.
+  Empty ones are left out.
+- `files` lists, in order, what a tool reading Home Assistant's
+  configuration files listed and read ([`files.md`](./files.md)): each
+  access has `op` (`list` or `read`) and `path`; a listing `shown` and
+  `hidden`, a read `bytes`, `sha256` (of the bytes read, before
+  redaction) and `redactions`. Never the content.
 - A write can be recorded as a pair: first a record with `phase:
   "intent"` that announces it, with its arguments, then its outcome, a
   record whose `intent` is the `seq` of that announcement; the server
@@ -234,7 +239,11 @@ state the page warns of every write whose outcome is not known
 announced without an outcome yet; on a running server such a write may
 still be in flight. A list the rules
 filtered shows its count beside the decision: "filtered · 3 omitted";
-the rules that set a decision are named below it.
+the rules that set a decision are named below it. A record of a file
+tool names, under "Configuration files", each file it read with its
+size, the values redacted and the SHA-256, and each folder it listed
+with what was shown and hidden; the search finds it by the file's path
+or the hash.
 
 The page reads the same records as JSON from `api/v1/audit`, newest
 first, in the shape every list of the page answers in: `items`, `total`,
@@ -245,8 +254,9 @@ next page (absent on the last). `?decision=`, `?client=`, `?tool=`,
 `?event=` and `?rule=` select by a field; each may be repeated, and a
 record with any of the values is selected, while different fields must
 all select it. `?q=` selects the records whose text holds it, letter case
-aside: the event, client, tool, decision, rules, approver, result and the
-arguments as they were written (redacted before). `total` counts every
+aside: the event, client, tool, decision, rules, approver, result, the
+paths and hashes of the files read, and the arguments as they were
+written (redacted before). `total` counts every
 record of the log the request selects, whatever the page; `facets` counts
 the records of the whole log by decision, client, tool, event and rule,
 each leaving out its own selection, so it shows what choosing another

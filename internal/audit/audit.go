@@ -122,6 +122,10 @@ type Entry struct {
 	// Omitted counts the items the owner's rules left out of a list. Which
 	// ones is not recorded.
 	Omitted int `json:"omitted,omitempty"`
+	// Files is what a tool of R4 listed and read of Home Assistant's
+	// configuration folder, in the order it happened: never the content
+	// (ADR 0020, decision 11).
+	Files []FileAccess `json:"files,omitempty"`
 	// RulesHash is the hash of the owner's rule set: after a change to it,
 	// the set the rule store compares its file with at start; on a tool call
 	// or an undo, the set the decision was taken under.
@@ -133,6 +137,21 @@ type Entry struct {
 	// intent it closes; zero on every other record. Sequence numbers start
 	// at 1.
 	Intent uint64 `json:"intent,omitempty"`
+}
+
+// FileAccess is one listing or one read of Home Assistant's configuration
+// folder. A listing holds what it showed and how many entries the floor hid,
+// without their names; a read holds the size and the SHA-256 of the bytes
+// read, before redaction, and how many values redaction replaced.
+type FileAccess struct {
+	// Op is "list" or "read".
+	Op         string `json:"op"`
+	Path       string `json:"path"`
+	Shown      int    `json:"shown,omitempty"`
+	Hidden     int    `json:"hidden,omitempty"`
+	Bytes      int    `json:"bytes,omitempty"`
+	SHA256     string `json:"sha256,omitempty"`
+	Redactions int    `json:"redactions,omitempty"`
 }
 
 // stored is an Entry as it stands in the file.
@@ -666,6 +685,11 @@ func holds(e *Entry, query string) bool {
 	}
 	for _, rule := range e.Rules {
 		if strings.Contains(strings.ToLower(rule), query) {
+			return true
+		}
+	}
+	for _, f := range e.Files {
+		if strings.Contains(strings.ToLower(f.Path), query) || strings.Contains(f.SHA256, query) {
 			return true
 		}
 	}

@@ -1,7 +1,7 @@
 # Security Policy
 
-ha-airlock is at the concept stage; there is no released version to
-support yet.
+ha-airlock is in development; there is no released version to support
+yet. Reports against `main` are welcome.
 
 ## Reporting a vulnerability
 
@@ -15,3 +15,17 @@ client is **untrusted**. A report that shows a client reaching Home
 Assistant around the policy, a result leaving unredacted or unaudited, or an
 approval being obtained or forged through the model's channel is in scope by
 definition.
+
+## What the App can read
+
+The App maps Home Assistant's configuration folder read-only. Its process
+can read every file there, `secrets.yaml` and `.storage/auth` included;
+it cannot write any. What keeps secrets, `.storage/`, code folders and
+links out of a tool's result is a floor in code (`internal/hafiles`, the
+only package that opens the folder) that no rule can open, a refusal of
+every read while a `secrets.yaml` holds a YAML tag, and redaction by key
+of what is read ([`docs/files.md`](./docs/files.md), ADR 0020 and 0021).
+An AppArmor profile that would keep the process itself out of those
+paths is not built yet. A way past the floor — a path, a link, a name, an
+`!include` that yields a secret or anything under `.storage/` — is in
+scope.

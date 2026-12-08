@@ -375,6 +375,10 @@ export interface AuditRecord {
   result?: string;
   duration_ms?: number;
   omitted?: number;
+  // files is what a tool of R4 listed and read of Home Assistant's
+  // configuration folder: the path, and for a read the size and the
+  // SHA-256 of the bytes read; never the content.
+  files?: AuditFile[];
   rules_hash?: string;
   // phase "intent" marks the record that announced a write before it was
   // made; intent, on an outcome, is the number of that announcement.
@@ -385,6 +389,16 @@ export interface AuditRecord {
   // with its arguments, or an announcement's outcome. It is absent while
   // an announcement has no outcome, and on every record outside a pair.
   pair?: AuditPair;
+}
+
+export interface AuditFile {
+  op: "list" | "read";
+  path: string;
+  shown?: number;
+  hidden?: number;
+  bytes?: number;
+  sha256?: string;
+  redactions?: number;
 }
 
 // The counterpart of an announced write: its record's number, time and

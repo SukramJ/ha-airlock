@@ -3,7 +3,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { getAudit, getClients, type AuditList, type AuditOpen, type AuditRecord, type FacetValue, type ListAnswer } from "../api.js";
+import { getAudit, getClients, type AuditFile, type AuditList, type AuditOpen, type AuditRecord, type FacetValue, type ListAnswer } from "../api.js";
 import { alert, controls } from "../controls.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
 import { decisionLabel, eventLabel, pairState, recordLabel } from "../labels.js";
@@ -311,6 +311,12 @@ export class AirlockAudit extends LitElement {
         ? html`<dt>${t("audit.column.result")}</dt>
             <dd>${r.result}</dd>`
         : nothing}
+      ${r.files?.length
+        ? html`<dt>${t("audit.label.files")}</dt>
+            <dd>
+              ${r.files.map((f) => html`<div>${fileLine(f)}${f.sha256 ? html`<br /><code>${f.sha256}</code>` : nothing}</div>`)}
+            </dd>`
+        : nothing}
       ${r.duration_ms
         ? html`<dt>${t("audit.label.duration")}</dt>
             <dd>${t("audit.duration", { ms: r.duration_ms })}</dd>`
@@ -327,6 +333,16 @@ export class AirlockAudit extends LitElement {
       <dd><code>${r.hash}</code></dd>
     </dl>`;
   }
+}
+
+// fileLine says what one access did to the configuration folder; a listing
+// of the folder itself has the empty path.
+function fileLine(f: AuditFile): string {
+  const path = f.path === "" || f.path === "." ? t("audit.file.root") : f.path;
+  if (f.op === "list") {
+    return t("audit.file.list", { path, shown: f.shown ?? 0, hidden: f.hidden ?? 0 });
+  }
+  return t("audit.file.read", { path, bytes: f.bytes ?? 0, redactions: f.redactions ?? 0 });
 }
 
 customElements.define("airlock-audit", AirlockAudit);

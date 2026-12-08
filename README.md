@@ -9,10 +9,12 @@ as untrusted: every tool call passes one chain.
 Auth → Profile → Rules → (Approval) → Execution → Redaction → Audit
 ```
 
-> **Status: concept.** Nothing is implemented yet. The repository holds the
-> design ([`CONCEPT.md`](./CONCEPT.md)) and a build skeleton.
+> **Status: in development, not released.** The server runs as a Home
+> Assistant App; its tools are listed in [`docs/tools.md`](./docs/tools.md).
+> The design is in [`CONCEPT.md`](./CONCEPT.md), the decisions in
+> [`docs/adr/`](./docs/adr/).
 
-## What it is meant to do
+## What it does
 
 - **Diagnose** Home Assistant comprehensively: states, logs, traces,
   repairs, integration diagnostics — redacted before they leave the house.
@@ -24,6 +26,28 @@ Auth → Profile → Rules → (Approval) → Execution → Redaction → Audit
   the Home Assistant sidebar.
 - **Stay small.** One static Go binary with a dependency set small enough to
   read.
+
+## What the App can reach
+
+What the App's container is given, whatever the rules allow a client:
+
+- **Core**, as a user of its own: an administrator who may log in from
+  local networks only ([`docs/own-user.md`](./docs/own-user.md)). Every
+  tool call that reaches Core passes the gate and is confined to the
+  endpoints its tool declares.
+- **The Supervisor**, with the default role, to learn where Core listens
+  and the App's own slug. Apps and updates are handled through Core, never
+  through the Supervisor's API.
+- **Home Assistant's configuration folder, read-only** (`homeassistant_config:ro`):
+  the App can read every file in it, `secrets.yaml` and `.storage/`
+  included, and cannot write any. The file tools read YAML only through a
+  floor in code that refuses secrets, `.storage/`, code folders and links
+  whatever the rules say, and only for a client of the `local` profile
+  ([`docs/files.md`](./docs/files.md)). No AppArmor profile confines the
+  process yet: the floor is the only line.
+- **Its own configuration folder, read-only**, and its own data folder,
+  where the audit log, the rules, the journal of changes and its Core
+  credential are kept.
 
 ## Development
 

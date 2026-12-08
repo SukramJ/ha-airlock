@@ -94,6 +94,11 @@ and is missing.
 
 ## What the audit log records
 
-The path, the number of bytes read, the SHA-256 of those bytes and the
-number of values replaced; for a listing, the folder and how many entries
-were shown and hidden. Never the content.
+The record's `files` holds each access in order: for a read, the path,
+the number of bytes read, the SHA-256 of those bytes and the number of
+values replaced; for a listing, the folder and how many entries were
+shown and hidden. Never the content. The page shows them in the record's
+detail under "Configuration files", and its search finds a read by the
+path or the hash: whether a file has changed since it was read is a
+comparison of its SHA-256 with `sha256sum` on the file
+([`audit-log.md`](./audit-log.md)).

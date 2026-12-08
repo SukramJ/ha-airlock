@@ -4,11 +4,13 @@
 package main
 
 import (
+	"encoding/json"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 
+	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -60,8 +62,9 @@ func TestServedFileReadIsDecidedRedactedAndAudited(t *testing.T) {
 		t.Fatalf("read: error %t: %s", isError, text)
 	}
 	decision, _, result := r.lastRecord(t, "config_file_read")
-	if decision != "allow" || !strings.Contains(result, `read "configuration.yaml": `) || !strings.Contains(result, "sha256 ") {
-		t.Fatalf("recorded %q: %s", decision, result)
+	if files := r.lastFiles(t, "config_file_read"); decision != "allow" || len(files) != 1 || files[0].Op != "read" ||
+		files[0].Path != "configuration.yaml" || len(files[0].SHA256) != 64 || files[0].Bytes == 0 {
+		t.Fatalf("recorded %q: %s, files %+v", decision, result, files)
 	}
 	if log := r.auditText(t); strings.Contains(log, credentialInFile) || strings.Contains(log, "core-mosquitto") {
 		t.Fatal("the audit log holds the file's content")
@@ -124,4 +127,20 @@ func TestServedFileReadIsClosedToARemoteClientWhateverTheRules(t *testing.T) {
 	if text, isError := r.callToolWith(t, r.authorize(t, rules.ProfileLocal), "config_file_read", args); isError || !strings.Contains(text, "core-mosquitto") {
 		t.Fatalf("control: the local client does not read: %s", text)
 	}
+}
+
+// lastFiles returns what the last recorded call of tool listed and read.
+func (r *running) lastFiles(t *testing.T, tool string) []audit.FileAccess {
+	t.Helper()
+	var files []audit.FileAccess
+	for line := range strings.Lines(r.auditText(t)) {
+		var rec struct{ Entry audit.Entry }
+		if err := json.Unmarshal([]byte(line), &rec); err != nil {
+			t.Fatal(err)
+		}
+		if rec.Entry.Event == "tool_call" && rec.Entry.Tool == tool {
+			files = rec.Entry.Files
+		}
+	}
+	return files
 }
