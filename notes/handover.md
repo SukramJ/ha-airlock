@@ -3,6 +3,32 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-09 — R0 diagnose PR 1 (#248, 0.69.1-dev): log text rebuilt
+
+- **Measured (test instance, Core 2026.12.0):** M1 — an invalid
+  `template:` entry is logged by `homeassistant.config` with its value,
+  a `!secret` value too, unmarked (`secrets.yaml, line 7 … got
+  'hunter2-from-secret'`); control: valid entry, empty log. M2 — the
+  served `system_log_list` of 0.69.0-dev passed both; 0.69.1-dev on the
+  same record keeps file, line and key path, `redactions: 2`, no value.
+- **Built:** `redact.LogText` (CheckConfig's forms, traceback frames,
+  strict loggers `homeassistant.config`/`.helpers.check_config`/
+  `.bootstrap`/`command_line`/`shell_command`/`helpers.template`/
+  `annotatedyaml*` with known forms; free text loses mappings, lists,
+  quoted texts other than entity ids, `got` tails, URL user/path/query);
+  `system_log_list` and `repairs_list_issues` typed, known fields only,
+  `redactions`. Fable hunt taken whole. Guards with bites (served ×2,
+  catalog, redact ×2). `SECURITY.md` states the limit.
+- **Test instance as left:** App 0.69.1-dev; configuration and secrets
+  restored, Core restarted, log clean; SSH App key `ha-airlock-measure`,
+  private half in this session's scratchpad (set a new one if gone:
+  `/addons/a0d7b954_ssh/options`, then restart; `sudo` for `/config`).
+- **Next:** PR 2 — ADR 0022 (plan D2–D12) written by Opus from the
+  plan, read by Fable; then PR 3 history/statistics (read first: how
+  `states_get` treats `device_tracker`/`person`, plan §6). PR 4–5 (log
+  seams, Supervisor/App logs) after M5–M7, possibly their own slice;
+  before D8 read `apps.go:178` `Read` vs ADR 0019 D12 `diagnose`.
+
 ## 2026-12-09 — next slice chosen: R0 diagnosis breadth
 
 - **State:** R4 complete with PR 6 (#246, 0.69.0-dev: `apparmor.txt`,
