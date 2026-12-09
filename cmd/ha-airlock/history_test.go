@@ -112,11 +112,15 @@ func TestRemoteClientReadsNoPresenceHistory(t *testing.T) {
 		profile string
 		ids     []string
 		refused bool
+		future  bool
 	}{
 		"remote, a device tracker":       {profile: rules.ProfileRemote, ids: []string{"device_tracker.phone"}, refused: true},
 		"remote, a person among sensors": {profile: rules.ProfileRemote, ids: []string{"sensor.a", "person.owner"}, refused: true},
 		"remote, a sensor":               {profile: rules.ProfileRemote, ids: []string{"sensor.a"}},
 		"local, a device tracker":        {profile: rules.ProfileLocal, ids: []string{"device_tracker.phone", "person.owner"}},
+		// A start in the future fails the floor's read of the arguments;
+		// a moment later it would pass the rules' step. Refused as it is.
+		"remote, a start not yet come": {profile: rules.ProfileRemote, ids: []string{"device_tracker.phone"}, refused: true, future: true},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -129,7 +133,11 @@ func TestRemoteClientReadsNoPresenceHistory(t *testing.T) {
 			r.setRules(t, readEverything)
 			accessToken := r.authorize(t, c.profile)
 
-			text, isError := r.callToolWith(t, accessToken, "history_read", map[string]any{"start_time": start, "entity_ids": c.ids})
+			from := start
+			if c.future {
+				from = time.Now().Add(time.Minute).UTC().Format(time.RFC3339)
+			}
+			text, isError := r.callToolWith(t, accessToken, "history_read", map[string]any{"start_time": from, "entity_ids": c.ids})
 			decision, _, result := r.lastRecord(t, "history_read")
 			sent := r.sentCommand("history/history_during_period")
 			if !c.refused {
@@ -138,7 +146,11 @@ func TestRemoteClientReadsNoPresenceHistory(t *testing.T) {
 				}
 				return
 			}
-			if !isError || sent != 0 || decision != "remote_profile" || result != "refused" {
+			want := "remote_profile"
+			if c.future {
+				want, result = "invalid_arguments", "refused"
+			}
+			if !isError || sent != 0 || decision != want || result != "refused" {
 				t.Fatalf("isError %t, sent %d, recorded %q %q, want refused for the profile with nothing sent: %s",
 					isError, sent, decision, result, text)
 			}

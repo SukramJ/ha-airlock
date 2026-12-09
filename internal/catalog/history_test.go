@@ -33,7 +33,7 @@ func TestRecordedReadsSendTheirCommandWithEveryParameter(t *testing.T) {
 			"history_read", `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-19T08:00:00Z","entity_ids":["sensor.a","light.b"],` +
 				`"include_attributes":true,"significant_changes_only":false}`,
 			"history/history_during_period",
-			`{"end_time":"2026-11-19T08:00:00Z","entity_ids":["sensor.a","light.b"],"include_start_time_state":true,"minimal_response":true,` +
+			`{"end_time":"2026-11-19T08:00:00Z","entity_ids":["sensor.a","light.b"],"include_start_time_state":true,"minimal_response":false,` +
 				`"no_attributes":false,"significant_changes_only":false,"start_time":"2026-11-12T08:00:00Z"}`,
 			`{}`,
 		},

@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-09 | R0 diagnose PR 3 | Fable hunt taken whole (0 high, 1 medium, 4 low): with attributes the minimal response is not asked (M3d); the remote floor refuses arguments it cannot read and a Recorded tool without Named (fail-closed against a clock race). Open for the remote-profile slice: `zone` state is a head count over time; a registered id answers with the rows of a removed predecessor of the same id (no rename tool today) | by default (recommendation) | [r0-diagnose-plan §5a](./r0-diagnose-plan.md) |
 | 2026-12-09 | R0 diagnose PR 3 | "Unknown to the registry" means no entity registry entry (M3a': a removed entity's history is still served); enforced by the declaration `Subjects.Recorded`, the stop `unregistered` told after the rules; the YAML device trackers without an entry are therefore not readable over time | by default (recommendation) | [r0-diagnose-plan §5a](./r0-diagnose-plan.md) |
 | 2026-12-09 | R0 diagnose PR 3 | The remote presence floor (`device_tracker`, `person`) holds for every `Recorded` tool, before the rules; statistics carry no presence today, the floor costs nothing there | by default (recommendation) | ADR 0022, decision 6 |
 | 2026-12-09 | R0 diagnose PR 3 | `statistics_read` window bounded by period (5minute 7 days, hour and day 2000 periods), so 20 ids stay far below `hacore`'s 64 MiB frame (M3c, M4c); `types` sent explicitly | by default (recommendation) | [r0-diagnose-plan §5a](./r0-diagnose-plan.md) |

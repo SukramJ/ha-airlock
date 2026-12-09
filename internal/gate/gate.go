@@ -515,17 +515,10 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 	}
 	// And a state over time of an entity that tells where someone is
 	// (ADR 0022, decision 6): a path over a week says more than a place
-	// now. Arguments a tool refuses are left to the rules' step, which
-	// refuses them.
-	if tool.Subjects.Recorded && caller.Profile != rules.ProfileLocal {
-		if ids, err := tool.Subjects.Named(args); err == nil {
-			for _, id := range ids {
-				if domain, _, _ := strings.Cut(id, "."); slices.Contains(presenceDomains, domain) {
-					entry.Decision, entry.Result = "remote_profile", "refused"
-					return cleared{}, &Outcome{Message: "the history of where someone was is open to a client of the local profile only"}
-				}
-			}
-		}
+	// now.
+	if refusal, refused := presenceFloor(&tool, caller, args); refused {
+		entry.Decision, entry.Result = refusal.decision, refusal.reason
+		return cleared{}, &Outcome{Message: refusal.message}
 	}
 
 	// The rules decide every call as it comes, with Home Assistant's
@@ -767,6 +760,34 @@ func placeNamed(ctx context.Context, reg *resolve.Registries, of rules.TargetKin
 	default:
 		return now, &there, movedErr
 	}
+}
+
+// presenceFloor refuses a client of the remote profile a recorded read
+// that names an entity whose state is where someone is, and one whose
+// arguments it cannot read: a check that depends on the clock, such as a
+// start in the future, could pass a moment later in the rules' step.
+func presenceFloor(tool *catalog.Tool, caller rules.Caller, args json.RawMessage) (*refusal, bool) {
+	if !tool.Subjects.Recorded || caller.Profile == rules.ProfileLocal {
+		return nil, false
+	}
+	var ids []string
+	err := errors.New("the tool does not name its subjects")
+	if tool.Subjects.Named != nil {
+		ids, err = tool.Subjects.Named(args)
+	}
+	if err != nil {
+		message, _ := redact.String(err.Error())
+		return &refusal{decision: "invalid_arguments", reason: "refused: " + message, message: message}, true
+	}
+	for _, id := range ids {
+		if domain, _, _ := strings.Cut(id, "."); slices.Contains(presenceDomains, domain) {
+			return &refusal{
+				decision: "remote_profile", reason: "refused",
+				message: "the history of where someone was is open to a client of the local profile only",
+			}, true
+		}
+	}
+	return nil, false
 }
 
 // appUnknown stops a call other than a read while the App's slug is

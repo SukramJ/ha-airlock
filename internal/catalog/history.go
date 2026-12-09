@@ -128,8 +128,12 @@ func parseHistory(args json.RawMessage, now time.Time) (history, error) {
 			"entity_ids":               in.EntityIDs,
 			"include_start_time_state": true,
 			"significant_changes_only": significant,
-			"minimal_response":         true,
-			"no_attributes":            !in.IncludeAttributes,
+			// Core's minimal response keeps an entity's attributes on its
+			// first state only and drops the states whose state did not
+			// change (measured on Core 2026.12.0, notes/r0-diagnose-plan.md
+			// §5a, M3d): asked for attributes, the tool asks for every row.
+			"minimal_response": !in.IncludeAttributes,
+			"no_attributes":    !in.IncludeAttributes,
 		},
 		attributes: in.IncludeAttributes,
 	}, nil
