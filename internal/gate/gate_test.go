@@ -883,6 +883,13 @@ func TestEveryCatalogueToolIsDecidedByTheRules(t *testing.T) {
 			if strings.HasPrefix(tool.Name, "dashboard_") {
 				args = `{"url_path":"airlock-energy"}`
 			}
+			start := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
+			if tool.Name == "history_read" {
+				args = `{"start_time":"` + start + `","entity_ids":["light.kitchen"]}`
+			}
+			if tool.Name == "statistics_read" {
+				args = `{"start_time":"` + start + `","statistic_ids":["light.kitchen"],"period":"hour"}`
+			}
 		}
 		if out := f.call(t, localClient, tool.Name, args); out.Message == "the tool does not declare what it is about" ||
 			strings.HasPrefix(out.Message, "the owner's rules") {

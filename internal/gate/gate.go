@@ -145,6 +145,12 @@ type Config struct {
 
 // callsPerMinute is how many tool calls a client of a profile may make per
 // minute. A profile not listed gets the stricter limit.
+// presenceDomains are the domains whose state is where someone is: a
+// device tracker's zone (components/device_tracker/entity.py:340-354
+// @7cabde12812) and a person's, measured on the test instance (ADR 0022,
+// notes/r0-diagnose-plan.md §5a, M3b).
+var presenceDomains = []string{"device_tracker", "person"}
+
 var callsPerMinute = map[string]int{rules.ProfileLocal: 60, rules.ProfileRemote: 30}
 
 const strictestCallsPerMinute = 30
@@ -507,6 +513,13 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		entry.Decision, entry.Result = "remote_profile", "refused"
 		return cleared{}, &Outcome{Message: "a read of Home Assistant's configuration files is open to a client of the local profile only"}
 	}
+	// And a state over time of an entity that tells where someone is
+	// (ADR 0022, decision 6): a path over a week says more than a place
+	// now.
+	if refusal, refused := presenceFloor(&tool, caller, args); refused {
+		entry.Decision, entry.Result = refusal.decision, refusal.reason
+		return cleared{}, &Outcome{Message: refusal.message}
+	}
 
 	// The rules decide every call as it comes, with Home Assistant's
 	// registries as they are then. A call repeated after its approval is
@@ -698,36 +711,83 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 		if err != nil {
 			return unreadable(err)
 		}
-		return Decide(set, caller, tool.Class, s.Of, reg, ids, func(id string) (rules.Target, *rules.Target, error) {
-			var notHeld *resolve.NotHeld
-			now, err := target(ctx, reg, s.Of, id, resolve.Placement{})
-			if (err != nil && !errors.As(err, &notHeld)) || (place.Area == nil && place.Floor == nil) {
-				return now, nil, err
+		// unrecorded is the first named entity of a recorded read that the
+		// entity registry does not hold; told only where the rules do not
+		// deny, as Decide tells what it holds back.
+		unrecorded := ""
+		v := Decide(set, caller, tool.Class, s.Of, reg, ids, func(id string) (rules.Target, *rules.Target, error) {
+			now, moved, err := placeNamed(ctx, reg, s.Of, id, place)
+			if s.Recorded && err == nil && unrecorded == "" && now.Kind == rules.TargetEntity && !now.InRegistry {
+				unrecorded = id
 			}
-			moved, movedErr := target(ctx, reg, s.Of, id, place)
-			switch {
-			case movedErr == nil:
-				return now, &moved, err
-			case !errors.As(movedErr, &notHeld):
-				// Any other error, a failed read among them, is the
-				// registries': it stops the call before the rules.
-				return now, nil, movedErr
-			case moved.ID == "":
-				// An entity without a registry entry, which the call cannot
-				// move: both placements read the one entry this decision
-				// holds, so it is decided where it is, the reason held
-				// behind the rules.
-				return now, nil, movedErr
-			case err != nil:
-				return now, &moved, err
-			default:
-				return now, &moved, movedErr
-			}
+			return now, moved, err
 		})
+		if v.Effect != rules.Deny && unrecorded != "" {
+			return stop("unregistered", unrecorded+" has no entry in Home Assistant's entity registry, and the recorder keeps what a removed entity was",
+				"ha-airlock does not read the history of an entity that Home Assistant's entity registry does not hold")
+		}
+		return v
 	default:
 		return undeclared
 	}
 	return judged(rules.Decide(set, caller, tool.Class, targets), nil)
+}
+
+// placeNamed places a named subject where it is and, for a call that moves
+// it, where the call leaves it.
+func placeNamed(ctx context.Context, reg *resolve.Registries, of rules.TargetKind, id string, place resolve.Placement) (now rules.Target, moved *rules.Target, err error) {
+	var notHeld *resolve.NotHeld
+	now, err = target(ctx, reg, of, id, resolve.Placement{})
+	if (err != nil && !errors.As(err, &notHeld)) || (place.Area == nil && place.Floor == nil) {
+		return now, nil, err
+	}
+	there, movedErr := target(ctx, reg, of, id, place)
+	switch {
+	case movedErr == nil:
+		return now, &there, err
+	case !errors.As(movedErr, &notHeld):
+		// Any other error, a failed read among them, is the
+		// registries': it stops the call before the rules.
+		return now, nil, movedErr
+	case there.ID == "":
+		// An entity without a registry entry, which the call cannot
+		// move: both placements read the one entry this decision
+		// holds, so it is decided where it is, the reason held
+		// behind the rules.
+		return now, nil, movedErr
+	case err != nil:
+		return now, &there, err
+	default:
+		return now, &there, movedErr
+	}
+}
+
+// presenceFloor refuses a client of the remote profile a recorded read
+// that names an entity whose state is where someone is, and one whose
+// arguments it cannot read: a check that depends on the clock, such as a
+// start in the future, could pass a moment later in the rules' step.
+func presenceFloor(tool *catalog.Tool, caller rules.Caller, args json.RawMessage) (*refusal, bool) {
+	if !tool.Subjects.Recorded || caller.Profile == rules.ProfileLocal {
+		return nil, false
+	}
+	var ids []string
+	err := errors.New("the tool does not name its subjects")
+	if tool.Subjects.Named != nil {
+		ids, err = tool.Subjects.Named(args)
+	}
+	if err != nil {
+		message, _ := redact.String(err.Error())
+		return &refusal{decision: "invalid_arguments", reason: "refused: " + message, message: message}, true
+	}
+	for _, id := range ids {
+		if domain, _, _ := strings.Cut(id, "."); slices.Contains(presenceDomains, domain) {
+			return &refusal{
+				decision: "remote_profile", reason: "refused",
+				message: "the history of where someone was is open to a client of the local profile only",
+			}, true
+		}
+	}
+	return nil, false
 }
 
 // appUnknown stops a call other than a read while the App's slug is

@@ -71,6 +71,14 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 		if tool.Class == rules.Read && (tool.Result.Items != "" || tool.Kind.Acts()) && s.Source == catalog.SourceNamed {
 			sources = []catalog.Source{catalog.SourceNamed}
 		}
+		// A read of what the recorder kept names its entities: the gate
+		// decides each, and refuses one the registry does not hold.
+		if tool.Class == rules.Read && s.Recorded {
+			sources = []catalog.Source{catalog.SourceNamed}
+		}
+		if s.Recorded && (s.Source != catalog.SourceNamed || s.Of != rules.TargetEntity || tool.Tier != catalog.R0 || tool.Result.Items != "") {
+			t.Errorf("tool %q is a read of the recorder, which is exactly a named read of entities at R0 without a listed result", tool.Name)
+		}
 		if !slices.Contains(sources, s.Source) {
 			t.Errorf("tool %q of class %q has subject source %d; the class allows %v", tool.Name, tool.Class, s.Source, sources)
 		}
@@ -182,6 +190,14 @@ func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
 	if strings.HasPrefix(tool.Name, "scene_") {
 		return `{"entity_id":"scene.kitchen","name":"Kitchen"}`, `{"entity_id":"light.kitchen","name":"Kitchen"}`, []string{"scene.kitchen"}
 	}
+	if tool.Name == "history_read" {
+		return `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","entity_ids":["sensor.a","sensor.b"]}`,
+			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","entity_ids":["Sensor.A"]}`, []string{"sensor.a", "sensor.b"}
+	}
+	if tool.Name == "statistics_read" {
+		return `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","period":"hour","statistic_ids":["sensor.a"]}`,
+			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","period":"hour","statistic_ids":["sensor:a"]}`, []string{"sensor.a"}
+	}
 	if tool.Name == "update_install" {
 		return `{"entity_id":"` + sambaUpdate + `"}`, `{"entity_id":"switch.samba"}`, []string{sambaUpdate}
 	}
@@ -254,8 +270,8 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 	// script_update, automation_get, automation_update, and the deletions
 	// of a scene, a script and an automation, and dashboard_get,
 	// dashboard_update, dashboard_save and dashboard_delete, the three
-	// App actions and update_install.
-	if named != 67 {
-		t.Errorf("%d tools name their subjects, want 67", named)
+	// App actions and update_install, and history_read and statistics_read.
+	if named != 69 {
+		t.Errorf("%d tools name their subjects, want 69", named)
 	}
 }
