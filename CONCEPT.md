@@ -68,7 +68,7 @@ MCP client
 
 | Tier | Content | Local profile | Remote profile |
 | --- | --- | --- | --- |
-| **R0 Read & diagnose** | States, registries, history and statistics, logbook, automation traces, Core / Supervisor / host / App logs, repairs, config check, integration state and diagnostics, Supervisor resolution centre, hardware and network, a time-limited event capture | allowed, redacted | allowed, redacted harder, no raw logs |
+| **R0 Read & diagnose** | States, registries, history and statistics, logbook, automation traces, Core / Supervisor / host / App logs, repairs, config check, integration state and diagnostics, Supervisor resolution centre, hardware and network, a time-limited event capture; log text leaves rebuilt, time series bounded and decided per entity, Supervisor / host / App logs through Core ([ADR 0022](docs/adr/0022-log-text-and-time-series-leave-rebuilt-and-bounded.md)) | allowed, redacted | allowed, redacted harder, no raw logs |
 | **R1 Control** | Service calls on released entities | allowed; lock, alarm, garage door with approval | allowlist only, sensitive domains blocked |
 | **R2 Configuration** | Automations, scripts, scenes, helpers, dashboards, areas and labels | approval with diff | blocked |
 | **R3 System & Apps** | Start / stop Apps, backups, updates of Apps and Core, Core restart; configuring an App is not built ([ADR 0019](docs/adr/0019-apps-are-started-and-stopped-and-updated-through-core-never-the-own.md)) | approval | blocked |
@@ -258,7 +258,9 @@ Assistant OS / Supervised).
   it also opens `/store.*`, `/docker/.+`, `/os/…` and `/security/.+`. It
   costs one point of the App's security rating (`apps/utils.py:76-77`).
   The first R3 actions go through Core instead and the role stays
-  `default` ([ADR 0018](docs/adr/0018-system-actions-go-through-core-and-a-backup-comes-first.md), decision 1).
+  `default` ([ADR 0018](docs/adr/0018-system-actions-go-through-core-and-a-backup-comes-first.md), decision 1);
+  R0's Supervisor, host and App logs do so as well, through Core's view
+  `/api/hassio/{path}` ([ADR 0022](docs/adr/0022-log-text-and-time-series-leave-rebuilt-and-bounded.md), decision 7).
 - The Core proxy is gated by `homeassistant_api`, not by the role
   (`api/proxy.py:127-149`, WebSocket `:383-388`). The App's own
   `Authorization` header is not forwarded (`proxy.py:160-164`); the request

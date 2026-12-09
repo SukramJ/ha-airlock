@@ -46,7 +46,7 @@ Read at core@`7cabde12812`, frontend@`b92b7af`, supervisor@`0097bc7`, ha-airlock
 - **F21** Supervisor routes: `supervisor/api/__init__.py:189-240`, `:281-321` (host), `:653-665` (supervisor), `:692` (core).
 - **F22** Frontend callers: `src/data/hassio/supervisor.ts:172-186` (Range), `:163-170` (legacy), `:227-237` (`?lines=`); `src/data/hassio/addon.ts:182`; provider `addons/<slug>` when it holds `_` (`supervisor.ts:180`).
 - **F23** The answer is text. `REST.Do` decodes JSON only (`internal/hacore/rest.go:142-146`); a declared path refuses `?` (`internal/catalog/endpoint.go:357`); `AdmitsREST` compares the path exactly (`:342-350`).
-- **F24** `rules.Unfiltered` allows an unfilterable read only where a rule allows the class for all with no exception and none denies (`internal/rules/rules.go:519-546`); `system_log_list` is `SourceNone` (`system_log.go:31`).
+- **F24** *(corrected by ADR 0022: a `SourceNone` call is decided by `rules.Decide` over no subject, `gate.go:668-669`, `:730`; `Unfiltered` serves lists only)* `rules.Unfiltered` allows an unfilterable read only where a rule allows the class for all with no exception and none denies (`internal/rules/rules.go:519-546`); `system_log_list` is `SourceNone` (`system_log.go:31`).
 - **F25** Remote profile refused in code for R3 and R4 (`internal/gate/gate.go:496-506`).
 - **F26** An App is `TargetApp`, ID the slug; the own App and `self` refused in `gate.Decide` (ADR 0019, decisions 5, 6).
 - **F27** Core strips ANSI colour from its raw log (`components/system_log/stream.py:47`; frontend `src/data/error_log.ts:42`).
