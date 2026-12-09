@@ -67,3 +67,29 @@ func TestSystemLogMessagesLeaveRebuiltWithOnlyKnownFields(t *testing.T) {
 		}
 	}
 }
+
+// Repair issues, served as main builds the server, lose what an
+// automation's validation error quotes in their placeholders, in the result
+// and in the audit log. The control is the stand-in's answer, which holds
+// the value.
+func TestRepairIssuesLeaveWithoutWhatTheirPlaceholdersQuote(t *testing.T) {
+	t.Parallel()
+	const quoted = "hunter2-in-issue"
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	r.home.Mu.Lock()
+	r.home.CoreResults = map[string]string{"repairs/list_issues": `{"issues":[{"domain":"automation","severity":"error",` +
+		`"issue_id":"automation.x_validation","translation_placeholders":{"entity_id":"automation.x",` +
+		`"error":"expected str for dictionary value @ data['api_pin']. Got '` + quoted + `'"}}]}`}
+	r.home.Mu.Unlock()
+	accessToken := r.authorize(t, "local")
+
+	r.setRules(t, allowDiagnose)
+	text, isError := r.callToolWith(t, accessToken, "repairs_list_issues", nil)
+	if isError || strings.Contains(text, quoted) || !strings.Contains(text, `"entity_id":"automation.x"`) ||
+		!strings.Contains(text, "got [redacted]") {
+		t.Fatalf("repairs: error %t: %s", isError, text)
+	}
+	if strings.Contains(r.auditText(t), quoted) {
+		t.Fatal("the audit log holds what the issue quoted")
+	}
+}

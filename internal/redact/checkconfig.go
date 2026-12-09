@@ -55,8 +55,10 @@ var (
 	// yamlMark is where a YAML error stands, as PyYAML prints it: a file,
 	// a line, a column.
 	yamlMark = regexp.MustCompile(`^\s+in "[^"\n]*", line \d+, column \d+$`)
-	// packageError keeps the package's name (check_config.py:108).
-	packageError = regexp.MustCompile(`^(Setup of package '[^'\n]*' failed): `)
+	// packageError keeps the package's name
+	// (check_config.py:108), and where it stands when Core knows it
+	// (config.py:578-584 @7cabde12812).
+	packageError = regexp.MustCompile(`^(Setup of package '[^'\n]*'(?: at [^,\n]+, line [0-9]+)? failed): `)
 	// importErrors are about loading an integration's code, not about
 	// what the owner wrote (check_config.py:145, :147, :203, :216, :291,
 	// :299 @7cabde12812): they pass, through String.
@@ -111,7 +113,10 @@ func rebuild(line string) (kept string, replaced, known bool) {
 		if k := missingKey.FindString(rest); k != "" {
 			return prefix + ": " + k, k != rest, true
 		}
-		if paths := valuePath.FindAllStringSubmatch(rest, -1); len(paths) == 1 {
+		// The path is kept only where it and the repr's opening stand
+		// once: a repr that holds the marker without a genuine one
+		// would otherwise name its own text as the path.
+		if paths := valuePath.FindAllStringSubmatch(rest, -1); len(paths) == 1 && strings.Count(rest, "', got ") == 1 {
 			return prefix + ": the value at '" + paths[0][1] + "' is invalid: " + Mark, true, true
 		}
 		return prefix + ": " + Mark, true, true

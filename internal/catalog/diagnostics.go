@@ -29,7 +29,8 @@ func repairsListIssues() Tool {
 		Name:  "repairs_list_issues",
 		Title: "List repair issues",
 		Description: "Returns the issues Home Assistant's Repairs dashboard lists: the integration, severity, " +
-			"whether the issue is fixable or ignored, and the version in which it breaks.",
+			"whether the issue is fixable or ignored, and the version in which it breaks. " +
+			"What an issue's texts quote of the configuration is replaced.",
 		Tier:  R0,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints:   []Endpoint{Command("repairs/list_issues")},
@@ -38,7 +39,7 @@ func repairsListIssues() Tool {
 			if err := decodeArgs(args, &struct{}{}); err != nil {
 				return nil, err
 			}
-			return passThrough(ctx, core, "repairs/list_issues", nil)
+			return listIssues(ctx, core)
 		},
 	}
 }

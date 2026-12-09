@@ -12,34 +12,79 @@ import (
 // 2026.12.0: an invalid entry of a YAML integration is logged at ERROR by
 // the logger homeassistant.config as "… for dictionary value
 // 'sensor->0->state_class', got 'hunter2-in-log'", and a value taken from
-// secrets.yaml by !secret is printed the same way, unmarked (the record
-// names secrets.yaml and its line). The message is Core's schema error
-// (config.py:336-345, :496-503 @7cabde12812), so the system log carries what
-// the check of the configuration does, and more: integrations log the
-// resources they were configured with, a URL with its key in the path or
-// the query (components/rest/data.py:182, :188-190, :217-221), and a
-// traceback ends in the exception's own message
-// (components/system_log/__init__.py:183-185).
+// secrets.yaml by !secret is printed the same way, unmarked, although Core
+// means to replace a secret's value (config.py:493-494 @7cabde12812); the
+// record names secrets.yaml and its line. Read at the same pin, more forms
+// quote:
 //
-// So a line is rebuilt where its form is known (CheckConfig's forms, the
-// frames of a traceback), and otherwise cleaned: a ", got" tail is
-// replaced, a URL keeps its scheme and host only, and String removes what
-// is shaped like a credential. A logger that speaks about the owner's
-// files keeps CheckConfig's rule: a line of no known form is replaced
+//   - Core's schema error (config.py:336-345, :496-503);
+//   - Core's validation error, ". Got <repr>" (helpers/validation_errors.py:299),
+//     which an automation logs with its name, and a blueprint's with all its
+//     inputs (components/automation/config.py:141-153);
+//   - the command of command_line and shell_command
+//     (components/command_line/utils.py:245-273,
+//     components/shell_command/services.py:128-130), and a template's source
+//     (helpers/template/__init__.py:830-836);
+//   - the resource an integration was configured with, a URL with its key in
+//     the path or the query, and the response
+//     (components/rest/data.py:182, :188-190, :217-222);
+//   - the exception's message, which Python prints as a traceback's last
+//     line; system_log stores the traceback whole
+//     (components/system_log/__init__.py:183-185).
+//
+// So a line is rebuilt where its form is known (CheckConfig's forms, a
+// traceback's frames, the forms of the loggers below), and otherwise
+// cleaned: a mapping or a list, a quoted text other than an entity id, a
+// "got" tail, a URL's user, path and query, and what String finds are
+// replaced. A logger that speaks about the owner's files or prints what the
+// owner wrote keeps CheckConfig's rule: a line of no known form is replaced
 // whole. Free text from every integration cannot be proven clean; this
-// removes the forms that are known to quote, and claims no more.
+// removes the forms known to quote, and claims no more.
 var (
-	// configLoggers log about the owner's configuration files
-	// (config.py's _LOGGER, helpers/check_config.py, bootstrap.py).
-	configLoggers = map[string]bool{
-		"homeassistant.config":               true,
-		"homeassistant.helpers.check_config": true,
-		"homeassistant.bootstrap":            true,
+	// strictLoggers log the owner's files, commands or templates:
+	// config.py's _LOGGER, helpers/check_config.py, bootstrap.py,
+	// command_line's and shell_command's package loggers and the template
+	// helper's module logger.
+	strictLoggers = map[string]bool{
+		"homeassistant.config":                   true,
+		"homeassistant.helpers.check_config":     true,
+		"homeassistant.bootstrap":                true,
+		"homeassistant.components.command_line":  true,
+		"homeassistant.components.shell_command": true,
+		"homeassistant.helpers.template":         true,
 	}
-	// gotTail is the repr Core and integrations append after ", got ".
-	gotTail = regexp.MustCompile(`, got .*$`)
-	// logURL is a URL: its scheme, user information, host and the rest.
-	logURL = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^\s/?#@'"<>]*@)?([^\s/?#@'"<>]+)([^\s'"<>]*)`)
+	// strictPrefixes are loggers of libraries that load the owner's YAML;
+	// annotatedyaml's source is not read here, so all of it is strict.
+	strictPrefixes = []string{"annotatedyaml"}
+	// loggerForms are the lines of a strict logger whose words are kept:
+	// the first group, a mark for what follows, and the second group.
+	loggerForms = map[string][]*regexp.Regexp{
+		"homeassistant.components.command_line": {
+			regexp.MustCompile(`^(Command failed \(with return code -?\d+\)|Timeout for command|Error trying to exec command): .*()$`),
+		},
+		"homeassistant.components.shell_command": {
+			regexp.MustCompile(`^(Error running command): .*(, return code: -?\d+)$`),
+			regexp.MustCompile(`^(Error rendering command template)()$`),
+		},
+		"homeassistant.helpers.template": {
+			regexp.MustCompile(`^(Template variable (?:warning|error)): .*()$`),
+		},
+	}
+	// collection is a Python repr of a mapping or a list, as far as its
+	// last closing bracket on the line.
+	collection = regexp.MustCompile(`\{.*\}|\[.*\]`)
+	// quoted is a text in single, double or back quotes.
+	quoted = regexp.MustCompile("'[^'\\n]*'|\"[^\"\\n]*\"|`[^`\\n]*`")
+	// entityID is kept inside quotes: it names, and a rule decides it.
+	entityID = regexp.MustCompile(`^[a-z_][a-z0-9_]*\.[a-z0-9_]+$`)
+	// gotTail is the repr after ", got " (config.py:502) or ". Got "
+	// (helpers/validation_errors.py:299).
+	gotTail = regexp.MustCompile(`(?i)[,.] got .*$`)
+	// logURL is a URL: its scheme, user information (which may hold an @
+	// or a slash of a password), host and port, and the rest.
+	logURL = regexp.MustCompile(`([a-zA-Z][a-zA-Z0-9+.-]*://)([^\s'"<>]*@)?([^\s/?#@'"<>:]+(?::\d+)?)([/?#][^\s<>]*)?`)
+	// bareAddress is an IPv4 address with a path and no scheme.
+	bareAddress = regexp.MustCompile(`\b(\d{1,3}(?:\.\d{1,3}){3}(?::\d+)?)(/[^\s<>]*)`)
 	// Python's traceback lines (traceback.format_exception): the header,
 	// the separators of chained exceptions, a frame, and the carets under
 	// the code of a frame.
@@ -54,11 +99,14 @@ var (
 // named, with every part that can quote a configured value replaced, and
 // how many parts were.
 func LogText(logger, s string) (clean string, redactions int) {
-	strict := configLoggers[logger]
+	strict := strictLoggers[logger]
+	for _, p := range strictPrefixes {
+		strict = strict || strings.HasPrefix(logger, p)
+	}
 	lines := strings.Split(s, "\n")
 	inFrame := false
 	for i, line := range lines {
-		kept, n := logLine(line, strict, inFrame)
+		kept, n := logLine(line, logger, strict, inFrame)
 		lines[i] = kept
 		redactions += n
 		inFrame = traceFrame.MatchString(line) || (inFrame && strings.HasPrefix(line, "    "))
@@ -68,54 +116,79 @@ func LogText(logger, s string) (clean string, redactions int) {
 
 // logLine cleans one line; inFrame says the line follows a traceback's
 // frame, where Python prints the frame's code.
-func logLine(line string, strict, inFrame bool) (clean string, redactions int) {
+func logLine(line, logger string, strict, inFrame bool) (clean string, redactions int) {
 	switch {
 	case traceHeader.MatchString(line), traceFrame.MatchString(line), traceCarets.MatchString(line):
 		return line, 0
 	case inFrame && strings.HasPrefix(line, "    "):
-		// The code of a frame is the integration's source, not the
-		// owner's configuration; String still runs over it.
-		return String(line)
+		// The code of a frame is Python source, a custom integration's
+		// included, which can hold a key: cleaned as free text.
+		return freeText(line)
 	}
 	if kept, replaced, known := rebuild(line); known {
+		if !replaced {
+			// A form that passes whole (an import error, a missing
+			// file) can still carry free text after its words.
+			return freeText(kept)
+		}
 		clean, n := String(kept)
-		if replaced {
-			n++
-		}
-		return clean, n
+		return clean, n + 1
 	}
-	if m := exceptionLine.FindStringSubmatch(line); m != nil {
-		if strict {
-			return m[1] + ": " + Mark, 1
+	for _, form := range loggerForms[logger] {
+		if m := form.FindStringSubmatch(line); m != nil {
+			if m[0] == m[1] {
+				return line, 0
+			}
+			return m[1] + ": " + Mark + m[2], 1
 		}
-		rest, n := freeText(m[2])
-		return m[1] + ": " + rest, n
 	}
 	if strict {
+		if m := exceptionLine.FindStringSubmatch(line); m != nil {
+			return m[1] + ": " + Mark, 1
+		}
 		return Mark, 1
 	}
 	return freeText(line)
 }
 
-// freeText cleans a line of no known form: a URL keeps its scheme and
-// host, a ", got" tail is replaced, and String runs over the rest.
+// freeText cleans a line of no known form: a mapping or a list, a quoted
+// text other than an entity id, a URL's user, path and query, an address's
+// path and a "got" tail are replaced, and String runs over the rest.
 func freeText(line string) (clean string, redactions int) {
 	count := 0
+	line = collection.ReplaceAllStringFunc(line, func(string) string {
+		count++
+		return Mark
+	})
+	line = quoted.ReplaceAllStringFunc(line, func(m string) string {
+		if entityID.MatchString(m[1 : len(m)-1]) {
+			return m
+		}
+		count++
+		return Mark
+	})
 	line = logURL.ReplaceAllStringFunc(line, func(m string) string {
 		p := logURL.FindStringSubmatch(m)
 		scheme, user, host, rest := p[1], p[2], p[3], p[4]
-		// Punctuation that ends a sentence is not part of the URL.
-		trimmed := strings.TrimRight(rest, ".,;:)]}")
-		after := rest[len(trimmed):]
-		changed := user != ""
-		if trimmed != "" && trimmed != "/" {
-			trimmed = "/" + Mark
+		path, after, changed := cutPath(rest)
+		if user != "" {
 			changed = true
 		}
 		if changed {
 			count++
 		}
-		return scheme + host + trimmed + after
+		return scheme + host + path + after
+	})
+	line = bareAddress.ReplaceAllStringFunc(line, func(m string) string {
+		p := bareAddress.FindStringSubmatch(m)
+		path, after, changed := cutPath(p[2])
+		if path == "/"+Mark && !changed {
+			return m
+		}
+		if changed {
+			count++
+		}
+		return p[1] + path + after
 	})
 	if gotTail.MatchString(line) {
 		line = gotTail.ReplaceAllString(line, ", got "+Mark)
@@ -123,4 +196,16 @@ func freeText(line string) (clean string, redactions int) {
 	}
 	clean, n := String(line)
 	return clean, count + n
+}
+
+// cutPath replaces a URL's path and query, keeping a bare slash and the
+// punctuation that ends a sentence after it; changed reports a
+// replacement.
+func cutPath(rest string) (path, after string, changed bool) {
+	trimmed := strings.TrimRight(rest, ".,;:)]}'\"")
+	after = rest[len(trimmed):]
+	if trimmed == "" || trimmed == "/" || trimmed == "/"+Mark {
+		return trimmed, after, false
+	}
+	return "/" + Mark, after, true
 }
