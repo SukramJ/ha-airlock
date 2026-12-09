@@ -6,6 +6,7 @@ package gate_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"slices"
 	"strings"
@@ -335,4 +336,12 @@ func deleteAutomation(t *testing.T, journal *changes.Journal, key string) {
 	if err := journal.Settle(ctx, c.ID, c.Object, "", nil); err != nil {
 		t.Fatal(err)
 	}
+}
+
+func (*restHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}
+
+func (*snapshotSilent) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
 }

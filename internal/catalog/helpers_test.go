@@ -589,3 +589,7 @@ func TestEveryHelperToolSendsOnlyWhatItDeclares(t *testing.T) {
 		}
 	}
 }
+
+func (*helperHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}

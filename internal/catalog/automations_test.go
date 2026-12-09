@@ -6,6 +6,7 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"net/http"
 	"regexp"
@@ -305,4 +306,8 @@ func TestAutomationUpdateReplacesTheGivenFieldsAndIsUndoneByItsKey(t *testing.T)
 	if _, err := tool.Revert(context.Background(), home, catalog.Recorded{Object: "automation.porch_light", Before: change.Before, Held: left}); err == nil {
 		t.Fatal("a change without a key is taken back")
 	}
+}
+
+func (*automationHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
 }

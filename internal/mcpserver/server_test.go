@@ -448,3 +448,7 @@ func TestACallSaysWhenTheAuditLogRefuses(t *testing.T) {
 		}
 	}
 }
+
+func (*fakeCore) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}

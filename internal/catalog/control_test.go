@@ -6,6 +6,7 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -440,4 +441,8 @@ func TestModeIsOneOfCoresSeven(t *testing.T) {
 			t.Errorf("%s: sent %v, %v", mode, core.params, err)
 		}
 	}
+}
+
+func (refusingCore) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
 }

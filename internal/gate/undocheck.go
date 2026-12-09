@@ -313,6 +313,11 @@ func (a answering) Do(ctx context.Context, method, path, key string, body, out a
 	return marked(a.core.Do(ctx, method, path, key, body, out))
 }
 
+func (a answering) Text(ctx context.Context, path, key string, query catalog.Query) (catalog.Text, error) {
+	text, err := a.core.Text(ctx, path, key, query)
+	return text, marked(err)
+}
+
 func marked(err error) error {
 	if err == nil {
 		return nil

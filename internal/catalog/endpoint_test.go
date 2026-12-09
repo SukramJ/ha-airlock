@@ -281,3 +281,80 @@ func TestOnlyAnR3ToolDeclaresAnAppServiceOrInstall(t *testing.T) {
 		}
 	}
 }
+
+// The log paths of Core's Supervisor view are the one opening of the floor
+// below /api/hassio/, and only as a text read; a query is declarable on a
+// text read only, one key of lower-case letters with a bound of at least
+// 1 (ADR 0022, decisions 7, 8 and 11).
+func TestOnlyTheLogPathsOfTheSupervisorViewAreDeclarableAndOnlyAsText(t *testing.T) {
+	t.Parallel()
+	for _, e := range []catalog.Endpoint{
+		catalog.TextREST("/api/hassio/core/logs"),
+		catalog.TextREST("/api/hassio/supervisor/logs").WithQuery("lines", 500),
+		catalog.TextREST("/api/hassio/host/logs").WithQuery("lines", 1),
+		catalog.TextREST("/api/hassio/addons/{key}/logs").WithQuery("lines", 500),
+	} {
+		if !e.ValidFor(catalog.R0) || e.ValidFor(catalog.R4) {
+			t.Errorf("%s: valid for R0 %t, for R4 %t", e, e.ValidFor(catalog.R0), e.ValidFor(catalog.R4))
+		}
+	}
+	for _, e := range []catalog.Endpoint{
+		catalog.REST("GET", "/api/hassio/host/logs"),
+		catalog.REST("GET", "/api/hassio/addons/{key}/logs"),
+		catalog.TextREST("/api/hassio/host/logs/follow"),
+		catalog.TextREST("/api/hassio/host/logs/boots/{key}"),
+		catalog.TextREST("/api/hassio/dns/logs"),
+		catalog.TextREST("/api/hassio/addons/{key}/info"),
+		catalog.TextREST("/api/hassio/backups/{key}/restore/full"),
+		catalog.TextREST("/api/hassio/host/logs?lines=5"),
+		catalog.TextREST("/api/error_log"),
+		catalog.REST("GET", "/api/config").WithQuery("lines", 5),
+		catalog.REST("GET", "/api/config").WithQuery("", 5),
+		catalog.Command("system_log/list").WithQuery("lines", 5),
+		catalog.TextREST("/api/hassio/host/logs").WithQuery("lines", 0),
+		catalog.TextREST("/api/hassio/host/logs").WithQuery("Lines", 5),
+		catalog.TextREST("/api/hassio/host/logs").WithQuery("lines&follow", 5),
+		catalog.TextREST("/api/hassio/host/logs").WithQuery("", 5),
+	} {
+		for _, tier := range catalog.Tiers() {
+			if e.ValidFor(tier) {
+				t.Errorf("%s is declarable by a tool of %s", e, tier)
+			}
+		}
+	}
+}
+
+func TestATextEndpointAdmitsItsQueryAndOnlyTheTextRead(t *testing.T) {
+	t.Parallel()
+	logs := catalog.TextREST("/api/hassio/addons/{key}/logs").WithQuery("lines", 500)
+	if !logs.AdmitsText("/api/hassio/addons/{key}/logs", "core_ssh", catalog.Query{Key: "lines", Value: 500}) {
+		t.Error("a text endpoint does not admit its own path, key and query")
+	}
+	if logs.AdmitsREST("GET", "/api/hassio/addons/{key}/logs", "core_ssh") {
+		t.Error("a text endpoint admits the JSON read")
+	}
+	if !logs.AppKey() || catalog.TextREST("/api/hassio/host/logs").AppKey() {
+		t.Error("the App log's key is not an App's, or another log's is")
+	}
+	for _, r := range []struct {
+		key   string
+		query catalog.Query
+	}{
+		{"core_ssh", catalog.Query{}},
+		{"core_ssh", catalog.Query{Key: "lines", Value: 501}},
+		{"core_ssh", catalog.Query{Key: "lines", Value: 0}},
+		{"core_ssh", catalog.Query{Key: "boot", Value: 1}},
+		{"", catalog.Query{Key: "lines", Value: 5}},
+		{"..", catalog.Query{Key: "lines", Value: 5}},
+	} {
+		if logs.AdmitsText("/api/hassio/addons/{key}/logs", r.key, r.query) {
+			t.Errorf("%s admits key %q with %+v", logs, r.key, r.query)
+		}
+	}
+	if catalog.REST("GET", "/api/config").AdmitsText("/api/config", "", catalog.Query{}) {
+		t.Error("a JSON endpoint admits a text read")
+	}
+	if got, want := logs.String(), "rest: GET /api/hassio/addons/{key}/logs?lines=1..500 (text, at most 256 KiB)"; got != want {
+		t.Errorf("%q, want %q", got, want)
+	}
+}

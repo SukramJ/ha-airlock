@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"io"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 
@@ -185,6 +186,60 @@ func (c *confined) Do(ctx context.Context, method, path, key string, body, out a
 	return err
 }
 
+// Text passes a declared text read on and refuses every other: the path,
+// the key and the query as the tool declares them (catalog.AdmitsText),
+// and for an App's log the slug of an App the rules decided, never the
+// own App's nor "self", in any case (ADR 0022, decision 11). What comes
+// back is held to catalog.TextLimit here as well, whatever the Core
+// behind the connection read: the bound is the connection's, not the
+// tool's.
+func (c *confined) Text(ctx context.Context, path, key string, query catalog.Query) (catalog.Text, error) {
+	request := "rest: GET " + path
+	if query != (catalog.Query{}) {
+		request += "?" + query.Key + "=" + strconv.Itoa(query.Value)
+	}
+	// The key is the model's and is not written into the refusal, as Do
+	// does not write it either.
+	var app bool
+	if !c.admits(func(e catalog.Endpoint) bool {
+		if e.AdmitsText(path, key, query) {
+			app = e.AppKey()
+			return true
+		}
+		return false
+	}) {
+		return catalog.Text{}, c.refuse(request)
+	}
+	if app && !decidedApp(key, c.targets, c.own) {
+		return catalog.Text{}, c.refuse(request + " (an App's log takes the decided App's slug, never the own App)")
+	}
+	if err := c.open(request, true); err != nil {
+		return catalog.Text{}, err
+	}
+	text, err := c.core.Text(ctx, path, key, query)
+	if err != nil {
+		return catalog.Text{}, err
+	}
+	if len(text.Body) > catalog.TextLimit {
+		text = catalog.Text{Body: text.Body[:catalog.TextLimit], Truncated: true}
+	}
+	return text, nil
+}
+
+// decidedApp says whether slug is a decided App other than the own, and
+// not "self", in any case; where own is empty the own App cannot be told
+// apart, and no slug passes. A slug holds only the characters of the
+// Supervisor's own pattern, RE_SLUG (supervisor/apps/const.py:104
+// @0097bc7), and is not "." or "..": beside the escaping of the key,
+// nothing in it could reach another path of Core's view once unescaped.
+func decidedApp(slug string, decided []string, own string) bool {
+	if own == "" || slug == "" || slug == "." || slug == ".." ||
+		strings.Trim(slug, "-_.ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789") != "" {
+		return false
+	}
+	return slices.Contains(decided, slug) && !strings.EqualFold(slug, own) && !strings.EqualFold(slug, "self")
+}
+
 // answered notes a write whose answer was lost: a request that writes,
 // went to Core, and ended in neither success, nor Core's refusal, nor an
 // error marked as never sent. A deadline, a stop that cut the call and a
@@ -231,8 +286,8 @@ func (c *confined) open(request string, read bool) error {
 }
 
 func (c *confined) admits(match func(catalog.Endpoint) bool) bool {
-	for _, e := range c.endpoints {
-		if e.ValidFor(c.tier) && (c.undo || !e.Undo()) && match(e) {
+	for i := range c.endpoints {
+		if e := c.endpoints[i]; e.ValidFor(c.tier) && (c.undo || !e.Undo()) && match(e) {
 			return true
 		}
 	}

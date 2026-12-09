@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"time"
 
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
 )
 
@@ -65,4 +66,16 @@ func (c *Core) Do(ctx context.Context, method, path, key string, body, out any) 
 		return fmt.Errorf("%w: %w", hacore.ErrNotSent, err)
 	}
 	return hacore.NewREST(c.auth.baseURL, token).Do(ctx, method, path, key, body, out)
+}
+
+// Text reads one text answer of Core's REST API, at most
+// catalog.TextLimit bytes of it. path is a declared path whose key segment
+// takes key; query is the one query key it sends, or none.
+func (c *Core) Text(ctx context.Context, path, key string, query catalog.Query) (catalog.Text, error) {
+	token, err := c.auth.accessToken(ctx, c.cred)
+	if err != nil {
+		return catalog.Text{}, fmt.Errorf("%w: %w", hacore.ErrNotSent, err)
+	}
+	body, truncated, err := hacore.NewREST(c.auth.baseURL, token).Text(ctx, path, key, query.Key, query.Value, catalog.TextLimit)
+	return catalog.Text{Body: body, Truncated: truncated}, err
 }

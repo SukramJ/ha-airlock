@@ -226,3 +226,7 @@ func catalogTool(t *testing.T, name string) catalog.Tool {
 	}
 	return tool
 }
+
+func (*hassioHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}

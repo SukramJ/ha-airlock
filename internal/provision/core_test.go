@@ -7,8 +7,11 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
+	"strings"
 	"testing"
 
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/provision"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
@@ -59,5 +62,28 @@ func TestCoreDoWithoutATokenIsMarkedNotSent(t *testing.T) {
 	err := core.Do(context.Background(), http.MethodGet, "/api/config", "", nil, nil)
 	if err == nil || !errors.Is(err, hacore.ErrNotSent) {
 		t.Fatalf("err = %v, want ErrNotSent", err)
+	}
+}
+
+// Core's text read sends the declared query and holds the answer to
+// catalog.TextLimit: the bound is set where the production connection
+// reads, not by the tool.
+func TestCoreTextReadsTheQueryToTheTextLimit(t *testing.T) {
+	t.Parallel()
+	for size, truncated := range map[int]bool{catalog.TextLimit: false, catalog.TextLimit + 1: true} {
+		h := provisiontest.NewHome(t)
+		h.Mu.Lock()
+		h.CoreText = map[string]string{"GET /api/hassio/host/logs": strings.Repeat("x", size)}
+		h.Mu.Unlock()
+		core := provision.NewCore(h.Core.URL, provision.Credential{RefreshToken: refreshToken, ClientID: h.Core.URL + "/"})
+		got, err := core.Text(context.Background(), "/api/hassio/host/logs", "", catalog.Query{Key: "lines", Value: 42})
+		if err != nil || len(got.Body) != catalog.TextLimit || got.Truncated != truncated {
+			t.Errorf("%d bytes: %d bytes, truncated %t, %v", size, len(got.Body), got.Truncated, err)
+		}
+		h.Mu.Lock()
+		if !slices.Contains(h.CoreRequests, "GET /api/hassio/host/logs?lines=42") {
+			t.Errorf("requests %v", h.CoreRequests)
+		}
+		h.Mu.Unlock()
 	}
 }

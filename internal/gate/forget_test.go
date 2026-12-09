@@ -6,6 +6,7 @@ package gate_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"path/filepath"
 	"sync"
@@ -181,4 +182,16 @@ func TestAGoneObjectIsReadOnceForTheList(t *testing.T) {
 			}
 		})
 	}
+}
+
+func (*editorGone) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}
+
+func (*firstGone) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}
+
+func (*silentCore) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
 }

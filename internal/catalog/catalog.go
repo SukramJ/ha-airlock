@@ -97,6 +97,33 @@ type Core interface {
 	// its "{key}" segment, escaped (hacore.ExpandPath), and is empty for a path
 	// without one. body, if not nil, is sent as JSON.
 	Do(ctx context.Context, method, path, key string, body, out any) error //nolint:revive // endpoint-specific JSON: any is the encoding/json contract
+	// Text reads one text answer of Core's REST API with GET, at most
+	// TextLimit bytes of it. path is a declared pattern of a text
+	// endpoint (TextREST), key as for Do; query is the one query key the
+	// endpoint declares, with its value, and the zero Query where it
+	// declares none (ADR 0022, decision 11).
+	Text(ctx context.Context, path, key string, query Query) (Text, error)
+}
+
+// TextLimit bounds a text answer: what is read beyond it is not read, and
+// the answer says it was cut (ADR 0022, decision 10). It counts the bytes
+// as decoded, after any compression of the transport.
+const TextLimit = 256 << 10
+
+// Query is the one query key a text endpoint declares, with the integer
+// sent for it. The zero value sends no query.
+type Query struct {
+	Key   string
+	Value int
+}
+
+// Text is a text answer of Core's REST API, read to TextLimit at most.
+type Text struct {
+	// Body is the text as read, cut at TextLimit; it is not redacted and
+	// not checked to be UTF-8.
+	Body string
+	// Truncated says that the answer went on beyond Body.
+	Truncated bool
 }
 
 // Handler runs a tool. args is the JSON object the client sent; the result

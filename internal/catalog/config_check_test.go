@@ -6,6 +6,7 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"net/http"
 	"strings"
 	"testing"
@@ -85,4 +86,8 @@ func TestOnlyConfigCheckDeclaresTheCheck(t *testing.T) {
 			}
 		}
 	}
+}
+
+func (*checkHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
 }

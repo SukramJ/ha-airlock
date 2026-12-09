@@ -461,3 +461,7 @@ func TestRegistryToolsNeverSendLabelsOrTheEntityRegistrysOtherKeys(t *testing.T)
 func (*registryHome) Do(context.Context, string, string, string, any, any) error {
 	return errors.New("this stand-in speaks no REST")
 }
+
+func (*registryHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}

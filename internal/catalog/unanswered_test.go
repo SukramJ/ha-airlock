@@ -150,3 +150,7 @@ func TestAHelperCreateThatStoredNothingIsNotWritten(t *testing.T) {
 		})
 	}
 }
+
+func (*listsCore) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}
