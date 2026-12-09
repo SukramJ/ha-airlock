@@ -104,6 +104,10 @@ type Home struct {
 	// and the path as it arrived. A request without one is answered 404,
 	// as Core answers a configuration it does not hold.
 	CoreREST map[string]string
+	// CoreText are canned text answers of Core's REST API, by method, a
+	// space and the path as it arrived, served as text/plain. A request
+	// answered from it is recorded in CoreRequests with its query.
+	CoreText map[string]string
 	// CoreRequests are the REST requests Core received with the access
 	// token: the method, a space and the path.
 	CoreRequests []string
@@ -532,9 +536,19 @@ func (h *Home) coreREST(w http.ResponseWriter, r *http.Request) {
 		hold(request)
 	}
 	h.Mu.Lock()
-	h.CoreRequests = append(h.CoreRequests, request)
+	text, isText := h.CoreText[request]
+	if isText {
+		h.CoreRequests = append(h.CoreRequests, request+"?"+r.URL.RawQuery)
+	} else {
+		h.CoreRequests = append(h.CoreRequests, request)
+	}
 	canned, ok := h.CoreREST[request]
 	h.Mu.Unlock()
+	if isText {
+		w.Header().Set("Content-Type", "text/plain; charset=utf-8")
+		_, _ = io.WriteString(w, text)
+		return
+	}
 	w.Header().Set("Content-Type", "application/json")
 	if entityID, in := strings.CutPrefix(r.URL.Path, "/api/states/"); in && !ok && r.Method == http.MethodGet {
 		h.stateAnswer(w, entityID)

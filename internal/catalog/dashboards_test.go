@@ -548,3 +548,7 @@ func sameValue(a, b string) bool {
 	ey, _ := json.Marshal(y)
 	return bytes.Equal(ex, ey)
 }
+
+func (*lovelaceHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}

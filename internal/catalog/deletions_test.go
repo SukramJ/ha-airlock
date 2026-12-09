@@ -423,3 +423,7 @@ func TestDeleteToolsDeclareNoRegistryWrite(t *testing.T) {
 		}
 	}
 }
+
+func (*editorHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}

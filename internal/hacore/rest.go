@@ -10,9 +10,11 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"mime"
 	"net/http"
 	"net/http/httptrace"
 	"net/url"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -101,27 +103,12 @@ func (r *REST) Do(ctx context.Context, method, path, key string, body, out any) 
 	if err != nil {
 		return fmt.Errorf("build %s %s: %w: %w", method, path, ErrNotSent, err)
 	}
-	// Set by the transport, on its own goroutine, once the headers are
-	// written; read after client.Do has returned.
-	var wrote atomic.Bool
-	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
-		WroteHeaders: func() { wrote.Store(true) },
-	}))
-	req.Header.Set("Authorization", "Bearer "+r.token)
 	if body != nil {
 		req.Header.Set("Content-Type", "application/json")
 	}
-	resp, err := r.client.Do(req)
+	resp, err := r.send(ctx, req, method, target)
 	if err != nil {
-		// The error of a request names its URL; report the cause only.
-		var urlErr *url.Error
-		if errors.As(err, &urlErr) {
-			err = urlErr.Err
-		}
-		if !wrote.Load() {
-			return fmt.Errorf("%s %s: %w: %w", method, target, ErrNotSent, ctxErr(ctx, err))
-		}
-		return fmt.Errorf("%s %s: %w", method, target, ctxErr(ctx, err))
+		return err
 	}
 	defer func() { _ = resp.Body.Close() }()
 	answer, err := io.ReadAll(io.LimitReader(resp.Body, readLimit))
@@ -129,14 +116,7 @@ func (r *REST) Do(ctx context.Context, method, path, key string, body, out any) 
 		return fmt.Errorf("read answer to %s %s: %w", method, target, ctxErr(ctx, err))
 	}
 	if resp.StatusCode != http.StatusOK {
-		statusErr := &StatusError{Method: method, Path: target, Status: resp.StatusCode}
-		var refused struct {
-			Message string `json:"message"`
-		}
-		if json.Unmarshal(answer, &refused) == nil {
-			statusErr.Message = cut(refused.Message, messageLimit)
-		}
-		return statusErr
+		return refused(method, target, resp.StatusCode, answer)
 	}
 	if out == nil {
 		return nil
@@ -145,6 +125,85 @@ func (r *REST) Do(ctx context.Context, method, path, key string, body, out any) 
 		return fmt.Errorf("decode answer to %s %s: %w", method, target, err)
 	}
 	return nil
+}
+
+// Text sends one GET whose answer is text and reads at most limit bytes of
+// it. path and key are as for Do; where queryKey is not empty, the query
+// is that key with value, and nothing else. truncated says that the answer
+// went on beyond what was read. An answer whose Content-Type is not
+// text/plain is refused, read no further than an error's message.
+// ErrNotSent marks errors as for Do.
+func (r *REST) Text(ctx context.Context, path, key, queryKey string, value, limit int) (body string, truncated bool, err error) {
+	target := ExpandPath(path, key)
+	if queryKey != "" {
+		target += "?" + url.Values{queryKey: {strconv.Itoa(value)}}.Encode()
+	}
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, r.baseURL+target, http.NoBody)
+	if err != nil {
+		return "", false, fmt.Errorf("build GET %s: %w: %w", path, ErrNotSent, err)
+	}
+	req.Header.Set("Accept", "text/plain")
+	resp, err := r.send(ctx, req, http.MethodGet, target)
+	if err != nil {
+		return "", false, err
+	}
+	defer func() { _ = resp.Body.Close() }()
+	if resp.StatusCode != http.StatusOK {
+		answer, err := io.ReadAll(io.LimitReader(resp.Body, messageLimit*8))
+		if err != nil {
+			return "", false, fmt.Errorf("read answer to GET %s: %w", target, ctxErr(ctx, err))
+		}
+		return "", false, refused(http.MethodGet, target, resp.StatusCode, answer)
+	}
+	if media, _, err := mime.ParseMediaType(resp.Header.Get("Content-Type")); err != nil || media != "text/plain" {
+		return "", false, fmt.Errorf("answer to GET %s is %q, not text/plain", target, resp.Header.Get("Content-Type"))
+	}
+	answer, err := io.ReadAll(io.LimitReader(resp.Body, int64(limit)+1))
+	if err != nil {
+		return "", false, fmt.Errorf("read answer to GET %s: %w", target, ctxErr(ctx, err))
+	}
+	if len(answer) > limit {
+		return string(answer[:limit]), true, nil
+	}
+	return string(answer), false, nil
+}
+
+// send sends req with the token. A transport error before the request's
+// headers were written is marked ErrNotSent.
+func (r *REST) send(ctx context.Context, req *http.Request, method, target string) (*http.Response, error) {
+	// Set by the transport, on its own goroutine, once the headers are
+	// written; read after client.Do has returned.
+	var wrote atomic.Bool
+	req = req.WithContext(httptrace.WithClientTrace(ctx, &httptrace.ClientTrace{
+		WroteHeaders: func() { wrote.Store(true) },
+	}))
+	req.Header.Set("Authorization", "Bearer "+r.token)
+	resp, err := r.client.Do(req)
+	if err != nil {
+		// The error of a request names its URL; report the cause only.
+		var urlErr *url.Error
+		if errors.As(err, &urlErr) {
+			err = urlErr.Err
+		}
+		if !wrote.Load() {
+			return nil, fmt.Errorf("%s %s: %w: %w", method, target, ErrNotSent, ctxErr(ctx, err))
+		}
+		return nil, fmt.Errorf("%s %s: %w", method, target, ctxErr(ctx, err))
+	}
+	return resp, nil
+}
+
+// refused is the StatusError of an answer with a status other than 200,
+// with Core's own message where the answer carries one.
+func refused(method, target string, status int, answer []byte) *StatusError {
+	statusErr := &StatusError{Method: method, Path: target, Status: status}
+	var message struct {
+		Message string `json:"message"`
+	}
+	if json.Unmarshal(answer, &message) == nil {
+		statusErr.Message = cut(message.Message, messageLimit)
+	}
+	return statusErr
 }
 
 // cut shortens s to at most n bytes, at a rune boundary.

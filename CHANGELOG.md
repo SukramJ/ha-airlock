@@ -1072,6 +1072,16 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- The connection the gate hands a tool can read a text answer, for the
+  Supervisor, host and App logs to come (ADR 0022, decision 11;
+  0.71.0-dev). Only the four log paths of Core's Supervisor view are
+  declarable, and only as such a read: `core`, `supervisor`, `host` and
+  one App's by its slug; every other path below `/api/hassio/` stays
+  refused. A tool may send the one query key it declares, with an
+  integer within its declared bound, and nothing else. The answer must be
+  `text/plain` and is read to 256 KiB, the rest cut and marked. An App's
+  log is read only for an App the rules decided, never ha-airlock's own
+  nor `self`. No tool uses it yet.
 - ha-airlock reaches the Supervisor over the Unix socket the Supervisor
   mounts into the App's container (`SUPERVISOR_SOCKET`), sending no token
   there, and over TCP with `SUPERVISOR_TOKEN` only where no socket is

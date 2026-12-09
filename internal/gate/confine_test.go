@@ -7,13 +7,19 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 )
 
 // recordingCore records what passed the confinement.
-type recordingCore struct{ sent []string }
+type recordingCore struct {
+	sent []string
+	// text is the body a text read answers.
+	text string
+}
 
 func (r *recordingCore) Call(_ context.Context, command string, _, _ any) error {
 	r.sent = append(r.sent, command)
@@ -334,4 +340,116 @@ func TestInstallCarriesNoVersionAndOnlyTheDecidedEntity(t *testing.T) {
 			t.Errorf("%s: err = %v, sent %v", name, err, core.sent)
 		}
 	}
+}
+
+func (r *recordingCore) Text(_ context.Context, path, key string, query catalog.Query) (catalog.Text, error) {
+	r.sent = append(r.sent, fmt.Sprintf("GET %s %s %+v", path, key, query))
+	return catalog.Text{Body: r.text}, nil
+}
+
+// G6 of ADR 0022: a text read passes with the query key the tool declares
+// and a value within its bound, and with nothing else; the JSON way to a
+// text endpoint, a text read of a JSON endpoint and a read after the
+// tool's turn are refused (decision 11).
+func TestConfinedRestQueryIsTheDeclaredKeyOnly(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	const logs, bare = "/api/hassio/host/logs", "/api/hassio/core/logs"
+	tool := &catalog.Tool{Name: "t", Tier: catalog.R0, Endpoints: []catalog.Endpoint{
+		catalog.TextREST(logs).WithQuery("lines", 500), catalog.TextREST(bare), catalog.REST("GET", "/api/config"),
+	}}
+	passes := map[string]func(c *confined) error{
+		"the declared key, the least":   func(c *confined) error { return text(c, logs, "", catalog.Query{Key: "lines", Value: 1}) },
+		"the declared key, the largest": func(c *confined) error { return text(c, logs, "", catalog.Query{Key: "lines", Value: 500}) },
+		"no query where none is declared": func(c *confined) error {
+			return text(c, bare, "", catalog.Query{})
+		},
+	}
+	refused := map[string]func(c *confined) error{
+		"no query where one is declared": func(c *confined) error { return text(c, logs, "", catalog.Query{}) },
+		"another key":                    func(c *confined) error { return text(c, logs, "", catalog.Query{Key: "follow", Value: 1}) },
+		"the key in another case":        func(c *confined) error { return text(c, logs, "", catalog.Query{Key: "Lines", Value: 5}) },
+		"zero":                           func(c *confined) error { return text(c, logs, "", catalog.Query{Key: "lines", Value: 0}) },
+		"below zero":                     func(c *confined) error { return text(c, logs, "", catalog.Query{Key: "lines", Value: -1}) },
+		"beyond the bound":               func(c *confined) error { return text(c, logs, "", catalog.Query{Key: "lines", Value: 501}) },
+		"a query where none is declared": func(c *confined) error { return text(c, bare, "", catalog.Query{Key: "lines", Value: 5}) },
+		"the query in the path":          func(c *confined) error { return text(c, logs+"?lines=5", "", catalog.Query{}) },
+		"a key where the path has none":  func(c *confined) error { return text(c, bare, "x", catalog.Query{}) },
+		"an undeclared log":              func(c *confined) error { return text(c, "/api/hassio/supervisor/logs", "", catalog.Query{}) },
+		"a JSON endpoint as text":        func(c *confined) error { return text(c, "/api/config", "", catalog.Query{}) },
+		"a text endpoint as JSON":        func(c *confined) error { return c.Do(ctx, "GET", bare, "", nil, nil) },
+		"after the tool's turn": func(c *confined) error {
+			c.end()
+			return text(c, logs, "", catalog.Query{Key: "lines", Value: 5})
+		},
+	}
+	for name, send := range passes {
+		core := &recordingCore{}
+		c := confine(core, tool, forward, reads, "")
+		if err := send(c); err != nil || len(core.sent) != 1 || c.violation() != nil {
+			t.Errorf("%s: err = %v, sent %v", name, err, core.sent)
+		}
+	}
+	for name, send := range refused {
+		core := &recordingCore{}
+		c := confine(core, tool, forward, reads, "")
+		if err := send(c); !errors.Is(err, ErrUndeclared) || len(core.sent) != 0 || c.violation() == nil {
+			t.Errorf("%s: err = %v, sent %v", name, err, core.sent)
+		}
+	}
+}
+
+// An App's log is read only for an App the rules decided, never for the
+// own App nor "self", in any case, and not where the own App is unknown
+// (ADR 0022, decision 11).
+func TestConfinedAppLogTakesOnlyADecidedSlugNeverTheOwn(t *testing.T) {
+	t.Parallel()
+	const path, own = "/api/hassio/addons/{key}/logs", "816cd011_ha_airlock"
+	tool := &catalog.Tool{Name: "t", Tier: catalog.R0, Endpoints: []catalog.Endpoint{catalog.TextREST(path).WithQuery("lines", 500)}}
+	lines := catalog.Query{Key: "lines", Value: 100}
+	decided := []string{"core_mosquitto", "a0d7b954-ssh.x", own, "816CD011_HA_AIRLOCK", "self", "Self", "a/b", "a%2Fb", "..", "a b"}
+	for slug, passes := range map[string]bool{
+		"core_mosquitto":      true,
+		"core_samba":          false,
+		own:                   false,
+		"816CD011_HA_AIRLOCK": false,
+		"self":                false,
+		"Self":                false,
+		"a0d7b954-ssh.x":      true,
+		"a/b":                 false,
+		"a%2Fb":               false,
+		"..":                  false,
+		"a b":                 false,
+	} {
+		core := &recordingCore{}
+		c := confine(core, tool, forward, reads, own, decided...)
+		err := text(c, path, slug, lines)
+		if passes != (err == nil) || passes != (len(core.sent) == 1) {
+			t.Errorf("%s: err = %v, sent %v", slug, err, core.sent)
+		}
+	}
+	core := &recordingCore{}
+	if err := text(confine(core, tool, forward, reads, "", decided...), path, "core_mosquitto", lines); !errors.Is(err, ErrUndeclared) || len(core.sent) != 0 {
+		t.Errorf("without the own slug: err = %v, sent %v", err, core.sent)
+	}
+}
+
+// The connection holds a text answer to catalog.TextLimit whatever the
+// Core behind it read, and says it was cut.
+func TestConfinedTextIsHeldToTheLimit(t *testing.T) {
+	t.Parallel()
+	const path = "/api/hassio/core/logs"
+	tool := &catalog.Tool{Name: "t", Tier: catalog.R0, Endpoints: []catalog.Endpoint{catalog.TextREST(path)}}
+	for size, truncated := range map[int]bool{catalog.TextLimit: false, catalog.TextLimit + 1: true} {
+		core := &recordingCore{text: strings.Repeat("x", size)}
+		got, err := confine(core, tool, forward, reads, "").Text(context.Background(), path, "", catalog.Query{})
+		if err != nil || len(got.Body) != min(size, catalog.TextLimit) || got.Truncated != truncated {
+			t.Errorf("%d bytes: %d bytes, truncated %t, %v", size, len(got.Body), got.Truncated, err)
+		}
+	}
+}
+
+func text(c *confined, path, key string, query catalog.Query) error {
+	_, err := c.Text(context.Background(), path, key, query)
+	return err
 }

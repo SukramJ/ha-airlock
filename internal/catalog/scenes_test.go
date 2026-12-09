@@ -396,3 +396,11 @@ func TestSceneUndoOfAChangeThatHoldsItsKeyInItsState(t *testing.T) {
 		}
 	}
 }
+
+func (*sceneHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}
+
+func (*takenHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}

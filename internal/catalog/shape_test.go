@@ -295,3 +295,7 @@ func (listedHome) Do(_ context.Context, method, path, key string, _, out any) er
 	}
 	return json.Unmarshal([]byte(`{"id":"1700000000","name":"Evening","entities":{"light.l0":"on","light.l1":{"state":"on","brightness":120}},"metadata":{}}`), out)
 }
+
+func (listedHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
+}

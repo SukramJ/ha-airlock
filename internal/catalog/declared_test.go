@@ -67,7 +67,8 @@ var seen = struct {
 }{by: map[string]map[string]bool{}}
 
 func (d declaredCore) admits(match func(catalog.Endpoint) bool) bool {
-	for _, e := range d.tool.Endpoints {
+	for i := range d.tool.Endpoints {
+		e := d.tool.Endpoints[i]
 		if (!d.undo && e.Undo()) || !match(e) {
 			continue
 		}
@@ -102,8 +103,8 @@ func TestMain(m *testing.M) {
 		tools := catalog.All()
 		for i := range tools {
 			tool := &tools[i]
-			for _, e := range tool.Endpoints {
-				if !seen.by[tool.Name][e.String()] {
+			for j := range tool.Endpoints {
+				if e := &tool.Endpoints[j]; !seen.by[tool.Name][e.String()] {
 					fmt.Fprintf(os.Stderr, "tool %s declares %s, but no test saw it sent\n", tool.Name, e)
 					code = 1
 				}
@@ -133,4 +134,11 @@ func (d declaredCore) Do(ctx context.Context, method, path, key string, body, ou
 		d.t.Errorf("%s sends %s %s, which it does not declare: %v", d.tool.Name, method, path, catalog.Strings(d.tool.Endpoints))
 	}
 	return d.core.Do(ctx, method, path, key, body, out)
+}
+
+func (d declaredCore) Text(ctx context.Context, path, key string, query catalog.Query) (catalog.Text, error) {
+	if !d.admits(func(e catalog.Endpoint) bool { return e.AdmitsText(path, key, query) }) {
+		d.t.Errorf("%s reads %s (%s, %+v), which it does not declare: %v", d.tool.Name, path, key, query, catalog.Strings(d.tool.Endpoints))
+	}
+	return d.core.Text(ctx, path, key, query)
 }

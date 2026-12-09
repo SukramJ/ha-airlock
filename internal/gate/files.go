@@ -100,8 +100,8 @@ func (c *confinedFiles) pass(ctx context.Context, access catalog.FileAccess) err
 		return c.refuse(request + " (after the tool's turn)")
 	}
 	declared := false
-	for _, e := range c.endpoints {
-		if e.ValidFor(c.tier) && e.AdmitsFile(access) {
+	for i := range c.endpoints {
+		if e := &c.endpoints[i]; e.ValidFor(c.tier) && e.AdmitsFile(access) {
 			declared = true
 		}
 	}

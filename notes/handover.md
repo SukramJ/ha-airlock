@@ -3,6 +3,23 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-09 — R0 diagnose PR 4 (0.71.0-dev): the two seams of D11
+
+- **Built:** `catalog.TextREST(path).WithQuery("lines", most)`,
+  `catalog.Core.Text` with `catalog.TextLimit` (256 KiB, head kept,
+  `truncated`); the `/api/hassio/` floor opens for the four log paths
+  only, only as text; `confined.Text` checks path, key, query, an App key
+  against the decided targets (never own, never `self`, Supervisor
+  `RE_SLUG` characters) and cuts to the limit again; `hacore.REST.Text`
+  requires `text/plain`. G6 and five more guards, bite proofs run
+  (plan §5b). Fable hunt: 0 high/medium, lows taken.
+- **Decided by default:** five lines in `notes/decisions.md`.
+- **Next:** PR 5 — `supervisor_log_read`, `app_log_read` on these
+  seams through `redact.LogText` (ADR 0022 decisions 7–10), the remote
+  floor (decision 9), G7 through the composition root
+  (`provisiontest.Home.CoreText` serves text); decide `app_list`
+  `read` vs `diagnose` first. Fresh slice.
+
 ## 2026-12-09 — R0 diagnose M5–M7 measured (plan §5a)
 
 - **Measured (test instance, Core 2026.12.1, admin token, curl):** M5 —

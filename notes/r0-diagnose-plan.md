@@ -127,3 +127,32 @@ Admin token over the WebSocket (`.measure/ws`); nothing of ha-airlock involved.
 - **M5 route.** Admin token, Core 2026.12.1, Supervisor 2026.12.0: `GET /api/hassio/{core,supervisor,host}/logs?lines=5` → 200, `Content-Type: text/plain`, chunked, exactly 5 lines; without `lines` 100; `lines=600` gives 600 (Core passes the query on, the Supervisor sets no upper bound — ours is decision 10); `lines=abc` falls back to 100. Core and Supervisor lines carry ANSI colour (`ESC[33m` … `ESC[0m`), the host journal none. With `Accept-Encoding: gzip` the answer is `Content-Encoding: gzip`; `hacore` sets neither header nor `DisableCompression`, so Go's transport asks for gzip and decompresses itself: a byte limit on the body counts decompressed bytes. Controls: no token 401, a bad token 401, and a non-admin user made for the measurement (`system-users`, deleted afterwards) 401 on all three while its `/api/config` answers 200. ha-airlock's own user is in `system-admin` (`config/auth/list`); measured with the owner's admin token, not with ha-airlock's credential: that it answers alike is inferred from the group.
 - **M6 Apps.** `addons/<slug>/logs?lines=500` → 200 `text/plain` for all five installed Apps, **the own App (`816cd011_ha_airlock`) included**; `addons/self/logs` → 400 `Self is not an App` (Core's token is not an App's). The own-App refusal of decision 8 is therefore the only thing that keeps the own log closed. Scanned for credential words, keys, addresses, mails, URL userinfo: no credential value in the five; what they print is identifiers — SSH key fingerprints (`SHA256:…`), LAN client addresses, a Samba user name (`Added user …`), ha-airlock's own page requests with HA user ids and paths; go-fabric masks its token (`token=<token>`). A sample of five Apps proves nothing for others: an App prints what it likes (decision 2's stated limit).
 - **M7 host.** 5000 journal lines (688 KB) of the test VM: kernel, systemd, containerd, dockerd, NetworkManager, timesyncd, os-agent, rauc. It prints the host name, LAN and NTP addresses, the DHCP lease address, a NetworkManager connection UUID, interface names, kernel USB/PCI lines; `password` only in unit names (`systemd-ask-password-*`). No MAC address, no credential. The VM is wired: Wi-Fi network names are **not measurable** here; the owner's instance has no token in this checkout, so not measured there either.
+
+## 5b. PR 4 built (0.71.0-dev, 2026-12-09)
+
+- **Seams (D11).** `catalog.TextREST(path).WithQuery("lines", most)`;
+  `catalog.Core.Text(ctx, path, key, Query) (Text, error)`;
+  `catalog.TextLimit` 256 KiB. `Endpoint.Valid` opens the `/api/hassio/`
+  floor for the four log paths only (`logPaths`), and only as text.
+  `hacore.REST.Text` sends `?lines=N`, requires `text/plain`, reads to the
+  limit (`limit+1` bytes, `truncated`); `provision.Core.Text` passes
+  `catalog.TextLimit`; `confined.Text` checks `AdmitsText`, an App key
+  against the decided targets, the own App and `self` (`decidedApp`), and
+  cuts to the limit again. Wrappers: `readOnly` (plan), `answering`
+  (undo check).
+- **Guards (bite proofs run).** G6 `TestConfinedRestQueryIsTheDeclaredKeyOnly`
+  (bite: `AdmitsText` query line → `true`); `TestConfinedAppLogTakesOnlyADecidedSlugNeverTheOwn`
+  (bite: the `decidedApp` check); `TestConfinedTextIsHeldToTheLimit`;
+  `TestOnlyTheLogPathsOfTheSupervisorViewAreDeclarableAndOnlyAsText`;
+  `TestCoreTextReadsTheQueryToTheTextLimit` (bite: limit 1 GiB);
+  `TestRESTTextRefusesAnotherContentTypeAndReportsTheStatus`.
+- **Not yet through the composition root:** no served tool declares a
+  text endpoint; PR 5's tools bring the crossing in `cmd/ha-airlock`
+  (`TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare` and G7).
+  `provisiontest.Home.CoreText` serves canned `text/plain` for it.
+- **Fable hunt (read only):** 0 high, 0 medium; lows taken (see
+  `notes/decisions.md`). Open for PR 5: the remote floor of decision 9
+  (a text endpoint is valid for R0–R3 on every profile until then; no
+  tool declares one), the `readOnly`/`answering` text pass-through
+  untested, aiohttp's gzip choice not read (the transport decodes it
+  either way, `TestRESTTextCountsTheLimitInDecodedBytes`).

@@ -104,6 +104,11 @@ func (r readOnly) Do(ctx context.Context, method, path, key string, body, out an
 	return r.core.Do(ctx, method, path, key, body, out)
 }
 
+// Text passes a text read on: it is a GET.
+func (r readOnly) Text(ctx context.Context, path, key string, query catalog.Query) (catalog.Text, error) {
+	return r.core.Text(ctx, path, key, query)
+}
+
 // readsOnly says whether a command only reads: get_states and the registries'
 // list and get commands, the entity registry's entries by id, which the
 // check of configuration that acts reads (resolve.ReadSnapshot), and

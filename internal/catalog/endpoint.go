@@ -5,6 +5,7 @@ package catalog
 
 import (
 	"slices"
+	"strconv"
 	"strings"
 
 	"github.com/SukramJ/ha-airlock/internal/content"
@@ -102,6 +103,13 @@ type Endpoint struct {
 	// method and path are a REST call's; a path segment "{key}" stands
 	// for one key, set in escaped.
 	method, path string
+	// text marks a REST read whose answer is text, read through
+	// Core.Text to TextLimit; query and queryMax are the one query key it
+	// may send and the largest integer for it, from 1 (ADR 0022,
+	// decision 11).
+	text     bool
+	query    string
+	queryMax int
 	// file is what a file endpoint admits below Home Assistant's
 	// configuration folder: a listing or a read. There is no write.
 	file FileAccess
@@ -171,6 +179,36 @@ func REST(method, path string) Endpoint {
 	return Endpoint{kind: endpointREST, method: method, path: path}
 }
 
+// TextREST declares a GET of a text answer on a path of Core's REST API,
+// read through Core.Text. Only the log paths of Core's Supervisor view
+// take one (logPaths), and a log path takes nothing else.
+func TextREST(path string) Endpoint {
+	return Endpoint{kind: endpointREST, method: "GET", path: path, text: true}
+}
+
+// WithQuery lets a text endpoint send the query key with an integer from 1
+// to most, and nothing else in its query; the confined connection checks
+// both. On any other endpoint, and with no key, the declaration is not
+// valid.
+func (e Endpoint) WithQuery(key string, most int) Endpoint {
+	e.query, e.queryMax = key, most
+	return e
+}
+
+// logPaths are the paths below Core's Supervisor view /api/hassio/ that a
+// text endpoint may declare: the logs of Core, the Supervisor and the
+// host, and of one App by its slug (ADR 0022, decisions 7 and 8). Every
+// other path below the view stays on the Never floor (Valid).
+var logPaths = []string{
+	"/api/hassio/core/logs",
+	"/api/hassio/supervisor/logs",
+	"/api/hassio/host/logs",
+	appLogPath,
+}
+
+// appLogPath is the log of one App, its slug the key.
+const appLogPath = "/api/hassio/addons/" + keySegment + "/logs"
+
 // File declares an access to Home Assistant's configuration folder,
 // mounted read-only: FileListing or FileReading. The gate hands a tool
 // that declares one a handle to the folder; no other tool gets one.
@@ -194,6 +232,7 @@ func (e Endpoint) Noted(note string) Endpoint {
 // String is the endpoint as the owner reads it in the tool list.
 func (e Endpoint) String() string {
 	var s string
+	var notes []string
 	switch e.kind {
 	case endpointCommand:
 		s = "websocket: " + e.command
@@ -201,12 +240,17 @@ func (e Endpoint) String() string {
 		s = "websocket: " + serviceCommand + " (" + e.domain + "." + e.service + ")"
 	case endpointREST:
 		s = "rest: " + e.method + " " + e.path
+		if e.query != "" {
+			s += "?" + e.query + "=1.." + strconv.Itoa(e.queryMax)
+		}
+		if e.text {
+			notes = append(notes, "text, at most "+strconv.Itoa(TextLimit>>10)+" KiB")
+		}
 	case endpointFile:
 		s = "file: " + e.file.String() + " (Home Assistant's configuration folder, read-only)"
 	default:
 		return "nothing"
 	}
-	var notes []string
 	if e.note != "" {
 		notes = append(notes, e.note)
 	}
@@ -223,8 +267,14 @@ func (e Endpoint) String() string {
 // constructor, with every name given, no command that calls an arbitrary
 // service, no command of user and token management and no service of the
 // Never list, and a REST path that is absolute and has no empty segment,
-// no dot segment, no query and no fragment.
+// no dot segment, no query and no fragment. A text endpoint is valid on a
+// log path only, a log path only as a text endpoint, and a query only on a
+// text endpoint, a key of lower-case letters and underscores with a
+// largest value of at least 1.
 func (e Endpoint) Valid() bool {
+	if (e.query != "" || e.queryMax != 0) && !e.text {
+		return false
+	}
 	switch e.kind {
 	case endpointCommand:
 		for _, prefix := range neverCommands {
@@ -242,26 +292,7 @@ func (e Endpoint) Valid() bool {
 		}
 		return e.domain != "" && e.service != "" && !strings.ContainsAny(e.domain+e.service, ". ")
 	case endpointREST:
-		if e.method != strings.ToUpper(e.method) || e.method == "" {
-			return false
-		}
-		// A service called over REST would pass beside the check of its
-		// target, which reads the WebSocket command (ADR 0009); no tool
-		// declares one.
-		// The Supervisor's proxy and the backups' downloads are the REST
-		// side of the Never floor of commands: /api/hassio/ passes on to
-		// the Supervisor, a backup's restore included
-		// (components/hassio/http.py:52-55 @7cabde12812), and
-		// /api/backup/ downloads a backup, which holds secrets.yaml and
-		// .storage/auth* (components/backup/http.py:40) (ADR 0018,
-		// decision 2).
-		segments, ok := pathSegments(e.path)
-		if !ok || len(segments) == 0 {
-			return false
-		}
-		head := segments[:min(2, len(segments))]
-		return !slices.Equal(head, []string{"api", "services"}) && !slices.Equal(head, []string{"api", "hassio"}) &&
-			!slices.Equal(head, []string{"api", "backup"})
+		return e.validREST()
 	case endpointFile:
 		// A listing and a read, and nothing else: no write is declarable
 		// (TestNoEndpointDeclaresAFileWrite).
@@ -269,6 +300,39 @@ func (e Endpoint) Valid() bool {
 	default:
 		return false
 	}
+}
+
+// validREST is Valid for a REST endpoint.
+func (e Endpoint) validREST() bool {
+	if e.method != strings.ToUpper(e.method) || e.method == "" {
+		return false
+	}
+	// A service called over REST would pass beside the check of its
+	// target, which reads the WebSocket command (ADR 0009); no tool
+	// declares one.
+	// The Supervisor's proxy and the backups' downloads are the REST
+	// side of the Never floor of commands: /api/hassio/ passes on to
+	// the Supervisor, a backup's restore included
+	// (components/hassio/http.py:52-55 @7cabde12812), and
+	// /api/backup/ downloads a backup, which holds secrets.yaml and
+	// .storage/auth* (components/backup/http.py:40) (ADR 0018,
+	// decision 2).
+	segments, ok := pathSegments(e.path)
+	if !ok || len(segments) == 0 {
+		return false
+	}
+	if e.query != "" && (!e.text || e.queryMax < 1 || strings.Trim(e.query, "abcdefghijklmnopqrstuvwxyz_") != "") {
+		return false
+	}
+	if e.text || slices.Contains(logPaths, e.path) {
+		// The log paths are the one opening of the floor below, and
+		// only as a text read: Core's view passes them on to the
+		// Supervisor's logs and nowhere else.
+		return e.text && e.method == "GET" && slices.Contains(logPaths, e.path) && (e.query != "" || e.queryMax == 0)
+	}
+	head := segments[:min(2, len(segments))]
+	return !slices.Equal(head, []string{"api", "services"}) && !slices.Equal(head, []string{"api", "hassio"}) &&
+		!slices.Equal(head, []string{"api", "backup"})
 }
 
 // ValidFor reports whether a tool of the tier may declare the endpoint:
@@ -339,10 +403,36 @@ func (e Endpoint) AdmitsCommand(command, domain, service string) bool {
 // (hacore.ExpandPath), so no key can reach another path. A pattern with a key
 // segment needs a key that is not empty, "." or ".."; a pattern without
 // one takes no key.
+// A text endpoint admits nothing here: its answer is read by AdmitsText's
+// way only.
 func (e Endpoint) AdmitsREST(method, path, key string) bool {
-	if e.kind != endpointREST || method != e.method || path != e.path {
+	if e.kind != endpointREST || e.text || method != e.method || path != e.path {
 		return false
 	}
+	return admitsKey(path, key)
+}
+
+// AdmitsText reports whether e is a text endpoint that admits the path
+// with the key and the query: the key as AdmitsREST takes it, and the
+// query the declared key with a value from 1 to the declared largest, or
+// the zero Query where e declares none. An App's slug is checked further
+// by the confined connection (AppKey).
+func (e Endpoint) AdmitsText(path, key string, query Query) bool {
+	if e.kind != endpointREST || !e.text || path != e.path || !admitsKey(path, key) {
+		return false
+	}
+	if e.query == "" {
+		return query == Query{}
+	}
+	return query.Key == e.query && query.Value >= 1 && query.Value <= e.queryMax
+}
+
+// AppKey says whether the endpoint's key is the slug of an App: the
+// confined connection lets through only a decided App's, never the own
+// App's nor "self" (ADR 0022, decision 11).
+func (e Endpoint) AppKey() bool { return e.kind == endpointREST && e.path == appLogPath }
+
+func admitsKey(path, key string) bool {
 	if strings.Contains(path, keySegment) {
 		return key != "" && key != "." && key != ".."
 	}
@@ -369,8 +459,8 @@ func pathSegments(path string) ([]string, bool) {
 // Strings returns the endpoints as the owner reads them.
 func Strings(endpoints []Endpoint) []string {
 	out := make([]string, 0, len(endpoints))
-	for _, e := range endpoints {
-		out = append(out, e.String())
+	for i := range endpoints {
+		out = append(out, endpoints[i].String())
 	}
 	return out
 }

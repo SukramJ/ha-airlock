@@ -6,6 +6,7 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"maps"
 	"slices"
 	"testing"
@@ -71,4 +72,8 @@ func TestReadBackNamesEveryRestoredField(t *testing.T) {
 			t.Errorf("%s: restored = %v (%v), want %v", field, got, err, want)
 		}
 	}
+}
+
+func (entryCore) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
+	return catalog.Text{}, errors.New("no text read here")
 }
