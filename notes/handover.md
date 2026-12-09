@@ -3,6 +3,27 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-09 — R0 diagnose M5–M7 measured (plan §5a)
+
+- **Measured (test instance, Core 2026.12.1, admin token, curl):** M5 —
+  `/api/hassio/{core,supervisor,host}/logs?lines=N` 200 `text/plain`,
+  `lines` passed on, no Supervisor upper bound (600 → 600), ANSI in
+  Core/Supervisor lines, gzip on request (Go's transport decompresses:
+  the byte limit counts decompressed bytes); controls: no/bad token and
+  a temporary non-admin user 401 (user deleted). M6 — every App's log
+  200, **the own App's too**; `self` 400. No credential in five Apps;
+  fingerprints, LAN addresses, user names. M7 — host journal: host
+  name, addresses, connection UUID, no MAC, no credential; Wi-Fi not
+  measurable (wired VM, no owner token in the checkout).
+- **Decided by default:** `host` stays in `supervisor_log_read`
+  (ADR 0022 decision 8 updated, `notes/decisions.md`).
+- **Not measured:** the call with ha-airlock's own credential (inferred
+  from its `system-admin` group).
+- **Next:** PR 4 — D11 seams (declared `lines` query key, confined text
+  read with byte limit, own-App log path refused) and G6; then PR 5 —
+  `supervisor_log_read`, `app_log_read` (decide `app_list` `read` vs
+  `diagnose` first). Fresh slice.
+
 ## 2026-12-09 — R0 diagnose PR 3 (#251, 0.70.0-dev): history and statistics
 
 - **Measured before (test instance, Core 2026.12.0, plan §5a):** M3 —
