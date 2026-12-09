@@ -55,8 +55,10 @@ var (
 	// yamlMark is where a YAML error stands, as PyYAML prints it: a file,
 	// a line, a column.
 	yamlMark = regexp.MustCompile(`^\s+in "[^"\n]*", line \d+, column \d+$`)
-	// packageError keeps the package's name (check_config.py:108).
-	packageError = regexp.MustCompile(`^(Setup of package '[^'\n]*' failed): `)
+	// packageError keeps the package's name
+	// (check_config.py:108), and where it stands when Core knows it
+	// (config.py:578-584 @7cabde12812).
+	packageError = regexp.MustCompile(`^(Setup of package '[^'\n]*'(?: at [^,\n]+, line [0-9]+)? failed): `)
 	// importErrors are about loading an integration's code, not about
 	// what the owner wrote (check_config.py:145, :147, :203, :216, :291,
 	// :299 @7cabde12812): they pass, through String.
@@ -85,32 +87,45 @@ func CheckConfig(s string) (clean string, redactions int) {
 }
 
 // checkLine rebuilds one line from the parts the server recognises; replaced
-// reports whether anything of it was left out.
+// reports whether anything of it was left out. A line of no known form is
+// replaced whole.
 func checkLine(line string) (kept string, replaced bool) {
+	if kept, replaced, known := rebuild(line); known {
+		return kept, replaced
+	}
+	return Mark, true
+}
+
+// rebuild rebuilds a line of a form Core's configuration messages take;
+// known reports whether the line has one of them.
+func rebuild(line string) (kept string, replaced, known bool) {
 	switch {
 	case strings.TrimSpace(line) == "", notFound.MatchString(line), yamlMark.MatchString(line):
-		return line, false
+		return line, false, true
 	case importErrors.MatchString(line):
-		return line, false
+		return line, false, true
 	}
 	if m := schemaPrefix.FindStringSubmatch(line); m != nil {
 		prefix, rest := m[1], m[2]
 		if k := unknownKey.FindString(rest); k != "" {
-			return prefix + ": " + k, k != rest
+			return prefix + ": " + k, k != rest, true
 		}
 		if k := missingKey.FindString(rest); k != "" {
-			return prefix + ": " + k, k != rest
+			return prefix + ": " + k, k != rest, true
 		}
-		if paths := valuePath.FindAllStringSubmatch(rest, -1); len(paths) == 1 {
-			return prefix + ": the value at '" + paths[0][1] + "' is invalid: " + Mark, true
+		// The path is kept only where it and the repr's opening stand
+		// once: a repr that holds the marker without a genuine one
+		// would otherwise name its own text as the path.
+		if paths := valuePath.FindAllStringSubmatch(rest, -1); len(paths) == 1 && strings.Count(rest, "', got ") == 1 {
+			return prefix + ": the value at '" + paths[0][1] + "' is invalid: " + Mark, true, true
 		}
-		return prefix + ": " + Mark, true
+		return prefix + ": " + Mark, true, true
 	}
 	if m := yamlLoad.FindStringSubmatch(line); m != nil {
-		return m[1] + ": " + Mark, true
+		return m[1] + ": " + Mark, true, true
 	}
 	if m := packageError.FindStringSubmatch(line); m != nil {
-		return m[1] + ": " + Mark, true
+		return m[1] + ": " + Mark, true, true
 	}
-	return Mark, true
+	return "", false, false
 }

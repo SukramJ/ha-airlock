@@ -113,15 +113,31 @@ func TestDiagnosticToolsRefuseArgumentsOutsideTheirShape(t *testing.T) {
 	}
 }
 
-func TestPassThroughToolsReturnWhatCoreReturned(t *testing.T) {
+// A repair issue keeps the fields Core sends, and its placeholders lose
+// what they quote: an automation's validation error names the value
+// (components/automation/entity.py:224-236 @7cabde12812). The control is
+// the stand-in's answer, which holds the value and a field ha-airlock does
+// not know.
+func TestRepairIssuesKeepTheirFieldsAndLoseWhatTheyQuote(t *testing.T) {
 	t.Parallel()
-	const result = `{"issues":[{"domain":"mqtt","severity":"warning","is_fixable":false}]}`
+	const result = `{"issues":[{"breaks_in_ha_version":null,"created":"2026-12-09T10:00:00+00:00",` +
+		`"dismissed_version":null,"ignored":false,"domain":"automation","is_fixable":false,` +
+		`"issue_domain":null,"issue_id":"automation.x_validation","learn_more_url":null,"severity":"error",` +
+		`"translation_key":"validation_failed_schema","translation_placeholders":{"entity_id":"automation.x",` +
+		`"error":"expected str for dictionary value @ data['api_pin']. Got 'hunter2'","name":"X","odd":{"k":"hunter3"}},` +
+		`"unknown_field":"hunter4"}]}`
 	out, _, err := runTool(t, "repairs_list_issues", `{}`, result)
 	if err != nil {
 		t.Fatalf("handler: %v", err)
 	}
-	if out != result {
-		t.Fatalf("result = %s, want %s", out, result)
+	const want = `{"issues":[{"breaks_in_ha_version":null,"created":"2026-12-09T10:00:00+00:00",` +
+		`"dismissed_version":null,"ignored":false,"domain":"automation","is_fixable":false,` +
+		`"issue_domain":null,"issue_id":"automation.x_validation","learn_more_url":null,"severity":"error",` +
+		`"translation_key":"validation_failed_schema","translation_placeholders":{"entity_id":"automation.x",` +
+		`"error":"expected str for dictionary value @ data[redacted], got [redacted]","name":"X","odd":"[redacted]"}}],` +
+		`"redactions":4}`
+	if out != want {
+		t.Fatalf("result =\n%s\nwant\n%s", out, want)
 	}
 }
 

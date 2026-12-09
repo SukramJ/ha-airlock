@@ -6,6 +6,27 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- `system_log_list` and `repairs_list_issues` no longer pass on what
+  Core's texts quote of the configuration (0.69.1-dev). Measured on Core
+  2026.12.0: an invalid entry of a YAML integration is logged with its
+  value ("…, got 'hunter2'"), a value taken from `secrets.yaml` by
+  `!secret` as well, unmarked; the tool served both. Read at the same
+  pin: an automation's validation error quotes the value (". Got …") in
+  its log line and in its repair issue, a blueprint's error prints all
+  its inputs, `command_line` and `shell_command` log the command, the
+  template helper a template's source. Each message, traceback and issue
+  placeholder is now rebuilt: a configuration error keeps its
+  integration, file, line and key path; a mapping, a list, a quoted text
+  other than an entity id and a "got" tail are replaced; a URL keeps its
+  scheme and host only; the loggers that print the owner's files,
+  commands or templates keep their known forms' words and no line of
+  another form. A traceback keeps its frames and the exception's type.
+  Only the fields Core is known to send leave, and the result counts the
+  parts replaced (`redactions`). Free text from every integration cannot
+  be proven clean: this removes the forms known to quote.
+
 ### Added
 
 - An AppArmor profile, `apparmor.txt` (ADR 0020, decision 4;
