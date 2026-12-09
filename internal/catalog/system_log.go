@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -24,7 +25,8 @@ func systemLogList() Tool {
 		Name:  "system_log_list",
 		Title: "List system log entries",
 		Description: "Returns the errors and warnings Home Assistant Core has collected since it started, " +
-			"newest first: logger name, message, level, source, count and timestamps.",
+			"newest first: logger name, message, level, source, count and timestamps. " +
+			"What a message quotes of the configuration is replaced; where an error stands is kept.",
 		Tier:  R0,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints: []Endpoint{Command("system_log/list")},
@@ -54,20 +56,89 @@ func runSystemLogList(ctx context.Context, core Core, args json.RawMessage) (jso
 		return nil, fmt.Errorf("limit must be between 1 and %d", systemLogMaxLimit)
 	}
 
-	var entries []json.RawMessage
+	var entries []logEntry
 	if err := core.Call(ctx, "system_log/list", nil, &entries); err != nil {
 		return nil, fmt.Errorf("system_log/list: %w", err)
 	}
 	if len(entries) > limit {
 		entries = entries[:limit]
 	}
+	redactions := 0
+	for i := range entries {
+		redactions += entries[i].clean()
+	}
 	out, err := json.Marshal(struct {
-		Entries []json.RawMessage `json:"entries"`
-	}{Entries: entries})
+		Entries    []logEntry `json:"entries"`
+		Redactions int        `json:"redactions"`
+	}{Entries: entries, Redactions: redactions})
 	if err != nil {
 		return nil, fmt.Errorf("encode result: %w", err)
 	}
 	return out, nil
+}
+
+// logEntry is one record of Core's system log, in the fields Core gives it
+// (components/system_log/__init__.py:202-213 @7cabde12812). Only these leave:
+// a field Core adds later is dropped, not passed on unread.
+type logEntry struct {
+	Name          string    `json:"name"`
+	Message       []string  `json:"message"`
+	Level         string    `json:"level"`
+	Source        logSource `json:"source"`
+	Timestamp     float64   `json:"timestamp"`
+	Exception     string    `json:"exception"`
+	Count         int       `json:"count"`
+	FirstOccurred float64   `json:"first_occurred"`
+}
+
+// clean rebuilds the entry's messages and traceback with redact.LogText,
+// and returns how many parts it replaced. The messages quote what the owner
+// configured, a value from secrets.yaml included (measured on Core
+// 2026.12.0, see redact.LogText).
+func (e *logEntry) clean() int {
+	count := 0
+	for i, m := range e.Message {
+		var n int
+		e.Message[i], n = redact.LogText(e.Name, m)
+		count += n
+	}
+	var n int
+	e.Exception, n = redact.LogText(e.Name, e.Exception)
+	return count + n
+}
+
+// logSource is where a record was logged: Core sends a file and a line as
+// a two-element list.
+type logSource struct {
+	File string
+	Line int
+}
+
+// UnmarshalJSON reads Core's [file, line].
+func (s *logSource) UnmarshalJSON(b []byte) error {
+	var pair []json.RawMessage
+	if err := json.Unmarshal(b, &pair); err != nil {
+		return fmt.Errorf("source: %w", err)
+	}
+	if len(pair) != 2 {
+		return fmt.Errorf("source: %d elements, want 2", len(pair))
+	}
+	if err := json.Unmarshal(pair[0], &s.File); err != nil {
+		return fmt.Errorf("source file: %w", err)
+	}
+	if err := json.Unmarshal(pair[1], &s.Line); err != nil {
+		return fmt.Errorf("source line: %w", err)
+	}
+	return nil
+}
+
+// MarshalJSON writes the source back as Core gives it.
+func (s logSource) MarshalJSON() ([]byte, error) {
+	b, err := json.Marshal([2]any{s.File, s.Line}) // any: a JSON array of a string and a number
+	if err != nil {
+		return nil, fmt.Errorf("source: %w", err)
+	}
+	return b, nil
 }
 
 // decodeArgs decodes a tool's arguments strictly: an unknown field is an

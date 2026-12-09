@@ -85,32 +85,42 @@ func CheckConfig(s string) (clean string, redactions int) {
 }
 
 // checkLine rebuilds one line from the parts the server recognises; replaced
-// reports whether anything of it was left out.
+// reports whether anything of it was left out. A line of no known form is
+// replaced whole.
 func checkLine(line string) (kept string, replaced bool) {
+	if kept, replaced, known := rebuild(line); known {
+		return kept, replaced
+	}
+	return Mark, true
+}
+
+// rebuild rebuilds a line of a form Core's configuration messages take;
+// known reports whether the line has one of them.
+func rebuild(line string) (kept string, replaced, known bool) {
 	switch {
 	case strings.TrimSpace(line) == "", notFound.MatchString(line), yamlMark.MatchString(line):
-		return line, false
+		return line, false, true
 	case importErrors.MatchString(line):
-		return line, false
+		return line, false, true
 	}
 	if m := schemaPrefix.FindStringSubmatch(line); m != nil {
 		prefix, rest := m[1], m[2]
 		if k := unknownKey.FindString(rest); k != "" {
-			return prefix + ": " + k, k != rest
+			return prefix + ": " + k, k != rest, true
 		}
 		if k := missingKey.FindString(rest); k != "" {
-			return prefix + ": " + k, k != rest
+			return prefix + ": " + k, k != rest, true
 		}
 		if paths := valuePath.FindAllStringSubmatch(rest, -1); len(paths) == 1 {
-			return prefix + ": the value at '" + paths[0][1] + "' is invalid: " + Mark, true
+			return prefix + ": the value at '" + paths[0][1] + "' is invalid: " + Mark, true, true
 		}
-		return prefix + ": " + Mark, true
+		return prefix + ": " + Mark, true, true
 	}
 	if m := yamlLoad.FindStringSubmatch(line); m != nil {
-		return m[1] + ": " + Mark, true
+		return m[1] + ": " + Mark, true, true
 	}
 	if m := packageError.FindStringSubmatch(line); m != nil {
-		return m[1] + ": " + Mark, true
+		return m[1] + ": " + Mark, true, true
 	}
-	return Mark, true
+	return "", false, false
 }

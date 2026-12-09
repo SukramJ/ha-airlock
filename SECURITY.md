@@ -32,3 +32,10 @@ folder; one helper with no input may read files named `secrets.yaml`
 enforced by every kernel. A way past the floor — a path, a link, a name, an
 `!include` that yields a secret or anything under `.storage/` — is in
 scope.
+
+Core's log records and its check of the configuration quote what the
+owner configured, a value taken from `secrets.yaml` included. The server
+rebuilds those messages from the forms it recognises (`redact.LogText`,
+`redact.CheckConfig`): where an error stands leaves, the value does not.
+Free text from every integration cannot be proven clean; a log message
+that carries a configured value past this is in scope.

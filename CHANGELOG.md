@@ -6,6 +6,22 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Security
+
+- `system_log_list` no longer passes on what Core's log records quote
+  of the configuration (0.69.1-dev). Measured on Core 2026.12.0: an
+  invalid entry of a YAML integration is logged with its value ("…,
+  got 'hunter2'"), a value taken from `secrets.yaml` by `!secret` as
+  well, unmarked; the tool served both. Each message and traceback is
+  now rebuilt as `config_check`'s messages are: a configuration error
+  keeps its integration, file, line and key path; a ", got" tail is
+  replaced; a URL keeps its scheme and host only; a record of the
+  loggers that speak about the configuration files keeps no line of an
+  unknown form. A traceback keeps its frames and the exception's type.
+  Only the fields Core is known to send leave, and the result counts
+  the parts replaced (`redactions`). Free text from every integration
+  cannot be proven clean: this removes the forms known to quote.
+
 ### Added
 
 - An AppArmor profile, `apparmor.txt` (ADR 0020, decision 4;
