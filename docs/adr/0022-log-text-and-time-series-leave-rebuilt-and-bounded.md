@@ -132,9 +132,14 @@ Paths under `components/` are below `homeassistant/` of Core.
    is declared `read` (see Open), the owner opens App logs apart from
    App reads by the class. Plugin logs
    (`dns`, `audio`, `cli`, `multicast`, `observer`) are not built.
-   Whether `host` stays in the set is decided by M7 (what the host
-   journal prints: identifiers, network names, hardware and network
-   addresses).
+   `host` stays in the set: the host journal measured (M7,
+   `notes/r0-diagnose-plan.md` §5a) carries the host name, network
+   addresses and a connection UUID, no credential and no hardware
+   address; it is read by the local profile only (decision 9) and only
+   where a rule over everything allows `diagnose`. Wi-Fi network names
+   were not measurable on the wired test host. Core's view serves the own
+   App's log as any other (M6): the refusal above is the only thing that
+   closes it.
 9. **No raw log reaches the remote profile**, a floor in code beside the
    one for R3 and R4. Whether `system_log_list`, which is rebuilt rather
    than raw, stays open to the remote profile is decided with the remote
@@ -203,9 +208,10 @@ with its bite proof.
 
 ## Unverified
 
-- What the Supervisor answers through Core's view for `?lines=`, its
-  content type, and whether Core passes the query unchanged (M5).
-- What an App and the host journal print (M6, M7).
+- What an App prints beyond the five measured (M6); Wi-Fi network
+  names in the host journal (M7, wired test host). M5 is measured:
+  `text/plain`, the query passed on unchanged, no upper bound of the
+  Supervisor's own (plan §5a).
 - The history answer for an entity the recorder excludes; how long
   5-minute statistics are kept.
 - What makes the schema library mark a value secret (`config.py:493-494`;
