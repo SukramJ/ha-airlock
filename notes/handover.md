@@ -3,6 +3,20 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-09 — next slice chosen: R0 diagnosis breadth
+
+- **State:** R4 complete with PR 6 (#246, 0.69.0-dev: `apparmor.txt`,
+  helper `ha-airlock-secrets`), measured on the test instance under the
+  profile; HAOS does not enforce AppArmor network rules (measured).
+- **Slice (by default):** R0 breadth from `CONCEPT.md` §4 — first the
+  read whether `system_log_list` passes value-quoting messages (as
+  `check_config` did, M4), then history/statistics, then Supervisor,
+  host and App logs, under one redaction for log text.
+- **Open (carried):** allowlist AppArmor profile (complain mode after a
+  release); `check_config` F6; influxdb block; F12 retention deletion;
+  device spoofing; pinning Core's version.
+- **Next:** Fable plan `notes/r0-diagnose-plan.md`, then build.
+
 ## 2026-12-08 — R4 PR 6 (#246, 0.69.0-dev): AppArmor, the helper
 
 - **Built:** `apparmor.txt` (Docker's default plus the floor: no write

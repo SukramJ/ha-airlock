@@ -1,0 +1,113 @@
+# Plan: R0 diagnosis breadth — log text, history and statistics, Supervisor / host / App logs
+
+Fable, 2026-12-09 (the agent ran read-only; saved by the coordinator).
+Read at core@`7cabde12812`, frontend@`b92b7af`, supervisor@`0097bc7`, ha-airlock@`1447ecb`. Nothing run or measured. `probatio` (Core's schema library) and the App sources are outside the three repositories: not read.
+
+## 0. Verdict first
+
+**`system_log_list` leaks today, by reading.** It serves the same value-quoting messages that R4 PR 4 decided must be rebuilt for `config_check`, and passes them only through `redact.String`. Fixed first, its own PR, no ADR.
+
+**History and statistics** fit the existing rules (ADR 0007, step 5) on documented WebSocket commands.
+
+**Supervisor / host / App logs** are a new class of data, over a route that is a Core view rather than a documented API, and need two new seams in the confined connection: an ADR, built after measurements.
+
+**Cut:** one ADR 0022 for parts 2 and 3, five PRs, a clean stop after PR 3; PR 4–5 can be the next slice without loss.
+
+## 1. Facts
+
+**Part 1 — `system_log_list`**
+
+- **F1** Core logs schema errors at ERROR with the formatted message: `config.py:336-345` (`async_log_schema_error`), `:349-362`, `:803-844`, `:970-974` (integration setup), `:584` (packages). Other callers: `bootstrap.py:578`, `components/template/config.py:487`, `:496`, `components/device_tracker/legacy.py:1078`.
+- **F2** The message ends in `'<path>', got <repr of the value>` (`config.py:496-503`); a custom validator's text is free (`:555`). Core replaces the value only when `exc.secret` is set (`:493-494`); what sets it is in `probatio`, not read.
+- **F3** system_log's handler sits on the root logger at WARNING (`components/system_log/__init__.py:294`, `:308`), stores the message (`:178`, up to five per entry, `:234-235`) and the formatted traceback (`:183-185`), returns both to an admin (`:202-213`, `:317-327`).
+- **F4** The tool passes entries on raw (`internal/catalog/system_log.go:59-65`); the gate applies `redact.JSON` (`internal/gate/gate.go:997`), strings through `redact.String` (`internal/redact/redact.go:117-120`).
+- **F5** The key pattern needs the key word directly before `=` or `:` (`redact.go:47`). `…for dictionary value 'mqtt->password', got 'hunter2'` passes. A whole-mapping repr is caught; a single value at a path, or a value under a key without a credential word, is not.
+- **F6** Other warnings quote what the owner configured: `components/rest/data.py:182`, `:188-190`, `:217-221` log the resource URL, the last one the response body. A key in a URL path or under `appid=` / `key=` matches no pattern in `redact.go:36-48`.
+- **F7** `exception` is traceback text whose last line is the exception's message (`system_log/__init__.py:185`, `:210`), the same free text as F2.
+
+**Part 2 — history and statistics**
+
+- **F8** `history/history_during_period` requires `start_time`, `entity_ids`; optional `end_time`, `include_start_time_state`, `significant_changes_only`, `minimal_response`, `no_attributes` (`components/history/websocket_api.py:97-107`). Frontend `src/data/history.ts:116-128` (omits `entity_ids` when empty, which the schema at the pin refuses).
+- **F9** Core accepts any id of valid shape, even without a state (`history/websocket_api.py:137-140`), filters by the user's permission (`:142-144`); ha-airlock's user is an admin, so Core filters nothing.
+- **F10** The result maps entity id to `{s, a?, lc?, lu}` (`src/data/history.ts:83-92`).
+- **F11** `history/stream` is a subscription (`history/websocket_api.py:422-435`; frontend `history.ts:164-173`, `:282-297`).
+- **F12** `recorder/statistics_during_period` requires `start_time`, non-empty `statistic_ids`, `period` (5minute … year); optional `end_time`, `units`, `types` (`components/recorder/websocket_api.py:287-311`). Frontend `src/data/recorder.ts:236-253`.
+- **F13** `recorder/list_statistic_ids` takes optional `statistic_type` (`recorder/websocket_api.py:343-355`; frontend `src/data/recorder_statistic_ids.ts:15-18`); items carry `statistic_id`, `source`, `name`, unit, `has_sum`, `mean_type` (`recorder.ts:48-56`).
+- **F14** No recorder read applies a permission filter (`recorder/websocket_api.py:248-311`, `:329-355`; contrast F9).
+- **F15** A statistic id is an entity id or an external `domain:name` (`components/recorder/statistics.py:476-489`).
+- **F16** Statistics writes are admin commands: `clear_statistics` (`:393`), `update_statistics_metadata` (`:472`), `change_statistics_unit` (`:523`), `adjust_sum_statistics` (`:549`), `import_statistics` (`:615`).
+- **F17** `redact.JSON` removes `latitude`/`longitude` by key anywhere (`redact.go:28-32`), also inside `a`; not the state `s`, which for `device_tracker` and `person` is the zone over time.
+- **F18** Pattern for a period read: `logbook_events`, 20 entities, limit 500, `truncated` (`internal/catalog/diagnostics.go:125-218`). WebSocket read limit 64 MiB (`internal/hacore/conn.go:27`).
+
+**Part 3 — Supervisor, host and App logs**
+
+- **F19** Core's view `/api/hassio/{path}` (`components/hassio/http.py:115-120`) lets an admin GET `core|supervisor|host|addons/<slug>/logs` and five plugin logs (`PATHS_ADMIN`, `:52-65`), adding Core's Supervisor token (`:157-158`). `hassio_role` stays `default`, `config.yaml` unchanged (as ADR 0018 D1).
+- **F20** Core forwards the query (`params=request.query`, `_handle`, `http.py:126-205`) and `Range` only for log paths (`:172-173`). The Supervisor reads `?lines=`, default 100 (`supervisor/api/host.py:112`, `:367-381`), or Range (`:385`).
+- **F21** Supervisor routes: `supervisor/api/__init__.py:189-240`, `:281-321` (host), `:653-665` (supervisor), `:692` (core).
+- **F22** Frontend callers: `src/data/hassio/supervisor.ts:172-186` (Range), `:163-170` (legacy), `:227-237` (`?lines=`); `src/data/hassio/addon.ts:182`; provider `addons/<slug>` when it holds `_` (`supervisor.ts:180`).
+- **F23** The answer is text. `REST.Do` decodes JSON only (`internal/hacore/rest.go:142-146`); a declared path refuses `?` (`internal/catalog/endpoint.go:357`); `AdmitsREST` compares the path exactly (`:342-350`).
+- **F24** `rules.Unfiltered` allows an unfilterable read only where a rule allows the class for all with no exception and none denies (`internal/rules/rules.go:519-546`); `system_log_list` is `SourceNone` (`system_log.go:31`).
+- **F25** Remote profile refused in code for R3 and R4 (`internal/gate/gate.go:496-506`).
+- **F26** An App is `TargetApp`, ID the slug; the own App and `self` refused in `gate.Decide` (ADR 0019, decisions 5, 6).
+- **F27** Core strips ANSI colour from its raw log (`components/system_log/stream.py:47`; frontend `src/data/error_log.ts:42`).
+
+## 2. Decisions (all by default, recommendation)
+
+- **D1 — fix for `system_log_list`.** Typed decode; serve only `name`, `level`, `source`, `timestamp`, `first_occurred`, `count`, `message[]`, `exception`. Every message through a new `redact.LogText`, line by line: a `checkconfig.go` form rebuilt by `checkLine`; a `, got …` tail replaced; a URL's userinfo, query and path replaced; the rest through `String`. For loggers that speak about the owner's files (`homeassistant.config`, `homeassistant.helpers.check_config`, `homeassistant.bootstrap`) a line of no known form is replaced whole (CheckConfig's rule). `exception` keeps frame lines and type; its message line through `LogText`. Rejected: one more pattern (R4 PR 4 found no single marker); dropping messages.
+- **D2 — stated limit.** Free text from thousands of integrations cannot be proven clean; `docs/` says so, the result carries `redactions`; log reads stay `SourceNone`/`Unfiltered` and off remote (D9).
+- **D3 — `history_read`** on `history/history_during_period`; no `history/stream` (belongs to event capture, later). `SourceNamed`, `TargetEntity`, class `Read`; an id the registry does not know is denied. Every parameter sent explicitly; `no_attributes: true` by default; `significant_changes_only` true. Reshaped to `{entities:[{entity_id, states}], truncated}`.
+- **D4 — history limits.** 20 entities, window ≤ 7 days, 2000 states total, cut oldest first with `truncated`; end before start refused.
+- **D5 — `statistics_list`, `statistics_read`.** List: `SourceListed`, `Shape{Items:"statistics", ID:"statistic_id"}`, external ids drop out. Read on `statistics_during_period`: `SourceNamed`, entity ids only, an id with `:` refused by name; external statistics left open in the ADR. Limits: 20 ids, `period` required, 2000 rows, `truncated`. Not built: `statistic_during_period`, `get_statistics_metadata`, `validate_statistics` (later); the writes of F16 never in R0.
+- **D6 — location in time series.** Coordinates fall by key (F17). Local: the owner's entity rule decides. Remote: `history_read` refuses `device_tracker` and `person` in code.
+- **D7 — log route.** `GET /api/hassio/<provider>/logs?lines=N` through Core as ha-airlock's user; role `default`; no `follow`, no `boots`.
+- **D8 — two log tools.** `supervisor_log_read` (enum `core|supervisor|host`; class `Diagnose`, `SourceNone`); `app_log_read` (`SourceNamed`, `TargetApp`, `Diagnose`; own App and `self` refused in `Decide` and in `confined`). Plugin logs left out.
+- **D9 — no raw logs to remote**, a floor in code. Whether `system_log_list` stays open to remote is decided with the remote profile slice.
+- **D10 — one redactor for log text**, `redact.LogText`, after an ANSI strip. `lines` default 100, max 500; a line cut at 2000 bytes; answer capped at 256 KiB before redaction; result `{lines, redactions, truncated}`, marked untrusted.
+- **D11 — two seams (security path).** `catalog.REST` gains a declared fixed query key (`lines`, integer, bounded by the gate); the confined connection gains a text read with its own byte limit. Rejected: Range header; JSON-wrapping in the tool.
+- **D12 — ADR 0022**, "Log text and time series leave rebuilt and bounded; raw logs only for the local profile, through Core", D2–D11, with the better-than section. PR 1 does not wait for it.
+
+**Better than others / before / right cut.** Others: ha-mcp hands logs to a trusted client; here the message is rebuilt, the list all-or-nothing by rule, remote floored. Before: a served leak closed; `config_check` and `system_log_list` share one rule. Cut: text redaction in one package; time series on the entity rules; logs on `Unfiltered`; no new role.
+
+## 3. PR cut
+
+| PR | Content | Who | Version |
+| --- | --- | --- | --- |
+| 1 | `redact.LogText`, `system_log_list` typed and rebuilt, G1–G3, docs, CHANGELOG `### Security` | coordinator | 0.69.1-dev |
+| 2 | ADR 0022 (proposed), CONCEPT §4 / §9 | coordinator | — |
+| 3 | `history_read`, `statistics_list`, `statistics_read`: handlers, limits, tests, docs by impl; declarations and D6 floor by coordinator | both | 0.70.0-dev |
+| 4 | D11 seams, G6 | coordinator | 0.71.0-dev |
+| 5 | `supervisor_log_read`, `app_log_read`: handlers by impl; own-App stop, remote floor, `LogText` wiring by coordinator | both | 0.72.0-dev |
+
+Stop after PR 3 if M5–M7 are not done; PR 4–5 then form the next slice.
+
+## 4. Guards
+
+- **G1** `TestSystemLogMessagesLeaveRebuilt` (`cmd/ha-airlock`, real constructor): stand-in Core answers with M1's message; served result holds the path, not the value. Bite: remove the `LogText` call.
+- **G2** `TestSystemLogServesOnlyKnownFields`. Bite: return the raw entries.
+- **G3** `TestLogTextTable` (`internal/redact`): every form of F1, F2, F6, F7 and a harmless line unchanged. Bite: drop the `, got` rule.
+- **G4** `TestHistoryIsDecidedPerNamedEntity` (a denied entity among allowed, an unknown id). Bite: empty the `Named` function.
+- **G5** `TestRemoteClientReadsNoPresenceHistory`. Bite: remove the floor line.
+- **G6** `TestConfinedRestQueryIsTheDeclaredKeyOnly`. Bite: skip the check.
+- **G7** `TestOwnAppLogIsRefused`, `TestRawLogsAreRefusedForRemote`. Bite: each line removed.
+
+## 5. Measurements (test instance)
+
+- **M1** Invalid `template:` entry holding `hunter2-in-log`, `template.reload`, `system_log/list`. Control: valid entry, no record. Repeat under `!secret` (Core's own mark? F2).
+- **M2** Served `system_log_list` before and after PR 1, same record.
+- **M3** `history_during_period`: unknown id; `device_tracker` with attributes; byte size of 7 days of a chatty sensor (D4's numbers).
+- **M4** `list_statistic_ids` fields; `statistics_during_period` with an external id.
+- **M5** `GET /api/hassio/core/logs?lines=5` as ha-airlock's user: status, content type, five lines. Control: non-admin token 401.
+- **M6** `addons/<slug>/logs` of another App and the own; what an App prints at start.
+- **M7** `host/logs`: identifiers, SSIDs, MACs, addresses — decides whether `host` stays in D8.
+
+## 6. Unverified
+
+- The leak is read, not measured, until M1 (if false: the record carries Core's mark or no value).
+- What sets `exc.secret` (`probatio`, not read).
+- How `rules.Decide` treats a `Diagnose` read over `TargetApp`: ADR 0019 D12 says `diagnose`, `internal/catalog/apps.go:178` declares `Read`. Read before D8.
+- How `states_get` treats `device_tracker`/`person` today; D6 matches it or states the difference.
+- The history answer for a recorder-excluded entity; retention of 5-minute statistics.
+- Whether Core's view passes `?lines=` unchanged (M5).
+- What Apps and the host journal print (M6, M7).
+- Whether aiohttp's response compression reaches `hacore`'s client transparently.
+- `LogText` over multi-line values: the weakness left open in `checkconfig.go` carries over.
