@@ -3,6 +3,26 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-09 — R0 diagnose PR 2: ADR 0022
+
+- **Written:** ADR 0022 (accepted, by default) — log text through
+  `redact.LogText`; `history_read`, `statistics_list`, `statistics_read`
+  with limits; remote presence floor; Supervisor/host/App logs through
+  Core's view, two confined seams; built after M5–M7. CONCEPT §4/§9,
+  ADR index. Fable fact note and read taken whole
+  (`notes/decisions.md`).
+- **Corrected from the plan:** a `SourceNone` read is decided by
+  `rules.Decide` over no subject, not `rules.Unfiltered` (F24/D2);
+  the confined connection checks the own App only for service calls
+  today — the log path gets it with decision 11.
+- **Open:** `app_list` declares `read`, ADR 0019 says `diagnose` —
+  decided with PR 5; `states_get` remote floor for presence — remote
+  profile slice; external statistics.
+- **Next:** PR 3 — `history_read`, `statistics_list`,
+  `statistics_read` (decisions 3–6, G4, G5); measure M3/M4 on the test
+  instance first (unknown id, `device_tracker` attributes, 7-day size,
+  statistic ids fields).
+
 ## 2026-12-09 — R0 diagnose PR 1 (#248, 0.69.1-dev): log text rebuilt
 
 - **Measured (test instance, Core 2026.12.0):** M1 — an invalid
