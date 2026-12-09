@@ -3,6 +3,35 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-09 — R0 diagnose PR 3 (#251, 0.70.0-dev): history and statistics
+
+- **Measured before (test instance, Core 2026.12.0, plan §5a):** M3 —
+  unknown id `{}`; a removed entity's history is still served
+  (registry `not_found`); presence state is the zone, attributes carry
+  coordinates and `user_id`; 7 days of the chattiest sensor 103k
+  states / 4.2 MB. M3d — `minimal_response` keeps attributes on the
+  first state only. M4 — list fields (9, exact), external id readable,
+  rows with every type when `types` is left out.
+- **Built:** `history_read`, `statistics_list`, `statistics_read`;
+  declaration `Subjects.Recorded` → gate stop `unregistered` after the
+  rules, remote floor (`device_tracker`, `person`) before them, failing
+  closed on unreadable arguments (`presenceFloor`). `readsOnly` admits
+  the three commands. G4/G5 with bites. Fable hunt taken whole.
+- **Measured after merge (served, App 0.70.0-dev, local profile):**
+  sensor history runs; the removed `input_boolean.airlock_m3_removed`
+  and the YAML `device_tracker.demo_paulus` are refused as
+  unregistered; `person` with attributes: coordinates `[redacted]`;
+  `statistics_list` filtered, 24 of 787 omitted; `statistics_read` by
+  day runs; an external id refused by name. Remote not measured served
+  (G5 covers it).
+- **Open (remote-profile slice):** `states_get` and possibly
+  `logbook_events` (unverified) carry presence to remote; `zone`
+  state is a head count over time; a registered id answers with a
+  removed predecessor's rows. External statistics.
+- **Next:** M5–M7 (Supervisor/host/App logs through Core's view), then
+  PR 4 (D11 seams, G6) and PR 5 (log tools; decide `app_list`
+  `read` vs `diagnose` first). Probably a fresh slice.
+
 ## 2026-12-09 — R0 diagnose PR 2: ADR 0022
 
 - **Written:** ADR 0022 (accepted, by default) — log text through
