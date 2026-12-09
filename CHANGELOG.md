@@ -29,6 +29,20 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- History and statistics, three read-only tools (ADR 0022, decisions
+  3–6; 0.70.0-dev). `history_read` returns the states of up to 20 named
+  entities over at most 7 days, 2000 states in all with the oldest cut
+  first; attributes only when asked. `statistics_list` lists the
+  long-term statistics the rules let the client read; `statistics_read`
+  returns their rows for up to 20 entities by `5minute`, `hour`, `day`,
+  `week` or `month`, 2000 rows in all, over a window bounded by the
+  period. Each named entity is decided by the rules. An entity the entity
+  registry does not hold is refused, because the recorder keeps the
+  history of a removed entity and answers for any id (measured on Core
+  2026.12.0); an external statistic (`domain:name`) is neither listed nor
+  read. A client of the remote profile reads no history of a device
+  tracker or a person, whatever the rules.
+
 - An AppArmor profile, `apparmor.txt` (ADR 0020, decision 4;
   0.69.0-dev): Docker's default profile plus the file floor, held under
   the process. The server cannot open a name containing "secret" or

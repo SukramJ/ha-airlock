@@ -215,6 +215,16 @@ type Subjects struct {
 	// Named returns the subjects the arguments name, with the check the
 	// tool itself applies to them. Set exactly for SourceNamed.
 	Named func(args json.RawMessage) ([]string, error)
+	// Recorded says a named read returns what Home Assistant's recorder
+	// kept of its entities over time. The recorder keeps an entity's
+	// states and statistics after the entity is removed, and answers for
+	// any id of valid shape (ADR 0022, decision 3): a named entity the
+	// entity registry does not hold is refused, since decided on its id
+	// alone it would escape every rule over its labels, device or area. A
+	// state over time of an entity that tells where someone is is refused
+	// to a client of the remote profile, whatever the rules say (decision
+	// 6). Only for SourceNamed over entities.
+	Recorded bool
 	// Creates is the domain whose entity a creation makes; empty for a
 	// creation that makes no entity, such as an area.
 	Creates string
@@ -456,6 +466,9 @@ func All() []Tool {
 		configCheck(),
 		traceList(),
 		logbookEvents(),
+		historyRead(),
+		statisticsList(),
+		statisticsRead(),
 		entitiesList(),
 		statesGet(),
 	}

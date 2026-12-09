@@ -1,0 +1,532 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package catalog
+
+import (
+	"context"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/rules"
+)
+
+// The bounds of a read of the recorder (ADR 0022, decisions 4 and 5): an
+// answer of Core is one WebSocket frame, and a week of a chatty sensor
+// holds a hundred thousand states, so the tools ask for little and cut
+// what is still too much.
+const (
+	recordedMaxIDs   = 20
+	recordedMaxItems = 2000
+	historyMaxWindow = 7 * 24 * time.Hour
+)
+
+// statisticsWindow bounds the window of a statistics read by its period,
+// so that one id holds about 2000 rows at most; a week and a month are
+// bounded by the rows Core keeps of them, zero. ok is false for a period
+// that is none of the five.
+func statisticsWindow(period string) (window time.Duration, text string, ok bool) {
+	switch period {
+	case "5minute":
+		return 7 * 24 * time.Hour, "7 days", true
+	case "hour":
+		return 2000 * time.Hour, "2000 hours", true
+	case "day":
+		return 2000 * 24 * time.Hour, "2000 days", true
+	case "week", "month":
+		return 0, "", true
+	}
+	return 0, "", false
+}
+
+// historyRead reads the states named entities had over a period of time.
+func historyRead() Tool {
+	return Tool{
+		Name:  "history_read",
+		Title: "Read entity history",
+		Description: "Returns the states up to 20 named entities had over a period of at most 7 days, oldest first, " +
+			"with the time of each change. At most 2000 states in all; where there are more, the oldest are left " +
+			"out and truncated is true.",
+		Tier:  R0,
+		Class: rules.Read,
+		Subjects: Subjects{
+			Source: SourceNamed, Of: rules.TargetEntity, Recorded: true,
+			Named: func(args json.RawMessage) ([]string, error) {
+				h, err := parseHistory(args, time.Now())
+				if err != nil {
+					return nil, err
+				}
+				return h.ids, nil
+			},
+		},
+		Endpoints: []Endpoint{Command("history/history_during_period")},
+		InputSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "start_time": {"type": "string", "format": "date-time", "description": "Start of the period, RFC 3339, for example 2026-11-12T08:00:00Z."},
+    "end_time": {"type": "string", "format": "date-time", "description": "End of the period, at most 7 days after start_time. Now if left out."},
+    "entity_ids": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "string", "pattern": "^[a-z0-9_]{1,64}\\.[a-z0-9_]{1,128}$"}, "description": "The entities, for example [\"sensor.outdoor_temperature\"]."},
+    "include_attributes": {"type": "boolean", "description": "Whether each state carries its attributes. Default false."},
+    "significant_changes_only": {"type": "boolean", "description": "Whether only changes of the state are returned, not changes of attributes alone. Default true."}
+  },
+  "required": ["start_time", "entity_ids"],
+  "additionalProperties": false
+}`),
+		Handler: runHistoryRead,
+	}
+}
+
+// history is a checked history_read call.
+type history struct {
+	ids        []string
+	params     map[string]any // a JSON object of mixed values: what any is for here
+	attributes bool
+}
+
+func parseHistory(args json.RawMessage, now time.Time) (history, error) {
+	in := struct {
+		StartTime              string   `json:"start_time"`
+		EndTime                *string  `json:"end_time"`
+		EntityIDs              []string `json:"entity_ids"`
+		IncludeAttributes      bool     `json:"include_attributes"`
+		SignificantChangesOnly *bool    `json:"significant_changes_only"`
+	}{}
+	if err := decodeArgs(args, &in); err != nil {
+		return history{}, err
+	}
+	start, end, err := period(in.StartTime, in.EndTime, now)
+	if err != nil {
+		return history{}, err
+	}
+	if end.Sub(start) > historyMaxWindow {
+		return history{}, errors.New("the period from start_time to end_time must be at most 7 days")
+	}
+	if err := recordedIDs("entity_ids", in.EntityIDs, func(id string) error {
+		if !entityIDShape.MatchString(id) {
+			return errors.New("entity_ids must be entity ids such as sensor.outdoor_temperature")
+		}
+		return nil
+	}); err != nil {
+		return history{}, err
+	}
+	significant := true
+	if in.SignificantChangesOnly != nil {
+		significant = *in.SignificantChangesOnly
+	}
+	// Every parameter is sent, so that a default of Core that changes
+	// cannot change what the tool reads.
+	return history{
+		ids: in.EntityIDs,
+		params: map[string]any{
+			"start_time":               start.Format(time.RFC3339),
+			"end_time":                 end.Format(time.RFC3339),
+			"entity_ids":               in.EntityIDs,
+			"include_start_time_state": true,
+			"significant_changes_only": significant,
+			"minimal_response":         true,
+			"no_attributes":            !in.IncludeAttributes,
+		},
+		attributes: in.IncludeAttributes,
+	}, nil
+}
+
+// period checks the period of a read of the recorder: a start, and an end
+// after it that is now when left out.
+func period(startTime string, endTime *string, now time.Time) (start, end time.Time, err error) {
+	start, err = time.Parse(time.RFC3339, startTime)
+	if err != nil {
+		return start, end, errors.New("start_time must be a time such as 2026-11-12T08:00:00Z")
+	}
+	end = now
+	if endTime != nil {
+		if end, err = time.Parse(time.RFC3339, *endTime); err != nil {
+			return start, end, errors.New("end_time must be a time such as 2026-11-12T09:00:00Z")
+		}
+	}
+	if !end.After(start) {
+		return start, end, errors.New("end_time must be a time after start_time")
+	}
+	return start, end, nil
+}
+
+// recordedIDs checks the ids a read of the recorder names: between one
+// and recordedMaxIDs, each once, each passing check.
+func recordedIDs(arg string, ids []string, check func(string) error) error {
+	if len(ids) < 1 || len(ids) > recordedMaxIDs {
+		return fmt.Errorf("%s must name between 1 and %d ids", arg, recordedMaxIDs)
+	}
+	for i, id := range ids {
+		if err := check(id); err != nil {
+			return err
+		}
+		if slices.Contains(ids[:i], id) {
+			return fmt.Errorf("%s names %s twice", arg, id)
+		}
+	}
+	return nil
+}
+
+// recordedState is one state as Core's minimal, compressed history answer
+// holds it: the state, its attributes and the times in seconds since the
+// epoch, the time of the last change left out where it is the time of the
+// last update.
+type recordedState struct {
+	State       *string         `json:"s"`
+	Attributes  json.RawMessage `json:"a"`
+	LastChanged *float64        `json:"lc"`
+	LastUpdated float64         `json:"lu"`
+}
+
+// historyState is one state as the tool returns it.
+type historyState struct {
+	State       *string         `json:"state"`
+	Attributes  json.RawMessage `json:"attributes,omitempty"`
+	LastChanged string          `json:"last_changed,omitempty"`
+	LastUpdated string          `json:"last_updated"`
+}
+
+type historyEntity struct {
+	EntityID string         `json:"entity_id"`
+	States   []historyState `json:"states"`
+}
+
+func runHistoryRead(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
+	h, err := parseHistory(args, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	var answer map[string][]recordedState
+	if err := core.Call(ctx, "history/history_during_period", h.params, &answer); err != nil {
+		return nil, fmt.Errorf("history/history_during_period: %w", err)
+	}
+
+	// Only the ids asked for, in their order: a key of Core's answer that
+	// was not asked for is about an entity no rule decided.
+	asked := make([][]recordedState, len(h.ids))
+	times := make([][]float64, len(h.ids))
+	for i, id := range h.ids {
+		asked[i] = answer[id]
+		for _, s := range asked[i] {
+			times[i] = append(times[i], s.LastUpdated)
+		}
+	}
+	keep, truncated := newest(times)
+
+	entities := make([]historyEntity, len(h.ids))
+	for i, id := range h.ids {
+		entities[i] = historyEntity{EntityID: id, States: []historyState{}}
+		for j, s := range asked[i] {
+			if !keep[i][j] {
+				continue
+			}
+			out := historyState{State: s.State, LastUpdated: epochSeconds(s.LastUpdated)}
+			if h.attributes {
+				out.Attributes = s.Attributes
+			}
+			if s.LastChanged != nil {
+				out.LastChanged = epochSeconds(*s.LastChanged)
+			}
+			entities[i].States = append(entities[i].States, out)
+		}
+	}
+	out, err := json.Marshal(struct {
+		Entities  []historyEntity `json:"entities"`
+		Truncated bool            `json:"truncated"`
+	}{Entities: entities, Truncated: truncated})
+	if err != nil {
+		return nil, fmt.Errorf("encode result: %w", err)
+	}
+	return out, nil
+}
+
+// newest marks which of the items, given by their time per id, are kept:
+// the recordedMaxItems newest across all ids. It reports whether any was
+// left out.
+func newest(times [][]float64) (keep [][]bool, truncated bool) {
+	type ref struct {
+		id, item int
+		at       float64
+	}
+	var all []ref
+	keep = make([][]bool, len(times))
+	for i, ts := range times {
+		keep[i] = make([]bool, len(ts))
+		for j, at := range ts {
+			keep[i][j] = true
+			all = append(all, ref{id: i, item: j, at: at})
+		}
+	}
+	if len(all) <= recordedMaxItems {
+		return keep, false
+	}
+	slices.SortStableFunc(all, func(a, b ref) int {
+		switch {
+		case a.at < b.at:
+			return -1
+		case a.at > b.at:
+			return 1
+		}
+		return 0
+	})
+	for _, r := range all[:len(all)-recordedMaxItems] {
+		keep[r.id][r.item] = false
+	}
+	return keep, true
+}
+
+// epochSeconds writes a time in seconds since the epoch, as Core's
+// history gives it to the microsecond, as RFC 3339 in UTC.
+func epochSeconds(s float64) string {
+	return time.UnixMicro(int64(math.Round(s * 1e6))).UTC().Format(time.RFC3339Nano)
+}
+
+// epochMillis writes a time in milliseconds since the epoch, as Core's
+// statistics give it, as RFC 3339 in UTC.
+func epochMillis(ms float64) string {
+	return time.UnixMicro(int64(math.Round(ms * 1e3))).UTC().Format(time.RFC3339Nano)
+}
+
+// statisticsList lists what the recorder keeps statistics of.
+func statisticsList() Tool {
+	return Tool{
+		Name:  "statistics_list",
+		Title: "List long-term statistics",
+		Description: "Returns the entities Home Assistant keeps long-term statistics of: the statistic id, its " +
+			"name, its units, its unit class and whether it has a mean or a sum. Optionally only those of one type.",
+		Tier:  R0,
+		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
+		Result:    Shape{Items: "statistics", ID: "statistic_id", Registered: true},
+		Endpoints: []Endpoint{Command("recorder/list_statistic_ids")},
+		InputSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "statistic_type": {"type": "string", "enum": ["mean", "sum"], "description": "Only statistics that have a mean, or a sum. All if left out."}
+  },
+  "additionalProperties": false
+}`),
+		Handler: runStatisticsList,
+	}
+}
+
+// statisticID is one item of Core's list of statistic ids, with exactly
+// the fields it is passed on with.
+type statisticID struct {
+	StatisticID                 string  `json:"statistic_id"`
+	DisplayUnitOfMeasurement    *string `json:"display_unit_of_measurement"`
+	StatisticsUnitOfMeasurement *string `json:"statistics_unit_of_measurement"`
+	HasMean                     bool    `json:"has_mean"`
+	HasSum                      bool    `json:"has_sum"`
+	MeanType                    *int    `json:"mean_type"`
+	Name                        *string `json:"name"`
+	Source                      string  `json:"source"`
+	UnitClass                   *string `json:"unit_class"`
+}
+
+func runStatisticsList(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
+	in := struct {
+		StatisticType *string `json:"statistic_type"`
+	}{}
+	if err := decodeArgs(args, &in); err != nil {
+		return nil, err
+	}
+	var params map[string]string
+	if in.StatisticType != nil {
+		if *in.StatisticType != "mean" && *in.StatisticType != "sum" {
+			return nil, errors.New("statistic_type must be mean or sum")
+		}
+		params = map[string]string{"statistic_type": *in.StatisticType}
+	}
+	var answer []statisticID
+	if err := core.Call(ctx, "recorder/list_statistic_ids", params, &answer); err != nil {
+		return nil, fmt.Errorf("recorder/list_statistic_ids: %w", err)
+	}
+	// An external statistic, whose id holds a colon, is about no entity:
+	// no rule can select it, so it is not listed.
+	list := []statisticID{}
+	for _, s := range answer {
+		if strings.Contains(s.StatisticID, ":") || !entityIDShape.MatchString(s.StatisticID) {
+			continue
+		}
+		list = append(list, s)
+	}
+	out, err := json.Marshal(struct {
+		Statistics []statisticID `json:"statistics"`
+	}{Statistics: list})
+	if err != nil {
+		return nil, fmt.Errorf("encode result: %w", err)
+	}
+	return out, nil
+}
+
+// statisticsRead reads the long-term statistics of named entities.
+func statisticsRead() Tool {
+	return Tool{
+		Name:  "statistics_read",
+		Title: "Read long-term statistics",
+		Description: "Returns the long-term statistics of up to 20 named entities over a period, a row per " +
+			"5 minutes, hour, day, week or month: mean, min, max, sum, state, change and last reset. The period " +
+			"is at most 7 days of 5-minute rows, 2000 hours or 2000 days. At most 2000 rows in all; where there " +
+			"are more, the oldest are left out and truncated is true.",
+		Tier:  R0,
+		Class: rules.Read,
+		Subjects: Subjects{
+			Source: SourceNamed, Of: rules.TargetEntity, Recorded: true,
+			Named: func(args json.RawMessage) ([]string, error) {
+				s, err := parseStatistics(args, time.Now())
+				if err != nil {
+					return nil, err
+				}
+				return s.ids, nil
+			},
+		},
+		Endpoints: []Endpoint{Command("recorder/statistics_during_period")},
+		InputSchema: json.RawMessage(`{
+  "type": "object",
+  "properties": {
+    "statistic_ids": {"type": "array", "minItems": 1, "maxItems": 20, "items": {"type": "string", "pattern": "^[a-z0-9_]{1,64}\\.[a-z0-9_]{1,128}$"}, "description": "The entities, for example [\"sensor.energy_total\"]. An external statistic, whose id holds a colon, is not read."},
+    "period": {"type": "string", "enum": ["5minute", "hour", "day", "week", "month"], "description": "The length of one row."},
+    "start_time": {"type": "string", "format": "date-time", "description": "Start of the period, RFC 3339, for example 2026-11-12T08:00:00Z."},
+    "end_time": {"type": "string", "format": "date-time", "description": "End of the period. Now if left out."}
+  },
+  "required": ["statistic_ids", "period", "start_time"],
+  "additionalProperties": false
+}`),
+		Handler: runStatisticsRead,
+	}
+}
+
+// statistics is a checked statistics_read call.
+type statistics struct {
+	ids    []string
+	params map[string]any // a JSON object of mixed values: what any is for here
+}
+
+func parseStatistics(args json.RawMessage, now time.Time) (statistics, error) {
+	in := struct {
+		StatisticIDs []string `json:"statistic_ids"`
+		Period       string   `json:"period"`
+		StartTime    string   `json:"start_time"`
+		EndTime      *string  `json:"end_time"`
+	}{}
+	if err := decodeArgs(args, &in); err != nil {
+		return statistics{}, err
+	}
+	if err := recordedIDs("statistic_ids", in.StatisticIDs, func(id string) error {
+		if strings.Contains(id, ":") {
+			return fmt.Errorf("statistic_ids: %s is an external statistic, which is not read", id)
+		}
+		if !entityIDShape.MatchString(id) {
+			return errors.New("statistic_ids must be entity ids such as sensor.energy_total")
+		}
+		return nil
+	}); err != nil {
+		return statistics{}, err
+	}
+	window, text, ok := statisticsWindow(in.Period)
+	if !ok {
+		return statistics{}, errors.New("period must be 5minute, hour, day, week or month")
+	}
+	start, end, err := period(in.StartTime, in.EndTime, now)
+	if err != nil {
+		return statistics{}, err
+	}
+	if window > 0 && end.Sub(start) > window {
+		return statistics{}, fmt.Errorf("the period from start_time to end_time must be at most %s for rows of %s", text, in.Period)
+	}
+	return statistics{
+		ids: in.StatisticIDs,
+		params: map[string]any{
+			"start_time":    start.Format(time.RFC3339),
+			"end_time":      end.Format(time.RFC3339),
+			"statistic_ids": in.StatisticIDs,
+			"period":        in.Period,
+			// Every field of a row, named, so that what Core sends is what
+			// the tool asked for.
+			"types": []string{"change", "last_reset", "max", "mean", "min", "state", "sum"},
+		},
+	}, nil
+}
+
+// statisticsRow is one row as Core gives it, its times in milliseconds
+// since the epoch.
+type statisticsRow struct {
+	Start     float64  `json:"start"`
+	End       float64  `json:"end"`
+	Mean      *float64 `json:"mean"`
+	Min       *float64 `json:"min"`
+	Max       *float64 `json:"max"`
+	Sum       *float64 `json:"sum"`
+	State     *float64 `json:"state"`
+	Change    *float64 `json:"change"`
+	LastReset *float64 `json:"last_reset"`
+}
+
+// statisticsOutRow is one row as the tool returns it.
+type statisticsOutRow struct {
+	Start     string   `json:"start"`
+	End       string   `json:"end"`
+	Mean      *float64 `json:"mean"`
+	Min       *float64 `json:"min"`
+	Max       *float64 `json:"max"`
+	Sum       *float64 `json:"sum"`
+	State     *float64 `json:"state"`
+	Change    *float64 `json:"change"`
+	LastReset *string  `json:"last_reset"`
+}
+
+type statisticsOut struct {
+	StatisticID string             `json:"statistic_id"`
+	Rows        []statisticsOutRow `json:"rows"`
+}
+
+func runStatisticsRead(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
+	s, err := parseStatistics(args, time.Now())
+	if err != nil {
+		return nil, err
+	}
+	var answer map[string][]statisticsRow
+	if err := core.Call(ctx, "recorder/statistics_during_period", s.params, &answer); err != nil {
+		return nil, fmt.Errorf("recorder/statistics_during_period: %w", err)
+	}
+	asked := make([][]statisticsRow, len(s.ids))
+	times := make([][]float64, len(s.ids))
+	for i, id := range s.ids {
+		asked[i] = answer[id]
+		for _, r := range asked[i] {
+			times[i] = append(times[i], r.Start)
+		}
+	}
+	keep, truncated := newest(times)
+
+	list := make([]statisticsOut, len(s.ids))
+	for i, id := range s.ids {
+		list[i] = statisticsOut{StatisticID: id, Rows: []statisticsOutRow{}}
+		for j, r := range asked[i] {
+			if !keep[i][j] {
+				continue
+			}
+			row := statisticsOutRow{
+				Start: epochMillis(r.Start), End: epochMillis(r.End),
+				Mean: r.Mean, Min: r.Min, Max: r.Max, Sum: r.Sum, State: r.State, Change: r.Change,
+			}
+			if r.LastReset != nil {
+				reset := epochMillis(*r.LastReset)
+				row.LastReset = &reset
+			}
+			list[i].Rows = append(list[i].Rows, row)
+		}
+	}
+	out, err := json.Marshal(struct {
+		Statistics []statisticsOut `json:"statistics"`
+		Truncated  bool            `json:"truncated"`
+	}{Statistics: list, Truncated: truncated})
+	if err != nil {
+		return nil, fmt.Errorf("encode result: %w", err)
+	}
+	return out, nil
+}

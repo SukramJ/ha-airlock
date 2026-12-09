@@ -111,3 +111,15 @@ Stop after PR 3 if M5–M7 are not done; PR 4–5 then form the next slice.
 - What Apps and the host journal print (M6, M7).
 - Whether aiohttp's response compression reaches `hacore`'s client transparently.
 - `LogText` over multi-line values: the weakness left open in `checkconfig.go` carries over.
+
+## 5a. Measured (test instance, Core 2026.12.0, 2026-12-09)
+
+Admin token over the WebSocket (`.measure/ws`); nothing of ha-airlock involved.
+
+- **M3a unknown id.** `history_during_period` for `sensor.does_not_exist_xyz`: `{}`. Control: `sun.sun` in the same form returns its states.
+- **M3a' removed entity.** An `input_boolean` created, toggled and deleted: `config/entity_registry/get` answers `not_found`, `history_during_period` still returns its three states (`off`, `on`, `null`). The recorder outlives the entity: deciding a removed id on its id alone would escape every rule over its labels, device or area. Basis for decision 3's "an id the registry does not know is denied". Control: the unknown id above, `{}`.
+- **M3b presence.** `device_tracker.demo_paulus` (7 days, attributes on, `significant_changes_only`): 25 states, `a` holds `latitude`, `longitude`, `gps_accuracy`, `battery`; with `no_attributes: true` one state. `person.*`: 15 states, `a` holds `latitude`, `longitude`, `gps_accuracy`, `in_zones`, `source`, `user_id`. The state is the zone (`home`, `not_home`). `person` measured: the state is a place, as decision 6 assumed.
+- **M3c size.** 879 sensors × 7 days, `minimal_response`, `no_attributes`: 381 698 states, 14.7 MB in one frame. The chattiest sensor: 103 239 states, 4.2 MB (≈ 41 B a state). Twenty such entities would exceed `hacore`'s 64 MiB frame limit: the call then fails, it does not leak (fail-closed).
+- **M4a list.** 787 statistic ids; every item carries exactly `statistic_id`, `display_unit_of_measurement`, `statistics_unit_of_measurement`, `has_mean`, `has_sum`, `mean_type`, `name`, `source`, `unit_class`. All `source: recorder`; no external statistic on the instance.
+- **M4b external.** `recorder/import_statistics` of `airlockmeasure:m4_external` (two hours): listed with `source: airlockmeasure`; `statistics_during_period` returns its rows. Cleared afterwards (`clear_statistics`), the list holds 787 again.
+- **M4c rows.** Without `types` Core returns every field (`mean`, `min`, `max`, `sum`, `state`, `change`, `last_reset`); `start`/`end` in milliseconds. Two ids, 7 days: `5minute` 2015 rows each (575 KB), `hour` 167, `day` 8. 5-minute statistics are kept at least 7 days here. Unknown id: `{}`.

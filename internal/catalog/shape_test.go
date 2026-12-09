@@ -51,15 +51,20 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 				rules.TargetLabel: "label_id", rules.TargetFloor: "floor_id",
 				rules.TargetDashboard: "url_path", rules.TargetApp: "slug",
 			}[tool.Subjects.Of]
+			// The recorder names an entity's statistics by its entity id,
+			// under its own key.
+			if tool.Name == "statistics_list" {
+				id = "statistic_id"
+			}
 			if r.ID != id {
 				t.Errorf("tool %q lists subjects of kind %d by %q, want %q", tool.Name, tool.Subjects.Of, r.ID, id)
 			}
 		}
 		// entities_list and the helper lists take their entities from the
-		// entity registry; states_get from the states, where an entity need
-		// not be registered.
+		// entity registry, and statistics_list is held to it; states_get
+		// from the states, where an entity need not be registered.
 		if r.Registered != (tool.Name == "entities_list" || r.Items == "helpers" || tool.Name == "scene_list" || tool.Name == "script_list" ||
-			tool.Name == "automation_list" || tool.Name == "update_list") {
+			tool.Name == "automation_list" || tool.Name == "update_list" || tool.Name == "statistics_list") {
 			t.Errorf("tool %q declares its items registered: %v", tool.Name, r.Registered)
 		}
 		if r.NoID != strings.HasSuffix(tool.Result.Items, "helpers") {
@@ -92,9 +97,9 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 	// entities_list, states_get, eight helper lists, the area, label and
 	// floor lists, the logbook, scene_list, scene_get, script_list and
 	// automation_list, dashboard_list, and app_list, update_list and
-	// update_release_notes.
-	if listed != 22 {
-		t.Errorf("%d tools declare a result shape, want 22", listed)
+	// update_release_notes, and statistics_list.
+	if listed != 23 {
+		t.Errorf("%d tools declare a result shape, want 23", listed)
 	}
 }
 
@@ -144,6 +149,8 @@ func (h listedHome) Call(_ context.Context, command string, _, out any) error {
 			{"id": "airlock_a", "url_path": "airlock-a", "mode": "storage", "title": "A", "show_in_sidebar": true, "require_admin": false},
 			{"url_path": "yaml-b", "mode": "yaml", "title": "B", "show_in_sidebar": true, "require_admin": false},
 		}
+	case "recorder/list_statistic_ids":
+		answer = []map[string]any{{"statistic_id": "sensor.energy", "has_mean": false, "has_sum": true, "mean_type": 0, "source": "recorder"}}
 	case "config/floor_registry/list":
 		answer = []map[string]any{{"floor_id": "ground", "name": "Ground", "aliases": []string{}}}
 	default:

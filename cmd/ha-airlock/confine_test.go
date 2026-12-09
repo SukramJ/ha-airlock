@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/provision"
@@ -254,6 +255,13 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		return map[string]any{"entity_id": domain + ".guests", "humidity": 45}
 	case tool.Name == "fan_set_percentage":
 		return map[string]any{"entity_id": "fan.guests", "percentage": 40}
+	case tool.Name == "history_read":
+		return map[string]any{"start_time": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), "entity_ids": []string{"input_boolean.guests"}}
+	case tool.Name == "statistics_read":
+		return map[string]any{
+			"start_time": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), "statistic_ids": []string{"input_boolean.guests"},
+			"period": "hour",
+		}
 	case tool.Name == "config_file_read":
 		return map[string]any{"path": "configuration.yaml"}
 	case tool.Tier == catalog.R1:

@@ -168,7 +168,7 @@ is about while its `except` does not.
   *everything*, and every entity the dashboard shows or toggles by your
   rules (`docs/changing-configuration.md`, *Dashboards*).
 - A list (`entities_list`, `states_get`, the helper lists, `area_list`,
-  `floor_list`, `label_list`) is refused when no enabled rule that
+  `floor_list`, `label_list`, `statistics_list`) is refused when no enabled rule that
   applies to the client allows `read`, whatever its subject; with such a
   rule it runs. A refused list therefore means "no rule allows reading",
   and an empty list means "everything is denied, or nothing is there". It
@@ -227,6 +227,18 @@ is about while its `except` does not.
   it always waits for an approval, as a change of configuration does. A
   rule over it is about the whole system: its subject is `all`. See
   `docs/system-actions.md`.
+- A history read of a device tracker or a person (`history_read`) for a
+  client of the remote profile, whatever a rule says: the state of such
+  an entity is where someone was, and a week of it is a path. Its
+  coordinates leave no result in any case. For a local client your rules
+  decide.
+- The history or statistics of an entity that Home Assistant's entity
+  registry does not hold (`history_read`, `statistics_read`), refused as
+  `unregistered`: the recorder keeps what an entity was after it is
+  removed, and with its entry gone no rule over its labels, device or
+  area would still match it. Where the rules refuse anyway, the refusal
+  is theirs. `statistics_list` leaves such statistics out, and external
+  statistics (an id such as `domain:name`), which no rule can select.
 - What the catalogue does not have: "allow everything" allows the tools
   in `docs/tools.md`, nothing more.
 

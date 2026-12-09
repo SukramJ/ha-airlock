@@ -120,6 +120,12 @@ func readsOnly(command string) bool {
 		// dashboard, whose read can fire an event (dashboard.py:232-241).
 		command == "lovelace/config" ||
 		command == "repairs/list_issues" || command == "logbook/get_events" ||
+		// History and statistics: each reads the recorder's database in
+		// its executor and answers (components/history/websocket_api.py:110-184,
+		// :66-94; components/recorder/websocket_api.py:218-284, :315-340
+		// @7cabde12812).
+		command == "history/history_during_period" || command == "recorder/statistics_during_period" ||
+		command == "recorder/list_statistic_ids" ||
 		// The backups and the manager's state: lists what each backup
 		// location holds and answers (components/backup/websocket.py:66-100,
 		// manager.py:729-791 @7cabde12812).
