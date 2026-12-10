@@ -3,6 +3,27 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-10 — Remote profile PR 2 merged (0.74.0-dev)
+
+- **Built (#264):** D1 — a rule without clients allows/asks for the
+  local profile only and denies for every client (`rules.Clients`); D2
+  — R2 refused to remote by `profileFloor` (tier) and `classFloor`
+  (`configure:*`, in `Decide`, for the in-force view); D8 — control of
+  a `rules.Guarded` entity refused to remote, held behind the rules'
+  deny. Page: "every local application", both profiles in the form.
+  ADR 0023 decisions 7–9. Five guards, six bites
+  ([plan §8](./remote-profile-plan.md)).
+- **Fable hunt:** high (a deny without clients no longer bound remote)
+  fixed test-first; medium (dead `classFloor` cases) cut.
+- **Decided by default:** eight lines in `notes/decisions.md`.
+- **Next:** measure served on the test instance (plan §4 PR 2): under
+  the preset a remote grant is refused every tool with `deny`; with a
+  `profile: remote` rule for `light`, `states_get` on a light served;
+  the test helper toggles under `ask` for remote; R2 and a garage
+  cover refused as `remote_profile`; a deny for every client holds the
+  remote client. Then PR 3 (presence keys of a remote result). Fresh
+  session.
+
 ## 2026-12-10 — Remote profile PR 1 merged and measured (0.73.0-dev)
 
 - **Built (#262):** ADR 0023; `profileFloor` (R3, R4, raw logs,
