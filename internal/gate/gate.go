@@ -145,11 +145,9 @@ type Config struct {
 
 // callsPerMinute is how many tool calls a client of a profile may make per
 // minute. A profile not listed gets the stricter limit.
-// presenceDomains are the domains whose state is where someone is: a
-// device tracker's zone (components/device_tracker/entity.py:340-354
-// @7cabde12812) and a person's, measured on the test instance (ADR 0022,
-// notes/r0-diagnose-plan.md §5a, M3b).
-var presenceDomains = []string{"device_tracker", "person"}
+// presenceDomains are the domains whose every entity tells where someone
+// is; presence says why each is one.
+var presenceDomains = []string{"device_tracker", "person", "zone"}
 
 var callsPerMinute = map[string]int{rules.ProfileLocal: 60, rules.ProfileRemote: 30}
 
@@ -499,30 +497,9 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		entry.Decision, entry.Result = "undeclared_action", "refused: the tool's tier or class is not one the gate runs"
 		return cleared{}, &Outcome{Message: "the tool does not declare what it does"}
 	}
-	// A system action is open to a client of the local profile only,
-	// whatever the rules say (ADR 0018, decision 4): the first floor by
-	// profile, before the rules, so that no rule set opens it to a remote
-	// client.
-	if tool.Tier == catalog.R3 && caller.Profile != rules.ProfileLocal {
-		entry.Decision, entry.Result = "remote_profile", "refused"
-		return cleared{}, &Outcome{Message: "a system action is open to a client of the local profile only"}
-	}
-	// So is a read of Home Assistant's configuration files (ADR 0020,
-	// decision 6).
-	if tool.Tier == catalog.R4 && caller.Profile != rules.ProfileLocal {
-		entry.Decision, entry.Result = "remote_profile", "refused"
-		return cleared{}, &Outcome{Message: "a read of Home Assistant's configuration files is open to a client of the local profile only"}
-	}
-	// So is a raw log (ADR 0022, decision 9): free text of every
-	// integration, App and the host, cleaned but not provably clean.
-	if readsText(&tool) && caller.Profile != rules.ProfileLocal {
-		entry.Decision, entry.Result = "remote_profile", "refused"
-		return cleared{}, &Outcome{Message: "a raw log is open to a client of the local profile only"}
-	}
-	// And a state over time of an entity that tells where someone is
-	// (ADR 0022, decision 6): a path over a week says more than a place
-	// now.
-	if refusal, refused := presenceFloor(&tool, caller, args); refused {
+	// What a client of the remote profile can never reach is refused
+	// before the rules, so that no rule set opens it (ADR 0023).
+	if refusal, refused := profileFloor(&tool, caller); refused {
 		entry.Decision, entry.Result = refusal.decision, refusal.reason
 		return cleared{}, &Outcome{Message: refusal.message}
 	}
@@ -774,32 +751,52 @@ func readsText(tool *catalog.Tool) bool {
 	return slices.ContainsFunc(tool.Endpoints, catalog.Endpoint.IsText)
 }
 
-// presenceFloor refuses a client of the remote profile a recorded read
-// that names an entity whose state is where someone is, and one whose
-// arguments it cannot read: a check that depends on the clock, such as a
-// start in the future, could pass a moment later in the rules' step.
-func presenceFloor(tool *catalog.Tool, caller rules.Caller, args json.RawMessage) (*refusal, bool) {
-	if !tool.Subjects.Recorded || caller.Profile == rules.ProfileLocal {
+// profileFloor refuses a client of a profile other than local what only
+// the local profile reaches, whatever the rules say: the floors by
+// profile, before the rules (ADR 0023, decision 1).
+func profileFloor(tool *catalog.Tool, caller rules.Caller) (*refusal, bool) {
+	if caller.Profile == rules.ProfileLocal {
 		return nil, false
 	}
-	var ids []string
-	err := errors.New("the tool does not name its subjects")
-	if tool.Subjects.Named != nil {
-		ids, err = tool.Subjects.Named(args)
+	local := func(message string) (*refusal, bool) {
+		return &refusal{decision: "remote_profile", reason: "refused", message: message}, true
 	}
-	if err != nil {
-		message, _ := redact.String(err.Error())
-		return &refusal{decision: "invalid_arguments", reason: "refused: " + message, message: message}, true
-	}
-	for _, id := range ids {
-		if domain, _, _ := strings.Cut(id, "."); slices.Contains(presenceDomains, domain) {
-			return &refusal{
-				decision: "remote_profile", reason: "refused",
-				message: "the history of where someone was is open to a client of the local profile only",
-			}, true
-		}
+	switch {
+	// A system action (ADR 0018, decision 4).
+	case tool.Tier == catalog.R3:
+		return local("a system action is open to a client of the local profile only")
+	// A read of Home Assistant's configuration files (ADR 0020, decision 6).
+	case tool.Tier == catalog.R4:
+		return local("a read of Home Assistant's configuration files is open to a client of the local profile only")
+	// A raw log (ADR 0022, decision 9): free text of every integration,
+	// App and the host, cleaned but not provably clean.
+	case readsText(tool):
+		return local("a raw log is open to a client of the local profile only")
+	// A list whose items are not one subject each, and which does not
+	// declare what of an item the floor reads and what it keeps: its
+	// items cannot be told apart from where someone is (ADR 0023,
+	// decision 3).
+	case tool.Result.Whole && tool.Result.Rows == nil:
+		return local("this list is open to a client of the local profile only")
 	}
 	return nil, false
+}
+
+// presence says whether an entity tells where someone is: a device
+// tracker, whose state is the zone it is in
+// (components/device_tracker/entity.py:340-355 @7cabde12812); a person,
+// whose state is its tracker's (components/person/entity.py:229); a zone,
+// whose state is how many persons are in it and whose attributes name
+// them (components/zone/__init__.py:562-564, :638-647); and a sensor of
+// the proximity integration, which states the nearest person and their
+// distance (components/proximity/coordinator.py:424-440, sensor.py:29-61).
+// The proximity integration makes no entity of its own domain
+// (components/proximity/__init__.py:121), so it is told by its platform.
+// Every other entity whose state is a place is left to the owner's rules
+// (ADR 0023, decision 4).
+func presence(t rules.Target) bool {
+	return t.Kind == rules.TargetEntity &&
+		(slices.Contains(presenceDomains, t.Domain()) || t.Integration == "proximity")
 }
 
 // appUnknown stops a call other than a read while the App's slug is
@@ -839,6 +836,11 @@ func DecideItem(set []rules.Rule, caller rules.Caller, class rules.Class, t rule
 // or area.
 func itemDecision(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered bool) rules.Decision {
 	if registered && t.Kind == rules.TargetEntity && !t.InRegistry {
+		return rules.Decision{Effect: rules.Deny}
+	}
+	// An item that tells where someone is is left out for a client of the
+	// remote profile, whatever the rules say (ADR 0023, decision 2).
+	if caller.Profile != rules.ProfileLocal && presence(t) {
 		return rules.Decision{Effect: rules.Deny}
 	}
 	return rules.Decide(set, caller, class, []rules.Target{t})
@@ -923,6 +925,14 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 		// well (ADR 0007, Deciding a call).
 		if moved != nil {
 			targets = append(targets, *moved)
+		}
+		// An entity that tells where someone is is not open to a client of
+		// the remote profile, whatever the call (ADR 0023, decision 2): a
+		// state over time says more than a place now, and a place now is
+		// already where someone is.
+		if caller.Profile != rules.ProfileLocal && presence(before) {
+			hold(stop("remote_profile", id+" tells where someone is",
+				"an entity that tells where someone is is open to a client of the local profile only"))
 		}
 		// An entity that passes control on to others, such as a group,
 		// would act on entities no rule was asked about.

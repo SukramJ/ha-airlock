@@ -8,6 +8,19 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A client of the remote profile no longer learns where someone is,
+  whatever the rules say (ADR 0023, 0.73.0-dev). Before, `states_get`
+  served a person's or a tracker's zone to it under the first rule set,
+  and `logbook_events` every arrival and departure. A device tracker, a
+  person, a zone and a sensor of the proximity integration are now
+  refused when named, left out of every list (`states_get` lists them
+  as missing), and their history and statistics refused; the logbook
+  gives a remote client each entry rebuilt without free text, and none
+  about no entity or caused by such an entity. A list whose entries are
+  not one subject each and that does not declare what a remote client
+  is given of an entry is refused to one before it runs. The floors by
+  profile (system actions, files, raw logs, presence) are decided in one
+  place.
 - `supervisor_log_read` and `app_log_read` no longer pass on a quoted
   value of a line Docker split (0.72.1-dev). Measured on the test
   instance: Docker cuts a container's line at 16 KiB into two journal

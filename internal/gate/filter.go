@@ -57,9 +57,13 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 		}
 	}
 	// The logbook's entries are not one subject each: the rules decided the
-	// whole list before it ran.
+	// whole list before it ran. A client of the remote profile is given
+	// each entry rebuilt, and none that tells where someone is.
 	if shape.Whole {
-		return filtered{result: result}, nil
+		if caller.Profile == rules.ProfileLocal {
+			return filtered{result: result}, nil
+		}
+		return g.rows(ctx, shape, result)
 	}
 	limit, err := limitOf(shape.Limit, args)
 	if err != nil {
@@ -291,4 +295,81 @@ func withheld(err error) *refusal {
 		decision: "shape_mismatch", reason: "the result could not be taken apart: " + message,
 		message: "the result does not have the shape the tool declares and was withheld",
 	}
+}
+
+// rows rebuilds a Whole list for a client of the remote profile (ADR 0023,
+// decision 3): each item from the keys its Rows keeps, and none whose
+// subjects tell where someone is or which is about no entity. A list
+// without Rows never reaches here: profileFloor refuses it before it
+// runs, and so does this, should it come.
+func (g *Gate) rows(ctx context.Context, shape catalog.Shape, result json.RawMessage) (filtered, error) {
+	if shape.Rows == nil || len(shape.Rows.Subjects) == 0 {
+		return filtered{}, &refusal{
+			decision: "remote_profile", reason: "refused: the list does not declare what of an item a remote client is given",
+			message: "this list is open to a client of the local profile only",
+		}
+	}
+	var top map[string]json.RawMessage
+	if err := json.Unmarshal(result, &top); err != nil {
+		return filtered{}, withheld(err)
+	}
+	var items []map[string]json.RawMessage
+	if err := json.Unmarshal(top[shape.Items], &items); err != nil {
+		return filtered{}, withheld(err)
+	}
+	// subjectsOf are the entity ids of each item, by the keys Rows
+	// declares; an empty string where an item has none.
+	subjectsOf := make([][]string, len(items))
+	var ids []string
+	for i, item := range items {
+		for _, key := range shape.Rows.Subjects {
+			id := ""
+			if raw, ok := item[key]; ok && string(raw) != "null" {
+				if err := json.Unmarshal(raw, &id); err != nil {
+					return filtered{}, withheld(fmt.Errorf("%s of an item is not an entity id: %w", key, err))
+				}
+			}
+			subjectsOf[i] = append(subjectsOf[i], id)
+			if id != "" {
+				ids = append(ids, id)
+			}
+		}
+	}
+	place, err := g.subjects(ctx, rules.TargetEntity, ids)
+	if err != nil {
+		return filtered{}, err
+	}
+	out := filtered{}
+	kept := []map[string]json.RawMessage{}
+	for i, item := range items {
+		leaveOut := subjectsOf[i][0] == ""
+		for _, id := range subjectsOf[i] {
+			if leaveOut || id == "" {
+				continue
+			}
+			t, err := place(id)
+			if err != nil {
+				return filtered{}, unresolvedItems(err)
+			}
+			leaveOut = presence(t)
+		}
+		if leaveOut {
+			out.omitted++
+			continue
+		}
+		rebuilt := map[string]json.RawMessage{}
+		for _, key := range shape.Rows.Keep {
+			if raw, ok := item[key]; ok {
+				rebuilt[key] = raw
+			}
+		}
+		kept = append(kept, rebuilt)
+	}
+	if top[shape.Items], err = json.Marshal(kept); err != nil {
+		return filtered{}, withheld(err)
+	}
+	if out.result, err = json.Marshal(top); err != nil {
+		return filtered{}, withheld(err)
+	}
+	return out, nil
 }

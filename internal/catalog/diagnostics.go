@@ -141,7 +141,25 @@ func logbookEvents() Tool {
 		// An entry is not about one entity each
 		// (components/logbook/processor.py:404-417, :508-509, :537-546 at
 		// core 78677c03648), so the list is decided whole.
-		Result:    Shape{Items: "events", Flags: []string{"truncated"}, Whole: true},
+		Result: Shape{Items: "events", Flags: []string{"truncated"}, Whole: true, Rows: &Rows{
+			// An entry is about entity_id, and carries the entity whose
+			// change caused it as context_entity_id with its state as
+			// context_state (components/logbook/processor.py:382-391,
+			// :507-509 at core 7cabde12812). The service a call caused it
+			// by is context_domain, context_service and context_event_type
+			// (:520-522). Everything else may be free text that names a
+			// place: an automation's message and source are its trigger,
+			// such as "person.x entered Work" (components/zone/trigger.py:184,
+			// components/automation/logbook.py:38-43), copied into
+			// context_message and context_source (processor.py:529-546), and
+			// logbook.log writes any name and message under any entity
+			// (components/logbook/services.py:29-36).
+			Subjects: []string{"entity_id", "context_entity_id"},
+			Keep: []string{
+				"when", "entity_id", "state",
+				"context_entity_id", "context_state", "context_event_type", "context_domain", "context_service",
+			},
+		}},
 		Endpoints: []Endpoint{Command("logbook/get_events")},
 		InputSchema: json.RawMessage(`{
   "type": "object",

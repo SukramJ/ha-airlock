@@ -45,7 +45,18 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 			if r.ID != "" || r.NoID || r.Absent != "" || r.Limit != (catalog.Limit{}) {
 				t.Errorf("tool %q is decided whole but declares an id, absent ids or a limit", tool.Name)
 			}
+			// What a remote client is given of an entry is declared, or
+			// the list is the local profile's only (ADR 0023, decision 3).
+			// The logbook is open to remote clients by the rules, so it
+			// declares it: the entity first, and every subject kept.
+			if rows := r.Rows; rows == nil || len(rows.Subjects) == 0 || rows.Subjects[0] != "entity_id" ||
+				slices.ContainsFunc(rows.Subjects, func(k string) bool { return !slices.Contains(rows.Keep, k) }) {
+				t.Errorf("tool %q is decided whole and does not declare its rows for a remote client, the entity first and kept: %+v", tool.Name, r.Rows)
+			}
 		} else {
+			if r.Rows != nil {
+				t.Errorf("tool %q declares rows for a remote client but is decided item by item", tool.Name)
+			}
 			id := map[rules.TargetKind]string{
 				rules.TargetEntity: "entity_id", rules.TargetArea: "area_id",
 				rules.TargetLabel: "label_id", rules.TargetFloor: "floor_id",

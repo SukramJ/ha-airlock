@@ -30,6 +30,7 @@ state before, and whether the cut is right.
 - [0020 — Home Assistant's configuration files are read through a read-only mount, never written](0020-home-assistants-configuration-files-are-read-never-written.md) — decides R4: reads behind a floor and the config check; no file write
 - [0021 — The file floor after reading Home Assistant's YAML loader](0021-a-secrets-file-that-includes-stops-every-file-read.md) — supersedes 0020's decision 2 in part: names containing "secret", no read while a `secrets.yaml` holds a tag or is a link
 - [0022 — Log text and time series leave rebuilt and bounded; raw logs only for the local profile, through Core](0022-log-text-and-time-series-leave-rebuilt-and-bounded.md) — continues R0: history, statistics, Supervisor / host / App logs
+- [0023 — The remote profile is closed in code and opened by rules that name it](0023-the-remote-profile-is-closed-in-code-and-opened-by-rules-that-name-it.md) — phase 5: presence floor, one profile floor, rebuilt logbook rows; supersedes 0022's decision 6 in part
 
 Decisions without an ADR yet are recorded in
 [`CONCEPT.md`](https://github.com/SukramJ/ha-airlock/blob/main/CONCEPT.md) §3.

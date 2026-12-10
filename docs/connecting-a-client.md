@@ -67,6 +67,12 @@ A profile is a name the owner's rules can apply to (`docs/rules.md`). You
 assign it when you approve: `local` or `remote`. The rules a first start
 creates let every client read and diagnose, and nothing else.
 
+Some things no rule opens to a client of the `remote` profile: a system
+action, a read of Home Assistant's configuration files, a raw log, and
+any entity that tells where someone is — a device tracker, a person, a
+zone, a sensor of the proximity integration — named, listed, in its
+history or as the cause of a logbook entry (`docs/rules.md`, ADR 0023).
+
 The policy file `policy.json` of earlier versions is not read any more; if
 one is left in the App's configuration folder or data directory, the
 page says so above every view until you remove it.

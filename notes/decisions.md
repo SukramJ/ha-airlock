@@ -8,6 +8,10 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-10 | Remote profile PR 1 | D5 (b) as a key allow-list: a remote logbook entry is rebuilt from `when`, `entity_id`, `state` and the non-text `context_*` keys; an entry about no entity or naming presence is left out; `entity_ids` not required (Fable: free text in `message`/`source`/`context_*` names zones) | by default (recommendation) | [remote-profile-plan §6](./remote-profile-plan.md) |
+| 2026-12-10 | Remote profile PR 1 | D3 (c) built as domains `device_tracker`, `person`, `zone` plus platform `proximity` (Core has no `proximity` entity domain) | by default (recommendation) | [remote-profile-plan §6](./remote-profile-plan.md) |
+| 2026-12-10 | Remote profile PR 1 | The named presence floor sits in `Decide` (held behind the rules' deny) for every class, the listed one in `itemDecision`; pages decide through the same functions | by default (recommendation) | [remote-profile-plan §6](./remote-profile-plan.md) |
+| 2026-12-10 | Remote profile PR 1 | A Whole list without declared `Rows` is refused to remote before it runs (fail closed) | by default (recommendation) | [remote-profile-plan §6](./remote-profile-plan.md) |
 | 2026-12-10 | Remote profile plan | D1 (c): a remote client is decided only by rules naming `profile: remote` or the client; a rule without a client selector no longer applies to remote (closes remote grants of stored sets on upgrade, fail-closed) | owner chose | [remote-profile-plan §3](./remote-profile-plan.md) D1 |
 | 2026-12-10 | Remote profile plan | D6 (a): presence outside the floored domains (occupancy/presence binary_sensor, geocoded sensors) is left to the owner's rules, documented as a gap | owner chose | [remote-profile-plan §3](./remote-profile-plan.md) D6 |
 | 2026-12-10 | Remote profile plan | Next slice: ADR 0023, remote profile closed in code and opened by rules that name it; presence floor first (served today under the preset) | by default (recommendation) | [remote-profile-plan §3](./remote-profile-plan.md) §2 |

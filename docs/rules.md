@@ -227,11 +227,19 @@ is about while its `except` does not.
   it always waits for an approval, as a change of configuration does. A
   rule over it is about the whole system: its subject is `all`. See
   `docs/system-actions.md`.
-- A history read of a device tracker or a person (`history_read`) for a
-  client of the remote profile, whatever a rule says: the state of such
-  an entity is where someone was, and a week of it is a path. Its
-  coordinates leave no result in any case. For a local client your rules
-  decide.
+- An entity that tells where someone is, for a client of the remote
+  profile, whatever a rule says (ADR 0023): a device tracker, a person, a
+  zone (its state counts the persons in it, its attributes name them),
+  and a sensor of the proximity integration. A call that names one is
+  refused (`remote_profile`), its history and statistics included; a
+  list leaves it out, and `states_get` lists it as missing. The logbook
+  gives a remote client each entry rebuilt to the time, the entity, its
+  state and what caused it — no message, no name, no trigger text —
+  and leaves out an entry about no entity and one whose entity or cause
+  is such an entity. Coordinates leave no result in any case. For a
+  local client your rules decide. Presence that other entities carry —
+  an occupancy sensor, a geocoded sensor, a template that copies a
+  zone — is your rules' to hold back.
 - A raw log (`supervisor_log_read`, `app_log_read`) for a client of the
   remote profile, whatever a rule says: its lines are cleaned, but free
   text from every integration, App and the host cannot be proven clean.

@@ -126,3 +126,23 @@ been measured on 172.18.4.36 yet.
 | Person `source`, `gps_accuracy` | **unverified** |
 | Registry `created_at` in get | **unverified** |
 | Geocoded sensor, proximity shapes | **unverified** |
+
+## 6. PR 1 as built (2026-12-10)
+
+- **Fable read the logbook rows** at core `7cabde12812`
+  (`processor.py:382-417`, `:503-548`; `automation/logbook.py:38-49`;
+  `zone/trigger.py:184`; `logbook/services.py:29-36`): free text in
+  `message`, `source`, `name` and `context_message` / `context_source` /
+  `context_name` can name a zone; `context_entity_id` + `context_state`
+  carry a person's zone under a light's row. With `entity_ids`, Core
+  emits only those entities' rows and context rows feed `context_*`
+  only (`queries/entities.py:76-138`). Proximity has no entity domain,
+  only sensors of its platform (`proximity/__init__.py:121`,
+  `sensor.py:29-61`). Person: `person/entity.py:229`, `:257-273`.
+- **Built:** `profileFloor` (R3, R4, text, Whole without `Rows`);
+  `presence` (domains + platform `proximity`); the floor in `Decide`
+  (named, every class) and `itemDecision` (lists); `Shape.Rows` and the
+  gate's `rows` rebuild for the logbook. ADR 0023. Decisions in
+  `notes/decisions.md`.
+- **Still unverified:** the measurement of §4 PR 1 on the test
+  instance; the other logbook platforms' keys (none kept).
