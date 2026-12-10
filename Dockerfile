@@ -3,7 +3,7 @@
 #
 # One static binary in an image without a shell. The Supervisor builds this
 # file from the App directory and passes BUILD_VERSION.
-FROM golang:1.27.4-alpine AS builder
+FROM golang:1.27.5-alpine AS builder
 WORKDIR /src
 COPY go.mod go.sum ./
 COPY vendor ./vendor
