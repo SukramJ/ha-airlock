@@ -151,3 +151,31 @@ been measured on 172.18.4.36 yet.
   view's bare deny → PR 4. Citations ok. All with bite proofs.
 - **Still unverified:** the measurement of §4 PR 1 on the test
   instance. PR 3 shrinks to the presence keys of a remote result.
+
+## 7. PR 1 measured served (2026-12-10, test instance, App 0.73.0-dev)
+
+Rule set in force: "Read everything" (read, diagnose) for every client,
+as the first start's. Two OAuth clients, `local` and `remote`. Set-up:
+zone `zone.airlock_work` created (`zone/create`), a legacy tracker
+`device_tracker.airlock_probe` moved into it and out again with
+`device_tracker.see` (state `Airlock Work`, then `not_home`), and
+`input_boolean.ha_airlock_test` toggled.
+
+| Call | remote | local (control) |
+| --- | --- | --- |
+| `states_get` light, `zone.home`, `zone.airlock_work`, person, two trackers | the light only; five listed `missing`; audit `filtered`, omitted 5 | all six, with zone names, `persons`, `source` |
+| `logbook_events` tracker, zone, test helper | the helper's entry only, rebuilt (`context_*` of the call kept, no text); omitted 1 | the tracker's `not_home` entry and the helper's |
+| `logbook_events`, limit 50, no ids | 23 entries, none of a presence entity, no `message`/`source`; omitted 1 | 24, the tracker's among them |
+| `history_read` tracker | `remote_profile` ("tells where someone is") | `unregistered` (a legacy tracker has no registry entry, ADR 0022) |
+| `trace_list`, `system_log_list` | `remote_profile` | allowed |
+
+- **Negative control:** the same rule set and the same Home Assistant
+  give the local client every presence entity; only the profile
+  differs, so the floor is what leaves them out.
+- **Not performed:** the audit chain's verification. The page's audit
+  interface re-encodes the records, so their hashes cannot be
+  recomputed from it; `ha-airlock audit verify` needs the file in the
+  App's data directory.
+- **Left on the test instance:** `zone.airlock_work`,
+  `device_tracker.airlock_probe`, two OAuth clients of this run.
+- **Next:** PR 2 (D1, D2, D8).
