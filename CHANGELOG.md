@@ -8,6 +8,23 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- `supervisor_log_read` and `app_log_read` no longer pass on a quoted
+  value of a line Docker split (0.72.1-dev). Measured on the test
+  instance: Docker cuts a container's line at 16 KiB into two journal
+  entries, the Supervisor serves them as two lines, and a quoted value
+  over the cut was served in both halves. A line of at least 16 KiB is
+  now joined with the next before it is cleaned; one line more than
+  asked for is read, and the first line of a full window, which can be
+  the second half of such a line, is left out; a quote that is not
+  closed on its line is replaced to the end of the line (an apostrophe
+  inside or after a word opens none).
+- The audit record of a tool that cleans its own result
+  (`config_check`, `repairs_list_issues`, `system_log_list`, the log
+  tools) and of a read of a configuration file now counts what the tool
+  or the file read replaced, not only the gate's pass over the cleaned
+  result, which recorded `0 redactions` (0.72.1-dev). A tool that
+  declares it cleans and does not state how much is withheld.
+
 - `system_log_list` and `repairs_list_issues` no longer pass on what
   Core's texts quote of the configuration (0.69.1-dev). Measured on Core
   2026.12.0: an invalid entry of a YAML integration is logged with its

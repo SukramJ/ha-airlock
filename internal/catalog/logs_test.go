@@ -6,6 +6,7 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -63,7 +64,8 @@ func TestLogReadsSendTheDeclaredPathAndLines(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s %s: %v", c.tool, c.args, err)
 		}
-		want := catalog.Query{Key: "lines", Value: c.lines}
+		// One line more than served: the entry before the window.
+		want := catalog.Query{Key: "lines", Value: c.lines + 1}
 		if len(core.reads) != 1 || core.reads[0] != c.path || core.queries[0] != want {
 			t.Errorf("%s %s: read %v %+v, want %s %+v", c.tool, c.args, core.reads, core.queries, c.path, want)
 		}
@@ -95,7 +97,10 @@ func TestLogReadsRefuseWhatTheyDoNotReadBeforeAskingHomeAssistant(t *testing.T) 
 
 func TestLogReadCleansEveryLineAndDropsALineTheLimitCut(t *testing.T) {
 	t.Parallel()
-	body := "\x1b[31m2026-12-09 11:46:39.223+01:00 ERROR (MainThread) [homeassistant.config] Invalid config for 'template' at " +
+	// The answer went on past the limit, so the window is full: its first
+	// line is left out, as the entry before the window.
+	body := "  tail of an entry before\n" +
+		"\x1b[31m2026-12-09 11:46:39.223+01:00 ERROR (MainThread) [homeassistant.config] Invalid config for 'template' at " +
 		"configuration.yaml, line 12: expected str for dictionary value 'sensor->0->state', got 'hunter2-in-log'\x1b[0m\n" +
 		"2026-12-09 11:46:40.000+01:00 WARNING (MainThread) [homeassistant.components.rest.data] " +
 		"Error fetching data: https://api.example.com/v1/key-abc123?appid=secret42 failed\n" +
@@ -117,5 +122,37 @@ func TestLogReadCleansEveryLineAndDropsALineTheLimitCut(t *testing.T) {
 	}
 	if !strings.HasPrefix(out.Lines[0], "2026-12-09 11:46:39.223+01:00 ERROR (MainThread) [homeassistant.config] Invalid config for 'template'") {
 		t.Errorf("the record's head or where the error stands is lost: %q", out.Lines[0])
+	}
+}
+
+// A window that holds as many lines as were asked of the Supervisor
+// begins inside the log: its first line, which can be the second half of
+// an entry Docker split whose opening quote lies before the window
+// (notes/r0-diagnose-plan.md §5d), is left out, and with it a line it is
+// joined to. A shorter answer is the whole log, and every line is served.
+func TestLogReadLeavesOutTheEntryBeforeAFullWindow(t *testing.T) {
+	t.Parallel()
+	split := strings.Repeat("z", 16384)
+	for name, c := range []struct {
+		name, body string
+		lines      int
+		want       string
+	}{
+		{"full", "yyTAILSECRET\" after\none\ntwo\n", 2, "one|two"},
+		{"full, the first split", split + "\nTAILSECRET\" after\none\ntwo\n", 2, "one|two"},
+		// A split inside the window: the lines served are no more than
+		// asked for, and the first is left out all the same.
+		{"full, a split inside", "yyTAILSECRET\" after\n" + split + "\nw\none\n", 3, strings.Repeat("z", 2000) + "|one"},
+		{"the whole log", "one\ntwo\n", 2, "one|two"},
+		{"the whole log, shorter", "one\n", 5, "one"},
+	} {
+		core := &textCore{body: c.body}
+		out, err := readLogTool(t, "supervisor_log_read", core, fmt.Sprintf(`{"provider":"core","lines":%d}`, c.lines))
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got := strings.Join(out.Lines, "|"); got != c.want || out.Truncated {
+			t.Errorf("%d %s: %q (truncated %t), want %q", name, c.name, got, out.Truncated, c.want)
+		}
 	}
 }

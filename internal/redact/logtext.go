@@ -6,6 +6,7 @@ package redact
 import (
 	"regexp"
 	"strings"
+	"unicode"
 )
 
 // Core's log records quote what the owner configured. Measured on Core
@@ -73,8 +74,11 @@ var (
 	// collection is a Python repr of a mapping or a list, as far as its
 	// last closing bracket on the line.
 	collection = regexp.MustCompile(`\{.*\}|\[.*\]`)
-	// quoted is a text in single, double or back quotes.
-	quoted = regexp.MustCompile("'[^'\\n]*'|\"[^\"\\n]*\"|`[^`\\n]*`")
+	// stringPrefixes are the prefixes of a Python string literal, which
+	// open a quote although a letter stands before it (b'…').
+	// Lower case only: Python's repr writes them so, and "plan B's" is
+	// English.
+	stringPrefixes = map[string]bool{"b": true, "r": true, "u": true, "f": true, "br": true, "rb": true, "fr": true, "rf": true}
 	// entityID is kept inside quotes: it names, and a rule decides it.
 	entityID = regexp.MustCompile(`^[a-z_][a-z0-9_]*\.[a-z0-9_]+$`)
 	// gotTail is the repr after ", got " (config.py:502) or ". Got "
@@ -165,13 +169,7 @@ func freeText(line string) (clean string, redactions int) {
 		count++
 		return Mark
 	})
-	line = quoted.ReplaceAllStringFunc(line, func(m string) string {
-		if entityID.MatchString(m[1 : len(m)-1]) {
-			return m
-		}
-		count++
-		return Mark
-	})
+	line = quotes(line, &count)
 	line = logURL.ReplaceAllStringFunc(line, func(m string) string {
 		p := logURL.FindStringSubmatch(m)
 		scheme, user, host, rest := p[1], p[2], p[3], p[4]
@@ -201,6 +199,61 @@ func freeText(line string) (clean string, redactions int) {
 	}
 	clean, n := String(line)
 	return clean, count + n
+}
+
+// quotes replaces a text in single, double or back quotes, other than an
+// entity id, and counts it. A quote that is not closed on its line opens a
+// value that goes on past it, cut by Docker (redact.LogLines joins what it
+// can) or by the window, or written over several lines: from it to the end
+// of the line is replaced. An apostrophe inside or after a word (can't,
+// users') opens nothing, unless the next single quote follows with no
+// space between (key'…'x, -p'…'): an apostrophe's text runs on to the
+// next word. A Python string's prefix as its repr writes it (b'…') opens
+// a quote.
+func quotes(line string, count *int) string {
+	var b strings.Builder
+	for i := 0; i < len(line); {
+		q := line[i]
+		if q != '\'' && q != '"' && q != '`' {
+			b.WriteByte(q)
+			i++
+			continue
+		}
+		end := strings.IndexByte(line[i+1:], q)
+		if q == '\'' && !opensQuote(line[:i]) && (end < 0 || strings.ContainsFunc(line[i+1:i+1+end], unicode.IsSpace)) {
+			// An apostrophe (don't 'x'), not a quote.
+			b.WriteByte(q)
+			i++
+			continue
+		}
+		if end >= 0 {
+			inner := line[i+1 : i+1+end]
+			if entityID.MatchString(inner) {
+				b.WriteString(line[i : i+2+end])
+			} else {
+				b.WriteString(Mark)
+				*count++
+			}
+			i += end + 2
+			continue
+		}
+		b.WriteString(Mark)
+		*count++
+		break
+	}
+	return b.String()
+}
+
+// opensQuote says whether a single quote after before opens a quote: no
+// word stands before it, or a Python string's prefix does.
+func opensQuote(before string) bool {
+	word := before[len(strings.TrimRightFunc(before, inWord)):]
+	return word == "" || stringPrefixes[word]
+}
+
+// inWord says whether r belongs to a word.
+func inWord(r rune) bool {
+	return r == '_' || unicode.IsLetter(r) || unicode.IsDigit(r)
 }
 
 // cutPath replaces a URL's path and query, keeping a bare slash and the

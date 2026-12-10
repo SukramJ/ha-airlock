@@ -430,7 +430,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	if withheld != nil {
 		return *withheld
 	}
-	outcome := finish(result, entry)
+	outcome := finishCleaned(tool, result, entry)
 	if note != "" {
 		entry.Result += "; " + note
 	}
@@ -1063,9 +1063,39 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(slices.Compact(a), slices.Compact(b))
 }
 
+// cleaned is the count a tool that cleans its own result states in it
+// (catalog.Tool.Cleans); stated is false where a tool that declares it
+// states none.
+func cleaned(tool *catalog.Tool, result json.RawMessage) (own int, stated bool) {
+	if !tool.Cleans {
+		return 0, true
+	}
+	var out struct {
+		Redactions *int `json:"redactions"`
+	}
+	if err := json.Unmarshal(result, &out); err != nil || out.Redactions == nil || *out.Redactions < 0 {
+		return 0, false
+	}
+	return *out.Redactions, true
+}
+
+// finishCleaned is finish for a tool that may clean its own result: the
+// count it states is recorded with the gate's, and a result that declares
+// cleaning and states no count is withheld. A tool that declares Cleans
+// reads about no listed subject, so no filter has reshaped its result.
+func finishCleaned(tool *catalog.Tool, result json.RawMessage, entry *audit.Entry) Outcome {
+	own, stated := cleaned(tool, result)
+	if !stated {
+		entry.Result = "error: the tool does not state what it cleaned"
+		return Outcome{Allowed: true, Message: "the result does not state what was cleaned of it and was withheld"}
+	}
+	return finish(result, own, entry)
+}
+
 // finish redacts a tool's result, wraps it for the client and notes it in
-// the audit entry.
-func finish(result json.RawMessage, entry *audit.Entry) Outcome {
+// the audit entry, with the parts the tool replaced itself (own) counted
+// in its redactions.
+func finish(result json.RawMessage, own int, entry *audit.Entry) Outcome {
 	clean, redactions, err := redact.JSON(result)
 	if err != nil {
 		entry.Result = "error: the result could not be redacted and was withheld"
@@ -1080,7 +1110,7 @@ func finish(result json.RawMessage, entry *audit.Entry) Outcome {
 		return Outcome{Allowed: true, Message: "the result could not be encoded"}
 	}
 	sum := sha256.Sum256(clean)
-	entry.Result = fmt.Sprintf("ok: %d bytes, %d redactions, sha256 %s", len(clean), redactions, hex.EncodeToString(sum[:]))
+	entry.Result = fmt.Sprintf("ok: %d bytes, %d redactions, sha256 %s", len(clean), own+redactions, hex.EncodeToString(sum[:]))
 	return Outcome{Allowed: true, Output: output}
 }
 
@@ -1344,7 +1374,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		entry.Result += "; change " + recorded.ID
 		return outcome
 	}
-	outcome := finish(result, entry)
+	outcome := finish(result, 0, entry)
 	entry.Result += note + "; change " + recorded.ID
 	return outcome
 }
@@ -1410,7 +1440,7 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 		entry.Result = "error: the result could not be encoded; change " + id
 		return Outcome{Allowed: true, Message: "the change was written, but the answer could not be encoded"}
 	}
-	outcome := finish(result, entry)
+	outcome := finish(result, 0, entry)
 	if lost {
 		entry.Event, entry.Result = audit.EventOutcomeUnknown, "unknown: "+reason+note+"; change "+id
 		return outcome

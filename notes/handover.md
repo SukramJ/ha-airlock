@@ -3,6 +3,22 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-10 — Log split fix (0.72.1-dev)
+
+- **Built (plan §5e):** a line of at least 16 384 bytes is joined with
+  the next before cleaning (`redact.entries`); the log tools ask
+  `lines+1` and `redact.LogTail` leaves out the window's first line
+  (its rest strict where it was a record head); an unclosed quote is
+  replaced to the line's end, an apostrophe opens none;
+  `catalog.Tool.Cleans` carries a tool's own count into the audit (R4:
+  the files' counts). Bite proofs run; Fable hunt: 1 medium, 1 low
+  taken, rest recorded.
+- **Decided by default:** four lines in `notes/decisions.md`.
+- **Next:** after merge, measure served on the test instance (the 20 KiB
+  `m16.probe` record of §5d: no `TAILSECRET`; audit `N redactions`
+  equals the result's); then the next slice from `CONCEPT.md` §10.
+  Fresh session.
+
 ## 2026-12-10 — R0 diagnose PR 5 measured served; a leak found
 
 - **Measured (test instance, App 0.72.0-dev, plan §5d):** both log tools

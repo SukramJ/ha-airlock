@@ -43,17 +43,68 @@ var (
 // record end one whose logger the window left out, a strict logger's
 // traceback perhaps, and are cleaned strictly. A line longer than most bytes is cut there, after it is cleaned:
 // a cut before could leave the first half of a quoted value that no rule
-// then sees as quoted.
+// then sees as quoted. For the same reason a line Docker split is joined
+// again first (see dockerSplit).
 func LogLines(text string, most int) (lines []string, redactions int) {
-	text = strings.TrimSuffix(strings.ToValidUTF8(text, "�"), "\n")
-	if text == "" {
+	return logLines(entries(text), most, false)
+}
+
+// LogTail is LogLines for the newest lines of a longer log: its first
+// entry may continue one that lies before the window, the second half of a
+// quoted value whose opening quote is not there. The first line is left
+// out, and with it what is joined to it. Where that line is a record's
+// head, the lines that follow it until the next record are cleaned
+// strictly, as the rest of a record whose logger the window left out.
+func LogTail(text string, most int) (lines []string, redactions int) {
+	raw := entries(text)
+	if len(raw) == 0 {
 		return []string{}, 0
 	}
-	raw := strings.Split(text, "\n")
+	head := recordHeader.MatchString(withoutControls(terminalSequence.ReplaceAllString(raw[0], "")))
+	return logLines(raw[1:], most, head)
+}
+
+// dockerSplit is the length at which Docker cuts a container's line into
+// partial entries of the journal; the Supervisor serves each entry as a
+// line of its own and does not join them
+// (supervisor/utils/systemd_journal.py:43-48, :98-132 @0097bc7). Measured
+// (notes/r0-diagnose-plan.md §5d): a record of 20 KiB reaches Core's view
+// as a line of exactly 16 384 bytes, its colour counted, and the rest; a
+// character cut there arrives as U+FFFD, and the first line grows to
+// 16 386 bytes. So a line of at least this many bytes, as read, is joined
+// with the next.
+const dockerSplit = 16 << 10
+
+// entries splits a raw log into its lines, each line Docker split joined
+// with what follows it, invalid UTF-8 replaced.
+func entries(text string) []string {
+	text = strings.TrimSuffix(strings.ToValidUTF8(text, "�"), "\n")
+	if text == "" {
+		return nil
+	}
+	var raw []string
+	joining := false
+	for line := range strings.SplitSeq(text, "\n") {
+		if joining {
+			raw[len(raw)-1] += line
+		} else {
+			raw = append(raw, line)
+		}
+		joining = len(line) >= dockerSplit
+	}
+	return raw
+}
+
+// logLines cleans the lines of a raw log, as LogLines says; inRecords
+// says the log holds records where the lines left do not show it.
+func logLines(raw []string, most int, inRecords bool) (lines []string, redactions int) {
+	if len(raw) == 0 {
+		return []string{}, 0
+	}
 	for i, line := range raw {
 		raw[i] = withoutControls(terminalSequence.ReplaceAllString(line, ""))
 	}
-	inRecords := slices.ContainsFunc(raw, recordHeader.MatchString)
+	inRecords = inRecords || slices.ContainsFunc(raw, recordHeader.MatchString)
 	lines = make([]string, 0, len(raw))
 	for start := 0; start < len(raw); {
 		end := start + 1

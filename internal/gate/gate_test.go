@@ -804,6 +804,42 @@ func TestToolErrorIsRedactedReturnedAndRecorded(t *testing.T) {
 	}
 }
 
+// A tool that cleans its own result (catalog.Tool.Cleans) has the parts it
+// replaced counted in the audit with the gate's own; a result that does
+// not state them is withheld, and one of a tool that does not declare it
+// is not read for them.
+func TestTheAuditCountsWhatAToolCleanedItself(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		cleans bool
+		result string
+		want   string
+	}{
+		"stated":                 {true, `{"redactions":7,"password":"` + secretInResult + `"}`, "8 redactions"},
+		"not stated":             {true, `{"lines":[]}`, "error: the tool does not state what it cleaned"},
+		"negative":               {true, `{"redactions":-1}`, "error: the tool does not state what it cleaned"},
+		"not declared, not read": {false, `{"redactions":7}`, "0 redactions"},
+	} {
+		tool := catalog.Tool{
+			Name: "cleaning", Tier: catalog.R0, Class: rules.Diagnose, Subjects: catalog.Subjects{Source: catalog.SourceNone},
+			Cleans: c.cleans,
+			Handler: func(context.Context, catalog.Core, json.RawMessage) (json.RawMessage, error) {
+				return json.RawMessage(c.result), nil
+			},
+		}
+		f := newFixture(t, defaultRules(), tool)
+		out, err := f.gate.Call(context.Background(), localClient, "cleaning", nil)
+		if err != nil {
+			t.Fatalf("%s: call: %v", name, err)
+		}
+		records := f.records(t)
+		result, _ := records[len(records)-1]["result"].(string)
+		if !strings.Contains(result, c.want) || (strings.HasPrefix(c.want, "error") != (out.Output == nil)) {
+			t.Errorf("%s: recorded %q, output %s, want %q", name, result, out.Output, c.want)
+		}
+	}
+}
+
 func TestResultThatCannotBeRedactedIsWithheld(t *testing.T) {
 	t.Parallel()
 	broken := catalog.Tool{

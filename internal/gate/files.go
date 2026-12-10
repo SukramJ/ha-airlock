@@ -172,7 +172,11 @@ func (g *Gate) readFiles(ctx context.Context, tool *catalog.Tool, args json.RawM
 		entry.Result = "error: " + message
 		return Outcome{Allowed: true, Message: message}
 	}
-	outcome := finish(result, entry)
+	own := 0
+	for _, f := range files.files() {
+		own += f.Redactions
+	}
+	outcome := finish(result, own, entry)
 	if outcome.Output != nil {
 		entry.Files = files.files()
 	}

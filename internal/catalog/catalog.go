@@ -186,6 +186,13 @@ type Tool struct {
 	// ReadFiles runs a tool of R4, which has it and no Handler; no other
 	// tool has it.
 	ReadFiles FilesHandler
+	// Cleans says that the Handler cleans what it read itself, before the
+	// gate's own redaction, and states how many parts it replaced in its
+	// result's top-level integer "redactions". The gate records that count
+	// in the audit with its own, and withholds a result that does not
+	// state it. A tool of R4 does not declare it: the gate counts what its
+	// Files redacted.
+	Cleans bool
 	// Act states what a call would do. Every tool above R0 has it, and no
 	// tool of R0: a tool that changes something says what, to the gate and
 	// to the owner. It is given the facts the tool Reads, as the gate read
