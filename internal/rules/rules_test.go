@@ -390,7 +390,10 @@ func TestRulesApplyToTheirClientsAndOnlyWhenEnabled(t *testing.T) {
 		caller  rules.Caller
 		want    rules.Effect
 	}{
-		{"all clients", rules.Clients{}, true, remote, rules.Allow},
+		{"all clients, a local one", rules.Clients{}, true, local, rules.Allow},
+		{"all clients, a remote one", rules.Clients{}, true, remote, rules.Deny},
+		{"all clients, a caller without a profile", rules.Clients{}, true, rules.Caller{Client: "client-c"}, rules.Deny},
+		{"the remote profile", rules.Clients{Profile: rules.ProfileRemote}, true, remote, rules.Allow},
 		{"disabled", rules.Clients{}, false, local, rules.Deny},
 		{"its profile", rules.Clients{Profile: rules.ProfileLocal}, true, local, rules.Allow},
 		{"another profile", rules.Clients{Profile: rules.ProfileLocal}, true, remote, rules.Deny},
@@ -623,5 +626,42 @@ func TestReadableNeedsAnEnabledAllowForTheCallerAndClass(t *testing.T) {
 				t.Fatalf("Readable = %+v, want %s by %v", d, tc.want, tc.deciding)
 			}
 		})
+	}
+}
+
+// A rule without clients opens to the local profile only, but its denial
+// binds every caller (ADR 0023, decision 7): a remote client opened by a
+// rule that names it is still held by a denial for every client, for a
+// named target, for a list that cannot be filtered and for one that can.
+func TestADenialWithoutClientsBindsARemoteClient(t *testing.T) {
+	t.Parallel()
+	remote := rules.Caller{Profile: rules.ProfileRemote, Client: "client-r"}
+	unknown := rules.Caller{Client: "client-u"}
+	set := []rules.Rule{{
+		ID: "remote-reads", Name: "r", Enabled: true, Clients: rules.Clients{Profile: rules.ProfileRemote},
+		Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Read, rules.Control}, Effect: rules.Allow,
+	}, {
+		ID: "deny-heater", Name: "d", Enabled: true, Subject: rules.Selector{Entities: []string{"switch.heater"}},
+		Classes: []rules.Class{rules.Read, rules.Control}, Effect: rules.Deny,
+	}, {
+		ID: "ask-all", Name: "a", Enabled: true, Subject: rules.Selector{All: true},
+		Classes: []rules.Class{rules.Control}, Effect: rules.Ask,
+	}}
+	for _, class := range []rules.Class{rules.Read, rules.Control} {
+		if got := rules.Decide(set, remote, class, []rules.Target{entity("switch.heater", "")}); got.Effect != rules.Deny ||
+			!slices.Equal(got.Deciding, []string{"deny-heater"}) {
+			t.Errorf("%s of the denied switch for a remote client = %+v, want deny by deny-heater", class, got)
+		}
+	}
+	// An ask without clients opens to the local profile only: it does not
+	// raise the remote client's allow.
+	if got := rules.Decide(set, remote, rules.Control, []rules.Target{entity("switch.fan", "")}); got.Effect != rules.Allow {
+		t.Errorf("control of another switch for a remote client = %+v, want allow by remote-reads alone", got)
+	}
+	if got := rules.Unfiltered(set, remote, rules.Read); got.Effect != rules.Deny || !slices.Equal(got.Deciding, []string{"deny-heater"}) {
+		t.Errorf("an unfiltered list for a remote client = %+v, want deny by deny-heater", got)
+	}
+	if got := rules.Decide(set, unknown, rules.Read, []rules.Target{entity("switch.heater", "")}); got.Effect != rules.Deny || got.NoMatch {
+		t.Errorf("a caller without a profile = %+v, want deny by deny-heater", got)
 	}
 }

@@ -130,7 +130,7 @@ func TestRemoteClientReadsNoPresenceHistory(t *testing.T) {
 				historyEntry("device_tracker.phone", "") + "," + historyEntry("person.owner", "") + "]"
 			r.home.CoreResults["history/history_during_period"] = `{}`
 			r.home.Mu.Unlock()
-			r.setRules(t, readEverything)
+			r.setRules(t, readEverything, readEverythingRemote)
 			accessToken := r.authorize(t, c.profile)
 
 			from := start

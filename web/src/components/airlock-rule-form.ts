@@ -207,7 +207,10 @@ export class AirlockRuleForm extends LitElement {
 
   private renderWhom(rule: rt.JsonObject) {
     const w = rt.whom(rule);
-    const profiles = [...new Set(this.clients.map((c) => c.profile))];
+    // Both profiles are offered whether or not a client of each is approved
+    // yet: a rule for the remote profile is the only way to open anything
+    // to it (ADR 0023, D1).
+    const profiles = ["local", "remote"];
     const ids = [...new Map(this.clients.map((c) => [c.id, c.name])).entries()];
     return html`<fieldset>
       <legend>${t("rules.form.whom")}</legend>
@@ -217,7 +220,7 @@ export class AirlockRuleForm extends LitElement {
         </button>
         <button
           aria-pressed=${w.kind === "profile"}
-          @click=${() => this.setWhom({ kind: "profile", profile: w.kind === "profile" ? w.profile : (profiles[0] ?? "local") })}
+          @click=${() => this.setWhom({ kind: "profile", profile: w.kind === "profile" ? w.profile : "local" })}
         >
           ${t("rules.form.whom.profile")}
         </button>

@@ -48,7 +48,10 @@ Assistant App: one container beside Core.
   is written); `docs/tools.md` is generated
   from it. Every call is decided by the owner's rules over Home
   Assistant's selectors (ADR 0007): the strictest effect wins, no match
-  denies, ha-airlock's own App is opened by no rule. R1 waits for an
+  denies, ha-airlock's own App is opened by no rule. A client of the
+  remote profile is decided only by rules that name it, and never
+  reaches R2, R3, R4, a raw log, presence or the control of what the
+  lock minimum guards (ADR 0023). R1 waits for an
   approval in the sidebar page where a rule says `ask` (ADR 0005). R2
   never runs without an approval and is recorded in the journal of
   changes first (ADR 0006). A list holds only what the rules allow (ADR 0007, step 5). The sidebar page

@@ -179,3 +179,36 @@ zone `zone.airlock_work` created (`zone/create`), a legacy tracker
 - **Left on the test instance:** `zone.airlock_work`,
   `device_tracker.airlock_probe`, two OAuth clients of this run.
 - **Next:** PR 2 (D1, D2, D8).
+
+## 8. PR 2 as built (2026-12-10, 0.74.0-dev)
+
+- **D1:** `rules.Clients.applies` returns `to.Profile == ProfileLocal`
+  for empty clients. Tests that read as remote under "Read everything"
+  now add `readEverythingRemote` (`cmd/ha-airlock/serve_test.go`).
+- **D2:** `profileFloor` case `tool.Tier == catalog.R2`; `classFloor`
+  at the head of `gate.Decide` (configure, system, files classes).
+- **D8:** `Decide` holds `remote_profile` for a non-local control of a
+  `rules.Guarded` entity, behind the rules' deny.
+- **Page:** "every local application", both profiles offered in the
+  rule form, presets' descriptions, generic `stop.remote_profile`.
+- **Docs:** `docs/rules.md` (Whom a rule applies to; What no rule
+  opens), `docs/connecting-a-client.md`, `CONCEPT.md` §4, ADR 0023
+  decisions 7–9, `CLAUDE.md` state.
+- **Guards** (four bites run, each red, restored green):
+  `TestThePresetOpensNothingToARemoteClient`,
+  `TestARemoteClientIsRefusedR2WhateverTheRules`,
+  `TestRemoteControlOfAGarageIsRefused`, the remote cases of
+  `TestServedInForceDecidesAsTheGateDoes`.
+- **Fable hunt:** high — D1 as first built kept a `deny` without
+  clients from remote, so a stored "deny for all" stopped holding a
+  remote client opened by its own rule; fixed test-first (`applies`
+  takes the bound effect; deny binds every caller). Medium —
+  `classFloor`'s system and files cases dead: cut to `configure:*`.
+  Lows: hold behind the rules' deny now pinned; order before
+  `forwards` left. Stale "every client" in older tests' names and
+  ADR 0007:62 (landed, amended by ADR 0023 decision 7) left.
+- **Decided by default:** eight lines in `notes/decisions.md`.
+- **Still to measure** (§4 PR 2): under the preset a remote grant is
+  refused every tool with a `deny` record; with a `profile: remote`
+  rule for `light`, `states_get` on the light is served;
+  `input_boolean.ha_airlock_test` toggles under `ask` for remote.
