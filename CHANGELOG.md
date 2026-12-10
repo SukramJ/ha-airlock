@@ -1086,6 +1086,7 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- Go 1.27.5 (`go.mod`, the workflows and the Docker build image).
 - The connection the gate hands a tool can read a text answer, for the
   Supervisor, host and App logs to come (ADR 0022, decision 11;
   0.71.0-dev). Only the four log paths of Core's Supervisor view are
