@@ -3,6 +3,19 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-10 — Remote profile PR 3 built (0.75.0-dev)
+
+- **Built (#267):** ADR 0023 decision 10 — a result for every profile
+  but `local` loses twelve whole-named presence keys
+  (`redact.PresenceKeys`, `withheldKeys` in the gate). Guard
+  `TestRemoteResultCarriesNoPresenceKey`, two bites. Fable plan and
+  diff read: no bypass, three lows taken ([plan §10](./remote-profile-plan.md)).
+- **Decided by default:** one line in `notes/decisions.md`.
+- **Next:** after the merge, measure served (plan §10): one sensor with
+  `origin`/`in_zones` attributes on the test instance (`POST
+  /api/states`), `states_get` as remote and local side by side, the
+  audit's count. Then PR 4 (page D10, D9, close-out). Fresh session.
+
 ## 2026-12-10 — Remote profile PR 2 measured served (0.74.0-dev)
 
 - **Measured (test instance, plan §9):** under rules without `clients`
