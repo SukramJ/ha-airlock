@@ -181,3 +181,59 @@ Admin token over the WebSocket (`.measure/ws`); nothing of ha-airlock involved.
   left open). Unverified: Docker's 16 KiB line split.
 - **Not measured served yet** on the test instance (after merge, as
   PR 3).
+
+## 5d. PR 5 measured served (2026-12-10)
+
+Test instance, App 0.72.0-dev (updated from 0.70.0-dev through the
+store), Core's log over `system_log.write` with the admin token, the
+tools over `.measure/m10` (OAuth client per profile), rules as found
+("Read everything": `read`, `diagnose` over all).
+
+- **Local profile, served.** `supervisor_log_read` `core`, `supervisor`,
+  `host` and `app_log_read` for `core_mosquitto` and `a0d7b954_ssh`
+  answer; `lines` 500 on `core` hits the 256 KiB limit (362 lines,
+  `truncated: true`), `supervisor` and `host` 500 lines. `lines` 501:
+  refused by the bounds (`allow`, then `error: lines must be between 1
+  and 500`). Quoted and bracketed values replaced, as designed: also a
+  PID (`systemd[redacted]`), a `msg="…"` of dockerd, the add-on name
+  in the Supervisor's lines. LAN addresses (`172.18.4.26`, `.36`) stay
+  in the host journal, as ADR 0022 decision 8 states (local only).
+- **Own App and `self`.** `app_log_read` `816cd011_ha_airlock`:
+  audit `own_app`; `self`: `invalid_arguments`.
+- **Remote profile, served.** A client approved with profile `remote`:
+  both tools refused before the rules (audit `remote_profile`, "a raw
+  log is open to a client of the local profile only"); control:
+  `app_list` on the same client served (`filtered`).
+- **Docker's 16 KiB split: measured, and a leak.** A Core record with a
+  20 KiB message (`note "x…xTAILSECRET" after`) reaches Core's view as
+  two lines: the first exactly 16 384 bytes, counted with its colour
+  prefix `ESC[33m`, the second the rest without a record head. The
+  Supervisor formats each journal entry as a line and does not join
+  Docker's partial entries (`supervisor/utils/systemd_journal.py:43-48`,
+  `:98-132` @`0097bc7`). Served: neither half closes its quote, so
+  `quoted` (`internal/redact/logtext.go:77`) matches neither; the first
+  half is served up to the 2000-byte cut, the second whole with
+  `TAILSECRET"`. Control: the same logger with `note "SHORTSECRET"`
+  in one line is served as `note [redacted]`. A split inside a
+  multi-byte character: the broken bytes reach the reader as U+FFFD,
+  the first line is 16 386 bytes, the second starts with `��`; so a
+  join keyed on the length must read "at least 16 384 raw bytes", not
+  "exactly". Also measured: a single line with an unclosed quote
+  (`note "y…yOPENSECRET after`, 1.6 KiB, no split) is served unchanged
+  — the quote rule needs both quotes on one line. Not measured: the
+  split in an App's log and in the host journal (verbose format, a
+  prefix before the message); `gotTail` over a split.
+- **Audit undercount, pre-existing.** The audit's `N redactions` is the
+  gate's own pass (`internal/gate/gate.go:1069-1083`); the log tools'
+  cleaning (`redactions` 50–552 in the result) is recorded as
+  `0 redactions`. The same holds for every tool that cleans inside
+  itself (`config_check.go`, `files.go`, `repairs.go`).
+- **Measurement left behind:** four `m16.probe` warnings in Core's log
+  of the test instance; two OAuth clients (local, remote) on its App.
+
+Next (a fix slice, test-first, security path): join a line of at least
+16 384 raw bytes with the next before cleaning (Core, Supervisor, App
+logs), so the quote closes in one line; decide whether an unclosed
+quote is cleaned to the end of its line (apostrophes in English text
+would then cost the rest of a line); carry a tool's own redaction count
+into the audit record.
