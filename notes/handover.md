@@ -3,6 +3,22 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-10 — Remote profile PR 1 merged and measured (0.73.0-dev)
+
+- **Built (#262):** ADR 0023; `profileFloor` (R3, R4, raw logs,
+  `LocalOnly`, a Whole list without `Rows`); presence (tracker, person,
+  zone, proximity platform) refused when named, left out of lists; the
+  logbook rebuilt for remote and cut after the floor; `trace_list`,
+  `system_log_list`, `repairs_list_issues` local only. Fable read and
+  hunt; twelve bites.
+- **Measured served** (plan §7): remote gets no presence and no text;
+  local control gets it. Chain verification not performed (the page's
+  API re-encodes records).
+- **Decided by default:** six lines in `notes/decisions.md`.
+- **Next:** PR 2 (D1 remote only by naming rules, D2 R2 floor, D8
+  sensitive R1 floor; plan §4), security path, coordinator implements.
+  PR 3 shrinks to the presence keys of a remote result. Fresh session.
+
 ## 2026-12-10 — Remote profile slice planned
 
 - **Planned (Fable):** ADR 0023, the remote profile closed in code and
