@@ -340,6 +340,12 @@ deleted afterwards.
   own. Measurement for D9 dropped.
 - **Close-out:** CONCEPT §9's stale bullet on the remote listener
   removed; §10 phase 5 marked built.
+- **Fable read of the diff:** no high, no medium; gate decisions
+  unchanged, `LocalOnly` equals the classes the gate floors. Two lows
+  kept as stated: the mark is one-directional (marked ⇒ refused every
+  call; unmarked does not prove a call is served, as a named rule's
+  subject or an unnamed deny may still refuse), and the rule form's note
+  covers a rule naming the profile, not one naming a client.
 - **To measure** (test instance, 0.76.0-dev): headless page — the
   approval form's note with `remote` chosen; a remote grant marked under
   the test instance's rules and unmarked under a `profile: remote` rule;
