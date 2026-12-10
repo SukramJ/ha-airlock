@@ -3,6 +3,18 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-10 — Remote profile PR 4 built (0.76.0-dev)
+
+- **Built:** D10 — the page states what remote never reaches (approval
+  form, unopened remote grant marked, rule-form note on closed classes);
+  the floor's audit result names the floor. Close-out of CONCEPT
+  ([plan §12](./remote-profile-plan.md)).
+- **Decided by default:** four lines in `notes/decisions.md`, among them
+  D9 left open (a `created_at` cut misses a recreated helper; needs an
+  ADR of its own) and the in-force cause for a presence item.
+- **Next:** measure PR 4 served (plan §12, headless page). Then the
+  remote profile slice is done; open: D9 ADR, item cause. Fresh session.
+
 ## 2026-12-10 — Remote profile PR 3 measured served (0.75.0-dev)
 
 - **Measured (test instance, plan §11):** `states_get` on one sensor

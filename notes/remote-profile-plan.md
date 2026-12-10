@@ -315,3 +315,32 @@ deleted afterwards.
   chain's verification (as §7).
 - **Left on the test instance:** two OAuth clients of this run.
 - **Next:** PR 4 (page D10, D9, close-out).
+
+## 12. PR 4 as built (2026-12-10, 0.76.0-dev)
+
+- **D10 built:** the approval form states what remote never reaches when
+  `remote` is chosen; the list of approved applications marks a remote
+  grant no rule in force opens (`unopened`, from `rules.Opens` over the
+  rule set in force); the rule form notes a rule naming `remote` with a
+  class closed to it (`local_only` from `rules.Class.LocalOnly`). The
+  profile floor's audit result names the floor; the decision stays
+  `remote_profile` (`notes/decisions.md`).
+- **Guards:** `TestThePageMarksARemoteGrantNoRuleOpensTo`
+  (`cmd/ha-airlock`), bite the mark set false: red ("under rules for
+  every client: map[local:false remote:false]"), restored green.
+  `TestOpensCounts…` (`internal/rules`); the floors' results asserted in
+  the existing remote tests.
+- **D9 not built** (Fable read at core `7cabde12812`, lines in ADR 0023
+  Open): `config/entity_registry/get` carries `created_at` as float
+  seconds, but a helper deleted and created again under the same name
+  gets its deleted entry back with the old `created_at`; migrated
+  entries have the epoch; the history's start state and the statistics'
+  realigned periods, `change` and `sum` reach before a cut start. A
+  sound cut needs ha-airlock's own record of removals: an ADR of its
+  own. Measurement for D9 dropped.
+- **Close-out:** CONCEPT §9's stale bullet on the remote listener
+  removed; §10 phase 5 marked built.
+- **To measure** (test instance, 0.76.0-dev): headless page — the
+  approval form's note with `remote` chosen; a remote grant marked under
+  the test instance's rules and unmarked under a `profile: remote` rule;
+  the rule form's note. A floor's audit result named.

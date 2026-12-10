@@ -81,6 +81,11 @@ proximity integration — named, listed, in its history or as the cause of
 a logbook entry; in every other result the keys that state where someone
 is are redacted (`docs/rules.md`, ADR 0023).
 
+The page says so where it matters: the approval form states it when you
+choose `remote`, and the list of approved applications marks a grant of
+the `remote` profile that no rule in force opens anything to — every
+call it makes is refused until you add one.
+
 The policy file `policy.json` of earlier versions is not read any more; if
 one is left in the App's configuration folder or data directory, the
 page says so above every view until you remove it.

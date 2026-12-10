@@ -55,7 +55,7 @@ func TestAWholeListWithoutRowsIsRefusedToARemoteClientBeforeItRuns(t *testing.T)
 		t.Errorf("the undeclared list for a remote client = %s (%s), ran %d; want it refused before it runs", out.Output, out.Message, ran.Load())
 	}
 	r := f.records(t)
-	if last := r[len(r)-1]; last["decision"] != "remote_profile" || last["result"] != "refused" {
+	if last := r[len(r)-1]; last["decision"] != "remote_profile" || last["result"] != "refused: a list whose items cannot be told apart from where someone is" {
 		t.Errorf("record = %v", last)
 	}
 }

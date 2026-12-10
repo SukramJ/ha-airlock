@@ -405,9 +405,6 @@ Assistant OS / Supervised).
   for an admin viewer; the panel itself was not looked at.
 - The payload of the notification-action event. The companion app builds
   it, and its source was not read.
-- Which authorization server the remote listener uses. The SDK does not
-  provide one, and the specification revision in force was read only as a
-  draft page.
 
 ## 10. Phases
 
@@ -421,3 +418,5 @@ Assistant OS / Supervised).
 3. **R2** with snapshot and undo.
 4. **R3**, then **R4**.
 5. The **remote profile** opened up for use from outside the home, last.
+   Built: one listener and its authorization server (ADR 0004), closed in
+   code and opened by rules that name it (ADR 0023).

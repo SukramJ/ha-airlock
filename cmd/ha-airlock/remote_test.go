@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"net/http"
 	"strings"
 	"testing"
 
@@ -104,7 +105,7 @@ func TestARemoteClientIsRefusedR2WhateverTheRules(t *testing.T) {
 	if !isError || len(r.approvals(t)) != 0 || commandsSent(r) != sent {
 		t.Fatalf("remote: isError %t, waiting %d, Home Assistant asked %t: %s", isError, len(r.approvals(t)), commandsSent(r) != sent, text)
 	}
-	if decision, _, result := r.lastRecord(t, "input_boolean_create"); decision != "remote_profile" || result != "refused" {
+	if decision, _, result := r.lastRecord(t, "input_boolean_create"); decision != "remote_profile" || result != "refused: a change of configuration" {
 		t.Fatalf("remote recorded %q, %q", decision, result)
 	}
 
@@ -160,5 +161,42 @@ func TestRemoteControlOfAGarageIsRefused(t *testing.T) {
 				t.Fatalf("control: the local garage does not wait (waiting %d): %s", len(r.approvals(t)), text)
 			}
 		})
+	}
+}
+
+// The page marks a remote grant that no rule in force opens anything to,
+// read from the rule store the server runs on: under rules written for
+// every client it is refused every call, and the mark goes when a rule
+// names its profile. A local grant is never marked (ADR 0023, decision 7).
+func TestThePageMarksARemoteGrantNoRuleOpensTo(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	r.setRules(t, readEverything)
+	r.authorize(t, rules.ProfileRemote)
+	r.authorize(t, rules.ProfileLocal)
+	marked := func() map[string]bool {
+		t.Helper()
+		got := r.apiRequest(t, http.MethodGet, "/api/v1/clients", "admin-user-id", "system-admin", r.pageToken(t))
+		var out struct {
+			Clients []struct {
+				Profile  string
+				Unopened bool
+			}
+		}
+		if err := json.Unmarshal([]byte(got.body), &out); err != nil || got.status != http.StatusOK || len(out.Clients) != 2 {
+			t.Fatalf("clients: %d %v: %s", got.status, err, got.body)
+		}
+		m := map[string]bool{}
+		for _, c := range out.Clients {
+			m[c.Profile] = c.Unopened
+		}
+		return m
+	}
+	if m := marked(); !m[rules.ProfileRemote] || m[rules.ProfileLocal] {
+		t.Fatalf("under rules for every client: %v, want the remote grant marked only", m)
+	}
+	r.setRules(t, readEverything, readEverythingRemote)
+	if m := marked(); m[rules.ProfileRemote] || m[rules.ProfileLocal] {
+		t.Fatalf("under a rule naming the remote profile: %v, want no grant marked", m)
 	}
 }

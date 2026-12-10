@@ -32,7 +32,7 @@ func TestAFileReadIsClosedToARemoteClientWhateverTheRules(t *testing.T) {
 	if remote.Allowed || remote.Output != nil || f.runs[catalog.R4].Load() != 0 {
 		t.Fatalf("a remote client read a file: %+v", remote)
 	}
-	if r := f.records(t)[0]; r["decision"] != "remote_profile" {
+	if r := f.records(t)[0]; r["decision"] != "remote_profile" || r["result"] != "refused: a read of configuration files" {
 		t.Fatalf("recorded %v", r)
 	}
 	local := f.call(t, localClient, "probe_R4", `{}`)

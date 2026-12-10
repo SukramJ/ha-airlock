@@ -7,7 +7,7 @@
 # apps/manager.py:386-387; measured 2026-12-08 for map). Raise the version
 # with every change, so that the owner's update brings it.
 name: ha-airlock
-version: "0.75.0-dev"
+version: "0.76.0-dev"
 slug: ha_airlock
 description: MCP gateway for Home Assistant with rules, out-of-band approval, redaction and an audit log.
 url: https://github.com/SukramJ/ha-airlock

@@ -85,6 +85,16 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- The page states what the remote profile never reaches (ADR 0023,
+  0.76.0-dev): the approval form says it when `remote` is chosen; the
+  list of approved applications marks a remote grant that no rule in
+  force opens anything to, whose every call is refused; the rule form
+  says when a rule names the profile `remote` with a change of
+  configuration, a system action or the files, which it decides nothing
+  for. A refusal of one of the remote profile's floors is still recorded
+  as `remote_profile`, and its result now names the floor
+  (`refused: a system action`, …) in place of a bare `refused`.
+
 - Raw logs, two read-only tools of the class `diagnose` (ADR 0022,
   decisions 7–10; 0.72.0-dev). `supervisor_log_read` reads the log of
   Core, the Supervisor or the host's system journal, `app_log_read` the

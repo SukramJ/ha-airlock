@@ -201,8 +201,8 @@ before this ADR; the measurements are the plan's, per PR.
 
 PR 1 (0.73.0-dev): decisions 1–5. PR 2 (0.74.0-dev): decisions 7–9
 (D1, D2, D8). PR 3: the
-rest of D7 (presence keys, decision 10, 0.75.0-dev). PR 4: the page (D10), D9 and the close-out
-of `CONCEPT.md`.
+rest of D7 (presence keys, decision 10, 0.75.0-dev). PR 4 (0.76.0-dev):
+the page (D10) and the close-out of `CONCEPT.md`; D9 is left open (Open).
 
 ## Guards
 
@@ -239,11 +239,33 @@ dropped from the set; the gate's call passing no keys for the caller.
 `TestEveryLocalOnlyToolIsRefusedToARemoteClient` is the exhaustive loop
 the plan asked of PR 3 and stands from PR 1.
 
+PR 4: `TestThePageMarksARemoteGrantNoRuleOpensTo` (`cmd/ha-airlock`),
+through the rule store the server runs on; bite: the mark set false.
+`TestOpensCountsOnlyARuleNamingTheCallerThatOpensAClassItsProfileReaches`
+(`internal/rules`). The floors' named results are pinned by the remote
+cases of the tier, file, log, system, configuration and local-only
+tests.
+
 ## Open
 
 - The sidebar page's in-force view shows the item floor as a deny
-  without its cause (`DecideItem` returns a bare deny); the cause is
-  shown with the page's work in PR 4.
+  without its cause (`DecideItem` returns a bare deny). It shows what
+  the audit records, and the audit records a list's left-out item as
+  `filtered` without a cause per item; showing the cause needs that
+  first.
+- D9: a registered id answers `history_read` and `statistics_read` with
+  the rows of a removed predecessor of the same id. Cutting the period
+  at the registry entry's `created_at` (`helpers/entity_registry.py:408`
+  @7cabde12812) misses the case D9 names: a helper deleted and created
+  again under the same name gets, within 30 days of the deletion (`:97,2768`), its deleted entry back with the old
+  `created_at` (`:1689-1703`, `helpers/collection.py:92-106,483-485`; the unique id is the item's id, read for `input_boolean`, `components/input_boolean/entity.py:26`),
+  and an entry migrated from before storage 1.15 has the epoch
+  (`:969-975`). The history's start state and the statistics' longer
+  periods and `change` reach before a cut start as well
+  (`components/history/websocket_api.py:103`,
+  `components/recorder/statistics.py:2166-2192`, `:2095-2105`). A sound
+  cut needs ha-airlock to record removals itself; that is an ADR of
+  its own. Stated in `docs/rules.md`.
 
 ## Unverified
 
