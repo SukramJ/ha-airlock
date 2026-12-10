@@ -29,6 +29,20 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- Raw logs, two read-only tools of the class `diagnose` (ADR 0022,
+  decisions 7–10; 0.72.0-dev). `supervisor_log_read` reads the log of
+  Core, the Supervisor or the host's system journal, `app_log_read` the
+  log of one App by its slug, both through Home Assistant's own
+  Supervisor view; 100 lines by default, at most 500. Every line leaves
+  through the log-text redactor of `system_log_list`, after colour codes
+  and control characters are removed; a record in Core's or the
+  Supervisor's format is cleaned under its logger, its traceback with it.
+  A line is cut at 2000 bytes, the answer read to 256 KiB, and a line the
+  limit cut is dropped. Neither is open to a client of the remote
+  profile, whatever the rules; ha-airlock's own App's log is refused,
+  which Home Assistant would serve (measured on Core 2026.12.1). The
+  first rule set ("Read everything") opens both to local clients.
+
 - History and statistics, three read-only tools (ADR 0022, decisions
   3–6; 0.70.0-dev). `history_read` returns the states of up to 20 named
   entities over at most 7 days, 2000 states in all with the oldest cut

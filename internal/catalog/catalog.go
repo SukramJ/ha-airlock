@@ -501,6 +501,7 @@ func All() []Tool {
 	}
 	tools = append(tools, systemTools()...)
 	tools = append(tools, appTools()...)
+	tools = append(tools, logTools()...)
 	tools = append(tools, appActionTools()...)
 	tools = append(tools, updateInstall())
 	tools = append(tools, controlTools()...)

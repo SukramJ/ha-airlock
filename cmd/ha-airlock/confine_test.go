@@ -322,9 +322,9 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.CoreResults["config/area_registry/list"] = "[" + kitchenArea + "]"
 			r.home.CoreResults["config/label_registry/list"] = labels
 			r.home.CoreResults["get_config"] = metricConfig
-			if at == atSystem {
-				// The App the App actions name, with the update
-				// update_install installs, beside the own App.
+			if at == atSystem || at == atRead {
+				// The App the App actions and app_log_read name, with the
+				// update update_install installs, beside the own App.
 				r.home.Hassio = &provisiontest.Hassio{CoreVersion: "2026.12.0", CoreLatest: "2026.12.0", Apps: []provisiontest.App{
 					{Slug: provisiontest.AppSlug, Name: "ha-airlock", Version: "0.63.0", Latest: "0.63.0"},
 					{Slug: "core_samba", Name: "Samba share", Version: "12.3.0", Latest: "12.4.0"},

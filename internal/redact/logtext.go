@@ -103,6 +103,11 @@ func LogText(logger, s string) (clean string, redactions int) {
 	for _, p := range strictPrefixes {
 		strict = strict || strings.HasPrefix(logger, p)
 	}
+	return logText(logger, s, strict)
+}
+
+// logText is LogText with the strictness given.
+func logText(logger, s string, strict bool) (clean string, redactions int) {
 	lines := strings.Split(s, "\n")
 	inFrame := false
 	for i, line := range lines {
