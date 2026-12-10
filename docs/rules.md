@@ -259,10 +259,18 @@ under [What no rule opens](#what-no-rule-opens).
   gives a remote client each entry rebuilt to the time, the entity, its
   state and what caused it — no message, no name, no trigger text —
   and leaves out an entry about no entity and one whose entity or cause
-  is such an entity. Coordinates leave no result in any case. For a
-  local client your rules decide. Presence that other entities carry —
-  an occupancy sensor, a geocoded sensor, a template that copies a
-  zone — is your rules' to hold back.
+  is such an entity. Coordinates leave no result in any case. Every
+  other result loses, for a remote client, the values of the keys under
+  which Home Assistant states where someone is — `in_zones`, `persons`,
+  `device_trackers`, `gps_accuracy`, `vertical_accuracy`, `altitude`,
+  `course`, `speed`, `location`, `location_name`, `origin` and
+  `destination` — wherever they stand: a template that copies a
+  tracker's attributes, and a travel-time sensor whose origin is a
+  person, give the key, never the value. The names are matched whole,
+  so `time_zone` stays; a position under another name is not caught.
+  For a local client your rules decide. Presence that other entities
+  carry in their state — an occupancy sensor, a geocoded sensor, a
+  template that copies a zone — is your rules' to hold back.
 - A diagnosis whose text can name where someone is (`trace_list`,
   `system_log_list`, `repairs_list_issues`) for a client of the remote
   profile, whatever a rule says: an automation's trace says "*person*

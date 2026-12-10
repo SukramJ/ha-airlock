@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-10 | Remote profile PR 3 | D7 keys: twelve whole key names redacted for every non-local caller in `redact.JSON` (marked and counted, not deleted); `source`, `zone`, `distance` left; audit args unchanged; a position under another key a stated gap (decision 4) | by default (recommendation) | [remote-profile-plan §10](./remote-profile-plan.md) |
 | 2026-12-10 | Remote profile PR 2 | Hunt high taken: a rule without clients opens (allow, ask) to local only but its deny binds every caller; otherwise a stored "deny for all" stopped holding remote on upgrade | by default (recommendation) | [remote-profile-plan §8](./remote-profile-plan.md) |
 | 2026-12-10 | Remote profile PR 2 | Hunt medium taken: `classFloor` only `configure:*` (system and files cases were dead behind `profileFloor` and unguarded); lows: hold behind the rules' deny pinned by an in-force case; a guarded group or YAML lock told `remote_profile` before `forwards` left as is | by default (recommendation) | [remote-profile-plan §8](./remote-profile-plan.md) |
 | 2026-12-10 | Remote profile PR 2 | D1 built in `rules.Clients.applies`: a rule without clients applies to profile `local` only; a caller of any other profile, or none, is reached only by a rule naming its profile or client (fail closed) | by default (recommendation) | [remote-profile-plan §8](./remote-profile-plan.md) |

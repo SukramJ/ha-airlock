@@ -5,12 +5,14 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"testing"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -253,5 +255,80 @@ func TestEveryLocalOnlyToolIsRefusedToARemoteClient(t *testing.T) {
 		if decision, _, _ := r.lastRecord(t, tool.Name); decision == "remote_profile" {
 			t.Errorf("%s for a local client is refused for the profile", tool.Name)
 		}
+	}
+}
+
+// G3 of ADR 0023 (decision 10): a remote result carries no key that tells
+// where someone is, on an entity outside the kinds the floor holds back.
+// On the server as main builds it, under a rule that reads everything, a
+// sensor carrying every presence key, as a travel-time sensor and a
+// template copying a tracker do, is served to a remote client with each of
+// those keys redacted and its other attributes kept, and to a local client
+// with every value as Home Assistant gave it. The keys are those read in
+// Core for ADR 0023's decision 10, and the redact package's own set, so
+// that neither a key dropped there nor one added later goes unheld.
+func TestRemoteResultCarriesNoPresenceKey(t *testing.T) {
+	t.Parallel()
+	keys := slices.Concat([]string{
+		"in_zones", "persons", "device_trackers", "gps_accuracy", "vertical_accuracy",
+		"altitude", "course", "speed", "location", "location_name", "origin", "destination",
+	}, redact.PresenceKeys())
+	slices.Sort(keys)
+	keys = slices.Compact(keys)
+	attributes := map[string]any{"unit_of_measurement": "min", "time_zone": "Europe/Berlin"}
+	for _, key := range keys {
+		attributes[key] = "52.52,13.40"
+	}
+	encoded, err := json.Marshal(attributes)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, profile := range []string{rules.ProfileRemote, rules.ProfileLocal} {
+		t.Run(profile, func(t *testing.T) {
+			t.Parallel()
+			r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+			presenceHome(t, r)
+			r.home.Mu.Lock()
+			r.home.CoreResults["get_states"] = `[{"entity_id":"sensor.power","state":"12","attributes":` + string(encoded) + `}]`
+			r.home.Mu.Unlock()
+			r.setRules(t, readEverything, readEverythingRemote)
+			accessToken := r.authorize(t, profile)
+
+			text, isError := r.callToolWith(t, accessToken, "states_get", map[string]any{"entity_ids": []string{"sensor.power"}})
+			if isError {
+				t.Fatalf("states_get refused: %s", text)
+			}
+			var got struct {
+				Data struct {
+					States []struct {
+						Attributes map[string]any `json:"attributes"`
+					} `json:"states"`
+				} `json:"data"`
+			}
+			if err := json.Unmarshal([]byte(text), &got); err != nil || len(got.Data.States) != 1 {
+				t.Fatalf("decode %s: %v", text, err)
+			}
+			served := got.Data.States[0].Attributes
+			want := "52.52,13.40"
+			if profile == rules.ProfileRemote {
+				want = redact.Mark
+			}
+			for _, key := range keys {
+				if served[key] != want {
+					t.Errorf("%s: %v, want %q", key, served[key], want)
+				}
+			}
+			if served["unit_of_measurement"] != "min" || served["time_zone"] != "Europe/Berlin" {
+				t.Errorf("the other attributes were not kept: %v", served)
+			}
+			_, _, result := r.lastRecord(t, "states_get")
+			wantCount := "0 redactions"
+			if profile == rules.ProfileRemote {
+				wantCount = fmt.Sprintf("%d redactions", len(keys))
+			}
+			if !strings.Contains(result, wantCount) {
+				t.Errorf("audit result %q, want %q", result, wantCount)
+			}
+		})
 	}
 }

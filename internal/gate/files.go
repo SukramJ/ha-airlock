@@ -176,7 +176,7 @@ func (g *Gate) readFiles(ctx context.Context, tool *catalog.Tool, args json.RawM
 	for _, f := range files.files() {
 		own += f.Redactions
 	}
-	outcome := finish(result, own, entry)
+	outcome := finish(result, own, nil, entry) // R4: never served to a remote caller (profileFloor)
 	if outcome.Output != nil {
 		entry.Files = files.files()
 	}

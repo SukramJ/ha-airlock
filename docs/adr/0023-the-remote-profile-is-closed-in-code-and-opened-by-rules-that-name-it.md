@@ -141,6 +141,43 @@ before this ADR; the measurements are the plan's, per PR.
    control, as `remote_profile`, behind the rules' deny, as it holds the
    presence floor: a remote client the rules refuse learns nothing about
    the entity's device class.
+10. **A remote result loses the keys that tell where someone is** (D7
+    (b), built in PR 3). A person's attributes `in_zones`,
+    `device_trackers`, `gps_accuracy` and `source`
+    (`components/person/entity.py:257-273` @ `7cabde12812`), a
+    tracker's `in_zones` and `gps_accuracy`
+    (`components/device_tracker/entity.py:364-372`) and the name it
+    reports for where it is (`location_name`, a property, `:186-192`),
+    the companion app's `altitude`, `course`, `speed` and
+    `vertical_accuracy` (`components/mobile_app/device_tracker.py:53`,
+    `mobile_app/const.py:70-73`) and a zone's
+    `persons` and `device_trackers` (`components/zone/__init__.py:638-646`)
+    stand on kinds decision 2 holds back, but a template or an
+    integration copies them under the same names, and a travel-time
+    sensor holds a tracker's position as `"lat,lon"` under `origin` and
+    `destination` (`components/waze_travel_time/sensor.py:80-81`,
+    `components/google_travel_time/sensor.py:168-182`, resolved by
+    `helpers/location.py:91-103`). For a caller of any profile but the
+    local one, `redact.JSON` replaces the value of a key named exactly
+    `in_zones`, `persons`, `device_trackers`, `gps_accuracy`,
+    `vertical_accuracy`, `altitude`, `course`, `speed`, `location`,
+    `location_name`, `origin` or `destination` (`redact.PresenceKeys`),
+    at any depth of the result, as it replaces `latitude` for every
+    caller, and the audit counts it. The names are whole, compared in
+    lower case: a part such as `zone` would take `time_zone`. `source`,
+    `zone` and `distance` are left, because they are too common to mean
+    a place: a media player's input is `source`
+    (`components/media_player/const.py:32`). That is a stated gap: a
+    person's `source` names the tracker that decided its state, a
+    scanner in a zone first (`components/person/entity.py:167-187`,
+    `:230`), so a copy of it tells which tracker places the person; the
+    person itself is held by decision 2. An
+    event's `origin` (`LOCAL` or `REMOTE`) is redacted with them, which
+    costs a remote client nothing it needs. The arguments the audit
+    stores are not reduced: the client sent them. The companion app's
+    geocoded sensor is said to hold `Location` (inferred, not in Core);
+    its lower-cased name is caught. A position under a name of no list
+    is not, and is the owner's rules' (decision 4).
 
 ## Better than others, better than before, the right cut
 
@@ -164,7 +201,7 @@ before this ADR; the measurements are the plan's, per PR.
 
 PR 1 (0.73.0-dev): decisions 1–5. PR 2 (0.74.0-dev): decisions 7–9
 (D1, D2, D8). PR 3: the
-rest of D7 (presence keys). PR 4: the page (D10), D9 and the close-out
+rest of D7 (presence keys, decision 10, 0.75.0-dev). PR 4: the page (D10), D9 and the close-out
 of `CONCEPT.md`.
 
 ## Guards
@@ -193,6 +230,14 @@ caller; the R2 case of `profileFloor` removed; `classFloor` removed from
 `TestADenialWithoutClientsBindsARemoteClient` (`internal/rules`): a
 denial without clients kept from a remote caller (the hunt's high,
 red before the fix).
+
+PR 3: `TestRemoteResultCarriesNoPresenceKey` (`cmd/ha-airlock`): every
+key of decision 10, and every key of `redact.PresenceKeys`, redacted in
+a sensor's attributes for a remote client and counted in the audit, the
+same values served to a local client, `time_zone` kept. Bites: `speed`
+dropped from the set; the gate's call passing no keys for the caller.
+`TestEveryLocalOnlyToolIsRefusedToARemoteClient` is the exhaustive loop
+the plan asked of PR 3 and stands from PR 1.
 
 ## Open
 

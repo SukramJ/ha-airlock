@@ -78,7 +78,8 @@ configuration files, a raw log, the control of a lock, an alarm panel, a
 garage, door or gate cover or a gas valve, and any entity that tells
 where someone is — a device tracker, a person, a zone, a sensor of the
 proximity integration — named, listed, in its history or as the cause of
-a logbook entry (`docs/rules.md`, ADR 0023).
+a logbook entry; in every other result the keys that state where someone
+is are redacted (`docs/rules.md`, ADR 0023).
 
 The policy file `policy.json` of earlier versions is not read any more; if
 one is left in the App's configuration folder or data directory, the

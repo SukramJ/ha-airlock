@@ -428,7 +428,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	if withheld != nil {
 		return *withheld
 	}
-	outcome := finishCleaned(tool, result, entry)
+	outcome := finishCleaned(tool, result, withheldKeys(caller), entry)
 	if note != "" {
 		entry.Result += "; " + note
 	}
@@ -1145,20 +1145,33 @@ func cleaned(tool *catalog.Tool, result json.RawMessage) (own int, stated bool) 
 // count it states is recorded with the gate's, and a result that declares
 // cleaning and states no count is withheld. A tool that declares Cleans
 // reads about no listed subject, so no filter has reshaped its result.
-func finishCleaned(tool *catalog.Tool, result json.RawMessage, entry *audit.Entry) Outcome {
+func finishCleaned(tool *catalog.Tool, result json.RawMessage, keys []string, entry *audit.Entry) Outcome {
 	own, stated := cleaned(tool, result)
 	if !stated {
 		entry.Result = "error: the tool does not state what it cleaned"
 		return Outcome{Allowed: true, Message: "the result does not state what was cleaned of it and was withheld"}
 	}
-	return finish(result, own, entry)
+	return finish(result, own, keys, entry)
+}
+
+// withheldKeys are the key names removed from a result for caller beyond
+// what every caller loses: for any profile but the local one, the keys
+// that tell where someone is (ADR 0023, decision 10). A caller without a
+// profile loses them too.
+func withheldKeys(caller rules.Caller) []string {
+	if caller.Profile == rules.ProfileLocal {
+		return nil
+	}
+	return redact.PresenceKeys()
 }
 
 // finish redacts a tool's result, wraps it for the client and notes it in
 // the audit entry, with the parts the tool replaced itself (own) counted
-// in its redactions.
-func finish(result json.RawMessage, own int, entry *audit.Entry) Outcome {
-	clean, redactions, err := redact.JSON(result)
+// in its redactions, and every key named in keys removed as well. keys is
+// a parameter of its own, not a variadic one, so that a new caller states
+// what its caller may not learn (withheldKeys) instead of leaving it out.
+func finish(result json.RawMessage, own int, keys []string, entry *audit.Entry) Outcome {
+	clean, redactions, err := redact.JSON(result, keys...)
 	if err != nil {
 		entry.Result = "error: the result could not be redacted and was withheld"
 		return Outcome{Allowed: true, Message: "the result could not be redacted and was withheld"}
@@ -1436,7 +1449,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		entry.Result += "; change " + recorded.ID
 		return outcome
 	}
-	outcome := finish(result, 0, entry)
+	outcome := finish(result, 0, nil, entry) // R2: never served to a remote caller (profileFloor)
 	entry.Result += note + "; change " + recorded.ID
 	return outcome
 }
@@ -1502,7 +1515,7 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 		entry.Result = "error: the result could not be encoded; change " + id
 		return Outcome{Allowed: true, Message: "the change was written, but the answer could not be encoded"}
 	}
-	outcome := finish(result, 0, entry)
+	outcome := finish(result, 0, nil, entry) // R2: never served to a remote caller (profileFloor)
 	if lost {
 		entry.Event, entry.Result = audit.EventOutcomeUnknown, "unknown: "+reason+note+"; change "+id
 		return outcome
