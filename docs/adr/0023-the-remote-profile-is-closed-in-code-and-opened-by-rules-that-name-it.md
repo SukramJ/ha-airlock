@@ -113,6 +113,34 @@ before this ADR; the measurements are the plan's, per PR.
    because of its device class (garage, door and gate covers, gas
    valves, ADR 0010) is refused to remote (D8 (b)); a remote result
    loses presence keys (D7 (b)); the page states what remote can never do (D10).
+7. **Whom a rule applies to** (D1 (c), built in PR 2). A rule whose
+   `clients` names neither a profile nor a client opens to a caller of
+   the local profile only: its `allow` and its `ask` count for no other
+   (`rules.Clients`). Its `deny` binds every caller, so that "deny this
+   for every client" still holds a remote client that a rule naming it
+   opened. A caller of any other profile, and one without a profile, is
+   opened to only by rules that name its profile or the client. The
+   first start's rule set and the page's presets therefore open nothing
+   to a remote client: until a rule names it, every call it makes is
+   refused by no rule and recorded as `deny`. A stored rule set is not
+   migrated: its openings without clients stop reaching remote clients
+   when the version is installed, and its denials keep binding them, so
+   the change closes and never opens.
+8. **R2 is closed to the remote profile twice** (D2 (b), built in PR 2).
+   `profileFloor` refuses a tool of R2 by its tier before the rules, as
+   it refuses R3 and R4; `classFloor`, at the head of `Decide`, refuses a
+   `configure:*` class to a non-local caller, so that the in-force view
+   and the openings of step 7, which decide a class over an entity
+   through `Decide`, show the floor the gate holds. No rule is refused for naming the remote profile with one
+   of those classes: it decides nothing, and the page says so (D10).
+9. **What asks by the lock minimum is not controlled remotely** (D8 (b),
+   built in PR 2). The set is the lock minimum's own, `rules.Guarded`:
+   locks and alarm panels with the covers and valves of ADR 0010, so
+   that the two never drift apart; no tool controls a lock or an alarm
+   panel today. `Decide` holds the stop for a non-local caller's
+   control, as `remote_profile`, behind the rules' deny, as it holds the
+   presence floor: a remote client the rules refuse learns nothing about
+   the entity's device class.
 
 ## Better than others, better than before, the right cut
 
@@ -134,7 +162,8 @@ before this ADR; the measurements are the plan's, per PR.
 
 ## Order of building
 
-PR 1 (0.73.0-dev): decisions 1–5. PR 2: D1, D2, D8. PR 3: the
+PR 1 (0.73.0-dev): decisions 1–5. PR 2 (0.74.0-dev): decisions 7–9
+(D1, D2, D8). PR 3: the
 rest of D7 (presence keys). PR 4: the page (D10), D9 and the close-out
 of `CONCEPT.md`.
 
@@ -152,6 +181,18 @@ floor removed, the named floor removed, an entry let through by its
 undeclared list removed, the logbook's subjects reordered, the
 `LocalOnly` case removed, an unregistered entry kept, the logbook cut
 before the floor, the audit's count left out for a Whole list.
+
+PR 2: `TestThePresetOpensNothingToARemoteClient`,
+`TestARemoteClientIsRefusedR2WhateverTheRules`,
+`TestRemoteControlOfAGarageIsRefused` (`cmd/ha-airlock`), the remote
+cases of `TestServedInForceDecidesAsTheGateDoes` (the view says what the
+gate records), and `TestRulesApplyToTheirClientsAndOnlyWhenEnabled`
+(`internal/rules`). Bites: a rule without clients applied to every
+caller; the R2 case of `profileFloor` removed; `classFloor` removed from
+`Decide`; the lock minimum's hold for a remote control removed. And
+`TestADenialWithoutClientsBindsARemoteClient` (`internal/rules`): a
+denial without clients kept from a remote caller (the hunt's high,
+red before the fix).
 
 ## Open
 

@@ -644,10 +644,11 @@ func TestAllowedCallReturnsRedactedDataWithTheNoticeAndIsRecorded(t *testing.T) 
 
 // Every tier, under the default rules and for both profiles: only the
 // local profile's diagnosis runs, its control of a labelled entity waits
-// for an approval; every refusal is recorded and runs nothing. A system
-// action and a read of files are refused to every profile but the local
-// one before the rules (ADR 0018, decision 4; ADR 0020, decision 6), and
-// to the local one by no rule.
+// for an approval; every refusal is recorded and runs nothing. A change
+// of configuration, a system action and a read of files are refused to
+// every profile but the local one before the rules (ADR 0023, D2; ADR
+// 0018, decision 4; ADR 0020, decision 6), and to the local one by no
+// rule.
 func TestRulesDecideEveryTierForEveryProfile(t *testing.T) {
 	t.Parallel()
 	for _, profile := range []string{rules.ProfileLocal, rules.ProfileRemote, "unknown"} {
@@ -671,7 +672,7 @@ func TestRulesDecideEveryTierForEveryProfile(t *testing.T) {
 				wantDecision = "allow"
 			case profile == rules.ProfileLocal && tier == catalog.R1:
 				wantDecision, wantResult = "ask", "waiting for approval"
-			case (tier == catalog.R3 || tier == catalog.R4) && profile != rules.ProfileLocal:
+			case (tier == catalog.R2 || tier == catalog.R3 || tier == catalog.R4) && profile != rules.ProfileLocal:
 				wantDecision, wantResult = "remote_profile", "refused"
 			}
 			if len(records) != 1 || records[0]["decision"] != wantDecision {
@@ -716,15 +717,11 @@ func TestEveryEffectOfARuleDecidesEveryClass(t *testing.T) {
 		{catalog.R4, rules.Files, rules.Ask, "refused"},
 		{catalog.R4, rules.Files, rules.Deny, "refused"},
 	}
-	remote := &gate.Principal{Client: "c", Profile: rules.ProfileRemote}
+	// The local profile, which every tier is open to: what the remote
+	// profile never reaches is held by the tests of its floors.
+	caller := &gate.Principal{Client: "c", Profile: rules.ProfileLocal}
 	for _, c := range cases {
 		f := newFixture(t, with(nil, c.effect, c.class))
-		caller := remote
-		if c.tier == catalog.R3 || c.tier == catalog.R4 {
-			// A system action and a read of files are the local
-			// profile's only.
-			caller = &gate.Principal{Client: "c", Profile: rules.ProfileLocal}
-		}
 		out := f.call(t, caller, "probe_"+string(c.tier), `{}`)
 		got := "refused"
 		switch {

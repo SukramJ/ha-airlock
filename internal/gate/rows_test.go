@@ -36,6 +36,9 @@ func TestAWholeListWithoutRowsIsRefusedToARemoteClientBeforeItRuns(t *testing.T)
 	everyone := []rules.Rule{{
 		ID: "read-everything", Enabled: true, Subject: rules.Selector{All: true},
 		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	}, {
+		ID: "read-everything-remote", Enabled: true, Clients: rules.Clients{Profile: rules.ProfileRemote},
+		Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
 	}}
 	declared := &catalog.Rows{Subjects: []string{"entity_id"}, Keep: []string{"entity_id"}}
 	f := newFixture(t, everyone, whole("undeclared", nil), whole("declared", declared))

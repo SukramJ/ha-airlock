@@ -77,7 +77,7 @@ func TestRemoteClientReadsNoPresenceNow(t *testing.T) {
 			t.Parallel()
 			r := startServer(t, `{"public_url":"`+publicURL+`"}`)
 			presenceHome(t, r)
-			r.setRules(t, readEverything)
+			r.setRules(t, readEverything, readEverythingRemote)
 			accessToken := r.authorize(t, profile)
 
 			text, isError := r.callToolWith(t, accessToken, "states_get", map[string]any{"entity_ids": all})
@@ -161,7 +161,7 @@ func TestRemoteLogbookCarriesNoPresenceRow(t *testing.T) {
 			r.home.Mu.Lock()
 			r.home.CoreResults["logbook/get_events"] = presenceLogbook
 			r.home.Mu.Unlock()
-			r.setRules(t, readEverything)
+			r.setRules(t, readEverything, readEverythingRemote)
 			accessToken := r.authorize(t, profile)
 
 			text, isError := r.callToolWith(t, accessToken, "logbook_events", map[string]any{"start_time": "2026-12-01T00:00:00Z", "limit": 2})
@@ -239,7 +239,7 @@ func TestEveryLocalOnlyToolIsRefusedToARemoteClient(t *testing.T) {
 		t.Fatalf("%d tools are local only, want trace_list, system_log_list and repairs_list_issues at least", len(localOnly))
 	}
 	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
-	r.setRules(t, readEverything)
+	r.setRules(t, readEverything, readEverythingRemote)
 	remote, local := r.authorize(t, rules.ProfileRemote), r.authorize(t, rules.ProfileLocal)
 	for _, tool := range localOnly {
 		sent := commandsSent(r)

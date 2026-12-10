@@ -8,6 +8,22 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A client of the remote profile is decided only by rules that name it
+  (ADR 0023, 0.74.0-dev). A rule whose clients name neither a profile nor
+  a client — the first start's "Read everything" and every preset among
+  them — now allows or asks for clients of the local profile only, and
+  still denies for every client; a remote client is refused every call
+  until a rule names the profile `remote` or the client. Rules already
+  stored are not changed: their allowances for every client stop
+  reaching remote clients with this version, their denials keep holding
+  them. The page
+  calls such a rule "every local application", and the rule form offers
+  both profiles whether or not a client of each is approved.
+- A client of the remote profile is refused every change of
+  configuration (R2) before the rules, and the control of a lock, an
+  alarm panel, a garage, door or gate cover and a gas valve after them,
+  whatever the rules say (ADR 0023, 0.74.0-dev). The in-force view and
+  the what-if show both as the gate decides them.
 - A client of the remote profile no longer learns where someone is,
   whatever the rules say (ADR 0023, 0.73.0-dev). Before, `states_get`
   served a person's or a tracker's zone to it under the first rule set,

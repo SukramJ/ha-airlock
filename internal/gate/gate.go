@@ -762,6 +762,11 @@ func profileFloor(tool *catalog.Tool, caller rules.Caller) (*refusal, bool) {
 		return &refusal{decision: "remote_profile", reason: "refused", message: message}, true
 	}
 	switch {
+	// A change of configuration (ADR 0023, D2): what a remote client
+	// writes acts at home long after the call, and it is approved on a
+	// page the owner away from home does not see.
+	case tool.Tier == catalog.R2:
+		return local(configurationLocal)
 	// A system action (ADR 0018, decision 4).
 	case tool.Tier == catalog.R3:
 		return local("a system action is open to a client of the local profile only")
@@ -784,6 +789,51 @@ func profileFloor(tool *catalog.Tool, caller rules.Caller) (*refusal, bool) {
 		return local("this list is open to a client of the local profile only")
 	}
 	return nil, false
+}
+
+// configurationLocal is what a remote client is told of a change of
+// configuration.
+const configurationLocal = "a change of configuration is open to a client of the local profile only"
+
+// classFloor stops, before the rules, a change of configuration of a
+// client of a profile other than local. profileFloor holds the tool by
+// its tier before it is decided; this holds the class where a page
+// decides a class over an entity (DecideClass), so that it shows the
+// floor the gate holds (ADR 0023, decision 8). A system action and a read
+// of files name no entity a page decides them over.
+func classFloor(caller rules.Caller, class rules.Class) (Verdict, bool) {
+	if _, configures := class.Kind(); !configures || caller.Profile == rules.ProfileLocal {
+		return Verdict{}, false
+	}
+	return stop("remote_profile", string(class)+" is open to the local profile only", configurationLocal), true
+}
+
+// subjectFloor stops, for a client of a profile other than local, a call
+// on a subject that only the local profile reaches, whatever the rules
+// say; Decide holds it behind the rules' deny, so that a client the rules
+// refuse learns nothing about the subject (ADR 0023).
+func subjectFloor(caller rules.Caller, class rules.Class, id string, t rules.Target) (Verdict, bool) {
+	if caller.Profile == rules.ProfileLocal {
+		return Verdict{}, false
+	}
+	switch {
+	// An entity that tells where someone is, whatever the call (decision
+	// 2): a state over time says more than a place now, and a place now
+	// is already where someone is.
+	case presence(t):
+		return stop("remote_profile", id+" tells where someone is",
+			"an entity that tells where someone is is open to a client of the local profile only"), true
+	// What waits for an approval whatever the rules say when a local
+	// client controls it — a lock, an alarm panel, a cover that opens a
+	// garage, a door or a gate, a gas valve (rules.Guarded, ADR 0010) —
+	// is not controlled at all (decision 9): it is approved on a page the
+	// owner away from home does not see, for a door no one is there to
+	// watch.
+	case class == rules.Control && rules.Guarded(t):
+		return stop("remote_profile", id+" is a lock, an alarm panel, a cover that opens a garage, a door or a gate, or a gas valve",
+			"a lock, an alarm panel, a cover that opens a garage, a door or a gate, and a gas valve are controlled by a client of the local profile only"), true
+	}
+	return Verdict{}, false
 }
 
 // presence says whether an entity tells where someone is: a device
@@ -890,6 +940,9 @@ type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
 // does not depend on the subject — the App's slug unknown, a subject or a
 // registry that cannot be read at all — stops before them.
 func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.TargetKind, reg Registry, ids []string, locate Resolver) Verdict {
+	if v, closed := classFloor(caller, class); closed {
+		return v
+	}
 	reads := class.Reads()
 	var targets []rules.Target
 	// held is the first stop that depends on a subject, in the arguments'
@@ -930,13 +983,8 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 		if moved != nil {
 			targets = append(targets, *moved)
 		}
-		// An entity that tells where someone is is not open to a client of
-		// the remote profile, whatever the call (ADR 0023, decision 2): a
-		// state over time says more than a place now, and a place now is
-		// already where someone is.
-		if caller.Profile != rules.ProfileLocal && presence(before) {
-			hold(stop("remote_profile", id+" tells where someone is",
-				"an entity that tells where someone is is open to a client of the local profile only"))
+		if v, closed := subjectFloor(caller, class, id, before); closed {
+			hold(v)
 		}
 		// An entity that passes control on to others, such as a group,
 		// would act on entities no rule was asked about.

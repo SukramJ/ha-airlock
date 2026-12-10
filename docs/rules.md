@@ -18,7 +18,8 @@ Assistant's sidebar, by an administrator, through requests that
 carry the page's token.
 
 The first start creates one rule, "Read everything" (`read` and `diagnose`
-for every client), and records it.
+for every local client), and records it. It opens nothing to a client of
+the remote profile: see [Whom a rule applies to](#whom-a-rule-applies-to).
 
 ## Changing them
 
@@ -31,8 +32,8 @@ unchanged, and **Text** shows them so. A search and filters by effect,
 type of access and "Only what is not applied" narrow the table; they
 change nothing.
 Choosing a rule opens it in a form beside the table: its name, whether
-it is switched on, whom it is for (every application, a profile or one
-application), what it applies to and what it leaves out, its classes and
+it is switched on, whom it is for (every local application, a profile or
+one application), what it applies to and what it leaves out, its classes and
 its effect. Areas, floors, labels, devices, entities, domains,
 integrations, device classes and categories are picked by what Home
 Assistant calls them, each with the number of entities it would match;
@@ -101,10 +102,10 @@ it only with what its check answered for exactly that text against exactly
 the rules in force: a check made before the rules changed does not count.
 
 **Presets** add rules to the draft, which is then checked and applied like
-any other. The page shows each in its own language by the preset's id: "Read everything" (`read` and `diagnose` for every client),
+any other. The page shows each in its own language by the preset's id: "Read everything" (`read` and `diagnose` for every local client),
 "Control lights and switches" (`control` of the domains `light` and
-`switch`, `allow`, every client) and "Configure helpers" (`configure:helper`,
-`ask`, every client).
+`switch`, `allow`, every local client) and "Configure helpers" (`configure:helper`,
+`ask`, every local client).
 
 Apply is refused, and nothing changes, when
 
@@ -132,9 +133,23 @@ Every tool has an action class: `read`, `diagnose`, `files` (reading
 Home Assistant's configuration files, `docs/files.md`), `control`,
 `configure:<kind>` or, for a system action, `system:<kind>`
 (`system:backup`, `system:restart`; `docs/tools.md` lists the tools). A rule counts for a call
-when it is enabled, applies to the client (all clients, a profile, or one
-client), governs the tool's class, and its `subject` selects what the call
-is about while its `except` does not.
+when it is enabled, applies to the client (every local client, a profile,
+or one client), governs the tool's class, and its `subject` selects what
+the call is about while its `except` does not.
+
+### Whom a rule applies to
+
+A rule's `clients` is empty, names a `profile` (`local` or `remote`), or
+names one `client`. An empty one opens to every client of the local
+profile, and to no other: its `allow` and `ask` count for local clients
+only, its `deny` for every client. A client of the remote profile is
+opened to only by rules that name the profile `remote` or name the client
+(ADR 0023): a rule written for every client never opens anything to a
+client used away from home, a denial for every client still holds it,
+and the rule set the first start creates opens nothing to it.
+Until such a rule exists, a remote client is refused every call, each
+recorded as `deny`. What no rule opens to a remote client at all is listed
+under [What no rule opens](#what-no-rule-opens).
 
 - Of all rules that count, the strictest effect wins: `deny` over `ask`
   over `allow`. The order of the rules does not matter. No rule that
@@ -221,7 +236,15 @@ is about while its `except` does not.
   valves of the class gas ask at least, even where a rule allows. The
   class is the one Home Assistant shows; a cover or a valve without a
   class is decided by your rules alone. No tool controls a lock or an
-  alarm panel.
+  alarm panel. A client of the remote profile does not control them at
+  all, whatever a rule says (`remote_profile`, ADR 0023): the approval is
+  given on a page the owner away from home does not see, for a door no
+  one is there to watch. Where the rules refuse anyway, the refusal is
+  theirs.
+- A change of configuration (tier R2, a `configure:<kind>` class) for a
+  client of the remote profile, whatever a rule says (`remote_profile`,
+  ADR 0023): it is refused before the rules, and nothing waits for an
+  approval.
 - A system action (tier R3, a `system:<kind>` class, ADR 0018) for a
   client of the remote profile, whatever a rule says; for a local client
   it always waits for an approval, as a change of configuration does. A

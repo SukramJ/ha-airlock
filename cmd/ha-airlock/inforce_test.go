@@ -110,22 +110,28 @@ func rule(id, clients, subject, class, effect string) string {
 // The page shows, for each entity, what the gate decides for a call that
 // names it: on the server as main builds it, the cell the in-force view
 // shows for an entity is, case by case, what the gate records for a real
-// call of a tool on that entity, the stops before the rules included.
+// call of a tool on that entity, the stops before the rules included —
+// for a client of the remote profile the floors of ADR 0023 among them:
+// a rule for every client does not reach it (D1), a change of
+// configuration is closed to it (D2), and so is the control of a garage
+// (D8).
 func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 	t.Parallel()
-	entry := func(id, platform, device string) string {
+	entry := func(id, platform, device, class string) string {
 		return `{"entity_id":"` + id + `","labels":["airlock"],"device_id":` + device + `,"area_id":null,"platform":"` + platform +
-			`","name":null,"original_name":"X","device_class":null,"original_device_class":null,"entity_category":null}`
+			`","name":null,"original_name":"X","device_class":null,"original_device_class":` + class + `,"entity_category":null}`
 	}
 	const (
 		all      = `{}`
 		local    = `{"profile":"local"}`
+		remote   = `{"profile":"remote"}`
 		switches = `{"domains":["switch"]}`
 		labelled = `{"labels":["airlock"]}`
 		appOwns  = `[{"id":"app","area_id":null,"labels":[],"parent_device_id":null,"identifiers":[["hassio","` +
 			provisiontest.AppSlug + `"]]}]`
 	)
 	readAll := rule("read-all", all, everything, "read", "allow")
+	readRemote := rule("read-remote", remote, everything, "read", "allow")
 	turnOn := map[string]string{"entity_id": "switch.x"}
 	read := map[string][]string{"entity_ids": {"switch.x"}}
 	rename := map[string]string{"entity_id": "switch.x", "name": "Y"}
@@ -134,6 +140,8 @@ func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 		entity           string // switch.x where empty
 		platform, device string
 		devices          string
+		deviceClass      string // the original device class as JSON; null where empty
+		profile          string // local where empty
 		class, tool      string
 		args             any // the tool's JSON arguments
 		want             shownCell
@@ -181,6 +189,35 @@ func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 			class: "configure:helper", tool: "input_boolean_update", args: map[string]string{"entity_id": "input_boolean.x", "name": "Y"},
 			want: shownCell{Effect: "ask", Rules: []string{"open-helper"}},
 		},
+		"remote control under a rule for every client": {
+			rules: []string{readAll, readRemote, rule("on", all, switches, "control", "allow")}, profile: "remote",
+			class: "control", tool: "switch_turn_on", args: turnOn, want: shownCell{Effect: "deny", NoMatch: true},
+		},
+		"remote control under a rule naming the profile": {
+			rules: []string{readAll, readRemote, rule("on", remote, switches, "control", "allow")}, profile: "remote",
+			class: "control", tool: "switch_turn_on", args: turnOn, want: shownCell{Effect: "allow", Rules: []string{"on"}},
+		},
+		"remote control of a garage": {
+			rules:   []string{readAll, readRemote, rule("covers", remote, `{"domains":["cover"]}`, "control", "allow")},
+			profile: "remote", entity: "cover.garage", deviceClass: `"garage"`,
+			class: "control", tool: "cover_open_cover", args: map[string]string{"entity_id": "cover.garage"},
+			want: shownCell{Effect: "deny", Stop: "remote_profile"},
+		},
+		"remote read under a denial for every client": {
+			rules:   []string{readAll, readRemote, rule("hide", all, labelled, "read", "deny")},
+			profile: "remote", class: "read", tool: "states_get", args: read,
+			want: shownCell{Effect: "deny", Rules: []string{"hide"}},
+		},
+		"remote control of a garage no rule opens": {
+			rules: []string{readAll, readRemote}, profile: "remote", entity: "cover.garage", deviceClass: `"garage"`,
+			class: "control", tool: "cover_open_cover", args: map[string]string{"entity_id": "cover.garage"},
+			want: shownCell{Effect: "deny", NoMatch: true},
+		},
+		"remote configuration under a rule naming the profile": {
+			rules:   []string{readAll, readRemote, rule("open-entity", remote, switches, "configure:entity", "ask")},
+			profile: "remote", class: "configure:entity", tool: "entity_update", args: rename,
+			want: shownCell{Effect: "deny", Stop: "remote_profile"},
+		},
 		"configuration no rule": {
 			rules: []string{readAll}, class: "configure:entity", tool: "entity_update", args: rename,
 			want: shownCell{Effect: "deny", NoMatch: true},
@@ -190,7 +227,7 @@ func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 			t.Parallel()
 			platform, device, devices := cmpOr(c.platform, "demo"), cmpOr(c.device, "null"), cmpOr(c.devices, "[]")
 			id := cmpOr(c.entity, "switch.x")
-			e := entry(id, platform, device)
+			e := entry(id, platform, device, cmpOr(c.deviceClass, "null"))
 			r := startRegistryServer(t, c.rules, map[string]string{
 				"config/device_registry/list":        devices,
 				"config/entity_registry/get":         e,
@@ -198,7 +235,8 @@ func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 				"config/entity_registry/list":        `[` + e + `]`,
 				"get_states":                         `[{"entity_id":"` + id + `","state":"off","attributes":{}}]`,
 			}, nil)
-			accessToken := r.authorize(t, "local")
+			profile := cmpOr(c.profile, "local")
+			accessToken := r.authorize(t, profile)
 
 			text, _ := r.callToolWith(t, accessToken, c.tool, c.args)
 			decision, ruleIDs := r.lastCall(t, c.tool)
@@ -227,7 +265,7 @@ func TestServedInForceDecidesAsTheGateDoes(t *testing.T) {
 			if _, ok := shown.Rows[0].Classes["configure:helper"]; ok != strings.HasPrefix(id, "input_boolean.") {
 				t.Fatalf("configure:helper shown for %s: %t", id, ok)
 			}
-			if shown.Client.ID != testClientID || shown.Client.Profile != "local" || shown.RulesHash == "" {
+			if shown.Client.ID != testClientID || shown.Client.Profile != profile || shown.RulesHash == "" {
 				t.Fatalf("the view is not the client's: %+v", shown.Client)
 			}
 		})

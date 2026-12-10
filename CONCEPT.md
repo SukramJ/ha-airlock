@@ -69,7 +69,7 @@ MCP client
 | Tier | Content | Local profile | Remote profile |
 | --- | --- | --- | --- |
 | **R0 Read & diagnose** | States, registries, history and statistics, logbook, automation traces, Core / Supervisor / host / App logs, repairs, config check, integration state and diagnostics, Supervisor resolution centre, hardware and network, a time-limited event capture; log text leaves rebuilt, time series bounded and decided per entity, Supervisor / host / App logs through Core ([ADR 0022](docs/adr/0022-log-text-and-time-series-leave-rebuilt-and-bounded.md)) | allowed, redacted | allowed, redacted harder, no raw logs |
-| **R1 Control** | Service calls on released entities | allowed; lock, alarm, garage door with approval | allowlist only, sensitive domains blocked |
+| **R1 Control** | Service calls on released entities | allowed; lock, alarm, garage door with approval | only by rules naming the profile; what asks locally by its class (lock, alarm, garage, door and gate cover, gas valve) blocked ([ADR 0023](docs/adr/0023-the-remote-profile-is-closed-in-code-and-opened-by-rules-that-name-it.md)) |
 | **R2 Configuration** | Automations, scripts, scenes, helpers, dashboards, areas and labels | approval with diff | blocked |
 | **R3 System & Apps** | Start / stop Apps, backups, updates of Apps and Core, Core restart; configuring an App is not built ([ADR 0019](docs/adr/0019-apps-are-started-and-stopped-and-updated-through-core-never-the-own.md)) | approval | blocked |
 | **R4 Files / YAML** | Read YAML below Home Assistant's configuration through a read-only mount, behind a floor in code; writing is not built ([ADR 0020](docs/adr/0020-home-assistants-configuration-files-are-read-never-written.md), [ADR 0021](docs/adr/0021-a-secrets-file-that-includes-stops-every-file-read.md)) | allow or deny by rule, redacted | blocked |
@@ -92,9 +92,12 @@ section 5 mean, what of R2 no policy can enable, and that undo is given
 by an administrator in the sidebar page. None of it is built.
 
 A profile is assigned to a client when the owner approves it; the server
-does not derive it from where a request comes from. The two profile columns
-are starting values. A rule can name a profile; nothing in the **Never**
-row can be opened by a rule.
+does not derive it from where a request comes from. The local column is
+what the rules can open; the remote column is held in code (ADR 0023): a
+rule that names no profile and no client applies to the local profile
+only, so a remote client reaches only what a rule naming it opens, and
+"blocked" is refused before the rules. Nothing in the **Never** row can
+be opened by a rule.
 
 The **Never** row governs what a client can reach: no tool creates, changes
 or deletes a user or a token. The App provisioning its own user on first
