@@ -8,6 +8,13 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A result served to a client of the remote profile no longer carries
+  where someone is under an attribute's name (ADR 0023, 0.75.0-dev): the
+  values of `in_zones`, `persons`, `device_trackers`, `gps_accuracy`,
+  `vertical_accuracy`, `altitude`, `course`, `speed`, `location`,
+  `location_name`, `origin` and `destination` are redacted wherever they
+  stand, as on a template that copies a tracker or a travel-time sensor
+  whose origin is a person. A local client is served them as before.
 - A client of the remote profile is decided only by rules that name it
   (ADR 0023, 0.74.0-dev). A rule whose clients name neither a profile nor
   a client — the first start's "Read everything" and every preset among

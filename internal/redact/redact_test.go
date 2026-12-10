@@ -117,3 +117,21 @@ func TestJSONRejectsWhatIsNotJSON(t *testing.T) {
 		t.Fatal("invalid JSON was accepted")
 	}
 }
+
+func TestJSONRemovesWholeNamedKeysOnlyWhenAsked(t *testing.T) {
+	t.Parallel()
+	raw := json.RawMessage(`{"attributes":{"In_Zones":["zone.work"],"origin":"52.52,13.40","time_zone":"Europe/Berlin","zone_count":1}}`)
+	out, count, err := redact.JSON(raw, redact.PresenceKeys()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "zone.work") || strings.Contains(string(out), "52.52") || count != 2 {
+		t.Fatalf("%d redactions: %s", count, out)
+	}
+	if !strings.Contains(string(out), "Europe/Berlin") || !strings.Contains(string(out), `"zone_count":1`) {
+		t.Fatalf("a key that is not named whole was removed: %s", out)
+	}
+	if plain, count, _ := redact.JSON(raw); !strings.Contains(string(plain), "52.52") || count != 0 {
+		t.Fatalf("keys removed without being asked: %d, %s", count, plain)
+	}
+}

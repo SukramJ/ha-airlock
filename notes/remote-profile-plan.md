@@ -254,3 +254,31 @@ clients.
 - **Left on the test instance:** the test helper `off`; two OAuth
   clients of this run.
 - **Next:** PR 3 (presence keys of a remote result, D7).
+
+## 10. PR 3 as built (2026-12-10, 0.75.0-dev)
+
+- **Fable read** at core `7cabde12812` (lines in ADR 0023 decision 10):
+  the presence attributes of person, tracker, companion-app tracker and
+  zone, and travel-time sensors' `origin` / `destination` as `"lat,lon"`
+  of a tracker. Inferred, not in Core: the companion app's geocoded
+  sensor's `Location`.
+- **Built:** `redact.JSON(raw, keys...)` replaces whole-named keys
+  besides its own set; `redact.PresenceKeys`; the gate's
+  `withheldKeys(caller)` passes them for every profile but `local`, at
+  the one `finishCleaned` that serves Home Assistant data (R2's and R4's
+  `finish` calls are floored for remote).
+- **Guard:** `TestRemoteResultCarriesNoPresenceKey`; bites `speed`
+  dropped and the keys not passed, each red, restored green. The second
+  PR 3 guard stands from PR 1 (`TestEveryLocalOnlyToolIsRefusedToARemoteClient`).
+- **To measure** (test instance, 0.75.0-dev): one sensor carrying
+  `origin`/`in_zones` (a template with attributes, or `states` set over
+  REST), `states_get` as remote and as local side by side; the audit's
+  redaction count.
+- **Fable read of the diff:** no path around the keys (approvals keep
+  no profile and rerun through the gate; errors pass `redact.String`).
+  Lows taken: `finish` takes the keys as a parameter of its own, R2's
+  and R4's callers pass `nil` with the floor named; the reason for
+  leaving `source` corrected to a stated gap (a media player's input);
+  citations narrowed (`mobile_app/device_tracker.py:53`,
+  `const.py:70-73`; `location_name` is a property). The empty profile
+  pinned by `TestOnlyALocalCallerKeepsPresenceKeys` (`internal/gate`).
