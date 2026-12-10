@@ -280,3 +280,39 @@ into the audit record.
   and in the host journal (verbose prefix) is not measured, the join
   holds for any line of at least 16 384 bytes.
 - **Not measured served yet** on the test instance.
+
+## 5f. Log split fix measured served (2026-12-10)
+
+Test instance, App 0.72.1-dev (updated through the store; `network`
+kept), rules as found ("Read everything"), a fresh OAuth client of the
+local profile over `.measure/m10`. Five `m17.probe` warnings written
+to Core's log over `system_log.write` with the admin token.
+
+- **The splits reproduced (raw, admin token).** `split` (`note
+  "x…xTAILSECRET" after`, 20 KiB): 16 384 + 4 191 bytes; `mb` (7000 ×
+  `€`, `MBSECRET"`): 16 386 + 4 720 bytes, the second half starting
+  with U+FFFD, as in §5d.
+- **Served, `lines` 40.** 38 lines (41 asked, two joins, the first
+  left out). Every probe in one line and cleaned: `short note
+  [redacted] after` (control), `split note [redacted] after`, `mb note
+  [redacted] after` — the `after` behind the closing quote shows the
+  join (in §5d the halves were served apart and `TAILSECRET"` whole);
+  `open note [redacted]` (unclosed quote to the line's end; §5d served
+  it unchanged); `can't open [redacted] here` (apostrophe opens none,
+  the quoted path replaced). No `SECRET` in the result.
+- **Window start.** `lines` 4 asks 5 raw lines, whose first is the bare
+  `x…xTAILSECRET" after` half: left out, 3 lines served, no `SECRET`.
+  `lines` 1 and 2 start at the `mb` record's halves: left out, the
+  `apos` line alone served. Control: the raw read with the same window
+  holds the half with the secret.
+- **Audit.** `ok: 20275 bytes, 38 redactions` for the 40-line call,
+  equal to the result's `redactions` 38 (§5d: `0 redactions` for the
+  same tool); 3, 2, 1, 1 for the window calls, each equal to its
+  result. Chain verified, 321 of 321.
+- **Not measured:** the split in an App's log and in the host journal;
+  the unverified points of §5e.
+- **Left behind:** five `m17.probe` warnings in Core's log; one more
+  OAuth client (local) on the App.
+
+R0 diagnosis breadth (ADR 0022) is built and measured; the slice is
+done.

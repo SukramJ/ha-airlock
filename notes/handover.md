@@ -3,6 +3,19 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-10 — Log split fix measured served (0.72.1-dev)
+
+- **Measured (test instance, plan §5f):** a 20 KiB quoted value split
+  by Docker, a split inside a multi-byte character, an unclosed quote
+  and a quoted path after an apostrophe are each served in one line and
+  cleaned; no secret in the result. A window starting at a record's
+  second half leaves it out. The audit's `N redactions` equals the
+  result's (38; was 0). Chain verified.
+- **Slice done:** R0 diagnosis breadth (ADR 0022) built and measured.
+- **Next:** the next slice from `CONCEPT.md` §10 (R0 to R4 built; the
+  remote profile last): plan it with Fable from `CONCEPT.md` §10 and
+  the open points in `notes/decisions.md`. Fresh session.
+
 ## 2026-12-10 — Log split fix (0.72.1-dev)
 
 - **Built (plan §5e):** a line of at least 16 384 bytes is joined with
