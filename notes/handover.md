@@ -3,6 +3,15 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-10 — Remote profile PR 3 measured served (0.75.0-dev)
+
+- **Measured (test instance, plan §11):** `states_get` on one sensor
+  carrying presence keys: remote gets six keys `[redacted]` and the
+  audit says `6 redactions`; local gets every value, `0 redactions`;
+  `time_zone` kept for both. `history_read` not performed (a REST
+  state has no registry entry; refused `unregistered` for both).
+- **Next:** PR 4 (page D10, D9, close-out; plan §4). Fresh session.
+
 ## 2026-12-10 — Remote profile PR 3 built (0.75.0-dev)
 
 - **Built (#267):** ADR 0023 decision 10 — a result for every profile

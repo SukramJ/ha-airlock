@@ -282,3 +282,36 @@ clients.
   citations narrowed (`mobile_app/device_tracker.py:53`,
   `const.py:70-73`; `location_name` is a property). The empty profile
   pinned by `TestOnlyALocalCallerKeepsPresenceKeys` (`internal/gate`).
+
+## 11. PR 3 measured served (2026-12-10, test instance, App 0.75.0-dev)
+
+App updated from 0.74.0-dev in the store. Two OAuth clients approved,
+`local` and `remote`. One rule added through the page and removed
+afterwards (the hash back to `454b1481…`): `profile: remote` read of
+`sensor.ha_airlock_presence_probe` `allow`. The sensor was set over
+`POST /api/states` with seven presence keys and two others, and
+deleted afterwards.
+
+`states_get` on the sensor:
+
+| Attribute | remote (audit 368, `m-remote-probe`) | local (audit 369, `read-everything`) |
+| --- | --- | --- |
+| `origin`, `destination` | `[redacted]` | `"52.5200,13.4050"`, `"48.1371,11.5754"` |
+| `in_zones`, `location_name` | `[redacted]` | `["zone.home"]`, `"home"` |
+| `gps_accuracy`, `speed` | `[redacted]` | `5`, `3` |
+| `time_zone`, `unit_of_measurement`, `friendly_name`, state | kept | kept |
+| Audit result | `ok: 450 bytes, 6 redactions` | `ok: 433 bytes, 0 redactions` |
+
+- **Negative controls:** the local client reads the same entity under
+  the same Home Assistant state with every value and zero redactions,
+  so the profile and not the state removes the keys; `time_zone` keeps
+  its value for remote, so a key holding `zone` in part is not taken.
+  The audit count equals the six keys shown removed.
+- **Not performed:** `history_read` on the sensor; a state set over
+  REST has no registry entry, and the tool refuses it for both
+  profiles as `unregistered` (370, 371). The keys are removed at the
+  same `finishCleaned` for every tool that serves Home Assistant data
+  (§10); served, that is measured for `states_get` only. The audit
+  chain's verification (as §7).
+- **Left on the test instance:** two OAuth clients of this run.
+- **Next:** PR 4 (page D10, D9, close-out).
