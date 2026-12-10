@@ -244,6 +244,9 @@ export const en = {
   "clients.note.approve_only":
     "Approve only if you started this yourself just now and the code above is the one your browser shows.",
   "clients.profile.choose": "choose …",
+  "clients.note.remote":
+    "An application of the profile remote reads and controls only what a rule naming it or the profile remote opens. Whatever a rule says, it never changes configuration, starts a system action or reads Home Assistant's files, raw logs or the diagnoses whose text can name where someone is; it never reads an entity that tells where someone is, never controls a lock, an alarm panel, a garage, door or gate cover or a gas valve, and its results lose the attributes that tell where someone is.",
+  "clients.unopened": "No rule names this application or the profile remote: every call it makes is refused.",
   "clients.approved.heading": "Approved",
   "clients.approved.empty": "No application is approved.",
   "clients.label.approved": "Approved",
@@ -354,6 +357,8 @@ export const en = {
   "rules.form.add_condition": "+ Condition",
   "rules.form.add_exception": "+ Exception",
   "rules.form.classes": "Types of access",
+  "rules.form.remote_closed":
+    "The profile remote is never given a change of configuration, a system action or a read of files: for those types of access this rule decides nothing.",
   "rules.form.effect": "Effect",
   "rules.form.effect_refused": "* A chosen type of access does not take this effect; the check will refuse the changes.",
   "rules.form.whole_refused": "* A chosen type of access is a system action: it has no subject to select. The rule must apply to \"everything\" with no exception, or the check will refuse the changes.",

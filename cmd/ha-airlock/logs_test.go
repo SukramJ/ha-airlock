@@ -93,7 +93,7 @@ func TestRawLogsAreRefusedForRemote(t *testing.T) {
 	for tool, args := range reads {
 		text, isError := r.callToolWith(t, remote, tool, args)
 		decision, _, result := r.lastRecord(t, tool)
-		if !isError || decision != "remote_profile" || result != "refused" {
+		if !isError || decision != "remote_profile" || result != "refused: a raw log" {
 			t.Errorf("%s remote: isError %t, recorded %q %q: %s", tool, isError, decision, result, text)
 		}
 	}

@@ -123,7 +123,7 @@ func TestARemoteClientIsRefusedR3WhateverTheRules(t *testing.T) {
 			if !isError || runs.Load() != 0 || len(r.approvals(t)) != 0 {
 				t.Fatalf("remote: isError %t, runs %d, waiting %d: %s", isError, runs.Load(), len(r.approvals(t)), text)
 			}
-			if decision, _, result := r.lastRecord(t, "system_probe"); decision != "remote_profile" || result != "refused" {
+			if decision, _, result := r.lastRecord(t, "system_probe"); decision != "remote_profile" || result != "refused: a system action" {
 				t.Fatalf("remote recorded %q, %q", decision, result)
 			}
 

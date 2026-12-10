@@ -174,6 +174,43 @@ func (c Class) bound(e Effect) Effect {
 	return Deny
 }
 
+// LocalOnly says whether the class is closed to a client of a profile
+// other than local before the rules: a change of configuration, a system
+// action and a read of files (ADR 0023, decisions 1 and 8). A rule naming
+// the remote profile with such a class decides nothing for it.
+func (c Class) LocalOnly() bool {
+	if c == Files {
+		return true
+	}
+	if _, ok := c.SystemKind(); ok {
+		return true
+	}
+	_, ok := c.Kind()
+	return ok
+}
+
+// Opens says whether an enabled rule of the set opens anything to the
+// caller by naming it, its client or its profile: with an effect bound
+// short of deny, for a class its profile can be opened to. A caller of a
+// profile other than local is opened to by nothing else (ADR 0023,
+// decision 7), so a grant Opens is false for is refused every call; the
+// page says so.
+func Opens(set []Rule, c Caller) bool {
+	for i := range set {
+		r := &set[i]
+		named := r.Clients.Client != "" || r.Clients.Profile != ""
+		if !r.Enabled || !named || !r.Clients.applies(c, Deny) {
+			continue
+		}
+		for _, class := range r.Classes {
+			if class.bound(r.Effect) != Deny && (c.Profile == ProfileLocal || !class.LocalOnly()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // The profiles a client can be given (ADR 0004).
 const (
 	ProfileLocal  = "local"

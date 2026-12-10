@@ -340,7 +340,22 @@ export class AirlockRuleForm extends LitElement {
           </label>`,
         )}
       </div>
+      ${this.closedToRemote(rule, chosen)
+        ? html`<p class="note">${t("rules.form.remote_closed")}</p>`
+        : nothing}
     </fieldset>`;
+  }
+
+  // closedToRemote says the rule names the remote profile with a class
+  // closed to it before the rules: for that class the rule decides nothing
+  // (ADR 0023).
+  private closedToRemote(rule: rt.JsonObject, chosen: string[]): boolean {
+    const w = rt.whom(rule);
+    return (
+      w.kind === "profile" &&
+      w.profile === "remote" &&
+      chosen.some((c) => this.classes.find((o) => o.class === c)?.local_only ?? false)
+    );
   }
 
   private renderEffect(rule: rt.JsonObject) {

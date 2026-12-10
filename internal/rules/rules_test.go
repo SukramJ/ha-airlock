@@ -408,6 +408,44 @@ func TestRulesApplyToTheirClientsAndOnlyWhenEnabled(t *testing.T) {
 	}
 }
 
+// Opens tells the page whether a grant is refused every call: only an
+// enabled rule that names the caller and opens a class its profile can be
+// opened to counts.
+func TestOpensCountsOnlyARuleNamingTheCallerThatOpensAClassItsProfileReaches(t *testing.T) {
+	t.Parallel()
+	rule := func(c rules.Clients, enabled bool, effect rules.Effect, classes ...rules.Class) []rules.Rule {
+		return []rules.Rule{{
+			ID: "r", Name: "r", Enabled: enabled, Clients: c, Subject: rules.Selector{All: true},
+			Classes: classes, Effect: effect,
+		}}
+	}
+	named := rules.Clients{Profile: rules.ProfileRemote}
+	cases := []struct {
+		name   string
+		set    []rules.Rule
+		caller rules.Caller
+		want   bool
+	}{
+		{"no rule", nil, remote, false},
+		{"a rule for every client", rule(rules.Clients{}, true, rules.Allow, rules.Read), remote, false},
+		{"its profile allowed a read", rule(named, true, rules.Allow, rules.Read), remote, true},
+		{"its profile asked a control", rule(named, true, rules.Ask, rules.Control), remote, true},
+		{"its client allowed a read", rule(rules.Clients{Client: "client-b"}, true, rules.Allow, rules.Read), remote, true},
+		{"another client", rule(rules.Clients{Client: "client-a"}, true, rules.Allow, rules.Read), remote, false},
+		{"its profile denied", rule(named, true, rules.Deny, rules.Read, rules.Control), remote, false},
+		{"its profile disabled", rule(named, false, rules.Allow, rules.Read), remote, false},
+		{"its profile asked a change of configuration", rule(named, true, rules.Ask, rules.Configure("helper")), remote, false},
+		{"its profile asked a system action", rule(named, true, rules.Ask, rules.SystemBackup), remote, false},
+		{"its profile allowed the files", rule(named, true, rules.Allow, rules.Files), remote, false},
+		{"the local profile asked a change of configuration", rule(rules.Clients{Profile: rules.ProfileLocal}, true, rules.Ask, rules.Configure("helper")), local, true},
+	}
+	for _, tc := range cases {
+		if got := rules.Opens(tc.set, tc.caller); got != tc.want {
+			t.Errorf("%s: %t, want %t", tc.name, got, tc.want)
+		}
+	}
+}
+
 func TestSelectorsMatchEntitiesAsCoreExpandsATarget(t *testing.T) {
 	t.Parallel()
 	full := rules.Target{

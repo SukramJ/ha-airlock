@@ -147,6 +147,9 @@ export interface Client {
   grant: string;
   created: string;
   last_used: string;
+  // unopened says no rule in force opens anything to this grant of a
+  // profile other than local: every call it makes is refused.
+  unopened?: boolean;
 }
 
 export interface ClientList {
@@ -705,7 +708,7 @@ export interface RuleSet {
   acceptable: boolean;
   // classes are the classes a rule can govern, each with the effects a
   // rule governing it may have: what the rule form offers.
-  classes: { class: string; effects: string[]; whole: boolean }[];
+  classes: { class: string; effects: string[]; whole: boolean; local_only: boolean }[];
 }
 
 export const getRuleSet = (): Promise<RuleSet> => getJSON<RuleSet>("api/v1/rules");

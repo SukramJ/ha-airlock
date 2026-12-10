@@ -758,35 +758,37 @@ func profileFloor(tool *catalog.Tool, caller rules.Caller) (*refusal, bool) {
 	if caller.Profile == rules.ProfileLocal {
 		return nil, false
 	}
-	local := func(message string) (*refusal, bool) {
-		return &refusal{decision: "remote_profile", reason: "refused", message: message}, true
+	// The audit's reason names the floor, so that the record says which
+	// one held; the message is what the client is told.
+	local := func(floor, message string) (*refusal, bool) {
+		return &refusal{decision: "remote_profile", reason: "refused: " + floor, message: message}, true
 	}
 	switch {
 	// A change of configuration (ADR 0023, D2): what a remote client
 	// writes acts at home long after the call, and it is approved on a
 	// page the owner away from home does not see.
 	case tool.Tier == catalog.R2:
-		return local(configurationLocal)
+		return local("a change of configuration", configurationLocal)
 	// A system action (ADR 0018, decision 4).
 	case tool.Tier == catalog.R3:
-		return local("a system action is open to a client of the local profile only")
+		return local("a system action", "a system action is open to a client of the local profile only")
 	// A read of Home Assistant's configuration files (ADR 0020, decision 6).
 	case tool.Tier == catalog.R4:
-		return local("a read of Home Assistant's configuration files is open to a client of the local profile only")
+		return local("a read of configuration files", "a read of Home Assistant's configuration files is open to a client of the local profile only")
 	// A raw log (ADR 0022, decision 9): free text of every integration,
 	// App and the host, cleaned but not provably clean.
 	case readsText(tool):
-		return local("a raw log is open to a client of the local profile only")
+		return local("a raw log", "a raw log is open to a client of the local profile only")
 	// A diagnosis whose text can name where someone is (ADR 0023,
 	// decision 5).
 	case tool.LocalOnly:
-		return local("this diagnosis is open to a client of the local profile only")
+		return local("a diagnosis whose text can name where someone is", "this diagnosis is open to a client of the local profile only")
 	// A list whose items are not one subject each, and which does not
 	// declare what of an item the floor reads and what it keeps: its
 	// items cannot be told apart from where someone is (ADR 0023,
 	// decision 3).
 	case tool.Result.Whole && tool.Result.Rows == nil:
-		return local("this list is open to a client of the local profile only")
+		return local("a list whose items cannot be told apart from where someone is", "this list is open to a client of the local profile only")
 	}
 	return nil, false
 }

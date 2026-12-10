@@ -246,10 +246,10 @@ func TestEveryLocalOnlyToolIsRefusedToARemoteClient(t *testing.T) {
 	for _, tool := range localOnly {
 		sent := commandsSent(r)
 		text, isError := r.callToolWith(t, remote, tool.Name, map[string]any{})
-		decision, _, _ := r.lastRecord(t, tool.Name)
-		if !isError || decision != "remote_profile" || commandsSent(r) != sent {
-			t.Errorf("%s for a remote client: isError %t, decision %q, Home Assistant asked: %t: %s",
-				tool.Name, isError, decision, commandsSent(r) != sent, text)
+		decision, _, result := r.lastRecord(t, tool.Name)
+		if !isError || decision != "remote_profile" || result != "refused: a diagnosis whose text can name where someone is" || commandsSent(r) != sent {
+			t.Errorf("%s for a remote client: isError %t, recorded %q %q, Home Assistant asked: %t: %s",
+				tool.Name, isError, decision, result, commandsSent(r) != sent, text)
 		}
 		r.callToolWith(t, local, tool.Name, map[string]any{})
 		if decision, _, _ := r.lastRecord(t, tool.Name); decision == "remote_profile" {

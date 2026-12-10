@@ -673,7 +673,11 @@ func TestRulesDecideEveryTierForEveryProfile(t *testing.T) {
 			case profile == rules.ProfileLocal && tier == catalog.R1:
 				wantDecision, wantResult = "ask", "waiting for approval"
 			case (tier == catalog.R2 || tier == catalog.R3 || tier == catalog.R4) && profile != rules.ProfileLocal:
-				wantDecision, wantResult = "remote_profile", "refused"
+				wantDecision, wantResult = "remote_profile", map[catalog.Tier]string{
+					catalog.R2: "refused: a change of configuration",
+					catalog.R3: "refused: a system action",
+					catalog.R4: "refused: a read of configuration files",
+				}[tier]
 			}
 			if len(records) != 1 || records[0]["decision"] != wantDecision {
 				t.Errorf("%s/%s: audit records = %v", profile, tier, records)

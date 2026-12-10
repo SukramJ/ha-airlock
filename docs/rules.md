@@ -290,8 +290,23 @@ under [What no rule opens](#what-no-rule-opens).
   area would still match it. Where the rules refuse anyway, the refusal
   is theirs. `statistics_list` leaves such statistics out, and external
   statistics (an id such as `domain:name`), which no rule can select.
+  Not held: an entity that is registered now answers with every row the
+  recorder keeps under its id, also those of an earlier entity that had
+  the same id and was removed. The registry entry gives no sign that
+  tells the two apart: a helper deleted and created again under the
+  same name gets, within 30 days, its old registry entry back, with the
+  old time of creation (ADR 0023, Open).
 - What the catalogue does not have: "allow everything" allows the tools
   in `docs/tools.md`, nothing more.
+
+A refusal of a floor for the remote profile is recorded as
+`remote_profile`; its result names the floor — `refused: a change of
+configuration`, `a system action`, `a read of configuration files`, `a
+raw log`, `a diagnosis whose text can name where someone is`, `a list
+whose items cannot be told apart from where someone is` — or the entity
+and why. The rule form says when a rule names the profile `remote` with
+a change of configuration, a system action or the files: for those it
+decides nothing.
 
 ## The record
 
