@@ -1,0 +1,128 @@
+# Remote profile slice: plan (phase 5, `CONCEPT.md` §10)
+
+Planned by Fable on 2026-12-10. The coordinator checked the plan's
+load-bearing code claims at `rulestore.go:110-118`, `rules.go:196-204`
+and `gate.go:503-525`. HA source read at core `7cabde12812`. Nothing has
+been measured on 172.18.4.36 yet.
+
+## 1. What the remote profile lacks today
+
+### Measured from the code
+
+- **Transport and assignment are built.** There is one listener behind the owner's proxy (ADR 0004). The profile belongs to the grant (`internal/oauth/store.go:240-242`, `:407`) and reaches the gate through `internal/mcpserver/server.go:46-47` and `internal/gate/gate.go:367`. No separate remote listener is needed. The bullet at `CONCEPT.md:405` is stale.
+- **Four code floors exist for remote, all before the rules:**
+  - R3: `gate.go:506`
+  - R4: `gate.go:512`
+  - text endpoints (raw logs): `gate.go:518`
+  - recorded reads of `device_tracker` / `person`: `gate.go:152`, `:781-800`. Only `history_read` and `statistics_read` declare `Recorded` (`internal/catalog/history.go:58`, `:382`).
+- **Rate limit:** 30/min for remote, 60 for local (`gate.go:154`).
+- **The first-start preset opens R0 to remote.** "Read everything" has no client selector (`internal/rulestore/rulestore.go:110-118`), and an empty selector applies to every caller (`internal/rules/rules.go:196-204`). The named presets "Control lights and switches" and "Configure helpers" (`rulestore.go:141-160`) apply to remote too.
+- **R2 "blocked" (§4) is not in code.** ADR 0018 decision 4: "R2 for a remote client is held by the rules alone".
+- **R1 "allowlist only, sensitive domains blocked" is not in code.**
+- **"Redacted harder" is not built.** `redact.JSON` takes no profile (`internal/redact/redact.go:51`, called at `gate.go:1099`). Only `latitude` and `longitude` are removed (`redact.go:28-32`).
+- **`states_get` has no presence floor** (`internal/catalog/entities.go:147-166`).
+- **`logbook_events` has none either** (`internal/catalog/diagnostics.go:133-145`).
+- **Page and docs:** `stop.remote_profile` names only system actions (`web/src/i18n/en.ts:513`). `docs/connecting-a-client.md:66-68` understates the floors.
+
+### Read at core `7cabde12812`
+
+- A tracker's state is the zone name, `home` or `not_home` (`homeassistant/components/device_tracker/entity.py:340-354`), with an `in_zones` attribute (`:362-366`).
+- A zone's state is the number of persons in it (`components/zone/__init__.py:562-564`). Its attributes are `persons` and `device_trackers` (`:638-646`).
+- The logbook treats only `counter`, `image` and `proximity` as continuous (`components/logbook/const.py:15`, `helpers.py:301-311`). So tracker, person and zone changes are logbook rows.
+
+### Inferred, not measured
+
+- `logbook_events` serves a remote client the zone changes of trackers and persons.
+- Under the preset, a remote client reads `system_log_list`, `repairs_list_issues`, `config_entries_list`, `trace_list` and `app_list`.
+
+## 2. Recommended slice
+
+**ADR 0023, "The remote profile is closed in code and opened by rules that name it".** The presence floor is PR 1 because it is served today under the first-start rule set.
+
+- **Better than the comparison targets?** ha-mcp and Core's `mcp_server` have no notion of where a client is used. Here a `remote` client can never reach system actions, files, raw logs, configuration or presence, and it reads nothing until a rule names it.
+- **Better than before?** Today `remote` differs from `local` by four floors and a rate limit. After this slice each remote promise in §4 is a code path with a guard, or is struck from §4.
+- **Right cut?** One ADR and four PRs. The profile floors move into one function over one declaration. There is no new listener, no new auth and no new approval channel. Out of scope:
+  - quantity limits
+  - push approval
+  - the AppArmor allowlist
+  - `check_config` F6
+  - the ADR 0016 lows
+  - the `redact.LogLines` low
+
+## 3. Decisions
+
+| # | Question | Options | Choice | Made |
+| --- | --- | --- | --- | --- |
+| D1 | Does a rule without a client selector apply to remote? | (a) yes, as today; (b) preset scoped to `local`; (c) remote only by rules naming `profile: remote` or the client | (c) | **owner chose** (2026-12-10) |
+| D2 | R2 for remote | (a) rules alone; (b) code floor | (b) | by default (recommendation) |
+| D3 | Presence domains | (a) tracker, person; (b) + `zone`; (c) + `proximity` | (c) | by default (recommendation) |
+| D4 | Tools bound by the presence floor | (a) `Recorded` only; (b) every read naming or returning those domains, by declaration | (b): named ids are refused, listed rows are left out and counted | by default (recommendation) |
+| D5 | `logbook_events` for remote | (a) refuse whole; (b) require `entity_ids`, refuse presence ids, drop presence rows (entity or context entity) | (b), or (a) if the row fields are not cleanly readable | by default (recommendation) |
+| D6 | Presence outside those domains (occupancy/presence `binary_sensor`, geocoded sensors) | (a) owner's rules; (b) device-class floor | (a) | **owner chose** (2026-12-10) |
+| D7 | "Redacted harder" | (a) strike from §4; (b) drop presence keys for remote; free-text diagnosis tools local only | (b) | by default (recommendation) |
+| D8 | R1 sensitive domains for remote | (a) rules; (b) what waits for approval locally (garage/door/gate covers, gas valves, ADR 0010) is refused for remote | (b) | by default (recommendation) |
+| D9 | Removed predecessor's rows under a registered id | (a) leave; (b) cut at the registry's `created_at` | (b) if `created_at` is readable, otherwise documented as open | by default (recommendation) |
+| D10 | Page | form states what remote can never do; one stop key per floor; notice for a remote grant no rule names | as stated | by default (recommendation) |
+| D11 | Zone change on the test instance for measuring | `device_tracker.see` on 172.18.4.36 | allowed | test instance free |
+
+## 4. PRs
+
+**PR 1: presence floor and ADR 0023 (0.73.0-dev)**
+
+- Files:
+  - `docs/adr/0023-*.md`
+  - `internal/catalog/catalog.go` (declaration), `entities.go`, `diagnostics.go`
+  - `internal/gate/gate.go` (one `profileFloor` instead of `:503-525`, `:781`), `filter.go`
+  - `docs/rules.md`, `docs/tools.md` (generated), CHANGELOG
+- Guards (in `cmd/ha-airlock`):
+  - `TestRemoteClientReadsNoPresenceNow`. Bite: drop `zone` from the domain list or from the declaration.
+  - `TestRemoteLogbookCarriesNoPresenceRow`. Bite: let a row through by `context_entity_id`.
+  - Catalogue guard: every tool that returns entity states declares the floor. Bite: a new tool without it.
+- Measure: move a tracker between two zones. As a remote client, before and after: `logbook_events`, and `states_get` on `zone.home`, the person and the tracker. Controls: a local client gets the rows, and a `light` is served to remote.
+- Unverified: the logbook row field names (`processor.py`), the `proximity` shape.
+
+**PR 2: remote decided only by rules that name it; R2 and sensitive-R1 floors (D1, D2, D8). D1 decided (c).**
+
+- Files:
+  - `internal/rules/rules.go` (`applies`), `rulestore.go`, `gate.go`
+  - `internal/panel/draft.go`, `inforce.go`, `whatif.go`
+  - `web/src` (rule form, i18n)
+  - `docs/rules.md`, `docs/connecting-a-client.md`, CONCEPT §4, the CLAUDE.md state paragraph
+- Guards:
+  - The preset decided for both profiles. Bite: remote R0 under the preset.
+  - `TestARemoteClientIsRefusedR2WhateverTheRules`.
+  - `TestRemoteControlOfAGarageIsRefused`.
+  - What-if and in-force views agree with the gate.
+- Measure:
+  - Under the preset, a remote grant is refused every tool, with a `deny` audit record each.
+  - With a `profile: remote` rule for `light`, `states_get` on the light is served.
+  - `input_boolean.ha_airlock_test` toggles under `ask`.
+- Unverified: how existing remote grants are presented on upgrade.
+
+**PR 3: harder redaction and local-only diagnosis text (D7)**
+
+- Files: `internal/redact` (a profile-aware key set from `gate.go:1099`), the declarations for `system_log_list`, `repairs_list_issues` and `trace_list`, docs.
+- Guards:
+  - A remote result has no presence keys. Bite: remove one key.
+  - Declared local-only equals refused, as an exhaustive loop over the catalogue.
+- Measure: the remote and local result for one entity, side by side.
+
+**PR 4: page, D9, close-out**
+
+- Files: `web/src/components/airlock-clients.ts`, i18n, `history.go` (D9), notes, CONCEPT §9 (stale bullet), §10 phase 5 marked built.
+- Measure:
+  - Screenshots of the approval form.
+  - For D9, a deleted and recreated helper with the same id.
+- Unverified: `created_at` in the registry answer.
+
+## 5. Home Assistant behaviour the plan depends on
+
+| Behaviour | Status |
+| --- | --- |
+| Tracker state, `in_zones` | read, `device_tracker/entity.py:340-366` @ `7cabde12812` |
+| Zone head count, `persons` / `device_trackers` | read, `zone/__init__.py:562-564`, `:638-646` |
+| Logbook does not exclude presence | read, `logbook/const.py:15`, `helpers.py:301-311`; served **unverified** |
+| Logbook row fields for entity and context entity | **unverified** |
+| Person `source`, `gps_accuracy` | **unverified** |
+| Registry `created_at` in get | **unverified** |
+| Geocoded sensor, proximity shapes | **unverified** |

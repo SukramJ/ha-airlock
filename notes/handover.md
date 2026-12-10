@@ -3,6 +3,19 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-10 — Remote profile slice planned
+
+- **Planned (Fable):** ADR 0023, the remote profile closed in code and
+  opened by rules that name it; four PRs, presence floor first
+  ([remote-profile-plan](./remote-profile-plan.md)).
+- **Owner chose:** D1 (c) remote only by rules naming it; D6 (a)
+  presence outside the floored domains left to the rules. The rest by
+  default (`notes/decisions.md`).
+- **Next:** PR 1 (ADR 0023 + presence floor, 0.73.0-dev): first read
+  the logbook row fields at `../core` `components/logbook/processor.py`
+  (Fable), then implement on a branch; security path, coordinator
+  implements. Fresh session.
+
 ## 2026-12-10 — Log split fix measured served (0.72.1-dev)
 
 - **Measured (test instance, plan §5f):** a 20 KiB quoted value split
