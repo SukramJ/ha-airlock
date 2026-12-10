@@ -3,6 +3,27 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-10 — R0 diagnose PR 5 measured served; a leak found
+
+- **Measured (test instance, App 0.72.0-dev, plan §5d):** both log tools
+  served to a local client; the own App (`own_app`) and `self`
+  refused; a remote client refused before the rules (`remote_profile`),
+  `app_list` served to it as control.
+- **Found:** Docker splits a log line at 16 384 raw bytes into two
+  entries, the Supervisor serves them as two lines, and a quoted value
+  over the split escapes the quote rule in both halves (control: the
+  same value in one line is replaced). A split inside a character comes
+  as U+FFFD (first line 16 386 bytes). An unclosed quote in one line
+  escapes too. The audit records `0 redactions` for a tool's own
+  cleaning (pre-existing, every self-cleaning tool).
+- **Decided by default:** fix before the next feature slice
+  (`notes/decisions.md`).
+- **Next:** fix slice, test-first, security path (`internal/redact`
+  `LogLines`, the gate's audit count): join a line of at least 16 384
+  raw bytes with the next before cleaning; decide the unclosed quote;
+  carry a tool's redaction count into the audit. Fable reads the fix.
+  Then the next slice from `CONCEPT.md` §10. Fresh session.
+
 ## 2026-12-10 — R0 diagnose PR 5 (0.72.0-dev): the raw log tools
 
 - **Built:** `supervisor_log_read` (`core|supervisor|host`) and
