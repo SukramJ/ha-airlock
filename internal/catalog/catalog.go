@@ -193,6 +193,13 @@ type Tool struct {
 	// state it. A tool of R4 does not declare it: the gate counts what its
 	// Files redacted.
 	Cleans bool
+	// LocalOnly says the tool is refused to a client of any profile but
+	// local, whatever the rules say: its result is free text of Home
+	// Assistant's that can name where someone is, such as an
+	// automation's trigger "person.x entered Work"
+	// (components/zone/trigger.py:184 at core 7cabde12812), and cannot
+	// be read cleanly (ADR 0023, decision 5).
+	LocalOnly bool
 	// Act states what a call would do. Every tool above R0 has it, and no
 	// tool of R0: a tool that changes something says what, to the gate and
 	// to the owner. It is given the facts the tool Reads, as the gate read
@@ -254,10 +261,8 @@ type Subjects struct {
 	// states and statistics after the entity is removed, and answers for
 	// any id of valid shape (ADR 0022, decision 3): a named entity the
 	// entity registry does not hold is refused, since decided on its id
-	// alone it would escape every rule over its labels, device or area. A
-	// state over time of an entity that tells where someone is is refused
-	// to a client of the remote profile, whatever the rules say (decision
-	// 6). Only for SourceNamed over entities.
+	// alone it would escape every rule over its labels, device or area.
+	// Only for SourceNamed over entities.
 	Recorded bool
 	// Creates is the domain whose entity a creation makes; empty for a
 	// creation that makes no entity, such as an area.
@@ -301,6 +306,23 @@ type Shape struct {
 	// Fields are the result's other keys, of any value, that are passed
 	// through: what a named read says of its subject beside the items.
 	Fields []string
+	// Rows says, for a Whole list, what of each item the gate reads and
+	// keeps for a client of the remote profile. Nil: the list is open to
+	// the local profile only (ADR 0023, decision 3).
+	Rows *Rows
+}
+
+// Rows is what a client of the remote profile is given of an item of a
+// Whole list: the item is rebuilt from Keep, and left out where one of
+// Subjects names an entity that tells where someone is, or where the
+// first of them is empty, an item about no entity.
+type Rows struct {
+	// Subjects are the keys whose value is an entity id; the first is
+	// the entity the item is about.
+	Subjects []string
+	// Keep are the keys the rebuilt item carries; every other key, free
+	// text among them, is left out. Every one of Subjects is among them.
+	Keep []string
 }
 
 // Limit is an argument that bounds how many items a list holds.
@@ -539,11 +561,16 @@ const (
 	AbsentNote   = "An entity they do not allow is listed as missing, like one that does not exist."
 	WholeNote    = "It runs only where the owner's rules allow reading every entity, because its entries cannot be " +
 		"told apart by entity."
+	RowsNote = "For a client of the remote profile each entry is rebuilt to the time, the entity, its state and " +
+		"what caused it, without free text; an entry about no entity, or one that tells where someone is, " +
+		"is left out."
 )
 
 // ListNote is the sentence a listed read's description ends with.
 func ListNote(r Shape) string {
 	switch {
+	case r.Whole && r.Rows != nil:
+		return WholeNote + " " + RowsNote
 	case r.Whole:
 		return WholeNote
 	case r.Absent != "":

@@ -306,7 +306,7 @@ func TestToolCallOfAClientNoRuleOpensRunsNothing(t *testing.T) {
 	f := newFixture(t)
 	session := connect(t, f, remoteToken)
 
-	text, isError := call(t, session, "system_log_list", nil)
+	text, isError := call(t, session, "config_entries_list", nil)
 
 	if !isError || !strings.Contains(text, "rules do not allow") {
 		t.Fatalf("result = %q, isError = %t", text, isError)
