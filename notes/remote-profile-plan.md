@@ -212,3 +212,45 @@ zone `zone.airlock_work` created (`zone/create`), a legacy tracker
   refused every tool with a `deny` record; with a `profile: remote`
   rule for `light`, `states_get` on the light is served;
   `input_boolean.ha_airlock_test` toggles under `ask` for remote.
+
+## 9. PR 2 measured served (2026-12-10, test instance, App 0.74.0-dev)
+
+App updated from 0.73.0-dev in the store. Two OAuth clients approved,
+`local` and `remote`. Audit sequence numbers from the page's audit
+interface.
+
+**Rules without `clients`** (the four of the test instance: "Read
+everything", the test helper's control, dashboards `ask`, files):
+
+| Call | remote | local (control) |
+| --- | --- | --- |
+| `states_get` light, `entities_list`, `logbook_events`, `input_boolean_turn_on` test helper, `dashboard_list`, `cover_open_cover` garage | refused, `deny` "no rule allows it", no rule named (338–342, 344) | served under `read-everything` / `ctrl-test` (345–351); the garage `deny`, no rule (352) |
+| `config_file_list` | `remote_profile` (343) | served under `files-m5` (351) |
+
+**Five rules added** (applied through the page, removed afterwards; the
+hash back to `454b1481…`): `profile: remote` read of domain `light`
+`allow`; `profile: remote` control of the test helper `ask`; `profile:
+remote` control of `cover.garage_door` `ask`; `profile: remote`
+`configure:helper` `ask`; read of `light.kitchen_lights` `deny` without
+clients.
+
+| Call (remote) | Result | Audit |
+| --- | --- | --- |
+| `states_get` `light.bed_light` | served | 354 `allow`, `m-remote-light` |
+| `states_get` `light.kitchen_lights` | `missing` | 355 `filtered`, `m-deny-kitchen` |
+| `states_get` the test helper | `missing` (no remote read rule) | 356 `filtered` |
+| `cover_open_cover` `cover.garage_door` (class `garage`) | refused, lock minimum | 357 `remote_profile` |
+| `input_boolean_create` | refused, local only | 358 `remote_profile` |
+| `input_boolean_turn_off` the test helper | parked, approved on the page, run: `on` → `off` read in Core | 359 `ask`, 360 `action_approved`, 362 `ask` ok |
+
+- **Negative controls:** the local client under the same rules is
+  served what the remote one is refused (D1); the garage and the
+  helper-creating rules have the same shape (`profile: remote`, `ask`)
+  as the test helper's, which parked, so the floor and not a missing
+  match refuses them (D2, D8); the local client also misses
+  `light.kitchen_lights` (363, `m-deny-kitchen`), so the deny without
+  clients binds both profiles.
+- **Not performed:** the audit chain's verification (as §7).
+- **Left on the test instance:** the test helper `off`; two OAuth
+  clients of this run.
+- **Next:** PR 3 (presence keys of a remote result, D7).

@@ -3,6 +3,19 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-10 — Remote profile PR 2 measured served (0.74.0-dev)
+
+- **Measured (test instance, plan §9):** under rules without `clients`
+  a remote client is refused every tool (`deny`, R4 `remote_profile`)
+  while the local one is served; with `profile: remote` rules a light
+  is served, the test helper toggles after an approval, a garage cover
+  and a helper creation are refused `remote_profile`, and a deny
+  without clients holds both profiles. Chain verification not
+  performed.
+- **Next:** PR 3 (D7: presence keys of a remote result, local-only
+  declared equals refused; plan §4). Security path, coordinator
+  implements. Fresh session.
+
 ## 2026-12-10 — Remote profile PR 2 merged (0.74.0-dev)
 
 - **Built (#264):** D1 — a rule without clients allows/asks for the
