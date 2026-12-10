@@ -237,3 +237,46 @@ logs), so the quote closes in one line; decide whether an unclosed
 quote is cleaned to the end of its line (apostrophes in English text
 would then cost the rest of a line); carry a tool's own redaction count
 into the audit record.
+
+## 5e. Log split fix (0.72.1-dev, 2026-12-10)
+
+- **Join.** `redact.entries` (`internal/redact/loglines.go`) joins a
+  line of at least `dockerSplit` (16 384) bytes as read with the next,
+  repeatedly, before colour removal and record grouping.
+- **Window start.** `readLog` asks `lines+1` (declared `lines` 1..501);
+  `redact.LogTail` leaves out the first line and what is joined to it
+  when the answer is truncated or holds more than `lines` lines.
+- **Unclosed quote.** `quotes` (`internal/redact/logtext.go`) replaces
+  the `quoted` regex in `freeText`: closed pairs as before, an unclosed
+  quote to the end of the line, an apostrophe after a word opens none.
+- **Audit.** `catalog.Tool.Cleans` on `config_check`,
+  `repairs_list_issues`, `system_log_list` and both log tools;
+  `gate.cleaned` adds the stated count, withholds where none is stated;
+  R4 adds the files' counts.
+- **Guards (bite proofs run):** `TestLogLinesJoinsWhatDockerSplit`
+  (join off), `TestLogTailLeavesOut…` (drop off),
+  `TestLogLinesCleansFromAnUnclosedQuote…` (Mark off; apostrophe rule
+  off), `TestLogReadLeavesOutTheEntryBeforeAFullWindow` (LogTail off:
+  `yyTAILSECRET` served), `TestLogReadsSendTheDeclaredPathAndLines`
+  (`lines+1` off), `TestTheAuditCountsWhatAToolCleanedItself` (withhold
+  off), `TestServedLogJoinsASplitRecordAndTheAuditCountsTheCleaning`
+  (sum off: `0 redactions`), `TestTheToolsThatCleanThemselvesDeclareIt`
+  (a declaration off).
+- **Fable hunt:** 1 medium taken (`LogTail` left out a strict record's
+  head and its rest went out as free text: the rest is strict when the
+  line left out is a record's head; bite: red), 1 low taken (a quote
+  with a word on both sides, `key'…'x`, was read as an apostrophe: an
+  apostrophe now pairs when no space lies before the next quote, which
+  also closes `can't open '/x'`; prefixes lower case only, "plan B's";
+  bite: red). Recorded, not taken: Cleans enforced on the handler path
+  only (the change paths pass 0: undercount, never open);
+  `key'a b'x` (a value with a space after a word) leaves its text.
+  Unverified: lone invalid bytes growing a line past 16 384 as U+FFFD
+  join it with the next record; a journal vacuumed between two halves; a
+  stdout line between two stderr partials; whether a line of exactly
+  16 384 bytes has an empty final entry.
+- **Left open:** a quoted value written over several lines (a template's
+  source) has middle lines without a quote; the split in an App's log
+  and in the host journal (verbose prefix) is not measured, the join
+  holds for any line of at least 16 384 bytes.
+- **Not measured served yet** on the test instance.

@@ -37,6 +37,7 @@ func systemLogList() Tool {
   },
   "additionalProperties": false
 }`),
+		Cleans:  true,
 		Handler: runSystemLogList,
 	}
 }

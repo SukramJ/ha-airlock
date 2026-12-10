@@ -4,6 +4,8 @@
 package main
 
 import (
+	"encoding/json"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -70,7 +72,7 @@ func TestOwnAppLogIsRefused(t *testing.T) {
 		!strings.Contains(text, "Invalid config for 'template'") || strings.Contains(text, "hunter2") || strings.Contains(text, `\u001b`) {
 		t.Errorf("another App: isError %t, decision %q: %s", isError, decision, text)
 	}
-	if sent := logReads(r); len(sent) != 1 || sent[0] != "GET /api/hassio/addons/core_samba/logs?lines=7" {
+	if sent := logReads(r); len(sent) != 1 || sent[0] != "GET /api/hassio/addons/core_samba/logs?lines=8" {
 		t.Errorf("Home Assistant received %v", sent)
 	}
 }
@@ -106,5 +108,37 @@ func TestRawLogsAreRefusedForRemote(t *testing.T) {
 	}
 	if sent := logReads(r); len(sent) != 2 {
 		t.Errorf("Home Assistant received %v for the local client", sent)
+	}
+}
+
+// A record Docker split at 16 KiB into two lines (notes/r0-diagnose-plan.md
+// §5d) leaves the served log with its quoted value replaced, and the
+// audit's count holds what the tool cleaned itself, not only the gate's
+// pass over the cleaned result.
+func TestServedLogJoinsASplitRecordAndTheAuditCountsTheCleaning(t *testing.T) {
+	t.Parallel()
+	r := startLogServer(t)
+	first := "\x1b[33m2026-12-10 10:00:00.000 WARNING (MainThread) [m16.probe] note \""
+	first += strings.Repeat("x", 16384-len(first))
+	r.home.Mu.Lock()
+	r.home.CoreText["GET /api/hassio/core/logs"] = logLine + first + "\nTAILSECRET\" after\x1b[0m\n"
+	r.home.Mu.Unlock()
+	r.setRules(t, readEverything)
+	accessToken := r.authorize(t, rules.ProfileLocal)
+	text, isError := r.callToolWith(t, accessToken, "supervisor_log_read", map[string]any{"provider": "core"})
+	if isError || strings.Contains(text, "SECRET") || strings.Contains(text, "hunter2") || !strings.Contains(text, `[redacted] after`) {
+		t.Fatalf("isError %t: %.300s", isError, text)
+	}
+	var out struct {
+		Data struct {
+			Redactions int `json:"redactions"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal([]byte(text), &out); err != nil || out.Data.Redactions < 2 {
+		t.Fatalf("result %v: %.300s", err, text)
+	}
+	_, _, result := r.lastRecord(t, "supervisor_log_read")
+	if !strings.Contains(result, fmt.Sprintf(" %d redactions,", out.Data.Redactions)) {
+		t.Errorf("the audit records %q, the tool cleaned %d parts", result, out.Data.Redactions)
 	}
 }
