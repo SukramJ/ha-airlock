@@ -8,6 +8,8 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-10 | Remote profile PR 1 | D7's local-only part brought into PR 1: `trace_list`, `system_log_list`, `repairs_list_issues` declare `LocalOnly` (Fable hunt, high: zone trigger text under the first rule set); `config_check`, `config_entries_list`, `backup_list` stay to the rules | by default (recommendation) | [remote-profile-plan §6](./remote-profile-plan.md) |
+| 2026-12-10 | Remote profile PR 1 | The logbook's cut moves to the gate after the floor (`Shape.Limit` on a Whole list); a remote entry of an unregistered entity is left out; the audit counts a Whole list's omissions (Fable hunt, medium and lows) | by default (recommendation) | [remote-profile-plan §6](./remote-profile-plan.md) |
 | 2026-12-10 | Remote profile PR 1 | D5 (b) as a key allow-list: a remote logbook entry is rebuilt from `when`, `entity_id`, `state` and the non-text `context_*` keys; an entry about no entity or naming presence is left out; `entity_ids` not required (Fable: free text in `message`/`source`/`context_*` names zones) | by default (recommendation) | [remote-profile-plan §6](./remote-profile-plan.md) |
 | 2026-12-10 | Remote profile PR 1 | D3 (c) built as domains `device_tracker`, `person`, `zone` plus platform `proximity` (Core has no `proximity` entity domain) | by default (recommendation) | [remote-profile-plan §6](./remote-profile-plan.md) |
 | 2026-12-10 | Remote profile PR 1 | The named presence floor sits in `Decide` (held behind the rules' deny) for every class, the listed one in `itemDecision`; pages decide through the same functions | by default (recommendation) | [remote-profile-plan §6](./remote-profile-plan.md) |

@@ -589,13 +589,13 @@ func (g *Gate) filterList(ctx context.Context, set []rules.Rule, caller rules.Ca
 		entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "withheld"
 		return nil, &Outcome{Allowed: true, Message: "the result could not be filtered and was withheld"}
 	}
+	// The record counts what was left out, never which: the ids of denied
+	// subjects are not written down for anyone to read.
+	entry.Omitted = f.omitted
 	// A whole list keeps the rules that allowed it before it ran.
 	if tool.Result.Whole {
 		return f.result, nil
 	}
-	// The record counts what was left out, never which: the ids of denied
-	// subjects are not written down for anyone to read.
-	entry.Omitted = f.omitted
 	if listed {
 		entry.Rules = f.deciding
 	} else {
@@ -772,6 +772,10 @@ func profileFloor(tool *catalog.Tool, caller rules.Caller) (*refusal, bool) {
 	// App and the host, cleaned but not provably clean.
 	case readsText(tool):
 		return local("a raw log is open to a client of the local profile only")
+	// A diagnosis whose text can name where someone is (ADR 0023,
+	// decision 5).
+	case tool.LocalOnly:
+		return local("this diagnosis is open to a client of the local profile only")
 	// A list whose items are not one subject each, and which does not
 	// declare what of an item the floor reads and what it keeps: its
 	// items cannot be told apart from where someone is (ADR 0023,

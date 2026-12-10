@@ -42,8 +42,8 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 			t.Errorf("tool %q decided whole: %v; only logbook_events is", tool.Name, r.Whole)
 		}
 		if r.Whole {
-			if r.ID != "" || r.NoID || r.Absent != "" || r.Limit != (catalog.Limit{}) {
-				t.Errorf("tool %q is decided whole but declares an id, absent ids or a limit", tool.Name)
+			if r.ID != "" || r.NoID || r.Absent != "" {
+				t.Errorf("tool %q is decided whole but declares an id or absent ids", tool.Name)
 			}
 			// What a remote client is given of an entry is declared, or
 			// the list is the local profile's only (ADR 0023, decision 3).
@@ -150,7 +150,12 @@ func (h listedHome) Call(_ context.Context, command string, _, out any) error {
 	case "update/release_notes":
 		answer = map[string]any{"release_notes": "notes", "messages": []any{}}
 	case "logbook/get_events":
-		answer = []map[string]any{{"entity_id": "light.l0", "state": "on", "when": 1.0}, {"name": "Home Assistant", "message": "started", "when": 2.0}}
+		events := make([]map[string]any, 0, 1+h.entities)
+		events = append(events, map[string]any{"name": "Home Assistant", "message": "started", "when": 0.0})
+		for i := range h.entities {
+			events = append(events, map[string]any{"entity_id": fmt.Sprintf("light.l%d", i), "state": "on", "when": float64(i + 1)})
+		}
+		answer = events
 	case "config/area_registry/list":
 		answer = []map[string]any{{"area_id": "kitchen", "name": "Kitchen", "aliases": []string{}, "labels": []string{}}}
 	case "config/label_registry/list":

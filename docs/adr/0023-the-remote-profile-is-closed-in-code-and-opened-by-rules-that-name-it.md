@@ -57,9 +57,9 @@ before this ADR; the measurements are the plan's, per PR.
 1. **The floors by profile are one function, before the rules.**
    `profileFloor` (`internal/gate/gate.go`) refuses a client of a profile
    other than local, as `remote_profile`, what only the local profile
-   reaches: R3, R4, a tool declaring a text endpoint, and a list whose
-   items are not one subject each and that does not declare its rows
-   (decision 3). A new floor is a case there, not a new branch.
+   reaches: R3, R4, a tool declaring a text endpoint, a tool declared
+   `LocalOnly` (decision 5), and a list whose items are not one subject
+   each and that does not declare its rows (decision 3). A new floor is a case there, not a new branch.
 2. **Presence is closed to the remote profile, whatever the rules say**
    (D3 (c), D4 (b)). An entity tells where someone is when its domain is
    `device_tracker`, `person` or `zone`, or its platform is `proximity`
@@ -77,9 +77,15 @@ before this ADR; the measurements are the plan's, per PR.
 3. **A list whose entries are not one subject each is rebuilt for a
    remote client** (D5 (b)). The tool declares `Shape.Rows`: the keys
    holding entity ids, the entry's own first, and the keys kept. The
-   gate leaves out an entry about no entity and one whose ids name an
-   entity that tells where someone is, and rebuilds every other from
-   the kept keys alone. The logbook keeps `when`, `entity_id`, `state`,
+   gate leaves out an entry about no entity, one whose ids name an
+   entity that tells where someone is, and one whose ids name an entity
+   the entity registry does not hold — the recorder keeps a removed
+   proximity sensor's entries, and without its entry its platform cannot
+   be read — and rebuilds every other from the kept keys alone. Only
+   then is the list cut to the call's `limit` (`Shape.Limit`): a cut
+   before would let `truncated` tell that a left-out entry came first,
+   and a window bisected on it would give every arrival. The audit
+   counts what was left out. The logbook keeps `when`, `entity_id`, `state`,
    `context_entity_id`, `context_state`, `context_event_type`,
    `context_domain` and `context_service`; free text — `name`,
    `message`, `source`, the `context_*` texts and whatever a platform
@@ -92,14 +98,21 @@ before this ADR; the measurements are the plan's, per PR.
 4. **Presence outside those kinds is the owner's rules'** (D6 (a), owner
    chose): an occupancy `binary_sensor`, a geocoded sensor, a template
    that copies a zone. The gap is stated in `docs/rules.md`.
-5. **Further decisions of this slice**, built in the PRs named under
+5. **A diagnosis whose text can name where someone is, is local only**
+   (part of D7 (b), brought forward from PR 3). `trace_list` returns
+   each run's trigger description, for a zone trigger "*person* entered
+   *zone*" (`components/automation/trace.py:48`,
+   `components/zone/trigger.py:184`); `system_log_list` and
+   `repairs_list_issues` return free text of every integration. They
+   are declared `LocalOnly` and refused to a remote client before the
+   rules.
+6. **Further decisions of this slice**, built in the PRs named under
    Order of building: a remote client is decided only by rules that name
    `profile: remote` or the client (D1 (c), owner chose); R2 is closed to
    remote in code (D2 (b)); a control that waits for an approval locally
    because of its device class (garage, door and gate covers, gas
    valves, ADR 0010) is refused to remote (D8 (b)); a remote result
-   loses presence keys, and the free-text diagnosis reads are local only
-   (D7 (b)); the page states what remote can never do (D10).
+   loses presence keys (D7 (b)); the page states what remote can never do (D10).
 
 ## Better than others, better than before, the right cut
 
@@ -121,25 +134,36 @@ before this ADR; the measurements are the plan's, per PR.
 
 ## Order of building
 
-PR 1 (0.73.0-dev): decisions 1–4. PR 2: D1, D2, D8. PR 3: D7. PR 4:
-the page (D10), D9 and the close-out of `CONCEPT.md`.
+PR 1 (0.73.0-dev): decisions 1–5. PR 2: D1, D2, D8. PR 3: the
+rest of D7 (presence keys). PR 4: the page (D10), D9 and the close-out
+of `CONCEPT.md`.
 
 ## Guards
 
 `TestRemoteClientReadsNoPresenceNow` and
-`TestRemoteLogbookCarriesNoPresenceRow` (`cmd/ha-airlock`);
+`TestRemoteLogbookCarriesNoPresenceRow`,
+`TestEveryLocalOnlyToolIsRefusedToARemoteClient` (`cmd/ha-airlock`);
 `TestAWholeListWithoutRowsIsRefusedToARemoteClientBeforeItRuns`
 (`internal/gate`); `TestEveryListedToolDeclaresItsResultShape`
 (`internal/catalog`) for the declared rows. Each with its bite proof:
 `zone` dropped from the domains, the proximity platform dropped, the item
 floor removed, the named floor removed, an entry let through by its
 `context_entity_id`, `message` kept, the profile floor's case for an
-undeclared list removed, the logbook's subjects reordered.
+undeclared list removed, the logbook's subjects reordered, the
+`LocalOnly` case removed, an unregistered entry kept, the logbook cut
+before the floor, the audit's count left out for a Whole list.
+
+## Open
+
+- The sidebar page's in-force view shows the item floor as a deny
+  without its cause (`DecideItem` returns a bare deny); the cause is
+  shown with the page's work in PR 4.
 
 ## Unverified
 
-- The key sets of the logbook platforms other than automation and
-  script; decision 3 keeps none of their keys beyond the declared ones.
+- Free text in a logbook platform's keys: read, none of the sixteen
+  `components/*/logbook.py` returns `state` or a `context_*` key; their
+  other keys are not kept.
 - Whether Core's logbook lists the proximity sensors at all (the nearest
   sensor has no unit); they are left out either way.
 - Every behaviour above on a live instance: the measurement is the

@@ -149,8 +149,10 @@ func TestLogbookEventsLimitsWhatItReturnsAndSaysSo(t *testing.T) {
 		want      int
 		truncated bool
 	}{
-		{`{"start_time":"2026-11-12T08:00:00Z"}`, 100, true},
-		{`{"start_time":"2026-11-12T08:00:00Z","limit":10}`, 10, true},
+		// The gate cuts to the limit after its floor (Shape.Limit); the
+		// tool returns every entry and leaves the flag unset.
+		{`{"start_time":"2026-11-12T08:00:00Z"}`, 150, false},
+		{`{"start_time":"2026-11-12T08:00:00Z","limit":10}`, 150, false},
 		{`{"start_time":"2026-11-12T08:00:00Z","limit":500}`, 150, false},
 	}
 	for _, tc := range cases {

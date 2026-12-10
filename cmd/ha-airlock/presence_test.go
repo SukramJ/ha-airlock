@@ -10,6 +10,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -35,6 +36,7 @@ func presenceHome(t *testing.T, r *running) {
 		{"person.owner", "person"},
 		{"zone.home", "zone"},
 		{"sensor.home_nearest", "proximity"},
+		{"automation.arrive", "automation"},
 	}
 	list := make([]string, 0, len(platforms))
 	byID := make([]string, 0, len(platforms)+1)
@@ -42,9 +44,9 @@ func presenceHome(t *testing.T, r *running) {
 		list = append(list, presenceEntry(p[0], p[1]))
 		byID = append(byID, `"`+p[0]+`":`+presenceEntry(p[0], p[1]))
 	}
-	// The automation of the logbook has no registry entry: Core answers
-	// null for it (components/config/entity_registry.py:151-175).
-	byID = append(byID, `"automation.arrive":null`)
+	// A removed entity the recorder still holds has no registry entry:
+	// Core answers null for it (components/config/entity_registry.py:151-175).
+	byID = append(byID, `"sensor.gone":null`)
 	r.home.CoreResults["config/entity_registry/list"] = "[" + strings.Join(list, ",") + "]"
 	r.home.CoreResults["config/entity_registry/get_entries"] = "{" + strings.Join(byID, ",") + "}"
 	r.home.CoreResults["get_states"] = `[` +
@@ -129,22 +131,26 @@ func TestRemoteClientReadsNoPresenceNow(t *testing.T) {
 // floor reads: a light switched on by a person's change, whose context
 // carries the person and its zone; a plain light entry with a message; an
 // automation run whose message is its zone trigger; an entry of the
-// proximity sensor; and one about no entity.
+// proximity sensor; one about no entity; and one of an entity the
+// registry no longer holds, as the recorder keeps a removed one's.
 const presenceLogbook = `[` +
 	`{"when":1,"entity_id":"light.desk","state":"on","context_entity_id":"person.owner","context_state":"Work"},` +
 	`{"when":2,"entity_id":"light.desk","state":"off","message":"turned off"},` +
 	`{"when":3,"entity_id":"automation.arrive","name":"Arrive","message":"triggered by person.owner entered Work",` +
 	`"source":"person.owner entered Work","domain":"automation","context_user_id":"abc"},` +
 	`{"when":4,"entity_id":"sensor.home_nearest","state":"Owner"},` +
-	`{"when":5,"name":"Note","message":"the owner is at Work","domain":"logbook"}]`
+	`{"when":5,"name":"Note","message":"the owner is at Work","domain":"logbook"},` +
+	`{"when":6,"entity_id":"sensor.gone","state":"Owner"}]`
 
 // G2 of ADR 0023: a remote client's logbook carries no entry that tells
 // where someone is. On the server as main builds it, under a rule that
 // reads everything, the remote client gets the plain light entry and the
 // automation's, each rebuilt to the declared keys: no entry through its
 // context's person, none of the proximity sensor, none about no entity,
-// and no free text. The local client gets every entry as Home Assistant
-// gave it.
+// none of an entity the registry does not hold, and no free text. Asked
+// for two entries it gets both, not a list cut before the floor left
+// entries out, and the audit counts the four left out. The local client
+// gets the first two entries as Home Assistant gave them, cut.
 func TestRemoteLogbookCarriesNoPresenceRow(t *testing.T) {
 	t.Parallel()
 	for _, profile := range []string{rules.ProfileRemote, rules.ProfileLocal} {
@@ -158,23 +164,30 @@ func TestRemoteLogbookCarriesNoPresenceRow(t *testing.T) {
 			r.setRules(t, readEverything)
 			accessToken := r.authorize(t, profile)
 
-			text, isError := r.callToolWith(t, accessToken, "logbook_events", map[string]any{"start_time": "2026-12-01T00:00:00Z"})
+			text, isError := r.callToolWith(t, accessToken, "logbook_events", map[string]any{"start_time": "2026-12-01T00:00:00Z", "limit": 2})
 			if isError {
 				t.Fatalf("logbook_events refused: %s", text)
 			}
 			var got struct {
 				Data struct {
-					Events []map[string]any `json:"events"`
+					Events    []map[string]any `json:"events"`
+					Truncated bool             `json:"truncated"`
 				} `json:"data"`
 			}
 			if err := json.Unmarshal([]byte(text), &got); err != nil {
 				t.Fatalf("decode %s: %v", text, err)
 			}
 			if profile == rules.ProfileLocal {
-				if len(got.Data.Events) != 5 {
-					t.Fatalf("local got %d entries, want all 5: %s", len(got.Data.Events), text)
+				if len(got.Data.Events) != 2 || !got.Data.Truncated || got.Data.Events[0]["context_entity_id"] != "person.owner" {
+					t.Fatalf("local got %s, want the first two entries as given, cut", text)
 				}
 				return
+			}
+			if got.Data.Truncated {
+				t.Errorf("the remote result says it was cut: %s", text)
+			}
+			if !strings.Contains(r.auditText(t), `"omitted":4`) {
+				t.Errorf("the audit does not count the four entries left out")
 			}
 			want := []map[string]any{
 				{"when": float64(2), "entity_id": "light.desk", "state": "off"},
@@ -199,5 +212,46 @@ func TestRemoteLogbookCarriesNoPresenceRow(t *testing.T) {
 				}
 			}
 		})
+	}
+}
+
+// commandsSent counts the commands Core's WebSocket received.
+func commandsSent(r *running) int {
+	r.home.Mu.Lock()
+	defer r.home.Mu.Unlock()
+	return len(r.home.CoreCommands)
+}
+
+// G4 of ADR 0023: every tool the catalogue declares local only is refused
+// to a remote client before the rules, and before Home Assistant is asked,
+// under a rule that allows it to every client; the same tool runs for a
+// local client. The loop is over the catalogue, so a tool declared local
+// only later is held by the same test.
+func TestEveryLocalOnlyToolIsRefusedToARemoteClient(t *testing.T) {
+	t.Parallel()
+	var localOnly []catalog.Tool
+	for _, tool := range catalog.All() {
+		if tool.LocalOnly {
+			localOnly = append(localOnly, tool)
+		}
+	}
+	if len(localOnly) < 3 {
+		t.Fatalf("%d tools are local only, want trace_list, system_log_list and repairs_list_issues at least", len(localOnly))
+	}
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	r.setRules(t, readEverything)
+	remote, local := r.authorize(t, rules.ProfileRemote), r.authorize(t, rules.ProfileLocal)
+	for _, tool := range localOnly {
+		sent := commandsSent(r)
+		text, isError := r.callToolWith(t, remote, tool.Name, map[string]any{})
+		decision, _, _ := r.lastRecord(t, tool.Name)
+		if !isError || decision != "remote_profile" || commandsSent(r) != sent {
+			t.Errorf("%s for a remote client: isError %t, decision %q, Home Assistant asked: %t: %s",
+				tool.Name, isError, decision, commandsSent(r) != sent, text)
+		}
+		r.callToolWith(t, local, tool.Name, map[string]any{})
+		if decision, _, _ := r.lastRecord(t, tool.Name); decision == "remote_profile" {
+			t.Errorf("%s for a local client is refused for the profile", tool.Name)
+		}
 	}
 }

@@ -16,7 +16,10 @@ All notable changes to ha-airlock are recorded here. The format follows
   refused when named, left out of every list (`states_get` lists them
   as missing), and their history and statistics refused; the logbook
   gives a remote client each entry rebuilt without free text, and none
-  about no entity or caused by such an entity. A list whose entries are
+  about no entity, of an entity the registry no longer holds, or caused
+  by such an entity, and cuts to `limit` only after that. `trace_list`,
+  `system_log_list` and `repairs_list_issues`, whose texts can name a
+  zone, are refused to a remote client. A list whose entries are
   not one subject each and that does not declare what a remote client
   is given of an entry is refused to one before it runs. The floors by
   profile (system actions, files, raw logs, presence) are decided in one

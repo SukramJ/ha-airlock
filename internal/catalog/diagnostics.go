@@ -30,8 +30,8 @@ func repairsListIssues() Tool {
 		Title: "List repair issues",
 		Description: "Returns the issues Home Assistant's Repairs dashboard lists: the integration, severity, " +
 			"whether the issue is fixable or ignored, and the version in which it breaks. " +
-			"What an issue's texts quote of the configuration is replaced.",
-		Tier:  R0,
+			"What an issue's texts quote of the configuration is replaced." + localOnlyNote,
+		Tier: R0, LocalOnly: true,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints:   []Endpoint{Command("repairs/list_issues")},
 		InputSchema: json.RawMessage(`{"type": "object", "properties": {}, "additionalProperties": false}`),
@@ -87,8 +87,8 @@ func traceList() Tool {
 		Name:  "trace_list",
 		Title: "List automation and script traces",
 		Description: "Returns summaries of the stored runs of automations or scripts: when a run started and " +
-			"finished, how it ended, and its error if it failed. Optionally for one automation or script.",
-		Tier:  R0,
+			"finished, how it ended, and its error if it failed. Optionally for one automation or script." + localOnlyNote,
+		Tier: R0, LocalOnly: true,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints: []Endpoint{Command("trace/list")},
 		InputSchema: json.RawMessage(`{
@@ -123,6 +123,9 @@ func traceList() Tool {
 	}
 }
 
+// localOnlyNote ends the description of a tool that is LocalOnly.
+const localOnlyNote = " Open to a client of the local profile only."
+
 const (
 	logbookDefaultLimit = 100
 	logbookMaxLimit     = 500
@@ -141,7 +144,10 @@ func logbookEvents() Tool {
 		// An entry is not about one entity each
 		// (components/logbook/processor.py:404-417, :508-509, :537-546 at
 		// core 78677c03648), so the list is decided whole.
-		Result: Shape{Items: "events", Flags: []string{"truncated"}, Whole: true, Rows: &Rows{
+		// The gate cuts the entries to the limit after it left out what a
+		// remote client is not given: a cut before would let the flag tell
+		// of a left-out entry.
+		Result: Shape{Items: "events", Flags: []string{"truncated"}, Whole: true, Limit: Limit{Arg: "limit", Default: logbookDefaultLimit, Flag: "truncated"}, Rows: &Rows{
 			// An entry is about entity_id, and carries the entity whose
 			// change caused it as context_entity_id with its state as
 			// context_state (components/logbook/processor.py:382-391,
@@ -223,14 +229,14 @@ func runLogbookEvents(ctx context.Context, core Core, args json.RawMessage) (jso
 	if err := core.Call(ctx, "logbook/get_events", params, &events); err != nil {
 		return nil, fmt.Errorf("logbook/get_events: %w", err)
 	}
-	truncated := len(events) > limit
-	if truncated {
-		events = events[:limit]
+	// The gate cuts to the limit (Shape.Limit).
+	if events == nil {
+		events = []json.RawMessage{}
 	}
 	out, err := json.Marshal(struct {
 		Events    []json.RawMessage `json:"events"`
 		Truncated bool              `json:"truncated"`
-	}{Events: events, Truncated: truncated})
+	}{Events: events})
 	if err != nil {
 		return nil, fmt.Errorf("encode result: %w", err)
 	}

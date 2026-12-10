@@ -26,8 +26,8 @@ func systemLogList() Tool {
 		Title: "List system log entries",
 		Description: "Returns the errors and warnings Home Assistant Core has collected since it started, " +
 			"newest first: logger name, message, level, source, count and timestamps. " +
-			"What a message quotes of the configuration is replaced; where an error stands is kept.",
-		Tier:  R0,
+			"What a message quotes of the configuration is replaced; where an error stands is kept." + localOnlyNote,
+		Tier: R0, LocalOnly: true,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints: []Endpoint{Command("system_log/list")},
 		InputSchema: json.RawMessage(`{

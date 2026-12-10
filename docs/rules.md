@@ -240,6 +240,10 @@ is about while its `except` does not.
   local client your rules decide. Presence that other entities carry —
   an occupancy sensor, a geocoded sensor, a template that copies a
   zone — is your rules' to hold back.
+- A diagnosis whose text can name where someone is (`trace_list`,
+  `system_log_list`, `repairs_list_issues`) for a client of the remote
+  profile, whatever a rule says: an automation's trace says "*person*
+  entered *zone*", and the logs carry free text of every integration.
 - A raw log (`supervisor_log_read`, `app_log_read`) for a client of the
   remote profile, whatever a rule says: its lines are cleaned, but free
   text from every integration, App and the host cannot be proven clean.

@@ -525,7 +525,7 @@ func TestServedToolCallIsRefusedForAProfileNoRuleOpens(t *testing.T) {
 	r.setRules(t, strings.Replace(readEverything, `"clients":{}`, `"clients":{"profile":"local"}`, 1))
 	accessToken := r.authorize(t, "remote")
 
-	text, isError := r.callTool(t, accessToken, "system_log_list")
+	text, isError := r.callTool(t, accessToken, "config_entries_list")
 
 	if !isError || !strings.Contains(text, "rules do not allow") {
 		t.Fatalf("tool result: isError = %t, %s", isError, text)
@@ -1072,9 +1072,12 @@ func TestAPolicyFileIsNotReadAndThePageSaysSo(t *testing.T) {
 	}
 	// The files deny the remote profile everything; the preset lets every
 	// client read, and it decides.
+	r.home.Mu.Lock()
+	r.home.CoreResults["config_entries/get"] = `[]`
+	r.home.Mu.Unlock()
 	accessToken := r.authorize(t, "remote")
-	if _, isError := r.callTool(t, accessToken, "system_log_list"); isError {
-		t.Fatal("the preset's rule for every client was not in force")
+	if text, isError := r.callTool(t, accessToken, "config_entries_list"); isError {
+		t.Fatal("the preset's rule for every client was not in force: " + text)
 	}
 }
 

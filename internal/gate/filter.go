@@ -59,16 +59,13 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 	// The logbook's entries are not one subject each: the rules decided the
 	// whole list before it ran. A client of the remote profile is given
 	// each entry rebuilt, and none that tells where someone is.
-	if shape.Whole {
-		if caller.Profile == rules.ProfileLocal {
-			return filtered{result: result}, nil
-		}
-		return g.rows(ctx, shape, result)
-	}
 	limit, err := limitOf(shape.Limit, args)
 	if err != nil {
 		message, _ := redact.String(err.Error())
 		return filtered{}, &refusal{decision: "invalid_arguments", reason: message, message: message}
+	}
+	if shape.Whole {
+		return g.whole(ctx, shape, caller, result, limit)
 	}
 
 	top, items, ids, err := split(shape, result)
@@ -297,18 +294,15 @@ func withheld(err error) *refusal {
 	}
 }
 
-// rows rebuilds a Whole list for a client of the remote profile (ADR 0023,
-// decision 3): each item from the keys its Rows keeps, and none whose
-// subjects tell where someone is or which is about no entity. A list
-// without Rows never reaches here: profileFloor refuses it before it
-// runs, and so does this, should it come.
-func (g *Gate) rows(ctx context.Context, shape catalog.Shape, result json.RawMessage) (filtered, error) {
-	if shape.Rows == nil || len(shape.Rows.Subjects) == 0 {
-		return filtered{}, &refusal{
-			decision: "remote_profile", reason: "refused: the list does not declare what of an item a remote client is given",
-			message: "this list is open to a client of the local profile only",
-		}
-	}
+// whole returns a Whole list: as it came for a client of the local
+// profile, rebuilt for any other (ADR 0023, decision 3): each item from
+// the keys its Rows keeps, and none whose subjects tell where someone is,
+// that Home Assistant's entity registry does not hold, or which is about
+// no entity. Then the list is cut to the call's limit, so that the flag
+// that says items were cut tells of no item left out. A list without
+// Rows never reaches here for a remote client: profileFloor refuses it
+// before it runs, and so does this, should it come.
+func (g *Gate) whole(ctx context.Context, shape catalog.Shape, caller rules.Caller, result json.RawMessage, limit int) (filtered, error) {
 	var top map[string]json.RawMessage
 	if err := json.Unmarshal(result, &top); err != nil {
 		return filtered{}, withheld(err)
@@ -316,6 +310,41 @@ func (g *Gate) rows(ctx context.Context, shape catalog.Shape, result json.RawMes
 	var items []map[string]json.RawMessage
 	if err := json.Unmarshal(top[shape.Items], &items); err != nil {
 		return filtered{}, withheld(err)
+	}
+	out := filtered{}
+	if caller.Profile != rules.ProfileLocal {
+		var err error
+		if items, out.omitted, err = g.rows(ctx, shape, items); err != nil {
+			return filtered{}, err
+		}
+	}
+	var err error
+	if shape.Limit.Arg != "" {
+		cut := len(items) > limit
+		if cut {
+			items = items[:limit]
+		}
+		if top[shape.Limit.Flag], err = json.Marshal(cut); err != nil {
+			return filtered{}, withheld(err)
+		}
+	}
+	if top[shape.Items], err = json.Marshal(items); err != nil {
+		return filtered{}, withheld(err)
+	}
+	if out.result, err = json.Marshal(top); err != nil {
+		return filtered{}, withheld(err)
+	}
+	return out, nil
+}
+
+// rows rebuilds the items of a Whole list for a client of the remote
+// profile and counts those it left out; whole says which.
+func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string]json.RawMessage) (kept []map[string]json.RawMessage, omitted int, err error) {
+	if shape.Rows == nil || len(shape.Rows.Subjects) == 0 {
+		return nil, 0, &refusal{
+			decision: "remote_profile", reason: "refused: the list does not declare what of an item a remote client is given",
+			message: "this list is open to a client of the local profile only",
+		}
 	}
 	// subjectsOf are the entity ids of each item, by the keys Rows
 	// declares; an empty string where an item has none.
@@ -326,7 +355,7 @@ func (g *Gate) rows(ctx context.Context, shape catalog.Shape, result json.RawMes
 			id := ""
 			if raw, ok := item[key]; ok && string(raw) != "null" {
 				if err := json.Unmarshal(raw, &id); err != nil {
-					return filtered{}, withheld(fmt.Errorf("%s of an item is not an entity id: %w", key, err))
+					return nil, 0, withheld(fmt.Errorf("%s of an item is not an entity id: %w", key, err))
 				}
 			}
 			subjectsOf[i] = append(subjectsOf[i], id)
@@ -337,10 +366,9 @@ func (g *Gate) rows(ctx context.Context, shape catalog.Shape, result json.RawMes
 	}
 	place, err := g.subjects(ctx, rules.TargetEntity, ids)
 	if err != nil {
-		return filtered{}, err
+		return nil, 0, err
 	}
-	out := filtered{}
-	kept := []map[string]json.RawMessage{}
+	kept = []map[string]json.RawMessage{}
 	for i, item := range items {
 		leaveOut := subjectsOf[i][0] == ""
 		for _, id := range subjectsOf[i] {
@@ -349,12 +377,15 @@ func (g *Gate) rows(ctx context.Context, shape catalog.Shape, result json.RawMes
 			}
 			t, err := place(id)
 			if err != nil {
-				return filtered{}, unresolvedItems(err)
+				return nil, 0, unresolvedItems(err)
 			}
-			leaveOut = presence(t)
+			// An entity the registry does not hold has no platform to
+			// read: a proximity sensor whose entry was removed, which the
+			// recorder still serves, would not be told apart.
+			leaveOut = presence(t) || !t.InRegistry
 		}
 		if leaveOut {
-			out.omitted++
+			omitted++
 			continue
 		}
 		rebuilt := map[string]json.RawMessage{}
@@ -365,11 +396,5 @@ func (g *Gate) rows(ctx context.Context, shape catalog.Shape, result json.RawMes
 		}
 		kept = append(kept, rebuilt)
 	}
-	if top[shape.Items], err = json.Marshal(kept); err != nil {
-		return filtered{}, withheld(err)
-	}
-	if out.result, err = json.Marshal(top); err != nil {
-		return filtered{}, withheld(err)
-	}
-	return out, nil
+	return kept, omitted, nil
 }

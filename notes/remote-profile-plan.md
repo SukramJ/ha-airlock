@@ -144,5 +144,10 @@ been measured on 172.18.4.36 yet.
   (named, every class) and `itemDecision` (lists); `Shape.Rows` and the
   gate's `rows` rebuild for the logbook. ADR 0023. Decisions in
   `notes/decisions.md`.
+- **Fable hunt (7bf55e7):** high `trace_list` zone text → `LocalOnly`
+  with `system_log_list`, `repairs_list_issues`; medium the logbook cut
+  before the floor → the gate cuts after it; lows: unregistered entry
+  kept → left out, audit count for a Whole list → set; the in-force
+  view's bare deny → PR 4. Citations ok. All with bite proofs.
 - **Still unverified:** the measurement of §4 PR 1 on the test
-  instance; the other logbook platforms' keys (none kept).
+  instance. PR 3 shrinks to the presence keys of a remote result.
