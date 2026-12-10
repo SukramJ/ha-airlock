@@ -18,8 +18,8 @@ import (
 // free text about the system, which no rule can filter by entity; and the
 // list of backups, which is about the system as a whole (ADR 0018,
 // decision 5); and the check of the configuration files (ADR 0020,
-// decision 10).
-var diagnosing = []string{"system_log_list", "repairs_list_issues", "config_entries_list", "trace_list", "backup_list", "config_check"}
+// decision 10); and the raw logs (ADR 0022, decision 8).
+var diagnosing = []string{"system_log_list", "repairs_list_issues", "config_entries_list", "trace_list", "backup_list", "config_check", "supervisor_log_read", "app_log_read"}
 
 func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 	t.Parallel()
@@ -60,6 +60,11 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 			if tool.Class == rules.SystemApp || tool.Class == rules.SystemUpdate {
 				sources = []catalog.Source{catalog.SourceNamed}
 			}
+		}
+		// A raw log is about nothing, but for an App's, which names its
+		// App (ADR 0022, decision 8).
+		if tool.Class == rules.Diagnose && s.Of == rules.TargetApp {
+			sources = []catalog.Source{catalog.SourceNamed}
 		}
 		if _, configures := tool.Class.Kind(); configures {
 			sources = []catalog.Source{catalog.SourceNamed, catalog.SourceCreated}
@@ -270,8 +275,9 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 	// script_update, automation_get, automation_update, and the deletions
 	// of a scene, a script and an automation, and dashboard_get,
 	// dashboard_update, dashboard_save and dashboard_delete, the three
-	// App actions and update_install, and history_read and statistics_read.
-	if named != 69 {
-		t.Errorf("%d tools name their subjects, want 69", named)
+	// App actions and update_install, history_read and statistics_read, and
+	// app_log_read.
+	if named != 70 {
+		t.Errorf("%d tools name their subjects, want 70", named)
 	}
 }

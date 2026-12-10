@@ -488,6 +488,7 @@ func newLoggedFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, set 
 			device:   map[string]string{"switch.ha_airlock": "app-device"},
 			devices: []map[string]any{
 				{"id": "app-device", "identifiers": [][]string{{"hassio", testSlug}}, "labels": []string{}},
+				{"id": "samba-device", "identifiers": [][]string{{"hassio", "core_samba"}}, "labels": []string{}, "model": "Home Assistant App"},
 			},
 			areas:    map[string][]string{"kitchen": {"other", "airlock"}, "cellar": {"other"}},
 			floors:   map[string]string{"kitchen": "ground", "cellar": "basement"},
@@ -886,6 +887,9 @@ func TestEveryCatalogueToolIsDecidedByTheRules(t *testing.T) {
 			start := time.Now().Add(-time.Hour).UTC().Format(time.RFC3339)
 			if tool.Name == "history_read" {
 				args = `{"start_time":"` + start + `","entity_ids":["light.kitchen"]}`
+			}
+			if tool.Name == "app_log_read" {
+				args = `{"app":"core_samba"}`
 			}
 			if tool.Name == "statistics_read" {
 				args = `{"start_time":"` + start + `","statistic_ids":["light.kitchen"],"period":"hour"}`

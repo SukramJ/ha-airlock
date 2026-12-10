@@ -513,6 +513,12 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		entry.Decision, entry.Result = "remote_profile", "refused"
 		return cleared{}, &Outcome{Message: "a read of Home Assistant's configuration files is open to a client of the local profile only"}
 	}
+	// So is a raw log (ADR 0022, decision 9): free text of every
+	// integration, App and the host, cleaned but not provably clean.
+	if readsText(&tool) && caller.Profile != rules.ProfileLocal {
+		entry.Decision, entry.Result = "remote_profile", "refused"
+		return cleared{}, &Outcome{Message: "a raw log is open to a client of the local profile only"}
+	}
 	// And a state over time of an entity that tells where someone is
 	// (ADR 0022, decision 6): a path over a week says more than a place
 	// now.
@@ -762,6 +768,12 @@ func placeNamed(ctx context.Context, reg *resolve.Registries, of rules.TargetKin
 	}
 }
 
+// readsText says whether the tool declares a text endpoint: only the raw
+// logs are one (catalog.TextREST).
+func readsText(tool *catalog.Tool) bool {
+	return slices.ContainsFunc(tool.Endpoints, catalog.Endpoint.IsText)
+}
+
 // presenceFloor refuses a client of the remote profile a recorded read
 // that names an entity whose state is where someone is, and one whose
 // arguments it cannot read: a check that depends on the clock, such as a
@@ -897,7 +909,7 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 					"ha-airlock cannot tell its own App apart, so it acts on no App")
 			case own:
 				hold(stop("own_app", id+" is ha-airlock's own App",
-					"ha-airlock does not start, stop or update its own App"))
+					"ha-airlock does not start, stop, update or read the log of its own App"))
 			}
 		}
 		before, moved, err := locate(id)

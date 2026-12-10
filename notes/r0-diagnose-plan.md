@@ -156,3 +156,28 @@ Admin token over the WebSocket (`.measure/ws`); nothing of ha-airlock involved.
   tool declares one), the `readOnly`/`answering` text pass-through
   untested, aiohttp's gzip choice not read (the transport decodes it
   either way, `TestRESTTextCountsTheLimitInDecodedBytes`).
+
+## 5c. PR 5 built (0.72.0-dev, 2026-12-10)
+
+- **Tools.** `supervisor_log_read` (`core|supervisor|host`, `diagnose`,
+  `SourceNone`) and `app_log_read` (`diagnose`, `SourceNamed` over
+  `TargetApp`, slug shape as the App actions, `self` refused by shape),
+  both `TextREST(...).WithQuery("lines", 500)`; `lines` 100 by default.
+  Result `{lines, redactions, truncated}` (`internal/catalog/logs.go`).
+- **Redaction.** `redact.LogLines` (`internal/redact/loglines.go`) over
+  `redact.LogText`, see `notes/decisions.md` 2026-12-10.
+- **Remote floor (decision 9).** `gate.preflight`: a tool declaring a
+  text endpoint refuses a non-local client before the rules.
+- **`app_list`** stays `read` (decided, `notes/decisions.md`).
+- **Guards (bite proofs run).** G7 `TestRawLogsAreRefusedForRemote`
+  (bite: the floor's condition → false: both reads served remote, Home
+  Assistant received both); `TestOwnAppLogIsRefused` (bite: the gate's
+  `own_app` stop → red with `unresolved` / `undeclared_endpoint`: the
+  confined connection of PR 4 holds second). The served confinement
+  guard now drives the text endpoints (`atRead` gets the Apps).
+- **Fable hunt:** 1 high taken (lines before the first record cleaned
+  strictly; bite: the `inRecords` branch → red), 2 low (thread names
+  with parentheses taken; a record-shaped line inside a strict message
+  left open). Unverified: Docker's 16 KiB line split.
+- **Not measured served yet** on the test instance (after merge, as
+  PR 3).

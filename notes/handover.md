@@ -3,6 +3,23 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-10 — R0 diagnose PR 5 (0.72.0-dev): the raw log tools
+
+- **Built:** `supervisor_log_read` (`core|supervisor|host`) and
+  `app_log_read` (one App, never the own, `self` refused by shape), both
+  `diagnose`, `lines` 100/500, through `redact.LogLines` (record heads
+  kept, cleaned under their logger; lines before the first record
+  strict; line cut 2000 bytes after cleaning; a line the 256 KiB limit
+  cut dropped). Remote floor: every tool declaring a text endpoint is
+  local only. G7 with bites (plan §5c). Fable hunt: 1 high taken, lows
+  taken or recorded.
+- **Decided by default:** six lines in `notes/decisions.md`
+  (`app_list` stays `read`).
+- **Next:** after merge, measure served on the test instance (both
+  tools, own App refused, remote refused) and the unverified Docker
+  16 KiB line split; then the slice is done (ADR 0022 built whole). Next
+  slice from `CONCEPT.md` §10 (remote profile last). Fresh session.
+
 ## 2026-12-09 — R0 diagnose PR 4 (0.71.0-dev): the two seams of D11
 
 - **Built:** `catalog.TextREST(path).WithQuery("lines", most)`,

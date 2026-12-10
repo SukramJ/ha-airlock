@@ -378,6 +378,10 @@ func (e Endpoint) AdmitsFile(access FileAccess) bool {
 	return e.kind == endpointFile && e.Valid() && e.file == access
 }
 
+// IsText says whether e is a text endpoint: a raw log of Core's
+// Supervisor view, read through Core.Text.
+func (e Endpoint) IsText() bool { return e.kind == endpointREST && e.text }
+
 // IsFile says whether e is an access to Home Assistant's configuration
 // folder.
 func (e Endpoint) IsFile() bool { return e.kind == endpointFile }

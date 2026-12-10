@@ -232,6 +232,14 @@ is about while its `except` does not.
   an entity is where someone was, and a week of it is a path. Its
   coordinates leave no result in any case. For a local client your rules
   decide.
+- A raw log (`supervisor_log_read`, `app_log_read`) for a client of the
+  remote profile, whatever a rule says: its lines are cleaned, but free
+  text from every integration, App and the host cannot be proven clean.
+  For a local client it is decided as every diagnosis, by a rule over
+  *everything* that allows `diagnose`, which the first rule set has. An
+  App is selected by such a rule only.
+- The log of ha-airlock's own App, by its slug in any case or as `self`,
+  whatever a rule says (`own_app`): Home Assistant would serve it.
 - The history or statistics of an entity that Home Assistant's entity
   registry does not hold (`history_read`, `statistics_read`), refused as
   `unregistered`: the recorder keeps what an entity was after it is
