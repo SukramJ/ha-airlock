@@ -3,6 +3,19 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-11 — Remote profile PR 4 measured served (0.76.0-dev)
+
+- **Measured (test instance, headless page, plan §13):** the approval
+  form's remote note (gone for `local`); 5 remote grants marked
+  unopened under rules without `clients`, 0 once a `profile: remote`
+  rule is added, local never; the rule form's note for `remote` with
+  `configure:helper`, gone for `local` or `read`. Five floors named in
+  the audit result; a local `config_file_list` served as control.
+- **The remote profile slice is done.** Open: D9 (an ADR of its own:
+  ha-airlock's record of removals, plan §12), the in-force cause for a
+  presence item (`notes/decisions.md`).
+- **Next:** the owner picks the next slice. Fresh session.
+
 ## 2026-12-10 — Remote profile PR 4 built (0.76.0-dev)
 
 - **Built:** D10 — the page states what remote never reaches (approval
