@@ -350,3 +350,40 @@ deleted afterwards.
   approval form's note with `remote` chosen; a remote grant marked under
   the test instance's rules and unmarked under a `profile: remote` rule;
   the rule form's note. A floor's audit result named.
+
+## 13. PR 4 measured served (2026-12-11, test instance, App 0.76.0-dev)
+
+App updated from 0.75.0-dev in the store. The page read headless
+(Chromium headless shell, `playwright-core`, German, cookie
+`ingress_session` from the Supervisor's `/ingress/session`); nothing
+on it was pressed but selects, a rule-row link and a draft checkbox,
+and the draft was dropped with the browser.
+
+| Point | Measured | Negative control |
+| --- | --- | --- |
+| Approval form, a waiting client (code `WSUP-MUM7`), `remote` chosen | `clients.note.remote` shown below the approve-only note | `local` chosen: only the approve-only note |
+| Approved applications under the test instance's four rules (no `clients`) | 5 of 30 grants marked `clients.unopened`; the API says `unopened: true` for exactly the 5 remote grants | the 25 local grants unmarked |
+| Same list with `profile: remote` read of domain `light` `allow` added (hash `c82bd30b…`) | 0 marked | — (the rule is the only difference) |
+| Rule form, that rule (`remote`, `read`) | no `rules.form.remote_closed` | — |
+| Same form, `Helfer ändern` (`configure:helper`) ticked | note shown | profile switched to `local`, same classes: note gone |
+
+Remote calls with a new `remote` client, audit result (decision
+`remote_profile` for each):
+
+| Tool | Audit | Result |
+| --- | --- | --- |
+| `config_file_list` | 376 | `refused: a read of configuration files` |
+| `input_boolean_create` | 377 | `refused: a change of configuration` |
+| `backup_create` | 379 | `refused: a system action` |
+| `supervisor_log_read` | 381 | `refused: a raw log` |
+| `system_log_list` | 382 | `refused: a diagnosis whose text can name where someone is` |
+
+- **Negative control:** a `local` client's `config_file_list` under
+  the same rules is served (380, `allow`, `files-m5`), so the profile
+  and not the rules refuses the remote call.
+- **Not performed:** the floor named for "a list whose items cannot be
+  told apart" (no call made); the audit chain's verification (as §7).
+- **Left on the test instance:** rules back at `454b1481…`; two OAuth
+  clients of this run; the waiting request expired unanswered.
+- **The remote profile slice is done.** Open: D9 (its own ADR, §12),
+  the in-force cause for a presence item (`notes/decisions.md`).
