@@ -85,8 +85,12 @@ var (
 	// by which Core finds the entities a service acts on, in the target or
 	// in the service data (helpers/config_validation.py:1384-1403,
 	// core.py:2995-2996 @640ddbbc619): the entity is the client's one
-	// choice. code is a lock's or an alarm panel's code, which the audit
-	// log would hold with the arguments.
+	// choice. code is a lock's or an alarm panel's code: Core adds the
+	// default code the owner stored with the entity where none is given
+	// (components/lock/entity.py:63-83,
+	// components/alarm_control_panel/entity.py:63-75 @7cabde12812), and a
+	// code the client gave would be in the model's context, the approval
+	// and the audit log (ADR 0024, decision 3).
 	reservedFields = map[string]bool{
 		"entity_id": true, "device_id": true, "area_id": true, "floor_id": true, "label_id": true, "exclude": true,
 		"code": true,
@@ -376,7 +380,7 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 // controlTools are the tools of tier R1: one per service, each kind of
 // entity under its own record (ADR 0005 for the switches, ADR 0009 for
 // the helpers' values, ADR 0010 for covers and valves, ADR 0011 for
-// climate, fan and humidifier). Lock and alarm panel are not among them.
+// climate, fan and humidifier, ADR 0024 for locks and alarm panels).
 func controlTools() []Tool {
 	return []Tool{
 		entityService("light", "turn_on", "Turn a light on", phrase.TurnOn),
@@ -431,5 +435,24 @@ func controlTools() []Tool {
 		entityService("humidifier", "turn_off", "Turn a humidifier off", phrase.TurnOff),
 		valueService("humidifier", "set_humidity", "Set the target humidity of a humidifier", phrase.SetHumidity,
 			field{name: "humidity", kind: percent, about: "The target humidity in percent. Home Assistant refuses one outside the humidifier's range."}),
+		// The services: components/lock/services.py:9-31,
+		// components/alarm_control_panel/services.py:18-56 @7cabde12812
+		// (ADR 0024). Each takes an optional code, which no tool takes:
+		// Core adds the default code stored with the entity, and refuses
+		// a lock's call that does not meet its code_format and arming
+		// that needs a code (components/lock/entity.py:70-80,
+		// components/alarm_control_panel/entity.py:96-103); disarming
+		// without one is the integration's to answer. Every lock and
+		// panel is under the lock minimum (rules.Guarded): an approval for
+		// every call, and none from the remote profile. alarm_trigger and
+		// alarm_arm_custom_bypass are not offered.
+		entityService("lock", "lock", "Lock a lock", phrase.Lock),
+		entityService("lock", "unlock", "Unlock a lock", phrase.Unlock),
+		entityService("lock", "open", "Unlatch a lock, which opens the door", phrase.Unlatch),
+		entityService("alarm_control_panel", "alarm_disarm", "Disarm an alarm panel", phrase.Disarm),
+		entityService("alarm_control_panel", "alarm_arm_home", "Arm an alarm panel for home", phrase.ArmHome),
+		entityService("alarm_control_panel", "alarm_arm_away", "Arm an alarm panel for away", phrase.ArmAway),
+		entityService("alarm_control_panel", "alarm_arm_night", "Arm an alarm panel for the night", phrase.ArmNight),
+		entityService("alarm_control_panel", "alarm_arm_vacation", "Arm an alarm panel for vacation", phrase.ArmVacation),
 	}
 }

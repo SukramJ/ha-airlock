@@ -235,8 +235,8 @@ under [What no rule opens](#what-no-rule-opens).
 - Locks, alarm panels, covers of the classes garage, door and gate, and
   valves of the class gas ask at least, even where a rule allows. The
   class is the one Home Assistant shows; a cover or a valve without a
-  class is decided by your rules alone. No tool controls a lock or an
-  alarm panel. A client of the remote profile does not control them at
+  class is decided by your rules alone. Locking and arming wait as
+  unlocking and disarming do (ADR 0024). A client of the remote profile does not control them at
   all, whatever a rule says (`remote_profile`, ADR 0023): the approval is
   given on a page the owner away from home does not see, for a door no
   one is there to watch. Where the rules refuse anyway, the refusal is

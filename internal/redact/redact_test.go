@@ -17,7 +17,7 @@ func TestJSONRemovesValuesOfSensitiveKeys(t *testing.T) {
 	for _, key := range []string{
 		"password", "Password", "db_password", "client_secret", "access_token", "refresh_token",
 		"api_key", "apiKey", "private_key", "Authorization", "credentials", "webhook_id",
-		"cloudhook_url", "latitude", "longitude",
+		"cloudhook_url", "latitude", "longitude", "default_code",
 	} {
 		raw := `{"outer":[{"` + key + `":"` + secret + `","name":"kept"}]}`
 		out, count, err := redact.JSON(json.RawMessage(raw))
@@ -133,5 +133,26 @@ func TestJSONRemovesWholeNamedKeysOnlyWhenAsked(t *testing.T) {
 	}
 	if plain, count, _ := redact.JSON(raw); !strings.Contains(string(plain), "52.52") || count != 0 {
 		t.Fatalf("keys removed without being asked: %d, %s", count, plain)
+	}
+}
+
+// A code a client sends is removed by its whole key name, whatever its
+// value's type; a key that only holds the word, and Core's error code in
+// a result redacted without the code keys, stay.
+func TestJSONRemovesACodeWhereTheArgumentsAreRedacted(t *testing.T) {
+	t.Parallel()
+	raw := json.RawMessage(`{"entity_id":"lock.front","Code":"4711","data":{"pin":4712},"zip_code":"10115","error":{"code":"not_found"}}`)
+	out, count, err := redact.JSON(raw, redact.CodeKeys()...)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(out), "4711") || strings.Contains(string(out), "4712") || count != 3 {
+		t.Fatalf("%d redactions: %s", count, out)
+	}
+	if !strings.Contains(string(out), "10115") || !strings.Contains(string(out), "lock.front") {
+		t.Fatalf("a key that is not named whole was removed: %s", out)
+	}
+	if plain, _, _ := redact.JSON(raw); !strings.Contains(string(plain), "not_found") {
+		t.Fatalf("an error code was removed without the code keys: %s", plain)
 	}
 }

@@ -47,6 +47,14 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 		{phrase.Sentence{Form: phrase.Open, Object: "cover.t"}, "Open cover.t", "cover.t öffnen"},
 		{phrase.Sentence{Form: phrase.Close, Object: "valve.t"}, "Close valve.t", "valve.t schließen"},
 		{phrase.Sentence{Form: phrase.Stop, Object: "cover.t"}, "Stop cover.t", "cover.t anhalten"},
+		{phrase.Sentence{Form: phrase.Lock, Object: "lock.t"}, "Lock lock.t", "lock.t verriegeln"},
+		{phrase.Sentence{Form: phrase.Unlock, Object: "lock.t"}, "Unlock lock.t", "lock.t entriegeln"},
+		{phrase.Sentence{Form: phrase.Unlatch, Object: "lock.t"}, "Unlatch lock.t: the door opens", "lock.t öffnen: die Tür geht auf"},
+		{phrase.Sentence{Form: phrase.Disarm, Object: "alarm_control_panel.t"}, "Disarm alarm_control_panel.t", "alarm_control_panel.t unscharf schalten"},
+		{phrase.Sentence{Form: phrase.ArmHome, Object: "alarm_control_panel.t"}, "Arm alarm_control_panel.t: home", "alarm_control_panel.t scharf schalten: zu Hause"},
+		{phrase.Sentence{Form: phrase.ArmAway, Object: "alarm_control_panel.t"}, "Arm alarm_control_panel.t: away", "alarm_control_panel.t scharf schalten: abwesend"},
+		{phrase.Sentence{Form: phrase.ArmNight, Object: "alarm_control_panel.t"}, "Arm alarm_control_panel.t: night", "alarm_control_panel.t scharf schalten: Nacht"},
+		{phrase.Sentence{Form: phrase.ArmVacation, Object: "alarm_control_panel.t"}, "Arm alarm_control_panel.t: vacation", "alarm_control_panel.t scharf schalten: Urlaub"},
 		{
 			phrase.Sentence{Form: phrase.StartBackup},
 			"Start a backup with the settings stored in Home Assistant. Under their retention it may remove " +

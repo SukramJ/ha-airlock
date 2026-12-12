@@ -663,8 +663,10 @@ export interface WaitingCall {
   client_name?: string;
   tool: string;
   summary: string;
-  // arguments are the JSON the approval is bound to, as text: parsed and
-  // written again, a large number would be shown rounded.
+  // arguments are the JSON the call sent, as the audit log records it
+  // (credentials and codes redacted), as text: parsed and written again,
+  // a large number would be shown rounded. The approval is bound to the
+  // arguments as sent.
   arguments: string;
   entities: WaitingEntity[];
   change?: ChangeView;

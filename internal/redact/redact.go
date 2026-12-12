@@ -29,6 +29,11 @@ var sensitiveKeys = []string{
 	"password", "passwd", "secret", "token", "api_key", "apikey", "access_key",
 	"private_key", "authorization", "credential", "webhook_id", "cloudhook",
 	"latitude", "longitude",
+	// The default code Core adds to a lock's or an alarm panel's call
+	// where the client gives none, stored in the entity's registry options
+	// (components/lock/entity.py:229-245,
+	// components/alarm_control_panel/entity.py:229-240 @7cabde12812).
+	"default_code",
 }
 
 // presenceKeys are whole key names, compared in lower case, whose values
@@ -53,6 +58,26 @@ var presenceKeys = []string{
 // where someone is; pass them to JSON.
 func PresenceKeys() []string {
 	return append([]string(nil), presenceKeys...)
+}
+
+// codeKeys are whole key names, compared in lower case, whose values in
+// what a client sends are a code that unlocks, opens or disarms: the code
+// of a lock's and an alarm panel's services
+// (components/lock/services.py:9-31,
+// components/alarm_control_panel/services.py:18-68 @7cabde12812), a PIN,
+// and the names integrations and keypads give the same. No tool takes one
+// as an argument of its own (ADR 0024, decision 3); a call that carries
+// one is refused, and its record keeps the rest. Configuration a client
+// writes (R2) is other: its content is shown to the owner as it would be
+// stored. Whole names, and for arguments only: a part such as "code"
+// would also take a "zip_code", and in a result "code" is the code of
+// Core's error.
+var codeKeys = []string{"code", "pin", "pin_code", "alarm_code", "user_code", "usercode", "access_code", "passcode"}
+
+// CodeKeys returns the key names whose values are a code; pass them to
+// JSON for what a client sent.
+func CodeKeys() []string {
+	return append([]string(nil), codeKeys...)
 }
 
 // patterns are shapes of credentials inside strings: log lines and

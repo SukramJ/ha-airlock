@@ -8,6 +8,15 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A code a client sends is no longer written to the audit log (ADR 0024,
+  0.77.0-dev). Until now a call of any tool with a key `code`, refused as
+  it was, kept the code's value in the arguments the audit log records.
+  The values of the keys `code`, `pin` and names like them in the
+  arguments are now redacted at any depth, in the audit log and on a
+  waiting approval; arguments that are not a JSON object are recorded
+  as that fact only; `default_code` is redacted as a credential wherever
+  it stands, in arguments and in results.
+
 - A result served to a client of the remote profile no longer carries
   where someone is under an attribute's name (ADR 0023, 0.75.0-dev): the
   values of `in_zones`, `persons`, `device_trackers`, `gps_accuracy`,
@@ -84,6 +93,17 @@ All notable changes to ha-airlock are recorded here. The format follows
   be proven clean: this removes the forms known to quote.
 
 ### Added
+
+- Locks and alarm panels (ADR 0024, 0.77.0-dev): eight control tools,
+  `lock_lock`, `lock_unlock`, `lock_open` (unlatch: the door opens),
+  `alarm_control_panel_alarm_disarm` and arming for home, away, the night
+  and vacation. Every call waits for the owner's approval, even under a
+  rule that allows it, and a client of the remote profile is refused
+  them. No tool takes a code: Home Assistant adds the default code the
+  owner stored with the entity, and refuses a lock's call or arming that
+  needs one where none is stored. Triggering an alarm and arming in a custom mode are
+  not offered. A lock or a panel of `group`, `switch_as_x` or `template`
+  is refused as forwarding.
 
 - The page states what the remote profile never reaches (ADR 0023,
   0.76.0-dev): the approval form says it when `remote` is chosen; the
