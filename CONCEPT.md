@@ -79,8 +79,10 @@ As built, the default for R1 in the local profile is stricter than this
 table: the tools switch `light`, `switch` and `input_boolean` (ADR
 0005) and set the values of number, dropdown, button and counter helpers
 (ADR 0009), open, close, stop and position covers and valves (ADR
-0010), and switch and set climate devices, fans and humidifiers (ADR
-0011); each further kind of entity comes under its own record. ADR 0007 replaces the policy file
+0010), switch and set climate devices, fans and humidifiers (ADR
+0011), and lock, unlock and unlatch locks and arm and disarm alarm
+panels, each call with an approval and never with a code from the
+client (ADR 0024); each further kind of entity comes under its own record. ADR 0007 replaces the policy file
 and the release by label with the owner's rules over Home Assistant's
 selectors, edited in the sidebar page; the gate decides by them (step 4
 built; lists are filtered by them, step 5). The **Never** row stays, and

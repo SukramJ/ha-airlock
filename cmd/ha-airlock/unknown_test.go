@@ -252,7 +252,7 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 			continue
 		}
 		domain, _, _ := strings.Cut(tool.Name, "_")
-		for _, d := range helperDomains {
+		for _, d := range append(slices.Clone(helperDomains), "alarm_control_panel") {
 			if strings.HasPrefix(tool.Name, d+"_") {
 				domain = d
 			}
@@ -333,7 +333,7 @@ var unknownRules = []string{
 func (r *running) reached(t *testing.T, w *withholder, accessToken string, tool *catalog.Tool, hold bool) (text string, outcome auditRecord, held []string) {
 	t.Helper()
 	args := unknownArgs(tool)
-	if tool.Tier == catalog.R2 || tool.Tier == catalog.R3 {
+	if waitsForTheOwner(tool) {
 		if text, _ := r.callToolWith(t, accessToken, tool.Name, args); !strings.HasPrefix(text, "NOT RUN YET") {
 			t.Fatalf("before the approval: %s", text)
 		}

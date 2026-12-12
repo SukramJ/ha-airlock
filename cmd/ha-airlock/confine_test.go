@@ -184,12 +184,21 @@ const (
 	guestHelper = `{"labels":["airlock"],"platform":"input_boolean","unique_id":"guest_mode","name":"Guests","original_name":null}`
 )
 
+// waitsForTheOwner says whether a call of the tool waits for an approval
+// whatever the rules allow: a change of configuration, a system action,
+// and the control of a lock or an alarm panel, every one of which is under
+// the lock minimum (ADR 0024, decision 2).
+func waitsForTheOwner(tool *catalog.Tool) bool {
+	return tool.Tier == catalog.R2 || tool.Tier == catalog.R3 ||
+		strings.HasPrefix(tool.Name, "lock_") || strings.HasPrefix(tool.Name, "alarm_control_panel_")
+}
+
 // argsFor is a valid call of every tool that a rule can let through to its
 // code: the R0 tools take no arguments, the R1 tools one entity of their
 // domain, the R2 tools what their schema asks.
 func argsFor(tool *catalog.Tool) map[string]any {
 	domain, verb, _ := strings.Cut(tool.Name, "_")
-	for _, d := range []string{"input_boolean", "input_button", "input_number", "input_text", "input_select", "input_datetime"} {
+	for _, d := range []string{"input_boolean", "input_button", "input_number", "input_text", "input_select", "input_datetime", "alarm_control_panel"} {
 		if rest, ok := strings.CutPrefix(tool.Name, d+"_"); ok {
 			domain, verb = d, rest
 		}
@@ -347,7 +356,7 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 				}
 				// A system action waits for the owner first, whatever the
 				// rules (ADR 0018, decision 4); its handler runs once approved.
-				if tool.Tier == catalog.R3 {
+				if tool.Tier == catalog.R3 || tool.Tier == catalog.R1 && waitsForTheOwner(&tool) {
 					r.callToolWith(t, accessToken, tool.Name, argsFor(&tool))
 					waiting := r.approvals(t)
 					if len(waiting) != 1 {

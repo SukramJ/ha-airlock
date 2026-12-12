@@ -136,8 +136,8 @@ before this ADR; the measurements are the plan's, per PR.
 9. **What asks by the lock minimum is not controlled remotely** (D8 (b),
    built in PR 2). The set is the lock minimum's own, `rules.Guarded`:
    locks and alarm panels with the covers and valves of ADR 0010, so
-   that the two never drift apart; no tool controls a lock or an alarm
-   panel today. `Decide` holds the stop for a non-local caller's
+   that the two never drift apart; no tool controlled a lock or an alarm
+   panel when this was decided (ADR 0024 brought them, under this stop). `Decide` holds the stop for a non-local caller's
    control, as `remote_profile`, behind the rules' deny, as it holds the
    presence floor: a remote client the rules refuse learns nothing about
    the entity's device class.

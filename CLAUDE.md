@@ -34,7 +34,7 @@ Assistant App: one container beside Core.
   Core's check of the configuration, whose messages leave rebuilt to where
   an error stands, ADR 0020, and history and statistics, decided per
   named entity, and the raw logs of Core, the Supervisor, the host and
-  an App, never the own and never for the remote profile, ADR 0022), thirty-one control tools (R1: switching, the helpers' values of ADR 0009, covers and valves of ADR 0010, climate devices, fans and humidifiers of ADR 0011, a temperature stated in the unit the gate reads) and forty-two tools that change
+  an App, never the own and never for the remote profile, ADR 0022), thirty-nine control tools (R1: switching, the helpers' values of ADR 0009, covers and valves of ADR 0010, climate devices, fans and humidifiers of ADR 0011, a temperature stated in the unit the gate reads, locks and alarm panels of ADR 0024, each call approved and none with a code) and forty-two tools that change
   configuration (R2: the eight helper domains, areas, labels, the
   entity registry, scenes, scripts and automations, whose every entity is
   decided by the rules, ADR 0008, and which can be deleted and the

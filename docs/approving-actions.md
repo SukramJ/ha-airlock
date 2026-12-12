@@ -90,13 +90,24 @@ What can be controlled:
   `humidifier`: `turn_on`, `turn_off`, `set_humidity`. A temperature is
   shown in the unit of Home Assistant's unit system, read at every call;
   your approval holds for that unit only, and a call repeated after the
-  unit changed waits again.
+  unit changed waits again;
+- `lock`: `lock`, `unlock`, and `open`, which unlatches the door;
+  `alarm_control_panel`: `alarm_disarm` and arming for home, away, the
+  night or vacation. Each of these waits for you even where a rule
+  allows it, and a client of the remote profile never controls them. No
+  tool takes a code: store the default code in Home Assistant, in the
+  entity's settings, and Home Assistant adds it. Where a lock needs one
+  or a panel needs one to arm and none is stored, Home Assistant refuses
+  the call; what disarming without a code does is the integration's. A
+  code an application sends as an argument is refused and removed from
+  the audit log; in a script it writes, it stands in the change you are
+  shown.
 
 Each call acts on one entity, and only on it: a call that would reach
 another entity, an area or a device is refused before it leaves
 ha-airlock. An entity without a registry entry (written in YAML without a
-`unique_id`) is not controlled at all. There is no tool for locks or
-alarm panels, and none for free text. The full list is in
+`unique_id`) is not controlled at all. There is no tool that triggers an
+alarm or arms it in a custom mode, and none for free text. The full list is in
 `docs/tools.md`.
 
 ## Without asking each time

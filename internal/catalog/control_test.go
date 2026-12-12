@@ -28,37 +28,45 @@ var celsius = catalog.Facts{TemperatureUnit: phrase.Celsius}
 
 // controlCases are the R1 tools.
 var controlCases = map[string]controlCase{
-	"light_turn_on":              {"light", "turn_on", ``, ""},
-	"light_turn_off":             {"light", "turn_off", ``, ""},
-	"switch_turn_on":             {"switch", "turn_on", ``, ""},
-	"switch_turn_off":            {"switch", "turn_off", ``, ""},
-	"input_boolean_turn_on":      {"input_boolean", "turn_on", ``, ""},
-	"input_boolean_turn_off":     {"input_boolean", "turn_off", ``, ""},
-	"input_number_set_value":     {"input_number", "set_value", `"value":21.5`, "21.5"},
-	"input_select_select_option": {"input_select", "select_option", `"option":"Eco"`, "“Eco”"},
-	"input_button_press":         {"input_button", "press", ``, ""},
-	"counter_increment":          {"counter", "increment", ``, ""},
-	"counter_decrement":          {"counter", "decrement", ``, ""},
-	"counter_reset":              {"counter", "reset", ``, ""},
-	"cover_open_cover":           {"cover", "open_cover", ``, ""},
-	"cover_close_cover":          {"cover", "close_cover", ``, ""},
-	"cover_stop_cover":           {"cover", "stop_cover", ``, ""},
-	"cover_set_cover_position":   {"cover", "set_cover_position", `"position":40`, "40% open"},
-	"valve_open_valve":           {"valve", "open_valve", ``, ""},
-	"valve_close_valve":          {"valve", "close_valve", ``, ""},
-	"valve_stop_valve":           {"valve", "stop_valve", ``, ""},
-	"valve_set_valve_position":   {"valve", "set_valve_position", `"position":0`, "0% open"},
-	"climate_turn_on":            {"climate", "turn_on", ``, ""},
-	"climate_turn_off":           {"climate", "turn_off", ``, ""},
-	"climate_set_temperature":    {"climate", "set_temperature", `"temperature":21.5`, "21.5\u00a0°C"},
-	"climate_set_hvac_mode":      {"climate", "set_hvac_mode", `"hvac_mode":"heat_cool"`, "the mode Heat/Cool"},
-	"climate_set_humidity":       {"climate", "set_humidity", `"humidity":45`, "45% humidity"},
-	"fan_turn_on":                {"fan", "turn_on", ``, ""},
-	"fan_turn_off":               {"fan", "turn_off", ``, ""},
-	"fan_set_percentage":         {"fan", "set_percentage", `"percentage":0`, "0% speed"},
-	"humidifier_turn_on":         {"humidifier", "turn_on", ``, ""},
-	"humidifier_turn_off":        {"humidifier", "turn_off", ``, ""},
-	"humidifier_set_humidity":    {"humidifier", "set_humidity", `"humidity":100`, "100% humidity"},
+	"light_turn_on":                          {"light", "turn_on", ``, ""},
+	"light_turn_off":                         {"light", "turn_off", ``, ""},
+	"switch_turn_on":                         {"switch", "turn_on", ``, ""},
+	"switch_turn_off":                        {"switch", "turn_off", ``, ""},
+	"input_boolean_turn_on":                  {"input_boolean", "turn_on", ``, ""},
+	"input_boolean_turn_off":                 {"input_boolean", "turn_off", ``, ""},
+	"input_number_set_value":                 {"input_number", "set_value", `"value":21.5`, "21.5"},
+	"input_select_select_option":             {"input_select", "select_option", `"option":"Eco"`, "“Eco”"},
+	"input_button_press":                     {"input_button", "press", ``, ""},
+	"counter_increment":                      {"counter", "increment", ``, ""},
+	"counter_decrement":                      {"counter", "decrement", ``, ""},
+	"counter_reset":                          {"counter", "reset", ``, ""},
+	"cover_open_cover":                       {"cover", "open_cover", ``, ""},
+	"cover_close_cover":                      {"cover", "close_cover", ``, ""},
+	"cover_stop_cover":                       {"cover", "stop_cover", ``, ""},
+	"cover_set_cover_position":               {"cover", "set_cover_position", `"position":40`, "40% open"},
+	"valve_open_valve":                       {"valve", "open_valve", ``, ""},
+	"valve_close_valve":                      {"valve", "close_valve", ``, ""},
+	"valve_stop_valve":                       {"valve", "stop_valve", ``, ""},
+	"valve_set_valve_position":               {"valve", "set_valve_position", `"position":0`, "0% open"},
+	"climate_turn_on":                        {"climate", "turn_on", ``, ""},
+	"climate_turn_off":                       {"climate", "turn_off", ``, ""},
+	"climate_set_temperature":                {"climate", "set_temperature", `"temperature":21.5`, "21.5\u00a0°C"},
+	"climate_set_hvac_mode":                  {"climate", "set_hvac_mode", `"hvac_mode":"heat_cool"`, "the mode Heat/Cool"},
+	"climate_set_humidity":                   {"climate", "set_humidity", `"humidity":45`, "45% humidity"},
+	"fan_turn_on":                            {"fan", "turn_on", ``, ""},
+	"fan_turn_off":                           {"fan", "turn_off", ``, ""},
+	"fan_set_percentage":                     {"fan", "set_percentage", `"percentage":0`, "0% speed"},
+	"humidifier_turn_on":                     {"humidifier", "turn_on", ``, ""},
+	"humidifier_turn_off":                    {"humidifier", "turn_off", ``, ""},
+	"humidifier_set_humidity":                {"humidifier", "set_humidity", `"humidity":100`, "100% humidity"},
+	"lock_lock":                              {"lock", "lock", ``, ""},
+	"lock_unlock":                            {"lock", "unlock", ``, ""},
+	"lock_open":                              {"lock", "open", ``, ""},
+	"alarm_control_panel_alarm_disarm":       {"alarm_control_panel", "alarm_disarm", ``, ""},
+	"alarm_control_panel_alarm_arm_home":     {"alarm_control_panel", "alarm_arm_home", ``, ""},
+	"alarm_control_panel_alarm_arm_away":     {"alarm_control_panel", "alarm_arm_away", ``, ""},
+	"alarm_control_panel_alarm_arm_night":    {"alarm_control_panel", "alarm_arm_night", ``, ""},
+	"alarm_control_panel_alarm_arm_vacation": {"alarm_control_panel", "alarm_arm_vacation", ``, ""},
 }
 
 // args is a valid call of the case's tool on entity.
@@ -445,4 +453,47 @@ func TestModeIsOneOfCoresSeven(t *testing.T) {
 
 func (refusingCore) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
 	return catalog.Text{}, errors.New("no text read here")
+}
+
+// No tool of any tier takes a code, at any depth of its input schema
+// (ADR 0024, decision 3): Core adds the default code the owner stored,
+// and a code the client gave would be in the model's context, the approval
+// and the arguments the audit log keeps.
+func TestNoToolTakesACode(t *testing.T) {
+	t.Parallel()
+	var names func(schema any, path string, found func(name, path string)) // any: a decoded JSON Schema
+	names = func(schema any, path string, found func(name, path string)) {
+		switch v := schema.(type) {
+		case map[string]any:
+			if props, ok := v["properties"].(map[string]any); ok {
+				for name := range props {
+					found(name, path)
+				}
+			}
+			for key, child := range v {
+				names(child, path+"/"+key, found)
+			}
+		case []any:
+			for _, child := range v {
+				names(child, path, found)
+			}
+		}
+	}
+	checked := 0
+	for _, tool := range catalog.All() {
+		var schema any // a decoded JSON Schema
+		if err := json.Unmarshal(tool.InputSchema, &schema); err != nil {
+			t.Fatalf("%s: schema %v", tool.Name, err)
+		}
+		names(schema, "", func(name, path string) {
+			checked++
+			switch strings.ToLower(name) {
+			case "code", "default_code", "pin":
+				t.Errorf("%s takes %s at %s", tool.Name, name, path)
+			}
+		})
+	}
+	if checked == 0 {
+		t.Fatal("no property was found in any schema")
+	}
 }
