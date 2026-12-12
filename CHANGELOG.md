@@ -94,6 +94,17 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- Media players (ADR 0025, 0.78.0-dev): nine control tools,
+  `media_player_turn_on`, `_turn_off`, `_media_play`, `_media_pause`,
+  `_media_stop`, `_media_next_track`, `_media_previous_track`,
+  `_volume_set` and `_select_source`. The volume is given as a whole
+  percent, shown as such and sent as its exact hundredth; a source must
+  be one the player's source list holds, read by ha-airlock at every
+  call, and an approval holds for that list only. A universal media
+  player, and a player grouped with another (its `group_members`), are
+  refused as forwarding. No toggle, volume step, mute,
+  `play_media` or `join`.
+
 - Locks and alarm panels (ADR 0024, 0.77.0-dev): eight control tools,
   `lock_lock`, `lock_unlock`, `lock_open` (unlatch: the door opens),
   `alarm_control_panel_alarm_disarm` and arming for home, away, the night

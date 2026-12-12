@@ -85,17 +85,24 @@ func house() *home {
 			]`,
 			"config/device_registry/list_composite_splits": `{"combo": {"split_ids": ["hub", "elsewhere"], "primary_id": "hub"}}`,
 			"get_states": `[{"entity_id": "sensor.loose", "attributes": {"device_class": "temperature"}},
-				{"entity_id": "switch.yaml_group", "attributes": {"entity_id": ["switch.app", "switch.plug"]}}]`,
+				{"entity_id": "switch.yaml_group", "attributes": {"entity_id": ["switch.app", "switch.plug"]}},
+				{"entity_id": "media_player.grouped", "attributes": {"group_members": ["media_player.alone", "media_player.grouped"]}},
+				{"entity_id": "media_player.alone", "attributes": {"group_members": ["media_player.alone"]}},
+				{"entity_id": "media_player.odd", "attributes": {"group_members": "media_player.alone"}},
+				{"entity_id": "media_player.yaml", "attributes": {"group_members": ["media_player.alone"]}}]`,
 		},
 		entities: map[string]string{
 			"switch.plug": `{"device_id": "plug", "area_id": null, "labels": ["mine"], "device_class": null,
 				"original_device_class": "outlet", "platform": "zha", "entity_category": null}`,
-			"switch.moved":   `{"device_id": "plug", "area_id": "attic", "labels": [], "platform": "zha"}`,
-			"switch.app":     `{"device_id": "app-link", "area_id": null, "labels": [], "platform": "hassio"}`,
-			"sensor.child":   `{"device_id": "child", "area_id": null, "labels": [], "platform": "zha"}`,
-			"sensor.counted": `{"device_id": "numbered", "area_id": null, "labels": [], "platform": "vendor"}`,
-			"switch.group":   `{"device_id": null, "area_id": null, "labels": [], "platform": "group"}`,
-			"light.wrapped":  `{"device_id": null, "area_id": null, "labels": [], "platform": "switch_as_x"}`,
+			"switch.moved":         `{"device_id": "plug", "area_id": "attic", "labels": [], "platform": "zha"}`,
+			"switch.app":           `{"device_id": "app-link", "area_id": null, "labels": [], "platform": "hassio"}`,
+			"sensor.child":         `{"device_id": "child", "area_id": null, "labels": [], "platform": "zha"}`,
+			"sensor.counted":       `{"device_id": "numbered", "area_id": null, "labels": [], "platform": "vendor"}`,
+			"switch.group":         `{"device_id": null, "area_id": null, "labels": [], "platform": "group"}`,
+			"light.wrapped":        `{"device_id": null, "area_id": null, "labels": [], "platform": "switch_as_x"}`,
+			"media_player.grouped": `{"device_id": null, "area_id": null, "labels": [], "platform": "sonos"}`,
+			"media_player.alone":   `{"device_id": null, "area_id": null, "labels": [], "platform": "sonos"}`,
+			"media_player.odd":     `{"device_id": null, "area_id": null, "labels": [], "platform": "sonos"}`,
 		},
 	}
 }
@@ -302,6 +309,9 @@ func TestAnEntityThatActsOnOthersIsToldApart(t *testing.T) {
 	for id, want := range map[string]bool{
 		"switch.group": true, "light.wrapped": true, "switch.yaml_group": true,
 		"switch.plug": false, "sensor.loose": false,
+		// A media player grouped with another, or whose members cannot be
+		// read, with or without an entry; the one alone in its group not.
+		"media_player.grouped": true, "media_player.odd": true, "media_player.yaml": true, "media_player.alone": false,
 	} {
 		target, err := r.Entity(context.Background(), id)
 		if err != nil {

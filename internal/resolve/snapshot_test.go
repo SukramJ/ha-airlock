@@ -16,10 +16,11 @@ import (
 
 // every is each entity of house(): registered ones on devices, areas and
 // composites, one without a device, ones without a registry entry with
-// and without members, and one without even a state.
+// and without members, a media player without one, and one without even
+// a state.
 func every() []string {
 	ids := slices.Collect(maps.Keys(house().entities))
-	return append(ids, "sensor.loose", "switch.yaml_group", "sensor.ghost")
+	return append(ids, "sensor.loose", "switch.yaml_group", "sensor.ghost", "media_player.yaml")
 }
 
 func snapshot(t *testing.T, h *home, app string, ids []string) *resolve.Snapshot {

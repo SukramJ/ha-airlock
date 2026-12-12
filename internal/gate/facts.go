@@ -57,6 +57,16 @@ func readFacts(ctx context.Context, core catalog.Core, reads catalog.Fact, named
 		}
 		facts.Update = update
 		return facts, nil
+	case catalog.SourceList:
+		if len(named) != 1 {
+			return facts, fmt.Errorf("a source list is read about one entity, not %d", len(named))
+		}
+		sources, err := readSources(ctx, core, named[0])
+		if err != nil {
+			return facts, fmt.Errorf("read the source list of %s: %w", named[0], err)
+		}
+		facts.Sources = sources
+		return facts, nil
 	}
 	return facts, fmt.Errorf("the tool reads a fact the gate does not know: %d", reads)
 }
@@ -125,6 +135,36 @@ func readUpdate(ctx context.Context, core catalog.Core, id string) (*catalog.Upd
 		_ = json.Unmarshal(s.Attributes["supported_features"], &fact.Features)
 		_ = json.Unmarshal(s.Attributes["in_progress"], &fact.InProgress)
 		return fact, nil
+	}
+	return nil, errors.New("no state of it in Home Assistant")
+}
+
+// readSources reads the sources a media player lists in its state's
+// attribute source_list (components/media_player/const.py,
+// ATTR_INPUT_SOURCE_LIST @7cabde12812): empty, never nil, where it lists
+// none, so that every source is refused. An entity Home Assistant holds
+// no state of, and a list that is not a list of text, is an error.
+func readSources(ctx context.Context, core catalog.Core, id string) ([]string, error) {
+	var states []struct {
+		EntityID   string                     `json:"entity_id"`
+		Attributes map[string]json.RawMessage `json:"attributes"`
+	}
+	if err := core.Call(ctx, "get_states", nil, &states); err != nil {
+		return nil, err
+	}
+	for _, s := range states {
+		if s.EntityID != id {
+			continue
+		}
+		sources := []string{}
+		raw, ok := s.Attributes["source_list"]
+		if !ok || string(raw) == "null" {
+			return sources, nil
+		}
+		if err := json.Unmarshal(raw, &sources); err != nil || sources == nil {
+			return nil, errors.New("its source list is not a list of text")
+		}
+		return sources, nil
 	}
 	return nil, errors.New("no state of it in Home Assistant")
 }

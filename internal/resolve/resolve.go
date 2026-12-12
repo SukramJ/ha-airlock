@@ -88,8 +88,11 @@ type Registries struct {
 	// composite must reach the same devices.
 	composites map[string][]string
 	// forwarding are the entities without a registry entry whose state
-	// lists members, as a group's does.
+	// lists members, as a group's does, and the media players grouped
+	// with another, with or without an entry.
 	forwarding map[string]bool
+	// read are the states as this decision read them, once.
+	read map[string]state
 	// entries are the entity registry's answers so far, by entity id: the
 	// entry, or that the registry does not hold one. A failed read is
 	// not kept.
@@ -213,6 +216,13 @@ func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (
 		}
 		return r.unregistered(id, states[id]), nil
 	}
+	if strings.HasPrefix(id, "media_player.") {
+		states, err := r.states(ctx)
+		if err != nil {
+			return rules.Target{}, fmt.Errorf("read the state of %s: %w", id, err)
+		}
+		r.forwarding[id] = states[id].grouped
+	}
 	return r.registered(id, e.e, p)
 }
 
@@ -241,7 +251,7 @@ func (r *Registries) entry(ctx context.Context, id string) (held, error) {
 // unregistered resolves an entity without a registry entry from what its
 // state says; an entity without a state has nothing beyond its id.
 func (r *Registries) unregistered(id string, s state) rules.Target {
-	r.forwarding[id] = s.members
+	r.forwarding[id] = s.members || s.grouped
 	return rules.Target{Kind: rules.TargetEntity, ID: id, DeviceClass: s.class}
 }
 
@@ -346,16 +356,28 @@ func (r *Registries) chain(id string) ([]string, error) {
 type state struct {
 	class   string
 	members bool
+	// grouped says a media player is grouped with another entity: its
+	// attribute group_members (components/media_player/entity.py:728-732
+	// @7cabde12812) names one beside itself. A grouped speaker runs play,
+	// pause and its source on the group's coordinator
+	// (components/sonos/media_player.py:192-195, :382-393, :454-480), an
+	// entity the
+	// rules did not decide (ADR 0025, decision 4).
+	grouped bool
 }
 
-// states reads every state, by entity id. Core has no command for one
-// state, so all are read.
+// states reads every state, by entity id, once per decision. Core has no
+// command for one state, so all are read.
 func (r *Registries) states(ctx context.Context) (map[string]state, error) {
+	if r.read != nil {
+		return r.read, nil
+	}
 	var states []struct {
 		EntityID   string `json:"entity_id"`
 		Attributes struct {
-			DeviceClass string   `json:"device_class"`
-			EntityID    []string `json:"entity_id"`
+			DeviceClass  string          `json:"device_class"`
+			EntityID     []string        `json:"entity_id"`
+			GroupMembers json.RawMessage `json:"group_members"`
 		} `json:"attributes"`
 	}
 	if err := r.core.Call(ctx, "get_states", nil, &states); err != nil {
@@ -363,9 +385,24 @@ func (r *Registries) states(ctx context.Context) (map[string]state, error) {
 	}
 	out := make(map[string]state, len(states))
 	for _, s := range states {
-		out[s.EntityID] = state{class: s.Attributes.DeviceClass, members: len(s.Attributes.EntityID) > 0}
+		out[s.EntityID] = state{class: s.Attributes.DeviceClass, members: len(s.Attributes.EntityID) > 0, grouped: grouped(s.EntityID, s.Attributes.GroupMembers)}
 	}
+	r.read = out
 	return out, nil
+}
+
+// grouped reads a media player's group_members: true where it names an
+// entity beside id, and where it is there but not a list of entity ids,
+// which cannot be read as alone.
+func grouped(id string, raw json.RawMessage) bool {
+	if len(raw) == 0 || string(raw) == "null" {
+		return false
+	}
+	var members []string
+	if json.Unmarshal(raw, &members) != nil {
+		return true
+	}
+	return slices.ContainsFunc(members, func(m string) bool { return m != id })
 }
 
 // forwardingIntegrations act on other entities when theirs is controlled: a
@@ -378,8 +415,10 @@ func (r *Registries) states(ctx context.Context) (map[string]state, error) {
 // it later from sensor events and timers
 // (components/generic_thermostat/climate.py:688-729,
 // components/generic_hygrostat/humidifier.py:433-463, :636-646
-// @640ddbbc619; ADR 0011).
-var forwardingIntegrations = []string{"generic_hygrostat", "generic_thermostat", "group", "switch_as_x", "template"}
+// @640ddbbc619; ADR 0011). A universal media player runs the owner's
+// commands or the same service on whichever child is active
+// (components/universal/media_player.py:227-256 @7cabde12812; ADR 0025).
+var forwardingIntegrations = []string{"generic_hygrostat", "generic_thermostat", "group", "switch_as_x", "template", "universal"}
 
 // Forwards reports whether controlling the entity acts on other entities
 // that were not decided: those of the integrations above, and an entity
@@ -389,7 +428,7 @@ func (r *Registries) Forwards(t rules.Target) bool {
 	if t.Kind != rules.TargetEntity {
 		return false
 	}
-	if !t.InRegistry {
+	if !t.InRegistry || r.forwarding[t.ID] {
 		return r.forwarding[t.ID]
 	}
 	return slices.Contains(forwardingIntegrations, t.Integration)

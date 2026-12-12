@@ -218,8 +218,10 @@ under [What no rule opens](#what-no-rule-opens).
   and configuration that acts cannot name one for control. Where the
   rules refuse anyway, the refusal is theirs.
 - Groups and other entities that act on further entities when they are
-  switched: the integrations `group`, `switch_as_x` and `template`, and an
-  entity without a registry entry whose state lists members. The entities
+  switched: the integrations `group`, `switch_as_x`, `template` and
+  `universal` (a universal media player, ADR 0025), a media player
+  grouped with another, and an entity without a registry entry whose
+  state lists members. The entities
   they would act on are not decided, so none of them is controlled, whatever
   a rule says. Where the rules refuse anyway, the refusal is theirs.
 - An entity without a registry entry, such as a template switch or a

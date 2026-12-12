@@ -101,13 +101,24 @@ What can be controlled:
   the call; what disarming without a code does is the integration's. A
   code an application sends as an argument is refused and removed from
   the audit log; in a script it writes, it stands in the change you are
-  shown.
+  shown;
+- `media_player`: `turn_on`, `turn_off`, play, pause, stop, next and
+  previous track; `volume_set` with a whole percent from 0 to 100, which
+  you are shown and which is sent to Home Assistant as its hundredth;
+  `select_source` with a source the player lists. The list is read at
+  every call: a source not on it is refused, and your approval holds for
+  the list as it was read, so a call repeated after the list changed
+  waits again. A universal media player, and a speaker grouped with
+  another, are not controlled at all. A television that Home Assistant
+  turns on (or, with Kodi, off) through an automation of yours runs that
+  automation's actions; your rules do not decide them (ADR 0025).
 
 Each call acts on one entity, and only on it: a call that would reach
 another entity, an area or a device is refused before it leaves
 ha-airlock. An entity without a registry entry (written in YAML without a
 `unique_id`) is not controlled at all. There is no tool that triggers an
-alarm or arms it in a custom mode, and none for free text. The full list is in
+alarm or arms it in a custom mode, none that plays a media item or groups
+players, and none for free text. The full list is in
 `docs/tools.md`.
 
 ## Without asking each time

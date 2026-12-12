@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -16,7 +17,7 @@ import (
 // Snapshot is what one filtered read reads to decide each item of its
 // result (ADR 0007, step 5): the registries, the registry entries of the
 // result's entities in one command, and the states only where an entity
-// has no entry. It is read once per call and dropped with it, never
+// has no entry or is a media player. It is read once per call and dropped with it, never
 // cached, like Registries.
 //
 // An entity resolves here as Registries.Entity resolves it; only the
@@ -55,16 +56,18 @@ func ReadSnapshot(ctx context.Context, core Core, app string, entities []string)
 	if err := core.Call(ctx, "config/entity_registry/get_entries", map[string][]string{"entity_ids": ids}, &got); err != nil {
 		return nil, fmt.Errorf("read the registry entries: %w", err)
 	}
-	unregistered := false
+	stated := false
 	for _, id := range ids {
 		e, ok := got[id]
 		if !ok {
 			return nil, fmt.Errorf("the registry did not answer for %s", id)
 		}
 		s.entries[id] = e
-		unregistered = unregistered || e == nil
+		// The states are read for an entity without an entry and for a media
+		// player, which is decided by its group as well.
+		stated = stated || e == nil || strings.HasPrefix(id, "media_player.")
 	}
-	if unregistered {
+	if stated {
 		if s.states, err = reg.states(ctx); err != nil {
 			return nil, fmt.Errorf("read the states: %w", err)
 		}
@@ -81,6 +84,9 @@ func (s *Snapshot) Entity(id string) (rules.Target, error) {
 		return rules.Target{}, fmt.Errorf("%s was not read for this decision", id)
 	case e == nil:
 		return s.reg.unregistered(id, s.states[id]), nil
+	}
+	if strings.HasPrefix(id, "media_player.") {
+		s.reg.forwarding[id] = s.states[id].grouped
 	}
 	return s.reg.registered(id, *e, Placement{})
 }
