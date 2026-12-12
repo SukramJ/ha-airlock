@@ -252,7 +252,7 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 			continue
 		}
 		domain, _, _ := strings.Cut(tool.Name, "_")
-		for _, d := range append(slices.Clone(helperDomains), "alarm_control_panel") {
+		for _, d := range append(slices.Clone(helperDomains), "alarm_control_panel", "media_player") {
 			if strings.HasPrefix(tool.Name, d+"_") {
 				domain = d
 			}
@@ -262,7 +262,12 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 			continue
 		}
 		entries[id] = sceneEntity(id, "demo", "null", "null", "null", "airlock")
-		states = append(states, `{"entity_id":"`+id+`","state":"on","attributes":{}}`)
+		attributes := `{}`
+		if domain == "media_player" {
+			// The source list media_player_select_source is checked against.
+			attributes = `{"source_list":["TV"]}`
+		}
+		states = append(states, `{"entity_id":"`+id+`","state":"on","attributes":`+attributes+`}`)
 	}
 	helpers := map[string]map[string]string{}
 	for _, d := range helperDomains {

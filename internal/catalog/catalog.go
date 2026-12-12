@@ -610,6 +610,13 @@ const (
 	// hassio/update_helper.py:35, :55-57 @7cabde12812): the versions the
 	// owner approves are bound, as Home Assistant last read them.
 	Update
+	// SourceList is the list of sources a media player states in its
+	// attribute source_list, read for the entity the rules decided. Core
+	// passes a source on to the integration unchecked
+	// (components/media_player/entity.py:498-504 @7cabde12812), so the
+	// tool sends only one the list holds, and an approval is bound to the
+	// list as read (ADR 0025, decision 3).
+	SourceList
 )
 
 // String names the fact as docs/tools.md lists it.
@@ -620,6 +627,8 @@ func (f Fact) String() string {
 	case Update:
 		return "the update entity, its device and its state (websocket: config/entity_registry/get, " +
 			"config/device_registry/list, get_states)"
+	case SourceList:
+		return "the source list of the media player (websocket: get_states)"
 	}
 	return ""
 }
@@ -630,6 +639,9 @@ type Facts struct {
 	TemperatureUnit phrase.Unit
 	// Update is set where the tool Reads it.
 	Update *UpdateFact
+	// Sources is set where the tool Reads the SourceList: the sources the
+	// entity lists, in its order, empty where it lists none.
+	Sources []string
 }
 
 // UpdateFact is an update entity as the gate read it, every field as Home
@@ -664,6 +676,9 @@ func (f Facts) Binding() string {
 		u := f.Update
 		raw, _ := json.Marshal([]any{u.Entity, u.Platform, u.Model, u.HassioID, u.State, u.Installed, u.Latest, u.Features})
 		return "update=" + string(raw)
+	case f.Sources != nil:
+		raw, _ := json.Marshal(f.Sources)
+		return "source_list=" + string(raw)
 	}
 	return ""
 }

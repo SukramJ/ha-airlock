@@ -198,7 +198,7 @@ func waitsForTheOwner(tool *catalog.Tool) bool {
 // domain, the R2 tools what their schema asks.
 func argsFor(tool *catalog.Tool) map[string]any {
 	domain, verb, _ := strings.Cut(tool.Name, "_")
-	for _, d := range []string{"input_boolean", "input_button", "input_number", "input_text", "input_select", "input_datetime", "alarm_control_panel"} {
+	for _, d := range []string{"input_boolean", "input_button", "input_number", "input_text", "input_select", "input_datetime", "alarm_control_panel", "media_player"} {
 		if rest, ok := strings.CutPrefix(tool.Name, d+"_"); ok {
 			domain, verb = d, rest
 		}
@@ -258,6 +258,10 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		return map[string]any{"entity_id": domain + ".guests", "position": 40}
 	case tool.Name == "climate_set_temperature":
 		return map[string]any{"entity_id": "climate.guests", "temperature": 20}
+	case tool.Name == "media_player_volume_set":
+		return map[string]any{"entity_id": "media_player.guests", "volume": 40}
+	case tool.Name == "media_player_select_source":
+		return map[string]any{"entity_id": "media_player.guests", "source": "TV"}
 	case tool.Name == "climate_set_hvac_mode":
 		return map[string]any{"entity_id": "climate.guests", "hvac_mode": "heat"}
 	case tool.Name == "climate_set_humidity", tool.Name == "humidifier_set_humidity":
@@ -331,6 +335,8 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.CoreResults["config/area_registry/list"] = "[" + kitchenArea + "]"
 			r.home.CoreResults["config/label_registry/list"] = labels
 			r.home.CoreResults["get_config"] = metricConfig
+			// The source list media_player_select_source is checked against.
+			r.home.CoreResults["get_states"] = `[{"entity_id":"media_player.guests","state":"on","attributes":{"source_list":["TV"]}}]`
 			if at == atSystem || at == atRead {
 				// The App the App actions and app_log_read name, with the
 				// update update_install installs, beside the own App.

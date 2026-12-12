@@ -3,6 +3,27 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-12 — R1 breadth PR 2 built (0.78.0-dev)
+
+- **Built:** ADR 0025 — nine media player tools; `volume` in whole
+  percent sent as its exact hundredth (`volume_level`); `select_source`
+  checked against `source_list`, read by the gate (`catalog.SourceList`,
+  `readSources`) and bound to the approval; `universal` on the
+  forwarding list; a player grouped with another refused `forwards`
+  (Fable's medium, fixed test-first). Guards with bites (ADR 0025
+  *Guards*).
+- **Decided by default:** three lines in `notes/decisions.md`, among
+  them: televisions whose turn-on runs the owner's turn-on automations
+  stay offered (limit stated). `lock_open` deferred recorded as owner
+  chose.
+- **Measurement blocked on the demo:** every demo player has no
+  unique id, so no registry entry (refused `unregistered`); the test
+  instance has no other player. Needs a registered player (an App or
+  integration that provides one) before plan §5 step 4.
+- **Next:** after the merge, measure served with a registered player
+  (enter under ADR 0025 *Measured*). Then PR 3, scenes (ADR 0026).
+  Fresh session.
+
 ## 2026-12-12 — R1 breadth PR 1 measured served (0.77.0-dev)
 
 - **Measured (test instance, plan §5 steps 1–3; ADR 0024 *Measured*):**
