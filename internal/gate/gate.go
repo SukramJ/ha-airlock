@@ -15,6 +15,7 @@
 package gate
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -1986,12 +1987,21 @@ func appNames(ctx context.Context, core catalog.Core, slugs []string) []approval
 	return entities
 }
 
-// redactedArguments is what the audit log keeps of the arguments.
+// redactedArguments is what the audit log, and an approval waiting on the
+// page, keep of the arguments: without credentials, and without a code a
+// client sent, which no tool takes (ADR 0024, decision 3). Arguments that
+// are not an object, such as an object encoded once more as a string, are
+// kept as that fact only: no tool takes them, and the redaction finds
+// keys only where they are keys.
 func redactedArguments(args json.RawMessage) json.RawMessage {
-	if len(args) == 0 {
+	trimmed := bytes.TrimSpace(args)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil
 	}
-	clean, _, err := redact.JSON(args)
+	if trimmed[0] != '{' {
+		return json.RawMessage(`"[not a JSON object]"`)
+	}
+	clean, _, err := redact.JSON(args, redact.CodeKeys()...)
 	if err != nil {
 		// Not JSON: keep the fact, not the bytes.
 		return json.RawMessage(`"[not valid JSON]"`)
