@@ -3,6 +3,24 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-12 — R1 breadth slice planned
+
+- **Planned (#271):** [r1-breadth-plan](./r1-breadth-plan.md), by Fable at
+  core `7cabde12812`: ADR 0024 locks and alarm panels (approval, no code
+  from the client), ADR 0025 media players, ADR 0026 runs of scenes,
+  scripts and automations decided over every entity their content names.
+  Five PRs (plan §4), 0.77.0-dev onward.
+- **Owner chose:** the slice; D2 (content not read whole waits for
+  approval, remote refused); D8 (class `control`, no new class).
+  The rest by default (`notes/decisions.md`).
+- **Found, served today:** a `code` key in any tool's arguments reaches
+  the audit log unredacted (`gate.go:272`, `redact.go:28-32`). PR 1
+  fixes it test-first.
+- **Next:** PR 1 (plan §4): code redaction test-first, then ADR 0024 and
+  the lock/alarm tools. Security path (redaction, tiers): the
+  coordinator implements; Fable reads the diff before merge. Fresh
+  session.
+
 ## 2026-12-11 — Remote profile PR 4 measured served (0.76.0-dev)
 
 - **Measured (test instance, headless page, plan §13):** the approval
