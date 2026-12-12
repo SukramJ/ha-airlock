@@ -202,6 +202,46 @@ rule format and is not worth it while every call is one approval.
 
 ## Measured
 
-Not yet. The plan's steps 1–3 run on the test instance after the merge.
-Unverified until then: what an integration does on disarm without a
-code; whether a lock's `changed_by` names a person.
+On the test instance with 0.77.0-dev served, 2026-12-12 (Core 2026.12.0,
+the client of the local profile through the published port, approvals
+decided on the page's interface):
+
+- **No code in the audit log.** `lock_unlock` and `states_get` called
+  with `"code": "1234"` were refused for the unknown key; their records
+  hold `"code": "[redacted]"` beside the entity id in clear (the
+  control: the record is written and readable), and `lock_lock` with a
+  bare string is recorded as `[not a JSON object]`. No `1234` on the
+  audit page or in the approvals. The leak before the fix was not
+  measured served: the App was updated before the first call.
+- **Core's demo locks are refused.** `lock.front_door` and the other
+  demo locks are created without a unique id
+  (`components/demo/lock.py:20-27,35-47` at core `7cabde12812`; such an
+  entity is not registered, `helpers/entity_platform.py:1171`), and the
+  registry listed none of them: `lock_unlock` is refused `unregistered` under a rule
+  that allows it, before an approval is asked. Step 2 used an MQTT
+  lock of the test instance instead (`lock.wohnzimmer_wandthermostat_wz`,
+  registered, no `open` feature).
+- **A lock waits under `allow`.** `lock_unlock` returned *not run yet*,
+  the state stayed `locked`; approved and repeated, it ran and the state
+  turned `unlocked` with ha-airlock's user in the context.
+- **The remote profile is refused.** A client of the remote profile,
+  under a rule naming `profile: remote` that allows `control` on the
+  lock and the panel, was refused `remote_profile` for `lock_lock` and
+  `alarm_arm_away`: no approval parked, the lock's state unchanged. The
+  control: the same rule let it switch `input_boolean.ha_airlock_test`.
+- **The panel takes no code from the client.** `alarm_arm_away` on
+  `alarm_control_panel.security` (code `1234`, `code_arm_required`),
+  approved, was refused by Core (`service_validation_error`), the state
+  stayed `disarmed`. With the default code `1234` set in the entity
+  registry by the admin token, the same call, approved, ran: `arming`,
+  then `armed_away` 5 s later; `alarm_disarm`, approved, returned it to
+  `disarmed`. The default code passes Core only. The one read checked,
+  `entities_list`, carries no registry options and held no `1234`;
+  that is no control of redaction, which the guards hold.
+
+Not measured: `lock_open` (the measuring session's permission check
+stopped the call; a registered lock with the feature and one without it
+are both on the test instance), what an integration does on disarm
+without a code (disarm ran with the default code set; without it, not
+tried), and whether a lock's `changed_by` names a person
+(both MQTT and demo report none).

@@ -3,6 +3,24 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-12 — R1 breadth PR 1 measured served (0.77.0-dev)
+
+- **Measured (test instance, plan §5 steps 1–3; ADR 0024 *Measured*):**
+  a `code` in the arguments is recorded `[redacted]`, the entity id in
+  clear; a lock waits under `allow` and runs after the approval; remote
+  refused with nothing parked (control: the same rule switches the test
+  helper); the panel refuses arming without a default code (Core) and
+  arms/disarms with one set in the registry; no `1234` in audit or
+  approvals.
+- **Found:** Core's demo locks have no unique id, hence no registry
+  entry: ha-airlock refuses them `unregistered`. Measured on an MQTT lock
+  of the test instance instead. The plan's §5 step 5 (a scene with
+  `lock.front_door`) needs another lock for the same reason.
+- **Open:** `lock_open` not measured (the session's auto-mode check
+  stopped the call on `lock.hausanschlussraum_turschloss_ne`); the owner
+  can run it or allow it. Test instance restored (rules hash `454b14…`).
+- **Next:** PR 2, media players (ADR 0025). Fresh session.
+
 ## 2026-12-12 — R1 breadth PR 1 built (0.77.0-dev)
 
 - **Built:** ADR 0024 — eight tools for locks and alarm panels (every
