@@ -3,6 +3,20 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-12 — R1 breadth PR 1 built (0.77.0-dev)
+
+- **Built:** ADR 0024 — eight tools for locks and alarm panels (every
+  call waits, remote refused, no code taken); the code leak fixed
+  test-first (`redact.CodeKeys` in `redactedArguments`, `default_code`
+  a credential key, non-object arguments kept as a fact only). Five
+  guards with bites (ADR 0024 *Guards*). Fable read the diff: no bypass;
+  the medium (double-encoded arguments) and both lows taken, citations
+  corrected.
+- **Decided by default:** three lines in `notes/decisions.md`.
+- **Next:** after the merge, measure served (plan §5 steps 1–3 on the
+  test instance; enter under ADR 0024 *Measured*). Then PR 2, media
+  players (ADR 0025). Fresh session.
+
 ## 2026-12-12 — R1 breadth slice planned
 
 - **Planned (#271):** [r1-breadth-plan](./r1-breadth-plan.md), by Fable at
