@@ -10,6 +10,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/changes"
 )
 
 // toolEntities are the registry entries of the content services' tests:
@@ -284,5 +286,199 @@ func TestServedScriptWriteMayCallAToolsService(t *testing.T) {
 	posted := r.scriptPosts()
 	if isError || len(posted) != 1 || !strings.Contains(posted[0], `"climate.set_temperature"`) {
 		t.Fatalf("after the approval: isError %t, posted %v: %s", isError, posted, text)
+	}
+}
+
+// An update of a stored script or automation whose state before holds a
+// code is refused before anything waits, as its deletion is: the journal
+// would keep the code and its undo would write it back, and ha-airlock
+// writes no code (ADR 0027, decision 4). The code is in no answer and no
+// record, and nothing is journalled. The control is the same update of the
+// same object without the code, which waits for the owner.
+func TestServedUpdateOfAScriptOrAutomationHoldingACodeIsRefused(t *testing.T) {
+	t.Parallel()
+	const secret = "90817"
+	coded := step("lock.unlock", "lock.x", map[string]any{"code": secret})
+	plain := turnOn("light.allowed")
+	for _, c := range []struct {
+		name   string
+		stored map[string]any
+		waits  bool
+	}{
+		{"coded", coded, false},
+		{"control", plain, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r, accessToken := startScriptServer(t, map[string]string{"evening": scriptConfig(t, c.stored)}, nil)
+			text, isError := r.callToolWith(t, accessToken, "script_update",
+				map[string]any{"entity_id": "script.evening", "sequence": []any{plain}})
+			r.updateRefusedOrWaits(t, "script_update", secret, text, isError, c.waits)
+
+			a, token := startAutomationServer(t, map[string]string{automationKey: automationConfig(t, []any{lightOn("light.allowed")}, []any{c.stored})}, nil)
+			text, isError = a.callToolWith(t, token, "automation_update",
+				map[string]any{"entity_id": "automation.evening", "actions": []any{plain}})
+			a.updateRefusedOrWaits(t, "automation_update", secret, text, isError, c.waits)
+		})
+	}
+}
+
+// updateRefusedOrWaits asserts that the last call of tool waits for the
+// owner, or else that it was refused content_refused for the state before
+// with nothing waiting and nothing journalled; and that secret is in no
+// answer and no record.
+func (r *running) updateRefusedOrWaits(t *testing.T, tool, secret, text string, isError, waits bool) {
+	t.Helper()
+	decision, _, result := r.lastRecord(t, tool)
+	if waits {
+		if isError || !strings.HasPrefix(text, "NOT RUN YET") || len(r.approvals(t)) != 1 {
+			t.Fatalf("%s without a code does not wait: isError %t: %s", tool, isError, text)
+		}
+		return
+	}
+	if !isError || decision != "content_refused" || !strings.Contains(result, "the state before holds a code") ||
+		len(r.approvals(t)) != 0 || r.journalled() {
+		t.Fatalf("%s: isError %t, recorded %q %q, waiting %d: %s", tool, isError, decision, result, len(r.approvals(t)), text)
+	}
+	for _, s := range []string{text, r.auditText(t)} {
+		if strings.Contains(s, secret) {
+			t.Fatalf("the code leaves the server: %s", s)
+		}
+	}
+}
+
+// A change a version before the refusal journalled with a code in its
+// state before is shown on the page without the code and is not undone,
+// on the server as main builds it (ADR 0027, decision 4): its undo would
+// write the code. A code the owner adds to a script ha-airlock wrote is
+// not shown in the written view either. The control is the same change
+// without the code, whose undo writes its state before back.
+func TestServedPageShowsNoCodeAndUndoWritesNone(t *testing.T) {
+	t.Parallel()
+	const secret = "90817"
+	coded := step("lock.unlock", "lock.x", map[string]any{"code": secret})
+	plain := turnOn("light.allowed")
+	for _, c := range []struct {
+		name   string
+		before map[string]any
+		undone bool
+	}{
+		{"coded", coded, false},
+		{"control", turnOn("light.other"), true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			left := scriptConfig(t, plain)
+			var ids []string
+			r, _ := startScriptServer(t, map[string]string{"evening": left}, func(env *environment) {
+				ids = seedJournal(t, env.dataDir, changes.Change{
+					Client: "client-a", Tool: "script_update", Kind: "script", Object: "script.evening", Key: "evening",
+					Before: json.RawMessage(scriptConfig(t, c.before)), After: json.RawMessage(left), Acts: true,
+				})
+			})
+			shown := r.apiRequest(t, http.MethodGet, "/api/v1/changes", "admin-user-id", "system-admin", r.pageToken(t))
+			listed := r.changes(t)
+			if len(listed) != 1 || len(listed[0].Change.Rows) != 2 || !strings.Contains(string(listed[0].Change.Rows[1]), `"changed":true`) {
+				t.Fatalf("the page lists %+v", listed)
+			}
+			if strings.Contains(shown.body, secret) {
+				t.Fatalf("the page shows the code: %s", shown.body)
+			}
+
+			got := r.undo(t, ids[0])
+			if posted := r.scriptPosts(); c.undone != (got.status == http.StatusOK && len(posted) == 1) {
+				t.Fatalf("undo: status %d, Home Assistant was sent %v: %s", got.status, posted, got.body)
+			}
+			for _, sent := range r.scriptPosts() {
+				if strings.Contains(sent, secret) {
+					t.Fatalf("the undo wrote the code: %s", sent)
+				}
+			}
+			if c.undone {
+				return
+			}
+			// The owner adds a code to the script ha-airlock left.
+			r.home.Mu.Lock()
+			r.home.Scripts["evening"] = scriptConfig(t, coded)
+			r.home.Mu.Unlock()
+			written := r.apiRequest(t, http.MethodGet, "/api/v1/written", "admin-user-id", "system-admin", r.pageToken(t))
+			if written.status != http.StatusOK || !strings.Contains(written.body, "lock.x") || strings.Contains(written.body, secret) {
+				t.Fatalf("the written view: status %d: %s", written.status, written.body)
+			}
+			// The owner deletes the script: the change is found gone, as any
+			// other, so that it can be forgotten once its entity is gone.
+			r.home.Mu.Lock()
+			delete(r.home.Scripts, "evening")
+			r.home.Mu.Unlock()
+			if listed := r.changes(t); len(listed) != 1 || listed[0].Check != "gone" {
+				t.Fatalf("the gone script's change: %+v", listed)
+			}
+		})
+	}
+}
+
+// A code under a key of redact.CodeKeys anywhere in a script or an
+// automation is refused in what a client writes, also in the data of a
+// service whose other values the check does not read: the page shows a
+// code as [redacted], and the owner approves nothing the page does not
+// show. The deletion of a stored object holding one is refused too. The
+// control is the same step without the key, which waits.
+func TestServedScriptOrAutomationWithACodeKeyIsNeitherWrittenNorDeleted(t *testing.T) {
+	t.Parallel()
+	const secret = "90817"
+	hidden := step("light.turn_on", "light.allowed", map[string]any{"effect": map[string]any{"pin": secret}})
+	plain := step("light.turn_on", "light.allowed", map[string]any{"effect": map[string]any{"name": secret}})
+	for _, c := range []struct {
+		name  string
+		step  map[string]any
+		waits bool
+	}{
+		{"code key", hidden, false},
+		{"control", plain, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			r, accessToken := startScriptServer(t, map[string]string{"evening": scriptConfig(t, c.step)}, nil)
+			text, isError := r.callToolWith(t, accessToken, "script_create",
+				map[string]any{"object_id": "night", "name": "Night", "sequence": []any{c.step}})
+			r.codeRefusedOrWaits(t, "script_create", "the state after holds a code", text, isError, c.waits)
+			text, isError = r.callToolWith(t, accessToken, "script_delete", map[string]any{"entity_id": "script.evening"})
+			r.codeRefusedOrWaits(t, "script_delete", "the state before holds a code", text, isError, c.waits)
+
+			a, token := startAutomationServer(t, map[string]string{automationKey: automationConfig(t, []any{lightOn("light.allowed")}, []any{c.step})}, nil)
+			text, isError = a.callToolWith(t, token, "automation_create",
+				map[string]any{"name": "Night", "triggers": []any{lightOn("light.allowed")}, "actions": []any{c.step}})
+			a.codeRefusedOrWaits(t, "automation_create", "the state after holds a code", text, isError, c.waits)
+			a.home.Mu.Lock()
+			if a.home.States == nil {
+				a.home.States = map[string]string{}
+			}
+			a.home.States["automation.evening"] = "on"
+			a.home.Mu.Unlock()
+			text, isError = a.callToolWith(t, token, "automation_delete", map[string]any{"entity_id": "automation.evening"})
+			a.codeRefusedOrWaits(t, "automation_delete", "the state before holds a code", text, isError, c.waits)
+		})
+	}
+}
+
+// codeRefusedOrWaits asserts that the last call of tool waits for the
+// owner, or else that it was refused content_refused naming reason, with
+// nothing journalled and the code in no answer and no record.
+func (r *running) codeRefusedOrWaits(t *testing.T, tool, reason, text string, isError, waits bool) {
+	t.Helper()
+	if waits {
+		if isError || !strings.HasPrefix(text, "NOT RUN YET") {
+			t.Fatalf("%s without a code key does not wait: isError %t: %s", tool, isError, text)
+		}
+		return
+	}
+	decision, _, result := r.lastRecord(t, tool)
+	if !isError || decision != "content_refused" || !strings.Contains(result, reason) || r.journalled() {
+		t.Fatalf("%s: isError %t, recorded %q %q: %s", tool, isError, decision, result, text)
+	}
+	for _, s := range []string{text, r.auditText(t)} {
+		if strings.Contains(s, "90817") {
+			t.Fatalf("the code leaves the server: %s", s)
+		}
 	}
 }

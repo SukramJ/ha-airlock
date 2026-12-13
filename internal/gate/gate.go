@@ -529,6 +529,11 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 			entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "refused: "+message
 			return c, &Outcome{Message: "what this call needs to be stated could not be read in Home Assistant, so it was not decided"}
 		}
+		// What was read is Home Assistant's text, an App's versions among
+		// it: the record keeps it redacted, before any check refuses on it,
+		// so that a refusal's record holds its reason; the key binds it as
+		// read.
+		entry.Facts, _ = redact.String(facts.Binding())
 		// A service Core runs only on an entity with a feature is refused
 		// here where the entity lacks it, so that the owner is never asked
 		// for a call Core would refuse. It comes after the verdict: a
@@ -541,9 +546,6 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		if stopped != nil {
 			return c, stopped
 		}
-		// What was read is Home Assistant's text, an App's versions among
-		// it: the record keeps it redacted, the key binds it as read.
-		entry.Facts, _ = redact.String(facts.Binding())
 		c.binding = facts.Binding()
 		action, err := tool.Act(args, facts)
 		if err != nil {
@@ -1325,6 +1327,11 @@ func (g *Gate) decideActing(ctx context.Context, core catalog.Core, set []rules.
 	if stopped != nil {
 		return nil, stopped
 	}
+	// After the content's check, which names the place of a lock's or a
+	// panel's code.
+	if stopped := refuseCodes(tool.Kind, plan, entry); stopped != nil {
+		return nil, stopped
+	}
 	// A state before the check refuses is not replaced either where the
 	// kind's undo would write it back whole (ADR 0017, decision 6):
 	// ha-airlock writes nothing it cannot read.
@@ -1337,12 +1344,45 @@ func (g *Gate) decideActing(ctx context.Context, core catalog.Core, set []rules.
 	return acted, nil
 }
 
+// refuseCodes refuses a change of configuration of a kind that can hold a
+// code where a state of it holds one under a key of redact.CodeKeys, at
+// any depth (ADR 0027, decision 4). In the state after, the owner would
+// approve what the page shows as [redacted]; the content check refuses a
+// lock's or a panel's code by its place, this refuses the key wherever it
+// stands. In the state before, of an update or a deletion, the journal
+// would keep the code and the change's undo would write it back.
+func refuseCodes(kind catalog.Kind, plan *catalog.Change, entry *audit.Entry) *Outcome {
+	if !kind.HoldsCodes() {
+		return nil
+	}
+	if holdsCode(plan.After) {
+		entry.Decision, entry.Result = "content_refused", "refused: the state after holds a code"
+		return &Outcome{Message: "this configuration is refused: it holds a code, which is not written into configuration " +
+			"through ha-airlock; the device's own default code is used where none is given"}
+	}
+	if holdsCode(plan.Before) {
+		entry.Decision, entry.Result = "content_refused", "refused: the state before holds a code"
+		return &Outcome{Message: storedRefused}
+	}
+	return nil
+}
+
+// holdsCode says whether a state holds a value under a key of
+// redact.CodeKeys; a state that cannot be read for one holds one.
+func holdsCode(state json.RawMessage) bool {
+	if len(state) == 0 {
+		return false
+	}
+	_, codes, err := redact.Keys(state, redact.CodeKeys()...)
+	return err != nil || codes > 0
+}
+
 // checksBefore says whether a change of configuration of the kind is
 // refused where the check refuses the state before: a dashboard's undo
 // writes the state before back whole, and ha-airlock writes nothing it
 // cannot read (ADR 0017, decision 6). A script or an automation is
 // changed field by field, and a field the call keeps is checked in the
-// state after.
+// state after; its state before is checked for a code alone (refuseCodes).
 func checksBefore(kind catalog.Kind) bool { return kind == catalog.KindDashboard }
 
 // noteOf is the note a change of configuration that acts carries: what
@@ -1643,7 +1683,7 @@ func (g *Gate) undoCreation(ctx context.Context, id string) (*audit.Entry, json.
 	if !ok {
 		return nil, nil, changes.ErrUnknown
 	}
-	plan, hash, err := g.undoPlan(ctx, g.core, &change)
+	plan, hash, err := g.undoablePlan(ctx, g.core, &change)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -1772,7 +1812,7 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 	// Timed as the take-back and the forget are: from the reading on.
 	began := g.now()
 
-	plan, hash, err := g.undoPlan(runCtx, g.core, &change)
+	plan, hash, err := g.undoablePlan(runCtx, g.core, &change)
 	if errors.Is(err, ErrNotMade) || errors.Is(err, changes.ErrUndone) || errors.Is(err, changes.ErrForgotten) || errors.Is(err, ErrNoUndo) {
 		// Known from the journal alone: nothing was asked of Home
 		// Assistant, so there is no attempt to record.

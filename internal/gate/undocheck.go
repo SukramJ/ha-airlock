@@ -35,6 +35,10 @@ var (
 	// ErrUnchecked reports that what Home Assistant holds of the object
 	// could not be read, so it is not known whether it is as left.
 	ErrUnchecked = errors.New("the object could not be read from home assistant; nothing was undone")
+	// ErrCodeBefore reports a change whose state before holds a code: its
+	// undo would write it, and ha-airlock writes no code (ADR 0027,
+	// decision 4).
+	ErrCodeBefore = fmt.Errorf("%w: its state before holds a code", ErrRevertRefused)
 )
 
 // UndoState is what an undo of a change would find now.
@@ -106,7 +110,7 @@ func (g *Gate) CheckUndo(ctx context.Context, ids []string) map[string]UndoCheck
 			continue
 		}
 		runCtx, cancel := context.WithTimeout(ctx, g.timeout)
-		_, _, err := g.undoPlan(runCtx, core, &change)
+		_, _, err := g.undoablePlan(runCtx, core, &change)
 		check := checkOf(err)
 		if goneBy(err) == nil && g.forgetStanding(&change) == nil {
 			check.Forgettable = g.entityHalf(runCtx, core, &change) == nil
@@ -152,6 +156,21 @@ func checkOf(err error) UndoCheck {
 		state = UndoNotUndoable
 	}
 	return UndoCheck{State: state, Detail: err.Error()}
+}
+
+// undoablePlan is undoPlan for an undo that would write: a change whose
+// state before holds a code is refused once the object was read as the
+// change left it, so that one Home Assistant no longer holds is still
+// found gone and can be forgotten. Such a change is refused when it is
+// made; one a version before that refusal journalled is not taken back.
+// What reads the object without writing (the written view, a forget)
+// calls undoPlan.
+func (g *Gate) undoablePlan(ctx context.Context, core catalog.Core, change *changes.Change) (catalog.Change, string, error) {
+	plan, rulesHash, err := g.undoPlan(ctx, core, change)
+	if err == nil && catalog.Kind(change.Kind).HoldsCodes() && holdsCode(change.Before) {
+		return catalog.Change{}, rulesHash, ErrCodeBefore
+	}
+	return plan, rulesHash, err
 }
 
 // undoPlan is the check an undo makes before it writes, and the only one:

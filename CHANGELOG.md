@@ -8,6 +8,17 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A lock's or an alarm panel's code that the owner wrote into a script or
+  an automation in Home Assistant no longer reaches the journal of
+  changes or the page (ADR 0027, 0.81.3-dev). Until now an update that
+  replaced the step holding it showed the code in the approval and kept
+  it in the journal, whose undo wrote it back. Such an update and such a
+  deletion are now refused, and so is a script or an automation a
+  client writes with a key `code`, `pin` or a name like them anywhere,
+  which the page would hide from the owner; the undo of a change
+  journalled before is refused; and the page shows a code in a
+  script's or an automation's state as `[redacted]`.
+
 - A light of the platform `switch`, a `flux` switch and a `wake_on_lan`
   switch are refused as forwarding (0.81.2-dev). Each acts on entities
   the owner named in YAML: the light switches the switch it wraps, flux
@@ -1027,6 +1038,9 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- The record of a call refused `unsupported` (ADR 0028) now holds the
+  `supported_features` the gate read, the reason of the refusal
+  (0.81.3-dev).
 - `lock_open` and the four arm tools no longer ask the owner to approve
   a call Home Assistant will refuse (ADR 0028, 0.81.1-dev): they read
   the entity's `supported_features` and refuse a lock that cannot be

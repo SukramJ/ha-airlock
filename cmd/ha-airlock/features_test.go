@@ -36,7 +36,7 @@ func featureStates(entity, features string) string {
 // A lock or a panel that does not state the feature the service needs is
 // refused before the owner is asked, on the server as main builds it (ADR
 // 0028): Core would refuse the approved call. Nothing waits and nothing is
-// sent, and the record says why. The control is the entity with the
+// sent, and the record says why and holds the features read. The control is the entity with the
 // feature, whose call waits and, once approved, sends the service; and the
 // feature gone between the approval and the repeat refuses the repeat.
 func TestServedLockOrPanelWithoutTheFeatureIsRefusedBeforeItAsks(t *testing.T) {
@@ -54,6 +54,10 @@ func TestServedLockOrPanelWithoutTheFeatureIsRefusedBeforeItAsks(t *testing.T) {
 			decision, by, _ := r.lastRecord(t, c.tool)
 			if !isError || decision != "unsupported" || len(by) != 1 || len(r.approvals(t)) != 0 || len(serviceCalls(r.home, service(c.tool))) != 0 {
 				t.Fatalf("without the feature: isError %t, recorded %q by %v, waiting %d: %s", isError, decision, by, len(r.approvals(t)), text)
+			}
+			// The record holds what was read, the reason of the refusal.
+			if facts := r.lastFacts(t, c.tool); facts != "supported_features=0" {
+				t.Fatalf("the refusal's record holds the facts %q", facts)
 			}
 
 			// The control: every feature but the one needed is still refused,

@@ -81,6 +81,18 @@ replaces the default the owner stored for that call
    `internal/gate/gate.go:1332-1338`); a code the owner wrote into the
    state before is shown to the owner in the approval's difference and
    kept in the journal of changes for undo. No client reads it there.
+   *Amended 2026-12-13 (0.81.3-dev):* the limit is closed. A change of
+   a script or an automation is refused `content_refused` where a state
+   of it holds a key of `redact.CodeKeys` at any depth: in the state
+   after, the owner would approve what the page hides (the content
+   check reads the data of a lock's or a panel's service only); in the
+   state before, of an update or a deletion, the journal would keep the
+   code and the undo would write it back. An undo of a change a version
+   before journalled with such a state before is refused
+   (`change_not_undone`) once the object was read. The page shows
+   a code in a script's or an automation's state as `[redacted]` in the
+   approval, the list of changes and the written view, the third floor
+   for a code the owner adds after ha-airlock wrote the object.
 5. **A source is not read** (plan D5). Its tool checks a source against
    the list the gate read for the call (ADR 0025, decision 3); a script
    would bind no list. It runs with an approval, as before.

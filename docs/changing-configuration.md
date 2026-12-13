@@ -131,6 +131,16 @@ stopped, others keep running; `scripts.yaml` is written anew and loses
 its comments. The card says so. Undo of a creation deletes the script,
 undo of a change writes the earlier script back.
 
+A code for a lock or an alarm panel is never written through ha-airlock
+(ADR 0027). Where you wrote one into a script or an automation in Home
+Assistant, a change that would replace the step holding it is refused,
+and so is its deletion: the journal would keep the code and the change's
+undo would write it back. A code under a key such as `code` or `pin`
+anywhere in what an application writes is refused as well, so that you
+never approve what the page hides. On the page, in an approval, the list of
+changes and the written view, a code in a script or an automation shows
+as `[redacted]`.
+
 `script_get` shows the sequence only where the check reads it and every
 entity it names is one your rules let the application read; otherwise
 the sequence is left out whole and the answer says `sequence_withheld`.
@@ -373,7 +383,10 @@ the same reading the undo makes, and it only reads. It offers the undo
 where the object is as the change left it, and names why it does not
 otherwise: the object has changed since, Home Assistant does not find
 it any more, it is still in use, it is a label the rules name, the rules
-cannot be read, or the change cannot be taken back as the object is now. Where Home Assistant could not be read,
+cannot be read, or the change cannot be taken back as the object is now
+(also where its "Before" holds a code, which an undo would write: a
+version before 0.81.3-dev did not refuse such a change; the refused undo
+is `change_not_undone`). Where Home Assistant could not be read,
 the undo is offered and the list says the check failed. The undo reads
 again when you press it, so it never writes what it has not just
 compared.

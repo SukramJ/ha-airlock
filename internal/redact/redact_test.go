@@ -156,3 +156,27 @@ func TestJSONRemovesACodeWhereTheArgumentsAreRedacted(t *testing.T) {
 		t.Fatalf("an error code was removed without the code keys: %s", plain)
 	}
 }
+
+// Keys replaces the values of the named keys and nothing else: a key that
+// only contains a sensitive word and a value shaped like a credential are
+// the owner's content. Without a match the content is returned as written,
+// and with one a template's < stays as written.
+func TestKeysReplacesOnlyTheNamedKeys(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name, in, want string
+		count          int
+	}{
+		{"none", `{"password": "x", "zip_code": 12, "t": "{{ a < b }}"}`, `{"password": "x", "zip_code": 12, "t": "{{ a < b }}"}`, 0},
+		{"code", `{"data":{"code":1234,"t":"{{ a < b }}"},"Pin":"7"}`, `{"Pin":"[redacted]","data":{"code":"[redacted]","t":"{{ a < b }}"}}`, 2},
+		{"null", `{"code":null}`, `{"code":null}`, 0},
+	} {
+		got, n, err := redact.Keys(json.RawMessage(c.in), redact.CodeKeys()...)
+		if err != nil || string(got) != c.want || n != c.count {
+			t.Errorf("%s: Keys = %s, %d, %v; want %s, %d", c.name, got, n, err, c.want, c.count)
+		}
+	}
+	if _, _, err := redact.Keys(json.RawMessage(`{`), redact.CodeKeys()...); err == nil {
+		t.Error("Keys of no JSON did not fail")
+	}
+}

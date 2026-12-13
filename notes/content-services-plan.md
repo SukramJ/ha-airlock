@@ -524,11 +524,33 @@ Test instance left with: App 0.81.1-dev; the four base rules (hash
   citation corrected; `wake_on_lan` kept listed against ADR 0025's
   television case (`notes/decisions.md`). Test instance cleaned (YAML
   restored, `m29_*` helpers and entries removed, four base rules).
-- *Low* (from §4 "Open after PR 1"): a code in an update's state before
-  is shown on the page's difference and kept in the journal; candidate
-  fix: redact `code` there.
-- *Low*: the record of a call refused `unsupported` holds no fact; the
-  features read are bound into an approval only. Candidate: write the
-  facts into the record before the check.
+- *Low, fixed (0.81.3-dev).* A code in an update's state before was
+  shown on the page's difference, kept in the journal and written back
+  by the undo. Fable's decision note: refuse, not redact, in the gate
+  (the journal must hold what the undo writes; a redacted journal would
+  hold a change that cannot be undone, which `write` rules out); redact
+  at the page as the second floor, for a code the owner adds after
+  ha-airlock wrote the object and for entries journalled before. Built:
+  `catalog.Kind.HoldsCodes` (script, automation); `refuseCodes`, after
+  the content check in `decideActing`, refuses a state after or before
+  holding a key of `redact.CodeKeys` (`content_refused`); `undoablePlan`
+  refuses the undo of such a change once the object was read
+  (`ErrCodeBefore`, recorded `change_not_undone`; a gone object stays
+  gone; the written view and the forget read through `undoPlan`).
+  Fable's hunt of the first cut: a client could write `effect.pin` in a
+  light's data, which the page then hid from the owner (medium, fixed
+  by the state-after check); a deletion was journalled with such a key
+  (fixed); a gone legacy change was shown not undoable (fixed by the
+  order); `panel.viewOf` shows the states
+  through `redact.Keys`, `Changed` read on the raw states. Guards with
+  bite proofs: `TestServedUpdateOfAScriptOrAutomationHoldingACodeIsRefused`,
+  `TestServedPageShowsNoCodeAndUndoWritesNone` (undo, order and page
+  lines), `TestServedScriptOrAutomationWithACodeKeyIsNeitherWrittenNorDeleted`,
+  `TestKeysReplacesOnlyTheNamedKeys`. ADR 0027 decision 4 amended.
+- *Low, fixed (0.81.3-dev).* The record of a call refused `unsupported`
+  held no fact. The record now takes the facts as soon as they are read,
+  before any check refuses on them; guard: the facts asserted in
+  `TestServedLockOrPanelWithoutTheFeatureIsRefusedBeforeItAsks`, bite
+  proof by removing the line.
 - Out of scope, with their place in §2: `select_source` in a script, a
   script calling a script, the feature check for the other tools.
