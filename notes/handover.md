@@ -3,6 +3,39 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — written view of a client of two profiles (#291, 0.81.4-dev)
+
+- **Done:** Fable read the observation of #289's measurement: a defect
+  (medium). The written view now decides a client holding a local and a
+  remote grant as local (a write passes only local, `classFloor`); a
+  client left with remote grants only is flagged `remote_profile`, the
+  floor now first in `judgeWritten` (Fable's review of the first cut:
+  it was skipped for an item without a learned entity and left a
+  renamed one undecided). In-force, explain and what-if take `profile`;
+  the page sends the chosen grant's. Guards with bite proofs:
+  `TestServedWrittenByAClientOfTwoProfilesIsDecidedAsItsLocalGrant`
+  (listing, rules check, floor), `TestServedViewsOfAClientOfTwoProfilesAreDecidedForTheNamedOne`.
+  Merged as #291.
+- **Measured** on the test instance (App 0.81.4-dev, Claude Code client
+  with local and remote grants, base rules `454b1481…`): the three
+  written dashboards read `allowed` (before: *not decided*, English
+  reason); the rules check of a draft adding a deny of
+  `configure:dashboard` lists all three `allowed → flagged` by it, the
+  set itself lists none (control); `api/v1/in-force` without a profile
+  409, `local` and `remote` 200 with that profile, `elsewhere` 404;
+  headless EN and DE: no profile reason in the written view, the
+  in-force select offers both grants and `remote` answers without an
+  error. Nothing was written to the instance.
+- **Decided by default:** local if any grant is local (line in
+  `notes/decisions.md`).
+- **Open, low:** the what-if keeps an answer in flight when the grant
+  is switched (`airlock-what-if.ts`, no request bump in `onClient`,
+  pre-existing); the written view's facet shows the raw state value
+  (`allowed`) on the German page; `TestServedUndoDoesNotWaitBehindAnotherBeyondOneTimeout`
+  failed once under `-race` on CI (#291, timing; green on rerun).
+- **Next:** plan §10 "Out of scope" (`notes/content-services-plan.md`
+  §2 names where each goes) or the next slice. Fresh session.
+
 ## 2026-12-13 — #289 measured on the test instance (0.81.3-dev)
 
 - **Done:** handover steps 1–4 of #289 measured served (ADR 0027
