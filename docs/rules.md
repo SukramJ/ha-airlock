@@ -196,10 +196,16 @@ under [What no rule opens](#what-no-rule-opens).
   call comes: every entity a step acts on for `control`, every entity a
   trigger, a condition or a wait reads for `read`. What ha-airlock
   cannot read whole — a template, a service its check does not know (it
-  knows the switching of lights, switches and toggle helpers), a call to
-  another script, a step that locks or arms, the old keys `trigger`,
-  `condition` and `action` — waits for your approval, which says so; a
-  client of the remote profile is refused it. One that names a service
+  knows the services the control tools call, each with the data its tool
+  sends; not the source of a media player), a key of data no tool sends
+  (a light's `exclude`, a cover's speed), a call to another script, the
+  old keys `trigger`, `condition` and `action` — waits for your
+  approval, which says so; a client of the remote profile is refused it.
+  A step that locks, unlocks, arms or disarms is read (ADR 0027): the
+  run waits for your approval, which names the lock, and a client of the
+  remote profile is refused it. A code written into such a step is read
+  for the run and shown nowhere; ha-airlock never writes one into a
+  script and never shows a script that holds one. One that names a service
   ha-airlock never calls (a shell command, the Supervisor, a backup, a
   stop of Home Assistant …) anywhere, a template's text included, is
   refused, and no approval opens it. An approval holds while

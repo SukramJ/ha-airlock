@@ -34,6 +34,7 @@ state before, and whether the cut is right.
 - [0024 — A lock and an alarm panel are controlled with an approval and without a code from the client](0024-a-lock-and-an-alarm-panel-are-controlled-with-an-approval-and-without-a-code-from-the-client.md) — R1 breadth: eight tools under the lock minimum; no tool takes a code, a code sent is redacted from every record
 - [0025 — A media player is switched, played and set to a volume and a listed source](0025-a-media-player-is-switched-played-and-set-to-a-volume-and-a-listed-source.md) — R1 breadth: nine tools; the volume in percent sent as its exact hundredth, a source only one the list the gate read holds, bound to the approval; universal players refused as forwarding
 - [0026 — A scene, a script and an automation are run as what they do](0026-a-scene-a-script-and-an-automation-are-run-as-what-they-do.md) — R1 breadth: a run decided for its entity and every entity its content names, read at the call and bound to the approval; a lock among them, or content not read whole, waits and is refused remote; scenes first
+- [0027 — The content check knows the services the control tools call](0027-the-content-check-knows-the-services-the-control-tools-call.md) — 47 services, data closed to the tool's field, a code read only in what runs; supersedes 0008's first cut of the table and 0026's consequence that a script that locks waits as unread
 
 Decisions without an ADR yet are recorded in
 [`CONCEPT.md`](https://github.com/SukramJ/ha-airlock/blob/main/CONCEPT.md) §3.

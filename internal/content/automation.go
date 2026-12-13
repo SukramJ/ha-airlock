@@ -63,7 +63,8 @@ func Automation(after json.RawMessage) (Named, *Refusal) {
 // keeps there as written and the editor always writes
 // (components/config/automation.py:67): it names the automation and acts
 // on nothing, so a text id is passed. A write is still refused one (ADR
-// 0026).
+// 0026). A lock's or an alarm panel's code is read, as RunningScript
+// reads it (ADR 0027, decision 4).
 func RunningAutomation(config json.RawMessage) (Named, *Refusal) {
 	return automation(config, true)
 }
@@ -82,7 +83,7 @@ func automation(after json.RawMessage, running bool) (Named, *Refusal) {
 		}
 		delete(top, "id")
 	}
-	c := scriptCheck{places: newPlaces(), names: map[string]bool{}}
+	c := scriptCheck{places: newPlaces(), names: map[string]bool{}, running: running}
 	if r := c.automation(top); r != nil {
 		return Named{}, r
 	}

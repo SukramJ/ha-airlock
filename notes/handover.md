@@ -3,6 +3,22 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — content services slice planned (Fable)
+
+- **Done:** `notes/content-services-plan.md` (Fable, Core read at
+  `7cabde12812`): both §10 candidates. ADR 0027 — the content check
+  knows the 47 services the control tools call (`data` closed to the
+  tool's field, `code` read in a run only, `select_source` stays
+  unknown); ADR 0028 — `lock_open` and the arm tools refuse
+  `unsupported` before asking. D1–D12 in `notes/decisions.md`, all by
+  default; D1 widens what an R2 write may hold (named to the owner).
+- **Not done:** the range check of the plan's citations (Opus) — first
+  task of PR 1; the light keys' validators read only in part; whether a
+  YAML `code: 1234` arrives as a number (measurement step 3).
+- **Next:** PR 1 (ADR 0027, 0.81.0-dev) per plan §4, test-first with the
+  `exclude` case. `internal/content` and `internal/gate` are security
+  paths: the coordinating session implements them. Fresh session.
+
 ## 2026-12-13 — R1 breadth slice closed (PR 5, docs only)
 
 - **Done:** plan §7–§10 (as built, measurement as performed, step 7,

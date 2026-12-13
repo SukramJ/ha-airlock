@@ -150,7 +150,10 @@ func readRun(ctx context.Context, core catalog.Core, id string) (*catalog.Conten
 		fact.Unread = "the " + domain + " is provided by the integration " + entry.Platform + ", whose configuration the gate does not read"
 		return fact, nil
 	}
-	check := content.Script
+	// The running variants read a lock's or a panel's code, which a write
+	// and a read refuse (ADR 0027, decision 4): what is read here is shown
+	// to no one, only the entities it names.
+	check := content.RunningScript
 	if domain == "automation" {
 		check = content.RunningAutomation
 	}

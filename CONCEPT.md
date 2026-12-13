@@ -85,7 +85,7 @@ panels, each call with an approval and never with a code from the
 client (ADR 0024), and switch, play and set media players to a volume
 and a source they list (ADR 0025), and activate scenes, run scripts and
 trigger, switch on and off automations, each decided for every entity
-it acts on or reads (ADR 0026); each further kind of entity comes under its own record. ADR 0007 replaces the policy file
+it acts on or reads (ADR 0026), a script or an automation read whole where it calls the services the control tools call, with the data each tool sends (ADR 0027); each further kind of entity comes under its own record. ADR 0007 replaces the policy file
 and the release by label with the owner's rules over Home Assistant's
 selectors, edited in the sidebar page; the gate decides by them (step 4
 built; lists are filtered by them, step 5). The **Never** row stays, and
