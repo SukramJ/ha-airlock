@@ -516,7 +516,14 @@ Test instance left with: App 0.81.1-dev; the four base rules (hash
   (helper flips). Fix: the three integrations in
   `forwardingIntegrations`; guard
   `TestServedSwitchLightsFluxAndWakeOnLanAreRefusedAsForwarding`, bite
-  proof per entry.
+  proof per entry (#287). **Measured after the fix** (App 0.81.2-dev,
+  same rule): the three calls are refused ("does not control groups or
+  other entities that act on further entities"), no helper flips;
+  control: `input_boolean_turn_on` on `input_boolean.ha_airlock_test`
+  runs. Fable's review of #287: no high or medium finding; the flux
+  citation corrected; `wake_on_lan` kept listed against ADR 0025's
+  television case (`notes/decisions.md`). Test instance cleaned (YAML
+  restored, `m29_*` helpers and entries removed, four base rules).
 - *Low* (from §4 "Open after PR 1"): a code in an update's state before
   is shown on the page's difference and kept in the journal; candidate
   fix: redact `code` there.
