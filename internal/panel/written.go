@@ -59,7 +59,7 @@ func callerIn(approved []Client, id, profile string) (rules.Caller, error) {
 // which the gate opens to the local profile only (classFloor): a client
 // that holds a local grant among others could repeat the write through
 // it, so it is decided as local; one without is decided with the profile
-// it holds, which the floor then flags. Which grant wrote the change is
+// it holds, which the floor then flags wherever Home Assistant was read. Which grant wrote the change is
 // not what the view asks; the journal does not record it.
 func writerIn(approved []Client, id string) (rules.Caller, error) {
 	profile := ""

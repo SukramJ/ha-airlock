@@ -658,8 +658,11 @@ func TestServedRulesCheckListsWhatTheDraftWouldFlag(t *testing.T) {
 // A client that holds a local and a remote grant has what it wrote decided
 // as a repeated write through its local grant would be, the only profile
 // a write passes (ADR 0023): allowed while the rules allow it, flagged
-// once a rule denies a target, and flagged remote_profile once only the
-// remote grant is left. It is never left undecided for holding two.
+// once a rule denies a target, in the listing and in the rules check of a
+// draft alike, and flagged remote_profile once only the remote grant is
+// left, also where its entity was renamed and the item would otherwise be
+// undecided: a remote client cannot write it again whatever the object.
+// It is never left undecided for holding two.
 func TestServedWrittenByAClientOfTwoProfilesIsDecidedAsItsLocalGrant(t *testing.T) {
 	t.Parallel()
 	r, _ := writtenAutomation(t)
@@ -678,6 +681,10 @@ func TestServedWrittenByAClientOfTwoProfilesIsDecidedAsItsLocalGrant(t *testing.
 	}
 	if item := r.oneWritten(t); item.State != "allowed" || item.Decision != "" {
 		t.Fatalf("a client of two profiles: %+v, want allowed", item)
+	}
+	checked := r.checkRules(t, r.ruleSet(t).Hash, ruleText(append(slices.Clone(automationRules), denyAllowedControl)...))
+	if len(checked.Written) != 1 || checked.Written[0].From != "allowed" || checked.Written[0].State != "flagged" || checked.Written[0].Decision != "deny" {
+		t.Fatalf("the rules check for a client of two profiles: %+v, unread %q; want one item from allowed to flagged by deny", checked.Written, checked.WrittenUnread)
 	}
 
 	denyAllowed := `{"id":"deny-allowed","name":"Deny allowed","enabled":true,"clients":{},` +
@@ -698,6 +705,13 @@ func TestServedWrittenByAClientOfTwoProfilesIsDecidedAsItsLocalGrant(t *testing.
 	}
 	if item := r.oneWritten(t); item.State != "flagged" || item.Decision != "remote_profile" {
 		t.Fatalf("a client left with its remote grant: %+v, want flagged remote_profile", item)
+	}
+	r.home.Mu.Lock()
+	r.home.CoreResults["config/entity_registry/get_entries"] = strings.Replace(r.home.CoreResults["config/entity_registry/get_entries"],
+		`"automation.evening":{`, `"automation.evening":null,"x":{`, 1)
+	r.home.Mu.Unlock()
+	if item := r.oneWritten(t); item.State != "flagged" || item.Decision != "remote_profile" {
+		t.Fatalf("a remote client's item whose entity was renamed: %+v, want flagged remote_profile", item)
 	}
 	for _, item := range r.written(t) {
 		if strings.Contains(item.Reason, "grants of different profiles") {

@@ -422,7 +422,9 @@ func entityGone(item *Written, snap *resolve.Snapshot) bool {
 }
 
 // judgeWritten decides one item that has a present state, in the order a
-// repeated write is decided: the object itself, as an update of it is,
+// repeated write is decided: the profile, which a write passes only as
+// local (profileFloor, before anything is read), the object itself, as an
+// update of it is,
 // the size of the difference, then its content. An item whose entity was
 // never learned has no object to decide; it still stops where the App's
 // slug is unknown, as every write does, and its content is decided all
@@ -431,6 +433,10 @@ func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, caller rul
 	named content.Named, refusal *contentRefusal, item *Written,
 ) {
 	class := rules.Configure(item.Kind)
+	if v, closed := classFloor(caller, class); closed {
+		flag(item, "", v)
+		return
+	}
 	switch {
 	case catalog.Kind(item.Kind) == catalog.KindDashboard:
 		// A dashboard is decided as a repeated write of it is: by its

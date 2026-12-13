@@ -483,7 +483,7 @@ change of configuration is open to the local profile only (ADR 0023):
 an application that holds a local and a remote approval is decided as
 local, since it could write again through its local one; an application
 left with only a remote approval has its items flagged
-(`remote_profile`).
+(`remote_profile`) wherever Home Assistant could be read.
 
 A scene, script or automation is found by its key in the editor, which
 is its entity's unique id in Home Assistant's entity registry, not by the

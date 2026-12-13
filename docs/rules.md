@@ -425,7 +425,8 @@ The page reads it as JSON from `api/v1/clients` (every grant; the view
 offers each client and profile once),
 `api/v1/in-force?client=&profile=&class=&effect=&area=&floor=&domain=&label=&q=&group=&after=&limit=`
 and `api/v1/explain?client=&profile=&entity=`. `profile` names the
-grant the view is decided for, one the client holds; where it names none,
+grant the view is decided for, one the client holds (another is refused
+as an unknown application, 404); where it names none,
 the client's grants must all be of one profile, and a client that holds
 both is refused (409) until one is named. The in-force view answers in the
 shape every list of the page answers in: `items` (the rows), `total`,
