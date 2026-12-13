@@ -1,0 +1,88 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package catalog_test
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/content"
+)
+
+// The content check reads in a script what a control tool does (ADR 0027,
+// decision 7): its table is exactly the services the control tools send
+// and the keys of the data each sends, measured from what each tool sends
+// Home Assistant. The three differences are stated here, each by itself:
+// select_source is not read (decision 5); a light's data holds Core's
+// keys, which ADR 0008 accepted; a lock's and a panel's data may hold a
+// code, read only in what runs (decision 4).
+func TestTheContentCheckKnowsExactlyTheControlToolsServices(t *testing.T) {
+	t.Parallel()
+	notRead := "media_player.select_source"
+	lights := map[string][]string{
+		"light.turn_on": {
+			"brightness", "brightness_pct", "brightness_step", "brightness_step_pct", "color_name", "color_temp_kelvin",
+			"effect", "flash", "hs_color", "profile", "rgb_color", "rgbw_color", "rgbww_color", "transition", "white", "xy_color",
+		},
+		"light.turn_off": {"flash", "transition"},
+	}
+	coded := map[string]bool{
+		"lock.lock": true, "lock.unlock": true, "lock.open": true,
+		"alarm_control_panel.alarm_disarm": true, "alarm_control_panel.alarm_arm_home": true, "alarm_control_panel.alarm_arm_away": true,
+		"alarm_control_panel.alarm_arm_night": true, "alarm_control_panel.alarm_arm_vacation": true,
+	}
+	// The runs act on configuration, which the check reads by itself
+	// (content.Scene, content.Script, content.Automation), not as a service.
+	runs := map[string]bool{"scene": true, "script": true, "automation": true}
+
+	table := content.KnownServices()
+	sent := map[string]bool{}
+	for name, c := range controlCases {
+		if runs[c.domain] {
+			continue
+		}
+		service := c.domain + "." + c.service
+		sent[service] = true
+		_, core, err := runTool(t, name, c.args(c.domain+".kitchen_1"), `{"context":{"id":"01J","user_id":"someone"}}`)
+		if err != nil || len(core.params) != 1 {
+			t.Fatalf("%s: %v, sent %v", name, err, core.params)
+		}
+		var call struct {
+			Data map[string]json.RawMessage `json:"service_data"`
+		}
+		if err := json.Unmarshal([]byte(core.params[0]), &call); err != nil {
+			t.Fatalf("%s sent %s: %v", name, core.params[0], err)
+		}
+		want := slices.Sorted(maps.Keys(call.Data))
+		switch {
+		case service == notRead:
+			if keys, ok := table[service]; ok {
+				t.Errorf("%s: the check reads it with %v; a source is checked against the player's list, which it does not read", service, keys)
+			}
+			continue
+		case lights[service] != nil:
+			want = lights[service]
+		case coded[service]:
+			want = slices.Sorted(slices.Values(append(want, "code")))
+		}
+		keys, ok := table[service]
+		if !ok {
+			t.Errorf("%s: a control tool calls it, the content check does not know it", service)
+			continue
+		}
+		if want == nil {
+			want = []string{}
+		}
+		if !slices.Equal(keys, want) {
+			t.Errorf("%s: the check reads the keys %v, want %v", service, keys, want)
+		}
+	}
+	for service := range table {
+		if !sent[service] {
+			t.Errorf("%s: the content check knows it, no control tool calls it", service)
+		}
+	}
+}

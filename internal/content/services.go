@@ -1,0 +1,172 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package content
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+)
+
+// Every Core line cited in this file is at 7cabde12812.
+
+// valueKind is the shape the check takes for a key of a known service's
+// data (ADR 0027, decision 3): the tool's shape, so that a script means
+// what the tool means, without the tool's range or digit rule, since a run
+// shows no value and Core refuses what is out of range.
+type valueKind int
+
+const (
+	// anyValue is a key of light.turn_on or light.turn_off: Core's keys,
+	// read as ADR 0008 read them, the value held only by the passes that
+	// refuse a template and an entity id.
+	anyValue valueKind = iota + 1
+	// numberValue is a JSON number. A number written as a string is not
+	// read: Core would coerce it, the tool never sends one.
+	numberValue
+	// textValue is a JSON string: an option of a dropdown helper.
+	textValue
+	// modeValue is one of Core's seven climate modes (hvacModes).
+	modeValue
+	// codeValue is a lock's or an alarm panel's code: read only in what
+	// runs, refused in a write and a read (ADR 0027, decision 4).
+	codeValue
+)
+
+// hvacModes are Core's climate modes (components/climate/const.py:24-50).
+var hvacModes = []string{"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"}
+
+// lightTurnOn and lightTurnOff are the keys Core's light services take
+// beside the target (components/light/const.py:193-243,
+// components/light/services.py:79-95). ADR 0008 accepted the light's data
+// as Core takes it; ADR 0027 closes it to these keys, which leaves out
+// exclude (helpers/config_validation.py:1384-1403).
+var (
+	lightTurnOn = []string{
+		"profile", "transition", "brightness", "brightness_pct", "brightness_step", "brightness_step_pct",
+		"color_name", "color_temp_kelvin", "hs_color", "rgb_color", "rgbw_color", "rgbww_color", "xy_color",
+		"white", "flash", "effect",
+	}
+	lightTurnOff = []string{"transition", "flash"}
+)
+
+// knownServices are the services a script or an automation may call, each
+// with the keys its data may hold: the services the control tools call,
+// each with the tool's one field (ADR 0027). media_player.select_source is
+// not among them: a source is checked against the player's list, which
+// the check does not read (decision 5). A key of data beyond these is not
+// read, whatever Core takes. A service joins when a tool calls it; the
+// guard of internal/catalog holds the two equal.
+//
+// Core's schemas: input_number/services.py:61-65,
+// input_select/services.py:53-57, input_button/services.py:35-37,
+// counter/services.py:14-20, cover/services.py:21-49,
+// valve/services.py:20-47, climate/services.py:35-57, :188-235,
+// fan/services.py:18-31, :70-79, humidifier/services.py:58-81,
+// lock/services.py:10-31, alarm_control_panel/services.py:18-56,
+// media_player/services.py:96-182, switch/services.py:13-18,
+// input_boolean/services.py:36-41 (all under components/).
+var knownServices = func() map[string]map[string]valueKind {
+	none := map[string]valueKind{}
+	code := map[string]valueKind{"code": codeValue}
+	keys := func(kind valueKind, names ...string) map[string]valueKind {
+		m := map[string]valueKind{}
+		for _, n := range names {
+			m[n] = kind
+		}
+		return m
+	}
+	return map[string]map[string]valueKind{
+		"light.turn_on":                          keys(anyValue, lightTurnOn...),
+		"light.turn_off":                         keys(anyValue, lightTurnOff...),
+		"switch.turn_on":                         none,
+		"switch.turn_off":                        none,
+		"input_boolean.turn_on":                  none,
+		"input_boolean.turn_off":                 none,
+		"input_number.set_value":                 keys(numberValue, "value"),
+		"input_select.select_option":             keys(textValue, "option"),
+		"input_button.press":                     none,
+		"counter.increment":                      none,
+		"counter.decrement":                      none,
+		"counter.reset":                          none,
+		"cover.open_cover":                       none,
+		"cover.close_cover":                      none,
+		"cover.stop_cover":                       none,
+		"cover.set_cover_position":               keys(numberValue, "position"),
+		"valve.open_valve":                       none,
+		"valve.close_valve":                      none,
+		"valve.stop_valve":                       none,
+		"valve.set_valve_position":               keys(numberValue, "position"),
+		"climate.turn_on":                        none,
+		"climate.turn_off":                       none,
+		"climate.set_temperature":                keys(numberValue, "temperature"),
+		"climate.set_hvac_mode":                  keys(modeValue, "hvac_mode"),
+		"climate.set_humidity":                   keys(numberValue, "humidity"),
+		"fan.turn_on":                            none,
+		"fan.turn_off":                           none,
+		"fan.set_percentage":                     keys(numberValue, "percentage"),
+		"humidifier.turn_on":                     none,
+		"humidifier.turn_off":                    none,
+		"humidifier.set_humidity":                keys(numberValue, "humidity"),
+		"lock.lock":                              code,
+		"lock.unlock":                            code,
+		"lock.open":                              code,
+		"alarm_control_panel.alarm_disarm":       code,
+		"alarm_control_panel.alarm_arm_home":     code,
+		"alarm_control_panel.alarm_arm_away":     code,
+		"alarm_control_panel.alarm_arm_night":    code,
+		"alarm_control_panel.alarm_arm_vacation": code,
+		"media_player.turn_on":                   none,
+		"media_player.turn_off":                  none,
+		"media_player.media_play":                none,
+		"media_player.media_pause":               none,
+		"media_player.media_stop":                none,
+		"media_player.media_next_track":          none,
+		"media_player.media_previous_track":      none,
+		"media_player.volume_set":                keys(numberValue, "volume_level"),
+	}
+}()
+
+// KnownServices returns the services the check reads, written
+// domain.service, each with the keys its data may hold, sorted. It is a
+// copy: the table is the check's, and a caller cannot change it.
+func KnownServices() map[string][]string {
+	out := make(map[string][]string, len(knownServices))
+	for service, keys := range knownServices {
+		out[service] = slices.Sorted(maps.Keys(keys))
+	}
+	return out
+}
+
+// dataValue checks the value of a known key of data by its kind. No
+// refusal holds the value: a code is the owner's secret, and the place
+// names where it stands.
+func (c *scriptCheck) dataValue(place string, of valueKind, raw json.RawMessage) *Refusal {
+	switch of {
+	case anyValue:
+		// Held by the passes for a template and an entity id alone.
+	case numberValue:
+		if !isNumber(kind(raw)) {
+			return &Refusal{Place: place, Reason: "the value is a JSON number, as the control tool sends it"}
+		}
+	case textValue:
+		if kind(raw) != '"' {
+			return &Refusal{Place: place, Reason: "the value is a JSON string, as the control tool sends it"}
+		}
+	case modeValue:
+		var mode string
+		if json.Unmarshal(raw, &mode) != nil || !slices.Contains(hvacModes, mode) {
+			return &Refusal{Place: place, Reason: "the mode is one of Home Assistant's climate modes: " + strings.Join(hvacModes, ", ")}
+		}
+	case codeValue:
+		if !c.running {
+			return &Refusal{Place: place, Reason: "a code is not written into configuration through ha-airlock, nor read back out of it; the device's own default code is used where none is given"}
+		}
+		if k := kind(raw); k != '"' && !isNumber(k) {
+			return &Refusal{Place: place, Reason: "a code is text or a number"}
+		}
+	}
+	return nil
+}

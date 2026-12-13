@@ -1218,6 +1218,21 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- Scripts and automations that call the services the control tools call
+  are read whole (ADR 0027, 0.81.0-dev): the values of helpers, covers
+  and valves, climate devices, fans and humidifiers, locks and alarm
+  panels, and media players' switching, playing and volume, 47 services
+  in all. Run, written, read and flagged on the page, each entity they
+  act on is decided by the rules as for the tool itself: a script that
+  sets a cover's position on entities the rules allow runs without an
+  approval, and one that unlocks waits for the owner, who is shown the
+  lock. A service's data may hold only the field its tool sends (a
+  light keeps Home Assistant's light keys); anything else is no longer
+  read, among it a light's `exclude`, which made a script act on fewer
+  entities than the page listed, and any data on a switch. A lock's or
+  an alarm panel's code in a running script is read and shown nowhere;
+  ha-airlock never writes a script that holds one, nor shows one. A
+  media player's source in a script is still not read.
 - Go 1.27.5 (`go.mod`, the workflows and the Docker build image).
 - The connection the gate hands a tool can read a text answer, for the
   Supervisor, host and App logs to come (ADR 0022, decision 11;

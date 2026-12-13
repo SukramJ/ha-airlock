@@ -106,7 +106,8 @@ var moreAccepted = []string{
 	`{"repeat":{"for_each":["a",1,"b"],"sequence":[` + svc + `]}}`,
 	`{"repeat":{"while":[` + cond + `],"sequence":[{"delay":0.5}]}}`,
 	`{"repeat":{"until":[` + cond + `],"sequence":[` + svc + `]}}`,
-	`{"action":"switch.turn_on","target":{"entity_id":["switch.a","switch.b"]},"data":{"x":{"y":["z",1,true,null]}},"enabled":false}`,
+	`{"action":"switch.turn_on","target":{"entity_id":["switch.a","switch.b"]},"enabled":false}`,
+	`{"action":"light.turn_on","target":{"entity_id":"light.a"},"data":{"effect":{"y":["z",1,true,null]}}}`,
 	`{"stop":"Halt"}`,
 }
 
@@ -232,8 +233,12 @@ func TestScriptCheckReadsServiceCallsByADR0008(t *testing.T) {
 		{"an entity_id in data", `{"action":"light.turn_on","target":{"entity_id":"light.a"},"data":{"entity_id":"light.b"}}`, `sequence[0].data["entity_id"]`},
 		{"an area_id in data", `{"action":"light.turn_on","target":{"entity_id":"light.a"},"data":{"area_id":"kitchen"}}`, `sequence[0].data["area_id"]`},
 		{"a label_id in data", `{"action":"light.turn_on","target":{"entity_id":"light.a"},"data":{"label_id":"x"}}`, `sequence[0].data["label_id"]`},
+		// Core removes what an exclude block resolves to from the targets
+		// (helpers/target.py:219-238 @7cabde12812): the run would act on
+		// fewer entities than the check names.
+		{"an exclude in data", `{"action":"light.turn_on","target":{"entity_id":"light.a"},"data":{"exclude":{"area_id":"kitchen"}}}`, `sequence[0].data["exclude"]`},
 		{"an entity in a key of data", `{"action":"light.turn_on","target":{"entity_id":"light.a"},"data":{"x":"light.b"}}`, `sequence[0].data["x"]`},
-		{"an entity deep in data", `{"action":"light.turn_on","target":{"entity_id":"light.a"},"data":{"x":{"y":["z","lock.door"]}}}`, `sequence[0].data["x"]["y"][1]`},
+		{"an entity deep in data", `{"action":"light.turn_on","target":{"entity_id":"light.a"},"data":{"effect":{"y":["z","lock.door"]}}}`, `sequence[0].data["effect"]["y"][1]`},
 		{"an entity as a key of data", `{"action":"light.turn_on","target":{"entity_id":"light.a"},"data":{"light.b":1}}`, `sequence[0].data["light.b"]`},
 		{"data that is not an object", `{"action":"light.turn_on","target":{"entity_id":"light.a"},"data":"x"}`, "sequence[0].data"},
 		{"data by template", `{"action":"light.turn_on","target":{"entity_id":"light.a"},"data_template":{}}`, "sequence[0].data_template"},
@@ -245,7 +250,7 @@ func TestScriptCheckReadsServiceCallsByADR0008(t *testing.T) {
 		{"a restart", `{"action":"homeassistant.restart"}`, "sequence[0].action"},
 		{"a reload", `{"service":"homeassistant.reload_all"}`, "sequence[0].service"},
 		{"a service not on the table", `{"action":"light.toggle","entity_id":"light.a"}`, "sequence[0].action"},
-		{"a service of an unknown integration", `{"action":"fan.turn_on","entity_id":"fan.a"}`, "sequence[0].action"},
+		{"a service of an unknown integration", `{"action":"vacuum.start","entity_id":"vacuum.a"}`, "sequence[0].action"},
 		{"no target", `{"action":"light.turn_on"}`, "sequence[0]"},
 		{"a target without entities", `{"action":"light.turn_on","target":{}}`, "sequence[0]"},
 		{"an empty list of targets", `{"action":"light.turn_on","entity_id":[]}`, "sequence[0].entity_id"},

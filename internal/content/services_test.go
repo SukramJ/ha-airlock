@@ -1,0 +1,193 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package content_test
+
+import (
+	"encoding/json"
+	"maps"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/SukramJ/ha-airlock/internal/content"
+)
+
+// toolServices are the services the control tools call, each with the
+// data its tool sends, as a JSON object; media_player.select_source is
+// not among them (ADR 0027, decision 5).
+var toolServices = map[string]string{
+	"light.turn_on": `{"brightness":120}`, "light.turn_off": `{"transition":2}`,
+	"switch.turn_on": ``, "switch.turn_off": ``,
+	"input_boolean.turn_on": ``, "input_boolean.turn_off": ``,
+	"input_number.set_value":     `{"value":21.5}`,
+	"input_select.select_option": `{"option":"Eco"}`,
+	"input_button.press":         ``,
+	"counter.increment":          ``, "counter.decrement": ``, "counter.reset": ``,
+	"cover.open_cover": ``, "cover.close_cover": ``, "cover.stop_cover": ``,
+	"cover.set_cover_position": `{"position":40}`,
+	"valve.open_valve":         ``, "valve.close_valve": ``, "valve.stop_valve": ``,
+	"valve.set_valve_position": `{"position":0}`,
+	"climate.turn_on":          ``, "climate.turn_off": ``,
+	"climate.set_temperature": `{"temperature":21.5}`,
+	"climate.set_hvac_mode":   `{"hvac_mode":"heat_cool"}`,
+	"climate.set_humidity":    `{"humidity":45}`,
+	"fan.turn_on":             ``, "fan.turn_off": ``,
+	"fan.set_percentage": `{"percentage":30}`,
+	"humidifier.turn_on": ``, "humidifier.turn_off": ``,
+	"humidifier.set_humidity": `{"humidity":50}`,
+	"lock.lock":               ``, "lock.unlock": ``, "lock.open": ``,
+	"alarm_control_panel.alarm_disarm": ``, "alarm_control_panel.alarm_arm_home": ``,
+	"alarm_control_panel.alarm_arm_away": ``, "alarm_control_panel.alarm_arm_night": ``,
+	"alarm_control_panel.alarm_arm_vacation": ``,
+	"media_player.turn_on":                   ``, "media_player.turn_off": ``,
+	"media_player.media_play": ``, "media_player.media_pause": ``, "media_player.media_stop": ``,
+	"media_player.media_next_track": ``, "media_player.media_previous_track": ``,
+	"media_player.volume_set": `{"volume_level":0.4}`,
+}
+
+// call is a step calling service on the entity x of its domain, with data
+// where it is not empty.
+func call(service, data string) (step, entity string) {
+	domain, _, _ := strings.Cut(service, ".")
+	entity = domain + ".x"
+	step = `{"action":"` + service + `","target":{"entity_id":"` + entity + `"}`
+	if data != "" {
+		step += `,"data":` + data
+	}
+	return step + `}`, entity
+}
+
+func TestScriptCheckKnowsEveryServiceOfTheTableWithItsField(t *testing.T) {
+	t.Parallel()
+	if got := slices.Sorted(maps.Keys(content.KnownServices())); !slices.Equal(got, slices.Sorted(maps.Keys(toolServices))) {
+		t.Errorf("the check knows %v, want the 47 services the control tools call", got)
+	}
+	for service, data := range toolServices {
+		step, entity := call(service, data)
+		for name, check := range map[string]func(json.RawMessage) (content.Named, *content.Refusal){
+			"Script": content.Script, "RunningScript": content.RunningScript,
+		} {
+			named, refusal := check(json.RawMessage(script(step)))
+			if refusal != nil || !slices.Equal(named.Control, []string{entity}) || len(named.Read) != 0 {
+				t.Errorf("%s of %s: %+v, %v; want %s named for control", name, step, named, refusal, entity)
+			}
+		}
+		automation := `{"triggers":[{"trigger":"homeassistant","event":"start"}],"actions":[` + step + `]}`
+		if named, refusal := content.Automation(json.RawMessage(automation)); refusal != nil || !slices.Equal(named.Control, []string{entity}) {
+			t.Errorf("Automation of %s: %+v, %v", step, named, refusal)
+		}
+	}
+}
+
+func TestScriptCheckTakesNoDataAServiceIsNotKnownWith(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name, service, data, place string
+	}{
+		{"a cover's speed", "cover.open_cover", `{"speed":"fast"}`, `sequence[0].data["speed"]`},
+		{"a speed beside the position", "cover.set_cover_position", `{"position":40,"speed":"fast"}`, `sequence[0].data["speed"]`},
+		{"the upper of a pair", "climate.set_temperature", `{"target_temp_high":24,"target_temp_low":20}`, `sequence[0].data["target_temp_high"]`},
+		{"a mode beside the temperature", "climate.set_temperature", `{"temperature":21,"hvac_mode":"heat"}`, `sequence[0].data["hvac_mode"]`},
+		{"a fan's percentage in turn_on", "fan.turn_on", `{"percentage":50}`, `sequence[0].data["percentage"]`},
+		{"a fan's preset in turn_on", "fan.turn_on", `{"preset_mode":"eco"}`, `sequence[0].data["preset_mode"]`},
+		{"an exclude on a cover", "cover.close_cover", `{"exclude":{"area_id":"kitchen"}}`, `sequence[0].data["exclude"]`},
+		{"an exclude beside a light's key", "light.turn_on", `{"brightness":10,"exclude":{"area_id":"kitchen"}}`, `sequence[0].data["exclude"]`},
+		{"a key on a switch", "switch.turn_on", `{"x":1}`, `sequence[0].data["x"]`},
+		{"a light's key on turn_off", "light.turn_off", `{"brightness":10}`, `sequence[0].data["brightness"]`},
+		{"a number as a string", "input_number.set_value", `{"value":"21.5"}`, `sequence[0].data["value"]`},
+		{"a position as a string", "cover.set_cover_position", `{"position":"40"}`, `sequence[0].data["position"]`},
+		{"a volume as a list", "media_player.volume_set", `{"volume_level":[0.4]}`, `sequence[0].data["volume_level"]`},
+		{"an option as a number", "input_select.select_option", `{"option":1}`, `sequence[0].data["option"]`},
+		{"a mode outside the seven", "climate.set_hvac_mode", `{"hvac_mode":"eco"}`, `sequence[0].data["hvac_mode"]`},
+		{"a mode in upper case", "climate.set_hvac_mode", `{"hvac_mode":"HEAT"}`, `sequence[0].data["hvac_mode"]`},
+		{"the tool's name of the volume", "media_player.volume_set", `{"volume":40}`, `sequence[0].data["volume"]`},
+		{"a code on a cover", "cover.open_cover", `{"code":"1234"}`, `sequence[0].data["code"]`},
+		{"a source", "media_player.select_source", `{"source":"TV"}`, "sequence[0].action"},
+		{"a toggle", "fan.toggle", ``, "sequence[0].action"},
+		{"a trigger of the panel", "alarm_control_panel.alarm_trigger", ``, "sequence[0].action"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			step, _ := call(tc.service, tc.data)
+			for name, check := range map[string]func(json.RawMessage) (content.Named, *content.Refusal){
+				"Script": content.Script, "RunningScript": content.RunningScript,
+			} {
+				named, refusal := check(json.RawMessage(script(step)))
+				if refusal == nil || refusal.Place != tc.place {
+					t.Errorf("%s of %s: %+v, %v; want refused at %s", name, step, named, refusal, tc.place)
+				}
+			}
+		})
+	}
+}
+
+// A code stands in the owner's script, never in what a client writes or
+// reads through ha-airlock; where it is read, nothing repeats it.
+func TestACodeIsReadOnlyInWhatRunsAndNeverRepeated(t *testing.T) {
+	t.Parallel()
+	const secret = "90817"
+	type check = func(json.RawMessage) (content.Named, *content.Refusal)
+	// Core keeps an automation's id in raw_config; a write holds none.
+	asAutomation := func(id, step string) json.RawMessage {
+		return json.RawMessage(`{` + id + `"triggers":[{"trigger":"homeassistant","event":"start"}],"actions":[` + step + `]}`)
+	}
+	shown := map[string]check{"Script": content.Script, "Automation": content.Automation}
+	running := map[string]check{"RunningScript": content.RunningScript, "RunningAutomation": content.RunningAutomation}
+	wrap := func(name, step string) json.RawMessage {
+		switch name {
+		case "Automation":
+			return asAutomation("", step)
+		case "RunningAutomation":
+			return asAutomation(`"id":"1",`, step)
+		}
+		return json.RawMessage(script(step))
+	}
+	place := map[string]string{
+		"Script": `sequence[0].data["code"]`, "RunningScript": `sequence[0].data["code"]`,
+		"Automation": `actions[0].data["code"]`, "RunningAutomation": `actions[0].data["code"]`,
+	}
+	for _, service := range []string{"lock.unlock", "lock.open", "alarm_control_panel.alarm_disarm", "alarm_control_panel.alarm_arm_away"} {
+		for _, code := range []string{`"` + secret + `"`, secret} {
+			step, entity := call(service, `{"code":`+code+`}`)
+			for name, c := range shown {
+				named, refusal := c(wrap(name, step))
+				if refusal == nil || refusal.Place != place[name] {
+					t.Errorf("%s of %s: %+v, %v; want refused at the code", name, step, named, refusal)
+				} else if strings.Contains(refusal.Error(), secret) {
+					t.Errorf("%s repeats the code: %v", name, refusal)
+				}
+			}
+			for name, c := range running {
+				named, refusal := c(wrap(name, step))
+				if refusal != nil || !slices.Equal(named.Control, []string{entity}) {
+					t.Errorf("%s of %s: %+v, %v; want %s named", name, step, named, refusal, entity)
+				}
+				if strings.Contains(fmtNamed(named), secret) {
+					t.Errorf("%s holds the code: %+v", name, named)
+				}
+			}
+		}
+		// A code that is no text and no number is refused where it stands,
+		// and the refusal does not repeat it either.
+		step, _ := call(service, `{"code":["`+secret+`"]}`)
+		for name, c := range running {
+			if _, refusal := c(wrap(name, step)); refusal == nil || refusal.Place != place[name] || strings.Contains(refusal.Error(), secret) {
+				t.Errorf("%s of %s: %v; want refused at the code, without it", name, step, refusal)
+			}
+		}
+	}
+	// Anywhere else a code is a key no tool sends.
+	step, _ := call("switch.turn_on", `{"code":"`+secret+`"}`)
+	for name, c := range running {
+		if _, refusal := c(wrap(name, step)); refusal == nil || refusal.Place != place[name] || strings.Contains(refusal.Error(), secret) {
+			t.Errorf("%s of %s: %v; want refused at the code, without it", name, step, refusal)
+		}
+	}
+}
+
+func fmtNamed(n content.Named) string {
+	raw, _ := json.Marshal(n)
+	return string(raw)
+}

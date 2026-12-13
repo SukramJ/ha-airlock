@@ -12,7 +12,8 @@ import (
 	"strings"
 )
 
-// Every Core line cited in this file is at cb180946f06; cv. is
+// Every Core line cited in this file without a commit is at cb180946f06;
+// a line read later carries its own (@7cabde12812). cv. is
 // homeassistant/helpers/config_validation.py.
 
 // scriptKeys are the keys of a script's configuration the check reads
@@ -53,15 +54,6 @@ var stepKeys = []string{"alias", "note", "enabled", "continue_on_error"}
 // conditionKeys are the keys every condition takes, a condition step
 // included: Core's CONDITION_BASE_SCHEMA (cv.:1622-1626).
 var conditionKeys = []string{"alias", "note", "enabled"}
-
-// knownServices are the services a script may call: those whose data the
-// check knows. A service of another integration may take an entity, an
-// area or a file under a key of its own (ADR 0008, A service call).
-var knownServices = []string{
-	"input_boolean.turn_off", "input_boolean.turn_on",
-	"light.turn_off", "light.turn_on",
-	"switch.turn_off", "switch.turn_on",
-}
 
 // neverDomains and neverServices are refused whatever the rules say: they
 // spawn a shell, execute code, reach the Supervisor or the backups, stop
@@ -121,8 +113,9 @@ func NeverIn(config json.RawMessage) (place, service string) {
 //     max_exceeded and sequence;
 //   - a step that is not exactly one of Core's actions, a kind of step the
 //     check does not read, or a key a step of its kind does not take;
-//   - a service call outside the rules of ADR 0008, A service call, or of
-//     a service the check does not know;
+//   - a service call outside the rules of ADR 0008, A service call, of a
+//     service the check does not know, or with a key of data its control
+//     tool does not send (ADR 0027), a lock's or a panel's code included;
 //   - a condition other than and, or, not, state, numeric_state, time,
 //     trigger, sun and zone;
 //   - a string of the form of an entity id anywhere the check does not
@@ -131,6 +124,22 @@ func NeverIn(config json.RawMessage) (place, service string) {
 // What a rule decides — the lock minimum, an entity Home Assistant does not
 // know — is the gate's.
 func Script(after json.RawMessage) (Named, *Refusal) {
+	return script(after, false)
+}
+
+// RunningScript reads a script as Home Assistant runs it: the raw_config
+// that script/config returns, which the gate reads for a run and shows to
+// no one. It is read as Script reads a write, but for a lock's or an alarm
+// panel's code in a service's data, which it reads: the owner wrote it
+// into the owner's script, the run asks for the lock in any case, and the
+// approval then names the lock instead of saying that the server cannot
+// read the script (ADR 0027, decision 4). A write and a read are still
+// refused one.
+func RunningScript(config json.RawMessage) (Named, *Refusal) {
+	return script(config, true)
+}
+
+func script(after json.RawMessage, running bool) (Named, *Refusal) {
 	top, err := object(after)
 	if err != nil {
 		return Named{}, &Refusal{Reason: "the script is not a JSON object"}
@@ -138,7 +147,7 @@ func Script(after json.RawMessage) (Named, *Refusal) {
 	if r := eachString("", after, scriptChild, refuseTemplate); r != nil {
 		return Named{}, r
 	}
-	c := scriptCheck{places: newPlaces(), names: map[string]bool{}}
+	c := scriptCheck{places: newPlaces(), names: map[string]bool{}, running: running}
 	if r := c.top(top); r != nil {
 		return Named{}, r
 	}
@@ -157,6 +166,10 @@ type scriptCheck struct {
 	// names are the places the check read as a name — an entity or a
 	// service — and nothing else may hold a string of that form.
 	names map[string]bool
+	// running is set where the configuration is read as Home Assistant
+	// runs it, never shown: there a lock's or a panel's code is read
+	// (ADR 0027, decision 4).
+	running bool
 }
 
 func (c *scriptCheck) top(top map[string]json.RawMessage) *Refusal {
@@ -354,11 +367,8 @@ func (c *scriptCheck) serviceCall(place string, fields map[string]json.RawMessag
 			return r
 		}
 	}
-	if r := serviceData(place, fields); r != nil {
+	if r := c.serviceData(place, at, fields, service); r != nil {
 		return r
-	}
-	if !slices.Contains(knownServices, service) {
-		return &Refusal{Place: at, Reason: "ha-airlock does not know this service's data; it calls " + strings.Join(knownServices, ", ")}
 	}
 	for _, t := range targets {
 		c.entity(&c.control, t)
@@ -420,22 +430,38 @@ func targetDomain(t named, domain string) *Refusal {
 	return nil
 }
 
-// serviceData reads data: an object without a key Core takes as a target.
-// A string of the form of an entity id in it is refused by strayEntity.
-func serviceData(place string, fields map[string]json.RawMessage) *Refusal {
+// serviceData reads data: an object without a key Core takes as a target,
+// of a service the check knows, holding only the keys that service takes
+// (knownServices). A string of the form of an entity id in it is refused
+// by strayEntity.
+func (c *scriptCheck) serviceData(place, at string, fields map[string]json.RawMessage, service string) *Refusal {
+	keys, known := knownServices[service]
 	raw, ok := fields["data"]
-	if !ok {
-		return nil
-	}
-	at := scriptChild(place, "data")
-	data, err := object(raw)
-	if err != nil {
-		return &Refusal{Place: at, Reason: "data is a JSON object"}
-	}
-	for _, key := range dataTargets {
-		if _, ok := data[key]; ok {
-			return &Refusal{Place: scriptChild(at, key), Reason: "the entities a call acts on are given in target, not in data"}
+	if ok {
+		in := scriptChild(place, "data")
+		data, err := object(raw)
+		if err != nil {
+			return &Refusal{Place: in, Reason: "data is a JSON object"}
 		}
+		for _, key := range dataTargets {
+			if _, ok := data[key]; ok {
+				return &Refusal{Place: scriptChild(in, key), Reason: "the entities a call acts on are given in target, not in data"}
+			}
+		}
+		if known {
+			for _, key := range sortedKeys(data) {
+				of, ok := keys[key]
+				if !ok {
+					return &Refusal{Place: scriptChild(in, key), Reason: "ha-airlock does not read this key in the data of " + service + "; it reads what its control tool sends"}
+				}
+				if r := c.dataValue(scriptChild(in, key), of, data[key]); r != nil {
+					return r
+				}
+			}
+		}
+	}
+	if !known {
+		return &Refusal{Place: at, Reason: "ha-airlock does not know this service's data; it reads the services its control tools call"}
 	}
 	return nil
 }

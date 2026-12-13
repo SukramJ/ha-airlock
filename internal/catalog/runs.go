@@ -22,7 +22,8 @@ func runTools() []Tool {
 const decidedOnly = " The owner's rules decide it and every entity its content acts on or reads, as Home Assistant " +
 	"runs it at the call; one the rules do not allow refuses the call. Where it acts on a lock, an alarm panel, a " +
 	"garage, door or gate cover or a gas valve, or what it does cannot be read whole, the call waits for the owner's " +
-	"approval. Depending on the rules it waits for the approval in any case: it then returns without having run, and " +
+	"approval. A step is read whole where it calls a service a control tool calls, with the data that tool sends. " +
+	"Depending on the rules it waits for the approval in any case: it then returns without having run, and " +
 	"runs when it is repeated with the same arguments after the approval, while its content is the same."
 
 // readsContent makes t a run: the gate reads its content (RunContent) and
