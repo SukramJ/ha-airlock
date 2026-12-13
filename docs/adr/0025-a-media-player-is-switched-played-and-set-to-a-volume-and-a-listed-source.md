@@ -247,4 +247,30 @@ content of automations could close, the subject of ADR 0026.
 
 ## Measured
 
-Not yet: the result of decision 6 is entered here.
+On the test instance with 0.78.0-dev served, 2026-12-13 (Core 2026.12.0,
+the client of the local profile through the published port, one rule
+allowing `control` on the players named):
+
+- **A registered player.** The official VLC App (`core_vlc`) was
+  installed and its discovery confirmed: `media_player.vlc_telnet` takes
+  its config entry's id as unique id
+  (`components/vlc_telnet/media_player.py:130` at core `7cabde12812`),
+  so the registry holds it. It lists no sources.
+- **Volume in whole percent.** `media_player_volume_set` with `40` ran
+  and sent `volume_level: 0.4`; the state read `0.4` with ha-airlock's
+  user in the context. `15` gave `0.15`. `0.4` and `101` were refused
+  `invalid_arguments` and recorded so.
+- **A source the player does not list is refused by ha-airlock.**
+  `media_player_select_source` with `Radio` returned *the source is not
+  one media_player.vlc_telnet lists*. The control is the message: a call
+  that reached Core would have come back as Core's refusal
+  (`service_validation_error`, as `lock_open` on a lock without the
+  feature did in the same run, ADR 0024 *Measured*). A listed source was
+  not measured: no registered player on the test instance lists any;
+  the stand-in holds it (`TestServedSourceOutsideTheListIsRefused`).
+- **A media player group is refused.** A group helper over the VLC
+  player and a demo player (`media_player.airlock_test_group`,
+  registered) was refused `forwards` for `media_player_media_pause`
+  under the same rule. A demo player was refused `unregistered`.
+  A player grouped by `group_members` and a `universal` player were not
+  measured: neither is on the test instance; the guards hold them.
