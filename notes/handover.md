@@ -3,6 +3,25 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — ADR 0026 scripts and automations measured (0.80.0-dev)
+
+- **Measured (plan §5 step 6, ADR 0026 *Measured*):** a readable script
+  runs; a template waits (reason names the place), runs once approved,
+  remote refused; a script calling another waits; changed content
+  waits again (hash in the record changed); `automation_trigger` keeps
+  the conditions (trace `failed_conditions`), the true-condition
+  control acts; turn off/on work; a YAML automation without `id` is
+  refused `unregistered`. `raw_config` of YAML objects is Core's
+  migrated shape (`service:` → `action:`), not the file's text.
+- **Test instance left with:** scripts `m26_plain|template|calls|yaml`,
+  automations `m26_false|true|yaml`; `configuration.yaml` has the
+  `m26yaml` blocks (original in `configuration.yaml.pre-m26`); the
+  SSH App holds an extra measurement key (scratchpad of this session);
+  rules reset to the four base rules.
+- **Not done:** plan §5 step 7 screenshot of an unread script.
+- **Next:** PR 5 — plan §5 close-out, `CONCEPT.md` §9, the plan's
+  "as built". Fresh session.
+
 ## 2026-12-13 — R1 breadth PR 4 built (#280, 0.80.0-dev)
 
 - **Built:** ADR 0026 decisions 9–13 — `script_turn_on`,
