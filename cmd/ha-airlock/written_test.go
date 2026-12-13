@@ -12,6 +12,7 @@ import (
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // shownWritten is an item as api/v1/written lists it, with what the tests
@@ -347,9 +348,9 @@ func TestServedWrittenItemIsDecidedAsARepeatedWriteIs(t *testing.T) {
 	}
 }
 
-// Fail closed: registries that cannot be read, Core answering 500 on the
-// read and a client with grants of two profiles leave the item undecided;
-// a client no longer approved flags it. None is allowed.
+// Fail closed: registries that cannot be read and Core answering 500 on
+// the read leave the item undecided; a client no longer approved flags
+// it. None is allowed.
 func TestServedWrittenItemThatCannotBeDecidedIsNeverAllowed(t *testing.T) {
 	t.Parallel()
 	r, _ := writtenAutomation(t)
@@ -383,10 +384,6 @@ func TestServedWrittenItemThatCannotBeDecidedIsNeverAllowed(t *testing.T) {
 	r.home.FailConfigGets = false
 	r.home.Mu.Unlock()
 
-	r.authorize(t, "remote")
-	if item := r.oneWritten(t); item.State != "undecided" {
-		t.Fatalf("a client of two profiles: %+v, want undecided", item)
-	}
 	var listed struct {
 		Clients []shownClient `json:"clients"`
 	}
@@ -655,5 +652,56 @@ func TestServedRulesCheckListsWhatTheDraftWouldFlag(t *testing.T) {
 	}
 	if item := r.oneWritten(t); item.State != "undecided" {
 		t.Fatalf("registries unreadable, the listing: %+v, want undecided", item)
+	}
+}
+
+// A client that holds a local and a remote grant has what it wrote decided
+// as a repeated write through its local grant would be, the only profile
+// a write passes (ADR 0023): allowed while the rules allow it, flagged
+// once a rule denies a target, and flagged remote_profile once only the
+// remote grant is left. It is never left undecided for holding two.
+func TestServedWrittenByAClientOfTwoProfilesIsDecidedAsItsLocalGrant(t *testing.T) {
+	t.Parallel()
+	r, _ := writtenAutomation(t)
+	r.authorize(t, rules.ProfileRemote)
+	var listed struct {
+		Clients []shownClient `json:"clients"`
+	}
+	r.listed(t, "/api/v1/clients", &listed)
+	profiles := make([]string, 0, len(listed.Clients))
+	for _, c := range listed.Clients {
+		profiles = append(profiles, c.Profile)
+	}
+	slices.Sort(profiles)
+	if !slices.Equal(profiles, []string{rules.ProfileLocal, rules.ProfileRemote}) {
+		t.Fatalf("the client holds grants of %v, want local and remote", profiles)
+	}
+	if item := r.oneWritten(t); item.State != "allowed" || item.Decision != "" {
+		t.Fatalf("a client of two profiles: %+v, want allowed", item)
+	}
+
+	denyAllowed := `{"id":"deny-allowed","name":"Deny allowed","enabled":true,"clients":{},` +
+		`"subject":{"entities":["light.allowed"]},"except":{},"classes":["control"],"effect":"deny"}`
+	r.setRules(t, append(slices.Clone(automationRules), denyAllowed)...)
+	if item := r.oneWritten(t); item.State != "flagged" || item.Decision != "deny" || !slices.Contains(item.Rules, "deny-allowed") {
+		t.Fatalf("a client of two profiles after the deny: %+v, want flagged by deny-allowed", item)
+	}
+
+	r.setRules(t, automationRules...)
+	for _, c := range listed.Clients {
+		if c.Profile != rules.ProfileLocal {
+			continue
+		}
+		if got := r.revoke(t, c.Grant); got.status != http.StatusOK {
+			t.Fatalf("revoke: status %d: %s", got.status, got.body)
+		}
+	}
+	if item := r.oneWritten(t); item.State != "flagged" || item.Decision != "remote_profile" {
+		t.Fatalf("a client left with its remote grant: %+v, want flagged remote_profile", item)
+	}
+	for _, item := range r.written(t) {
+		if strings.Contains(item.Reason, "grants of different profiles") {
+			t.Fatalf("an item carries the error's text: %+v", item)
+		}
 	}
 }

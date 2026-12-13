@@ -43,6 +43,7 @@ export class AirlockWhatIf extends LitElement {
     clients: { state: true },
     tools: { state: true },
     client: { state: true },
+    profile: { state: true },
     tool: { state: true },
     args: { state: true },
     answer: { state: true },
@@ -53,6 +54,8 @@ export class AirlockWhatIf extends LitElement {
   declare clients: Client[] | undefined;
   declare tools: Tool[] | undefined;
   declare client: string;
+  // profile is the chosen grant's: a client may hold grants of both.
+  declare profile: string;
   declare tool: string;
   declare args: string;
   declare answer: WhatIf | undefined;
@@ -68,6 +71,7 @@ export class AirlockWhatIf extends LitElement {
     this.clients = undefined;
     this.tools = undefined;
     this.client = "";
+    this.profile = "";
     this.tool = "";
     this.args = "{}";
     this.answer = undefined;
@@ -155,6 +159,7 @@ export class AirlockWhatIf extends LitElement {
       this.clients = clients.clients ?? [];
       this.tools = tools.tools ?? [];
       this.client = this.clients[0]?.id ?? "";
+      this.profile = this.clients[0]?.profile ?? "";
       const first = this.tools[0];
       if (first !== undefined) {
         this.selectTool(first);
@@ -175,7 +180,9 @@ export class AirlockWhatIf extends LitElement {
   }
 
   private onClient(e: Event): void {
-    this.client = (e.target as HTMLSelectElement).value;
+    const chosen = this.clients?.[Number((e.target as HTMLSelectElement).value)];
+    this.client = chosen?.id ?? "";
+    this.profile = chosen?.profile ?? "";
     this.answer = undefined;
   }
 
@@ -206,7 +213,7 @@ export class AirlockWhatIf extends LitElement {
     }
     this.loading = true;
     try {
-      const answer = await postWhatIf(this.client, this.tool, args);
+      const answer = await postWhatIf(this.client, this.profile, this.tool, args);
       if (id !== this.request) {
         return;
       }
@@ -238,8 +245,8 @@ export class AirlockWhatIf extends LitElement {
             >${t("common.label.application")}
             <select @change=${this.onClient}>
               ${this.clients.map(
-                (c) =>
-                  html`<option value=${c.id} ?selected=${c.id === this.client}>
+                (c, i) =>
+                  html`<option value=${i} ?selected=${c.id === this.client && c.profile === this.profile}>
                     ${c.name || c.id} (${c.profile})
                   </option>`,
               )}

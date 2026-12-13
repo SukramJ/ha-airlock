@@ -176,7 +176,7 @@ var english = map[Key]string{
 
 	KeyClientUnnamed:       "The page sent an incomplete request. Reload it.",
 	KeyClientUnknown:       "No approved application has that id.",
-	KeyClientProfiles:      "The application holds grants of different profiles; revoke all but one.",
+	KeyClientProfiles:      "The application holds grants of different profiles; choose one of them.",
 	KeyEntityShape:         "That is not an entity id.",
 	KeyEntityUnknown:       "Home Assistant does not know that entity.",
 	KeyNameKind:            "The page sent an incomplete request. Reload it.",

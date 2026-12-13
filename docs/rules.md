@@ -423,8 +423,11 @@ floor, labels, device class, integration and category.
 
 The page reads it as JSON from `api/v1/clients` (every grant; the view
 offers each client and profile once),
-`api/v1/in-force?client=&class=&effect=&area=&floor=&domain=&label=&q=&group=&after=&limit=`
-and `api/v1/explain?client=&entity=`. The in-force view answers in the
+`api/v1/in-force?client=&profile=&class=&effect=&area=&floor=&domain=&label=&q=&group=&after=&limit=`
+and `api/v1/explain?client=&profile=&entity=`. `profile` names the
+grant the view is decided for, one the client holds; where it names none,
+the client's grants must all be of one profile, and a client that holds
+both is refused (409) until one is named. The in-force view answers in the
 shape every list of the page answers in: `items` (the rows), `total`,
 `next` and `facets`. Every entity is decided for `class` (`control` when
 it names none; `read`, `control` or `configure:<kind>`), so the `effect`
@@ -540,5 +543,6 @@ switch is engaged, `halted` says so; the rest is what the call meets once
 it is released.
 
 The page reads the tools from `api/v1/tools` and sends
-`{"client", "tool", "arguments"}` to `POST api/v1/what-if`; the arguments
+`{"client", "profile", "tool", "arguments"}` to `POST api/v1/what-if`, the
+profile as for the in-force view; the arguments
 must be a JSON object, and a field the page does not send is refused.

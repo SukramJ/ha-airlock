@@ -33,15 +33,16 @@ const (
 )
 
 // caller is the caller a view is decided for: the client the query names,
-// with the profile of its grant. The browser names the client only; the
-// profile is the grant's, never the browser's. A client whose grants
-// differ in profile is refused: the page could show only one of them.
-func (a *API) caller(w http.ResponseWriter, id string) (rules.Caller, bool) {
+// with the profile it names, which one of the client's grants must hold.
+// A request that names no profile is decided with the profile of the
+// client's grants; where they differ it is refused, since the view could
+// show only one of them.
+func (a *API) caller(w http.ResponseWriter, id, profile string) (rules.Caller, bool) {
 	if id == "" {
 		writeError(w, http.StatusBadRequest, KeyClientUnnamed)
 		return rules.Caller{}, false
 	}
-	caller, err := callerIn(a.clientsOf(), id)
+	caller, err := callerIn(a.clientsOf(), id, profile)
 	switch {
 	case errors.Is(err, gate.ErrClientUnknown):
 		writeError(w, http.StatusNotFound, KeyClientUnknown)
@@ -196,7 +197,7 @@ func (a *API) inForce(w http.ResponseWriter, r *http.Request, _ string) {
 		writeError(w, http.StatusBadRequest, KeyInForceGroup)
 		return
 	}
-	caller, ok := a.caller(w, q.Get("client"))
+	caller, ok := a.caller(w, q.Get("client"), q.Get("profile"))
 	if !ok {
 		return
 	}
@@ -270,7 +271,7 @@ func (a *API) explain(w http.ResponseWriter, r *http.Request, _ string) {
 		writeError(w, http.StatusBadRequest, KeyEntityShape)
 		return
 	}
-	caller, ok := a.caller(w, q.Get("client"))
+	caller, ok := a.caller(w, q.Get("client"), q.Get("profile"))
 	if !ok {
 		return
 	}

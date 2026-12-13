@@ -1038,6 +1038,15 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- The page's *Written to Home Assistant* left every item of an
+  application that holds a local and a remote approval *not decided*,
+  with an English reason on every language's page (0.81.4-dev). Such an
+  item is now decided as the application writing it again through its
+  local approval would be, so a rule tightened since flags it again; an
+  application left with only a remote approval has its items flagged
+  `remote_profile`. The in-force view, the explain and the what-if offered
+  such an application once per profile and refused both; they now
+  decide for the approval chosen (`profile` in the request).
 - The record of a call refused `unsupported` (ADR 0028) now holds the
   `supported_features` the gate read, the reason of the refusal
   (0.81.3-dev).

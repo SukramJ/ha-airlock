@@ -325,8 +325,8 @@ export function postRevoke(grant: string): Promise<{ grant: string; revoked: boo
 export const getInForce = (query: URLSearchParams): Promise<InForce> =>
   getJSON<InForce>(listPath("api/v1/in-force", query));
 
-export function getExplain(entity: string, client: string): Promise<Explain> {
-  const query = new URLSearchParams({ entity, client });
+export function getExplain(entity: string, client: string, profile: string): Promise<Explain> {
+  const query = new URLSearchParams({ entity, client, profile });
   return getJSON<Explain>(`api/v1/explain?${query.toString()}`);
 }
 
@@ -359,8 +359,8 @@ export interface WhatIf extends Cell {
 
 export const getTools = (): Promise<ToolList> => getJSON<ToolList>("api/v1/tools");
 
-export function postWhatIf(client: string, tool: string, args: unknown): Promise<WhatIf> {
-  return postJSON<WhatIf>("api/v1/what-if", { client, tool, arguments: args });
+export function postWhatIf(client: string, profile: string, tool: string, args: unknown): Promise<WhatIf> {
+  return postJSON<WhatIf>("api/v1/what-if", { client, profile, tool, arguments: args });
 }
 
 // An audit record as the log file holds it: its number, time and hash, and
