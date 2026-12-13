@@ -100,6 +100,9 @@ func house() *home {
 			"sensor.counted":       `{"device_id": "numbered", "area_id": null, "labels": [], "platform": "vendor"}`,
 			"switch.group":         `{"device_id": null, "area_id": null, "labels": [], "platform": "group"}`,
 			"light.wrapped":        `{"device_id": null, "area_id": null, "labels": [], "platform": "switch_as_x"}`,
+			"light.switch_light":   `{"device_id": null, "area_id": null, "labels": [], "platform": "switch"}`,
+			"switch.flux":          `{"device_id": null, "area_id": null, "labels": [], "platform": "flux"}`,
+			"switch.wol":           `{"device_id": null, "area_id": null, "labels": [], "platform": "wake_on_lan"}`,
 			"media_player.grouped": `{"device_id": null, "area_id": null, "labels": [], "platform": "sonos"}`,
 			"media_player.alone":   `{"device_id": null, "area_id": null, "labels": [], "platform": "sonos"}`,
 			"media_player.odd":     `{"device_id": null, "area_id": null, "labels": [], "platform": "sonos"}`,
@@ -308,6 +311,7 @@ func TestAnEntityThatActsOnOthersIsToldApart(t *testing.T) {
 	r := read(t, house(), "")
 	for id, want := range map[string]bool{
 		"switch.group": true, "light.wrapped": true, "switch.yaml_group": true,
+		"light.switch_light": true, "switch.flux": true, "switch.wol": true,
 		"switch.plug": false, "sensor.loose": false,
 		// A media player grouped with another, or whose members cannot be
 		// read, with or without an entry; the one alone in its group not.

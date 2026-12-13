@@ -8,6 +8,14 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A light of the platform `switch`, a `flux` switch and a `wake_on_lan`
+  switch are refused as forwarding (0.81.2-dev). Each acts on entities
+  the owner named in YAML: the light switches the switch it wraps, flux
+  sets its lights at once and then on a timer, Wake on LAN's turn-off
+  runs the owner's script. Until now a rule that allowed the light or
+  the switch let a call act on those entities, which no rule decided;
+  measured on a Home Assistant 2026.12 test instance.
+
 - A code a client sends is no longer written to the audit log (ADR 0024,
   0.77.0-dev). Until now a call of any tool with a key `code`, refused as
   it was, kept the code's value in the arguments the audit log records.

@@ -255,8 +255,11 @@ under [What no rule opens](#what-no-rule-opens).
   and configuration that acts cannot name one for control. Where the
   rules refuse anyway, the refusal is theirs.
 - Groups and other entities that act on further entities when they are
-  switched: the integrations `group`, `switch_as_x`, `template` and
-  `universal` (a universal media player, ADR 0025), a media player
+  switched: the integrations `flux` (it sets the lights named to it),
+  `generic_hygrostat` and `generic_thermostat` (ADR 0011), `group`,
+  `switch` (a light that wraps a switch, YAML `platform: switch`),
+  `switch_as_x`, `template`, `universal` (a universal media player,
+  ADR 0025) and `wake_on_lan` (its turn-off runs the owner's script), a media player
   grouped with another, and an entity without a registry entry whose
   state lists members. The entities
   they would act on are not decided, so none of them is controlled, whatever

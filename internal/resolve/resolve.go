@@ -418,7 +418,14 @@ func grouped(id string, raw json.RawMessage) bool {
 // @640ddbbc619; ADR 0011). A universal media player runs the owner's
 // commands or the same service on whichever child is active
 // (components/universal/media_player.py:227-256 @7cabde12812; ADR 0025).
-var forwardingIntegrations = []string{"generic_hygrostat", "generic_thermostat", "group", "switch_as_x", "template", "universal"}
+// A light of the platform switch, which Core registers under "switch" when
+// the switch it wraps has an entry, switches that switch
+// (components/switch/light.py:43-46, :73-92); flux calls light.turn_on on
+// the lights the owner named, at once and then on a timer
+// (components/flux/switch.py:247-260, :272); a Wake on LAN switch runs
+// the owner's turn_off script (components/wake_on_lan/switch.py:135-138
+// @7cabde12812).
+var forwardingIntegrations = []string{"flux", "generic_hygrostat", "generic_thermostat", "group", "switch", "switch_as_x", "template", "universal", "wake_on_lan"}
 
 // Forwards reports whether controlling the entity acts on other entities
 // that were not decided: those of the integrations above, and an entity
