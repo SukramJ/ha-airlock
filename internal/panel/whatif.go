@@ -46,10 +46,12 @@ func (a *API) toolList(w http.ResponseWriter, _ *http.Request, _ string) {
 }
 
 // whatIfAsked is a what-if as the page sends it: the client the call
-// would come from, the tool and its arguments. The profile is the
-// client's grant's, never the browser's.
+// would come from and the profile of its grant the call would come
+// through, the tool and its arguments. The profile names one of the
+// client's grants; it is never one the client does not hold.
 type whatIfAsked struct {
 	Client    string          `json:"client"`
+	Profile   string          `json:"profile"`
 	Tool      string          `json:"tool"`
 	Arguments json.RawMessage `json:"arguments"`
 }
@@ -93,7 +95,7 @@ func (a *API) whatIf(w http.ResponseWriter, r *http.Request, _ string) {
 	if !ok {
 		return
 	}
-	caller, ok := a.caller(w, asked.Client)
+	caller, ok := a.caller(w, asked.Client, asked.Profile)
 	if !ok {
 		return
 	}

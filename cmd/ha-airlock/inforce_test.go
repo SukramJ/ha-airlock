@@ -438,3 +438,42 @@ func TestServedInForceNeedsAnApprovedClient(t *testing.T) {
 		}
 	}
 }
+
+// A client that holds a local and a remote grant is decided for the
+// profile the page names, one the client holds: the in-force list, the
+// explain and the what-if each answer for that grant; naming none is
+// refused, since the views could show only one; a profile the client does
+// not hold is refused as an unknown client.
+func TestServedViewsOfAClientOfTwoProfilesAreDecidedForTheNamedOne(t *testing.T) {
+	t.Parallel()
+	r := startRegistryServer(t, nil, map[string]string{"config/entity_registry/list": `[]`}, nil)
+	r.authorize(t, "local")
+	r.authorize(t, "remote")
+	client := "client=" + url.QueryEscape(testClientID)
+	for query, want := range map[string]int{
+		"/api/v1/in-force?" + client:                                    http.StatusConflict,
+		"/api/v1/in-force?" + client + "&profile=elsewhere":             http.StatusNotFound,
+		"/api/v1/explain?" + client + "&entity=light.x":                 http.StatusConflict,
+		"/api/v1/explain?" + client + "&entity=light.x&profile=nowhere": http.StatusNotFound,
+	} {
+		if got := r.apiRequest(t, http.MethodGet, query, "admin-user-id", "system-admin", r.pageToken(t)); got.status != want {
+			t.Errorf("%s: status %d, want %d: %s", query, got.status, want, got.body)
+		}
+	}
+	for _, profile := range []string{"local", "remote"} {
+		status, shown, body := r.inForce(t, "&profile="+profile)
+		if status != http.StatusOK || shown.Client.ID != testClientID || shown.Client.Profile != profile {
+			t.Errorf("in-force for %s: status %d, client %+v: %s", profile, status, shown.Client, body)
+		}
+		asked := fmt.Sprintf(`{"client":%q,"profile":%q,"tool":"states_get","arguments":{"entity_ids":["light.x"]}}`, testClientID, profile)
+		got := r.apiSend(t, http.MethodPost, "/api/v1/what-if", asked, "admin-user-id", "system-admin", r.pageToken(t))
+		var answer shownWhatIf
+		if got.status != http.StatusOK || json.Unmarshal([]byte(got.body), &answer) != nil || answer.Client.Profile != profile {
+			t.Errorf("what-if for %s: status %d: %s", profile, got.status, got.body)
+		}
+	}
+	unnamed := fmt.Sprintf(`{"client":%q,"tool":"states_get","arguments":{"entity_ids":["light.x"]}}`, testClientID)
+	if got := r.apiSend(t, http.MethodPost, "/api/v1/what-if", unnamed, "admin-user-id", "system-admin", r.pageToken(t)); got.status != http.StatusConflict {
+		t.Errorf("what-if naming no profile: status %d, want 409: %s", got.status, got.body)
+	}
+}

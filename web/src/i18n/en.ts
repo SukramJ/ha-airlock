@@ -471,7 +471,7 @@ export const en = {
   "error.clients.revoke_unsaved": "Access ended now, but the change could not be saved. If ha-airlock restarts before it next saves its grants, the application may get its access back: check the App's log, and look at this list after a restart.",
   "error.in_force.client_unnamed": "The page sent an incomplete request. Reload it.",
   "error.in_force.client_unknown": "No approved application has that id.",
-  "error.in_force.client_profiles": "The application holds grants of different profiles; revoke all but one.",
+  "error.in_force.client_profiles": "The application holds grants of different profiles; choose one of them.",
   "error.in_force.entity_shape": "That is not an entity id.",
   "error.in_force.entity_unknown": "Home Assistant does not know that entity.",
   "error.names.kind": "The page sent an incomplete request. Reload it.",

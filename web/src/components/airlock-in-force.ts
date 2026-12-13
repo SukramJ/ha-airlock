@@ -43,6 +43,7 @@ export class AirlockInForce extends LitElement {
   static override properties = {
     clients: { state: true },
     client: { state: true },
+    profile: { state: true },
     klass: { state: true },
     group: { state: true },
     answer: { state: true },
@@ -52,6 +53,8 @@ export class AirlockInForce extends LitElement {
 
   declare clients: Client[] | undefined;
   declare client: string;
+  // profile is the chosen grant's: a client may hold grants of both.
+  declare profile: string;
   // klass is the class of call the effect facet decides.
   declare klass: ClassName;
   declare group: Group;
@@ -68,6 +71,7 @@ export class AirlockInForce extends LitElement {
     super();
     this.clients = undefined;
     this.client = "";
+    this.profile = "";
     this.klass = "control";
     this.group = "";
     this.answer = undefined;
@@ -161,6 +165,7 @@ export class AirlockInForce extends LitElement {
       const first = this.clients[0];
       if (first !== undefined && this.client === "") {
         this.client = first.id;
+        this.profile = first.profile;
       }
     } catch (err) {
       this.clients = undefined;
@@ -171,7 +176,7 @@ export class AirlockInForce extends LitElement {
   // extra are the choices outside the list's facets; a new value reads the
   // list's first page again.
   private extra(): URLSearchParams {
-    const query = new URLSearchParams({ client: this.client, class: this.klass });
+    const query = new URLSearchParams({ client: this.client, profile: this.profile, class: this.klass });
     if (this.group !== "") {
       query.set("group", this.group);
     }
@@ -185,7 +190,9 @@ export class AirlockInForce extends LitElement {
   private onChoice(e: Event, what: "client" | "class" | "group"): void {
     const value = (e.target as HTMLSelectElement).value;
     if (what === "client") {
-      this.client = value;
+      const chosen = this.clients?.[Number(value)];
+      this.client = chosen?.id ?? "";
+      this.profile = chosen?.profile ?? "";
     } else if (what === "class") {
       this.klass = value as ClassName;
     } else {
@@ -198,13 +205,15 @@ export class AirlockInForce extends LitElement {
 
   private async loadExplain(entity: string): Promise<void> {
     const client = this.client;
+    const profile = this.profile;
+    const current = (): boolean => client === this.client && profile === this.profile;
     try {
-      const answer = await getExplain(entity, client);
-      if (client === this.client) {
+      const answer = await getExplain(entity, client, profile);
+      if (current()) {
         this.explains = new Map(this.explains).set(entity, answer);
       }
     } catch (err) {
-      if (client === this.client) {
+      if (current()) {
         this.explains = new Map(this.explains).set(entity, err instanceof Error ? err.message : String(err));
       }
     }
@@ -230,8 +239,8 @@ export class AirlockInForce extends LitElement {
           >${t("common.label.application")}
           <select @change=${(e: Event) => this.onChoice(e, "client")}>
             ${this.clients.map(
-              (c) =>
-                html`<option value=${c.id} ?selected=${c.id === this.client}>
+              (c, i) =>
+                html`<option value=${i} ?selected=${c.id === this.client && c.profile === this.profile}>
                   ${c.name || c.id} (${c.profile})
                 </option>`,
             )}

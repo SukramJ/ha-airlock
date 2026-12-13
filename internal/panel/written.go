@@ -7,6 +7,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
@@ -23,27 +24,57 @@ type Writer interface {
 	WrittenUnder(ctx context.Context, base, draft []rules.Rule, callerOf func(client string) (rules.Caller, error)) ([]gate.WrittenChange, error)
 }
 
-// errProfiles is a client whose grants differ in profile: what it wrote,
-// or a view of it, cannot be decided for one of them.
+// errProfiles is a client whose grants differ in profile and a request
+// that names none of them: a view decided for one client and one profile
+// could show only one.
 var errProfiles = errors.New("the client holds grants of different profiles")
 
 // callerIn is the caller a view is decided for: the client with the
-// profile of its grant among the approved. The profile is the grant's,
-// never the browser's.
-func callerIn(approved []Client, id string) (rules.Caller, error) {
-	var profiles []string
+// profile the request names, which one of its approved grants must hold,
+// or, where it names none, the profile of its grants if they all have one.
+// The profile is a grant's, never the browser's choice of an unheld one.
+func callerIn(approved []Client, id, profile string) (rules.Caller, error) {
+	var held []string
 	for _, c := range approved {
 		if c.ID == id {
-			profiles = append(profiles, c.Profile)
+			held = append(held, c.Profile)
 		}
 	}
-	switch len(profiles) {
-	case 0:
+	switch {
+	case len(held) == 0:
 		return rules.Caller{}, gate.ErrClientUnknown
-	case 1:
-		return rules.Caller{Profile: profiles[0], Client: id}, nil
+	case profile != "":
+		if !slices.Contains(held, profile) {
+			return rules.Caller{}, gate.ErrClientUnknown
+		}
+		return rules.Caller{Profile: profile, Client: id}, nil
+	case len(held) == 1:
+		return rules.Caller{Profile: held[0], Client: id}, nil
 	}
 	return rules.Caller{}, errProfiles
+}
+
+// writerIn is the caller what a client wrote is decided for, as the gate
+// would decide the client writing it again. A write is configuration,
+// which the gate opens to the local profile only (classFloor): a client
+// that holds a local grant among others could repeat the write through
+// it, so it is decided as local; one without is decided with the profile
+// it holds, which the floor then flags wherever Home Assistant was read. Which grant wrote the change is
+// not what the view asks; the journal does not record it.
+func writerIn(approved []Client, id string) (rules.Caller, error) {
+	profile := ""
+	for _, c := range approved {
+		if c.ID != id {
+			continue
+		}
+		if profile == "" || c.Profile == rules.ProfileLocal {
+			profile = c.Profile
+		}
+	}
+	if profile == "" {
+		return rules.Caller{}, gate.ErrClientUnknown
+	}
+	return rules.Caller{Profile: profile, Client: id}, nil
 }
 
 // writtenPageSize is the number of items a request returns when it names
@@ -154,7 +185,7 @@ func (a *API) writtenWouldOf(ctx context.Context, base, draft []rules.Rule) ([]w
 	}
 	ctx, cancel := context.WithTimeout(ctx, readTimeout)
 	defer cancel()
-	changed, err := a.writer.WrittenUnder(ctx, base, draft, func(id string) (rules.Caller, error) { return callerIn(approved, id) })
+	changed, err := a.writer.WrittenUnder(ctx, base, draft, func(id string) (rules.Caller, error) { return writerIn(approved, id) })
 	if err != nil {
 		return nil, err
 	}
@@ -193,7 +224,7 @@ func (a *API) written(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
 	defer cancel()
-	listed := a.writer.Written(ctx, set, func(id string) (rules.Caller, error) { return callerIn(approved, id) })
+	listed := a.writer.Written(ctx, set, func(id string) (rules.Caller, error) { return writerIn(approved, id) })
 	out := make([]writtenItem, 0, len(listed))
 	for i := range listed {
 		it := &listed[i]

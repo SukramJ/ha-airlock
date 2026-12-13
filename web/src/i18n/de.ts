@@ -474,7 +474,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.clients.revoke_unsaved": "Der Zugriff ist jetzt beendet, aber die Änderung konnte nicht gespeichert werden. Startet ha-airlock neu, bevor es seine Freigaben das nächste Mal speichert, kann die Anwendung ihren Zugriff zurückerhalten: Prüfe das Protokoll der App und sieh dir diese Liste nach einem Neustart an.",
   "error.in_force.client_unnamed": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",
   "error.in_force.client_unknown": "Keine freigegebene Anwendung hat diese ID.",
-  "error.in_force.client_profiles": "Die Anwendung hat Freigaben mit verschiedenen Profilen; widerrufe alle bis auf eine.",
+  "error.in_force.client_profiles": "Die Anwendung hat Freigaben mit verschiedenen Profilen; wähle eines davon.",
   "error.in_force.entity_shape": "Das ist keine Entitäts-ID.",
   "error.in_force.entity_unknown": "Home Assistant kennt diese Entität nicht.",
   "error.names.kind": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",
