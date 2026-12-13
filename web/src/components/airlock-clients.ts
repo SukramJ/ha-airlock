@@ -270,6 +270,7 @@ export class AirlockClients extends LitElement {
           ${this.profiles.map((p) => html`<option value=${p} ?selected=${p === profile}>${p}</option>`)}
         </select>
       </label>
+      ${profile !== "" && profile !== "local" ? html`<p class="note">${t("clients.note.remote")}</p>` : nothing}
       <button class="accent" ?disabled=${this.busy !== "" || profile === ""} @click=${() => this.decide(w.code, true)}>
         ${this.busy === w.code ? t("common.sending") : t("common.approve")}
       </button>
@@ -300,6 +301,7 @@ export class AirlockClients extends LitElement {
         <dt>${t("clients.label.last_used")}</dt>
         <dd title=${utcTitle(c.last_used)}>${formatTime(c.last_used)}</dd>
       </dl>
+      ${c.unopened ? html`<p class="warn">${t("clients.unopened")}</p>` : nothing}
       ${this.confirm === c.grant
         ? html`<p>${t("clients.revoke.confirm")}</p>
             <button class="danger" ?disabled=${this.busy !== ""} @click=${() => this.revoke(c.grant)}>

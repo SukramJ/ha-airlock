@@ -181,3 +181,138 @@ Admin token over the WebSocket (`.measure/ws`); nothing of ha-airlock involved.
   left open). Unverified: Docker's 16 KiB line split.
 - **Not measured served yet** on the test instance (after merge, as
   PR 3).
+
+## 5d. PR 5 measured served (2026-12-10)
+
+Test instance, App 0.72.0-dev (updated from 0.70.0-dev through the
+store), Core's log over `system_log.write` with the admin token, the
+tools over `.measure/m10` (OAuth client per profile), rules as found
+("Read everything": `read`, `diagnose` over all).
+
+- **Local profile, served.** `supervisor_log_read` `core`, `supervisor`,
+  `host` and `app_log_read` for `core_mosquitto` and `a0d7b954_ssh`
+  answer; `lines` 500 on `core` hits the 256 KiB limit (362 lines,
+  `truncated: true`), `supervisor` and `host` 500 lines. `lines` 501:
+  refused by the bounds (`allow`, then `error: lines must be between 1
+  and 500`). Quoted and bracketed values replaced, as designed: also a
+  PID (`systemd[redacted]`), a `msg="…"` of dockerd, the add-on name
+  in the Supervisor's lines. LAN addresses (`172.18.4.26`, `.36`) stay
+  in the host journal, as ADR 0022 decision 8 states (local only).
+- **Own App and `self`.** `app_log_read` `816cd011_ha_airlock`:
+  audit `own_app`; `self`: `invalid_arguments`.
+- **Remote profile, served.** A client approved with profile `remote`:
+  both tools refused before the rules (audit `remote_profile`, "a raw
+  log is open to a client of the local profile only"); control:
+  `app_list` on the same client served (`filtered`).
+- **Docker's 16 KiB split: measured, and a leak.** A Core record with a
+  20 KiB message (`note "x…xTAILSECRET" after`) reaches Core's view as
+  two lines: the first exactly 16 384 bytes, counted with its colour
+  prefix `ESC[33m`, the second the rest without a record head. The
+  Supervisor formats each journal entry as a line and does not join
+  Docker's partial entries (`supervisor/utils/systemd_journal.py:43-48`,
+  `:98-132` @`0097bc7`). Served: neither half closes its quote, so
+  `quoted` (`internal/redact/logtext.go:77`) matches neither; the first
+  half is served up to the 2000-byte cut, the second whole with
+  `TAILSECRET"`. Control: the same logger with `note "SHORTSECRET"`
+  in one line is served as `note [redacted]`. A split inside a
+  multi-byte character: the broken bytes reach the reader as U+FFFD,
+  the first line is 16 386 bytes, the second starts with `��`; so a
+  join keyed on the length must read "at least 16 384 raw bytes", not
+  "exactly". Also measured: a single line with an unclosed quote
+  (`note "y…yOPENSECRET after`, 1.6 KiB, no split) is served unchanged
+  — the quote rule needs both quotes on one line. Not measured: the
+  split in an App's log and in the host journal (verbose format, a
+  prefix before the message); `gotTail` over a split.
+- **Audit undercount, pre-existing.** The audit's `N redactions` is the
+  gate's own pass (`internal/gate/gate.go:1069-1083`); the log tools'
+  cleaning (`redactions` 50–552 in the result) is recorded as
+  `0 redactions`. The same holds for every tool that cleans inside
+  itself (`config_check.go`, `files.go`, `repairs.go`).
+- **Measurement left behind:** four `m16.probe` warnings in Core's log
+  of the test instance; two OAuth clients (local, remote) on its App.
+
+Next (a fix slice, test-first, security path): join a line of at least
+16 384 raw bytes with the next before cleaning (Core, Supervisor, App
+logs), so the quote closes in one line; decide whether an unclosed
+quote is cleaned to the end of its line (apostrophes in English text
+would then cost the rest of a line); carry a tool's own redaction count
+into the audit record.
+
+## 5e. Log split fix (0.72.1-dev, 2026-12-10)
+
+- **Join.** `redact.entries` (`internal/redact/loglines.go`) joins a
+  line of at least `dockerSplit` (16 384) bytes as read with the next,
+  repeatedly, before colour removal and record grouping.
+- **Window start.** `readLog` asks `lines+1` (declared `lines` 1..501);
+  `redact.LogTail` leaves out the first line and what is joined to it
+  when the answer is truncated or holds more than `lines` lines.
+- **Unclosed quote.** `quotes` (`internal/redact/logtext.go`) replaces
+  the `quoted` regex in `freeText`: closed pairs as before, an unclosed
+  quote to the end of the line, an apostrophe after a word opens none.
+- **Audit.** `catalog.Tool.Cleans` on `config_check`,
+  `repairs_list_issues`, `system_log_list` and both log tools;
+  `gate.cleaned` adds the stated count, withholds where none is stated;
+  R4 adds the files' counts.
+- **Guards (bite proofs run):** `TestLogLinesJoinsWhatDockerSplit`
+  (join off), `TestLogTailLeavesOut…` (drop off),
+  `TestLogLinesCleansFromAnUnclosedQuote…` (Mark off; apostrophe rule
+  off), `TestLogReadLeavesOutTheEntryBeforeAFullWindow` (LogTail off:
+  `yyTAILSECRET` served), `TestLogReadsSendTheDeclaredPathAndLines`
+  (`lines+1` off), `TestTheAuditCountsWhatAToolCleanedItself` (withhold
+  off), `TestServedLogJoinsASplitRecordAndTheAuditCountsTheCleaning`
+  (sum off: `0 redactions`), `TestTheToolsThatCleanThemselvesDeclareIt`
+  (a declaration off).
+- **Fable hunt:** 1 medium taken (`LogTail` left out a strict record's
+  head and its rest went out as free text: the rest is strict when the
+  line left out is a record's head; bite: red), 1 low taken (a quote
+  with a word on both sides, `key'…'x`, was read as an apostrophe: an
+  apostrophe now pairs when no space lies before the next quote, which
+  also closes `can't open '/x'`; prefixes lower case only, "plan B's";
+  bite: red). Recorded, not taken: Cleans enforced on the handler path
+  only (the change paths pass 0: undercount, never open);
+  `key'a b'x` (a value with a space after a word) leaves its text.
+  Unverified: lone invalid bytes growing a line past 16 384 as U+FFFD
+  join it with the next record; a journal vacuumed between two halves; a
+  stdout line between two stderr partials; whether a line of exactly
+  16 384 bytes has an empty final entry.
+- **Left open:** a quoted value written over several lines (a template's
+  source) has middle lines without a quote; the split in an App's log
+  and in the host journal (verbose prefix) is not measured, the join
+  holds for any line of at least 16 384 bytes.
+- **Not measured served yet** on the test instance.
+
+## 5f. Log split fix measured served (2026-12-10)
+
+Test instance, App 0.72.1-dev (updated through the store; `network`
+kept), rules as found ("Read everything"), a fresh OAuth client of the
+local profile over `.measure/m10`. Five `m17.probe` warnings written
+to Core's log over `system_log.write` with the admin token.
+
+- **The splits reproduced (raw, admin token).** `split` (`note
+  "x…xTAILSECRET" after`, 20 KiB): 16 384 + 4 191 bytes; `mb` (7000 ×
+  `€`, `MBSECRET"`): 16 386 + 4 720 bytes, the second half starting
+  with U+FFFD, as in §5d.
+- **Served, `lines` 40.** 38 lines (41 asked, two joins, the first
+  left out). Every probe in one line and cleaned: `short note
+  [redacted] after` (control), `split note [redacted] after`, `mb note
+  [redacted] after` — the `after` behind the closing quote shows the
+  join (in §5d the halves were served apart and `TAILSECRET"` whole);
+  `open note [redacted]` (unclosed quote to the line's end; §5d served
+  it unchanged); `can't open [redacted] here` (apostrophe opens none,
+  the quoted path replaced). No `SECRET` in the result.
+- **Window start.** `lines` 4 asks 5 raw lines, whose first is the bare
+  `x…xTAILSECRET" after` half: left out, 3 lines served, no `SECRET`.
+  `lines` 1 and 2 start at the `mb` record's halves: left out, the
+  `apos` line alone served. Control: the raw read with the same window
+  holds the half with the secret.
+- **Audit.** `ok: 20275 bytes, 38 redactions` for the 40-line call,
+  equal to the result's `redactions` 38 (§5d: `0 redactions` for the
+  same tool); 3, 2, 1, 1 for the window calls, each equal to its
+  result. Chain verified, 321 of 321.
+- **Not measured:** the split in an App's log and in the host journal;
+  the unverified points of §5e.
+- **Left behind:** five `m17.probe` warnings in Core's log; one more
+  OAuth client (local) on the App.
+
+R0 diagnosis breadth (ADR 0022) is built and measured; the slice is
+done.

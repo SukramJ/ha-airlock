@@ -525,7 +525,7 @@ func TestServedToolCallIsRefusedForAProfileNoRuleOpens(t *testing.T) {
 	r.setRules(t, strings.Replace(readEverything, `"clients":{}`, `"clients":{"profile":"local"}`, 1))
 	accessToken := r.authorize(t, "remote")
 
-	text, isError := r.callTool(t, accessToken, "system_log_list")
+	text, isError := r.callTool(t, accessToken, "config_entries_list")
 
 	if !isError || !strings.Contains(text, "rules do not allow") {
 		t.Fatalf("tool result: isError = %t, %s", isError, text)
@@ -1071,10 +1071,13 @@ func TestAPolicyFileIsNotReadAndThePageSaysSo(t *testing.T) {
 		}
 	}
 	// The files deny the remote profile everything; the preset lets every
-	// client read, and it decides.
-	accessToken := r.authorize(t, "remote")
-	if _, isError := r.callTool(t, accessToken, "system_log_list"); isError {
-		t.Fatal("the preset's rule for every client was not in force")
+	// local client read, and it decides.
+	r.home.Mu.Lock()
+	r.home.CoreResults["config_entries/get"] = `[]`
+	r.home.Mu.Unlock()
+	accessToken := r.authorize(t, "local")
+	if text, isError := r.callTool(t, accessToken, "config_entries_list"); isError {
+		t.Fatal("the preset's rule for every local client was not in force: " + text)
 	}
 }
 
@@ -1140,6 +1143,10 @@ func TestApprovalNoticeNamesNothingAndIsOneNotification(t *testing.T) {
 const (
 	readEverything = `{"id":"read-everything","name":"Read everything","enabled":true,"clients":{},"subject":{"all":true},` +
 		`"except":{},"classes":["read","diagnose"],"effect":"allow"}`
+	// readEverythingRemote is the preset's rule for the remote profile,
+	// which a rule for every client does not reach (ADR 0023, D1).
+	readEverythingRemote = `{"id":"read-everything-remote","name":"Read everything, remote","enabled":true,"clients":{"profile":"remote"},` +
+		`"subject":{"all":true},"except":{},"classes":["read","diagnose"],"effect":"allow"}`
 	controlAirlock = `{"id":"control-airlock","name":"Control airlock","enabled":true,"clients":{"profile":"local"},` +
 		`"subject":{"labels":["airlock"]},"except":{},"classes":["control"],"effect":"ask"}`
 )

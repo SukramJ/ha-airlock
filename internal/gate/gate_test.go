@@ -644,10 +644,11 @@ func TestAllowedCallReturnsRedactedDataWithTheNoticeAndIsRecorded(t *testing.T) 
 
 // Every tier, under the default rules and for both profiles: only the
 // local profile's diagnosis runs, its control of a labelled entity waits
-// for an approval; every refusal is recorded and runs nothing. A system
-// action and a read of files are refused to every profile but the local
-// one before the rules (ADR 0018, decision 4; ADR 0020, decision 6), and
-// to the local one by no rule.
+// for an approval; every refusal is recorded and runs nothing. A change
+// of configuration, a system action and a read of files are refused to
+// every profile but the local one before the rules (ADR 0023, D2; ADR
+// 0018, decision 4; ADR 0020, decision 6), and to the local one by no
+// rule.
 func TestRulesDecideEveryTierForEveryProfile(t *testing.T) {
 	t.Parallel()
 	for _, profile := range []string{rules.ProfileLocal, rules.ProfileRemote, "unknown"} {
@@ -671,8 +672,12 @@ func TestRulesDecideEveryTierForEveryProfile(t *testing.T) {
 				wantDecision = "allow"
 			case profile == rules.ProfileLocal && tier == catalog.R1:
 				wantDecision, wantResult = "ask", "waiting for approval"
-			case (tier == catalog.R3 || tier == catalog.R4) && profile != rules.ProfileLocal:
-				wantDecision, wantResult = "remote_profile", "refused"
+			case (tier == catalog.R2 || tier == catalog.R3 || tier == catalog.R4) && profile != rules.ProfileLocal:
+				wantDecision, wantResult = "remote_profile", map[catalog.Tier]string{
+					catalog.R2: "refused: a change of configuration",
+					catalog.R3: "refused: a system action",
+					catalog.R4: "refused: a read of configuration files",
+				}[tier]
 			}
 			if len(records) != 1 || records[0]["decision"] != wantDecision {
 				t.Errorf("%s/%s: audit records = %v", profile, tier, records)
@@ -716,15 +721,11 @@ func TestEveryEffectOfARuleDecidesEveryClass(t *testing.T) {
 		{catalog.R4, rules.Files, rules.Ask, "refused"},
 		{catalog.R4, rules.Files, rules.Deny, "refused"},
 	}
-	remote := &gate.Principal{Client: "c", Profile: rules.ProfileRemote}
+	// The local profile, which every tier is open to: what the remote
+	// profile never reaches is held by the tests of its floors.
+	caller := &gate.Principal{Client: "c", Profile: rules.ProfileLocal}
 	for _, c := range cases {
 		f := newFixture(t, with(nil, c.effect, c.class))
-		caller := remote
-		if c.tier == catalog.R3 || c.tier == catalog.R4 {
-			// A system action and a read of files are the local
-			// profile's only.
-			caller = &gate.Principal{Client: "c", Profile: rules.ProfileLocal}
-		}
 		out := f.call(t, caller, "probe_"+string(c.tier), `{}`)
 		got := "refused"
 		switch {
@@ -801,6 +802,42 @@ func TestToolErrorIsRedactedReturnedAndRecorded(t *testing.T) {
 	recorded, _ := json.Marshal(records)
 	if len(records) != 1 || strings.Contains(string(recorded), secretInResult) || !strings.Contains(string(recorded), "error: ") {
 		t.Fatalf("audit records = %s", recorded)
+	}
+}
+
+// A tool that cleans its own result (catalog.Tool.Cleans) has the parts it
+// replaced counted in the audit with the gate's own; a result that does
+// not state them is withheld, and one of a tool that does not declare it
+// is not read for them.
+func TestTheAuditCountsWhatAToolCleanedItself(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		cleans bool
+		result string
+		want   string
+	}{
+		"stated":                 {true, `{"redactions":7,"password":"` + secretInResult + `"}`, "8 redactions"},
+		"not stated":             {true, `{"lines":[]}`, "error: the tool does not state what it cleaned"},
+		"negative":               {true, `{"redactions":-1}`, "error: the tool does not state what it cleaned"},
+		"not declared, not read": {false, `{"redactions":7}`, "0 redactions"},
+	} {
+		tool := catalog.Tool{
+			Name: "cleaning", Tier: catalog.R0, Class: rules.Diagnose, Subjects: catalog.Subjects{Source: catalog.SourceNone},
+			Cleans: c.cleans,
+			Handler: func(context.Context, catalog.Core, json.RawMessage) (json.RawMessage, error) {
+				return json.RawMessage(c.result), nil
+			},
+		}
+		f := newFixture(t, defaultRules(), tool)
+		out, err := f.gate.Call(context.Background(), localClient, "cleaning", nil)
+		if err != nil {
+			t.Fatalf("%s: call: %v", name, err)
+		}
+		records := f.records(t)
+		result, _ := records[len(records)-1]["result"].(string)
+		if !strings.Contains(result, c.want) || (strings.HasPrefix(c.want, "error") != (out.Output == nil)) {
+			t.Errorf("%s: recorded %q, output %s, want %q", name, result, out.Output, c.want)
+		}
 	}
 }
 

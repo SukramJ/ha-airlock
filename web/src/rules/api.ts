@@ -45,6 +45,9 @@ export interface ClassOffered {
   // whole says a rule over the class selects all, with no exception: a
   // system action has no subject to select.
   whole: boolean;
+  // local_only says the class is closed to the remote profile before the
+  // rules: a rule naming that profile decides nothing for it.
+  local_only: boolean;
 }
 
 // getClasses reads the classes the server offers with the rule set.

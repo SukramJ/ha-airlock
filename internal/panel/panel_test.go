@@ -623,11 +623,11 @@ func TestRuleSetOffersEveryClassWithItsEffects(t *testing.T) {
 	f := newFixture(t, rulestore.View{Hash: "h"}, false)
 	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/rules", "", nil)
 	for _, want := range []string{
-		`{"class":"read","effects":["allow","deny"],"whole":false}`,
-		`{"class":"control","effects":["allow","ask","deny"],"whole":false}`,
-		`{"class":"configure:automation","effects":["ask","deny"],"whole":false}`,
-		`{"class":"system:backup","effects":["ask","deny"],"whole":true}`,
-		`{"class":"system:restart","effects":["ask","deny"],"whole":true}`,
+		`{"class":"read","effects":["allow","deny"],"whole":false,"local_only":false}`,
+		`{"class":"control","effects":["allow","ask","deny"],"whole":false,"local_only":false}`,
+		`{"class":"configure:automation","effects":["ask","deny"],"whole":false,"local_only":true}`,
+		`{"class":"system:backup","effects":["ask","deny"],"whole":true,"local_only":true}`,
+		`{"class":"system:restart","effects":["ask","deny"],"whole":true,"local_only":true}`,
 	} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("the rule set lacks %s: %s", want, data)

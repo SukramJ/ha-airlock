@@ -45,7 +45,9 @@ type Clients interface {
 // Client is an approved MCP client as the page shows it: one grant, the
 // client id the rules select on, the name it gave itself, and the profile
 // the grant was approved with. Name is the client's own text and
-// untrusted.
+// untrusted. Unopened, set by the page's list only, says that no rule in
+// force opens anything to a grant of another profile than local, so that
+// every call it makes is refused (ADR 0023, decision 7).
 type Client struct {
 	ID       string    `json:"id"`
 	Name     string    `json:"name"`
@@ -53,6 +55,7 @@ type Client struct {
 	Grant    string    `json:"grant"`
 	Created  time.Time `json:"created"`
 	LastUsed time.Time `json:"last_used"`
+	Unopened bool      `json:"unopened,omitempty"`
 }
 
 // WaitingClient is a client's authorization request that waits for an
@@ -87,10 +90,16 @@ func (a *API) clientsOf() []Client {
 
 // clientList lists every grant, newest first, as the implementation gives
 // them: two grants of one client are two entries, each revoked on its own.
+// A grant of another profile than local that no rule in force opens
+// anything to is marked; under a broken rule set, which refuses every
+// call and is shown as such, none is.
 func (a *API) clientList(w http.ResponseWriter, _ *http.Request, _ string) {
 	out := a.clients.Approved()
+	set, _, err := a.rules.InForce()
 	for i := range out {
 		out[i].Created, out[i].LastUsed = out[i].Created.UTC(), out[i].LastUsed.UTC()
+		caller := rules.Caller{Profile: out[i].Profile, Client: out[i].ID}
+		out[i].Unopened = err == nil && caller.Profile != rules.ProfileLocal && !rules.Opens(set, caller)
 	}
 	if out == nil {
 		out = []Client{}

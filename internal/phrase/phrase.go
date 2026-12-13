@@ -71,7 +71,12 @@ type Form int
 // RestartApp name an App by its slug (ADR 0019, decision 5). UpdateApp
 // names an App by its slug and the versions From and To; UpdateCore the
 // versions only. Each says the backup made before it (ADR 0019,
-// decision 9).
+// decision 9). Lock, Unlock and Unlatch name a lock, Unlatch with what it
+// does: the door opens. Disarm, ArmHome, ArmAway, ArmNight and ArmVacation
+// name an alarm panel, each arm form its mode (ADR 0024, decision 4).
+// Play, Pause, NextTrack and PreviousTrack name a media player;
+// SetVolume a media player and a Percent of its full volume, SelectSource
+// a media player and an Option its source list holds (ADR 0025).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -99,6 +104,20 @@ const (
 	RestartApp
 	UpdateApp
 	UpdateCore
+	Lock
+	Unlock
+	Unlatch
+	Disarm
+	ArmHome
+	ArmAway
+	ArmNight
+	ArmVacation
+	Play
+	Pause
+	NextTrack
+	PreviousTrack
+	SetVolume
+	SelectSource
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -213,8 +232,8 @@ type Sentence struct {
 	// otherwise. For Create it is empty, or the identifier the new object
 	// will have where the client chose it, such as a script's entity.
 	Object string
-	// Value is set for SetTo, SetOpen, SetTemperature, SetMode, SetSpeed
-	// and SetHumidity.
+	// Value is set for SetTo, SetOpen, SetTemperature, SetMode, SetSpeed,
+	// SetHumidity, SetVolume and SelectSource.
 	Value Value
 	// From and To are the installed and the latest version, of a checked
 	// shape, for UpdateApp and UpdateCore.
@@ -292,8 +311,9 @@ func (s Sentence) english() string {
 			"with the settings stored in it where they are set, whose retention may remove older automatic backups. " +
 			"Until Core is back, every automation stops and ha-airlock cannot reach Home Assistant, so the outcome " +
 			"is recorded as unknown"
+	default:
+		return s.securedEnglish()
 	}
-	return ""
 }
 
 func (s Sentence) german() string {
@@ -360,8 +380,9 @@ func (s Sentence) german() string {
 			"ein Backup, mit den darin gespeicherten Einstellungen, wo sie gesetzt sind, deren Aufbewahrungsregel " +
 			"ältere automatische Backups entfernen kann. Bis Core zurück ist, halten alle Automationen an und " +
 			"ha-airlock erreicht Home Assistant nicht, daher wird das Ergebnis als unbekannt verzeichnet"
+	default:
+		return s.securedGerman()
 	}
-	return ""
 }
 
 // definite and indefinite are the German articles in the accusative, the
@@ -578,4 +599,92 @@ func (n Note) deletion(l Language) string {
 			"wieder an, mit dem, was Home Assistant davon behalten hat: " + kept + "."
 	}
 	return what + refers + undo
+}
+
+// securedEnglish and securedGerman say the forms of a lock and an alarm
+// panel (ADR 0024), the kinds under the lock minimum; "" for any other.
+func (s Sentence) securedEnglish() string {
+	switch s.Form {
+	case Lock:
+		return "Lock " + s.Object
+	case Unlock:
+		return "Unlock " + s.Object
+	case Unlatch:
+		return "Unlatch " + s.Object + ": the door opens"
+	case Disarm:
+		return "Disarm " + s.Object
+	case ArmHome:
+		return "Arm " + s.Object + ": home"
+	case ArmAway:
+		return "Arm " + s.Object + ": away"
+	case ArmNight:
+		return "Arm " + s.Object + ": night"
+	case ArmVacation:
+		return "Arm " + s.Object + ": vacation"
+	default:
+	}
+	return s.mediaEnglish()
+}
+
+func (s Sentence) securedGerman() string {
+	switch s.Form {
+	case Lock:
+		return s.Object + " verriegeln"
+	case Unlock:
+		return s.Object + " entriegeln"
+	case Unlatch:
+		return s.Object + " öffnen: die Tür geht auf"
+	case Disarm:
+		return s.Object + " unscharf schalten"
+	case ArmHome:
+		return s.Object + " scharf schalten: zu Hause"
+	case ArmAway:
+		return s.Object + " scharf schalten: abwesend"
+	case ArmNight:
+		return s.Object + " scharf schalten: Nacht"
+	case ArmVacation:
+		return s.Object + " scharf schalten: Urlaub"
+	default:
+	}
+	return s.mediaGerman()
+}
+
+// mediaEnglish and mediaGerman say the forms of a media player (ADR
+// 0025); "" for any other.
+func (s Sentence) mediaEnglish() string {
+	switch s.Form {
+	case Play:
+		return "Play " + s.Object
+	case Pause:
+		return "Pause " + s.Object
+	case NextTrack:
+		return "Skip " + s.Object + " to the next track"
+	case PreviousTrack:
+		return "Return " + s.Object + " to the previous track"
+	case SetVolume:
+		return "Set the volume of " + s.Object + " to " + s.Value.In(English)
+	case SelectSource:
+		return "Switch " + s.Object + " to the source " + s.Value.In(English)
+	default:
+	}
+	return ""
+}
+
+func (s Sentence) mediaGerman() string {
+	switch s.Form {
+	case Play:
+		return s.Object + " abspielen"
+	case Pause:
+		return s.Object + " pausieren"
+	case NextTrack:
+		return s.Object + " zum nächsten Titel springen lassen"
+	case PreviousTrack:
+		return s.Object + " zum vorherigen Titel springen lassen"
+	case SetVolume:
+		return "Die Lautstärke von " + s.Object + " auf " + s.Value.In(German) + " stellen"
+	case SelectSource:
+		return s.Object + " auf die Quelle " + s.Value.In(German) + " umschalten"
+	default:
+	}
+	return ""
 }

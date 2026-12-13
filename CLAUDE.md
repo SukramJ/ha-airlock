@@ -34,7 +34,7 @@ Assistant App: one container beside Core.
   Core's check of the configuration, whose messages leave rebuilt to where
   an error stands, ADR 0020, and history and statistics, decided per
   named entity, and the raw logs of Core, the Supervisor, the host and
-  an App, never the own and never for the remote profile, ADR 0022), thirty-one control tools (R1: switching, the helpers' values of ADR 0009, covers and valves of ADR 0010, climate devices, fans and humidifiers of ADR 0011, a temperature stated in the unit the gate reads) and forty-two tools that change
+  an App, never the own and never for the remote profile, ADR 0022), forty-eight control tools (R1: switching, the helpers' values of ADR 0009, covers and valves of ADR 0010, climate devices, fans and humidifiers of ADR 0011, a temperature stated in the unit the gate reads, locks and alarm panels of ADR 0024, each call approved and none with a code, media players of ADR 0025, a source only one the player lists) and forty-two tools that change
   configuration (R2: the eight helper domains, areas, labels, the
   entity registry, scenes, scripts and automations, whose every entity is
   decided by the rules, ADR 0008, and which can be deleted and the
@@ -48,7 +48,11 @@ Assistant App: one container beside Core.
   is written); `docs/tools.md` is generated
   from it. Every call is decided by the owner's rules over Home
   Assistant's selectors (ADR 0007): the strictest effect wins, no match
-  denies, ha-airlock's own App is opened by no rule. R1 waits for an
+  denies, ha-airlock's own App is opened by no rule. A client of the
+  remote profile is decided only by rules that name it, and never
+  reaches R2, R3, R4, a raw log, presence (nor, in any result, the keys
+  that state it) or the control of what the
+  lock minimum guards (ADR 0023). R1 waits for an
   approval in the sidebar page where a rule says `ask` (ADR 0005). R2
   never runs without an approval and is recorded in the journal of
   changes first (ADR 0006). A list holds only what the rules allow (ADR 0007, step 5). The sidebar page

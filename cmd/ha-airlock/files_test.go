@@ -121,7 +121,7 @@ func TestServedFileReadIsClosedToARemoteClientWhateverTheRules(t *testing.T) {
 	if !isError || strings.Contains(text, "core-mosquitto") {
 		t.Fatalf("remote: error %t: %s", isError, text)
 	}
-	if decision, _, result := r.lastRecord(t, "config_file_read"); decision != "remote_profile" || result != "refused" {
+	if decision, _, result := r.lastRecord(t, "config_file_read"); decision != "remote_profile" || result != "refused: a read of configuration files" {
 		t.Fatalf("remote recorded %q, %q", decision, result)
 	}
 	if text, isError := r.callToolWith(t, r.authorize(t, rules.ProfileLocal), "config_file_read", args); isError || !strings.Contains(text, "core-mosquitto") {

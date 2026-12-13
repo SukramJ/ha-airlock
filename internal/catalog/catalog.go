@@ -186,6 +186,20 @@ type Tool struct {
 	// ReadFiles runs a tool of R4, which has it and no Handler; no other
 	// tool has it.
 	ReadFiles FilesHandler
+	// Cleans says that the Handler cleans what it read itself, before the
+	// gate's own redaction, and states how many parts it replaced in its
+	// result's top-level integer "redactions". The gate records that count
+	// in the audit with its own, and withholds a result that does not
+	// state it. A tool of R4 does not declare it: the gate counts what its
+	// Files redacted.
+	Cleans bool
+	// LocalOnly says the tool is refused to a client of any profile but
+	// local, whatever the rules say: its result is free text of Home
+	// Assistant's that can name where someone is, such as an
+	// automation's trigger "person.x entered Work"
+	// (components/zone/trigger.py:184 at core 7cabde12812), and cannot
+	// be read cleanly (ADR 0023, decision 5).
+	LocalOnly bool
 	// Act states what a call would do. Every tool above R0 has it, and no
 	// tool of R0: a tool that changes something says what, to the gate and
 	// to the owner. It is given the facts the tool Reads, as the gate read
@@ -247,10 +261,8 @@ type Subjects struct {
 	// states and statistics after the entity is removed, and answers for
 	// any id of valid shape (ADR 0022, decision 3): a named entity the
 	// entity registry does not hold is refused, since decided on its id
-	// alone it would escape every rule over its labels, device or area. A
-	// state over time of an entity that tells where someone is is refused
-	// to a client of the remote profile, whatever the rules say (decision
-	// 6). Only for SourceNamed over entities.
+	// alone it would escape every rule over its labels, device or area.
+	// Only for SourceNamed over entities.
 	Recorded bool
 	// Creates is the domain whose entity a creation makes; empty for a
 	// creation that makes no entity, such as an area.
@@ -294,6 +306,23 @@ type Shape struct {
 	// Fields are the result's other keys, of any value, that are passed
 	// through: what a named read says of its subject beside the items.
 	Fields []string
+	// Rows says, for a Whole list, what of each item the gate reads and
+	// keeps for a client of the remote profile. Nil: the list is open to
+	// the local profile only (ADR 0023, decision 3).
+	Rows *Rows
+}
+
+// Rows is what a client of the remote profile is given of an item of a
+// Whole list: the item is rebuilt from Keep, and left out where one of
+// Subjects names an entity that tells where someone is, or where the
+// first of them is empty, an item about no entity.
+type Rows struct {
+	// Subjects are the keys whose value is an entity id; the first is
+	// the entity the item is about.
+	Subjects []string
+	// Keep are the keys the rebuilt item carries; every other key, free
+	// text among them, is left out. Every one of Subjects is among them.
+	Keep []string
 }
 
 // Limit is an argument that bounds how many items a list holds.
@@ -532,11 +561,16 @@ const (
 	AbsentNote   = "An entity they do not allow is listed as missing, like one that does not exist."
 	WholeNote    = "It runs only where the owner's rules allow reading every entity, because its entries cannot be " +
 		"told apart by entity."
+	RowsNote = "For a client of the remote profile each entry is rebuilt to the time, the entity, its state and " +
+		"what caused it, without free text; an entry about no entity, or one that tells where someone is, " +
+		"is left out."
 )
 
 // ListNote is the sentence a listed read's description ends with.
 func ListNote(r Shape) string {
 	switch {
+	case r.Whole && r.Rows != nil:
+		return WholeNote + " " + RowsNote
 	case r.Whole:
 		return WholeNote
 	case r.Absent != "":
@@ -576,6 +610,13 @@ const (
 	// hassio/update_helper.py:35, :55-57 @7cabde12812): the versions the
 	// owner approves are bound, as Home Assistant last read them.
 	Update
+	// SourceList is the list of sources a media player states in its
+	// attribute source_list, read for the entity the rules decided. Core
+	// passes a source on to the integration unchecked
+	// (components/media_player/entity.py:498-504 @7cabde12812), so the
+	// tool sends only one the list holds, and an approval is bound to the
+	// list as read (ADR 0025, decision 3).
+	SourceList
 )
 
 // String names the fact as docs/tools.md lists it.
@@ -586,6 +627,8 @@ func (f Fact) String() string {
 	case Update:
 		return "the update entity, its device and its state (websocket: config/entity_registry/get, " +
 			"config/device_registry/list, get_states)"
+	case SourceList:
+		return "the source list of the media player (websocket: get_states)"
 	}
 	return ""
 }
@@ -596,6 +639,9 @@ type Facts struct {
 	TemperatureUnit phrase.Unit
 	// Update is set where the tool Reads it.
 	Update *UpdateFact
+	// Sources is set where the tool Reads the SourceList: the sources the
+	// entity lists, in its order, empty where it lists none.
+	Sources []string
 }
 
 // UpdateFact is an update entity as the gate read it, every field as Home
@@ -630,6 +676,9 @@ func (f Facts) Binding() string {
 		u := f.Update
 		raw, _ := json.Marshal([]any{u.Entity, u.Platform, u.Model, u.HassioID, u.State, u.Installed, u.Latest, u.Features})
 		return "update=" + string(raw)
+	case f.Sources != nil:
+		raw, _ := json.Marshal(f.Sources)
+		return "source_list=" + string(raw)
 	}
 	return ""
 }

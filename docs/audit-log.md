@@ -24,6 +24,13 @@ App the file is `/data/audit.jsonl`.
   `tool`, `arguments`, `decision`, `approver`, `diff`, `result`,
   `duration_ms`, `omitted`, `files`, `rules_hash`, `phase`, `intent`.
   Empty ones are left out.
+- `arguments` are the call's arguments as the application sent them,
+  with credentials replaced by `[redacted]`: the values of keys that
+  name a password, a token, a secret, a key, a position or a default
+  code, and of the keys `code`, `pin` and a few names like them, at any
+  depth. No tool takes a code as an argument, so such a call is refused;
+  its record keeps the rest. Arguments that are not a JSON object are
+  recorded as `"[not a JSON object]"`.
 - `files` lists, in order, what a tool reading Home Assistant's
   configuration files listed and read ([`files.md`](./files.md)): each
   access has `op` (`list` or `read`) and `path`; a listing `shown` and

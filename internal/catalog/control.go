@@ -63,6 +63,21 @@ const (
 	// components/climate/const.py:24-47 @640ddbbc619), sent as Core names it
 	// and said in the server's words.
 	choice
+	// volume is a whole number from 0 to 100, written with plain digits:
+	// the percent of a media player's full volume. Core takes the volume
+	// as a number from 0 to 1 (components/media_player/services.py:168-182,
+	// helpers/config_validation.py:179 @7cabde12812); the tool sends the
+	// percent as that number's exact decimal, 40 as 0.4, and says it as the
+	// percent the client wrote, so that what is shown and what is set are
+	// one value (ADR 0025, decision 2).
+	volume
+	// source is an option, as text of the closed shape, that the media
+	// player's source list holds as the gate read it for the call
+	// (Facts.Sources): Core passes a source on unchecked
+	// (components/media_player/entity.py:498-504 @7cabde12812), so a
+	// source the list does not hold is refused before Core (ADR 0025,
+	// decision 3).
+	source
 )
 
 // field is the one value a control tool takes beside the entity. The
@@ -73,6 +88,9 @@ type field struct {
 	// name is the key of the argument and of the service data: Core's
 	// own name for the field.
 	name string
+	// key is the key of the service data where it is not name: the
+	// volume is given in percent and sent as Core's volume_level.
+	key  string
 	kind fieldKind
 	// about says in the schema what the value is.
 	about string
@@ -85,8 +103,12 @@ var (
 	// by which Core finds the entities a service acts on, in the target or
 	// in the service data (helpers/config_validation.py:1384-1403,
 	// core.py:2995-2996 @640ddbbc619): the entity is the client's one
-	// choice. code is a lock's or an alarm panel's code, which the audit
-	// log would hold with the arguments.
+	// choice. code is a lock's or an alarm panel's code: Core adds the
+	// default code the owner stored with the entity where none is given
+	// (components/lock/entity.py:63-83,
+	// components/alarm_control_panel/entity.py:63-75 @7cabde12812), and a
+	// code the client gave would be in the model's context, the approval
+	// and the audit log (ADR 0024, decision 3).
 	reservedFields = map[string]bool{
 		"entity_id": true, "device_id": true, "area_id": true, "floor_id": true, "label_id": true, "exclude": true,
 		"code": true,
@@ -160,7 +182,12 @@ func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error)
 			return nil, phrase.Value{}, fmt.Errorf("%s must be a whole number from 0 to 100, written with digits only", f.name)
 		}
 		return raw, phrase.Value{Kind: phrase.Percent, Text: string(raw)}, nil
-	case option:
+	case volume:
+		if !plainPercent.Match(raw) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be a whole number from 0 to 100, written with digits only", f.name)
+		}
+		return json.RawMessage(fraction(string(raw))), phrase.Value{Kind: phrase.Percent, Text: string(raw)}, nil
+	case option, source:
 		var text string
 		if json.Unmarshal(raw, &text) != nil || !optionShape(text) {
 			return nil, phrase.Value{}, fmt.Errorf("%s must be 1 to %d letters, digits and common punctuation, without quotation marks or a space at either end", f.name, optionMaxRunes)
@@ -174,6 +201,44 @@ func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error)
 	return nil, phrase.Value{}, fmt.Errorf("%s has no kind", f.name)
 }
 
+// fraction writes a whole percent, plain digits from 0 to 100, as the
+// exact decimal of its hundredth: 40 is 0.4, 5 is 0.05, 100 is 1. The
+// digits are moved, never computed in floating point, so that the
+// decimal Core reads is the one the percent names.
+func fraction(percent string) string {
+	switch {
+	case percent == "100":
+		return "1"
+	case percent == "0":
+		return "0"
+	case len(percent) == 1:
+		return "0.0" + percent
+	}
+	return "0." + strings.TrimSuffix(percent, "0")
+}
+
+// reads is the fact the gate reads for a tool with the field: the unit a
+// temperature is said in, the list a source is checked against.
+func (f *field) reads() Fact {
+	switch {
+	case f == nil:
+		return 0
+	case f.kind == temperature:
+		return TemperatureUnit
+	case f.kind == source:
+		return SourceList
+	}
+	return 0
+}
+
+// dataKey is the key the value is sent under.
+func (f *field) dataKey() string {
+	if f.key != "" {
+		return f.key
+	}
+	return f.name
+}
+
 // schema is the field's property in the input schema.
 func (f *field) schema() map[string]any { //nolint:revive // a JSON Schema fragment: any is the encoding/json contract
 	switch f.kind {
@@ -181,9 +246,9 @@ func (f *field) schema() map[string]any { //nolint:revive // a JSON Schema fragm
 		return map[string]any{"type": "number", "description": f.about + " A plain decimal such as 21.5: no exponent, at most 9 digits before the point and 6 after it."}
 	case choice:
 		return map[string]any{"type": "string", "enum": phrase.Modes(), "description": f.about}
-	case percent:
+	case percent, volume:
 		return map[string]any{"type": "integer", "minimum": 0, "maximum": 100, "description": f.about + " A whole number from 0 to 100, written with digits only."}
-	case option:
+	case option, source:
 		return map[string]any{"type": "string", "minLength": 1, "maxLength": optionMaxRunes, "description": f.about +
 			" Letters, digits and common punctuation, without quotation marks or a space at either end."}
 	}
@@ -197,11 +262,18 @@ type called struct {
 	// nothing for a tool without a field.
 	data  map[string]json.RawMessage
 	value phrase.Value
+	// listed says the value must be one of the entity's sources.
+	listed bool
 }
 
 // action states what the checked call does, its value said with the
 // facts the gate read for it.
 func (c called) action(form phrase.Form, facts Facts) (Action, error) {
+	if c.listed && !slices.Contains(facts.Sources, c.value.Text) {
+		// The list is not named back: what the entity holds is for the
+		// class read, which a rule that allows control does not grant.
+		return Action{}, fmt.Errorf("the source is not one %s lists", c.entity)
+	}
 	if c.value.Kind == phrase.Temperature {
 		// No temperature is stated without the unit Core reads it in; the
 		// gate read it for this call.
@@ -265,7 +337,7 @@ func valueService(domain, service, title string, form phrase.Form, f field) Tool
 
 func controlTool(domain, service, title string, form phrase.Form, f *field) Tool {
 	check := func(args json.RawMessage) (called, error) {
-		if f != nil && reservedFields[f.name] {
+		if f != nil && (reservedFields[f.name] || reservedFields[f.dataKey()]) {
 			return called{}, fmt.Errorf("the tool declares the field %s, which no control tool may take", f.name)
 		}
 		in, err := decodeObject(args)
@@ -292,7 +364,7 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 		if err != nil {
 			return called{}, err
 		}
-		c.data, c.value = map[string]json.RawMessage{f.name: sent}, value
+		c.data, c.value, c.listed = map[string]json.RawMessage{f.dataKey(): sent}, value, f.kind == source
 		return c, nil
 	}
 	properties := map[string]any{ //nolint:revive // a JSON Schema: any is the encoding/json contract
@@ -300,10 +372,6 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 	}
 	required := []string{"entity_id"}
 	what := ""
-	var reads Fact
-	if f != nil && f.kind == temperature {
-		reads = TemperatureUnit
-	}
 	if f != nil {
 		properties[f.name] = f.schema()
 		required = append(required, f.name)
@@ -331,7 +399,7 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 		}},
 		Endpoints:   []Endpoint{Service(domain, service)},
 		InputSchema: schema,
-		Reads:       reads,
+		Reads:       f.reads(),
 		Act: func(args json.RawMessage, facts Facts) (Action, error) {
 			c, err := check(args)
 			if err != nil {
@@ -376,7 +444,8 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 // controlTools are the tools of tier R1: one per service, each kind of
 // entity under its own record (ADR 0005 for the switches, ADR 0009 for
 // the helpers' values, ADR 0010 for covers and valves, ADR 0011 for
-// climate, fan and humidifier). Lock and alarm panel are not among them.
+// climate, fan and humidifier, ADR 0024 for locks and alarm panels, ADR
+// 0025 for media players).
 func controlTools() []Tool {
 	return []Tool{
 		entityService("light", "turn_on", "Turn a light on", phrase.TurnOn),
@@ -431,5 +500,39 @@ func controlTools() []Tool {
 		entityService("humidifier", "turn_off", "Turn a humidifier off", phrase.TurnOff),
 		valueService("humidifier", "set_humidity", "Set the target humidity of a humidifier", phrase.SetHumidity,
 			field{name: "humidity", kind: percent, about: "The target humidity in percent. Home Assistant refuses one outside the humidifier's range."}),
+		// The services: components/lock/services.py:9-31,
+		// components/alarm_control_panel/services.py:18-56 @7cabde12812
+		// (ADR 0024). Each takes an optional code, which no tool takes:
+		// Core adds the default code stored with the entity, and refuses
+		// a lock's call that does not meet its code_format and arming
+		// that needs a code (components/lock/entity.py:70-80,
+		// components/alarm_control_panel/entity.py:96-103); disarming
+		// without one is the integration's to answer. Every lock and
+		// panel is under the lock minimum (rules.Guarded): an approval for
+		// every call, and none from the remote profile. alarm_trigger and
+		// alarm_arm_custom_bypass are not offered.
+		entityService("lock", "lock", "Lock a lock", phrase.Lock),
+		entityService("lock", "unlock", "Unlock a lock", phrase.Unlock),
+		entityService("lock", "open", "Unlatch a lock, which opens the door", phrase.Unlatch),
+		entityService("alarm_control_panel", "alarm_disarm", "Disarm an alarm panel", phrase.Disarm),
+		entityService("alarm_control_panel", "alarm_arm_home", "Arm an alarm panel for home", phrase.ArmHome),
+		entityService("alarm_control_panel", "alarm_arm_away", "Arm an alarm panel for away", phrase.ArmAway),
+		entityService("alarm_control_panel", "alarm_arm_night", "Arm an alarm panel for the night", phrase.ArmNight),
+		entityService("alarm_control_panel", "alarm_arm_vacation", "Arm an alarm panel for vacation", phrase.ArmVacation),
+		// The services and their fields: components/media_player/services.py:96-161,
+		// :168-182, :223-228 @7cabde12812 (ADR 0025). Each needs its
+		// feature, which Core checks. No toggle and no volume step: the
+		// sentence could not say the result (ADR 0010, decision 2).
+		entityService("media_player", "turn_on", "Turn a media player on", phrase.TurnOn),
+		entityService("media_player", "turn_off", "Turn a media player off", phrase.TurnOff),
+		entityService("media_player", "media_play", "Play on a media player", phrase.Play),
+		entityService("media_player", "media_pause", "Pause a media player", phrase.Pause),
+		entityService("media_player", "media_stop", "Stop a media player", phrase.Stop),
+		entityService("media_player", "media_next_track", "Skip a media player to the next track", phrase.NextTrack),
+		entityService("media_player", "media_previous_track", "Return a media player to the previous track", phrase.PreviousTrack),
+		valueService("media_player", "volume_set", "Set the volume of a media player", phrase.SetVolume,
+			field{name: "volume", key: "volume_level", kind: volume, about: "The volume in percent of the player's full volume; it is sent to Home Assistant as its hundredth, 40 as 0.4."}),
+		valueService("media_player", "select_source", "Select the source of a media player", phrase.SelectSource,
+			field{name: "source", kind: source, about: "The source, exactly as the player's source list holds it. A source the list does not hold is refused."}),
 	}
 }

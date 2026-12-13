@@ -8,6 +8,71 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A code a client sends is no longer written to the audit log (ADR 0024,
+  0.77.0-dev). Until now a call of any tool with a key `code`, refused as
+  it was, kept the code's value in the arguments the audit log records.
+  The values of the keys `code`, `pin` and names like them in the
+  arguments are now redacted at any depth, in the audit log and on a
+  waiting approval; arguments that are not a JSON object are recorded
+  as that fact only; `default_code` is redacted as a credential wherever
+  it stands, in arguments and in results.
+
+- A result served to a client of the remote profile no longer carries
+  where someone is under an attribute's name (ADR 0023, 0.75.0-dev): the
+  values of `in_zones`, `persons`, `device_trackers`, `gps_accuracy`,
+  `vertical_accuracy`, `altitude`, `course`, `speed`, `location`,
+  `location_name`, `origin` and `destination` are redacted wherever they
+  stand, as on a template that copies a tracker or a travel-time sensor
+  whose origin is a person. A local client is served them as before.
+- A client of the remote profile is decided only by rules that name it
+  (ADR 0023, 0.74.0-dev). A rule whose clients name neither a profile nor
+  a client — the first start's "Read everything" and every preset among
+  them — now allows or asks for clients of the local profile only, and
+  still denies for every client; a remote client is refused every call
+  until a rule names the profile `remote` or the client. Rules already
+  stored are not changed: their allowances for every client stop
+  reaching remote clients with this version, their denials keep holding
+  them. The page
+  calls such a rule "every local application", and the rule form offers
+  both profiles whether or not a client of each is approved.
+- A client of the remote profile is refused every change of
+  configuration (R2) before the rules, and the control of a lock, an
+  alarm panel, a garage, door or gate cover and a gas valve after them,
+  whatever the rules say (ADR 0023, 0.74.0-dev). The in-force view and
+  the what-if show both as the gate decides them.
+- A client of the remote profile no longer learns where someone is,
+  whatever the rules say (ADR 0023, 0.73.0-dev). Before, `states_get`
+  served a person's or a tracker's zone to it under the first rule set,
+  and `logbook_events` every arrival and departure. A device tracker, a
+  person, a zone and a sensor of the proximity integration are now
+  refused when named, left out of every list (`states_get` lists them
+  as missing), and their history and statistics refused; the logbook
+  gives a remote client each entry rebuilt without free text, and none
+  about no entity, of an entity the registry no longer holds, or caused
+  by such an entity, and cuts to `limit` only after that. `trace_list`,
+  `system_log_list` and `repairs_list_issues`, whose texts can name a
+  zone, are refused to a remote client. A list whose entries are
+  not one subject each and that does not declare what a remote client
+  is given of an entry is refused to one before it runs. The floors by
+  profile (system actions, files, raw logs, presence) are decided in one
+  place.
+- `supervisor_log_read` and `app_log_read` no longer pass on a quoted
+  value of a line Docker split (0.72.1-dev). Measured on the test
+  instance: Docker cuts a container's line at 16 KiB into two journal
+  entries, the Supervisor serves them as two lines, and a quoted value
+  over the cut was served in both halves. A line of at least 16 KiB is
+  now joined with the next before it is cleaned; one line more than
+  asked for is read, and the first line of a full window, which can be
+  the second half of such a line, is left out; a quote that is not
+  closed on its line is replaced to the end of the line (an apostrophe
+  inside or after a word opens none).
+- The audit record of a tool that cleans its own result
+  (`config_check`, `repairs_list_issues`, `system_log_list`, the log
+  tools) and of a read of a configuration file now counts what the tool
+  or the file read replaced, not only the gate's pass over the cleaned
+  result, which recorded `0 redactions` (0.72.1-dev). A tool that
+  declares it cleans and does not state how much is withheld.
+
 - `system_log_list` and `repairs_list_issues` no longer pass on what
   Core's texts quote of the configuration (0.69.1-dev). Measured on Core
   2026.12.0: an invalid entry of a YAML integration is logged with its
@@ -28,6 +93,38 @@ All notable changes to ha-airlock are recorded here. The format follows
   be proven clean: this removes the forms known to quote.
 
 ### Added
+
+- Media players (ADR 0025, 0.78.0-dev): nine control tools,
+  `media_player_turn_on`, `_turn_off`, `_media_play`, `_media_pause`,
+  `_media_stop`, `_media_next_track`, `_media_previous_track`,
+  `_volume_set` and `_select_source`. The volume is given as a whole
+  percent, shown as such and sent as its exact hundredth; a source must
+  be one the player's source list holds, read by ha-airlock at every
+  call, and an approval holds for that list only. A universal media
+  player, and a player grouped with another (its `group_members`), are
+  refused as forwarding. No toggle, volume step, mute,
+  `play_media` or `join`.
+
+- Locks and alarm panels (ADR 0024, 0.77.0-dev): eight control tools,
+  `lock_lock`, `lock_unlock`, `lock_open` (unlatch: the door opens),
+  `alarm_control_panel_alarm_disarm` and arming for home, away, the night
+  and vacation. Every call waits for the owner's approval, even under a
+  rule that allows it, and a client of the remote profile is refused
+  them. No tool takes a code: Home Assistant adds the default code the
+  owner stored with the entity, and refuses a lock's call or arming that
+  needs one where none is stored. Triggering an alarm and arming in a custom mode are
+  not offered. A lock or a panel of `group`, `switch_as_x` or `template`
+  is refused as forwarding.
+
+- The page states what the remote profile never reaches (ADR 0023,
+  0.76.0-dev): the approval form says it when `remote` is chosen; the
+  list of approved applications marks a remote grant that no rule in
+  force opens anything to, whose every call is refused; the rule form
+  says when a rule names the profile `remote` with a change of
+  configuration, a system action or the files, which it decides nothing
+  for. A refusal of one of the remote profile's floors is still recorded
+  as `remote_profile`, and its result now names the floor
+  (`refused: a system action`, …) in place of a bare `refused`.
 
 - Raw logs, two read-only tools of the class `diagnose` (ADR 0022,
   decisions 7–10; 0.72.0-dev). `supervisor_log_read` reads the log of

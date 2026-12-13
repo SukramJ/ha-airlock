@@ -130,7 +130,7 @@ func TestRemoteClientReadsNoPresenceHistory(t *testing.T) {
 				historyEntry("device_tracker.phone", "") + "," + historyEntry("person.owner", "") + "]"
 			r.home.CoreResults["history/history_during_period"] = `{}`
 			r.home.Mu.Unlock()
-			r.setRules(t, readEverything)
+			r.setRules(t, readEverything, readEverythingRemote)
 			accessToken := r.authorize(t, c.profile)
 
 			from := start
@@ -150,7 +150,7 @@ func TestRemoteClientReadsNoPresenceHistory(t *testing.T) {
 			if c.future {
 				want, result = "invalid_arguments", "refused"
 			}
-			if !isError || sent != 0 || decision != want || result != "refused" {
+			if !isError || sent != 0 || decision != want || !strings.HasPrefix(result, "refused") {
 				t.Fatalf("isError %t, sent %d, recorded %q %q, want refused for the profile with nothing sent: %s",
 					isError, sent, decision, result, text)
 			}

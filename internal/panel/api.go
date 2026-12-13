@@ -269,12 +269,15 @@ func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {
 // classOffered is a class of call a rule can govern, with the effects a
 // rule governing it may have, for the rule editor's form. Whole says a
 // rule over the class must select all with no exception: a system action
-// has no subject to select (ADR 0018, decision 3). The rule set itself is
-// still judged by the server when it is checked.
+// has no subject to select (ADR 0018, decision 3). LocalOnly says the
+// class is closed to the remote profile before the rules, so that the form
+// says a rule naming that profile decides nothing for it (ADR 0023). The
+// rule set itself is still judged by the server when it is checked.
 type classOffered struct {
-	Class   rules.Class    `json:"class"`
-	Effects []rules.Effect `json:"effects"`
-	Whole   bool           `json:"whole"`
+	Class     rules.Class    `json:"class"`
+	Effects   []rules.Effect `json:"effects"`
+	Whole     bool           `json:"whole"`
+	LocalOnly bool           `json:"local_only"`
 }
 
 // classesOffered lists every class: read, diagnose, files, control, the
@@ -295,7 +298,7 @@ func classesOffered(tools []catalog.Tool) []classOffered {
 	out := make([]classOffered, 0, len(all))
 	for _, c := range all {
 		_, system := c.SystemKind()
-		offered := classOffered{Class: c, Effects: []rules.Effect{}, Whole: system}
+		offered := classOffered{Class: c, Effects: []rules.Effect{}, Whole: system, LocalOnly: c.LocalOnly()}
 		for _, e := range []rules.Effect{rules.Allow, rules.Ask, rules.Deny} {
 			if c.Accepts(e) {
 				offered.Effects = append(offered.Effects, e)

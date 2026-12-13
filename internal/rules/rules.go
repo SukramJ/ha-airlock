@@ -174,14 +174,56 @@ func (c Class) bound(e Effect) Effect {
 	return Deny
 }
 
+// LocalOnly says whether the class is closed to a client of a profile
+// other than local before the rules: a change of configuration, a system
+// action and a read of files (ADR 0023, decisions 1 and 8). A rule naming
+// the remote profile with such a class decides nothing for it.
+func (c Class) LocalOnly() bool {
+	if c == Files {
+		return true
+	}
+	if _, ok := c.SystemKind(); ok {
+		return true
+	}
+	_, ok := c.Kind()
+	return ok
+}
+
+// Opens says whether an enabled rule of the set opens anything to the
+// caller by naming it, its client or its profile: with an effect bound
+// short of deny, for a class its profile can be opened to. A caller of a
+// profile other than local is opened to by nothing else (ADR 0023,
+// decision 7), so a grant Opens is false for is refused every call; the
+// page says so.
+func Opens(set []Rule, c Caller) bool {
+	for i := range set {
+		r := &set[i]
+		named := r.Clients.Client != "" || r.Clients.Profile != ""
+		if !r.Enabled || !named || !r.Clients.applies(c, Deny) {
+			continue
+		}
+		for _, class := range r.Classes {
+			if class.bound(r.Effect) != Deny && (c.Profile == ProfileLocal || !class.LocalOnly()) {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // The profiles a client can be given (ADR 0004).
 const (
 	ProfileLocal  = "local"
 	ProfileRemote = "remote"
 )
 
-// Clients is whom a rule applies to: every client when both fields are
-// empty, the clients of one profile, or one approved client.
+// Clients is whom a rule applies to: the clients of one profile, one
+// approved client, or, when both fields are empty, every client — but a
+// rule for every client opens only to the local profile. A client of the
+// remote profile is opened to only by a rule that names it, or names its
+// profile (ADR 0023, decision 7): a rule written for every client never
+// opens anything to a client used away from home, and the first start's
+// rule set opens nothing to it; its denial binds every client.
 type Clients struct {
 	Profile string `json:"profile,omitempty"`
 	Client  string `json:"client,omitempty"`
@@ -193,14 +235,18 @@ type Caller struct {
 	Client  string
 }
 
-func (c Clients) applies(to Caller) bool {
+// applies says whether a rule for these clients with the effect counts
+// for the caller. The effect is the one the rule has for the class, bound
+// as Explain binds it: only an opening one is kept from a caller of
+// another profile than local.
+func (c Clients) applies(to Caller, effect Effect) bool {
 	switch {
 	case c.Client != "":
 		return c.Client == to.Client
 	case c.Profile != "":
 		return c.Profile == to.Profile
 	}
-	return true
+	return to.Profile == ProfileLocal || effect == Deny
 }
 
 // Selector is a subject: a set of Home Assistant's selectors. Within one
@@ -428,8 +474,8 @@ type Rule struct {
 // matches says whether the rule counts for this call and target.
 func (r *Rule) matches(c Caller, class Class, t Target) bool {
 	return r.Enabled &&
-		r.Clients.applies(c) &&
 		slices.Contains(r.Classes, class) &&
+		r.Clients.applies(c, class.bound(r.Effect)) &&
 		r.Subject.matches(t) &&
 		!r.Except.matches(t)
 }
@@ -526,7 +572,7 @@ func Unfiltered(set []Rule, c Caller, class Class) Decision {
 	var whole, denying []string
 	for i := range set {
 		r := &set[i]
-		if !r.Enabled || !r.Clients.applies(c) || !slices.Contains(r.Classes, class) {
+		if !r.Enabled || !slices.Contains(r.Classes, class) || !r.Clients.applies(c, class.bound(r.Effect)) {
 			continue
 		}
 		switch class.bound(r.Effect) {
@@ -559,7 +605,7 @@ func Readable(set []Rule, c Caller, class Class) Decision {
 	var allowing []string
 	for i := range set {
 		r := &set[i]
-		if r.Enabled && r.Clients.applies(c) && slices.Contains(r.Classes, class) && class.bound(r.Effect) == Allow {
+		if r.Enabled && slices.Contains(r.Classes, class) && class.bound(r.Effect) == Allow && r.Clients.applies(c, Allow) {
 			allowing = append(allowing, r.ID)
 		}
 	}

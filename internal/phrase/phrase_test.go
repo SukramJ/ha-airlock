@@ -47,6 +47,26 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 		{phrase.Sentence{Form: phrase.Open, Object: "cover.t"}, "Open cover.t", "cover.t öffnen"},
 		{phrase.Sentence{Form: phrase.Close, Object: "valve.t"}, "Close valve.t", "valve.t schließen"},
 		{phrase.Sentence{Form: phrase.Stop, Object: "cover.t"}, "Stop cover.t", "cover.t anhalten"},
+		{phrase.Sentence{Form: phrase.Lock, Object: "lock.t"}, "Lock lock.t", "lock.t verriegeln"},
+		{phrase.Sentence{Form: phrase.Unlock, Object: "lock.t"}, "Unlock lock.t", "lock.t entriegeln"},
+		{phrase.Sentence{Form: phrase.Unlatch, Object: "lock.t"}, "Unlatch lock.t: the door opens", "lock.t öffnen: die Tür geht auf"},
+		{phrase.Sentence{Form: phrase.Disarm, Object: "alarm_control_panel.t"}, "Disarm alarm_control_panel.t", "alarm_control_panel.t unscharf schalten"},
+		{phrase.Sentence{Form: phrase.ArmHome, Object: "alarm_control_panel.t"}, "Arm alarm_control_panel.t: home", "alarm_control_panel.t scharf schalten: zu Hause"},
+		{phrase.Sentence{Form: phrase.ArmAway, Object: "alarm_control_panel.t"}, "Arm alarm_control_panel.t: away", "alarm_control_panel.t scharf schalten: abwesend"},
+		{phrase.Sentence{Form: phrase.ArmNight, Object: "alarm_control_panel.t"}, "Arm alarm_control_panel.t: night", "alarm_control_panel.t scharf schalten: Nacht"},
+		{phrase.Sentence{Form: phrase.ArmVacation, Object: "alarm_control_panel.t"}, "Arm alarm_control_panel.t: vacation", "alarm_control_panel.t scharf schalten: Urlaub"},
+		{phrase.Sentence{Form: phrase.Play, Object: "media_player.t"}, "Play media_player.t", "media_player.t abspielen"},
+		{phrase.Sentence{Form: phrase.Pause, Object: "media_player.t"}, "Pause media_player.t", "media_player.t pausieren"},
+		{phrase.Sentence{Form: phrase.NextTrack, Object: "media_player.t"}, "Skip media_player.t to the next track", "media_player.t zum nächsten Titel springen lassen"},
+		{phrase.Sentence{Form: phrase.PreviousTrack, Object: "media_player.t"}, "Return media_player.t to the previous track", "media_player.t zum vorherigen Titel springen lassen"},
+		{
+			phrase.Sentence{Form: phrase.SetVolume, Object: "media_player.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
+			"Set the volume of media_player.t to 40%", "Die Lautstärke von media_player.t auf 40\u00a0% stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SelectSource, Object: "media_player.t", Value: phrase.Value{Kind: phrase.Option, Text: "TV"}},
+			"Switch media_player.t to the source \u201cTV\u201d", "media_player.t auf die Quelle \u201eTV\u201c umschalten",
+		},
 		{
 			phrase.Sentence{Form: phrase.StartBackup},
 			"Start a backup with the settings stored in Home Assistant. Under their retention it may remove " +

@@ -29,6 +29,55 @@ var sensitiveKeys = []string{
 	"password", "passwd", "secret", "token", "api_key", "apikey", "access_key",
 	"private_key", "authorization", "credential", "webhook_id", "cloudhook",
 	"latitude", "longitude",
+	// The default code Core adds to a lock's or an alarm panel's call
+	// where the client gives none, stored in the entity's registry options
+	// (components/lock/entity.py:229-245,
+	// components/alarm_control_panel/entity.py:229-240 @7cabde12812).
+	"default_code",
+}
+
+// presenceKeys are whole key names, compared in lower case, whose values
+// tell where someone is outside the entity kinds the gate holds back from
+// a remote client (ADR 0023, decision 10). A person's and a tracker's
+// attributes (core components/person/entity.py:257-273,
+// device_tracker/entity.py:364-372, mobile_app/device_tracker.py:53 with
+// mobile_app/const.py:70-73 @7cabde12812) and a zone's
+// (zone/__init__.py:638-646), and the name a tracker reports for where it
+// is (location_name, a property: device_tracker/entity.py:186-192), can be
+// copied under these names by templates and integrations; a travel-time sensor holds a
+// tracker's position as "lat,lon" under origin and destination
+// (waze_travel_time/sensor.py:80-81, google_travel_time/sensor.py:168-182,
+// resolved by helpers/location.py:91-103). Whole names, because a part
+// such as "zone" would also take time_zone.
+var presenceKeys = []string{
+	"in_zones", "persons", "device_trackers", "gps_accuracy", "vertical_accuracy",
+	"altitude", "course", "speed", "location", "location_name", "origin", "destination",
+}
+
+// PresenceKeys returns the key names removed for a caller who may not learn
+// where someone is; pass them to JSON.
+func PresenceKeys() []string {
+	return append([]string(nil), presenceKeys...)
+}
+
+// codeKeys are whole key names, compared in lower case, whose values in
+// what a client sends are a code that unlocks, opens or disarms: the code
+// of a lock's and an alarm panel's services
+// (components/lock/services.py:9-31,
+// components/alarm_control_panel/services.py:18-68 @7cabde12812), a PIN,
+// and the names integrations and keypads give the same. No tool takes one
+// as an argument of its own (ADR 0024, decision 3); a call that carries
+// one is refused, and its record keeps the rest. Configuration a client
+// writes (R2) is other: its content is shown to the owner as it would be
+// stored. Whole names, and for arguments only: a part such as "code"
+// would also take a "zip_code", and in a result "code" is the code of
+// Core's error.
+var codeKeys = []string{"code", "pin", "pin_code", "alarm_code", "user_code", "usercode", "access_code", "passcode"}
+
+// CodeKeys returns the key names whose values are a code; pass them to
+// JSON for what a client sent.
+func CodeKeys() []string {
+	return append([]string(nil), codeKeys...)
 }
 
 // patterns are shapes of credentials inside strings: log lines and
@@ -47,8 +96,10 @@ var patterns = []*regexp.Regexp{
 	regexp.MustCompile(`(?i)\b[a-z0-9_-]*(password|passwd|secret|token|api[_-]?key|access[_-]?key|psk|network[_-]?key)["']?\s*[=:]\s*["']?[^\s"',;&]{4,}`),
 }
 
-// JSON returns raw with sensitive values replaced, and how many were.
-func JSON(raw json.RawMessage) (clean json.RawMessage, redactions int, err error) {
+// JSON returns raw with sensitive values replaced, and how many were. A
+// key named exactly as one of keys, compared in lower case, is replaced as
+// well.
+func JSON(raw json.RawMessage, keys ...string) (clean json.RawMessage, redactions int, err error) {
 	dec := json.NewDecoder(bytes.NewReader(raw))
 	// Numbers stay as written; decoding them to float64 would change them.
 	dec.UseNumber()
@@ -57,7 +108,11 @@ func JSON(raw json.RawMessage) (clean json.RawMessage, redactions int, err error
 		return nil, 0, fmt.Errorf("redact: %w", err)
 	}
 	count := 0
-	value = walk(value, &count)
+	exact := make(map[string]bool, len(keys))
+	for _, key := range keys {
+		exact[strings.ToLower(key)] = true
+	}
+	value = walk(value, exact, &count)
 	out, err := json.Marshal(value)
 	if err != nil {
 		return nil, 0, fmt.Errorf("redact: %w", err)
@@ -97,21 +152,21 @@ func kept(m string) bool {
 
 // walk redacts one decoded JSON value. any is the shape encoding/json gives
 // a value whose structure is not known in advance.
-func walk(value any, count *int) any {
+func walk(value any, exact map[string]bool, count *int) any {
 	switch v := value.(type) {
 	case map[string]any:
 		for key, child := range v {
-			if isSensitiveKey(key) && child != nil {
+			if (isSensitiveKey(key) || exact[strings.ToLower(key)]) && child != nil {
 				v[key] = Mark
 				*count++
 				continue
 			}
-			v[key] = walk(child, count)
+			v[key] = walk(child, exact, count)
 		}
 		return v
 	case []any:
 		for i, child := range v {
-			v[i] = walk(child, count)
+			v[i] = walk(child, exact, count)
 		}
 		return v
 	case string:

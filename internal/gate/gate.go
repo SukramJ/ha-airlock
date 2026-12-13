@@ -15,6 +15,7 @@
 package gate
 
 import (
+	"bytes"
 	"cmp"
 	"context"
 	"crypto/sha256"
@@ -145,11 +146,9 @@ type Config struct {
 
 // callsPerMinute is how many tool calls a client of a profile may make per
 // minute. A profile not listed gets the stricter limit.
-// presenceDomains are the domains whose state is where someone is: a
-// device tracker's zone (components/device_tracker/entity.py:340-354
-// @7cabde12812) and a person's, measured on the test instance (ADR 0022,
-// notes/r0-diagnose-plan.md §5a, M3b).
-var presenceDomains = []string{"device_tracker", "person"}
+// presenceDomains are the domains whose every entity tells where someone
+// is; presence says why each is one.
+var presenceDomains = []string{"device_tracker", "person", "zone"}
 
 var callsPerMinute = map[string]int{rules.ProfileLocal: 60, rules.ProfileRemote: 30}
 
@@ -430,7 +429,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	if withheld != nil {
 		return *withheld
 	}
-	outcome := finish(result, entry)
+	outcome := finishCleaned(tool, result, withheldKeys(caller), entry)
 	if note != "" {
 		entry.Result += "; " + note
 	}
@@ -499,30 +498,9 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		entry.Decision, entry.Result = "undeclared_action", "refused: the tool's tier or class is not one the gate runs"
 		return cleared{}, &Outcome{Message: "the tool does not declare what it does"}
 	}
-	// A system action is open to a client of the local profile only,
-	// whatever the rules say (ADR 0018, decision 4): the first floor by
-	// profile, before the rules, so that no rule set opens it to a remote
-	// client.
-	if tool.Tier == catalog.R3 && caller.Profile != rules.ProfileLocal {
-		entry.Decision, entry.Result = "remote_profile", "refused"
-		return cleared{}, &Outcome{Message: "a system action is open to a client of the local profile only"}
-	}
-	// So is a read of Home Assistant's configuration files (ADR 0020,
-	// decision 6).
-	if tool.Tier == catalog.R4 && caller.Profile != rules.ProfileLocal {
-		entry.Decision, entry.Result = "remote_profile", "refused"
-		return cleared{}, &Outcome{Message: "a read of Home Assistant's configuration files is open to a client of the local profile only"}
-	}
-	// So is a raw log (ADR 0022, decision 9): free text of every
-	// integration, App and the host, cleaned but not provably clean.
-	if readsText(&tool) && caller.Profile != rules.ProfileLocal {
-		entry.Decision, entry.Result = "remote_profile", "refused"
-		return cleared{}, &Outcome{Message: "a raw log is open to a client of the local profile only"}
-	}
-	// And a state over time of an entity that tells where someone is
-	// (ADR 0022, decision 6): a path over a week says more than a place
-	// now.
-	if refusal, refused := presenceFloor(&tool, caller, args); refused {
+	// What a client of the remote profile can never reach is refused
+	// before the rules, so that no rule set opens it (ADR 0023).
+	if refusal, refused := profileFloor(&tool, caller); refused {
 		entry.Decision, entry.Result = refusal.decision, refusal.reason
 		return cleared{}, &Outcome{Message: refusal.message}
 	}
@@ -612,13 +590,13 @@ func (g *Gate) filterList(ctx context.Context, set []rules.Rule, caller rules.Ca
 		entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "withheld"
 		return nil, &Outcome{Allowed: true, Message: "the result could not be filtered and was withheld"}
 	}
+	// The record counts what was left out, never which: the ids of denied
+	// subjects are not written down for anyone to read.
+	entry.Omitted = f.omitted
 	// A whole list keeps the rules that allowed it before it ran.
 	if tool.Result.Whole {
 		return f.result, nil
 	}
-	// The record counts what was left out, never which: the ids of denied
-	// subjects are not written down for anyone to read.
-	entry.Omitted = f.omitted
 	if listed {
 		entry.Rules = f.deciding
 	} else {
@@ -774,32 +752,108 @@ func readsText(tool *catalog.Tool) bool {
 	return slices.ContainsFunc(tool.Endpoints, catalog.Endpoint.IsText)
 }
 
-// presenceFloor refuses a client of the remote profile a recorded read
-// that names an entity whose state is where someone is, and one whose
-// arguments it cannot read: a check that depends on the clock, such as a
-// start in the future, could pass a moment later in the rules' step.
-func presenceFloor(tool *catalog.Tool, caller rules.Caller, args json.RawMessage) (*refusal, bool) {
-	if !tool.Subjects.Recorded || caller.Profile == rules.ProfileLocal {
+// profileFloor refuses a client of a profile other than local what only
+// the local profile reaches, whatever the rules say: the floors by
+// profile, before the rules (ADR 0023, decision 1).
+func profileFloor(tool *catalog.Tool, caller rules.Caller) (*refusal, bool) {
+	if caller.Profile == rules.ProfileLocal {
 		return nil, false
 	}
-	var ids []string
-	err := errors.New("the tool does not name its subjects")
-	if tool.Subjects.Named != nil {
-		ids, err = tool.Subjects.Named(args)
+	// The audit's reason names the floor, so that the record says which
+	// one held; the message is what the client is told.
+	local := func(floor, message string) (*refusal, bool) {
+		return &refusal{decision: "remote_profile", reason: "refused: " + floor, message: message}, true
 	}
-	if err != nil {
-		message, _ := redact.String(err.Error())
-		return &refusal{decision: "invalid_arguments", reason: "refused: " + message, message: message}, true
-	}
-	for _, id := range ids {
-		if domain, _, _ := strings.Cut(id, "."); slices.Contains(presenceDomains, domain) {
-			return &refusal{
-				decision: "remote_profile", reason: "refused",
-				message: "the history of where someone was is open to a client of the local profile only",
-			}, true
-		}
+	switch {
+	// A change of configuration (ADR 0023, D2): what a remote client
+	// writes acts at home long after the call, and it is approved on a
+	// page the owner away from home does not see.
+	case tool.Tier == catalog.R2:
+		return local("a change of configuration", configurationLocal)
+	// A system action (ADR 0018, decision 4).
+	case tool.Tier == catalog.R3:
+		return local("a system action", "a system action is open to a client of the local profile only")
+	// A read of Home Assistant's configuration files (ADR 0020, decision 6).
+	case tool.Tier == catalog.R4:
+		return local("a read of configuration files", "a read of Home Assistant's configuration files is open to a client of the local profile only")
+	// A raw log (ADR 0022, decision 9): free text of every integration,
+	// App and the host, cleaned but not provably clean.
+	case readsText(tool):
+		return local("a raw log", "a raw log is open to a client of the local profile only")
+	// A diagnosis whose text can name where someone is (ADR 0023,
+	// decision 5).
+	case tool.LocalOnly:
+		return local("a diagnosis whose text can name where someone is", "this diagnosis is open to a client of the local profile only")
+	// A list whose items are not one subject each, and which does not
+	// declare what of an item the floor reads and what it keeps: its
+	// items cannot be told apart from where someone is (ADR 0023,
+	// decision 3).
+	case tool.Result.Whole && tool.Result.Rows == nil:
+		return local("a list whose items cannot be told apart from where someone is", "this list is open to a client of the local profile only")
 	}
 	return nil, false
+}
+
+// configurationLocal is what a remote client is told of a change of
+// configuration.
+const configurationLocal = "a change of configuration is open to a client of the local profile only"
+
+// classFloor stops, before the rules, a change of configuration of a
+// client of a profile other than local. profileFloor holds the tool by
+// its tier before it is decided; this holds the class where a page
+// decides a class over an entity (DecideClass), so that it shows the
+// floor the gate holds (ADR 0023, decision 8). A system action and a read
+// of files name no entity a page decides them over.
+func classFloor(caller rules.Caller, class rules.Class) (Verdict, bool) {
+	if _, configures := class.Kind(); !configures || caller.Profile == rules.ProfileLocal {
+		return Verdict{}, false
+	}
+	return stop("remote_profile", string(class)+" is open to the local profile only", configurationLocal), true
+}
+
+// subjectFloor stops, for a client of a profile other than local, a call
+// on a subject that only the local profile reaches, whatever the rules
+// say; Decide holds it behind the rules' deny, so that a client the rules
+// refuse learns nothing about the subject (ADR 0023).
+func subjectFloor(caller rules.Caller, class rules.Class, id string, t rules.Target) (Verdict, bool) {
+	if caller.Profile == rules.ProfileLocal {
+		return Verdict{}, false
+	}
+	switch {
+	// An entity that tells where someone is, whatever the call (decision
+	// 2): a state over time says more than a place now, and a place now
+	// is already where someone is.
+	case presence(t):
+		return stop("remote_profile", id+" tells where someone is",
+			"an entity that tells where someone is is open to a client of the local profile only"), true
+	// What waits for an approval whatever the rules say when a local
+	// client controls it — a lock, an alarm panel, a cover that opens a
+	// garage, a door or a gate, a gas valve (rules.Guarded, ADR 0010) —
+	// is not controlled at all (decision 9): it is approved on a page the
+	// owner away from home does not see, for a door no one is there to
+	// watch.
+	case class == rules.Control && rules.Guarded(t):
+		return stop("remote_profile", id+" is a lock, an alarm panel, a cover that opens a garage, a door or a gate, or a gas valve",
+			"a lock, an alarm panel, a cover that opens a garage, a door or a gate, and a gas valve are controlled by a client of the local profile only"), true
+	}
+	return Verdict{}, false
+}
+
+// presence says whether an entity tells where someone is: a device
+// tracker, whose state is the zone it is in
+// (components/device_tracker/entity.py:340-355 @7cabde12812); a person,
+// whose state is its tracker's (components/person/entity.py:229); a zone,
+// whose state is how many persons are in it and whose attributes name
+// them (components/zone/__init__.py:562-564, :638-647); and a sensor of
+// the proximity integration, which states the nearest person and their
+// distance (components/proximity/coordinator.py:424-440, sensor.py:29-61).
+// The proximity integration makes no entity of its own domain
+// (components/proximity/__init__.py:121), so it is told by its platform.
+// Every other entity whose state is a place is left to the owner's rules
+// (ADR 0023, decision 4).
+func presence(t rules.Target) bool {
+	return t.Kind == rules.TargetEntity &&
+		(slices.Contains(presenceDomains, t.Domain()) || t.Integration == "proximity")
 }
 
 // appUnknown stops a call other than a read while the App's slug is
@@ -839,6 +893,11 @@ func DecideItem(set []rules.Rule, caller rules.Caller, class rules.Class, t rule
 // or area.
 func itemDecision(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered bool) rules.Decision {
 	if registered && t.Kind == rules.TargetEntity && !t.InRegistry {
+		return rules.Decision{Effect: rules.Deny}
+	}
+	// An item that tells where someone is is left out for a client of the
+	// remote profile, whatever the rules say (ADR 0023, decision 2).
+	if caller.Profile != rules.ProfileLocal && presence(t) {
 		return rules.Decision{Effect: rules.Deny}
 	}
 	return rules.Decide(set, caller, class, []rules.Target{t})
@@ -884,6 +943,9 @@ type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
 // does not depend on the subject — the App's slug unknown, a subject or a
 // registry that cannot be read at all — stops before them.
 func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.TargetKind, reg Registry, ids []string, locate Resolver) Verdict {
+	if v, closed := classFloor(caller, class); closed {
+		return v
+	}
 	reads := class.Reads()
 	var targets []rules.Target
 	// held is the first stop that depends on a subject, in the arguments'
@@ -923,6 +985,9 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 		// well (ADR 0007, Deciding a call).
 		if moved != nil {
 			targets = append(targets, *moved)
+		}
+		if v, closed := subjectFloor(caller, class, id, before); closed {
+			hold(v)
 		}
 		// An entity that passes control on to others, such as a group,
 		// would act on entities no rule was asked about.
@@ -1063,10 +1128,53 @@ func sameSet(a, b []string) bool {
 	return slices.Equal(slices.Compact(a), slices.Compact(b))
 }
 
+// cleaned is the count a tool that cleans its own result states in it
+// (catalog.Tool.Cleans); stated is false where a tool that declares it
+// states none.
+func cleaned(tool *catalog.Tool, result json.RawMessage) (own int, stated bool) {
+	if !tool.Cleans {
+		return 0, true
+	}
+	var out struct {
+		Redactions *int `json:"redactions"`
+	}
+	if err := json.Unmarshal(result, &out); err != nil || out.Redactions == nil || *out.Redactions < 0 {
+		return 0, false
+	}
+	return *out.Redactions, true
+}
+
+// finishCleaned is finish for a tool that may clean its own result: the
+// count it states is recorded with the gate's, and a result that declares
+// cleaning and states no count is withheld. A tool that declares Cleans
+// reads about no listed subject, so no filter has reshaped its result.
+func finishCleaned(tool *catalog.Tool, result json.RawMessage, keys []string, entry *audit.Entry) Outcome {
+	own, stated := cleaned(tool, result)
+	if !stated {
+		entry.Result = "error: the tool does not state what it cleaned"
+		return Outcome{Allowed: true, Message: "the result does not state what was cleaned of it and was withheld"}
+	}
+	return finish(result, own, keys, entry)
+}
+
+// withheldKeys are the key names removed from a result for caller beyond
+// what every caller loses: for any profile but the local one, the keys
+// that tell where someone is (ADR 0023, decision 10). A caller without a
+// profile loses them too.
+func withheldKeys(caller rules.Caller) []string {
+	if caller.Profile == rules.ProfileLocal {
+		return nil
+	}
+	return redact.PresenceKeys()
+}
+
 // finish redacts a tool's result, wraps it for the client and notes it in
-// the audit entry.
-func finish(result json.RawMessage, entry *audit.Entry) Outcome {
-	clean, redactions, err := redact.JSON(result)
+// the audit entry, with the parts the tool replaced itself (own) counted
+// in its redactions, and every key named in keys removed as well. keys is
+// a parameter of its own, not a variadic one, so that a new caller states
+// what its caller may not learn (withheldKeys) instead of leaving it out.
+func finish(result json.RawMessage, own int, keys []string, entry *audit.Entry) Outcome {
+	clean, redactions, err := redact.JSON(result, keys...)
 	if err != nil {
 		entry.Result = "error: the result could not be redacted and was withheld"
 		return Outcome{Allowed: true, Message: "the result could not be redacted and was withheld"}
@@ -1080,7 +1188,7 @@ func finish(result json.RawMessage, entry *audit.Entry) Outcome {
 		return Outcome{Allowed: true, Message: "the result could not be encoded"}
 	}
 	sum := sha256.Sum256(clean)
-	entry.Result = fmt.Sprintf("ok: %d bytes, %d redactions, sha256 %s", len(clean), redactions, hex.EncodeToString(sum[:]))
+	entry.Result = fmt.Sprintf("ok: %d bytes, %d redactions, sha256 %s", len(clean), own+redactions, hex.EncodeToString(sum[:]))
 	return Outcome{Allowed: true, Output: output}
 }
 
@@ -1344,7 +1452,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		entry.Result += "; change " + recorded.ID
 		return outcome
 	}
-	outcome := finish(result, entry)
+	outcome := finish(result, 0, nil, entry) // R2: never served to a remote caller (profileFloor)
 	entry.Result += note + "; change " + recorded.ID
 	return outcome
 }
@@ -1410,7 +1518,7 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 		entry.Result = "error: the result could not be encoded; change " + id
 		return Outcome{Allowed: true, Message: "the change was written, but the answer could not be encoded"}
 	}
-	outcome := finish(result, entry)
+	outcome := finish(result, 0, nil, entry) // R2: never served to a remote caller (profileFloor)
 	if lost {
 		entry.Event, entry.Result = audit.EventOutcomeUnknown, "unknown: "+reason+note+"; change "+id
 		return outcome
@@ -1879,12 +1987,21 @@ func appNames(ctx context.Context, core catalog.Core, slugs []string) []approval
 	return entities
 }
 
-// redactedArguments is what the audit log keeps of the arguments.
+// redactedArguments is what the audit log, and an approval waiting on the
+// page, keep of the arguments: without credentials, and without a code a
+// client sent, which no tool takes (ADR 0024, decision 3). Arguments that
+// are not an object, such as an object encoded once more as a string, are
+// kept as that fact only: no tool takes them, and the redaction finds
+// keys only where they are keys.
 func redactedArguments(args json.RawMessage) json.RawMessage {
-	if len(args) == 0 {
+	trimmed := bytes.TrimSpace(args)
+	if len(trimmed) == 0 || bytes.Equal(trimmed, []byte("null")) {
 		return nil
 	}
-	clean, _, err := redact.JSON(args)
+	if trimmed[0] != '{' {
+		return json.RawMessage(`"[not a JSON object]"`)
+	}
+	clean, _, err := redact.JSON(args, redact.CodeKeys()...)
 	if err != nil {
 		// Not JSON: keep the fact, not the bytes.
 		return json.RawMessage(`"[not valid JSON]"`)

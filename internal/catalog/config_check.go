@@ -39,6 +39,7 @@ func configCheck() Tool {
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints:   []Endpoint{REST(http.MethodPost, checkConfigPath)},
 		InputSchema: json.RawMessage(`{"type": "object", "properties": {}, "additionalProperties": false}`),
+		Cleans:      true,
 		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
 			if err := decodeArgs(args, &struct{}{}); err != nil {
 				return nil, err

@@ -3,6 +3,237 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-12 — R1 breadth PR 2 built (0.78.0-dev)
+
+- **Built:** ADR 0025 — nine media player tools; `volume` in whole
+  percent sent as its exact hundredth (`volume_level`); `select_source`
+  checked against `source_list`, read by the gate (`catalog.SourceList`,
+  `readSources`) and bound to the approval; `universal` on the
+  forwarding list; a player grouped with another refused `forwards`
+  (Fable's medium, fixed test-first). Guards with bites (ADR 0025
+  *Guards*).
+- **Decided by default:** three lines in `notes/decisions.md`, among
+  them: televisions whose turn-on runs the owner's turn-on automations
+  stay offered (limit stated). `lock_open` deferred recorded as owner
+  chose.
+- **Measurement blocked on the demo:** every demo player has no
+  unique id, so no registry entry (refused `unregistered`); the test
+  instance has no other player. Needs a registered player (an App or
+  integration that provides one) before plan §5 step 4.
+- **Next:** after the merge, measure served with a registered player
+  (enter under ADR 0025 *Measured*). Then PR 3, scenes (ADR 0026).
+  Fresh session.
+
+## 2026-12-12 — R1 breadth PR 1 measured served (0.77.0-dev)
+
+- **Measured (test instance, plan §5 steps 1–3; ADR 0024 *Measured*):**
+  a `code` in the arguments is recorded `[redacted]`, the entity id in
+  clear; a lock waits under `allow` and runs after the approval; remote
+  refused with nothing parked (control: the same rule switches the test
+  helper); the panel refuses arming without a default code (Core) and
+  arms/disarms with one set in the registry; no `1234` in audit or
+  approvals.
+- **Found:** Core's demo locks have no unique id, hence no registry
+  entry: ha-airlock refuses them `unregistered`. Measured on an MQTT lock
+  of the test instance instead. The plan's §5 step 5 (a scene with
+  `lock.front_door`) needs another lock for the same reason.
+- **Open:** `lock_open` not measured (the session's auto-mode check
+  stopped the call on `lock.hausanschlussraum_turschloss_ne`); the owner
+  can run it or allow it. Test instance restored (rules hash `454b14…`).
+- **Next:** PR 2, media players (ADR 0025). Fresh session.
+
+## 2026-12-12 — R1 breadth PR 1 built (0.77.0-dev)
+
+- **Built:** ADR 0024 — eight tools for locks and alarm panels (every
+  call waits, remote refused, no code taken); the code leak fixed
+  test-first (`redact.CodeKeys` in `redactedArguments`, `default_code`
+  a credential key, non-object arguments kept as a fact only). Five
+  guards with bites (ADR 0024 *Guards*). Fable read the diff: no bypass;
+  the medium (double-encoded arguments) and both lows taken, citations
+  corrected.
+- **Decided by default:** three lines in `notes/decisions.md`.
+- **Next:** after the merge, measure served (plan §5 steps 1–3 on the
+  test instance; enter under ADR 0024 *Measured*). Then PR 2, media
+  players (ADR 0025). Fresh session.
+
+## 2026-12-12 — R1 breadth slice planned
+
+- **Planned (#271):** [r1-breadth-plan](./r1-breadth-plan.md), by Fable at
+  core `7cabde12812`: ADR 0024 locks and alarm panels (approval, no code
+  from the client), ADR 0025 media players, ADR 0026 runs of scenes,
+  scripts and automations decided over every entity their content names.
+  Five PRs (plan §4), 0.77.0-dev onward.
+- **Owner chose:** the slice; D2 (content not read whole waits for
+  approval, remote refused); D8 (class `control`, no new class).
+  The rest by default (`notes/decisions.md`).
+- **Found, served today:** a `code` key in any tool's arguments reaches
+  the audit log unredacted (`gate.go:272`, `redact.go:28-32`). PR 1
+  fixes it test-first.
+- **Next:** PR 1 (plan §4): code redaction test-first, then ADR 0024 and
+  the lock/alarm tools. Security path (redaction, tiers): the
+  coordinator implements; Fable reads the diff before merge. Fresh
+  session.
+
+## 2026-12-11 — Remote profile PR 4 measured served (0.76.0-dev)
+
+- **Measured (test instance, headless page, plan §13):** the approval
+  form's remote note (gone for `local`); 5 remote grants marked
+  unopened under rules without `clients`, 0 once a `profile: remote`
+  rule is added, local never; the rule form's note for `remote` with
+  `configure:helper`, gone for `local` or `read`. Five floors named in
+  the audit result; a local `config_file_list` served as control.
+- **The remote profile slice is done.** Open: D9 (an ADR of its own:
+  ha-airlock's record of removals, plan §12), the in-force cause for a
+  presence item (`notes/decisions.md`).
+- **Next:** the owner picks the next slice. Fresh session.
+
+## 2026-12-10 — Remote profile PR 4 built (0.76.0-dev)
+
+- **Built:** D10 — the page states what remote never reaches (approval
+  form, unopened remote grant marked, rule-form note on closed classes);
+  the floor's audit result names the floor. Close-out of CONCEPT
+  ([plan §12](./remote-profile-plan.md)).
+- **Decided by default:** four lines in `notes/decisions.md`, among them
+  D9 left open (a `created_at` cut misses a recreated helper; needs an
+  ADR of its own) and the in-force cause for a presence item.
+- **Next:** measure PR 4 served (plan §12, headless page). Then the
+  remote profile slice is done; open: D9 ADR, item cause. Fresh session.
+
+## 2026-12-10 — Remote profile PR 3 measured served (0.75.0-dev)
+
+- **Measured (test instance, plan §11):** `states_get` on one sensor
+  carrying presence keys: remote gets six keys `[redacted]` and the
+  audit says `6 redactions`; local gets every value, `0 redactions`;
+  `time_zone` kept for both. `history_read` not performed (a REST
+  state has no registry entry; refused `unregistered` for both).
+- **Next:** PR 4 (page D10, D9, close-out; plan §4). Fresh session.
+
+## 2026-12-10 — Remote profile PR 3 built (0.75.0-dev)
+
+- **Built (#267):** ADR 0023 decision 10 — a result for every profile
+  but `local` loses twelve whole-named presence keys
+  (`redact.PresenceKeys`, `withheldKeys` in the gate). Guard
+  `TestRemoteResultCarriesNoPresenceKey`, two bites. Fable plan and
+  diff read: no bypass, three lows taken ([plan §10](./remote-profile-plan.md)).
+- **Decided by default:** one line in `notes/decisions.md`.
+- **Next:** after the merge, measure served (plan §10): one sensor with
+  `origin`/`in_zones` attributes on the test instance (`POST
+  /api/states`), `states_get` as remote and local side by side, the
+  audit's count. Then PR 4 (page D10, D9, close-out). Fresh session.
+
+## 2026-12-10 — Remote profile PR 2 measured served (0.74.0-dev)
+
+- **Measured (test instance, plan §9):** under rules without `clients`
+  a remote client is refused every tool (`deny`, R4 `remote_profile`)
+  while the local one is served; with `profile: remote` rules a light
+  is served, the test helper toggles after an approval, a garage cover
+  and a helper creation are refused `remote_profile`, and a deny
+  without clients holds both profiles. Chain verification not
+  performed.
+- **Next:** PR 3 (D7: presence keys of a remote result, local-only
+  declared equals refused; plan §4). Security path, coordinator
+  implements. Fresh session.
+
+## 2026-12-10 — Remote profile PR 2 merged (0.74.0-dev)
+
+- **Built (#264):** D1 — a rule without clients allows/asks for the
+  local profile only and denies for every client (`rules.Clients`); D2
+  — R2 refused to remote by `profileFloor` (tier) and `classFloor`
+  (`configure:*`, in `Decide`, for the in-force view); D8 — control of
+  a `rules.Guarded` entity refused to remote, held behind the rules'
+  deny. Page: "every local application", both profiles in the form.
+  ADR 0023 decisions 7–9. Five guards, six bites
+  ([plan §8](./remote-profile-plan.md)).
+- **Fable hunt:** high (a deny without clients no longer bound remote)
+  fixed test-first; medium (dead `classFloor` cases) cut.
+- **Decided by default:** eight lines in `notes/decisions.md`.
+- **Next:** measure served on the test instance (plan §4 PR 2): under
+  the preset a remote grant is refused every tool with `deny`; with a
+  `profile: remote` rule for `light`, `states_get` on a light served;
+  the test helper toggles under `ask` for remote; R2 and a garage
+  cover refused as `remote_profile`; a deny for every client holds the
+  remote client. Then PR 3 (presence keys of a remote result). Fresh
+  session.
+
+## 2026-12-10 — Remote profile PR 1 merged and measured (0.73.0-dev)
+
+- **Built (#262):** ADR 0023; `profileFloor` (R3, R4, raw logs,
+  `LocalOnly`, a Whole list without `Rows`); presence (tracker, person,
+  zone, proximity platform) refused when named, left out of lists; the
+  logbook rebuilt for remote and cut after the floor; `trace_list`,
+  `system_log_list`, `repairs_list_issues` local only. Fable read and
+  hunt; twelve bites.
+- **Measured served** (plan §7): remote gets no presence and no text;
+  local control gets it. Chain verification not performed (the page's
+  API re-encodes records).
+- **Decided by default:** six lines in `notes/decisions.md`.
+- **Next:** PR 2 (D1 remote only by naming rules, D2 R2 floor, D8
+  sensitive R1 floor; plan §4), security path, coordinator implements.
+  PR 3 shrinks to the presence keys of a remote result. Fresh session.
+
+## 2026-12-10 — Remote profile slice planned
+
+- **Planned (Fable):** ADR 0023, the remote profile closed in code and
+  opened by rules that name it; four PRs, presence floor first
+  ([remote-profile-plan](./remote-profile-plan.md)).
+- **Owner chose:** D1 (c) remote only by rules naming it; D6 (a)
+  presence outside the floored domains left to the rules. The rest by
+  default (`notes/decisions.md`).
+- **Next:** PR 1 (ADR 0023 + presence floor, 0.73.0-dev): first read
+  the logbook row fields at `../core` `components/logbook/processor.py`
+  (Fable), then implement on a branch; security path, coordinator
+  implements. Fresh session.
+
+## 2026-12-10 — Log split fix measured served (0.72.1-dev)
+
+- **Measured (test instance, plan §5f):** a 20 KiB quoted value split
+  by Docker, a split inside a multi-byte character, an unclosed quote
+  and a quoted path after an apostrophe are each served in one line and
+  cleaned; no secret in the result. A window starting at a record's
+  second half leaves it out. The audit's `N redactions` equals the
+  result's (38; was 0). Chain verified.
+- **Slice done:** R0 diagnosis breadth (ADR 0022) built and measured.
+- **Next:** the next slice from `CONCEPT.md` §10 (R0 to R4 built; the
+  remote profile last): plan it with Fable from `CONCEPT.md` §10 and
+  the open points in `notes/decisions.md`. Fresh session.
+
+## 2026-12-10 — Log split fix (0.72.1-dev)
+
+- **Built (plan §5e):** a line of at least 16 384 bytes is joined with
+  the next before cleaning (`redact.entries`); the log tools ask
+  `lines+1` and `redact.LogTail` leaves out the window's first line
+  (its rest strict where it was a record head); an unclosed quote is
+  replaced to the line's end, an apostrophe opens none;
+  `catalog.Tool.Cleans` carries a tool's own count into the audit (R4:
+  the files' counts). Bite proofs run; Fable hunt: 1 medium, 1 low
+  taken, rest recorded.
+- **Decided by default:** four lines in `notes/decisions.md`.
+- **Next:** after merge, measure served on the test instance (the 20 KiB
+  `m16.probe` record of §5d: no `TAILSECRET`; audit `N redactions`
+  equals the result's); then the next slice from `CONCEPT.md` §10.
+  Fresh session.
+
+## 2026-12-10 — R0 diagnose PR 5 measured served; a leak found
+
+- **Measured (test instance, App 0.72.0-dev, plan §5d):** both log tools
+  served to a local client; the own App (`own_app`) and `self`
+  refused; a remote client refused before the rules (`remote_profile`),
+  `app_list` served to it as control.
+- **Found:** Docker splits a log line at 16 384 raw bytes into two
+  entries, the Supervisor serves them as two lines, and a quoted value
+  over the split escapes the quote rule in both halves (control: the
+  same value in one line is replaced). A split inside a character comes
+  as U+FFFD (first line 16 386 bytes). An unclosed quote in one line
+  escapes too. The audit records `0 redactions` for a tool's own
+  cleaning (pre-existing, every self-cleaning tool).
+- **Decided by default:** fix before the next feature slice
+  (`notes/decisions.md`).
+- **Next:** fix slice, test-first, security path (`internal/redact`
+  `LogLines`, the gate's audit count): join a line of at least 16 384
+  raw bytes with the next before cleaning; decide the unclosed quote;
+  carry a tool's redaction count into the audit. Fable reads the fix.
+  Then the next slice from `CONCEPT.md` §10. Fresh session.
+
 ## 2026-12-10 — R0 diagnose PR 5 (0.72.0-dev): the raw log tools
 
 - **Built:** `supervisor_log_read` (`core|supervisor|host`) and

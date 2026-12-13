@@ -18,7 +18,8 @@ Assistant's sidebar, by an administrator, through requests that
 carry the page's token.
 
 The first start creates one rule, "Read everything" (`read` and `diagnose`
-for every client), and records it.
+for every local client), and records it. It opens nothing to a client of
+the remote profile: see [Whom a rule applies to](#whom-a-rule-applies-to).
 
 ## Changing them
 
@@ -31,8 +32,8 @@ unchanged, and **Text** shows them so. A search and filters by effect,
 type of access and "Only what is not applied" narrow the table; they
 change nothing.
 Choosing a rule opens it in a form beside the table: its name, whether
-it is switched on, whom it is for (every application, a profile or one
-application), what it applies to and what it leaves out, its classes and
+it is switched on, whom it is for (every local application, a profile or
+one application), what it applies to and what it leaves out, its classes and
 its effect. Areas, floors, labels, devices, entities, domains,
 integrations, device classes and categories are picked by what Home
 Assistant calls them, each with the number of entities it would match;
@@ -101,10 +102,10 @@ it only with what its check answered for exactly that text against exactly
 the rules in force: a check made before the rules changed does not count.
 
 **Presets** add rules to the draft, which is then checked and applied like
-any other. The page shows each in its own language by the preset's id: "Read everything" (`read` and `diagnose` for every client),
+any other. The page shows each in its own language by the preset's id: "Read everything" (`read` and `diagnose` for every local client),
 "Control lights and switches" (`control` of the domains `light` and
-`switch`, `allow`, every client) and "Configure helpers" (`configure:helper`,
-`ask`, every client).
+`switch`, `allow`, every local client) and "Configure helpers" (`configure:helper`,
+`ask`, every local client).
 
 Apply is refused, and nothing changes, when
 
@@ -132,9 +133,23 @@ Every tool has an action class: `read`, `diagnose`, `files` (reading
 Home Assistant's configuration files, `docs/files.md`), `control`,
 `configure:<kind>` or, for a system action, `system:<kind>`
 (`system:backup`, `system:restart`; `docs/tools.md` lists the tools). A rule counts for a call
-when it is enabled, applies to the client (all clients, a profile, or one
-client), governs the tool's class, and its `subject` selects what the call
-is about while its `except` does not.
+when it is enabled, applies to the client (every local client, a profile,
+or one client), governs the tool's class, and its `subject` selects what
+the call is about while its `except` does not.
+
+### Whom a rule applies to
+
+A rule's `clients` is empty, names a `profile` (`local` or `remote`), or
+names one `client`. An empty one opens to every client of the local
+profile, and to no other: its `allow` and `ask` count for local clients
+only, its `deny` for every client. A client of the remote profile is
+opened to only by rules that name the profile `remote` or name the client
+(ADR 0023): a rule written for every client never opens anything to a
+client used away from home, a denial for every client still holds it,
+and the rule set the first start creates opens nothing to it.
+Until such a rule exists, a remote client is refused every call, each
+recorded as `deny`. What no rule opens to a remote client at all is listed
+under [What no rule opens](#what-no-rule-opens).
 
 - Of all rules that count, the strictest effect wins: `deny` over `ask`
   over `allow`. The order of the rules does not matter. No rule that
@@ -203,8 +218,10 @@ is about while its `except` does not.
   and configuration that acts cannot name one for control. Where the
   rules refuse anyway, the refusal is theirs.
 - Groups and other entities that act on further entities when they are
-  switched: the integrations `group`, `switch_as_x` and `template`, and an
-  entity without a registry entry whose state lists members. The entities
+  switched: the integrations `group`, `switch_as_x`, `template` and
+  `universal` (a universal media player, ADR 0025), a media player
+  grouped with another, and an entity without a registry entry whose
+  state lists members. The entities
   they would act on are not decided, so none of them is controlled, whatever
   a rule says. Where the rules refuse anyway, the refusal is theirs.
 - An entity without a registry entry, such as a template switch or a
@@ -220,18 +237,46 @@ is about while its `except` does not.
 - Locks, alarm panels, covers of the classes garage, door and gate, and
   valves of the class gas ask at least, even where a rule allows. The
   class is the one Home Assistant shows; a cover or a valve without a
-  class is decided by your rules alone. No tool controls a lock or an
-  alarm panel.
+  class is decided by your rules alone. Locking and arming wait as
+  unlocking and disarming do (ADR 0024). A client of the remote profile does not control them at
+  all, whatever a rule says (`remote_profile`, ADR 0023): the approval is
+  given on a page the owner away from home does not see, for a door no
+  one is there to watch. Where the rules refuse anyway, the refusal is
+  theirs.
+- A change of configuration (tier R2, a `configure:<kind>` class) for a
+  client of the remote profile, whatever a rule says (`remote_profile`,
+  ADR 0023): it is refused before the rules, and nothing waits for an
+  approval.
 - A system action (tier R3, a `system:<kind>` class, ADR 0018) for a
   client of the remote profile, whatever a rule says; for a local client
   it always waits for an approval, as a change of configuration does. A
   rule over it is about the whole system: its subject is `all`. See
   `docs/system-actions.md`.
-- A history read of a device tracker or a person (`history_read`) for a
-  client of the remote profile, whatever a rule says: the state of such
-  an entity is where someone was, and a week of it is a path. Its
-  coordinates leave no result in any case. For a local client your rules
-  decide.
+- An entity that tells where someone is, for a client of the remote
+  profile, whatever a rule says (ADR 0023): a device tracker, a person, a
+  zone (its state counts the persons in it, its attributes name them),
+  and a sensor of the proximity integration. A call that names one is
+  refused (`remote_profile`), its history and statistics included; a
+  list leaves it out, and `states_get` lists it as missing. The logbook
+  gives a remote client each entry rebuilt to the time, the entity, its
+  state and what caused it — no message, no name, no trigger text —
+  and leaves out an entry about no entity and one whose entity or cause
+  is such an entity. Coordinates leave no result in any case. Every
+  other result loses, for a remote client, the values of the keys under
+  which Home Assistant states where someone is — `in_zones`, `persons`,
+  `device_trackers`, `gps_accuracy`, `vertical_accuracy`, `altitude`,
+  `course`, `speed`, `location`, `location_name`, `origin` and
+  `destination` — wherever they stand: a template that copies a
+  tracker's attributes, and a travel-time sensor whose origin is a
+  person, give the key, never the value. The names are matched whole,
+  so `time_zone` stays; a position under another name is not caught.
+  For a local client your rules decide. Presence that other entities
+  carry in their state — an occupancy sensor, a geocoded sensor, a
+  template that copies a zone — is your rules' to hold back.
+- A diagnosis whose text can name where someone is (`trace_list`,
+  `system_log_list`, `repairs_list_issues`) for a client of the remote
+  profile, whatever a rule says: an automation's trace says "*person*
+  entered *zone*", and the logs carry free text of every integration.
 - A raw log (`supervisor_log_read`, `app_log_read`) for a client of the
   remote profile, whatever a rule says: its lines are cleaned, but free
   text from every integration, App and the host cannot be proven clean.
@@ -247,8 +292,23 @@ is about while its `except` does not.
   area would still match it. Where the rules refuse anyway, the refusal
   is theirs. `statistics_list` leaves such statistics out, and external
   statistics (an id such as `domain:name`), which no rule can select.
+  Not held: an entity that is registered now answers with every row the
+  recorder keeps under its id, also those of an earlier entity that had
+  the same id and was removed. The registry entry gives no sign that
+  tells the two apart: a helper deleted and created again under the
+  same name gets, within 30 days, its old registry entry back, with the
+  old time of creation (ADR 0023, Open).
 - What the catalogue does not have: "allow everything" allows the tools
   in `docs/tools.md`, nothing more.
+
+A refusal of a floor for the remote profile is recorded as
+`remote_profile`; its result names the floor — `refused: a change of
+configuration`, `a system action`, `a read of configuration files`, `a
+raw log`, `a diagnosis whose text can name where someone is`, `a list
+whose items cannot be told apart from where someone is` — or the entity
+and why. The rule form says when a rule names the profile `remote` with
+a change of configuration, a system action or the files: for those it
+decides nothing.
 
 ## The record
 
