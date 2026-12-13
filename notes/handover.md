@@ -3,6 +3,30 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — a code kept out of journal, undo and page; facts in `unsupported` (#289, 0.81.3-dev)
+
+- **Done:** plan §10's two low points (plan §10 has the as-built).
+  Fable's decision note (refuse in the gate, redact at the page) and
+  Fable's hunt of the first cut (one medium: a client's `effect.pin`
+  hidden from the approving owner; two lows) — all fixed in #289.
+  Merged, CI green.
+- **Decided by default:** the check takes `redact.CodeKeys` only, not
+  every sensitive key (line in `notes/decisions.md`).
+- **Not done:** the measurement on the test instance (App 0.81.3-dev):
+  1. a script written with the admin token holding `lock.unlock` with
+     `data.code`: `script_update` replacing `sequence` and
+     `script_delete` refused `content_refused`, nothing waits;
+     control: the same without the code waits;
+  2. `script_create` with `light.turn_on` and `data.effect.pin`
+     refused; control `effect.name` waits;
+  3. the page's written view of a script ha-airlock wrote, then given a
+     code by the admin token: shows `[redacted]` (headless page);
+  4. `lock_open` on a lock with `supported_features` 0: the record's
+     `facts` is `supported_features=0`.
+  Then clean up (`m30_*`), ADR 0027 *Measured* line, this hand-over.
+- **Next:** measure as above on branch `docs/code-before-measured`;
+  then plan §10's "Out of scope" or the next slice. Fresh session.
+
 ## 2026-12-13 — forwarding: switch-platform light, flux, wake_on_lan (#287, 0.81.2-dev)
 
 - **Done:** plan §10's first point. Fable read and swept Core; measured
