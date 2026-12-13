@@ -161,4 +161,52 @@ shown, so the owner approves a run without seeing which code it sends.
 
 ## Measured
 
-Not yet: the plan's §5 steps 1 to 5 on the test instance.
+On the test instance with 0.81.0-dev served, 2026-12-13 (Core 2026.12.0;
+eight scripts `m27_*` written through the editor's endpoint with the
+admin token; a rule for every local client allowing `control` on them,
+`cover.office_blind`, the MQTT lock `lock.wohnzimmer_wandthermostat_wz`,
+`alarm_control_panel.security` and `media_player.vlc_telnet`; a rule
+naming the profile `remote` allowing `read` and `control` on
+`script.m27_unlock`, the lock, `script.m27_cover` and the cover; for
+step 4 a rule asking for `configure:script`; the four base rules
+restored at the end):
+
+- **A script of the table runs by the rules.** `script.m27_cover`
+  (`cover.set_cover_position`, `position` 40) ran at once, decision
+  `allow`; the cover went from 100 to 40. The control: `m27_cover_speed`,
+  the same step with `speed`, waited, and the page showed the unread
+  form ("ha-airlock cannot read everything it does"), listing the script
+  alone.
+- **A script that unlocks asks by name.** `script.m27_unlock` waited;
+  the page listed the script and the lock for `control` with the rule
+  `m27-ctrl`, in the read form ("which acts on or reads the entities
+  listed below"). The lock stayed `locked` while it waited; approved and
+  repeated, it turned `unlocked`. The remote client was refused
+  (`remote_profile`, the record naming the lock), nothing parked, while
+  the same client ran `script.m27_cover` (the control).
+- **A code in a script is used and not shown.** `m27_arm`
+  (`alarm_arm_away` with `code: "1234"`) and `m27_arm_num` (the same with
+  the number `1234`) each waited, were approved, ran, and the panel went
+  to `arming`. The control: `m27_arm_nocode`, approved and run, left the
+  panel `disarmed`, the script's trace stopped with Core's error "Arming
+  requires a code but none was given". Core keeps an unquoted code a
+  number: `script/config` returns `"code":1234` for `m27_arm_num` and
+  `"code":"1234"` for `m27_arm`; the check takes both. `1234` is in none
+  of the audit records 505 to 542, in no parked approval and in no
+  answer; `script_get` of either withheld the sequence
+  (`sequence_withheld`).
+- **Not written, not shown.** `script_create` with `lock.unlock` was
+  refused `lock_minimum` at `sequence[0].target.entity_id`, nothing
+  parked; the same with `cover.set_cover_position` waited with the
+  difference and the cover listed for `control` (the control).
+  `script_get` of `m27_unlock` withheld the sequence; of `m27_cover` it
+  returned it.
+- **A source in a script waits.** `m27_source`
+  (`media_player.select_source`) waited in the unread form; `m27_vol`
+  (`volume_set` 0.3) on the same player ran by the rules and the volume
+  went from 0.15 to 0.3 (the control).
+
+Not measured served: the same calls before this change (0.80.0-dev is
+no longer installed); the guards hold that a step of the table was
+unread before. An automation calling a service of the table; the guards
+hold it with the script.

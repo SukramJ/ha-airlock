@@ -327,7 +327,8 @@ not an agent's. Each PR updates the CHANGELOG and bumps `config.yaml`.
   listed services are read whole: run by the rules, readable, writable;
   a script that locks is asked for by name; data beyond the listed keys
   is no longer read (a light with `exclude`, a switch with data).
-- Unverified until measured: §5 steps 1 to 5.
+- Measured served 2026-12-13 (0.81.0-dev): §5 steps 1 to 5 hold, ADR
+  0027 *Measured*.
 
 **PR 2: a lock or a panel that cannot do it is refused before the owner is asked (ADR 0028, 0.81.1-dev)**
 
