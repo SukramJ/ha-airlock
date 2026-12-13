@@ -147,4 +147,29 @@ that runs them undecided.
 
 ## Measured
 
-Not yet: on the test instance with the served version, plan §5 step 5.
+On the test instance with 0.79.0-dev served, 2026-12-13 (Core 2026.12.0,
+three scenes written through the editor's endpoint with the admin token,
+one rule per profile allowing `control` on the scenes, `light.bed_light`,
+`light.ceiling_lights` and the MQTT lock `lock.wohnzimmer_wandthermostat_wz`,
+and a rule denying `light.kitchen_lights`):
+
+- **The content is read as Home Assistant runs it.** Each scene's state
+  named exactly the entities written, and the audit record's facts held
+  them (`content=["scene.m26_allowed","homeassistant",[…],""]`).
+- **All allowed runs.** `scene.m26_allowed` ran at once: `light.bed_light`
+  turned on with ha-airlock's user in the context.
+- **One denied refuses.** `scene.m26_denied` was refused `deny`, the
+  record naming `light.kitchen_lights` and the rule, the client told no
+  entity; `light.bed_light` stayed off and `light.kitchen_lights`
+  unchanged (the control: the same light in the allowed scene changed).
+- **A lock waits, remote is refused.** `scene.m26_lock` was refused to
+  the remote client (`remote_profile`, nothing parked) while the same
+  client ran `scene.m26_allowed` (the control). Locally it waited; the
+  page listed the scene, the light and the lock with the rule that
+  allowed each; approved and repeated, it ran.
+- **Changed content waits again.** Approved once more, then rewritten
+  to set `light.ceiling_lights` instead of `light.bed_light`: the repeat
+  returned *not run yet* and nothing changed.
+
+Not measured served: a scene ha-airlock cannot read whole (another
+platform, a script or a group among its entities); the guards hold it.
