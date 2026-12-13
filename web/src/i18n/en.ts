@@ -124,6 +124,7 @@ export const en = {
 
   "cell.no_rule": "no rule",
   "cell.raised": "raised",
+  "cell.by_content": "and by what it does, at the call",
   "cell.stop": "stop: {stop}",
 
   "audit.broken.title": "The audit log is not intact.",
@@ -530,6 +531,7 @@ export const en = {
   "stop.too_large": "the change is too large to put before the owner",
   "stop.rule_label": "the change touches a label the owner's rules name, or such a label cannot be checked",
   "stop.content_unchecked": "ha-airlock cannot read what this configuration would do",
+  "stop.never_service": "it calls a service ha-airlock never calls, whatever the rules say",
   "stop.content_refused": "the configuration holds something ha-airlock does not write",
   "stop.lock_minimum": "the configuration names a lock, an alarm panel, a garage, door or gate cover, or a gas valve",
   "stop.unknown_entity": "the configuration names an entity Home Assistant does not know",

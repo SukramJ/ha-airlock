@@ -22,6 +22,8 @@ type shownCell struct {
 	NoMatch bool     `json:"no_match"`
 	Raised  bool     `json:"raised"`
 	Stop    string   `json:"stop"`
+	// ByContent marks a run the gate decides by its content too.
+	ByContent bool `json:"by_content"`
 }
 
 type shownInForce struct {
@@ -299,6 +301,46 @@ func TestServedInForceShowsALockRaisedToAsk(t *testing.T) {
 	}
 	if c := shown.Rows[0].Classes["control"]; c.Effect != "ask" || !c.Raised || !slices.Equal(c.Rules, []string{"locks"}) {
 		t.Fatalf("the lock's control cell is %+v", c)
+	}
+}
+
+// The view decides an entity by the rules alone; for a scene, a script or
+// an automation the gate also decides at the call every entity its
+// content acts on or reads (ADR 0026), and the cell says so where the
+// rules let the run through. The controls: a run the rules deny is not
+// marked, nor is a light the rules allow.
+func TestServedInForceSaysARunIsDecidedByItsContentToo(t *testing.T) {
+	t.Parallel()
+	entry := func(id, platform string) string {
+		return `{"entity_id":"` + id + `","labels":[],"device_id":null,"area_id":null,"platform":"` + platform + `","name":null,` +
+			`"original_name":"X","device_class":null,"original_device_class":null,"entity_category":null}`
+	}
+	ids := map[string]string{"script.evening": "script", "automation.evening": "automation", "scene.evening": "homeassistant", "light.desk": "demo"}
+	keyed, listed := make([]string, 0, len(ids)), make([]string, 0, len(ids))
+	for id, platform := range ids {
+		keyed, listed = append(keyed, `"`+id+`":`+entry(id, platform)), append(listed, entry(id, platform))
+	}
+	r := startRegistryServer(t, []string{
+		rule("runs", `{}`, `{"entities":["script.evening","scene.evening","light.desk"]}`, "control", "allow"),
+		rule("no-automation", `{}`, `{"entities":["automation.evening"]}`, "control", "deny"),
+	}, map[string]string{
+		"config/entity_registry/get_entries": "{" + strings.Join(keyed, ",") + "}",
+		"config/entity_registry/list":        "[" + strings.Join(listed, ",") + "]",
+	}, nil)
+	r.authorize(t, "local")
+
+	status, shown, body := r.inForce(t, "")
+	if status != http.StatusOK || len(shown.Rows) != len(ids) {
+		t.Fatalf("in-force: status %d: %s", status, body)
+	}
+	for _, row := range shown.Rows {
+		want := row.EntityID == "script.evening" || row.EntityID == "scene.evening"
+		if c := row.Classes["control"]; c.ByContent != want {
+			t.Errorf("%s: control cell %+v, by content want %t", row.EntityID, c, want)
+		}
+		if c := row.Classes["read"]; c.ByContent {
+			t.Errorf("%s: a read is marked as decided by content: %+v", row.EntityID, c)
+		}
 	}
 }
 

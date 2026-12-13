@@ -167,6 +167,9 @@ export interface Cell {
   no_match: boolean;
   raised: boolean;
   stop?: string;
+  // Set where the rules let a run of a scene, script or automation
+  // through: the gate decides it at the call by what it does as well.
+  by_content?: boolean;
 }
 
 // The classes of call a decision is made for; configure:helper exists only

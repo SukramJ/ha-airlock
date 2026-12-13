@@ -77,6 +77,46 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 			"scene.t aktivieren. ha-airlock kann nicht alles lesen, was sie tut: sie kann auf Entitäten wirken, die unten nicht aufgeführt sind",
 		},
 		{
+			phrase.Sentence{Form: phrase.RunScript, Object: "script.t"},
+			"Run script.t, which acts on or reads the entities listed below",
+			"script.t ausführen; es wirkt auf die unten aufgeführten Entitäten oder liest sie",
+		},
+		{
+			phrase.Sentence{Form: phrase.RunScriptUnread, Object: "script.t"},
+			"Run script.t. ha-airlock cannot read everything it does: it may act on entities that are not listed below",
+			"script.t ausführen. ha-airlock kann nicht alles lesen, was es tut: es kann auf Entitäten wirken, die unten nicht aufgeführt sind",
+		},
+		{
+			phrase.Sentence{Form: phrase.Trigger, Object: "automation.t"},
+			"Run the actions of automation.t where its conditions hold; it acts on or reads the entities listed below",
+			"Die Aktionen von automation.t ausführen, wo ihre Bedingungen erfüllt sind; es wirkt auf die unten aufgeführten Entitäten oder liest sie",
+		},
+		{
+			phrase.Sentence{Form: phrase.TriggerUnread, Object: "automation.t"},
+			"Run the actions of automation.t where its conditions hold. ha-airlock cannot read everything it does: it may act on entities that are not listed below",
+			"Die Aktionen von automation.t ausführen, wo ihre Bedingungen erfüllt sind. ha-airlock kann nicht alles lesen, was es tut: es kann auf Entitäten wirken, die unten nicht aufgeführt sind",
+		},
+		{
+			phrase.Sentence{Form: phrase.Enable, Object: "automation.t"},
+			"Turn on automation.t: from now on its triggers start it, and it acts on or reads the entities listed below",
+			"automation.t einschalten: ab jetzt starten es seine Auslöser, und es wirkt auf die unten aufgeführten Entitäten oder liest sie",
+		},
+		{
+			phrase.Sentence{Form: phrase.EnableUnread, Object: "automation.t"},
+			"Turn on automation.t: from now on its triggers start it. ha-airlock cannot read everything it does: it may act on entities that are not listed below",
+			"automation.t einschalten: ab jetzt starten es seine Auslöser. ha-airlock kann nicht alles lesen, was es tut: es kann auf Entitäten wirken, die unten nicht aufgeführt sind",
+		},
+		{
+			phrase.Sentence{Form: phrase.Disable, Object: "automation.t"},
+			"Turn off automation.t: its triggers no longer start it and a run in progress stops; it acts on or reads the entities listed below",
+			"automation.t ausschalten: seine Auslöser starten es nicht mehr, und ein laufender Durchlauf endet; es wirkt auf die unten aufgeführten Entitäten oder liest sie",
+		},
+		{
+			phrase.Sentence{Form: phrase.DisableUnread, Object: "automation.t"},
+			"Turn off automation.t: its triggers no longer start it and a run in progress stops. ha-airlock cannot read everything it does: it may act on entities that are not listed below",
+			"automation.t ausschalten: seine Auslöser starten es nicht mehr, und ein laufender Durchlauf endet. ha-airlock kann nicht alles lesen, was es tut: es kann auf Entitäten wirken, die unten nicht aufgeführt sind",
+		},
+		{
 			phrase.Sentence{Form: phrase.StartBackup},
 			"Start a backup with the settings stored in Home Assistant. Under their retention it may remove " +
 				"older automatic backups; it is reported when it starts, not when it finishes",

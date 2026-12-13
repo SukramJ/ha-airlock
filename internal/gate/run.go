@@ -5,6 +5,8 @@ package gate
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"regexp"
@@ -14,6 +16,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/content"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -31,6 +34,14 @@ var memberShape = regexp.MustCompile(`^[a-z0-9_]{1,64}\.[a-z0-9_]{1,128}$`)
 // runsConfiguration are the domains whose entities act through
 // configuration: a control of one is a run of what it holds (ADR 0026).
 var runsConfiguration = []string{"automation", "scene", "script"}
+
+// RunsConfiguration says whether a control of an entity of domain is a
+// run of the configuration it holds, decided at the call by what that
+// does as well (ADR 0026): the page says so where it shows the rules'
+// decision alone.
+func RunsConfiguration(domain string) bool {
+	return slices.Contains(runsConfiguration, domain)
+}
 
 // unreadDomains are the domains of a member that acts through
 // configuration the gate did not read: a script's or an automation's
@@ -51,7 +62,7 @@ func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.Cont
 	if err := core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &entry); err != nil {
 		return nil, err
 	}
-	fact := &catalog.ContentFact{Entity: id, Platform: entry.Platform, Members: []string{}}
+	fact := &catalog.ContentFact{Entity: id, Platform: entry.Platform, Members: []string{}, Reads: []string{}}
 	var states []struct {
 		EntityID   string                     `json:"entity_id"`
 		Attributes map[string]json.RawMessage `json:"attributes"`
@@ -97,11 +108,90 @@ func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.Cont
 	return fact, nil
 }
 
+// readRun reads what a script or an automation does as Home Assistant
+// runs it (ADR 0026, decision 4): its platform from its registry entry and
+// its configuration from script/config or automation/config, which answer
+// an administrator with {"config": raw_config} of the running entity
+// (components/script/__init__.py:192-215,
+// components/automation/__init__.py:212-233 @7cabde12812). raw_config is
+// a copy taken before Core's schema runs (components/script/config.py:122,
+// components/automation/config.py:123), and of a blueprint the
+// substituted configuration (components/automation/config.py:229-231);
+// the editor's file is not read. The configuration's hash binds an
+// approval to it. What the content check refuses, a configuration of
+// another platform among them, is read as not whole, with the reason.
+func readRun(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, error) {
+	domain, _, _ := strings.Cut(id, ".")
+	if domain != "script" && domain != "automation" {
+		return nil, errors.New("not a script or an automation")
+	}
+	var entry struct {
+		Platform string `json:"platform"`
+	}
+	if err := core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &entry); err != nil {
+		return nil, err
+	}
+	var answer struct {
+		Config json.RawMessage `json:"config"`
+	}
+	if err := core.Call(ctx, domain+"/config", map[string]string{"entity_id": id}, &answer); err != nil {
+		return nil, err
+	}
+	sum := sha256.Sum256(answer.Config)
+	fact := &catalog.ContentFact{Entity: id, Platform: entry.Platform, Members: []string{}, Reads: []string{}, Hash: hex.EncodeToString(sum[:])}
+	if place, service := content.NeverIn(answer.Config); service != "" {
+		fact.Never = place + ": " + service
+		return fact, nil
+	}
+	if entry.Platform != domain {
+		// The editor finds the domain's entities by the platform of that
+		// name (components/config/script.py:27-29,
+		// components/config/automation.py:31-33): another is not read.
+		fact.Unread = "the " + domain + " is provided by the integration " + entry.Platform + ", whose configuration the gate does not read"
+		return fact, nil
+	}
+	check := content.Script
+	if domain == "automation" {
+		check = content.RunningAutomation
+	}
+	named, refusal := check(answer.Config)
+	if refusal != nil {
+		message, _ := redact.String(refusal.Error())
+		fact.Unread = "the " + domain + " cannot be read whole: " + message
+		return fact, nil
+	}
+	if named.Control != nil {
+		fact.Members = named.Control
+	}
+	if named.Read != nil {
+		fact.Reads = named.Read
+	}
+	return fact, nil
+}
+
 // memberRefused is what the client is told when an entity a scene sets
-// stops the run. It does not name the entity: the client may not be
+// stops the run, runRefused when an entity a script or an automation acts
+// on or reads does. Neither names the entity: the client may not be
 // allowed to read it. The audit record names it and the reason.
-const memberRefused = "this scene is not activated: it sets an entity that the owner's rules do not let ha-airlock " +
-	"control, or that ha-airlock never controls; the owner can read which in the audit log"
+const (
+	memberRefused = "this scene is not activated: it sets an entity that the owner's rules do not let ha-airlock " +
+		"control, or that ha-airlock never controls; the owner can read which in the audit log"
+	runRefused = "this is not run: it acts on or reads an entity that the owner's rules do not let ha-airlock " +
+		"control or read, or that ha-airlock never controls; the owner can read which in the audit log"
+)
+
+// runWords are how a refusal names what the run does with an entity, and
+// what the client is told, by the run's domain and the entity's use.
+func runWords(fact *catalog.ContentFact, use rules.Class) (does, told string) {
+	domain, _, _ := strings.Cut(fact.Entity, ".")
+	switch {
+	case domain == "scene":
+		return "the scene sets ", memberRefused
+	case use == rules.Read:
+		return "the " + domain + " reads ", runRefused
+	}
+	return "the " + domain + " acts on ", runRefused
+}
 
 // decideRun decides the run of configuration by its content, after the
 // rules allowed or asked for its entity (ADR 0026, decisions 1 to 3).
@@ -119,61 +209,75 @@ const memberRefused = "this scene is not activated: it sets an entity that the o
 // content's Unread, so that the sentence and the binding say it. It returns the entities with the rules
 // that decided each and whether the run waits for an approval, or the
 // verdict that refuses it.
-func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, content *catalog.ContentFact,
+func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, fact *catalog.ContentFact,
 ) (members []approval.Entity, ask bool, refused *Verdict) {
-	unread := content.Unread
+	if fact.Never != "" {
+		// Before the profile and the rules: no approval opens it.
+		shown, _ := redact.String(fact.Never)
+		r := stop("never_service", "the "+strings.SplitN(fact.Entity, ".", 2)[0]+" calls a service ha-airlock never calls: "+shown,
+			"this is not run: it calls a service that ha-airlock never calls, whatever the owner's rules say")
+		return nil, false, &r
+	}
+	unread := fact.Unread
 	if unread != "" && caller.Profile != rules.ProfileLocal {
 		v := remoteUnread(unread)
 		return nil, false, &v
 	}
-	if len(content.Members) == 0 {
+	if len(fact.Members)+len(fact.Reads) == 0 {
 		return nil, unread != "", nil
 	}
-	snap, err := resolve.ReadSnapshot(ctx, core, g.app, content.Members)
+	snap, err := resolve.ReadSnapshot(ctx, core, g.app, union(fact.Members, fact.Reads))
 	if err != nil {
 		v := unreadable(err)
 		return nil, false, &v
 	}
-	for _, id := range content.Members {
-		t, err := snap.Entity(id)
-		if err != nil {
-			message, _ := redact.String(err.Error())
-			r := stop("unresolved", "the scene sets "+id+", which could not be read: "+message, memberRefused)
-			return nil, false, &r
-		}
-		if !snap.Exists(id) {
-			r := stop("unknown_entity", "the scene sets "+id+", which Home Assistant does not know", memberRefused)
-			return nil, false, &r
-		}
-		v := Decide(set, caller, rules.Control, rules.TargetEntity, snap, []string{id}, func(string) (rules.Target, *rules.Target, error) {
-			return t, nil, nil
-		})
-		switch {
-		case v.Decision == "forwards" || v.Decision == "unregistered":
-			// Held back only where the rules let the entity in: what it
-			// acts on in turn is not read. Decide tells the first stop
-			// it holds, and forwarding is held before the own App: an
-			// entity of the own App is refused, never asked for.
-			if own, err := snap.OwnApp(t); err != nil || own {
-				r := stop("own_app", "the scene sets "+id+", which belongs to ha-airlock's own App or cannot be told apart from it", memberRefused)
+	for _, use := range []struct {
+		class rules.Class
+		ids   []string
+	}{{rules.Control, fact.Members}, {rules.Read, fact.Reads}} {
+		does, told := runWords(fact, use.class)
+		for _, id := range use.ids {
+			t, err := snap.Entity(id)
+			if err != nil {
+				message, _ := redact.String(err.Error())
+				r := stop("unresolved", does+id+", which could not be read: "+message, told)
 				return nil, false, &r
 			}
-			if unread == "" {
-				unread = id + ": " + v.Refusal
-				content.Unread = unread
-			}
-			if caller.Profile != rules.ProfileLocal {
-				r := remoteUnread(unread)
+			if !snap.Exists(id) {
+				r := stop("unknown_entity", does+id+", which Home Assistant does not know", told)
 				return nil, false, &r
 			}
-		case v.Refusal != "":
-			shown, _ := redact.String(id + ": " + v.Refusal)
-			r := Verdict{Effect: rules.Deny, Decision: v.Decision, Deciding: v.Deciding, NoMatch: v.NoMatch, Refusal: "the scene sets " + shown, Message: memberRefused}
-			return nil, false, &r
-		case v.Effect == rules.Ask:
-			ask = true
+			v := Decide(set, caller, use.class, rules.TargetEntity, snap, []string{id}, func(string) (rules.Target, *rules.Target, error) {
+				return t, nil, nil
+			})
+			switch {
+			case v.Decision == "forwards" || v.Decision == "unregistered":
+				// Held back only where the rules let the entity in: what it
+				// acts on in turn is not read. Decide tells the first stop
+				// it holds, and forwarding is held before the own App: an
+				// entity of the own App is refused, never asked for. Both
+				// are stops of control only.
+				if own, err := snap.OwnApp(t); err != nil || own {
+					r := stop("own_app", does+id+", which belongs to ha-airlock's own App or cannot be told apart from it", told)
+					return nil, false, &r
+				}
+				if unread == "" {
+					unread = id + ": " + v.Refusal
+					fact.Unread = unread
+				}
+				if caller.Profile != rules.ProfileLocal {
+					r := remoteUnread(unread)
+					return nil, false, &r
+				}
+			case v.Refusal != "":
+				shown, _ := redact.String(id + ": " + v.Refusal)
+				r := Verdict{Effect: rules.Deny, Decision: v.Decision, Deciding: v.Deciding, NoMatch: v.NoMatch, Refusal: does + shown, Message: told}
+				return nil, false, &r
+			case v.Effect == rules.Ask:
+				ask = true
+			}
+			members = append(members, approval.Entity{ID: id, Rules: v.Deciding, Use: string(use.class)})
 		}
-		members = append(members, approval.Entity{ID: id, Rules: v.Deciding, Use: string(rules.Control)})
 	}
 	nameEntities(ctx, core, members)
 	return members, ask || unread != "", nil

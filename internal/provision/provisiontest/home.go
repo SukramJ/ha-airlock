@@ -485,6 +485,9 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 				return result, errorCode
 			}
 		}
+		if commandType == "script/config" && h.Scripts != nil || commandType == "automation/config" && h.Automations != nil {
+			return h.runningConfig(commandType, raw)
+		}
 		if canned, ok := h.CoreResults[commandType]; ok {
 			for then, result := range h.CoreThen[commandType] {
 				h.CoreResults[then] = result
@@ -966,4 +969,29 @@ var emptyRegistries = map[string]string{
 	"config/floor_registry/list":                   `[]`,
 	"get_states":                                   `[]`,
 	"search/related":                               `{}`,
+}
+
+// runningConfig answers script/config and automation/config as Core does,
+// {"config": raw_config} of the entity <domain>.<key>, from the store the
+// editor writes; an entity the store does not hold is not_found
+// (components/script/__init__.py:192-215,
+// components/automation/__init__.py:212-233 @7cabde12812). The stand-in's
+// running configuration is the one stored: it is not reloaded. Called with
+// Mu held.
+func (h *Home) runningConfig(commandType string, raw json.RawMessage) (result, errorCode string) {
+	var asked struct {
+		EntityID string `json:"entity_id"`
+	}
+	_ = json.Unmarshal(raw, &asked)
+	domain, _, _ := strings.Cut(commandType, "/")
+	store := h.Scripts
+	if domain == "automation" {
+		store = h.Automations
+	}
+	key, ok := strings.CutPrefix(asked.EntityID, domain+".")
+	config, held := store[key]
+	if !ok || !held {
+		return "", "not_found"
+	}
+	return `{"config":` + config + `}`, ""
 }

@@ -33,7 +33,9 @@ var celsius = catalog.Facts{
 
 // sentAs is the service data of a case whose value Core takes in another
 // form than the client gives it: the volume, in percent, as its hundredth.
-var sentAs = map[string]string{"media_player_volume_set": `"volume_level":0.4`}
+// The trigger of an automation sends what the server fixes, the client
+// nothing: its conditions are checked (ADR 0026).
+var sentAs = map[string]string{"media_player_volume_set": `"volume_level":0.4`, "automation_trigger": `"skip_condition":false`}
 
 // controlCases are the R1 tools.
 var controlCases = map[string]controlCase{
@@ -86,6 +88,10 @@ var controlCases = map[string]controlCase{
 	"media_player_volume_set":                {"media_player", "volume_set", `"volume":40`, "40%"},
 	"media_player_select_source":             {"media_player", "select_source", `"source":"TV"`, "the source “TV”"},
 	"scene_turn_on":                          {"scene", "turn_on", ``, ""},
+	"script_turn_on":                         {"script", "turn_on", ``, ""},
+	"automation_trigger":                     {"automation", "trigger", ``, ""},
+	"automation_turn_on":                     {"automation", "turn_on", ``, ""},
+	"automation_turn_off":                    {"automation", "turn_off", ``, ""},
 }
 
 // args is a valid call of the case's tool on entity.
@@ -122,7 +128,7 @@ func TestControlToolsCallTheirOneServiceOnTheOneEntity(t *testing.T) {
 			continue
 		}
 		data, answered := "", ""
-		if c.value != "" {
+		if c.value != "" || sentAs[name] != "" {
 			sent := c.value
 			if as, ok := sentAs[name]; ok {
 				sent = as
@@ -482,11 +488,11 @@ func TestTemperatureIsStatedInTheUnitTheGateRead(t *testing.T) {
 	}
 	// No other tool makes the gate read anything, but update_install the
 	// update entity (ADR 0019, decision 9), select_source the source
-	// list (ADR 0025, decision 3) and scene_turn_on what the scene sets
-	// (ADR 0026).
+	// list (ADR 0025, decision 3) and the runs what they do (ADR 0026).
 	reads := map[string]catalog.Fact{
 		tool.Name: catalog.TemperatureUnit, "update_install": catalog.Update, "media_player_select_source": catalog.SourceList,
-		"scene_turn_on": catalog.RunContent,
+		"scene_turn_on": catalog.RunContent, "script_turn_on": catalog.RunContent, "automation_trigger": catalog.RunContent,
+		"automation_turn_on": catalog.RunContent, "automation_turn_off": catalog.RunContent,
 	}
 	for _, other := range catalog.All() {
 		if other.Reads != reads[other.Name] {
@@ -636,7 +642,9 @@ func TestEveryToolOfAnIndirectDomainReadsItsContent(t *testing.T) {
 			}
 		}
 	}
-	if !taken["scene"] {
-		t.Errorf("no tool controls a scene: %v", taken)
+	for _, domain := range []string{"scene", "script", "automation"} {
+		if !taken[domain] {
+			t.Errorf("no tool controls an entity of %s: %v", domain, taken)
+		}
 	}
 }

@@ -58,7 +58,7 @@ export function renderCell(cell: Cell) {
   const rules = cell.rules ?? [];
   return html`${cell.effect ? renderEffect(cell.effect) : nothing}${cell.no_match ? html`<span class="marker">${t("cell.no_rule")}</span>` : nothing}${cell.raised
       ? html`<span class="marker">${t("cell.raised")}</span>`
-      : nothing}
+      : nothing}${cell.by_content ? html`<span class="marker">${t("cell.by_content")}</span>` : nothing}
     ${cell.stop
       ? html`<span class="rules">${t("cell.stop", { stop: stopText(cell.stop) })}</span>`
       : rules.length > 0

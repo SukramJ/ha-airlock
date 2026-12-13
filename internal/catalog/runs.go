@@ -12,9 +12,37 @@ import (
 
 // runTools are the tools of tier R1 that run configuration: each is decided
 // for its entity and for every entity its content names, read by the gate
-// at the call (ADR 0026). A scene now; scripts and automations follow.
+// at the call (ADR 0026).
 func runTools() []Tool {
-	return []Tool{sceneTurnOn()}
+	return []Tool{sceneTurnOn(), scriptTurnOn(), automationTrigger(), automationTurnOn(), automationTurnOff()}
+}
+
+// decidedOnly is what every run tool's description adds: how its content
+// is decided and when it waits.
+const decidedOnly = " The owner's rules decide it and every entity its content acts on or reads, as Home Assistant " +
+	"runs it at the call; one the rules do not allow refuses the call. Where it acts on a lock, an alarm panel, a " +
+	"garage, door or gate cover or a gas valve, or what it does cannot be read whole, the call waits for the owner's " +
+	"approval. Depending on the rules it waits for the approval in any case: it then returns without having run, and " +
+	"runs when it is repeated with the same arguments after the approval, while its content is the same."
+
+// readsContent makes t a run: the gate reads its content (RunContent) and
+// decides it before the tool states its action, and the sentence says
+// where the content could not be read whole (unread).
+func readsContent(t Tool, unread phrase.Form) Tool {
+	t.Reads = RunContent
+	act := t.Act
+	t.Act = func(args json.RawMessage, facts Facts) (Action, error) {
+		if facts.Content == nil {
+			// Nothing is run without the gate's read of what it does.
+			return Action{}, errors.New("what it does was not read")
+		}
+		action, err := act(args, facts)
+		if err == nil && facts.Content.Unread != "" {
+			action.Sentence.Form = unread
+		}
+		return action, err
+	}
+	return t
 }
 
 // sceneTurnOn activates one scene. scene.turn_on takes a transition only
@@ -33,18 +61,52 @@ func sceneTurnOn() Tool {
 		"or a gas valve, or what it does cannot be read whole, the call waits for the owner's approval. Depending " +
 		"on the rules it waits for the approval in any case: it then returns without having run, and runs when it " +
 		"is repeated with the same arguments after the approval, while the scene sets the same entities."
-	t.Reads = RunContent
-	act := t.Act
-	t.Act = func(args json.RawMessage, facts Facts) (Action, error) {
-		if facts.Content == nil {
-			// No scene is activated without the gate's read of what it sets.
-			return Action{}, errors.New("what the scene sets was not read")
-		}
-		action, err := act(args, facts)
-		if err == nil && facts.Content.Unread != "" {
-			action.Sentence.Form = phrase.ActivateUnread
-		}
-		return action, err
-	}
-	return t
+	return readsContent(t, phrase.ActivateUnread)
+}
+
+// scriptTurnOn starts one script through script.turn_on, without
+// variables, which feed templates only and which the content check does
+// not read (ADR 0026, plan D6). The frontend calls the script's own
+// service instead (src/data/script.ts:299-303 @b92b7af8ab0); that service
+// is named by the script at run time, which no static declaration can
+// name, and it returns what the script responds.
+func scriptTurnOn() Tool {
+	t := entityService("script", "turn_on", "Run a script", phrase.RunScript)
+	t.Description = "Starts one script: calls the service script.turn_on on it, without variables, and returns " +
+		"when the script has started, not when it ends." + decidedOnly
+	return readsContent(t, phrase.RunScriptUnread)
+}
+
+// automationTrigger runs one automation's actions with its conditions
+// checked: skip_condition is sent false, against Core's default and the
+// frontend, which skip them (ADR 0026, plan D7): a condition is the
+// owner's guard. No variables are sent.
+func automationTrigger() Tool {
+	t := fixedService("automation", "trigger", "Trigger an automation", phrase.Trigger,
+		map[string]json.RawMessage{"skip_condition": json.RawMessage("false")})
+	t.Description = "Runs one automation's actions where its conditions hold: calls the service automation.trigger " +
+		"on it with skip_condition false, so that its conditions are checked, and without variables." + decidedOnly
+	return readsContent(t, phrase.TriggerUnread)
+}
+
+// automationTurnOn switches one automation on: from then on its triggers
+// start it, so it is decided by its content as a run is (ADR 0026, plan
+// D7).
+func automationTurnOn() Tool {
+	t := entityService("automation", "turn_on", "Turn an automation on", phrase.Enable)
+	t.Description = "Turns one automation on: calls the service automation.turn_on on it; from then on its " +
+		"triggers start it." + decidedOnly
+	return readsContent(t, phrase.EnableUnread)
+}
+
+// automationTurnOff switches one automation off with Core's default for
+// stop_actions, which stops a run in progress. It is decided by its
+// content as a run is (ADR 0026, plan D7): an automation that keeps a
+// door locked is a guard the owner set, and switching it off acts on
+// that door.
+func automationTurnOff() Tool {
+	t := entityService("automation", "turn_off", "Turn an automation off", phrase.Disable)
+	t.Description = "Turns one automation off: calls the service automation.turn_off on it with Home Assistant's " +
+		"default, which stops a run in progress; its triggers no longer start it." + decidedOnly
+	return readsContent(t, phrase.DisableUnread)
 }

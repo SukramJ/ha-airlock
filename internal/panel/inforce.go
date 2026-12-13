@@ -63,6 +63,10 @@ type cell struct {
 	NoMatch bool         `json:"no_match"`
 	Raised  bool         `json:"raised"`
 	Stop    string       `json:"stop,omitempty"`
+	// ByContent is set where the rules let a run through: the gate decides
+	// it at the call by every entity its content acts on or reads as well,
+	// which the view does not read (ADR 0026).
+	ByContent bool `json:"by_content,omitempty"`
 }
 
 func cellOf(v gate.Verdict) cell {
@@ -105,7 +109,9 @@ func (a *API) decideRow(set []rules.Rule, caller rules.Caller, snap *resolve.Sna
 	}
 	r.AreaName, _ = snap.AreaName(t.Area)
 	for _, class := range gate.ClassesOf(r.Domain) {
-		r.Classes[class] = cellOf(gate.DecideClass(set, caller, class, a.app, snap, t))
+		c := cellOf(gate.DecideClass(set, caller, class, a.app, snap, t))
+		c.ByContent = class == rules.Control && gate.RunsConfiguration(r.Domain) && c.Effect != rules.Deny
+		r.Classes[class] = c
 	}
 	return r
 }

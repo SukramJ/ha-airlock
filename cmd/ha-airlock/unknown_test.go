@@ -292,8 +292,12 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 	defer home.Mu.Unlock()
 	home.Helpers = helpers
 	home.Scenes = map[string]string{"s1": `{"id":"s1","name":"Evening","entities":{"input_boolean.guests":{"state":"on"}}}`}
-	home.Scripts = map[string]string{"evening": scriptConfig(t, turnOn("light.desk"))}
-	home.Automations = map[string]string{automationKey: automationConfig(t, []any{lightOn("light.desk")}, []any{turnOn("light.desk")})}
+	// script.guests and automation.guests, which the run tools name, are
+	// of the platform demo above: what they run is not read, so they wait.
+	home.Scripts = map[string]string{"evening": scriptConfig(t, turnOn("light.desk")), "guests": `{}`}
+	home.Automations = map[string]string{
+		automationKey: automationConfig(t, []any{lightOn("light.desk")}, []any{turnOn("light.desk")}), "guests": `{}`,
+	}
 	home.States = map[string]string{"automation.evening": "on"}
 	home.CoreResults["config/entity_registry/list"] = "[" + strings.Join(listed, ",") + "]"
 	home.CoreResults["config/entity_registry/get_entries"] = "{" + strings.Join(keyed, ",") + "}"

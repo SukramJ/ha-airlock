@@ -94,6 +94,28 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- Scripts and automations are run as what they do (ADR 0026,
+  0.80.0-dev): the control tools `script_turn_on`, `automation_trigger`,
+  `automation_turn_on` and `automation_turn_off`. The owner's rules
+  decide the script or automation, every entity its running
+  configuration acts on (for `control`) and every entity it reads in a
+  trigger, a condition or a wait (for `read`), read from Home Assistant
+  at each call: one the rules do not allow refuses the call. What
+  ha-airlock cannot read whole (a template, a service the check does not
+  know, a call to another script, a lock or alarm step, the old keys
+  `trigger`, `condition`, `action`) waits for the owner's approval,
+  which says so, and is refused to a client of the remote profile. An
+  approval holds for the configuration's exact text. One that names a
+  service of the Never list anywhere, a template's text included, is
+  refused and cannot be approved. `automation_trigger`
+  checks the automation's conditions (`skip_condition: false`), unlike
+  Home Assistant's default; `script_turn_on` sends no variables. The
+  page's in-force view marks the control of a scene, script or
+  automation the rules let through as decided by its content too. Note:
+  a rule that allows `control` for all entities, an area or a label now
+  also matches the scripts and automations there; each is still decided
+  by what it does.
+
 - Scenes are activated as what they set (ADR 0026, 0.79.0-dev): the
   control tool `scene_turn_on`. The owner's rules decide the scene and
   every entity it sets, read from Home Assistant at each call: one

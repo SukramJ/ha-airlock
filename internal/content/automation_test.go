@@ -165,3 +165,26 @@ func TestAutomationNamesEachEntityByItsClassAndPlacePerUse(t *testing.T) {
 		t.Errorf("Places.Read[input_boolean.t] = %q, want the trigger", got)
 	}
 }
+
+// A running automation's raw_config holds its id as written, which names
+// it and acts on nothing (ADR 0026): RunningAutomation passes a text id
+// and reads the rest as a write is read, while Automation, which reads
+// what ha-airlock writes, refuses it (the control). An id that is not text
+// is refused.
+func TestRunningAutomationPassesItsIDAndAWriteDoesNot(t *testing.T) {
+	t.Parallel()
+	running := `{"id":"1700000000001","alias":"Evening","triggers":[{"trigger":"homeassistant","event":"start"}],"actions":[` + svc + `]}`
+	named, r := content.RunningAutomation(json.RawMessage(running))
+	if r != nil || len(named.Control) == 0 {
+		t.Fatalf("running: %+v, %v", named, r)
+	}
+	if _, r := content.Automation(json.RawMessage(running)); r == nil || r.Place != "id" {
+		t.Errorf("a write with an id: %v", r)
+	}
+	if _, r := content.RunningAutomation(json.RawMessage(strings.Replace(running, `"1700000000001"`, `17`, 1))); r == nil || r.Place != "id" {
+		t.Errorf("an id that is a number: %v", r)
+	}
+	if _, r := content.RunningAutomation(json.RawMessage(strings.Replace(running, `"triggers"`, `"trigger"`, 1))); r == nil {
+		t.Errorf("an old key is read: %v", r)
+	}
+}

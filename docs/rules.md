@@ -189,6 +189,24 @@ under [What no rule opens](#what-no-rule-opens).
   entry) waits too, and the approval says so. A client of the remote
   profile is refused both. An approval holds while the scene sets the
   same entities.
+- Running a script (`script_turn_on`), triggering an automation
+  (`automation_trigger`, its conditions checked) and turning one on or
+  off (`automation_turn_on`, `automation_turn_off`) are decided the same
+  way (ADR 0026), over the configuration Home Assistant runs when the
+  call comes: every entity a step acts on for `control`, every entity a
+  trigger, a condition or a wait reads for `read`. What ha-airlock
+  cannot read whole — a template, a service its check does not know (it
+  knows the switching of lights, switches and toggle helpers), a call to
+  another script, a step that locks or arms, the old keys `trigger`,
+  `condition` and `action` — waits for your approval, which says so; a
+  client of the remote profile is refused it. One that names a service
+  ha-airlock never calls (a shell command, the Supervisor, a backup, a
+  stop of Home Assistant …) anywhere, a template's text included, is
+  refused, and no approval opens it. An approval holds while
+  the configuration is the same text: any edit, even of the alias, asks
+  again. The in-force view marks the control cell of a scene, script or
+  automation your rules let through: the gate decides it at the call by
+  what it does as well.
 - A dashboard is selected by a rule over *everything* only: no selector
   list reaches it. `dashboard_list` holds the dashboards such a rule lets
   the client read; a rule over a domain, an area or a label lets it read
