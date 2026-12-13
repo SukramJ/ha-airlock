@@ -77,6 +77,9 @@ type Form int
 // Play, Pause, NextTrack and PreviousTrack name a media player;
 // SetVolume a media player and a Percent of its full volume, SelectSource
 // a media player and an Option its source list holds (ADR 0025).
+// Activate names a scene whose every entity the gate read and decided;
+// ActivateUnread one whose content the gate could not read whole, and says
+// so (ADR 0026).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -118,6 +121,8 @@ const (
 	PreviousTrack
 	SetVolume
 	SelectSource
+	Activate
+	ActivateUnread
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -665,6 +670,10 @@ func (s Sentence) mediaEnglish() string {
 		return "Set the volume of " + s.Object + " to " + s.Value.In(English)
 	case SelectSource:
 		return "Switch " + s.Object + " to the source " + s.Value.In(English)
+	case Activate:
+		return "Activate " + s.Object + ", which sets each entity listed below"
+	case ActivateUnread:
+		return "Activate " + s.Object + ". ha-airlock cannot read everything it does: it may act on entities that are not listed below"
 	default:
 	}
 	return ""
@@ -684,6 +693,10 @@ func (s Sentence) mediaGerman() string {
 		return "Die Lautstärke von " + s.Object + " auf " + s.Value.In(German) + " stellen"
 	case SelectSource:
 		return s.Object + " auf die Quelle " + s.Value.In(German) + " umschalten"
+	case Activate:
+		return s.Object + " aktivieren; sie setzt jede unten aufgeführte Entität"
+	case ActivateUnread:
+		return s.Object + " aktivieren. ha-airlock kann nicht alles lesen, was sie tut: sie kann auf Entitäten wirken, die unten nicht aufgeführt sind"
 	default:
 	}
 	return ""

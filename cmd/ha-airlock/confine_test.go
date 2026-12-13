@@ -190,7 +190,10 @@ const (
 // the lock minimum (ADR 0024, decision 2).
 func waitsForTheOwner(tool *catalog.Tool) bool {
 	return tool.Tier == catalog.R2 || tool.Tier == catalog.R3 ||
-		strings.HasPrefix(tool.Name, "lock_") || strings.HasPrefix(tool.Name, "alarm_control_panel_")
+		strings.HasPrefix(tool.Name, "lock_") || strings.HasPrefix(tool.Name, "alarm_control_panel_") ||
+		// The stand-in's scenes are of a platform that does not state what
+		// it sets, so a run waits (ADR 0026, decision 2).
+		tool.Name == "scene_turn_on"
 }
 
 // argsFor is a valid call of every tool that a rule can let through to its
@@ -335,8 +338,10 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.CoreResults["config/area_registry/list"] = "[" + kitchenArea + "]"
 			r.home.CoreResults["config/label_registry/list"] = labels
 			r.home.CoreResults["get_config"] = metricConfig
-			// The source list media_player_select_source is checked against.
-			r.home.CoreResults["get_states"] = `[{"entity_id":"media_player.guests","state":"on","attributes":{"source_list":["TV"]}}]`
+			// The source list media_player_select_source is checked against,
+			// and the scene scene_turn_on runs.
+			r.home.CoreResults["get_states"] = `[{"entity_id":"media_player.guests","state":"on","attributes":{"source_list":["TV"]}},` +
+				`{"entity_id":"scene.guests","state":"2026-12-13T08:00:00+00:00","attributes":{"entity_id":[]}}]`
 			if at == atSystem || at == atRead {
 				// The App the App actions and app_log_read name, with the
 				// update update_install installs, beside the own App.

@@ -68,6 +68,15 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 			"Switch media_player.t to the source \u201cTV\u201d", "media_player.t auf die Quelle \u201eTV\u201c umschalten",
 		},
 		{
+			phrase.Sentence{Form: phrase.Activate, Object: "scene.t"},
+			"Activate scene.t, which sets each entity listed below", "scene.t aktivieren; sie setzt jede unten aufgeführte Entität",
+		},
+		{
+			phrase.Sentence{Form: phrase.ActivateUnread, Object: "scene.t"},
+			"Activate scene.t. ha-airlock cannot read everything it does: it may act on entities that are not listed below",
+			"scene.t aktivieren. ha-airlock kann nicht alles lesen, was sie tut: sie kann auf Entitäten wirken, die unten nicht aufgeführt sind",
+		},
+		{
 			phrase.Sentence{Form: phrase.StartBackup},
 			"Start a backup with the settings stored in Home Assistant. Under their retention it may remove " +
 				"older automatic backups; it is reported when it starts, not when it finishes",

@@ -14,6 +14,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // controlCase is an R1 tool: the one service it may call, a valid value
@@ -24,8 +25,11 @@ type controlCase struct {
 }
 
 // celsius are the facts of an instance in °C, as the gate reads them, and
-// of a media player that lists two sources.
-var celsius = catalog.Facts{TemperatureUnit: phrase.Celsius, Sources: []string{"TV", "Radio"}}
+// of a media player that lists two sources, and of a scene read whole.
+var celsius = catalog.Facts{
+	TemperatureUnit: phrase.Celsius, Sources: []string{"TV", "Radio"},
+	Content: &catalog.ContentFact{Platform: "homeassistant", Members: []string{"light.kitchen"}},
+}
 
 // sentAs is the service data of a case whose value Core takes in another
 // form than the client gives it: the volume, in percent, as its hundredth.
@@ -81,6 +85,7 @@ var controlCases = map[string]controlCase{
 	"media_player_media_previous_track":      {"media_player", "media_previous_track", ``, ""},
 	"media_player_volume_set":                {"media_player", "volume_set", `"volume":40`, "40%"},
 	"media_player_select_source":             {"media_player", "select_source", `"source":"TV"`, "the source “TV”"},
+	"scene_turn_on":                          {"scene", "turn_on", ``, ""},
 }
 
 // args is a valid call of the case's tool on entity.
@@ -476,9 +481,13 @@ func TestTemperatureIsStatedInTheUnitTheGateRead(t *testing.T) {
 		t.Errorf("sent %v, %v", core.params, err)
 	}
 	// No other tool makes the gate read anything, but update_install the
-	// update entity (ADR 0019, decision 9) and select_source the source
-	// list (ADR 0025, decision 3).
-	reads := map[string]catalog.Fact{tool.Name: catalog.TemperatureUnit, "update_install": catalog.Update, "media_player_select_source": catalog.SourceList}
+	// update entity (ADR 0019, decision 9), select_source the source
+	// list (ADR 0025, decision 3) and scene_turn_on what the scene sets
+	// (ADR 0026).
+	reads := map[string]catalog.Fact{
+		tool.Name: catalog.TemperatureUnit, "update_install": catalog.Update, "media_player_select_source": catalog.SourceList,
+		"scene_turn_on": catalog.RunContent,
+	}
 	for _, other := range catalog.All() {
 		if other.Reads != reads[other.Name] {
 			t.Errorf("%s reads %v", other.Name, other.Reads)
@@ -601,5 +610,33 @@ func TestNoToolTakesACode(t *testing.T) {
 	}
 	if checked == 0 {
 		t.Fatal("no property was found in any schema")
+	}
+}
+
+// Every control tool that takes an entity of a domain that runs
+// configuration — a scene, a script, an automation — makes the gate read
+// what that entity does (ADR 0026): the gate decides a run by its content,
+// so a tool that skipped the read would run what no rule was asked about.
+// The control: each such domain is taken by at least one tool, so the
+// test cannot pass by testing nothing.
+func TestEveryToolOfAnIndirectDomainReadsItsContent(t *testing.T) {
+	t.Parallel()
+	taken := map[string]bool{}
+	for _, tool := range catalog.All() {
+		if tool.Class != rules.Control || tool.Subjects.Named == nil {
+			continue
+		}
+		for _, domain := range []string{"scene", "script", "automation"} {
+			if _, err := tool.Subjects.Named(json.RawMessage(`{"entity_id":"` + domain + `.evening"}`)); err != nil {
+				continue
+			}
+			taken[domain] = true
+			if tool.Reads != catalog.RunContent {
+				t.Errorf("%s controls %s.evening without reading what it does", tool.Name, domain)
+			}
+		}
+	}
+	if !taken["scene"] {
+		t.Errorf("no tool controls a scene: %v", taken)
 	}
 }

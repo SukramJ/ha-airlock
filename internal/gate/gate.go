@@ -516,6 +516,9 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 	if tool.Tier == catalog.R2 {
 		return g.planned(ctx, core, set, caller, args, c, entry)
 	}
+	if outcome, stopped := runUnchecked(&tool, c.verdict.named, entry); stopped {
+		return c, outcome
+	}
 
 	c.request = approval.Request{Client: caller.Client, Tool: toolName, Sentence: phrase.Sentence{Form: phrase.Run, Object: toolName}, Arguments: entry.Arguments}
 	switch {
@@ -525,6 +528,10 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 			message, _ := redact.String(err.Error())
 			entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "refused: "+message
 			return c, &Outcome{Message: "what this call needs to be stated could not be read in Home Assistant, so it was not decided"}
+		}
+		members, stopped := g.runContent(ctx, core, set, caller, facts, &c.verdict, entry)
+		if stopped != nil {
+			return c, stopped
 		}
 		// What was read is Home Assistant's text, an App's versions among
 		// it: the record keeps it redacted, the key binds it as read.
@@ -547,6 +554,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		} else {
 			c.request.Entities = names(ctx, core, action.Entities)
 		}
+		c.request.Entities = append(c.request.Entities, members...)
 	case tool.Tier != catalog.R0 && tool.Tier != catalog.R4:
 		entry.Decision, entry.Result = "undeclared_action", "refused"
 		return c, &Outcome{Message: "the tool does not declare what it does"}

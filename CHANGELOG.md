@@ -94,6 +94,19 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- Scenes are activated as what they set (ADR 0026, 0.79.0-dev): the
+  control tool `scene_turn_on`. The owner's rules decide the scene and
+  every entity it sets, read from Home Assistant at each call: one
+  entity the rules do not allow refuses the run. A scene that sets a
+  lock, an alarm panel, a garage, door or gate cover or a gas valve, or
+  one ha-airlock cannot read whole (a scene of another integration, one
+  that sets a script, an automation, another scene, a group or an entity
+  without a registry entry) waits for the owner's approval, which says
+  so, and is refused to a client of the remote profile. An approval
+  holds for the entities the scene set when it was given. Note: a rule
+  that allows `control` for all entities, an area or a label now also
+  matches the scenes there; each is still decided by what it sets.
+
 - Media players (ADR 0025, 0.78.0-dev): nine control tools,
   `media_player_turn_on`, `_turn_off`, `_media_play`, `_media_pause`,
   `_media_stop`, `_media_next_track`, `_media_previous_track`,

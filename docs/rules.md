@@ -176,6 +176,19 @@ under [What no rule opens](#what-no-rule-opens).
   only *everything* and an area selector naming it match, never a floor
   or a label selector. Where your rules would let the call go on, it is
   refused as `unresolved`.
+- Activating a scene (`scene_turn_on`, ADR 0026) is decided for the
+  scene, and then for every entity the scene sets, as Home Assistant
+  names them in the scene's state when the call comes: each for
+  `control`, as if the call named it. One your rules deny or do not
+  match, one Home Assistant does not know, and one no rule opens (below)
+  refuses the run; the client is not told which, the audit record is.
+  A scene that sets a lock, an alarm panel, a garage, door or gate cover
+  or a gas valve waits for your approval, and one ha-airlock cannot read
+  whole (a scene of another integration; one that sets a script, an
+  automation, another scene, a group or an entity without a registry
+  entry) waits too, and the approval says so. A client of the remote
+  profile is refused both. An approval holds while the scene sets the
+  same entities.
 - A dashboard is selected by a rule over *everything* only: no selector
   list reaches it. `dashboard_list` holds the dashboards such a rule lets
   the client read; a rule over a domain, an area or a label lets it read
