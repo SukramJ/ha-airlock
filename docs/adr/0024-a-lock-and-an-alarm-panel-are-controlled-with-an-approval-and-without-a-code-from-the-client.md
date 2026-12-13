@@ -239,9 +239,23 @@ decided on the page's interface):
   `entities_list`, carries no registry options and held no `1234`;
   that is no control of redaction, which the guards hold.
 
-Not measured: `lock_open` (the measuring session's permission check
-stopped the call; a registered lock with the feature and one without it
-are both on the test instance), what an integration does on disarm
+- **`lock_open`, measured 2026-12-13 with 0.78.0-dev served.** On
+  `lock.hausanschlussraum_turschloss_ne` (MQTT, registered, feature
+  `open`) the call waited under `allow` (state unchanged), approved and
+  repeated it ran: `lock.open` was sent and the state turned `unlocked`
+  about 9 s later, reported by the device over MQTT (no user in that
+  state's context); `lock_lock`, approved, returned it to `locked`. On
+  `lock.wohnzimmer_wandthermostat_wz` (no `open` feature) the approved
+  call was refused by Core (`service_validation_error`): `lock.open`
+  requires the feature (`components/lock/services.py:30`), and an entity
+  named without it raises `ServiceNotSupported`
+  (`helpers/service.py:780-789`, a `ServiceValidationError`,
+  `exceptions.py:442`; core `7cabde12812`). The approval asked for that
+  call read *Unlatch lock.wohnzimmer_wandthermostat_wz: the door opens*,
+  a sentence about a door the lock cannot open: the gate does not read
+  the feature before it asks.
+
+Not measured: what an integration does on disarm
 without a code (disarm ran with the default code set; without it, not
 tried), and whether a lock's `changed_by` names a person
 (both MQTT and demo report none).
