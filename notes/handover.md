@@ -3,6 +3,50 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — #289 measured on the test instance (0.81.3-dev)
+
+- **Done:** handover steps 1–4 of #289 measured served (ADR 0027
+  *Measured*, last block; ADR 0028 *Measured*, last paragraph): update
+  and delete of a script holding a code refused `content_refused`,
+  nothing parked, controls waited and were denied; `script_create` with
+  `effect.pin` refused, `effect.name` waited; the page's *Written to
+  Home Assistant* shows a code added later as `[redacted]` (headless,
+  EN and DE); `lock_open` without the feature records
+  `supported_features=0`, the control `=1`. `4711` in no record 585–609.
+- **Test instance left with:** App 0.81.3-dev; the four base rules
+  (`454b1481…`); `m30_*` scripts deleted; both locks `locked`. Five
+  registry items `script.m30_*` stay unacknowledged on the page.
+- **Observed, not judged:** every written item reads *not decided — the
+  client holds grants of different profiles* (the Claude Code client
+  holds a local and an older remote grant), and that reason stays
+  English on the German page. To read with Fable whether it is a
+  defect or intended.
+- **Next:** plan §10 "Out of scope" or the next slice. Fresh session.
+
+## 2026-12-13 — a code kept out of journal, undo and page; facts in `unsupported` (#289, 0.81.3-dev)
+
+- **Done:** plan §10's two low points (plan §10 has the as-built).
+  Fable's decision note (refuse in the gate, redact at the page) and
+  Fable's hunt of the first cut (one medium: a client's `effect.pin`
+  hidden from the approving owner; two lows) — all fixed in #289.
+  Merged, CI green.
+- **Decided by default:** the check takes `redact.CodeKeys` only, not
+  every sensitive key (line in `notes/decisions.md`).
+- **Not done:** the measurement on the test instance (App 0.81.3-dev):
+  1. a script written with the admin token holding `lock.unlock` with
+     `data.code`: `script_update` replacing `sequence` and
+     `script_delete` refused `content_refused`, nothing waits;
+     control: the same without the code waits;
+  2. `script_create` with `light.turn_on` and `data.effect.pin`
+     refused; control `effect.name` waits;
+  3. the page's written view of a script ha-airlock wrote, then given a
+     code by the admin token: shows `[redacted]` (headless page);
+  4. `lock_open` on a lock with `supported_features` 0: the record's
+     `facts` is `supported_features=0`.
+  Then clean up (`m30_*`), ADR 0027 *Measured* line, this hand-over.
+- **Next:** measure as above on branch `docs/code-before-measured`;
+  then plan §10's "Out of scope" or the next slice. Fresh session.
+
 ## 2026-12-13 — forwarding: switch-platform light, flux, wake_on_lan (#287, 0.81.2-dev)
 
 - **Done:** plan §10's first point. Fable read and swept Core; measured

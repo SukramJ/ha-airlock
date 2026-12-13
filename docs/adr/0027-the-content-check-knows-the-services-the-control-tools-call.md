@@ -230,3 +230,38 @@ Not measured served: the same calls before this change (0.80.0-dev is
 no longer installed); the guards hold that a step of the table was
 unread before. An automation calling a service of the table; the guards
 hold it with the script.
+
+**A code in the state before, and on the page** (decision 4 as
+amended), on the test instance with 0.81.3-dev served, 2026-12-13
+(Core 2026.12.0; scripts `m30_*` written with the admin token through
+the editor's endpoint; a rule allowing `control` on the entities below
+and one asking for `configure:script`; the four base rules restored at
+the end, hash `454b1481…`):
+
+- **Not changed, not deleted.** `script_update` of `script.m30_code`
+  (`lock.unlock` with `data.code` `"4711"`), replacing `sequence` with a
+  cover step, was refused *what Home Assistant holds of it already
+  cannot be written by ha-airlock*, record `content_refused`, *the state
+  before holds a code*; nothing parked. The same for
+  `script.m30_cov_code` (`cover.set_cover_position` with a code), so
+  the refusal is the code's and not the lock minimum's. `script_delete`
+  of either was refused `content_refused` at `sequence[0].data["code"]`.
+  The control: `script_update` of `script.m30_nocode` (the lock step
+  without the code) waited, the difference listing the cover for
+  `control`; `script_update` and `script_delete` of `script.m30_cov`
+  (the cover step without the code) each waited; all were denied.
+  (`script_delete` of `script.m30_nocode` is refused `lock_minimum`:
+  the deletion's state before names the lock.)
+- **Not created with a pin.** `script_create` with `light.turn_on` and
+  `data.effect.pin` was refused *it holds a code*, record
+  `content_refused`, *the state after holds a code*, the pin
+  `[redacted]` in the record's arguments; nothing parked. The control:
+  the same with `effect.name` waited.
+- **Not shown.** `script.m30_view`, written by `script_create`
+  (approved), was then given `data.code` `"4711"` with the admin token.
+  The page's *Written to Home Assistant* (headless, English and German)
+  shows the sequence *as written* without the key and *now* with
+  `"code":"[redacted]"`, flagged changed in `sequence`, an undo
+  refused. Home Assistant's `script/config` holds `"4711"` (the
+  control). `4711` is in none of the audit records 585 to 609, in no
+  change, approval or written item the page's interface returns.

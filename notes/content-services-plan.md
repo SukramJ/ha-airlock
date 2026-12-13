@@ -524,7 +524,7 @@ Test instance left with: App 0.81.1-dev; the four base rules (hash
   citation corrected; `wake_on_lan` kept listed against ADR 0025's
   television case (`notes/decisions.md`). Test instance cleaned (YAML
   restored, `m29_*` helpers and entries removed, four base rules).
-- *Low, fixed (0.81.3-dev).* A code in an update's state before was
+- *Low, fixed, measured (0.81.3-dev; ADR 0027 *Measured*).* A code in an update's state before was
   shown on the page's difference, kept in the journal and written back
   by the undo. Fable's decision note: refuse, not redact, in the gate
   (the journal must hold what the undo writes; a redacted journal would
@@ -547,7 +547,7 @@ Test instance left with: App 0.81.1-dev; the four base rules (hash
   `TestServedPageShowsNoCodeAndUndoWritesNone` (undo, order and page
   lines), `TestServedScriptOrAutomationWithACodeKeyIsNeitherWrittenNorDeleted`,
   `TestKeysReplacesOnlyTheNamedKeys`. ADR 0027 decision 4 amended.
-- *Low, fixed (0.81.3-dev).* The record of a call refused `unsupported`
+- *Low, fixed, measured (0.81.3-dev; ADR 0028 *Measured*).* The record of a call refused `unsupported`
   held no fact. The record now takes the facts as soon as they are read,
   before any check refuses on them; guard: the facts asserted in
   `TestServedLockOrPanelWithoutTheFeatureIsRefusedBeforeItAsks`, bite
