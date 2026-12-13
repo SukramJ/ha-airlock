@@ -458,3 +458,51 @@ that no service of the table but the lock's and the panel's takes a
 credential; every line number of a guard's bite that is in code not
 yet written. Not performable here: the comparison with ha-mcp; the
 count of the owner's scripts that become readable.
+
+## 8. As built
+
+- **PR 1** (#283, 0.81.0-dev, ADR 0027) as §4, measured in #284.
+- **PR 2** (#285, 0.81.1-dev, ADR 0028) as §4, with three shifts,
+  decided by default and recorded in `notes/decisions.md`: the refusal's
+  words are the page's catalogue (`stop.unsupported`, English and
+  German), as for every decision of the gate, not `internal/phrase`;
+  the record keeps the rules that let the call in; an absent or `null`
+  `supported_features` is 0, Core's None, not unresolved. The fact is
+  `catalog.Features`, the declaration `Tool.Requires`, the check one
+  line in the gate's preflight after the verdict. Four guards with bite
+  proofs as §4. Fable hunt: no defect; one low limit (`customize:`
+  overwrites the state's attribute; fails closed), stated in the ADR.
+  The same PR fixed a flaky test outside the slice:
+  `internal/hafiles`'s stand-in helper is written by a child process
+  (ETXTBSY under `-race`, 5 in 480 runs before, 0 in 480 after).
+- **PR 3** (this one): the notes.
+
+## 9. Measurement as performed
+
+Steps 1–5: ADR 0027 *Measured* (0.81.0-dev). Step 6: ADR 0028
+*Measured* (0.81.1-dev): `lock_open` on the lock without `open`
+refused `unsupported`, nothing parked; the control waited and opened
+once approved, and was locked again; the "before" is ADR 0024's
+measurement with 0.78.0-dev. The arm part is not performable: every
+panel on the test instance states all four modes. Step 7: headless,
+the waiting run of `script.m27_unlock` in English and German lists the
+lock with the rule that decided it (ADR 0027 *Measured*), and the audit
+log names the refusal of step 6 in German.
+
+Test instance left with: App 0.81.1-dev; the four base rules (hash
+`454b1481…`, as before); the `m27_*` scripts deleted; both locks
+`locked`.
+
+## 10. Open after the slice
+
+- *Medium, unverified* (from §4 "Open after PR 1"): a light of the
+  platform `switch` is not seen as forwarding. To read and measure on
+  the test instance, then a fix PR if it holds.
+- *Low* (from §4 "Open after PR 1"): a code in an update's state before
+  is shown on the page's difference and kept in the journal; candidate
+  fix: redact `code` there.
+- *Low*: the record of a call refused `unsupported` holds no fact; the
+  features read are bound into an approval only. Candidate: write the
+  facts into the record before the check.
+- Out of scope, with their place in §2: `select_source` in a script, a
+  script calling a script, the feature check for the other tools.
