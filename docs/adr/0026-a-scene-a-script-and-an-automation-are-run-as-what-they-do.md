@@ -288,3 +288,63 @@ and a rule denying `light.kitchen_lights`):
 
 Not measured served: a scene ha-airlock cannot read whole (another
 platform, a script or a group among its entities); the guards hold it.
+
+On the test instance with 0.80.0-dev served, 2026-12-13 (Core 2026.12.0;
+three scripts and two automations written through the editor's endpoint
+with the admin token, one script and one automation without an `id`
+added to `configuration.yaml` under `script m26yaml:` and
+`automation m26yaml:`; one rule per profile allowing `control` on them,
+`light.bed_light` and `light.ceiling_lights`, the rule *Read everything*
+for the local profile):
+
+- **A readable script runs.** `script.m26_plain` (`light.turn_on` on
+  `light.bed_light`) ran at once; the light turned on with ha-airlock's
+  user in the context, and the record's facts named the light as
+  controlled.
+- **A template waits and says why.** `script.m26_template` (the same
+  call with `brightness: "{{ 100 + 20 }}"`) returned *not run yet*, the
+  light unchanged. The record held `the script cannot be read whole:
+  sequence[0].data["brightness"]: a template is not accepted`; the
+  approval's sentence said ha-airlock cannot read everything it does and
+  listed only the script. Approved and repeated, it ran (brightness
+  120). The remote client was refused it (*not given what cannot be
+  read*, nothing parked) while the same client ran `script.m26_plain`
+  (the control).
+- **A script calling another waits.** `script.m26_calls`
+  (`action: script.m26_plain`, no target) waited, the record naming
+  `sequence[0]: a service call names the entities it acts on`; the light
+  stayed off.
+- **Changed content waits again.** `script.m26_calls` approved, then
+  rewritten to call `script.m26_template`: the content's hash in the
+  record went from `f437eb…` to `63dd39…` and the repeat returned *not
+  run yet*; nothing changed. The control is the template script above:
+  approved and repeated unchanged, it ran.
+- **A trigger keeps the conditions.** `automation_trigger` on
+  `automation.m26_false` (condition: `light.kitchen_lights` is
+  `unavailable`) was sent with `skip_condition: false`; the ceiling
+  light stayed off and Core's trace ended `failed_conditions` at
+  `condition/0/entity_id/0`. The control, `automation.m26_true` (the
+  same with the state `on` or `off`), turned the light on, trace
+  `finished` at `action/0`. Both records named the light as controlled
+  and the helper and the kitchen light as read.
+- **Switching.** `automation_turn_off` and `automation_turn_on` on
+  `automation.m26_true` turned it `off` and `on` again, ha-airlock's
+  user in the context.
+- **YAML without an `id` is refused.** `automation.m26_yaml` has no
+  entry in the entity registry and was refused `unregistered`. The
+  YAML script `script.m26_yaml` has a registry entry: it was read
+  whole and ran.
+
+`raw_config` as `script/config` and `automation/config` return it
+(measured, not read at Core's source): for an object written through
+the editor it is the object as written, key for key. For the YAML
+objects it is not the file's text: a step's `service:` came back as
+`action:`, placed after `entity_id`; the automation kept its old
+singular keys `trigger`, `platform`, `condition` and `action`. The
+check read the YAML script's shape; the YAML automation was refused
+before its content was read. Inferred, not measured: the binding hashes
+what Core returns, so an edit of the file that Core returns unchanged
+does not ask again.
+
+Not measured served: the approval page's screenshot of an unread
+script (plan §5 step 7); the sentence above is the one the page lists.
