@@ -3,6 +3,25 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — forwarding: switch-platform light, flux, wake_on_lan (#287, 0.81.2-dev)
+
+- **Done:** plan §10's first point. Fable read and swept Core; measured
+  before (each call acted on an undecided entity) and after (refused
+  `forwards`, control runs) on the test instance; fix in
+  `forwardingIntegrations` with a served guard and bite proof per
+  entry. Merged as #287.
+- **Decided by default:** the three listed per integration; WoL listed
+  despite ADR 0025's televisions (line in `notes/decisions.md`).
+- **Test instance left with:** App 0.81.2-dev, four base rules, no
+  `m29_*`; SSH App key `/tmp/claude-1000/s/009143257792/scratchpad/sshkey`
+  (user `hassio`, `sudo` for `/config`).
+- **Open, unverified (Fable sweep):** PluggableAction turn-on of
+  webostv, lg_netcast, philips_js, samsungtv, panasonic_viera is ADR
+  0025's accepted limit; forwarding by direct method calls or events
+  was not swept.
+- **Next:** plan §10: the redaction of `code` in a difference and the
+  journal; the facts in an `unsupported` record. Fresh session.
+
 ## 2026-12-13 — content services slice closed (ADR 0027, 0028; 0.81.1-dev)
 
 - **Done:** PR 2 (#285, ADR 0028): `lock_open` and the four arm tools
