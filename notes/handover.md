@@ -3,6 +3,26 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — R1 breadth slice closed (PR 5, docs only)
+
+- **Done:** plan §7–§10 (as built, measurement as performed, step 7,
+  open after the slice), `CONCEPT.md` §9 (measured and unverified of
+  the slice), step 7 measured headless (lock, unread script, scene
+  approvals; ADR 0024 and 0026 *Measured*). ADR 0026's scene line
+  corrected: the page names a deciding rule for the content's entities
+  only, not for the scene's own row.
+- **Test instance left with:** rules reset to the four base rules; the
+  step 7 scene deleted; the `m26_*` scripts and automations and the
+  `m26yaml` blocks of the previous entry still there.
+- **Not done:** the Fable read of the new notes text (summaries of the
+  ADRs' *Measured*, one citation of this repo's page code read by the
+  coordinator); auto-merge is refused by the session's permission
+  check, the owner merges #281 and this PR.
+- **Next:** the slice is done. Candidates (plan §10): the content check
+  learning the services of ADR 0009–0011 and ADR 0024–0026 (most
+  scripts wait until then), `lock_open` asking only for a lock with the
+  feature. Plan the next slice with Fable in a fresh session.
+
 ## 2026-12-13 — ADR 0026 scripts and automations measured (0.80.0-dev)
 
 - **Measured (plan §5 step 6, ADR 0026 *Measured*):** a readable script

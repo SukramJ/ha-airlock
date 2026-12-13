@@ -403,6 +403,27 @@ Assistant OS / Supervised).
   `homeassistant/components/websocket_api/commands.py:418-430` at
   `3f8160ce7ff`). What was measured for the control tools is in ADR 0005.
 
+**Measured — the R1 breadth slice on the test instance**, Core 2026.12.0,
+App 0.77.0-dev to 0.80.0-dev, 2026-12-12 and 2026-12-13; each result
+with its control is in the record named, the summary is in
+`notes/r1-breadth-plan.md` §8:
+
+- *Locks and alarm panels* ([ADR 0024](docs/adr/0024-a-lock-and-an-alarm-panel-are-controlled-with-an-approval-and-without-a-code-from-the-client.md) *Measured*): a lock waits under a
+  rule that allows it and runs once approved; the remote profile is
+  refused before an approval is parked; a code a client sends is
+  recorded redacted; a panel that needs a code runs only with the
+  default code stored in Home Assistant. Core's demo locks have no
+  unique id and are refused as unregistered.
+- *Media players* ([ADR 0025](docs/adr/0025-a-media-player-is-switched-played-and-set-to-a-volume-and-a-listed-source.md) *Measured*): a volume in whole percent arrives as
+  its hundredth; a source the player does not list is refused before
+  Core; a media player group is refused as forwarding.
+- *Runs* ([ADR 0026](docs/adr/0026-a-scene-a-script-and-an-automation-are-run-as-what-they-do.md) *Measured*): a scene, a script and an automation are decided
+  for every entity their running content names; one denied entity
+  refuses, a lock among them or content not read whole waits and is
+  refused remote, changed content asks again, and a trigger keeps the
+  automation's conditions. `raw_config` of a YAML object is the shape
+  Core migrated (`service:` returned as `action:`), not the file's text.
+
 **Unverified:**
 
 - How the logbook panel shows a dedicated user's entry to the owner. The
@@ -410,6 +431,12 @@ Assistant OS / Supervised).
   for an admin viewer; the panel itself was not looked at.
 - The payload of the notification-action event. The companion app builds
   it, and its source was not read.
+- From the R1 breadth slice, held by the stand-in's guards only: a
+  source a real player lists, a `universal` or grouped player, a scene
+  of another platform, a lock with `code_format`, what an integration
+  does on disarm without a stored code, and whether a lock's
+  `changed_by` names a person. Inferred: an edit of a YAML file that
+  Core returns unchanged in `raw_config` does not ask again.
 
 ## 10. Phases
 

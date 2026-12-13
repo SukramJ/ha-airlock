@@ -280,8 +280,10 @@ and a rule denying `light.kitchen_lights`):
 - **A lock waits, remote is refused.** `scene.m26_lock` was refused to
   the remote client (`remote_profile`, nothing parked) while the same
   client ran `scene.m26_allowed` (the control). Locally it waited; the
-  page listed the scene, the light and the lock with the rule that
-  allowed each; approved and repeated, it ran.
+  page listed the scene, the light and the lock, and the rule that
+  allowed each of the two members (the scene's own row names none:
+  the page names the rule for the content's entities only, as the
+  screenshot below shows); approved and repeated, it ran.
 - **Changed content waits again.** Approved once more, then rewritten
   to set `light.ceiling_lights` instead of `light.bed_light`: the repeat
   returned *not run yet* and nothing changed.
@@ -346,5 +348,13 @@ before its content was read. Inferred, not measured: the binding hashes
 what Core returns, so an edit of the file that Core returns unchanged
 does not ask again.
 
-Not measured served: the approval page's screenshot of an unread
-script (plan §5 step 7); the sentence above is the one the page lists.
+**The approval page** (plan §5 step 7), taken headless in English and
+German with 0.80.0-dev served, 2026-12-13, three calls waiting and none
+decided: `script.m26_template` reads *Run script.m26_template.
+ha-airlock cannot read everything it does: it may act on entities that
+are not listed below*, the script the only entity listed, the template
+named in the audit record and not on the page. A scene setting
+`light.bed_light` and the MQTT lock reads *Activate scene.m26_shot,
+which sets each entity listed below*, then lists the scene, the light
+and the lock with their states, and for the light and the lock the rule
+that decided each for `control`.
