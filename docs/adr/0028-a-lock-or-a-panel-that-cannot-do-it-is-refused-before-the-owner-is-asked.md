@@ -150,6 +150,12 @@ rules restored at the end):
 
 Not performable here: an arm mode a panel lacks. Every alarm panel on
 the test instance states 63, all four arm modes; the guards hold the
-arm tools. The record of a refusal holds no fact: the features read
-are bound into an approval, not written into the record of a call
-refused before it.
+arm tools.
+
+The facts of a refusal, with 0.81.3-dev served, 2026-12-13 (rule
+`m30-ctrl` allowing `control` on both locks): `lock_open` on
+`lock.wohnzimmer_wandthermostat_wz` refused `unsupported`, the record's
+`facts` `supported_features=0`, nothing parked. The control:
+`lock_open` on `lock.hausanschlussraum_turschloss_ne` waited, its record
+`supported_features=1`, and was denied; the lock stayed `locked`. With
+0.81.1-dev the record of the refusal held no fact.
