@@ -3,6 +3,26 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — content services PR 1 merged (#283, ADR 0027, 0.81.0-dev)
+
+- **Done:** the range check of the plan (plan §1 "Range check": Core
+  holds, three small shifts on this side); PR 1 as plan §4: table of
+  47 services (`internal/content/services.go`), data closed to the
+  tool's field, `exclude` refused, `code` read only by
+  `RunningScript`/`RunningAutomation` (`readRun`), refused in write and
+  read; ADR 0027; 8 guards with bite proofs. Squash-merged in #283
+  together with the plan (its title is the plan's).
+- **Fable hunt:** no defect in the diff. Two older findings in plan §4
+  "Open after PR 1": a code in an update's state before is shown to the
+  owner and journalled (stated as ADR 0027's limit; fix candidate:
+  redact `code` in a difference and the journal); a light of platform
+  `switch` is not seen as forwarding (medium, unverified; measure).
+- **Not done:** plan §5 steps 1–5 on the test instance (ADR 0027
+  *Measured*).
+- **Next:** measure PR 1 (§5 steps 1–5), then PR 2 (ADR 0028,
+  0.81.1-dev). The switch-platform light: read and measure, then a fix
+  PR if it holds. Fresh session.
+
 ## 2026-12-13 — content services slice planned (Fable)
 
 - **Done:** `notes/content-services-plan.md` (Fable, Core read at
