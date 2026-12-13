@@ -8,8 +8,8 @@ import "testing"
 // The integrations whose switch or light acts on entities the owner named
 // in YAML are stopped as forwarding: a light of the platform switch
 // switches the switch it wraps (components/switch/light.py:73-92), flux
-// calls light.turn_on on its lights, at once and then on a timer
-// (components/flux/switch.py:247-260, :272), and a Wake on LAN switch
+// calls light.turn_on on those of its lights that are on, at once and then
+// on a timer (components/flux/switch.py:98-132, :252-259), and a Wake on LAN switch
 // runs the owner's turn_off script (components/wake_on_lan/switch.py:135-138
 // @7cabde12812).
 func TestServedSwitchLightsFluxAndWakeOnLanAreRefusedAsForwarding(t *testing.T) {
