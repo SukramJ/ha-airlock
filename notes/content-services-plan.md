@@ -143,6 +143,40 @@ not exist), so the comparison with it is not performable (§6).
 - How many of an owner's scripts become readable. No count was made;
   the owner's instance was not read.
 
+### Range check (Opus, 2026-12-13, core `7cabde12812`, ha-airlock `fcf2888`)
+
+Every range of this section read for the file, the lines and the
+construct named. `internal/` is unchanged between `22a4649` and
+`fcf2888`.
+
+- **Core: every range holds.** Each service table row, the schema
+  helpers, `exclude`, the merge, the default codes, the feature
+  constants and `ServiceNotSupported`.
+- **One precision on the merge.** `helpers/service.py:329-353` builds
+  `service_data` and the target apart; Core joins them in
+  `async_call`, the target winning: `service_data.update(target)`
+  (`core.py:2995-2996`), called from `helpers/script.py:1296-1328`.
+  `exclude` in `data` therefore reaches the call wherever the target
+  holds none.
+- **`cv.string` takes a number**, read now
+  (`helpers/config_validation.py:691-706`: anything but `None`, a list
+  or a dict becomes `str(value)`). The inferred item above stands as
+  to `raw_config`'s shape; the check treats a `code` of any JSON type
+  alike.
+- **ha-airlock, three shifts.** The refusal of a denied member is
+  `internal/gate/run.go:272-274`, not `:271-275`; `catalog.Fact` and
+  its constants are `internal/catalog/catalog.go:596-629`, not
+  `:600-628`; `gate.go:826` is `subjectFloor`'s head, its guarded case
+  is `:843`. The rest holds, the count of 48 control pairs included.
+- **Further required features, not cited above:** `cover.open_cover`,
+  `close_cover`, `set_cover_position`, `stop_cover`, the four valve
+  services, `climate.turn_on`/`turn_off`/`set_temperature`/
+  `set_humidity`, `fan.turn_on`/`turn_off`/`set_percentage` and
+  `media_player.volume_set` each require a feature too
+  (`components/cover/services.py:21-49`, `valve/services.py:20-47`,
+  `climate/services.py:188-235`, `fan/services.py:18-31`, `:70-79`,
+  `media_player/services.py:168-182`). D8 keeps them out of ADR 0028.
+
 ## 2. Recommended slice
 
 Both candidates, in two records and three pull requests. They do not
@@ -329,6 +363,21 @@ not an agent's. Each PR updates the CHANGELOG and bumps `config.yaml`.
 - §5 as performed, ADR 0027 and 0028 *Measured*, `CONCEPT.md` §9, this
   plan's "as built", `notes/handover.md`, the lines of
   `notes/decisions.md` (D1 to D12, one each).
+
+**Open after PR 1 (Fable hunt, 2026-12-13; both before this slice, not in its diff):**
+
+- *Low.* An update of a script or automation whose stored state holds a
+  lock's `code` shows it in the approval's difference on the page and
+  keeps it in `changes.json` (the state before is not checked,
+  `internal/gate/gate.go:1332-1338`; `redact` covers arguments only).
+  The client never sees it. Stated as ADR 0027's limit; a redaction of
+  `code` in a difference and the journal is the candidate fix.
+- *Medium, unverified.* A light of the platform `switch` (YAML
+  `light: platform: switch`, `components/switch/light.py:45-53`,
+  `:75-81` @7cabde12812) is not in the forwarding integrations
+  (`internal/resolve/resolve.go:420`, `:427-434`): `light.turn_on`
+  would switch the wrapped switch, which no rule decided. To read and
+  measure on the test instance before a fix.
 
 ## 5. Measurement plan (172.18.4.36)
 
