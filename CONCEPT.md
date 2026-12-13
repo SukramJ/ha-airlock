@@ -423,6 +423,15 @@ with its control is in the record named, the summary is in
   refused remote, changed content asks again, and a trigger keeps the
   automation's conditions. `raw_config` of a YAML object is the shape
   Core migrated (`service:` returned as `action:`), not the file's text.
+- *Content services* ([ADR 0027](docs/adr/0027-the-content-check-knows-the-services-the-control-tools-call.md) *Measured*): a script that sets a cover's
+  position runs by the rules, with a key the tool does not send it
+  waits unread; a script that unlocks waits with the lock named on the
+  page, and is refused remote with nothing parked; a code in a script
+  arms the panel and is in no record, approval or answer; a write
+  naming a lock is refused; a source in a script waits.
+- *Features* ([ADR 0028](docs/adr/0028-a-lock-or-a-panel-that-cannot-do-it-is-refused-before-the-owner-is-asked.md) *Measured*): `lock_open` on a lock without the
+  feature is refused `unsupported` with no approval; on a lock with it
+  the call waits and opens once approved.
 
 **Unverified:**
 
@@ -437,6 +446,10 @@ with its control is in the record named, the summary is in
   does on disarm without a stored code, and whether a lock's
   `changed_by` names a person. Inferred: an edit of a YAML file that
   Core returns unchanged in `raw_config` does not ask again.
+- From the content services slice, held by the guards only: an
+  automation calling a service of the table; an arm mode a panel lacks
+  (every panel on the test instance states all four); a `customize:`
+  entry that changes `supported_features` (ADR 0028, the right cut).
 
 ## 10. Phases
 

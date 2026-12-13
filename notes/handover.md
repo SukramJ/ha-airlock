@@ -3,6 +3,26 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — content services slice closed (ADR 0027, 0028; 0.81.1-dev)
+
+- **Done:** PR 2 (#285, ADR 0028): `lock_open` and the four arm tools
+  read `supported_features` and refuse `unsupported` after the verdict,
+  before the approval; four guards with bite proofs; plus a fix of the
+  flaky `internal/hafiles` helper test (ETXTBSY). Measured served (plan
+  §5 steps 6–7, ADR 0028 *Measured*, step 7 in ADR 0027 *Measured*).
+  PR 3: plan §8–§10, `CONCEPT.md` §9.
+- **Decided by default:** the refusal's words in the page catalogue,
+  the record keeps the rules, an absent attribute is 0 (one line in
+  `notes/decisions.md`).
+- **Test instance left with:** App 0.81.1-dev; the four base rules;
+  the `m27_*` scripts deleted; locks `locked`.
+- **Not performable:** an arm mode a panel lacks (every panel states
+  63).
+- **Next:** plan §10: the switch-platform light (read with Fable,
+  measure, fix PR if it holds); the redaction of `code` in a
+  difference and the journal; the facts in an `unsupported` record.
+  Fresh session.
+
 ## 2026-12-13 — content services PR 1 measured (0.81.0-dev)
 
 - **Measured (plan §5 steps 1–5, ADR 0027 *Measured*):** a cover script

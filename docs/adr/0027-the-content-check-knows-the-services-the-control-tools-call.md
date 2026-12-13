@@ -206,6 +206,14 @@ restored at the end):
   (`volume_set` 0.3) on the same player ran by the rules and the volume
   went from 0.15 to 0.3 (the control).
 
+- **The page** (plan §5 step 7, 0.81.1-dev, headless): the waiting run
+  of `script.m27_unlock` reads *Run script.m27_unlock, which acts on or
+  reads the entities listed below* (German *script.m27_unlock
+  ausführen; es wirkt auf die unten aufgeführten Entitäten oder liest
+  sie*), lists `lock.wohnzimmer_wandthermostat_wz` with its name and
+  state, and *Decided by: to switch it: m28-locks*: the lock named, not
+  the unread form.
+
 Not measured served: the same calls before this change (0.80.0-dev is
 no longer installed); the guards hold that a step of the table was
 unread before. An automation calling a service of the table; the guards

@@ -123,3 +123,33 @@ Core tests the entity's own property (`helpers/service.py:781-785`).
 A customization that removes the bit makes ha-airlock refuse a call Core
 would run (it fails closed); one that adds it leaves the call asked for
 and refused by Core, as before this record.
+
+## Measured
+
+On the test instance with 0.81.1-dev served, 2026-12-13 (Core
+2026.12.0; a rule `m28-locks` for every local client allowing `control`
+on the two MQTT locks below and `script.m27_unlock`; the four base
+rules restored at the end):
+
+- **Without the feature, refused before it asks.** `lock_open` on
+  `lock.wohnzimmer_wandthermostat_wz` (`supported_features` 0) answered
+  *the entity does not state the feature this service needs in Home
+  Assistant, so the call was not made*; no approval was parked, the
+  record reads `unsupported` by `m28-locks`, the lock stayed `locked`.
+  Before this record the same call parked an approval and Core refused
+  it once approved (ADR 0024, *Measured*, 0.78.0-dev).
+- **With the feature, asked as before (the control).** `lock_open` on
+  `lock.hausanschlussraum_turschloss_ne` (`supported_features` 1)
+  waited, *Unlatch lock.hausanschlussraum_turschloss_ne: the door
+  opens*, the record bound to `supported_features=1`; approved and
+  repeated, `lock.open` was sent and the state turned `unlocked`.
+  `lock_lock`, approved, returned it to `locked`.
+- **The page.** The audit log in German names the refusal *die Entität
+  nennt die Funktion nicht, die der Dienst braucht, Home Assistant
+  würde ihn ablehnen* (headless).
+
+Not performable here: an arm mode a panel lacks. Every alarm panel on
+the test instance states 63, all four arm modes; the guards hold the
+arm tools. The record of a refusal holds no fact: the features read
+are bound into an approval, not written into the record of a call
+refused before it.
