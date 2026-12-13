@@ -1019,6 +1019,13 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- `lock_open` and the four arm tools no longer ask the owner to approve
+  a call Home Assistant will refuse (ADR 0028, 0.81.1-dev): they read
+  the entity's `supported_features` and refuse a lock that cannot be
+  opened, or a panel without the arm mode, as `unsupported` after the
+  rules let the call in and before it waits. A client the rules refuse
+  is told nothing of the features. An entity with no state is now
+  `unresolved` for these tools.
 - A listed read that names what is missing (`states_get`,
   `update_release_notes`) returned `"missing": null` instead of an empty
   list when nothing was missing (0.62.1-dev).

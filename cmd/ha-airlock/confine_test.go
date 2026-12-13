@@ -347,8 +347,11 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.CoreResults["script/config"] = `{"config":{}}`
 			r.home.CoreResults["automation/config"] = `{"config":{}}`
 			// The source list media_player_select_source is checked against,
-			// and the scene scene_turn_on runs.
+			// the features lock_open and the arm tools require, and the
+			// scene scene_turn_on runs.
 			r.home.CoreResults["get_states"] = `[{"entity_id":"media_player.guests","state":"on","attributes":{"source_list":["TV"]}},` +
+				`{"entity_id":"lock.guests","state":"locked","attributes":{"supported_features":1}},` +
+				`{"entity_id":"alarm_control_panel.guests","state":"disarmed","attributes":{"supported_features":63}},` +
 				`{"entity_id":"scene.guests","state":"2026-12-13T08:00:00+00:00","attributes":{"entity_id":[]}}]`
 			if at == atSystem || at == atRead {
 				// The App the App actions and app_log_read name, with the

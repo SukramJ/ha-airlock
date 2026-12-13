@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-13 | content services | ADR 0028 as built: the refusal's words are the page's catalogue (`stop.unsupported`, en and de) as for every gate decision, not `internal/phrase`; the record keeps the rules that let the call in; an absent or null `supported_features` is 0 (Core's None), not unresolved | by default (recommendation) | [content-services-plan §4](./content-services-plan.md) |
 | 2026-12-13 | content services | D12: new citations in `script.go` carry `@7cabde12812`; the file header says which lines are at `cb180946f06` | by default (recommendation) | [content-services-plan §3](./content-services-plan.md) |
 | 2026-12-13 | content services | D11: two new records, ADR 0027 and ADR 0028; landed ADRs not edited | by default (recommendation) | [content-services-plan §3](./content-services-plan.md) |
 | 2026-12-13 | content services | D10: an unsupported feature is refused with a fixed sentence and decision `unsupported`, after the rules' verdict | by default (recommendation) | [content-services-plan §3](./content-services-plan.md) |
