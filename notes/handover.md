@@ -3,6 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — R1 breadth PR 4 built (#280, 0.80.0-dev)
+
+- **Built:** ADR 0026 decisions 9–13 — `script_turn_on`,
+  `automation_trigger` (`skip_condition: false`), `automation_turn_on`,
+  `automation_turn_off`; the gate reads `script/config` /
+  `automation/config` (`readRun`, `internal/gate/run.go`), decides
+  control members and read entities, binds the SHA-256 of `raw_config`;
+  `content.RunningAutomation` passes the text `id`; the forecast reads
+  both commands; the in-force view marks run cells `by_content`.
+- **Fable's medium taken test-first:** a Never-list service anywhere in
+  the configuration (template text included) refuses `never_service`;
+  before, it waited as unread and ran once approved.
+- **Decided by default:** seven lines in `notes/decisions.md`.
+- **Not done:** auto-merge of #280 was refused by the session's
+  permission check; the owner merges. CI green.
+- **Next:** after the merge, plan §5 step 6 on the test instance (a
+  readable script runs, a template waits, a script calling another
+  waits, an automation with a false condition triggered does nothing,
+  control with a true one acts; `raw_config` of a UI and a YAML object
+  recorded) → ADR 0026 *Measured*. Then PR 5 (plan §5 close-out,
+  `CONCEPT.md` §9). Fresh session.
+
 ## 2026-12-13 — R1 breadth PR 3 merged and measured (0.79.0-dev)
 
 - **Measured:** `lock_open` (ADR 0024 *Measured*, #277): waits, runs,
