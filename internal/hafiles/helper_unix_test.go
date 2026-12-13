@@ -8,19 +8,27 @@ package hafiles_test
 import (
 	"context"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/hafiles"
 )
 
-// helperScript writes a shell script that stands in for the helper.
+// helperScript writes a shell script that stands in for the helper. A
+// child process writes it, never this one: a file this process holds open
+// for writing is inherited by every process a parallel test forks until
+// that one execs, and running the script then fails with ETXTBSY, which
+// the server rightly refuses as a search that failed.
 func helperScript(t *testing.T, body string) string {
 	t.Helper()
 	p := filepath.Join(t.TempDir(), "helper")
-	if err := os.WriteFile(p, []byte("#!/bin/sh\n"+body+"\n"), 0o755); err != nil {
-		t.Fatal(err)
+	cmd := exec.CommandContext(t.Context(), "/bin/sh", "-c", `cat > "$0" && chmod 755 "$0"`, p)
+	cmd.Stdin = strings.NewReader("#!/bin/sh\n" + body + "\n")
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("write the helper: %v: %s", err, out)
 	}
 	return p
 }
