@@ -321,6 +321,30 @@ func decodeObject(args json.RawMessage) (map[string]json.RawMessage, error) {
 	return out, nil
 }
 
+// The features a lock's or an alarm panel's service requires, as Core
+// declares them: LockEntityFeature.OPEN (components/lock/const.py:39-42,
+// services.py:30) and AlarmControlPanelEntityFeature's arm modes
+// (components/alarm_control_panel/const.py:52-60, services.py:37-55
+// @7cabde12812). Locking, unlocking and disarming require none.
+const (
+	lockOpen    = 1
+	armHome     = 1
+	armAway     = 2
+	armNight    = 4
+	armVacation = 32
+)
+
+// requiring declares that the tool's service runs only on an entity that
+// states the feature: the gate reads the entity's features and refuses a
+// call whose entity lacks it before the owner is asked (ADR 0028). Each
+// such tool always waits for the owner, who would otherwise approve a
+// call Core refuses.
+func requiring(t Tool, feature int) Tool {
+	t.Reads, t.Requires = Features, feature
+	t.Description += " Home Assistant runs it only on an entity that states the feature it needs; a call on one that does not is refused before the owner is asked."
+	return t
+}
+
 // entityService declares one tool that calls one fixed service of one fixed
 // domain on one entity of that domain. Domain and service are constants of
 // the declaration: the client chooses the entity and nothing else.
@@ -521,12 +545,12 @@ func controlTools() []Tool {
 		// alarm_arm_custom_bypass are not offered.
 		entityService("lock", "lock", "Lock a lock", phrase.Lock),
 		entityService("lock", "unlock", "Unlock a lock", phrase.Unlock),
-		entityService("lock", "open", "Unlatch a lock, which opens the door", phrase.Unlatch),
+		requiring(entityService("lock", "open", "Unlatch a lock, which opens the door", phrase.Unlatch), lockOpen),
 		entityService("alarm_control_panel", "alarm_disarm", "Disarm an alarm panel", phrase.Disarm),
-		entityService("alarm_control_panel", "alarm_arm_home", "Arm an alarm panel for home", phrase.ArmHome),
-		entityService("alarm_control_panel", "alarm_arm_away", "Arm an alarm panel for away", phrase.ArmAway),
-		entityService("alarm_control_panel", "alarm_arm_night", "Arm an alarm panel for the night", phrase.ArmNight),
-		entityService("alarm_control_panel", "alarm_arm_vacation", "Arm an alarm panel for vacation", phrase.ArmVacation),
+		requiring(entityService("alarm_control_panel", "alarm_arm_home", "Arm an alarm panel for home", phrase.ArmHome), armHome),
+		requiring(entityService("alarm_control_panel", "alarm_arm_away", "Arm an alarm panel for away", phrase.ArmAway), armAway),
+		requiring(entityService("alarm_control_panel", "alarm_arm_night", "Arm an alarm panel for the night", phrase.ArmNight), armNight),
+		requiring(entityService("alarm_control_panel", "alarm_arm_vacation", "Arm an alarm panel for vacation", phrase.ArmVacation), armVacation),
 		// The services and their fields: components/media_player/services.py:96-161,
 		// :168-182, :223-228 @7cabde12812 (ADR 0025). Each needs its
 		// feature, which Core checks. No toggle and no volume step: the

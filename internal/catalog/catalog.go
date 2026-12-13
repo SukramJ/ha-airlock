@@ -13,6 +13,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strconv"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/hafiles"
@@ -209,6 +210,12 @@ type Tool struct {
 	// arguments: the gate reads it at every call, before the action is
 	// stated, and binds an approval to it (ADR 0011). Zero is nothing.
 	Reads Fact
+	// Requires is the feature the decided entity must state in its
+	// supported_features for Core to run the tool's service: a bit of the
+	// domain's entity features, which the tool Reads (Features). The gate
+	// refuses a call whose entity lacks it after the rules let it in and
+	// before it waits for the owner (ADR 0028). Zero is none.
+	Requires int
 	// Kind is the kind of configuration a tool of tier R2 changes, and
 	// Plan what one call would change. Every tool of R2 has both and
 	// neither Act nor Handler: it changes something only through its plan.
@@ -626,6 +633,14 @@ const (
 	// them and to the configuration as read, so that content changed after
 	// the approval is asked for again (decision 5).
 	RunContent
+	// Features is the decided entity's supported_features, read from its
+	// state. Core runs a service that names a required feature only on an
+	// entity that states it, and refuses the call otherwise; an entity
+	// that states none has None, which Core refuses alike
+	// (helpers/service.py:779-789, helpers/entity.py:1212-1213
+	// @7cabde12812). A tool that Requires a feature reads it, so that the
+	// owner is never asked for a call Core will refuse (ADR 0028).
+	Features
 )
 
 // String names the fact as docs/tools.md lists it.
@@ -641,6 +656,8 @@ func (f Fact) String() string {
 	case RunContent:
 		return "the platform and the content of the scene, script or automation (websocket: config/entity_registry/get, " +
 			"get_states for a scene, script/config or automation/config)"
+	case Features:
+		return "the supported features of the entity (websocket: get_states)"
 	}
 	return ""
 }
@@ -656,6 +673,9 @@ type Facts struct {
 	Sources []string
 	// Content is set where the tool Reads the RunContent.
 	Content *ContentFact
+	// Features is set where the tool Reads the Features: the entity's
+	// supported features, 0 where it states none.
+	Features *int
 }
 
 // ContentFact is what a run does as the gate read it for one call.
@@ -723,6 +743,8 @@ func (f Facts) Binding() string {
 		c := f.Content
 		raw, _ := json.Marshal([]any{c.Entity, c.Platform, c.Members, c.Reads, c.Unread, c.Hash})
 		return "content=" + string(raw)
+	case f.Features != nil:
+		return "supported_features=" + strconv.Itoa(*f.Features)
 	}
 	return ""
 }

@@ -267,6 +267,10 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 			// The source list media_player_select_source is checked against.
 			attributes = `{"source_list":["TV"]}`
 		}
+		if domain == "lock" || domain == "alarm_control_panel" {
+			// Every feature lock_open and the arm tools require (ADR 0028).
+			attributes = `{"supported_features":63}`
+		}
 		states = append(states, `{"entity_id":"`+id+`","state":"on","attributes":`+attributes+`}`)
 	}
 	helpers := map[string]map[string]string{}

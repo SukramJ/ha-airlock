@@ -82,6 +82,16 @@ func readFacts(ctx context.Context, core catalog.Core, reads catalog.Fact, named
 		}
 		facts.Content = content
 		return facts, nil
+	case catalog.Features:
+		if len(named) != 1 {
+			return facts, fmt.Errorf("the features are read about one entity, not %d", len(named))
+		}
+		features, err := readFeatures(ctx, core, named[0])
+		if err != nil {
+			return facts, fmt.Errorf("read the features of %s: %w", named[0], err)
+		}
+		facts.Features = &features
+		return facts, nil
 	}
 	return facts, fmt.Errorf("the tool reads a fact the gate does not know: %d", reads)
 }
@@ -182,4 +192,36 @@ func readSources(ctx context.Context, core catalog.Core, id string) ([]string, e
 		return sources, nil
 	}
 	return nil, errors.New("no state of it in Home Assistant")
+}
+
+// readFeatures reads the supported features an entity states in its
+// state's attribute supported_features. Core writes the attribute only
+// where the entity has features other than None
+// (helpers/entity.py:1212-1213 @7cabde12812), and refuses a service that
+// requires a feature on an entity with None (helpers/service.py:780-789):
+// an absent attribute, or null, is 0. An entity Home Assistant holds no
+// state of, and an attribute that is not a whole number, is an error.
+func readFeatures(ctx context.Context, core catalog.Core, id string) (int, error) {
+	var states []struct {
+		EntityID   string                     `json:"entity_id"`
+		Attributes map[string]json.RawMessage `json:"attributes"`
+	}
+	if err := core.Call(ctx, "get_states", nil, &states); err != nil {
+		return 0, err
+	}
+	for _, s := range states {
+		if s.EntityID != id {
+			continue
+		}
+		raw, ok := s.Attributes["supported_features"]
+		if !ok || string(raw) == "null" {
+			return 0, nil
+		}
+		var features int
+		if err := json.Unmarshal(raw, &features); err != nil || features < 0 {
+			return 0, errors.New("its supported features are not a whole number")
+		}
+		return features, nil
+	}
+	return 0, errors.New("no state of it in Home Assistant")
 }

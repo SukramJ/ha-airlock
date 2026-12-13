@@ -488,11 +488,15 @@ func TestTemperatureIsStatedInTheUnitTheGateRead(t *testing.T) {
 	}
 	// No other tool makes the gate read anything, but update_install the
 	// update entity (ADR 0019, decision 9), select_source the source
-	// list (ADR 0025, decision 3) and the runs what they do (ADR 0026).
+	// list (ADR 0025, decision 3), the runs what they do (ADR 0026) and
+	// lock_open and the arm tools the entity's features (ADR 0028).
 	reads := map[string]catalog.Fact{
 		tool.Name: catalog.TemperatureUnit, "update_install": catalog.Update, "media_player_select_source": catalog.SourceList,
 		"scene_turn_on": catalog.RunContent, "script_turn_on": catalog.RunContent, "automation_trigger": catalog.RunContent,
 		"automation_turn_on": catalog.RunContent, "automation_turn_off": catalog.RunContent,
+		"lock_open": catalog.Features, "alarm_control_panel_alarm_arm_home": catalog.Features,
+		"alarm_control_panel_alarm_arm_away": catalog.Features, "alarm_control_panel_alarm_arm_night": catalog.Features,
+		"alarm_control_panel_alarm_arm_vacation": catalog.Features,
 	}
 	for _, other := range catalog.All() {
 		if other.Reads != reads[other.Name] {
@@ -645,6 +649,27 @@ func TestEveryToolOfAnIndirectDomainReadsItsContent(t *testing.T) {
 	for _, domain := range []string{"scene", "script", "automation"} {
 		if !taken[domain] {
 			t.Errorf("no tool controls an entity of %s: %v", domain, taken)
+		}
+	}
+}
+
+// The features lock_open and the arm tools require are Core's
+// (components/lock/const.py:39-42, components/alarm_control_panel/const.py:52-60,
+// lock/services.py:30, alarm_control_panel/services.py:37-55 @7cabde12812),
+// each tool that requires one Reads the entity's features, and no other
+// tool requires one (ADR 0028).
+func TestRequiredFeaturesAreCores(t *testing.T) {
+	t.Parallel()
+	want := map[string]int{
+		"lock_open": 1, "alarm_control_panel_alarm_arm_home": 1, "alarm_control_panel_alarm_arm_away": 2,
+		"alarm_control_panel_alarm_arm_night": 4, "alarm_control_panel_alarm_arm_vacation": 32,
+	}
+	for _, tool := range catalog.All() {
+		if tool.Requires != want[tool.Name] {
+			t.Errorf("%s requires %d, want %d", tool.Name, tool.Requires, want[tool.Name])
+		}
+		if (tool.Requires != 0) != (tool.Reads == catalog.Features) {
+			t.Errorf("%s requires %d and reads %v", tool.Name, tool.Requires, tool.Reads)
 		}
 	}
 }

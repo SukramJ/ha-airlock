@@ -529,6 +529,14 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 			entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "refused: "+message
 			return c, &Outcome{Message: "what this call needs to be stated could not be read in Home Assistant, so it was not decided"}
 		}
+		// A service Core runs only on an entity with a feature is refused
+		// here where the entity lacks it, so that the owner is never asked
+		// for a call Core would refuse. It comes after the verdict: a
+		// client the rules refuse learns nothing of the entity (ADR 0028).
+		if tool.Requires != 0 && (facts.Features == nil || *facts.Features&tool.Requires != tool.Requires) {
+			entry.Decision, entry.Result = "unsupported", "refused: the entity does not state the feature the service needs"
+			return c, &Outcome{Message: "the entity does not state the feature this service needs in Home Assistant, so the call was not made"}
+		}
 		members, stopped := g.runContent(ctx, core, set, caller, facts, &c.verdict, entry)
 		if stopped != nil {
 			return c, stopped

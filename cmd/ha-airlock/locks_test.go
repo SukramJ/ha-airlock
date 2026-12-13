@@ -47,6 +47,11 @@ func service(tool string) string {
 
 const locksAndPanels = `{"domains":["lock","alarm_control_panel"]}`
 
+// everyFeature are the states of the lock and the panel with every
+// feature their services require (ADR 0028).
+const everyFeature = `[{"entity_id":"lock.front_door","state":"locked","attributes":{"supported_features":1}},` +
+	`{"entity_id":"alarm_control_panel.house","state":"disarmed","attributes":{"supported_features":63}}]`
+
 // Every lock and alarm panel tool waits for the owner under a rule that
 // allows control, and sends nothing until then (ADR 0024, decision 2): the
 // lock minimum raises allow to ask. On the server as main builds it, the
@@ -59,7 +64,7 @@ func TestServedLockAndAlarmToolsWaitUnderARuleThatAllows(t *testing.T) {
 		t.Run(c.tool, func(t *testing.T) {
 			t.Parallel()
 			r := startServer(t, `{"public_url":"`+publicURL+`"}`)
-			r.put(map[string]string{"config/entity_registry/get": lockEntry("demo")})
+			r.put(map[string]string{"config/entity_registry/get": lockEntry("demo"), "get_states": everyFeature})
 			r.setRules(t, readEverything, rule("locks", `{"profile":"local"}`, locksAndPanels, "control", "allow"))
 			accessToken := r.authorize(t, "local")
 			args := map[string]any{"entity_id": c.entity}
@@ -101,7 +106,7 @@ func TestServedRemoteClientIsRefusedLockAndAlarm(t *testing.T) {
 		t.Run(c.tool, func(t *testing.T) {
 			t.Parallel()
 			r := startServer(t, `{"public_url":"`+publicURL+`"}`)
-			r.put(map[string]string{"config/entity_registry/get": lockEntry("demo")})
+			r.put(map[string]string{"config/entity_registry/get": lockEntry("demo"), "get_states": everyFeature})
 			r.setRules(t, readEverything, readEverythingRemote,
 				rule("locks-local", `{"profile":"local"}`, locksAndPanels, "control", "allow"),
 				rule("locks-remote", `{"profile":"remote"}`, locksAndPanels, "control", "allow"))
