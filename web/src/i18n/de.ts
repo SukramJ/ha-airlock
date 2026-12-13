@@ -125,6 +125,7 @@ export const de: Record<keyof typeof en, string> = {
 
   "cell.no_rule": "keine Regel",
   "cell.raised": "verschärft",
+  "cell.by_content": "und beim Aufruf nach dem, was es tut",
   "cell.stop": "Stopp: {stop}",
 
   "audit.broken.title": "Das Audit-Protokoll ist nicht intakt.",
@@ -531,6 +532,7 @@ export const de: Record<keyof typeof en, string> = {
   "stop.too_large": "die Änderung ist zu groß, um sie dem Besitzer vorzulegen",
   "stop.rule_label": "die Änderung betrifft ein Label, das die Regeln des Besitzers nennen, oder ein solches Label lässt sich nicht prüfen",
   "stop.content_unchecked": "ha-airlock kann nicht lesen, was diese Konfiguration tun würde",
+  "stop.never_service": "es ruft einen Dienst auf, den ha-airlock nie aufruft, was auch immer die Regeln sagen",
   "stop.content_refused": "die Konfiguration enthält etwas, das ha-airlock nicht schreibt",
   "stop.lock_minimum": "die Konfiguration nennt ein Schloss, eine Alarmanlage ein Garagen-, Tür- oder Tor-Cover oder ein Gasventil",
   "stop.unknown_entity": "die Konfiguration nennt eine Entität, die Home Assistant nicht kennt",

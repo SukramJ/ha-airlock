@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
@@ -69,11 +70,15 @@ func readFacts(ctx context.Context, core catalog.Core, reads catalog.Fact, named
 		return facts, nil
 	case catalog.RunContent:
 		if len(named) != 1 {
-			return facts, fmt.Errorf("what a scene sets is read about one scene, not %d", len(named))
+			return facts, fmt.Errorf("what a run does is read about one entity, not %d", len(named))
 		}
-		content, err := readScene(ctx, core, named[0])
+		read := readRun
+		if domain, _, _ := strings.Cut(named[0], "."); domain == "scene" {
+			read = readScene
+		}
+		content, err := read(ctx, core, named[0])
 		if err != nil {
-			return facts, fmt.Errorf("read what %s sets: %w", named[0], err)
+			return facts, fmt.Errorf("read what %s does: %w", named[0], err)
 		}
 		facts.Content = content
 		return facts, nil

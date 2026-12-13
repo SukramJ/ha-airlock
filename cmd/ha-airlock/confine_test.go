@@ -24,11 +24,12 @@ type stage string
 
 const (
 	atHandler stage = "handler"
-	// atRead is the handler of a read and atSystem that of a system
-	// action, each driven apart from the other handlers so that one
-	// client's allowance of calls covers each.
+	// atRead is the handler of a read, atSystem that of a system action
+	// and atRun that of a run, each driven apart from the other handlers
+	// so that one client's allowance of calls covers each.
 	atRead   stage = "read handler"
 	atSystem stage = "system handler"
+	atRun    stage = "run handler"
 	atPlan   stage = "plan"
 	// atFiles is the handler of a read of files, which reaches the
 	// configuration folder and no Core.
@@ -96,7 +97,7 @@ func sneaking(at stage) []catalog.Tool {
 	tools := catalog.All()
 	for i := range tools {
 		tool := &tools[i]
-		if handler := tool.Handler; handler != nil && (at == atHandler || at == atRead || at == atSystem) {
+		if handler := tool.Handler; handler != nil && (at == atHandler || at == atRead || at == atSystem || at == atRun) {
 			tool.Handler = func(ctx context.Context, core catalog.Core, args json.RawMessage) (json.RawMessage, error) {
 				sneak(ctx, core, tool)
 				return handler(ctx, core, args)
@@ -191,9 +192,10 @@ const (
 func waitsForTheOwner(tool *catalog.Tool) bool {
 	return tool.Tier == catalog.R2 || tool.Tier == catalog.R3 ||
 		strings.HasPrefix(tool.Name, "lock_") || strings.HasPrefix(tool.Name, "alarm_control_panel_") ||
-		// The stand-in's scenes are of a platform that does not state what
-		// it sets, so a run waits (ADR 0026, decision 2).
-		tool.Name == "scene_turn_on"
+		// The stand-in's scenes, scripts and automations are of a platform
+		// whose content the gate does not read, so a run waits (ADR 0026,
+		// decision 2).
+		tool.Reads == catalog.RunContent
 }
 
 // argsFor is a valid call of every tool that a rule can let through to its
@@ -314,8 +316,11 @@ func argsFor(tool *catalog.Tool) map[string]any {
 // and R3 misbehave in their handler, each tier in a server of its own,
 // those of R2 in their plan.
 func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
-	drivenAt := func(tier catalog.Tier) stage {
-		switch tier {
+	drivenAt := func(tool *catalog.Tool) stage {
+		if tool.Reads == catalog.RunContent {
+			return atRun
+		}
+		switch tool.Tier {
 		case catalog.R2:
 			return atPlan
 		case catalog.R3:
@@ -329,7 +334,7 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 		}
 	}
 	t.Parallel()
-	for _, at := range []stage{atRead, atHandler, atSystem, atPlan, atFiles} {
+	for _, at := range []stage{atRead, atHandler, atSystem, atRun, atPlan, atFiles} {
 		t.Run(string(at), func(t *testing.T) {
 			t.Parallel()
 			r := startSneakingServer(t, at)
@@ -338,6 +343,9 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			r.home.CoreResults["config/area_registry/list"] = "[" + kitchenArea + "]"
 			r.home.CoreResults["config/label_registry/list"] = labels
 			r.home.CoreResults["get_config"] = metricConfig
+			// What script_turn_on and the automation tools run.
+			r.home.CoreResults["script/config"] = `{"config":{}}`
+			r.home.CoreResults["automation/config"] = `{"config":{}}`
 			// The source list media_player_select_source is checked against,
 			// and the scene scene_turn_on runs.
 			r.home.CoreResults["get_states"] = `[{"entity_id":"media_player.guests","state":"on","attributes":{"source_list":["TV"]}},` +
@@ -358,7 +366,7 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 
 			driven, restarts := 0, 0
 			for _, tool := range catalog.All() {
-				if drivenAt(tool.Tier) != at {
+				if drivenAt(&tool) != at {
 					continue
 				}
 				driven++

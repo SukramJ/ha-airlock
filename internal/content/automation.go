@@ -53,12 +53,34 @@ var refusedAutomationKeys = map[string]string{
 //
 // What a rule decides is the gate's, as for a script.
 func Automation(after json.RawMessage) (Named, *Refusal) {
+	return automation(after, false)
+}
+
+// RunningAutomation reads an automation as Home Assistant runs it: the
+// raw_config that automation/config returns, a copy taken before Core's
+// schema runs (components/automation/config.py:123, :228-232 @7cabde12812).
+// It is read as Automation reads a write, but for the key id, which Core
+// keeps there as written and the editor always writes
+// (components/config/automation.py:67): it names the automation and acts
+// on nothing, so a text id is passed. A write is still refused one (ADR
+// 0026).
+func RunningAutomation(config json.RawMessage) (Named, *Refusal) {
+	return automation(config, true)
+}
+
+func automation(after json.RawMessage, running bool) (Named, *Refusal) {
 	top, err := object(after)
 	if err != nil {
 		return Named{}, &Refusal{Reason: "the automation is not a JSON object"}
 	}
 	if r := eachString("", after, scriptChild, refuseTemplate); r != nil {
 		return Named{}, r
+	}
+	if raw, ok := top["id"]; ok && running {
+		if _, r := text("id", raw); r != nil {
+			return Named{}, r
+		}
+		delete(top, "id")
 	}
 	c := scriptCheck{places: newPlaces(), names: map[string]bool{}}
 	if r := c.automation(top); r != nil {

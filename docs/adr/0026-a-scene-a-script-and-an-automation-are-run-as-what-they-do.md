@@ -1,7 +1,7 @@
 # ADR 0026 — A scene, a script and an automation are run as what they do
 
-Status: accepted, 2026-12-13, for scenes (0.79.0-dev). Scripts and
-automations follow under this record (R1 breadth slice,
+Status: accepted, 2026-12-13, for scenes (0.79.0-dev) and for scripts
+and automations (0.80.0-dev; R1 breadth slice,
 [`notes/r1-breadth-plan.md`](../../notes/r1-breadth-plan.md) §4, PR 3
 and PR 4). The reference facts were read by Fable for the plan at these
 commits; paths without a prefix are relative to `homeassistant/`:
@@ -79,6 +79,73 @@ entities and states from its caller
    entity that forwards (`internal/resolve`, ADR 0010), refused
    `forwards`; one that lists none is refused `unregistered` (ADR 0011).
    Who provides it cannot be read.
+9. **A script and an automation are read as they run** (plan D4).
+   `script/config` and `automation/config` answer an administrator with
+   `{"config": raw_config}` of the running entity
+   (`components/script/__init__.py:192-215`,
+   `components/automation/__init__.py:212-233`). `raw_config` is a copy
+   taken before Core's schema runs (`components/script/config.py:122`,
+   `components/automation/config.py:123`); of a blueprint it is the
+   substituted configuration (`components/automation/config.py:229-231`).
+   The gate reads it with the check ADR 0008 applies to what ha-airlock
+   writes (`content.Script`; `content.RunningAutomation`, which passes
+   the text `id` the editor writes into every automation,
+   `components/config/automation.py:67`, and refuses it in a write as
+   before). Every entity a step acts on is decided for `control`, every
+   entity a trigger, a condition or a wait reads for `read`, with the
+   floors of each class. What the check refuses — a template, a service
+   it does not know, a call to another script, the old keys `trigger`,
+   `condition` and `action`, which Core keeps in `raw_config` as written
+   (`components/automation/config.py:80-82`) — makes the run unread
+   (decision 2), as does a script or an automation of another platform
+   than `script` or `automation`
+   (`components/config/script.py:27-29`,
+   `components/config/automation.py:31-33`). The check knows no service
+   of a lock or a panel, so a script that locks waits as unread, and is
+   refused to the remote profile. The editor finds a script or an
+   automation by the platform of that name; that every entity of the
+   domain is Core's own is read from those lines, not measured.
+10. **The approval is bound to the configuration's text** (plan D5): the
+    SHA-256 of `raw_config` as Core returned it is in `Facts.Binding`
+    beside the entities, so any change after the approval — a step, a
+    condition, an alias — waits again. The window between the read and
+    the run stays, as for a scene.
+11. **The tools** are R1, class `control` (plan D8), each reading the
+    content (`catalog.RunContent`):
+    - `script_turn_on` calls `script.turn_on` without `variables`, which
+      starts the script and does not wait for it
+      (`components/script/services.py:39-41`; `entity.py:374-383`). The
+      frontend calls the script's own service
+      (`src/data/script.ts:299-303`); that service is named at run time,
+      which the static catalogue cannot declare, and it returns the
+      script's response (plan D6).
+    - `automation_trigger` calls `automation.trigger` with
+      `skip_condition: false` and no `variables`: Core's default is true
+      (`components/automation/services.py:66-75`) and the frontend sends
+      true (`src/data/automation.ts:398-406`). A condition is the owner's
+      guard, so it is checked (`components/automation/entity.py:526`); a
+      manual run's trigger is `{"platform": None}` (`services.py:33-37`),
+      so a `trigger` condition, which compares the trigger's id
+      (`helpers/condition/__init__.py:562-568`), fails — inferred, not
+      measured (plan D7).
+    - `automation_turn_on` and `automation_turn_off`: turning on lets the
+      automation act from then on; turning off sends Core's default,
+      `stop_actions` true (`services.py:83-91`, `const.py:22`), which stops
+      a run in progress. Both are decided by the content: an automation
+      that keeps a door locked is a guard, and switching it off acts on
+      that door.
+12. **The Never list is no policy.** A script or an automation that
+    names a service of the Never list (`content.NeverService`) anywhere
+    in its configuration — as a step, in data, inside a template's text —
+    is refused (`never_service`) before the profile and the rules, and no
+    approval opens it; until Fable's read of the diff it waited as unread
+    and ran once approved. A service a template puts together from pieces
+    is not found: that template is unread, and the run waits for the
+    owner.
+13. **An automation without an `id`** has no registry entry (its unique
+    id is the `id`, `components/automation/util.py:101`) and is refused
+    `unregistered` before its content is read, as decision 8 states for
+    a scene. Inferred from the lines, not measured.
 
 ### Guards
 
@@ -106,6 +173,39 @@ entities and states from its caller
 - `TestServedSceneRunWhatIfAgreesWithTheGate` (`cmd/ha-airlock`): the
   page's forecast says run, wait or refuse as the gate does, and sends
   nothing.
+- `TestServedScriptAndAutomationRunsAreDecidedOverWhatTheyActOnAndRead`
+  (`cmd/ha-airlock`), per tool of decision 11: a step on an entity denied,
+  unmatched, of the own App or unknown, and a condition reading a denied
+  entity, each refuse with that decision, nothing sent or parked, the
+  client not told the entity; allowed content runs at once (the
+  control). Bite: the read entities out of the run's decision.
+- `TestServedScriptAndAutomationThatCannotBeReadWaitAndAreRefusedRemote`
+  (`cmd/ha-airlock`), per tool: a template, a call to another script, a
+  step that locks, another platform: local waits and is told that not
+  all is read, runs once approved; remote is refused. Bite: the check's
+  refusal not made unread.
+- `TestAnApprovedScriptOrAutomationDoesNotRunChangedContent`
+  (`cmd/ha-airlock`), per tool: only the alias changed after the
+  approval, the run waits again; set back, it runs. Bite: the hash out
+  of the binding.
+- `TestServedAutomationTriggerKeepsTheConditions` (`cmd/ha-airlock`):
+  `skip_condition: false` is sent, a client's own value is refused;
+  `automation_turn_on` sends no data (the control). Bite: the fixed field.
+- `TestServedScriptRunWhatIfAgreesWithTheGate` (`cmd/ha-airlock`): run,
+  wait, refuse, nothing sent. Bite: `script/config` out of the
+  forecast's reads; the forecast then refused every script as
+  unresolved.
+- `TestServedInForceSaysARunIsDecidedByItsContentToo`
+  (`cmd/ha-airlock`): the control cell of a scene or script the rules
+  let through is marked; a denied automation and an allowed light are
+  not (the controls). Bite: the mark.
+- The Never list's cases of
+  `TestServedScriptAndAutomationRunsAreDecidedOverWhatTheyActOnAndRead`:
+  `shell_command.wipe` as a step, and `hassio.host_shutdown` behind a
+  template condition, are refused `never_service` and nothing waits;
+  red before the fix. Bite: the find of `content.NeverIn` in `readRun`.
+- `TestRunningAutomationPassesItsIDAndAWriteDoesNot`
+  (`internal/content`). Bite: the `id` not taken out.
 - `TestEveryToolOfAnIndirectDomainReadsItsContent` (`internal/catalog`).
   Bite: the read dropped from `scene_turn_on`.
 - `TestARunWithoutAContentReaderIsRefused` (`internal/gate`): a scene
@@ -120,30 +220,45 @@ entities and states from its caller
 - A rule that allows `control` on all, an area or a label now matches the
   scenes there (plan D8); each is still decided by its content, and a
   scene that sets a lock or cannot be read whole waits for the owner.
-- The page's in-force view decides an entity by the rules alone: for a
-  scene it does not show what its content would decide. The what-if
-  does. Taken up with scripts and automations.
+- The page's in-force view decides an entity by the rules alone; for a
+  scene, a script or an automation the rules let through, its control
+  cell says that the gate decides it at the call by what it does as
+  well. The what-if shows that decision.
+- The content check knows six services (ADR 0008). Until it learns more,
+  most of an owner's scripts and automations are not read whole: they
+  wait for the owner locally and are refused to the remote profile.
+- An entity a run only reads is decided for `read`: the lock minimum
+  raises control alone. Switching off an automation that reads an alarm
+  panel and acts on a siren is decided by the siren's rules and the read
+  of the panel; it does not wait for that reason. Not bound either, as
+  for a scene: what an unread script calls in turn, and the members of a
+  forwarding entity.
 
 ## Better than others, better than before, the right cut
 
 **Better than the comparison targets.** Home Assistant runs a scene for
 any user allowed to call `scene.turn_on`, whatever it sets. ha-airlock
 decides each entity the scene sets, as if the client had named it.
-ha-mcp is not on this machine; that comparison is not performable here.
+The same holds for a script or an automation, which Home Assistant runs
+for any user allowed to call its service, and whose trigger skips the
+conditions by default; ha-airlock keeps them. ha-mcp is not on this machine; that comparison is not performable here.
 
-**Better than before.** A scene had no tool; a client could reach one
-only through configuration ha-airlock does not write.
+**Better than before.** A scene, a script and an automation had no tool
+to run them; a client could reach one only through configuration
+ha-airlock does not write.
 
 **The right cut.** One fact the gate reads (`RunContent`), on the seam
-ADR 0011, 0019 and 0025 built, and the per-entity decision the gate
-already takes, with its floors. The tool says only what it calls; the
+ADR 0011, 0019 and 0025 built, the check ADR 0008 built for what
+ha-airlock writes, and the per-entity decision the gate already takes,
+with its floors. The tool says only what it calls; the
 content is the gate's to read and decide.
 
 **Is it the best architecture?** Yes, with the limits stated: the
-window between read and run (decision 5), the states not bound
-(decision 5), and the in-force view (Consequences). Each is narrower than
-refusing scenes outright, which would leave the owner to allow a script
-that runs them undecided.
+window between read and run (decisions 5 and 10), a scene's states not
+bound (decision 5), and the check's six services, which leave most
+scripts unread until it learns more (Consequences). Each is narrower
+than refusing runs outright, which would leave the owner to allow them
+outside ha-airlock, undecided.
 
 ## Measured
 

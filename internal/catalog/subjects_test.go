@@ -186,10 +186,10 @@ func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
 		return `{"app":"core_samba"}`, `{"app":"self"}`, []string{"core_samba"}
 	default:
 	}
-	if strings.HasPrefix(tool.Name, "script_") {
+	if strings.HasPrefix(tool.Name, "script_") && tool.Tier != catalog.R1 {
 		return `{"entity_id":"script.kitchen","name":"Kitchen"}`, `{"entity_id":"light.kitchen","name":"Kitchen"}`, []string{"script.kitchen"}
 	}
-	if strings.HasPrefix(tool.Name, "automation_") {
+	if strings.HasPrefix(tool.Name, "automation_") && tool.Tier != catalog.R1 {
 		return `{"entity_id":"automation.kitchen","name":"Kitchen"}`, `{"entity_id":"light.kitchen","name":"Kitchen"}`, []string{"automation.kitchen"}
 	}
 	if strings.HasPrefix(tool.Name, "scene_") && tool.Tier != catalog.R1 {
@@ -273,14 +273,14 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 			t.Errorf("tool %q names subjects but neither acts nor plans", tool.Name)
 		}
 	}
-	// The forty-nine control tools, sixteen helper updates and deletions, the
+	// The fifty-three control tools, sixteen helper updates and deletions, the
 	// area, label and entity updates, scene_get, scene_update, script_get,
 	// script_update, automation_get, automation_update, and the deletions
 	// of a scene, a script and an automation, and dashboard_get,
 	// dashboard_update, dashboard_save and dashboard_delete, the three
 	// App actions and update_install, history_read and statistics_read, and
 	// app_log_read.
-	if named != 88 {
-		t.Errorf("%d tools name their subjects, want 88", named)
+	if named != 92 {
+		t.Errorf("%d tools name their subjects, want 92", named)
 	}
 }

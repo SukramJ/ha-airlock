@@ -618,11 +618,13 @@ const (
 	// tool sends only one the list holds, and an approval is bound to the
 	// list as read (ADR 0025, decision 3).
 	SourceList
-	// RunContent is what the decided scene sets, as Home Assistant runs
-	// it: the entities its state names, read at every call (ADR 0026,
-	// decisions 1 and 4). The gate decides each of them before the run,
-	// and an approval is bound to them as read, so that a scene changed
-	// after the approval is asked for again (decision 5).
+	// RunContent is what the decided scene, script or automation does, as
+	// Home Assistant runs it, read at every call (ADR 0026, decisions 1
+	// and 4): the entities a scene's state names, the entities a script's
+	// or an automation's running configuration acts on and reads. The gate
+	// decides each of them before the run, and an approval is bound to
+	// them and to the configuration as read, so that content changed after
+	// the approval is asked for again (decision 5).
 	RunContent
 )
 
@@ -637,7 +639,8 @@ func (f Fact) String() string {
 	case SourceList:
 		return "the source list of the media player (websocket: get_states)"
 	case RunContent:
-		return "the scene's platform and the entities it sets (websocket: config/entity_registry/get, get_states)"
+		return "the platform and the content of the scene, script or automation (websocket: config/entity_registry/get, " +
+			"get_states for a scene, script/config or automation/config)"
 	}
 	return ""
 }
@@ -655,12 +658,26 @@ type Facts struct {
 	Content *ContentFact
 }
 
-// ContentFact is what a scene sets as the gate read it for one call.
+// ContentFact is what a run does as the gate read it for one call.
 type ContentFact struct {
-	// Entity is the scene, Platform the integration that provides it.
+	// Entity is the scene, script or automation, Platform the integration
+	// that provides it.
 	Entity, Platform string
-	// Members are the entities the scene names, each once, sorted.
+	// Members are the entities the run acts on, each once, sorted: those a
+	// scene names, those a script's or an automation's actions target.
 	Members []string
+	// Reads are the entities the run reads without acting on them, each
+	// once, sorted: those a condition, a trigger or a wait reads. A scene
+	// reads none.
+	Reads []string
+	// Hash is the SHA-256 of a script's or an automation's configuration
+	// as Home Assistant returned it, so that an approval is for that text;
+	// empty for a scene, whose states are not in its state.
+	Hash string
+	// Never is the place and the service of the Never list a script's or
+	// an automation's configuration names, which refuses the run whatever
+	// the rules or an approval say (ADR 0026); empty where it names none.
+	Never string
 	// Unread is why the gate could not read the content whole; empty
 	// where it could. What is not read whole never runs without the
 	// owner's approval (ADR 0026, decision 2).
@@ -704,7 +721,7 @@ func (f Facts) Binding() string {
 		return "source_list=" + string(raw)
 	case f.Content != nil:
 		c := f.Content
-		raw, _ := json.Marshal([]any{c.Entity, c.Platform, c.Members, c.Unread})
+		raw, _ := json.Marshal([]any{c.Entity, c.Platform, c.Members, c.Reads, c.Unread, c.Hash})
 		return "content=" + string(raw)
 	}
 	return ""

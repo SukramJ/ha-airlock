@@ -79,7 +79,11 @@ type Form int
 // a media player and an Option its source list holds (ADR 0025).
 // Activate names a scene whose every entity the gate read and decided;
 // ActivateUnread one whose content the gate could not read whole, and says
-// so (ADR 0026).
+// so (ADR 0026). RunScript names a script, Trigger an automation whose
+// actions run where its conditions hold, Enable and Disable an automation
+// switched on or off, each with the entities its content acts on or
+// reads; the Unread form of each says that the gate could not read it
+// whole (ADR 0026).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -123,6 +127,14 @@ const (
 	SelectSource
 	Activate
 	ActivateUnread
+	RunScript
+	RunScriptUnread
+	Trigger
+	TriggerUnread
+	Enable
+	EnableUnread
+	Disable
+	DisableUnread
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -676,6 +688,60 @@ func (s Sentence) mediaEnglish() string {
 		return "Activate " + s.Object + ". ha-airlock cannot read everything it does: it may act on entities that are not listed below"
 	default:
 	}
+	return s.runEnglish()
+}
+
+// unreadEnglish and unreadGerman are what the Unread form of a run adds.
+const (
+	unreadEnglish = ". ha-airlock cannot read everything it does: it may act on entities that are not listed below"
+	unreadGerman  = ". ha-airlock kann nicht alles lesen, was es tut: es kann auf Entitäten wirken, die unten nicht aufgeführt sind"
+)
+
+// runEnglish and runGerman say the forms of a script and an automation
+// (ADR 0026); "" for any other.
+func (s Sentence) runEnglish() string {
+	switch s.Form {
+	case RunScript:
+		return "Run " + s.Object + ", which acts on or reads the entities listed below"
+	case RunScriptUnread:
+		return "Run " + s.Object + unreadEnglish
+	case Trigger:
+		return "Run the actions of " + s.Object + " where its conditions hold; it acts on or reads the entities listed below"
+	case TriggerUnread:
+		return "Run the actions of " + s.Object + " where its conditions hold" + unreadEnglish
+	case Enable:
+		return "Turn on " + s.Object + ": from now on its triggers start it, and it acts on or reads the entities listed below"
+	case EnableUnread:
+		return "Turn on " + s.Object + ": from now on its triggers start it" + unreadEnglish
+	case Disable:
+		return "Turn off " + s.Object + ": its triggers no longer start it and a run in progress stops; it acts on or reads the entities listed below"
+	case DisableUnread:
+		return "Turn off " + s.Object + ": its triggers no longer start it and a run in progress stops" + unreadEnglish
+	default:
+	}
+	return ""
+}
+
+func (s Sentence) runGerman() string {
+	switch s.Form {
+	case RunScript:
+		return s.Object + " ausführen; es wirkt auf die unten aufgeführten Entitäten oder liest sie"
+	case RunScriptUnread:
+		return s.Object + " ausführen" + unreadGerman
+	case Trigger:
+		return "Die Aktionen von " + s.Object + " ausführen, wo ihre Bedingungen erfüllt sind; es wirkt auf die unten aufgeführten Entitäten oder liest sie"
+	case TriggerUnread:
+		return "Die Aktionen von " + s.Object + " ausführen, wo ihre Bedingungen erfüllt sind" + unreadGerman
+	case Enable:
+		return s.Object + " einschalten: ab jetzt starten es seine Auslöser, und es wirkt auf die unten aufgeführten Entitäten oder liest sie"
+	case EnableUnread:
+		return s.Object + " einschalten: ab jetzt starten es seine Auslöser" + unreadGerman
+	case Disable:
+		return s.Object + " ausschalten: seine Auslöser starten es nicht mehr, und ein laufender Durchlauf endet; es wirkt auf die unten aufgeführten Entitäten oder liest sie"
+	case DisableUnread:
+		return s.Object + " ausschalten: seine Auslöser starten es nicht mehr, und ein laufender Durchlauf endet" + unreadGerman
+	default:
+	}
 	return ""
 }
 
@@ -699,5 +765,5 @@ func (s Sentence) mediaGerman() string {
 		return s.Object + " aktivieren. ha-airlock kann nicht alles lesen, was sie tut: sie kann auf Entitäten wirken, die unten nicht aufgeführt sind"
 	default:
 	}
-	return ""
+	return s.runGerman()
 }

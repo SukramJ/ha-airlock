@@ -325,17 +325,24 @@ func decodeObject(args json.RawMessage) (map[string]json.RawMessage, error) {
 // domain on one entity of that domain. Domain and service are constants of
 // the declaration: the client chooses the entity and nothing else.
 func entityService(domain, service, title string, form phrase.Form) Tool {
-	return controlTool(domain, service, title, form, nil)
+	return controlTool(domain, service, title, form, nil, nil)
+}
+
+// fixedService declares one tool that calls one fixed service of one fixed
+// domain on one entity of that domain with data the server fixes: the
+// client chooses the entity and nothing else.
+func fixedService(domain, service, title string, form phrase.Form, fixed map[string]json.RawMessage) Tool {
+	return controlTool(domain, service, title, form, nil, fixed)
 }
 
 // valueService declares one tool that calls one fixed service of one fixed
 // domain on one entity of that domain with one value: the client chooses
 // the entity and the value, of the field's kind and nothing else.
 func valueService(domain, service, title string, form phrase.Form, f field) Tool {
-	return controlTool(domain, service, title, form, &f)
+	return controlTool(domain, service, title, form, &f, nil)
 }
 
-func controlTool(domain, service, title string, form phrase.Form, f *field) Tool {
+func controlTool(domain, service, title string, form phrase.Form, f *field, fixed map[string]json.RawMessage) Tool {
 	check := func(args json.RawMessage) (called, error) {
 		if f != nil && (reservedFields[f.name] || reservedFields[f.dataKey()]) {
 			return called{}, fmt.Errorf("the tool declares the field %s, which no control tool may take", f.name)
@@ -354,6 +361,7 @@ func controlTool(domain, service, title string, form phrase.Form, f *field) Tool
 			}
 		}
 		if f == nil {
+			c.data = fixed
 			return c, nil
 		}
 		raw, ok := in[f.name]

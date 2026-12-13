@@ -140,6 +140,11 @@ func readsOnly(command string) bool {
 		// (components/update/__init__.py:125-174, hassio/update.py:166-182
 		// @7cabde12812).
 		command == "update/release_notes" ||
+		// What a script or an automation runs: the handler looks the
+		// entity up and answers its raw_config
+		// (components/script/__init__.py:192-215,
+		// components/automation/__init__.py:212-233 @7cabde12812).
+		command == "script/config" || command == "automation/config" ||
 		strings.HasSuffix(command, "/list") ||
 		strings.HasSuffix(command, "/get") ||
 		strings.HasSuffix(command, "/list_composite_splits")

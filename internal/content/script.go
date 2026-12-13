@@ -87,6 +87,31 @@ func NeverService(service string) bool {
 		(domain == "homeassistant" && strings.HasPrefix(name, "reload_"))
 }
 
+// dotted is every word of the form domain.service inside a text, a
+// template's included.
+var dotted = regexp.MustCompile(`[A-Za-z0-9_]+\.[A-Za-z0-9_]+`)
+
+// NeverIn finds a service on the Never list (NeverService) named anywhere
+// in a configuration: as a step's service, in a key, in data or inside a
+// template's text. It returns the place and the service, or "" for both.
+// A run is refused for it whatever the rules or an approval say, also
+// where the check cannot read the configuration whole: the Never list is
+// no policy (ADR 0026). A service a template puts together from pieces is
+// not found; such a template is not read whole, and the run waits for the
+// owner.
+func NeverIn(config json.RawMessage) (place, service string) {
+	_ = eachString("", config, scriptChild, func(at, s string, _ bool) *Refusal {
+		for _, word := range dotted.FindAllString(s, -1) {
+			if NeverService(word) {
+				place, service = at, strings.ToLower(word)
+				return &Refusal{}
+			}
+		}
+		return nil
+	})
+	return place, service
+}
+
 // Script reads a script's configuration as a write would leave it. It
 // returns the entities the script's service calls act on (Control) and the
 // entities its conditions read (Read), or refuses:
