@@ -58,7 +58,7 @@ func TestNamesCountWhatASelectorOfTheValueWouldMatch(t *testing.T) {
 	if areas["hallway"] != "Hallway/1" || areas["attic"] != "Attic/1" {
 		t.Errorf("areas: the plug lies in its device's area, the moved switch in its own: %v", areas)
 	}
-	if domains := names(t, h, resolve.NameDomains); domains["light"] != "/1" {
+	if domains := names(t, h, resolve.NameDomains); domains["light"] != "/2" {
 		t.Errorf("domains: %v", domains)
 	}
 	if h.calls["config/floor_registry/list"] != 0 || h.calls["config/label_registry/list"] != 1 {

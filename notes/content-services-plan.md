@@ -495,9 +495,28 @@ Test instance left with: App 0.81.1-dev; the four base rules (hash
 
 ## 10. Open after the slice
 
-- *Medium, unverified* (from §4 "Open after PR 1"): a light of the
-  platform `switch` is not seen as forwarding. To read and measure on
-  the test instance, then a fix PR if it holds.
+- *Medium, measured, fixed (0.81.2-dev).* A light of the platform
+  `switch` is not seen as forwarding. Fable (Core @7cabde12812): the
+  light takes the wrapped switch's `unique_id` and is registered under
+  platform `switch` (`components/switch/light.py:43-46`,
+  `helpers/entity_platform.py:1049`, `:1136-1139`), no member attribute,
+  `turn_on` calls `switch.turn_on` in the caller's context (`:73-92`).
+  The sweep found two more: `flux` (`components/flux/switch.py:247-260`,
+  `:272`) and `wake_on_lan` (`components/wake_on_lan/switch.py:135-138`).
+  **Measured before the fix** on the test instance (Core 2026.12, App
+  0.81.1-dev, rule: control allow on the five entities only): the light
+  is registered after the second start (the first start creates the
+  wrapped switch's entry after the light was set up), platform
+  `switch`; `light_turn_on` on it runs and `input_boolean.m29_flag_reg`
+  flips through the template switch, while `switch_turn_on` on that
+  switch is refused by the rules (control). The unregistered light is
+  refused `unregistered`. `switch_turn_on` on a flux switch whose light
+  is a template light always `on` flips that light's helper at once;
+  `switch_turn_off` on a Wake on LAN switch runs its `turn_off` script
+  (helper flips). Fix: the three integrations in
+  `forwardingIntegrations`; guard
+  `TestServedSwitchLightsFluxAndWakeOnLanAreRefusedAsForwarding`, bite
+  proof per entry.
 - *Low* (from §4 "Open after PR 1"): a code in an update's state before
   is shown on the page's difference and kept in the journal; candidate
   fix: redact `code` there.
