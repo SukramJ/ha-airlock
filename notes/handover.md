@@ -3,6 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — R1 breadth PR 3 merged and measured (0.79.0-dev)
+
+- **Measured:** `lock_open` (ADR 0024 *Measured*, #277): waits, runs,
+  `unlocked` from the device; without the feature Core refuses. ADR
+  0025 with a registered player: the official VLC App (`core_vlc`, left
+  installed on the test instance, `media_player.vlc_telnet`, lists no
+  sources) — volume, unlisted source, group refused. ADR 0026 scenes
+  served (#279): allowed runs, denied refuses, lock waits / remote
+  refused, changed content waits again.
+- **Built (#278):** `scene_turn_on`; the gate reads `RunContent` and
+  decides every member (`internal/gate/run.go`); unread content or a
+  forwarding/unregistered member asks, remote refused; binding holds
+  the members; `content_unchecked` fail-closed. Fable's medium (own-App
+  member that forwards was asked) fixed test-first.
+- **Decided by default:** six lines in `notes/decisions.md` (2026-12-13).
+- **Next:** PR 4 (plan §4): `script_turn_on`, `automation_trigger`
+  (`skip_condition: false`), `automation_turn_on`/`_turn_off`, decided by
+  `content.Script`/`content.Automation` over `script/config` and
+  `automation/config` (plan D4); reuse `decideRun` (take members from
+  `content.Named`, `Control` and `Read`); take up the in-force view
+  showing that a run is decided by content. Fresh session.
+
 ## 2026-12-12 — R1 breadth PR 2 built (0.78.0-dev)
 
 - **Built:** ADR 0025 — nine media player tools; `volume` in whole
