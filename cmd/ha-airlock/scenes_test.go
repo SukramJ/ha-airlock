@@ -47,9 +47,14 @@ func sceneEntities(allowedArea string) map[string]string {
 		"group.x":                   sceneEntity("group.x", "group", "null", "null", "null", "airlock"),
 		"switch.ha_airlock_running": sceneEntity("switch.ha_airlock_running", "hassio", `"app"`, "null", "null", "airlock"),
 		"switch.broker_running":     sceneEntity("switch.broker_running", "hassio", "null", "null", "null", "airlock"),
-		"light.g":                   "null",
-		"light.g_free":              "null",
-		"light.yaml":                "null",
+		// switch.app_as_x forwards, and lies on ha-airlock's own App.
+		"switch.app_as_x": sceneEntity("switch.app_as_x", "switch_as_x", `"app"`, "null", "null", "airlock"),
+		"light.g":         "null",
+		"light.g_free":    "null",
+		"light.yaml":      "null",
+		// light.nowhere is known to Home Assistant neither by an entry
+		// nor by a state.
+		"light.nowhere": "null",
 	}
 }
 
@@ -91,6 +96,12 @@ const (
 		`"labels":[],"temperature_entity_id":null,"humidity_entity_id":null,"created_at":1,"modified_at":1}`
 )
 
+// sceneStates are the states of the scene tests: the groups light.g and
+// light.g_free list their members, light.yaml none.
+const sceneStates = `{"entity_id":"light.g","state":"on","attributes":{"entity_id":["light.allowed"]}},` +
+	`{"entity_id":"light.g_free","state":"on","attributes":{"entity_id":["light.allowed"]}},` +
+	`{"entity_id":"light.allowed","state":"on","attributes":{}},{"entity_id":"light.yaml","state":"on","attributes":{}}`
+
 // sceneRules is the rule set of the scene tests.
 var sceneRules = []string{readEverything, opens("scene", everything), sceneControl, sceneDenied, cellarDenied, yamlAllowed, groupAllowed}
 
@@ -107,9 +118,7 @@ func startSceneServer(t *testing.T, stored map[string]string, change func(*envir
 	r.home.CoreResults["config/device_registry/list"] = `[{"id":"app","area_id":null,"labels":[],"parent_device_id":null,` +
 		`"identifiers":[["hassio","` + provisiontest.AppSlug + `"]]}]`
 	r.home.CoreResults["config/area_registry/list"] = "[" + cellarArea + "]"
-	r.home.CoreResults["get_states"] = `[{"entity_id":"light.g","state":"on","attributes":{"entity_id":["light.allowed"]}},` +
-		`{"entity_id":"light.g_free","state":"on","attributes":{"entity_id":["light.allowed"]}},` +
-		`{"entity_id":"light.allowed","state":"on","attributes":{}},{"entity_id":"light.yaml","state":"on","attributes":{}}]`
+	r.home.CoreResults["get_states"] = "[" + sceneStates + "]"
 	r.home.Mu.Unlock()
 	r.setRules(t, sceneRules...)
 	accessToken = r.authorize(t, "local")

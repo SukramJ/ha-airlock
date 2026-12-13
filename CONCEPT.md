@@ -83,7 +83,8 @@ table: the tools switch `light`, `switch` and `input_boolean` (ADR
 0011), and lock, unlock and unlatch locks and arm and disarm alarm
 panels, each call with an approval and never with a code from the
 client (ADR 0024), and switch, play and set media players to a volume
-and a source they list (ADR 0025); each further kind of entity comes under its own record. ADR 0007 replaces the policy file
+and a source they list (ADR 0025), and activate scenes, each decided
+for every entity it sets (ADR 0026); each further kind of entity comes under its own record. ADR 0007 replaces the policy file
 and the release by label with the owner's rules over Home Assistant's
 selectors, edited in the sidebar page; the gate decides by them (step 4
 built; lists are filtered by them, step 5). The **Never** row stays, and

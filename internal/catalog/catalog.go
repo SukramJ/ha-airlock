@@ -534,6 +534,7 @@ func All() []Tool {
 	tools = append(tools, appActionTools()...)
 	tools = append(tools, updateInstall())
 	tools = append(tools, controlTools()...)
+	tools = append(tools, runTools()...)
 	tools = append(tools, helperTools()...)
 	tools = append(tools, registryTools()...)
 	tools = append(tools, sceneTools()...)
@@ -617,6 +618,12 @@ const (
 	// tool sends only one the list holds, and an approval is bound to the
 	// list as read (ADR 0025, decision 3).
 	SourceList
+	// RunContent is what the decided scene sets, as Home Assistant runs
+	// it: the entities its state names, read at every call (ADR 0026,
+	// decisions 1 and 4). The gate decides each of them before the run,
+	// and an approval is bound to them as read, so that a scene changed
+	// after the approval is asked for again (decision 5).
+	RunContent
 )
 
 // String names the fact as docs/tools.md lists it.
@@ -629,6 +636,8 @@ func (f Fact) String() string {
 			"config/device_registry/list, get_states)"
 	case SourceList:
 		return "the source list of the media player (websocket: get_states)"
+	case RunContent:
+		return "the scene's platform and the entities it sets (websocket: config/entity_registry/get, get_states)"
 	}
 	return ""
 }
@@ -642,6 +651,20 @@ type Facts struct {
 	// Sources is set where the tool Reads the SourceList: the sources the
 	// entity lists, in its order, empty where it lists none.
 	Sources []string
+	// Content is set where the tool Reads the RunContent.
+	Content *ContentFact
+}
+
+// ContentFact is what a scene sets as the gate read it for one call.
+type ContentFact struct {
+	// Entity is the scene, Platform the integration that provides it.
+	Entity, Platform string
+	// Members are the entities the scene names, each once, sorted.
+	Members []string
+	// Unread is why the gate could not read the content whole; empty
+	// where it could. What is not read whole never runs without the
+	// owner's approval (ADR 0026, decision 2).
+	Unread string
 }
 
 // UpdateFact is an update entity as the gate read it, every field as Home
@@ -679,6 +702,10 @@ func (f Facts) Binding() string {
 	case f.Sources != nil:
 		raw, _ := json.Marshal(f.Sources)
 		return "source_list=" + string(raw)
+	case f.Content != nil:
+		c := f.Content
+		raw, _ := json.Marshal([]any{c.Entity, c.Platform, c.Members, c.Unread})
+		return "content=" + string(raw)
 	}
 	return ""
 }

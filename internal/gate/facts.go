@@ -67,6 +67,16 @@ func readFacts(ctx context.Context, core catalog.Core, reads catalog.Fact, named
 		}
 		facts.Sources = sources
 		return facts, nil
+	case catalog.RunContent:
+		if len(named) != 1 {
+			return facts, fmt.Errorf("what a scene sets is read about one scene, not %d", len(named))
+		}
+		content, err := readScene(ctx, core, named[0])
+		if err != nil {
+			return facts, fmt.Errorf("read what %s sets: %w", named[0], err)
+		}
+		facts.Content = content
+		return facts, nil
 	}
 	return facts, fmt.Errorf("the tool reads a fact the gate does not know: %d", reads)
 }
