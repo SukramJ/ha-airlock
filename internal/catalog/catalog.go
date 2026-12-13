@@ -66,6 +66,14 @@ func (k Kind) Acts() bool {
 	return k == KindScene || k == KindScript || k == KindAutomation || k == KindDashboard
 }
 
+// HoldsCodes says whether configuration of the kind can hold a lock's or
+// an alarm panel's code: a script's and an automation's steps call their
+// services with data (ADR 0027). Such configuration is not changed where
+// its state before holds a code, and the page shows none.
+func (k Kind) HoldsCodes() bool {
+	return k == KindScript || k == KindAutomation
+}
+
 // EditorPlatform returns the platform of the entities that stand for
 // configuration of the kind's editor, whose unique id is the editor's key,
 // and false for a kind without such an editor.

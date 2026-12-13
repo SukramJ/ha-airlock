@@ -12,6 +12,7 @@ import (
 	"log/slog"
 	"net/http"
 	"sort"
+	"strconv"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
@@ -19,6 +20,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/redact"
 )
 
 // changesPageSize is the number of changes a list request returns when it
@@ -110,11 +112,14 @@ func viewOf(d *approval.Difference) *ChangeView {
 	}
 	v.NameBefore, _ = nameOf(d.Kind, d.Before)
 	v.NameAfter, _ = nameOf(d.Kind, d.After)
+	// What changed is read in the states as they are; what is shown holds
+	// no code.
+	shownBefore, shownAfter := shown(d.Kind, d.Before), shown(d.Kind, d.After)
 	before, beforeIsObject := fieldsOf(d.Before)
 	after, afterIsObject := fieldsOf(d.After)
 	if !beforeIsObject || !afterIsObject {
 		v.Rows = []ChangeRow{{
-			Field: "value", Before: string(d.Before), After: string(d.After),
+			Field: "value", Before: string(shownBefore), After: string(shownAfter),
 			InBefore: !v.Creation, InAfter: !v.Deletion, Changed: !bytes.Equal(d.Before, d.After),
 		}}
 		return v
@@ -129,16 +134,33 @@ func viewOf(d *approval.Difference) *ChangeView {
 		}
 	}
 	sort.Strings(names)
+	showBefore, _ := fieldsOf(shownBefore)
+	showAfter, _ := fieldsOf(shownAfter)
 	v.Rows = make([]ChangeRow, 0, len(names))
 	for _, name := range names {
 		b, inBefore := before[name]
 		a, inAfter := after[name]
 		v.Rows = append(v.Rows, ChangeRow{
-			Field: name, Before: string(b), After: string(a), InBefore: inBefore, InAfter: inAfter,
+			Field: name, Before: string(showBefore[name]), After: string(showAfter[name]), InBefore: inBefore, InAfter: inAfter,
 			Changed: inBefore != inAfter || !bytes.Equal(b, a),
 		})
 	}
 	return v
+}
+
+// shown is a state of configuration of the kind as the page shows it: as
+// stored, but for a lock's or an alarm panel's code where the kind can
+// hold one (ADR 0027, decision 4). A state that cannot be read for a code
+// is not shown.
+func shown(kind string, state json.RawMessage) json.RawMessage {
+	if len(state) == 0 || !catalog.Kind(kind).HoldsCodes() {
+		return state
+	}
+	clean, _, err := redact.Keys(state, redact.CodeKeys()...)
+	if err != nil {
+		return json.RawMessage(strconv.Quote(redact.Mark))
+	}
+	return clean
 }
 
 // nameOf returns the name a recorded state of the kind carries, "" where
