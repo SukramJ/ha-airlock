@@ -3,6 +3,44 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-13 — content services PR 1 measured (0.81.0-dev)
+
+- **Measured (plan §5 steps 1–5, ADR 0027 *Measured*):** a cover script
+  runs by the rules, with `speed` it waits unread; an unlock script
+  waits naming the lock, runs once approved, remote refused with nothing
+  parked; a code (text or number, Core keeps an unquoted one a number)
+  arms the panel and is in no record, approval or answer, without it
+  Core refuses; `script_create` with `lock.unlock` refused
+  `lock_minimum`; `select_source` waits unread, `volume_set` runs.
+- **Test instance left with:** App 0.81.0-dev; scripts `m27_cover`,
+  `m27_cover_speed`, `m27_unlock`, `m27_source`, `m27_vol`, `m27_arm`,
+  `m27_arm_num`, `m27_arm_nocode` (kept for §5 step 7, removed at the
+  slice's end); the four base rules; lock, cover and volume restored.
+- **Not done:** the "before" control of step 1 (0.80.0-dev is gone;
+  the guards hold it); an automation of the table served.
+- **Next:** PR 2 (ADR 0028, 0.81.1-dev) per plan §4, then §5 steps 6–7;
+  the switch-platform light (plan §4 "Open after PR 1"). Fresh session.
+
+## 2026-12-13 — content services PR 1 merged (#283, ADR 0027, 0.81.0-dev)
+
+- **Done:** the range check of the plan (plan §1 "Range check": Core
+  holds, three small shifts on this side); PR 1 as plan §4: table of
+  47 services (`internal/content/services.go`), data closed to the
+  tool's field, `exclude` refused, `code` read only by
+  `RunningScript`/`RunningAutomation` (`readRun`), refused in write and
+  read; ADR 0027; 8 guards with bite proofs. Squash-merged in #283
+  together with the plan (its title is the plan's).
+- **Fable hunt:** no defect in the diff. Two older findings in plan §4
+  "Open after PR 1": a code in an update's state before is shown to the
+  owner and journalled (stated as ADR 0027's limit; fix candidate:
+  redact `code` in a difference and the journal); a light of platform
+  `switch` is not seen as forwarding (medium, unverified; measure).
+- **Not done:** plan §5 steps 1–5 on the test instance (ADR 0027
+  *Measured*).
+- **Next:** measure PR 1 (§5 steps 1–5), then PR 2 (ADR 0028,
+  0.81.1-dev). The switch-platform light: read and measure, then a fix
+  PR if it holds. Fresh session.
+
 ## 2026-12-13 — content services slice planned (Fable)
 
 - **Done:** `notes/content-services-plan.md` (Fable, Core read at
