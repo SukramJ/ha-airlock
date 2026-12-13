@@ -348,3 +348,93 @@ the stand-in only and said so.
   the rule format. The cut leaves the content check's service table
   where it is, so that what a run accepts and what a write accepts stay
   one table.
+
+## 7. As built (2026-12-12 to 2026-12-13, 0.77.0-dev to 0.80.0-dev)
+
+| PR | Built | Measured served |
+| --- | --- | --- |
+| 1 | #273, ADR 0024: eight lock and alarm tools; `code`, `default_code` and `pin` redacted in every recorded argument, a non-object argument recorded as a fact only | #274; `lock_open` in #277 (deferred by the owner, `notes/decisions.md` 2026-12-12) |
+| 2 | #275, ADR 0025: nine media player tools; volume in whole percent sent as its exact hundredth; `select_source` checked against the gate-read `source_list` (`catalog.SourceList`) and bound; `universal` and a player whose `group_members` names another refused `forwards` | #277, with the official VLC App |
+| 3 | #278, ADR 0026: `scene_turn_on`; the gate reads the running content (`RunContent`) and decides every member (`internal/gate/run.go`, `decideRun`) | #279 |
+| 4 | #280, ADR 0026 decisions 9–13: `script_turn_on`, `automation_trigger` (`skip_condition: false`), `automation_turn_on`, `automation_turn_off`; `script/config` and `automation/config` read by `readRun`, the SHA-256 of `raw_config` bound; a Never-list service anywhere in the content refused `never_service` | #281 |
+| 5 | this close-out: the sections below, `CONCEPT.md` §9, step 7 | step 7 below |
+
+Where the build left the plan:
+
+- **D1–D14 stand as decided.** The default decisions taken while
+  building are the 2026-12-12 and 2026-12-13 lines of
+  `notes/decisions.md` (PR 1 to PR 4).
+- **Beyond the plan:** a Never-list service in a run's content (template
+  text included) is refused, not raised to `ask` (Fable's medium on PR
+  4, taken test-first); an own-App member that forwards is refused, not
+  asked (Fable's medium on PR 3); a player grouped with another is
+  refused `forwards` (Fable's medium on PR 2).
+- **Demo entities are unregistered.** Core's demo locks and media
+  players are created without a unique id, so ha-airlock refuses them
+  `unregistered` before a rule is read (ADR 0024 and ADR 0025
+  *Measured*). The measurements used MQTT locks, the VLC App's player
+  and scenes, scripts and automations written through the editors.
+
+## 8. Measurement plan as performed
+
+Every result is in the ADR named; this table only says where.
+
+| Step | Result | Where |
+| --- | --- | --- |
+| 1 Code in the audit | absent after PR 1, entity id in clear beside it (the control); the leak before the fix **not measured served** (the App was updated before the first call) | ADR 0024 *Measured* |
+| 2 Lock | waits under `allow`, runs once approved; remote refused, nothing parked; `lock_open` runs on a lock with the feature, Core refuses it on one without | ADR 0024 *Measured* |
+| 3 Panel | Core refuses without a stored code; with the default code set in the registry: `arming`, `armed_away`, disarmed; no `1234` on the page | ADR 0024 *Measured* |
+| 4 Media player | volume 40 → `0.4`; a source not listed refused before Core; a listed source **not measured served** (no registered player on the test instance lists one) | ADR 0025 *Measured* |
+| 5 Scene | allowed runs, one denied member refuses, a lock member waits and is refused remote, changed content waits again | ADR 0026 *Measured* |
+| 6 Script, automation | a readable script runs, a template and a call to another script wait, changed content waits again, a trigger keeps the conditions (Core's trace `failed_conditions`, the true condition acts), a YAML automation without `id` refused `unregistered`; `raw_config` shapes recorded | ADR 0026 *Measured* |
+| 7 Screenshots | below | §9 |
+
+## 9. Step 7 measured (2026-12-13, test instance, App 0.80.0-dev)
+
+One rule for the local profile allowing `control` on
+`lock.wohnzimmer_wandthermostat_wz`, `script.m26_template`,
+`light.bed_light` and a scene `scene.m26_shot` written for this step
+(the light on, the lock locked). `lock_unlock`, `script_turn_on` and
+`scene_turn_on` were called once each and returned *not run yet*; the
+approvals page was taken headless in English and German with the three
+waiting, none was decided. Afterwards the rules were reset to the four
+base rules and the scene deleted; the lock stayed `locked`.
+
+- **Lock.** *Unlock lock.wohnzimmer_wandthermostat_wz* (*… entriegeln*),
+  the entity with its name and state, the client, the tool and the
+  arguments as sent. No code anywhere.
+- **Unread script.** *Run script.m26_template. ha-airlock cannot read
+  everything it does: it may act on entities that are not listed below*
+  (*… ausführen. ha-airlock kann nicht alles lesen, was es tut: …*). The
+  script is the only entity listed; the place and reason (a template)
+  are in the audit record, not on the page (D2).
+- **Scene.** *Activate scene.m26_shot, which sets each entity listed
+  below*; the scene, then the light and the lock, each of the two with
+  its state and *Decided by: to switch it: m-shot*. The scene's own row
+  names no rule: the page names the deciding rule for the entities of
+  the content only (`web/src/components/airlock-approvals.ts:214-221`,
+  `e.rules`). ADR 0026 *Measured* said of the scene step that the page
+  listed "the scene, the light and the lock with the rule that allowed
+  each"; corrected there in this PR.
+
+The screenshots are not committed (`notes/` holds text only); the
+sentences above are what they show.
+
+## 10. Open after the slice
+
+Each goes to its own slice or record; none is a defect of this one.
+
+- **The content check learning the services of ADR 0009–0011 and this
+  slice** (§2, out of scope): until then most of an owner's scripts are
+  not read whole and wait. The next slice worth taking.
+- **The approval for `lock_open` on a lock without the feature** reads
+  *the door opens* although Core will refuse it: the gate does not read
+  `supported_features` before it asks (ADR 0024 *Measured*). A fact
+  read like `source_list` would close it.
+- **Not measured served, held by the guards:** a listed source on a real
+  player, a `universal` or grouped player, a scene of another platform,
+  a lock with `code_format`, disarm without a stored code, a lock's
+  `changed_by`.
+- **Inferred, not measured:** an edit of a YAML file that Core returns
+  unchanged in `raw_config` does not ask again (ADR 0026 *Measured*).
+- **D11** (locking and arming from remote) stays the owner's, if wanted.

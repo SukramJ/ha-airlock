@@ -255,6 +255,11 @@ decided on the page's interface):
   a sentence about a door the lock cannot open: the gate does not read
   the feature before it asks.
 
+**The approval page** (plan §5 step 7), 0.80.0-dev, 2026-12-13:
+`lock_unlock` waiting reads *Unlock lock.wohnzimmer_wandthermostat_wz*
+(German *… entriegeln*), with the entity's name and state, the client,
+the tool and the arguments as sent; no code on the page.
+
 Not measured: what an integration does on disarm
 without a code (disarm ran with the default code set; without it, not
 tried), and whether a lock's `changed_by` names a person
