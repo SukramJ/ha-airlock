@@ -198,9 +198,21 @@ under [What no rule opens](#what-no-rule-opens).
   cannot read whole — a template, a service its check does not know (it
   knows the services the control tools call, each with the data its tool
   sends; not the source of a media player), a key of data no tool sends
-  (a light's `exclude`, a cover's speed), a call to another script, the
-  old keys `trigger`, `condition` and `action` — waits for your
-  approval, which says so; a client of the remote profile is refused it.
+  (a light's `exclude`, a cover's speed), a call of a script's own
+  service `script.<name>` or a call of a scene, a script or an
+  automation with data, the old keys `trigger`, `condition` and
+  `action` — waits for your approval, which says so; a client of the
+  remote profile is refused it. A scene, a script or an automation it
+  calls through `scene.turn_on`, the `scene:` step, `script.turn_on`,
+  `automation.trigger`, `automation.turn_on` or `automation.turn_off`,
+  without data, is read through the call (ADR 0029): the callee is
+  decided for `control`, and what it does is decided as if the run did
+  it itself, to four calls deep and sixteen callees; a callee that calls
+  back into the run is a cycle and is not read whole. A script or an
+  automation ha-airlock writes, and what it wrote on the page, is
+  decided through its calls the same way, and one whose callee cannot be
+  read whole is refused. An approval holds while every callee is the
+  same text too.
   A step that locks, unlocks, arms or disarms is read (ADR 0027): the
   run waits for your approval, which names the lock, and a client of the
   remote profile is refused it. A code written into such a step is read

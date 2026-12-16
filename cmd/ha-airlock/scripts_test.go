@@ -157,7 +157,7 @@ func (r *running) refusedScript(t *testing.T, way, tool, stored, decision, place
 // A script that would act through what the check does not read is refused
 // before anything waits for the owner: a service of the Never list, a
 // target of another domain than the service, a target inside data, a
-// service on an indirect domain, a service off the table. Each row's
+// call of another script with data, a service off the table. Each row's
 // reason is its own, so that each rule is seen to refuse by itself.
 func TestServedScriptWriteRefusesWhatActsIndirectly(t *testing.T) {
 	t.Parallel()
@@ -177,9 +177,11 @@ func TestServedScriptWriteRefusesWhatActsIndirectly(t *testing.T) {
 			map[string]any{"action": "light.turn_on", "target": map[string]any{"entity_id": "light.allowed"}, "data": map[string]any{"entity_id": "light.allowed"}},
 			"sequence[0].data", "given in target, not in data",
 		},
+		// A call of another script is followed only without data (ADR
+		// 0029): with variables it does more than the script says.
 		"indirect": {
-			map[string]any{"action": "script.turn_on", "target": map[string]any{"entity_id": "script.x"}},
-			"sequence[0].target.entity_id", "acts on configuration the check does not read",
+			map[string]any{"action": "script.turn_on", "target": map[string]any{"entity_id": "script.x"}, "data": map[string]any{"variables": map[string]any{"x": 1}}},
+			`sequence[0].data["variables"]`, "only without data",
 		},
 		"table": {
 			map[string]any{"action": "light.toggle", "target": map[string]any{"entity_id": "light.allowed"}},

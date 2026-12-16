@@ -119,49 +119,68 @@ func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.Cont
 // substituted configuration (components/automation/config.py:229-231);
 // the editor's file is not read. The configuration's hash binds an
 // approval to it. What the content check refuses, a configuration of
-// another platform among them, is read as not whole, with the reason.
+// another platform among them, is read as not whole, with the reason. A
+// scene, a script or an automation it calls is read through the call
+// (follow, ADR 0029): what each does is the run's, and each callee binds
+// the approval.
 func readRun(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, error) {
+	fact, calls, err := readOwnRun(ctx, core, id)
+	if err != nil || len(calls) == 0 || fact.Never != "" || fact.Unread != "" {
+		return fact, err
+	}
+	c, err := follow(ctx, core, id, calls)
+	if err != nil {
+		return nil, err
+	}
+	c.merge(fact)
+	return fact, nil
+}
+
+// readOwnRun is readRun without following the calls: it returns them.
+func readOwnRun(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, []content.Call, error) {
 	domain, _, _ := strings.Cut(id, ".")
 	if domain != "script" && domain != "automation" {
-		return nil, errors.New("not a script or an automation")
+		return nil, nil, errors.New("not a script or an automation")
 	}
 	var entry struct {
 		Platform string `json:"platform"`
 	}
 	if err := core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &entry); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	var answer struct {
 		Config json.RawMessage `json:"config"`
 	}
 	if err := core.Call(ctx, domain+"/config", map[string]string{"entity_id": id}, &answer); err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	sum := sha256.Sum256(answer.Config)
 	fact := &catalog.ContentFact{Entity: id, Platform: entry.Platform, Members: []string{}, Reads: []string{}, Hash: hex.EncodeToString(sum[:])}
 	if place, service := content.NeverIn(answer.Config); service != "" {
 		fact.Never = place + ": " + service
-		return fact, nil
+		return fact, nil, nil
 	}
 	if entry.Platform != domain {
 		// The editor finds the domain's entities by the platform of that
 		// name (components/config/script.py:27-29,
 		// components/config/automation.py:31-33): another is not read.
 		fact.Unread = "the " + domain + " is provided by the integration " + entry.Platform + ", whose configuration the gate does not read"
-		return fact, nil
+		return fact, nil, nil
 	}
 	// The running variants read a lock's or a panel's code, which a write
 	// and a read refuse (ADR 0027, decision 4): what is read here is shown
 	// to no one, only the entities it names.
-	check := content.RunningScript
+	// The calling variants return a call of a scene, a script or an
+	// automation, which the caller follows (ADR 0029).
+	check := content.RunningScriptCalling
 	if domain == "automation" {
-		check = content.RunningAutomation
+		check = content.RunningAutomationCalling
 	}
 	named, refusal := check(answer.Config)
 	if refusal != nil {
 		message, _ := redact.String(refusal.Error())
 		fact.Unread = "the " + domain + " cannot be read whole: " + message
-		return fact, nil
+		return fact, nil, nil
 	}
 	if named.Control != nil {
 		fact.Members = named.Control
@@ -169,7 +188,7 @@ func readRun(ctx context.Context, core catalog.Core, id string) (*catalog.Conten
 	if named.Read != nil {
 		fact.Reads = named.Read
 	}
-	return fact, nil
+	return fact, named.Calls, nil
 }
 
 // memberRefused is what the client is told when an entity a scene sets

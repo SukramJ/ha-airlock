@@ -192,10 +192,12 @@ func TestServedAutomationWriteRefusesWhatItCannotRead(t *testing.T) {
 			map[string]any{"action": "shell_command.wipe", "target": map[string]any{"entity_id": "shell_command.wipe"}},
 			"actions[0].action", "never calls this service",
 		},
-		"automation as a target": {
+		// A call of another automation is followed only without data
+		// (ADR 0029).
+		"automation with data": {
 			"actions",
-			map[string]any{"action": "automation.trigger", "target": map[string]any{"entity_id": "automation.x"}},
-			"actions[0].target.entity_id", "acts on configuration the check does not read",
+			map[string]any{"action": "automation.trigger", "target": map[string]any{"entity_id": "automation.x"}, "data": map[string]any{"skip_condition": false}},
+			`actions[0].data["skip_condition"]`, "only without data",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

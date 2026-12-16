@@ -23,6 +23,8 @@ const decidedOnly = " The owner's rules decide it and every entity its content a
 	"runs it at the call; one the rules do not allow refuses the call. Where it acts on a lock, an alarm panel, a " +
 	"garage, door or gate cover or a gas valve, or what it does cannot be read whole, the call waits for the owner's " +
 	"approval. A step is read whole where it calls a service a control tool calls, with the data that tool sends. " +
+	"A scene, a script or an automation it calls through one of the run tools' services, without data, is read " +
+	"through the call and decided the same way; the approval holds while each of them is the same. " +
 	"Depending on the rules it waits for the approval in any case: it then returns without having run, and " +
 	"runs when it is repeated with the same arguments after the approval, while its content is the same."
 

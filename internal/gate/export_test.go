@@ -4,9 +4,11 @@
 package gate
 
 import (
+	"context"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/content"
 )
 
 // SetClock replaces the gate's clock in tests.
@@ -37,3 +39,14 @@ func (g *Gate) WithoutContentCheck(kind catalog.Kind) {
 // ContentChecked reports whether the gate has a content check wired for
 // configuration of the kind.
 func ContentChecked(kind catalog.Kind) bool { return contentCheck(kind) != nil }
+
+// FollowCalls reads what the calls of root's configuration do, as the gate
+// follows them: the entities the callees act on, the callees read, and
+// the first reason a callee is not read whole or cannot run.
+func FollowCalls(ctx context.Context, core catalog.Core, root string, calls []content.Call) (members []string, called []catalog.Called, stopped string, err error) {
+	c, err := follow(ctx, core, root, calls)
+	if err != nil {
+		return nil, nil, "", err
+	}
+	return c.named.Control, c.facts, c.unread + c.never, nil
+}
