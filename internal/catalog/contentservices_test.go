@@ -86,3 +86,35 @@ func TestTheContentCheckKnowsExactlyTheControlToolsServices(t *testing.T) {
 		}
 	}
 }
+
+// A script or an automation is followed through a call of exactly the
+// services the run tools call (ADR 0029, N1): the scene's, the script's
+// and the automation's tools, measured from what each sends Home
+// Assistant. A service no run tool calls is not followed, and a run tool's
+// service is not left unread.
+func TestCalledServicesAreTheRunToolsServices(t *testing.T) {
+	t.Parallel()
+	runs := map[string]bool{"scene": true, "script": true, "automation": true}
+	var sent []string
+	for name, c := range controlCases {
+		if !runs[c.domain] {
+			continue
+		}
+		_, core, err := runTool(t, name, c.args(c.domain+".kitchen_1"), `{"context":{"id":"01J","user_id":"someone"}}`)
+		if err != nil || len(core.params) != 1 {
+			t.Fatalf("%s: %v, sent %v", name, err, core.params)
+		}
+		var call struct {
+			Domain  string `json:"domain"`
+			Service string `json:"service"`
+		}
+		if err := json.Unmarshal([]byte(core.params[0]), &call); err != nil {
+			t.Fatalf("%s sent %s: %v", name, core.params[0], err)
+		}
+		sent = append(sent, call.Domain+"."+call.Service)
+	}
+	slices.Sort(sent)
+	if got := content.CalledServices(); !slices.Equal(got, sent) {
+		t.Errorf("the content check follows %v; the run tools call %v", got, sent)
+	}
+}

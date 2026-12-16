@@ -35,6 +35,24 @@ type Named struct {
 	// Places holds, for every entity and use, the first place that names
 	// it that way, for a refusal the gate gives.
 	Places Places
+	// Calls are the scenes, scripts and automations the configuration
+	// calls, each called entity also in Control: what they do is read by
+	// the gate, which alone reads Home Assistant (ADR 0029). Only the
+	// …Calling reads return calls; the others refuse them. One per entity
+	// and service, at its first place, sorted by entity and service.
+	Calls []Call
+}
+
+// Call is a call of a scene, a script or an automation by a script or an
+// automation (ADR 0029).
+type Call struct {
+	// Entity is the entity called: scene.x, script.x or automation.x.
+	Entity string
+	// Service is the service it is called with, domain.service; the scene
+	// step is scene.turn_on, which Core calls for it.
+	Service string
+	// Place is the first place the call stands.
+	Place string
 }
 
 // Places are the first place of every entity, by the use it is named for.
