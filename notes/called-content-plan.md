@@ -122,3 +122,33 @@ the gate, which is the owner's act, as with direct content).
   gate, which alone reads Home Assistant, answers them. The same seam
   later carries `select_source` (a question "player, source" answered
   from `source_list`), so A1 becomes an entry, not a mechanism.
+
+## 8. PR 2 as built (2026-12-16, 0.82.0-dev)
+
+- `internal/gate/follow.go`: `follow` reads depth first, each callee once
+  (`seen`), a call back to one on the path a cycle (unread), depth 4 and
+  16 callees (unread past them); the first callee that cannot run or be
+  read whole stops the reading. `readCallee` reads a scene by
+  `readScene` (its entities hashed into `Called.Hash`), a script or an
+  automation by `readOwnRun`.
+- `readRun` = `readOwnRun` + `follow` + `merge`: the callees' entities
+  join `Members`/`Reads`, `ContentFact.Called` joins the binding (only
+  where the run calls something, so every other run's binding is as
+  before).
+- Writes: `contentCheck` returns the `…Calling` reads; `decideContent`
+  decides the configuration's own entities (the callee for control
+  among them), then `decideCalled` (`content_refused` for an unread or
+  never callee, then `judgeNamed` at the call's place). The root is
+  `plan.Object`, or the entity a creation names.
+- Written view: `readWritten` follows with the reading's read-only Core,
+  `judgeWritten` decides the callees' entities after the own ones.
+- A read (`withholdUnreadable`) names the callee as one more entity read.
+- Guards with bite proofs: `TestServedRunOfAScriptCallingAScriptIsDecidedByTheCalledContent`
+  (merge line; also the remote cases), `TestServedCalledContentChangedAfterApprovalWaitsAgain`
+  (`Called` in the binding), `TestFollowStopsAtACycleAndAtTheBound`
+  (path, depth and count checks, one bite each),
+  `TestServedWriteCallingAnUnreadScriptIsRefused` (the refusal line and
+  the follow line of `decideContent`), `TestServedWrittenScriptIsFlaggedByWhatItCalls`
+  (the callee judge line of `judgeWritten`).
+- Three older test rows that asserted a call is refused now assert a
+  call with data, or a script's own service, is.

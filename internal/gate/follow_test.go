@@ -51,7 +51,8 @@ func (*scriptsCore) Text(context.Context, string, string, catalog.Query) (catalo
 
 // calling is a script that turns light.<own> on and calls each of next.
 func calling(own string, next ...string) string {
-	steps := []string{`{"action":"light.turn_on","target":{"entity_id":"light.` + own + `"}}`}
+	steps := make([]string, 0, 1+len(next))
+	steps = append(steps, `{"action":"light.turn_on","target":{"entity_id":"light.`+own+`"}}`)
 	for _, n := range next {
 		steps = append(steps, `{"action":"script.turn_on","target":{"entity_id":"script.`+n+`"}}`)
 	}

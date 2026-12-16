@@ -249,6 +249,22 @@ type writtenPending struct {
 	calledErr error
 }
 
+// follow reads what the item's configuration calls, with the rest of the
+// reading: the rules decide it in judge, which reads nothing (ADR 0029).
+// It returns the entities the configuration and its callees name, for the
+// reading's snapshot.
+func (p *writtenPending) follow(ctx context.Context, core catalog.Core, root string) []string {
+	ids := union(p.named.Control, p.named.Read)
+	if p.refusal != nil || len(p.named.Calls) == 0 {
+		return ids
+	}
+	p.called, p.calledErr = follow(ctx, core, root, p.named.Calls)
+	if p.called == nil {
+		return ids
+	}
+	return union(ids, union(p.called.named.Control, p.called.named.Read))
+}
+
 // readWritten reads, through a Core that passes reading commands only,
 // what Home Assistant holds of every standing change of a kind that acts,
 // and the registries for all of them. Nil where no journal is wired. The
@@ -340,18 +356,8 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 		}
 		named, refusal := g.checkContent(catalog.Kind(c.Kind), plan.Before)
 		pending := writtenPending{at: len(read.items), caller: caller, named: named, refusal: refusal}
-		if refusal == nil && len(named.Calls) > 0 {
-			// What it calls is read now, with the rest of the reading;
-			// the rules decide it in judge, which reads nothing.
-			pending.called, pending.calledErr = follow(ctx, read.core, item.Object, named.Calls)
-			if pending.called != nil {
-				ids = append(ids, pending.called.named.Control...)
-				ids = append(ids, pending.called.named.Read...)
-			}
-		}
+		ids = append(ids, pending.follow(ctx, read.core, item.Object)...)
 		read.open = append(read.open, pending)
-		ids = append(ids, named.Control...)
-		ids = append(ids, named.Read...)
 		if item.Object != "" && !dashboard {
 			ids = append(ids, item.Object)
 		}
