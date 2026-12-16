@@ -3,6 +3,30 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-16 — ADR 0029: PR 2 (#297, 0.82.0-dev) merged
+
+- **Done:** `internal/gate/follow.go`. A run, a write and the written
+  view read a scene, a script or an automation through the call. Each
+  callee is decided for `control`, then its entities as the run's own.
+  Each callee's hash binds the approval (`ContentFact.Called`). The
+  bounds are depth 4 and 16 callees. A cycle is unread. A Never service
+  in any callee refuses. An unread callee no longer stops the reading.
+  The five guards have bite proofs (PR #297 lists them, plan §8 too).
+  CI was green, race included.
+- **Fable hunt:** nothing high. One medium-low is fixed: an unread
+  callee hid a later Never service. The lows are kept and listed in
+  plan §8.
+- **Decided by default** (`notes/decisions.md`): the approval sentence
+  stays as it is, since the callee and its entities are listed. A
+  callee read error is `unresolved`. The client of a refused write is
+  told the call's place and a fixed reason. The CHANGELOG entry went in
+  with PR 2.
+- **Next: PR 3.** The ADR 0029 text, then the measurement of plan §6 on
+  the test instance (`m31_*` objects, App update to 0.82.0-dev), then
+  PR 0's two page fixes, checked headless. Also read in Core whether
+  `automation.turn_on`/`turn_off` run actions; the cycle comment in
+  `follow.go` depends on it (plan §8). Fresh session.
+
 ## 2026-12-16 — ADR 0029: PR 0 (#294, 0.81.5-dev) and PR 1 (#295) merged
 
 - **Done:** PR 0 contained the three lows. The what-if drops an answer in
