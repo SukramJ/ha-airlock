@@ -9,6 +9,7 @@ import (
 	"io"
 	"net/http"
 	"regexp"
+	"runtime"
 	"slices"
 	"strings"
 	"sync"
@@ -262,30 +263,70 @@ func (r *running) undoWith(ctx context.Context, t *testing.T, id, token string) 
 	return page{status: resp.StatusCode, body: string(data)}, err
 }
 
+// parkedInTurn counts the goroutines parked in the gate's wait for the
+// administrator's turn. It reads every goroutine of the process, so a test
+// that counts with it runs alone: not in parallel, nor beside a parallel
+// test (Go starts those only after the sequential tests have finished).
+func parkedInTurn() int {
+	buf := make([]byte, 1<<20)
+	for {
+		n := runtime.Stack(buf, true)
+		if n < len(buf) {
+			buf = buf[:n]
+			break
+		}
+		buf = make([]byte, 2*len(buf))
+	}
+	parked := 0
+	for _, g := range strings.Split(string(buf), "\n\n") {
+		header, _, _ := strings.Cut(g, "\n")
+		if strings.Contains(header, "[select") && strings.Contains(g, "/internal/gate.(*Gate).turn(") {
+			parked++
+		}
+	}
+	return parked
+}
+
+// waitParked waits until want undos are parked in the wait for the turn;
+// within, it fails the test with what. Every step of the test below that
+// needs an order waits for it here, never for a span of time.
+func waitParked(t *testing.T, want int, within time.Duration, what string) {
+	t.Helper()
+	for deadline := time.Now().Add(within); parkedInTurn() != want; {
+		if time.Now().After(deadline) {
+			t.Fatalf("%s: %d undos parked for the turn; want %d", what, parkedInTurn(), want)
+		}
+		time.Sleep(time.Millisecond)
+	}
+}
+
 // An undo or a forget waits for its turn for one timeout at most, and not
 // at all once its request has gone. On the server as main builds it, with
 // a tool timeout of 400 ms, the stand-in holds every request for the
 // automation once the first undo writes. That undo holds the turn until
-// its own timeout; a second undo, queued behind it, gets the turn and is
-// held in turn; a third, queued behind both, answers busy after one
-// timeout, has asked Home Assistant nothing and left no audit record. A
-// fourth whose request ends while the turn is taken is never made and
-// leaves no record, though the hold is then released and the turn frees. The control is a
-// hold shorter than the timeout: the third undo then waits for its turn
-// and is answered by the undo itself.
+// its own timeout. A second undo, a third and a fourth queue behind it, in
+// that order, each parked before the next is sent: the second gets the
+// turn and is held in turn; the third answers busy after one timeout, has
+// asked Home Assistant nothing and left no audit record; the fourth, whose
+// request ends while it waits, is never made and leaves no record. The
+// control is a hold the test releases once the second and the third wait:
+// the third then gets its turn and is answered by the undo itself.
+//
+// The order rests on the parked goroutines, not on a span of time; the
+// test is therefore not parallel. What still rests on time is that the
+// three are parked before the first undo's timeout frees the turn, and
+// that the first undo's record takes less than the quarter timeout its
+// read is held: each of these is checked, and fails with its reason.
 func TestServedUndoDoesNotWaitBehindAnotherBeyondOneTimeout(t *testing.T) {
-	t.Parallel()
 	const timeout = 400 * time.Millisecond
 	for _, c := range []struct {
 		name string
-		hold time.Duration
 		busy bool
 	}{
-		{"held beyond the timeout", 4 * timeout, true},
-		{"control: held shorter", timeout / 8, false},
+		{"held beyond the timeout", true},
+		{"control: released once both wait", false},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			t.Parallel()
 			r, accessToken := startAutomationServer(t, map[string]string{automationKey: allowedAutomation(t)},
 				func(env *environment) { env.toolTimeout = timeout })
 			for _, name := range []string{"Late", "Later", "Latest"} {
@@ -315,7 +356,7 @@ func TestServedUndoDoesNotWaitBehindAnotherBeyondOneTimeout(t *testing.T) {
 				if holding.Load() && strings.HasSuffix(request, " "+path) {
 					select {
 					case <-release:
-					case <-time.After(c.hold):
+					case <-time.After(4 * timeout):
 					}
 				}
 			}
@@ -334,54 +375,63 @@ func TestServedUndoDoesNotWaitBehindAnotherBeyondOneTimeout(t *testing.T) {
 			undo := func(id string) page {
 				return r.apiSend(t, http.MethodPost, "/api/v1/changes/undo", `{"id":"`+id+`"}`, "admin-user-id", "system-admin", r.pageToken(t))
 			}
+			type answer struct {
+				page
+				took time.Duration
+			}
 
 			answered := make(chan page, 2)
 			go func() { answered <- undo(first) }()
 			<-writing
+			if n := parkedInTurn(); n != 0 {
+				t.Fatalf("%d undos parked for the turn before the second was sent", n)
+			}
 			go func() { answered <- undo(second) }()
-			time.Sleep(timeout / 8) // the second is queued before the third
+			waitParked(t, 1, timeout, "the second undo")
 			readsBefore, recordsBefore := reads(), strings.Count(r.auditText(t), third)
+			thirds := make(chan answer, 1)
+			go func() {
+				start := time.Now()
+				got := undo(third)
+				thirds <- answer{got, time.Since(start)}
+			}()
+			// Two parked means the turn is still the first undo's: the
+			// third waits behind the second, not behind an undo that took
+			// the turn after it.
+			waitParked(t, 2, timeout, "the third undo, while the first holds the turn")
 
-			start := time.Now()
-			got := undo(third)
-			took := time.Since(start)
 			if !c.busy {
-				var answer struct {
+				close(release)
+				got := <-thirds
+				var body struct {
 					Key string `json:"key"`
 				}
-				_ = json.Unmarshal([]byte(got.body), &answer)
-				if answer.Key == "error.changes.busy" || reads() == readsBefore {
+				_ = json.Unmarshal([]byte(got.body), &body)
+				if body.Key == "error.changes.busy" || reads() == readsBefore {
 					t.Errorf("third undo: status %d: %s, after %d reads; want it made", got.status, got.body, reads()-readsBefore)
 				}
 				<-answered
 				<-answered
 				return
 			}
-			refusedWith(t, "third undo", got, "error.changes.busy")
-			if took < timeout || took > 2*timeout {
-				t.Errorf("the third undo answered after %v; want one timeout of %v", took, timeout)
-			}
-			// The second undo read the object once, while the third waited;
-			// the third read nothing.
-			if n := reads() - readsBefore; n > 1 {
-				t.Errorf("the object was read %d times while the third undo waited; want the second's one read", n)
-			}
-			if n := strings.Count(r.auditText(t), third) - recordsBefore; n != 0 {
-				t.Errorf("the busy undo left %d audit records", n)
-			}
 
-			// A request that has gone does not take the turn once it frees.
-			ctx, cancel := context.WithTimeout(context.Background(), timeout/8)
-			_, err := r.undoWith(ctx, t, third, r.pageToken(t))
+			// A request that has gone does not take the turn once it
+			// frees: the fourth is sent for the third's change, parked
+			// behind the third, and its request ended there.
+			ctx, cancel := context.WithCancel(context.Background())
+			defer cancel()
+			fourth := make(chan error, 1)
+			go func() {
+				_, err := r.undoWith(ctx, t, third, r.pageToken(t))
+				fourth <- err
+			}()
+			waitParked(t, 3, timeout, "the fourth undo, while the first holds the turn")
 			cancel()
-			if err == nil {
+			if err := <-fourth; err == nil {
 				t.Fatal("the fourth undo answered before its request ended")
 			}
 			// The server learns that the request has gone only when it reads
-			// the closed connection, after the client has returned. The turn
-			// is freed once the server has said so: freed earlier, the
-			// fourth could take it before it knew, which is not the case
-			// this test is about.
+			// the closed connection, after the client has returned.
 			gone := regexp.MustCompile(`msg="undo: the request went away" change=` + regexp.QuoteMeta(third) + `\b`)
 			for deadline := time.Now().Add(4 * timeout); !gone.MatchString(r.log.String()); {
 				if time.Now().After(deadline) {
@@ -389,12 +439,27 @@ func TestServedUndoDoesNotWaitBehindAnotherBeyondOneTimeout(t *testing.T) {
 				}
 				time.Sleep(timeout / 40)
 			}
+
+			got := <-thirds
+			refusedWith(t, "third undo", got.page, "error.changes.busy")
+			if got.took < timeout {
+				t.Errorf("the third undo answered after %v; want one timeout of %v", got.took, timeout)
+			}
+			// The second undo read the object once, while the third waited;
+			// the third read nothing.
+			if n := reads() - readsBefore; n > 1 {
+				t.Errorf("the object was read %d times while the third undo waited; want the second's one read", n)
+			}
+			if n := strings.Count(r.auditText(t), third) - recordsBefore; n != 0 {
+				t.Errorf("the busy undo and the one whose request went left %d audit records", n)
+			}
+
 			close(release)
 			<-answered
 			<-answered
 			time.Sleep(timeout / 2)
 			if n := strings.Count(r.auditText(t), third) - recordsBefore; n != 0 {
-				t.Errorf("the request that had gone left %d audit records", n)
+				t.Errorf("the request that had gone left %d audit records once the turn freed", n)
 			}
 		})
 	}

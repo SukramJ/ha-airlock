@@ -173,17 +173,26 @@ export class AirlockWhatIf extends LitElement {
     }
   }
 
+  // drop forgets the question in flight: its answer would be for another
+  // client or tool than the form now shows, so it is neither shown nor left
+  // to clear the loading line of a later question.
+  private drop(): void {
+    this.request++;
+    this.answer = undefined;
+    this.loading = false;
+  }
+
   private selectTool(tool: Tool): void {
     this.tool = tool.name;
     this.args = skeleton(tool.input_schema);
-    this.answer = undefined;
+    this.drop();
   }
 
   private onClient(e: Event): void {
     const chosen = this.clients?.[Number((e.target as HTMLSelectElement).value)];
     this.client = chosen?.id ?? "";
     this.profile = chosen?.profile ?? "";
-    this.answer = undefined;
+    this.drop();
   }
 
   private onTool(e: Event): void {
