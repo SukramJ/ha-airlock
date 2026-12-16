@@ -3,6 +3,22 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-16 — next slice planned: ADR 0029 (called content)
+
+- **Done:** Fable chose and planned the next slice:
+  [`called-content-plan.md`](./called-content-plan.md). A script or an
+  automation that calls a scene, a script or an automation is read
+  through the call (A2 of content-services-plan §2); `select_source` in a
+  script (A1) later becomes an entry on the same seam. Core citations
+  range-checked at `4bd327bcfb7`. Decisions N1–N11 by default
+  (`notes/decisions.md`); the least certain are N5 (a cycle unread) and
+  N7 (a write follows calls), both reversible towards looser.
+- **Next:** PR 0 (the three lows of 2026-12-13), then PR 1
+  (`internal/content`, `Calls`, agent `impl` possible), PR 2
+  (`internal/gate` `follow.go`, binding, written view: security path,
+  the coordinator's own), PR 3 (ADR 0029, measurement on the test
+  instance per plan §6). Fresh session.
+
 ## 2026-12-13 — written view of a client of two profiles (#291, 0.81.4-dev)
 
 - **Done:** Fable read the observation of #289's measurement: a defect
