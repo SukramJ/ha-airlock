@@ -127,8 +127,12 @@ the gate, which is the owner's act, as with direct content).
 
 - `internal/gate/follow.go`: `follow` reads depth first, each callee once
   (`seen`), a call back to one on the path a cycle (unread), depth 4 and
-  16 callees (unread past them); the first callee that cannot run or be
-  read whole stops the reading. `readCallee` reads a scene by
+  16 callees (unread past them). A callee with a service of the Never
+  list stops the reading and refuses; one that cannot be read whole is
+  noted (the first reason) and the reading goes on, so that it hides
+  neither a Never service nor a refused entity of a later callee
+  (Fable's hunt of the first cut, medium-low, fixed; guard: the case
+  "never behind unread"). `readCallee` reads a scene by
   `readScene` (its entities hashed into `Called.Hash`), a script or an
   automation by `readOwnRun`.
 - `readRun` = `readOwnRun` + `follow` + `merge`: the callees' entities
@@ -152,3 +156,11 @@ the gate, which is the owner's act, as with direct content).
   (the callee judge line of `judgeWritten`).
 - Three older test rows that asserted a call is refused now assert a
   call with data, or a script's own service, is.
+- Fable's hunt, lows kept as they are (fail closed or bounded): a
+  callee's configuration is read before the callee is decided for
+  control (the run is refused either way, the messages are generic); an
+  automation that turns itself off is a cycle; the depth bound depends on
+  the order of reading (the 16-callee bound holds); `content.Script`,
+  `Automation`, `RunningScript`, `RunningAutomation` have no caller
+  outside `internal/content` now. Unverified there and to read with PR 3:
+  whether Core runs actions on `automation.turn_on`/`turn_off`.

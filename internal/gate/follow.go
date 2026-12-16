@@ -41,13 +41,20 @@ type called struct {
 	facts []catalog.Called
 	// never is the first service of the Never list a callee calls, unread
 	// the first reason a callee is not read whole, each with the callee;
-	// place is the configuration's own call it was reached through. Once
-	// one is set nothing further is read.
+	// place is the configuration's own call the one that decides was
+	// reached through. Once never is set nothing further is read; after
+	// unread the other callees are still read, so that a callee that
+	// cannot be read whole hides neither a service of the Never list nor
+	// an entity the rules refuse in one read after it.
 	never, unread, place string
 }
 
-// stopped says whether a callee cannot run or cannot be read whole.
-func (c *called) stopped() bool { return c.never != "" || c.unread != "" }
+// unreadAt notes why a callee is not read whole, the first reason only.
+func (c *called) unreadAt(why, place string) {
+	if c.unread == "" && c.never == "" {
+		c.unread, c.place = why, place
+	}
+}
 
 // follow reads what the calls of the configuration of root do, depth
 // first: each callee once, its own calls in turn. A callee is decided by
@@ -94,19 +101,19 @@ type follower struct {
 // call at place, with the configurations that called it on path.
 func (f *follower) visit(ctx context.Context, c content.Call, place string, path []string, depth int) error {
 	switch {
-	case f.out.stopped():
+	case f.out.never != "":
 		return nil
 	case slices.Contains(path, c.Entity):
-		f.out.unread, f.out.place = strings.Join(append(slices.Clone(path), c.Entity), " calls ")+", a cycle", place
+		f.out.unreadAt(strings.Join(append(slices.Clone(path), c.Entity), " calls ")+", a cycle", place)
 		return nil
 	case f.seen[c.Entity]:
 		// Read already through another call: what it does is merged once.
 		return nil
 	case depth > maxCallDepth:
-		f.out.unread, f.out.place = c.Entity+" is called deeper than "+strconv.Itoa(maxCallDepth)+" calls", place
+		f.out.unreadAt(c.Entity+" is called deeper than "+strconv.Itoa(maxCallDepth)+" calls", place)
 		return nil
 	case len(f.seen) >= maxCalled:
-		f.out.unread, f.out.place = c.Entity+" is called past "+strconv.Itoa(maxCalled)+" called scenes, scripts and automations", place
+		f.out.unreadAt(c.Entity+" is called past "+strconv.Itoa(maxCalled)+" called scenes, scripts and automations", place)
 		return nil
 	}
 	f.seen[c.Entity] = true
@@ -120,8 +127,9 @@ func (f *follower) visit(ctx context.Context, c content.Call, place string, path
 		f.out.never, f.out.place = c.Entity+": "+fact.Never, place
 		return nil
 	case fact.Unread != "":
-		f.out.unread, f.out.place = c.Entity+": "+fact.Unread, place
-		return nil
+		// What it does is not read; its entities a scene names are kept
+		// with the rest, its calls are not known.
+		f.out.unreadAt(c.Entity+": "+fact.Unread, place)
 	}
 	for _, id := range fact.Members {
 		f.out.named.Control = append(f.out.named.Control, id)

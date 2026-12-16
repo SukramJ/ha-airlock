@@ -111,8 +111,14 @@ func TestFollowStopsAtACycleAndAtTheBound(t *testing.T) {
 		"diamond":                {"script.a", map[string]string{"b": calling("b", "d"), "c": calling("c", "d"), "d": calling("d")}, []content.Call{call("b"), call("c")}, "", 3},
 		"four deep":              {"script.a", chain(4), []content.Call{call("s1")}, "", 4},
 		"five deep":              {"script.a", chain(5), []content.Call{call("s1")}, "script.s5 is called deeper than 4 calls", 0},
-		"sixteen":                {"script.a", wide(16), wideCalls(16), "", 16},
-		"seventeen":              {"script.a", wide(17), wideCalls(17), "script.s17 is called past 16 called scenes, scripts and automations", 0},
+		// A callee that cannot be read whole does not hide one read after
+		// it: a service of the Never list there still refuses the run.
+		"never behind unread": {"script.a", map[string]string{
+			"b": `{"alias":"b","sequence":[{"action":"light.turn_on","target":{"entity_id":"{{ 'light.b' }}"}}]}`,
+			"z": `{"alias":"z","sequence":[{"action":"shell_command.wipe"}]}`,
+		}, []content.Call{call("b"), call("z")}, "script.z: sequence[0].action: shell_command.wipe", 0},
+		"sixteen":   {"script.a", wide(16), wideCalls(16), "", 16},
+		"seventeen": {"script.a", wide(17), wideCalls(17), "script.s17 is called past 16 called scenes, scripts and automations", 0},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

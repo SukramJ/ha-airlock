@@ -48,5 +48,8 @@ func FollowCalls(ctx context.Context, core catalog.Core, root string, calls []co
 	if err != nil {
 		return nil, nil, "", err
 	}
-	return c.named.Control, c.facts, c.unread + c.never, nil
+	if c.never != "" {
+		return c.named.Control, c.facts, c.never, nil
+	}
+	return c.named.Control, c.facts, c.unread, nil
 }
