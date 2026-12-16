@@ -353,7 +353,8 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 // reads nothing from Home Assistant.
 func (read *writtenRead) judge(g *Gate, set []rules.Rule) []Written {
 	items := slices.Clone(read.items)
-	for _, p := range read.open {
+	for i := range read.open {
+		p := &read.open[i]
 		item := &items[p.at]
 		if read.err != nil {
 			*item = undecided(*item, read.err)

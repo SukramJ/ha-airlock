@@ -5,6 +5,7 @@ package content
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"regexp"
 	"slices"
@@ -124,7 +125,17 @@ func NeverIn(config json.RawMessage) (place, service string) {
 // What a rule decides — the lock minimum, an entity Home Assistant does not
 // know — is the gate's.
 func Script(after json.RawMessage) (Named, *Refusal) {
-	return script(after, false)
+	return script(after, mode{})
+}
+
+// ScriptCalling is Script, but a call of a scene, a script or an
+// automation with one of the followed services (CalledServices), or the
+// scene step, is not refused: it is returned in Named.Calls, and the
+// called entity in Named.Control (ADR 0029). A call with data is still
+// refused. Its caller reads what each call does; a caller that does not
+// uses Script, which refuses every call, so a call never passes unread.
+func ScriptCalling(after json.RawMessage) (Named, *Refusal) {
+	return script(after, mode{calling: true})
 }
 
 // RunningScript reads a script as Home Assistant runs it: the raw_config
@@ -136,10 +147,26 @@ func Script(after json.RawMessage) (Named, *Refusal) {
 // read the script (ADR 0027, decision 4). A write and a read are still
 // refused one.
 func RunningScript(config json.RawMessage) (Named, *Refusal) {
-	return script(config, true)
+	return script(config, mode{running: true})
 }
 
-func script(after json.RawMessage, running bool) (Named, *Refusal) {
+// RunningScriptCalling is RunningScript, returning calls as ScriptCalling
+// does.
+func RunningScriptCalling(config json.RawMessage) (Named, *Refusal) {
+	return script(config, mode{running: true, calling: true})
+}
+
+// mode is how a script or an automation is read.
+type mode struct {
+	// running reads the configuration as Home Assistant runs it, never
+	// shown: there a lock's or a panel's code is read (ADR 0027,
+	// decision 4).
+	running bool
+	// calling returns a followed call instead of refusing it (ADR 0029).
+	calling bool
+}
+
+func script(after json.RawMessage, m mode) (Named, *Refusal) {
 	top, err := object(after)
 	if err != nil {
 		return Named{}, &Refusal{Reason: "the script is not a JSON object"}
@@ -147,29 +174,42 @@ func script(after json.RawMessage, running bool) (Named, *Refusal) {
 	if r := eachString("", after, scriptChild, refuseTemplate); r != nil {
 		return Named{}, r
 	}
-	c := scriptCheck{places: newPlaces(), names: map[string]bool{}, running: running}
+	c := newScriptCheck(m)
 	if r := c.top(top); r != nil {
 		return Named{}, r
 	}
 	if r := eachString("", after, scriptChild, c.strayEntity); r != nil {
 		return Named{}, r
 	}
-	slices.Sort(c.control)
-	slices.Sort(c.read)
-	return Named{Control: slices.Compact(c.control), Read: slices.Compact(c.read), Places: c.places}, nil
+	return c.named(), nil
 }
 
 // scriptCheck collects what a script names while it is read.
 type scriptCheck struct {
 	control, read []string
 	places        Places
+	// calls are the followed calls in the order they were read.
+	calls []Call
 	// names are the places the check read as a name — an entity or a
 	// service — and nothing else may hold a string of that form.
 	names map[string]bool
-	// running is set where the configuration is read as Home Assistant
-	// runs it, never shown: there a lock's or a panel's code is read
-	// (ADR 0027, decision 4).
-	running bool
+	mode
+}
+
+func newScriptCheck(m mode) scriptCheck {
+	return scriptCheck{places: newPlaces(), names: map[string]bool{}, mode: m}
+}
+
+// named is what the check read, each entity once, sorted.
+func (c *scriptCheck) named() Named {
+	slices.Sort(c.control)
+	slices.Sort(c.read)
+	calls := slices.Clone(c.calls)
+	slices.SortStableFunc(calls, func(a, b Call) int {
+		return cmp.Or(strings.Compare(a.Entity, b.Entity), strings.Compare(a.Service, b.Service))
+	})
+	calls = slices.CompactFunc(calls, func(a, b Call) bool { return a.Entity == b.Entity && a.Service == b.Service })
+	return Named{Control: slices.Compact(c.control), Read: slices.Compact(c.read), Places: c.places, Calls: calls}
 }
 
 func (c *scriptCheck) top(top map[string]json.RawMessage) *Refusal {
@@ -271,6 +311,9 @@ func (c *scriptCheck) step(place string, raw json.RawMessage) *Refusal {
 		return &Refusal{Place: place, Reason: "a step is a JSON object"}
 	}
 	key := actionKey(fields)
+	if key == "scene" && c.calling {
+		return c.sceneStep(place, fields)
+	}
 	if reason, ok := refusedSteps[key]; ok {
 		return &Refusal{Place: scriptChild(place, key), Reason: reason}
 	}
@@ -362,6 +405,9 @@ func (c *scriptCheck) serviceCall(place string, fields map[string]json.RawMessag
 	if r != nil {
 		return r
 	}
+	if c.calling && slices.Contains(calledServices, service) {
+		return c.calledService(place, fields, service, targets)
+	}
 	for _, t := range targets {
 		if r := targetDomain(t, domain); r != nil {
 			return r
@@ -378,6 +424,64 @@ func (c *scriptCheck) serviceCall(place string, fields map[string]json.RawMessag
 
 // named is an entity id at its place.
 type named struct{ id, place string }
+
+// calledService reads a call of a followed service (ADR 0029): every
+// target of the service's own domain, and no data, an empty object
+// excepted (calledServices says why the trigger's skip_condition is not
+// needed). A key such as variables, transition, skip_condition or
+// stop_actions would change what the call does beyond what the called
+// configuration says.
+func (c *scriptCheck) calledService(place string, fields map[string]json.RawMessage, service string, targets []named) *Refusal {
+	domain, _, _ := strings.Cut(service, ".")
+	for _, t := range targets {
+		if of, _, _ := strings.Cut(t.id, "."); of != domain {
+			return &Refusal{Place: t.place, Reason: "the entity is not of the service's domain " + domain}
+		}
+	}
+	if raw, ok := fields["data"]; ok {
+		in := scriptChild(place, "data")
+		data, err := object(raw)
+		if err != nil {
+			return &Refusal{Place: in, Reason: "data is a JSON object"}
+		}
+		if keys := sortedKeys(data); len(keys) > 0 {
+			return &Refusal{Place: scriptChild(in, keys[0]), Reason: "ha-airlock follows " + service + " only without data; with data the call does more than the called configuration says"}
+		}
+	}
+	for _, t := range targets {
+		c.call(t, service)
+	}
+	return nil
+}
+
+// sceneStep reads the scene step, which Core runs as scene.turn_on on
+// its entity (helpers/script.py:1374-1384 @4bd327bcfb7); its keys are the
+// step's own and scene (helpers/config_validation.py:2041-2043
+// @4bd327bcfb7). Core also takes a list of one or a registry id there
+// (:432-443); the check takes the entity id alone.
+func (c *scriptCheck) sceneStep(place string, fields map[string]json.RawMessage) *Refusal {
+	if r := closed(place, fields, stepKeys, "scene"); r != nil {
+		return r
+	}
+	at := scriptChild(place, "scene")
+	id, r := entityString(at, fields["scene"])
+	if r != nil {
+		return r
+	}
+	if of, _, _ := strings.Cut(id, "."); of != "scene" {
+		return &Refusal{Place: at, Reason: "the entity is not a scene"}
+	}
+	c.call(named{id, at}, "scene.turn_on")
+	return nil
+}
+
+// call records a followed call: the called entity is acted on, so it is
+// decided for control first, as its own tool decides it (ADR 0029), and
+// its content is the gate's to read.
+func (c *scriptCheck) call(t named, service string) {
+	c.entity(&c.control, t)
+	c.calls = append(c.calls, Call{Entity: t.id, Service: service, Place: t.place})
+}
 
 // serviceTargets reads the targets of a service call: target.entity_id or
 // a top-level entity_id, never both, since the top-level one overrides the

@@ -129,6 +129,31 @@ var knownServices = func() map[string]map[string]valueKind {
 	}
 }()
 
+// calledServices are the services a …Calling read follows (ADR 0029):
+// those the run tools call, by ADR 0027's rule that a service joins when a
+// tool calls it. Each is followed without data: the tools send none but
+// automation_trigger's skip_condition, which the server fixes. Without it
+// Core skips the automation's conditions (components/automation/
+// services.py:71-76 @4bd327bcfb7); the automation is read whole, its
+// conditions and actions alike, so what runs is named either way. A
+// service of a script's own, script.<id>, is not among them: Core
+// registers it under the script's unique id, not its entity id
+// (components/script/entity.py:454-461 @4bd327bcfb7), so the check could
+// not say which entity it calls.
+var calledServices = []string{
+	"automation.trigger",
+	"automation.turn_off",
+	"automation.turn_on",
+	"scene.turn_on",
+	"script.turn_on",
+}
+
+// CalledServices returns the services a …Calling read follows, sorted. It
+// is a copy, as KnownServices is.
+func CalledServices() []string {
+	return slices.Clone(calledServices)
+}
+
 // KnownServices returns the services the check reads, written
 // domain.service, each with the keys its data may hold, sorted. It is a
 // copy: the table is the check's, and a caller cannot change it.

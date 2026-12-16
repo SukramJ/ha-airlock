@@ -53,7 +53,13 @@ var refusedAutomationKeys = map[string]string{
 //
 // What a rule decides is the gate's, as for a script.
 func Automation(after json.RawMessage) (Named, *Refusal) {
-	return automation(after, false)
+	return automation(after, mode{})
+}
+
+// AutomationCalling is Automation, returning calls as ScriptCalling does
+// (ADR 0029).
+func AutomationCalling(after json.RawMessage) (Named, *Refusal) {
+	return automation(after, mode{calling: true})
 }
 
 // RunningAutomation reads an automation as Home Assistant runs it: the
@@ -66,10 +72,16 @@ func Automation(after json.RawMessage) (Named, *Refusal) {
 // 0026). A lock's or an alarm panel's code is read, as RunningScript
 // reads it (ADR 0027, decision 4).
 func RunningAutomation(config json.RawMessage) (Named, *Refusal) {
-	return automation(config, true)
+	return automation(config, mode{running: true})
 }
 
-func automation(after json.RawMessage, running bool) (Named, *Refusal) {
+// RunningAutomationCalling is RunningAutomation, returning calls as
+// ScriptCalling does (ADR 0029).
+func RunningAutomationCalling(config json.RawMessage) (Named, *Refusal) {
+	return automation(config, mode{running: true, calling: true})
+}
+
+func automation(after json.RawMessage, m mode) (Named, *Refusal) {
 	top, err := object(after)
 	if err != nil {
 		return Named{}, &Refusal{Reason: "the automation is not a JSON object"}
@@ -77,22 +89,20 @@ func automation(after json.RawMessage, running bool) (Named, *Refusal) {
 	if r := eachString("", after, scriptChild, refuseTemplate); r != nil {
 		return Named{}, r
 	}
-	if raw, ok := top["id"]; ok && running {
+	if raw, ok := top["id"]; ok && m.running {
 		if _, r := text("id", raw); r != nil {
 			return Named{}, r
 		}
 		delete(top, "id")
 	}
-	c := scriptCheck{places: newPlaces(), names: map[string]bool{}, running: running}
+	c := newScriptCheck(m)
 	if r := c.automation(top); r != nil {
 		return Named{}, r
 	}
 	if r := eachString("", after, scriptChild, c.strayEntity); r != nil {
 		return Named{}, r
 	}
-	slices.Sort(c.control)
-	slices.Sort(c.read)
-	return Named{Control: slices.Compact(c.control), Read: slices.Compact(c.read), Places: c.places}, nil
+	return c.named(), nil
 }
 
 func (c *scriptCheck) automation(top map[string]json.RawMessage) *Refusal {
