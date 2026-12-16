@@ -3,6 +3,27 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-16 — ADR 0029: PR 3, slice closed
+
+- **Done:** ADR 0029 written, with the index entry. The measurement of
+  plan §6 ran on the test instance: cases 1–7, the negative control on
+  0.81.4-dev before the update to 0.82.0-dev (ADR 0029 *Measured*, plan
+  §9). PR 0's two page fixes were checked headless: the state facet in
+  German, and the what-if dropping an answer when the client changes.
+- **Core read (Fable):** `automation.turn_on` and `turn_off` run no
+  action. Reading their content is a superset. The cycle rule is
+  stricter than Core for those two, so an automation
+  that turns itself off is refused as a cycle. That over-refusal is
+  kept (decided by default, `notes/decisions.md`). The comment in
+  `follow.go` now names the scope.
+- **Test instance left with:** App 0.82.0-dev, the four base rules
+  (`454b1481…`), no `m31_*` object. Two clients were approved anew (a
+  local one and a remote one); the remote one is opened by no rule now.
+- **Open, low:** an automation that turns itself off could be read
+  instead of refused as a cycle (plan §9).
+- **Next:** the next slice. `select_source` in a script (A1) is an entry
+  on ADR 0029's seam (plan §7). Fresh session.
+
 ## 2026-12-16 — ADR 0029: PR 2 (#297, 0.82.0-dev) merged
 
 - **Done:** `internal/gate/follow.go`. A run, a write and the written

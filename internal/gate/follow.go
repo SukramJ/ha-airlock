@@ -60,13 +60,21 @@ func (c *called) unreadAt(why, place string) {
 // first: each callee once, its own calls in turn. A callee is decided by
 // its content as Home Assistant runs it, the content the run tools read
 // (readScene, readOwnRun), never the editor's file. A call back to a
-// configuration on the path that reaches it is a cycle, which Core runs
-// without bound (helpers/script.py:2207-2227, components/script/
-// entity.py:375-378 @4bd327bcfb7): it is not read, so what calls it is not
-// read whole. So is a callee past the bound. root is the entity of the
-// configuration decided, empty where it has none yet; a configuration
-// written that calls itself is a cycle too. An error is a read Home
-// Assistant did not answer, such as a callee it does not know.
+// configuration on the path that reaches it is a cycle: it is not read,
+// so what calls it is not read whole. So is a callee past the bound.
+// Through script.turn_on Core runs a cycle without bound: each start gets
+// a new script stack, on which the restart and queued modes no longer
+// stop it (components/script/services.py:38-40, components/script/
+// entity.py:375-378, helpers/script.py:2207-2228 @4bd327bcfb7), and so
+// does automation.trigger (components/automation/entity.py:574-580).
+// The rule is stricter than Core for automation.turn_on and turn_off,
+// which run no action (components/automation/entity.py:453-456,
+// :725-762): an automation that turns itself off is refused as a cycle
+// (ADR 0029, decision 5). An automation turned on or off is still decided by its
+// content, as its own tool decides it (ADR 0026, decision 11). root is
+// the entity of the configuration decided, empty where it has none yet; a
+// configuration written that calls itself is a cycle too. An error is a
+// read Home Assistant did not answer, such as a callee it does not know.
 func follow(ctx context.Context, core catalog.Core, root string, calls []content.Call) (*called, error) {
 	f := follower{core: core, seen: map[string]bool{}, out: &called{named: content.Named{
 		Control: []string{}, Read: []string{}, Places: content.Places{Control: map[string]string{}, Read: map[string]string{}},

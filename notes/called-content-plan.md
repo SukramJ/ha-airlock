@@ -164,3 +164,37 @@ the gate, which is the owner's act, as with direct content).
   `Automation`, `RunningScript`, `RunningAutomation` have no caller
   outside `internal/content` now. Unverified there and to read with PR 3:
   whether Core runs actions on `automation.turn_on`/`turn_off`.
+
+## 9. PR 3: the record and the measurement (2026-12-16)
+
+- **ADR 0029** written
+  ([`docs/adr/0029-…`](../docs/adr/0029-a-call-to-a-scene-a-script-or-an-automation-is-read-through.md)),
+  the index entry beside it.
+- **Core read (Fable, `4bd327bcfb7`):** `automation.turn_on` arms the
+  triggers and runs no action (`components/automation/entity.py:453-456`,
+  `:725-744`), though an armed trigger may fire at once (an MQTT message
+  the broker retained, `components/mqtt/client.py:1134-1135`,
+  `:1412-1419`); `turn_off` detaches and, with `stop_actions`, stops runs
+  in progress, running nothing (`entity.py:746-762`). Reading their
+  content is a superset. The cycle rule is stricter than Core for
+  `turn_on`/`turn_off` only: `automation.trigger` starts the actions on
+  an empty script stack (`entity.py:574-580`), so a cycle through it is
+  unbounded in Core too (Fable's first note said otherwise; its read of
+  the finished text corrected it). An automation that turns itself off is refused as a cycle: an
+  over-refusal, kept (decision line of today), named in ADR 0029
+  decision 5. The comment in `follow.go` said the cycle reason held for
+  every call; it now names the scope.
+- **Measured** on 172.18.4.36 (ADR 0029 *Measured*): cases 1–7 of §6,
+  the negative control on 0.81.4-dev before the update to 0.82.0-dev.
+  Case 5's record reads "a service call names the entities it acts on",
+  the check's reason for a service it does not know without a target:
+  unread, as planned; the wording is the check's, not a defect.
+  All `m31_*` objects removed, the rule set back to `454b1481…`.
+- **PR 0's page fixes, headless** (0.82.0-dev, which carries 0.81.5-dev's
+  fixes): the written view's state facet reads *erlaubt* on the German
+  page and *allowed* on the English one; the what-if, with its answer
+  delayed 3 s by the browser, showed the answer when nothing changed
+  (the control) and none when the client was switched while the
+  question was in flight. Not run against 0.81.4-dev, so the before is
+  the code's, not measured.
+
