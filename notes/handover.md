@@ -3,6 +3,31 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-16 — ADR 0029: PR 0 (#294, 0.81.5-dev) and PR 1 (#295) merged
+
+- **Done:** PR 0 contained the three lows. The what-if drops an answer in
+  flight when the client or the tool changes. The written view's state
+  facet now shows the page's words. The undo-turn test orders its undos
+  by the goroutines parked in `gate.turn` (`runtime.Stack`), not by a
+  sleep, and runs alone. The Makefile vets solaris as amd64. PR 1 is in
+  `internal/content`: `Named.Calls`, the four `…Calling` reads,
+  `CalledServices()` and the catalog guard
+  `TestCalledServicesAreTheRunToolsServices`, each guard with its bite
+  proof (PR #295 lists them). CI was green, the race job included.
+- **Decided by default:** the test orders its undos without a seam in
+  the gate; `data: {}` is accepted in a followed call; the scene step
+  takes one entity id; the callee also stands in `Control`
+  (`notes/decisions.md`).
+- **Not measured:** the two page fixes of PR 0 are not yet checked
+  headless on the test instance. That check goes with PR 3's
+  measurement.
+- **Local host:** a Mac now. `cmd/ha-airlock`'s tests run out of
+  ephemeral ports under `make ci`; run that package with `-parallel 3`.
+- **Next:** PR 2 (`internal/gate/follow.go`, `readRun`, the binding
+  `ContentFact.Called`, `decideContent`, the written view, the approval
+  sentence, the `config.yaml` minor bump; plan §4–§5). It is a security
+  path, so the coordinator writes it. Fresh session.
+
 ## 2026-12-16 — next slice planned: ADR 0029 (called content)
 
 - **Done:** Fable chose and planned the next slice:
