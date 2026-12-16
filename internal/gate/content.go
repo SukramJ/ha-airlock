@@ -22,15 +22,18 @@ import (
 
 // contentCheck returns the check that reads configuration of the kind
 // (internal/content), or nil where none is wired. The gate holds the
-// mapping, not the tool: a tool cannot choose a weaker check.
+// mapping, not the tool: a tool cannot choose a weaker check. A script's
+// and an automation's return the scenes, scripts and automations they
+// call (ADR 0029): a write and the written view follow each
+// (decideCalled), a read names the callee as one more entity it reads.
 func contentCheck(kind catalog.Kind) func(json.RawMessage) (content.Named, *content.Refusal) {
 	switch kind {
 	case catalog.KindScene:
 		return content.Scene
 	case catalog.KindScript:
-		return content.Script
+		return content.ScriptCalling
 	case catalog.KindAutomation:
-		return content.Automation
+		return content.AutomationCalling
 	case catalog.KindDashboard:
 		return content.DashboardState
 	default:
@@ -263,11 +266,13 @@ func readingAll(named content.Named) content.Named {
 // that forwards and one of ha-airlock's own App are stopped (Decide). One
 // refusal refuses the write. What allows or asks is absorbed by the
 // approval the write needs anyway; the entities come back with the rules
-// that decided them, for the owner.
+// that decided them, for the owner. Then what the configuration calls is
+// read through each call and decided the same way (decideCalled, ADR
+// 0029); root is the configuration's entity, empty where it has none yet.
 //
 // A kind that acts and has no check wired is refused: fail closed.
 func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
-	args, after json.RawMessage, entry *audit.Entry,
+	args, after json.RawMessage, root string, entry *audit.Entry,
 ) ([]approval.Entity, *Outcome) {
 	named, refusal := g.checkContent(tool.Kind, after)
 	switch {
@@ -282,6 +287,11 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 		return nil, &Outcome{Message: "this configuration is refused: " + refusal.reason}
 	}
 	entities, place, v, err := g.decideNamed(ctx, core, set, caller, named)
+	if err == nil && v == nil && len(named.Calls) > 0 {
+		var more []approval.Entity
+		more, place, v, err = g.decideCalled(ctx, core, set, caller, root, named.Calls)
+		entities = append(entities, more...)
+	}
 	switch {
 	case err != nil:
 		u := unreadable(err)
@@ -294,6 +304,9 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 		entry.Decision, entry.Result = v.Decision, "refused: "+shown+": "+v.Refusal
 		if !given(args, place) {
 			return nil, &Outcome{Message: storedRefused}
+		}
+		if v.Decision == "content_refused" {
+			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + calledRefused}
 		}
 		return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + entityRefused}
 	}

@@ -157,7 +157,7 @@ func TestServedScriptAndAutomationRunsAreDecidedOverWhatTheyActOnAndRead(t *test
 
 // What the gate cannot read whole of a script or an automation never runs
 // without the owner's approval, and is refused to the remote profile (ADR
-// 0026, decision 2): a template, a call to another script, a source a
+// 0026, decision 2): a template, a call of a script's own service, a source a
 // step selects through a service the check does not read (ADR 0027,
 // decision 5), and an automation of another integration. The page says that not everything is
 // read. The control is the configuration read whole, which runs at once
@@ -169,8 +169,10 @@ func TestServedScriptAndAutomationThatCannotBeReadWaitAndAreRefusedRemote(t *tes
 			"a template": func(r *running) {
 				k.store(r, k.config(t, map[string]any{"action": "light.turn_on", "target": map[string]any{"entity_id": "{{ 'light.unmatched' }}"}}))
 			},
-			"another script": func(r *running) {
-				k.store(r, k.config(t, map[string]any{"action": "script.turn_on", "target": map[string]any{"entity_id": "script.x"}}))
+			// A script's own service names it by its unique id, not its
+			// entity: the check does not follow it (ADR 0029).
+			"a script's own service": func(r *running) {
+				k.store(r, k.config(t, map[string]any{"action": "script.x"}))
 			},
 			"a source": func(r *running) {
 				k.store(r, k.config(t, map[string]any{"action": "media_player.select_source", "target": map[string]any{"entity_id": "media_player.x"}, "data": map[string]any{"source": "TV"}}))

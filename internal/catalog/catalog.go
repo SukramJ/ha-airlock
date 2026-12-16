@@ -710,6 +710,22 @@ type ContentFact struct {
 	// where it could. What is not read whole never runs without the
 	// owner's approval (ADR 0026, decision 2).
 	Unread string
+	// Called are the scenes, scripts and automations the run calls, at
+	// any depth, each with what binds an approval to what it does now,
+	// sorted by entity (ADR 0029). Their entities are in Members and
+	// Reads; empty where the run calls none.
+	Called []Called
+}
+
+// Called is a scene, a script or an automation a run calls, read by the
+// gate (ADR 0029).
+type Called struct {
+	// Entity is the callee.
+	Entity string
+	// Hash is the SHA-256 of a script's or an automation's configuration
+	// as Home Assistant returned it, or of a scene's entities as its
+	// state names them, sorted.
+	Hash string
 }
 
 // UpdateFact is an update entity as the gate read it, every field as Home
@@ -749,7 +765,13 @@ func (f Facts) Binding() string {
 		return "source_list=" + string(raw)
 	case f.Content != nil:
 		c := f.Content
-		raw, _ := json.Marshal([]any{c.Entity, c.Platform, c.Members, c.Reads, c.Unread, c.Hash})
+		fields := []any{c.Entity, c.Platform, c.Members, c.Reads, c.Unread, c.Hash}
+		if len(c.Called) > 0 {
+			// Only a run that calls something has the field, so that the
+			// binding of every other run stays as it was.
+			fields = append(fields, c.Called)
+		}
+		raw, _ := json.Marshal(fields)
 		return "content=" + string(raw)
 	case f.Features != nil:
 		return "supported_features=" + strconv.Itoa(*f.Features)

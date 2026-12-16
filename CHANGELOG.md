@@ -8,6 +8,23 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A script or an automation that calls a scene, a script or an
+  automation is decided by what the callee does (ADR 0029, 0.82.0-dev).
+  `script_turn_on`, `automation_trigger`, `automation_turn_on` and
+  `automation_turn_off` read through a call of `scene.turn_on`, the
+  `scene:` step, `script.turn_on`, `automation.trigger`,
+  `automation.turn_on` or `automation.turn_off` without data, to four
+  calls deep and sixteen callees: each callee is decided for `control`,
+  every entity it acts on or reads as if the run did, and an approval is
+  bound to every callee's configuration. Until now such a run waited for
+  the owner as not read whole, with an approval that could not say what
+  the callee does. A cycle, a callee past the bound, one of another
+  integration or one that cannot be read whole still waits, and a
+  client of the remote profile is refused it. A script or an automation
+  written through ha-airlock, and the page's list of what it wrote, are
+  decided through their calls the same way; a write whose callee cannot
+  be read whole is refused, where until now every such call was.
+
 - A lock's or an alarm panel's code that the owner wrote into a script or
   an automation in Home Assistant no longer reaches the journal of
   changes or the page (ADR 0027, 0.81.3-dev). Until now an update that

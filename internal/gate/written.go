@@ -242,6 +242,27 @@ type writtenPending struct {
 	caller  rules.Caller
 	named   content.Named
 	refusal *contentRefusal
+	// called is what the configuration calls, read through each call
+	// (ADR 0029); calledErr is why that read failed. Both empty where it
+	// calls nothing.
+	called    *called
+	calledErr error
+}
+
+// follow reads what the item's configuration calls, with the rest of the
+// reading: the rules decide it in judge, which reads nothing (ADR 0029).
+// It returns the entities the configuration and its callees name, for the
+// reading's snapshot.
+func (p *writtenPending) follow(ctx context.Context, core catalog.Core, root string) []string {
+	ids := union(p.named.Control, p.named.Read)
+	if p.refusal != nil || len(p.named.Calls) == 0 {
+		return ids
+	}
+	p.called, p.calledErr = follow(ctx, core, root, p.named.Calls)
+	if p.called == nil {
+		return ids
+	}
+	return union(ids, union(p.called.named.Control, p.called.named.Read))
 }
 
 // readWritten reads, through a Core that passes reading commands only,
@@ -334,9 +355,9 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 			continue
 		}
 		named, refusal := g.checkContent(catalog.Kind(c.Kind), plan.Before)
-		read.open = append(read.open, writtenPending{at: len(read.items), caller: caller, named: named, refusal: refusal})
-		ids = append(ids, named.Control...)
-		ids = append(ids, named.Read...)
+		pending := writtenPending{at: len(read.items), caller: caller, named: named, refusal: refusal}
+		ids = append(ids, pending.follow(ctx, read.core, item.Object)...)
+		read.open = append(read.open, pending)
 		if item.Object != "" && !dashboard {
 			ids = append(ids, item.Object)
 		}
@@ -360,7 +381,7 @@ func (read *writtenRead) judge(g *Gate, set []rules.Rule) []Written {
 			*item = undecided(*item, read.err)
 			continue
 		}
-		g.judgeWritten(read.snap, set, p.caller, p.named, p.refusal, item)
+		g.judgeWritten(read.snap, set, p, item)
 	}
 	if len(read.open) > 0 || len(read.vanished) > 0 {
 		items = settleVanished(items, read.vanished, read.snap, read.err)
@@ -429,10 +450,9 @@ func entityGone(item *Written, snap *resolve.Snapshot) bool {
 // the size of the difference, then its content. An item whose entity was
 // never learned has no object to decide; it still stops where the App's
 // slug is unknown, as every write does, and its content is decided all
-// the same.
-func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller,
-	named content.Named, refusal *contentRefusal, item *Written,
-) {
+// the same, and then what it calls, read through each call (ADR 0029).
+func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, p *writtenPending, item *Written) {
+	caller, named, refusal := p.caller, p.named, p.refusal
 	class := rules.Configure(item.Kind)
 	if v, closed := classFloor(caller, class); closed {
 		flag(item, "", v)
@@ -494,6 +514,22 @@ func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, caller rul
 	if v != nil {
 		flag(item, place, *v)
 		return
+	}
+	switch {
+	case p.calledErr != nil:
+		*item = undecided(*item, p.calledErr)
+		return
+	case p.called != nil:
+		if v := p.called.refusal(); v != nil {
+			flag(item, p.called.place, *v)
+			return
+		}
+		more, place, v := judgeNamed(snap, set, caller, p.called.named)
+		if v != nil {
+			flag(item, place, *v)
+			return
+		}
+		entities = append(entities, more...)
 	}
 	item.State, item.Entities = WrittenAllowed, entities
 }

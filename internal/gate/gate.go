@@ -1323,7 +1323,13 @@ func (g *Gate) decideActing(ctx context.Context, core catalog.Core, set []rules.
 	if deletion {
 		decided, given = plan.Before, nil
 	}
-	acted, stopped := g.decideContent(ctx, core, set, caller, tool, given, decided, entry)
+	root := plan.Object
+	if root == "" {
+		// A creation names its entity in the sentence where the client
+		// chose it: a script written to call itself is a cycle.
+		root = plan.Sentence.Object
+	}
+	acted, stopped := g.decideContent(ctx, core, set, caller, tool, given, decided, root, entry)
 	if stopped != nil {
 		return nil, stopped
 	}

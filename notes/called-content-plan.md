@@ -122,3 +122,45 @@ the gate, which is the owner's act, as with direct content).
   gate, which alone reads Home Assistant, answers them. The same seam
   later carries `select_source` (a question "player, source" answered
   from `source_list`), so A1 becomes an entry, not a mechanism.
+
+## 8. PR 2 as built (2026-12-16, 0.82.0-dev)
+
+- `internal/gate/follow.go`: `follow` reads depth first, each callee once
+  (`seen`), a call back to one on the path a cycle (unread), depth 4 and
+  16 callees (unread past them). A callee with a service of the Never
+  list stops the reading and refuses; one that cannot be read whole is
+  noted (the first reason) and the reading goes on, so that it hides
+  neither a Never service nor a refused entity of a later callee
+  (Fable's hunt of the first cut, medium-low, fixed; guard: the case
+  "never behind unread"). `readCallee` reads a scene by
+  `readScene` (its entities hashed into `Called.Hash`), a script or an
+  automation by `readOwnRun`.
+- `readRun` = `readOwnRun` + `follow` + `merge`: the callees' entities
+  join `Members`/`Reads`, `ContentFact.Called` joins the binding (only
+  where the run calls something, so every other run's binding is as
+  before).
+- Writes: `contentCheck` returns the `…Calling` reads; `decideContent`
+  decides the configuration's own entities (the callee for control
+  among them), then `decideCalled` (`content_refused` for an unread or
+  never callee, then `judgeNamed` at the call's place). The root is
+  `plan.Object`, or the entity a creation names.
+- Written view: `readWritten` follows with the reading's read-only Core,
+  `judgeWritten` decides the callees' entities after the own ones.
+- A read (`withholdUnreadable`) names the callee as one more entity read.
+- Guards with bite proofs: `TestServedRunOfAScriptCallingAScriptIsDecidedByTheCalledContent`
+  (merge line; also the remote cases), `TestServedCalledContentChangedAfterApprovalWaitsAgain`
+  (`Called` in the binding), `TestFollowStopsAtACycleAndAtTheBound`
+  (path, depth and count checks, one bite each),
+  `TestServedWriteCallingAnUnreadScriptIsRefused` (the refusal line and
+  the follow line of `decideContent`), `TestServedWrittenScriptIsFlaggedByWhatItCalls`
+  (the callee judge line of `judgeWritten`).
+- Three older test rows that asserted a call is refused now assert a
+  call with data, or a script's own service, is.
+- Fable's hunt, lows kept as they are (fail closed or bounded): a
+  callee's configuration is read before the callee is decided for
+  control (the run is refused either way, the messages are generic); an
+  automation that turns itself off is a cycle; the depth bound depends on
+  the order of reading (the 16-callee bound holds); `content.Script`,
+  `Automation`, `RunningScript`, `RunningAutomation` have no caller
+  outside `internal/content` now. Unverified there and to read with PR 3:
+  whether Core runs actions on `automation.turn_on`/`turn_off`.
