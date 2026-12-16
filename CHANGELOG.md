@@ -1038,6 +1038,13 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
+- The page's *What if* could show the answer to a question asked for
+  another application or tool (0.81.5-dev): an answer still on its way
+  when the application or the tool was changed was shown as the answer
+  to the form as it now stood. It is now dropped. The facet *State* of
+  *Written to Home Assistant* names its values in the page's language
+  instead of `allowed`, `flagged` and `undecided`.
+
 - The page's *Written to Home Assistant* left every item of an
   application that holds a local and a remote approval *not decided*,
   with an English reason on every language's page (0.81.4-dev). Such an

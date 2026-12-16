@@ -22,6 +22,18 @@ import { renderUndo, undoObject, undoStyles, undoneText } from "./cell.js";
 
 // why says why an item is flagged or undecided: the rules that denied it,
 // or the stop the server named, and the place in the configuration.
+// stateLabel names a state facet's value in the page's words, in the short
+// form the rules check uses; a value the page does not know stays as it came.
+function stateLabel(value: string): string {
+  switch (value) {
+    case "allowed":
+    case "flagged":
+    case "undecided":
+      return t(`rules.written.state.${value}`);
+  }
+  return "";
+}
+
 function why(w: WrittenItem): string {
   let text: string;
   if (w.decision === "deny") {
@@ -224,7 +236,13 @@ export class AirlockWritten extends LitElement {
         .key=${(w: unknown) => (w as WrittenItem).change}
         .renderItem=${(w: unknown) => this.renderItem(w as WrittenItem)}
         .facetLabel=${(facet: string, v: FacetValue) =>
-          facet === "client" ? this.clientLabel(v.value, v.name) : facet === "kind" ? kindLabel(v.value) : ""}
+          facet === "client"
+            ? this.clientLabel(v.value, v.name)
+            : facet === "kind"
+              ? kindLabel(v.value)
+              : facet === "state"
+                ? stateLabel(v.value)
+                : ""}
         @airlock-list-answer=${this.onAnswer}
       ></airlock-list>
     `;
