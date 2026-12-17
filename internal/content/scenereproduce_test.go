@@ -36,7 +36,6 @@ func TestSceneRefusesWhatNoToolCalls(t *testing.T) {
 		{"a text", "input_text.note", `"hello"`, `entities["input_text.note"]`},
 		{"a date", "input_datetime.wake", `"07:00:00"`, `entities["input_datetime.wake"]`},
 		{"a number entity", "number.level", `"3"`, `entities["number.level"]`},
-		{"a select entity", "select.mode", `"eco"`, `entities["select.mode"]`},
 		{"a remote", "remote.tv", `true`, `entities["remote.tv"]`},
 		{"an alert", "alert.door", `"off"`, `entities["alert.door"]`},
 		{"a vacuum", "vacuum.robot", `"cleaning"`, `entities["vacuum.robot"]`},
@@ -77,6 +76,9 @@ func TestSceneRefusesWhatNoToolCalls(t *testing.T) {
 		{"media_player.tv", `{"state":"playing","volume_level":0.4}`},
 		{"timer.tea", `"foo"`},
 		{"switch.fan", `"foo"`},
+		{"counter.cups", `"unknown"`},
+		{"number.level", `"unavailable"`},
+		{"input_number.level", `{"state":"unknown"}`},
 	} {
 		if _, refusal := sceneOf(c.id, c.entry); refusal != nil {
 			t.Errorf("Scene refused %s %s: %+v", c.id, c.entry, refusal)
@@ -147,6 +149,53 @@ func TestSceneReturnsTheOptionsItSets(t *testing.T) {
 		if _, refusal := sceneOf("input_select.mode", `{"state":"a","options":`+bad+`}`); refusal == nil ||
 			refusal.Place != `entities["input_select.mode"].options` {
 			t.Errorf("options %s: refusal %+v", bad, refusal)
+		}
+	}
+}
+
+// A select entity's state is returned for the gate to answer from the
+// entity's own options, at the state's place (ADR 0032, T24): Core sets it
+// only where the live entity lists it. The scene's own options attribute
+// of a select is not read, as Core does not read it.
+func TestSceneReturnsTheSelectStateItSets(t *testing.T) {
+	t.Parallel()
+	named, refusal := content.Scene(json.RawMessage(scene(`{
+		"select.effect":{"state":"unknown","options":["blink","candle"],"friendly_name":"Effect"},
+		"select.mode":true,
+		"light.a":"on"}`)))
+	if refusal != nil {
+		t.Fatalf("refused: %+v", refusal)
+	}
+	want := []content.Choice{
+		{Entity: "select.effect", State: "unknown", Place: `entities["select.effect"].state`},
+		{Entity: "select.mode", State: "on", Place: `entities["select.mode"]`},
+	}
+	if !reflect.DeepEqual(named.Choices, want) || len(named.Options) != 0 {
+		t.Errorf("Choices = %+v, Options = %+v, want %+v", named.Choices, named.Options, want)
+	}
+}
+
+// A run reads a scene's entries from the scene editor's file only where a
+// member's domain can reach what the rules over the entity alone do not
+// decide (ADR 0032, T19): a service no tool calls, a key no tool sends, or
+// what the gate answers. A scene of switches, lights and helpers that only
+// reach the tools' services is read from its state alone.
+func TestSceneEntryDecidesWhereTheRulesAloneCannot(t *testing.T) {
+	t.Parallel()
+	byEntry := []string{
+		"alarm_control_panel", "alert", "automation", "climate", "counter", "group", "input_datetime", "input_select",
+		"input_number", "input_text", "media_player", "number", "remote", "scene", "script", "select", "text", "timer", "vacuum",
+		"water_heater", "my_custom_domain",
+	}
+	byState := []string{"cover", "fan", "humidifier", "input_boolean", "light", "lock", "switch", "sensor", "button"}
+	for _, d := range byEntry {
+		if !content.SceneEntryDecides(d + ".x") {
+			t.Errorf("%s: read from the state alone", d)
+		}
+	}
+	for _, d := range byState {
+		if content.SceneEntryDecides(d + ".x") {
+			t.Errorf("%s: read from the file", d)
 		}
 	}
 }

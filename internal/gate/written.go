@@ -256,25 +256,17 @@ type writtenPending struct {
 	sourcesErr error
 }
 
-// sources are the sources the item's configuration and its callees
-// select; none where the check refused it or a callee could not be read.
-func (p *writtenPending) sources() []content.Source {
+// asked are the sources the item's configuration and its callees select,
+// and the options and select states its scenes set (ADR 0032); none where
+// the check refused it or a callee could not be read.
+func (p *writtenPending) asked() content.Named {
 	if p.refusal != nil || p.calledErr != nil {
-		return nil
+		return content.Named{}
 	}
 	if p.called == nil {
-		return p.named.Sources
+		return asked(p.named)
 	}
-	return mergeSources(p.named.Sources, p.called.sources)
-}
-
-// options are the options the item's configuration sets on a dropdown
-// helper, a scene's own; none where the check refused it.
-func (p *writtenPending) options() []content.Options {
-	if p.refusal != nil {
-		return nil
-	}
-	return p.named.Options
+	return mergeAsked(asked(p.named), p.called.asked)
 }
 
 // follow reads what the item's configuration calls, with the rest of the
@@ -404,26 +396,27 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 // decide; judgeWritten uses an answer only once the rules let every
 // entity in.
 func (read *writtenRead) answerSources(ctx context.Context) *writtenRead {
-	var all []content.Source
-	var opts []content.Options
+	var all content.Named
 	for i := range read.open {
-		all = append(all, read.open[i].sources()...)
-		opts = append(opts, read.open[i].options()...)
+		all = mergeAsked(all, read.open[i].asked())
 	}
-	if len(all)+len(opts) == 0 {
+	ids := listed(all)
+	if len(ids) == 0 {
 		return read
 	}
-	lists, err := readSourceLists(ctx, read.core, listed(all, opts))
+	lists, err := readSourceLists(ctx, read.core, ids)
 	for i := range read.open {
 		p := &read.open[i]
-		sources, options := p.sources(), p.options()
+		ask := p.asked()
 		switch {
-		case len(sources)+len(options) == 0:
+		case len(ask.Sources)+len(ask.Options)+len(ask.Choices) == 0:
 		case err != nil:
 			p.sourcesErr = err
 		default:
-			if _, p.unlisted = lists.answer(sources); p.unlisted == nil {
-				p.unlisted = lists.answerOptions(options)
+			if _, p.unlisted = lists.answer(ask.Sources); p.unlisted == nil {
+				if p.unlisted = lists.answerOptions(ask.Options); p.unlisted == nil {
+					p.unlisted = lists.answerChoices(ask.Choices)
+				}
 			}
 		}
 	}

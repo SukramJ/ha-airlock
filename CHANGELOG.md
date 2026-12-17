@@ -8,6 +8,28 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- Activating a scene is decided by every state and attribute it sets
+  (ADR 0032, 0.88.0-dev). `scene_turn_on`, and a script or an
+  automation that calls the scene, read the scene editor's configuration
+  wherever a member's state or attributes may reach a service no control
+  tool calls (a media player, a dropdown helper, a select, a counter, an
+  alarm panel, a climate device, a timer, a number helper and others); a scene of
+  switches, lights, locks, covers, fans and humidifiers alone is read
+  from its state as before. A counter set by its state, an alarm
+  `triggered` and the like make the run wait for the owner's approval
+  and refuse it to a client of the remote profile; a dropdown helper's
+  own `options` run by the rules, other ones wait with the helper
+  marked. An approval of such a scene holds while all its entries stay
+  the same, no longer only a media player's. Until now these states ran
+  by the rules over the entities alone.
+- A select entity's state in a scene is answered from the entity's own
+  options (ADR 0032, T24): one it does not list, such as the `unknown`
+  the scene editor captures from a light's effect select, selects
+  nothing and is written and runs by the rules; one it lists is refused
+  in a write and waits at a run. A counter's or a number's `unknown` or
+  `unavailable` sets nothing and passes. Until 0.87.0-dev every select
+  state in a scene was refused.
+
 - A scene is written only where it sets what a tool may set (ADR 0032,
   0.87.0-dev). `scene_create` and `scene_update` read each entity's
   state and attributes as the service Home Assistant calls for them when

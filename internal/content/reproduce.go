@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"regexp"
 	"slices"
+	"strings"
 )
 
 // A scene sets what a script may call, no more (ADR 0032). Core activates
@@ -65,7 +66,21 @@ type stateAsValue struct {
 	// decimal accepts only a state of decimalState's form: the tool's
 	// value is a JSON number, and Core parses the state with float().
 	decimal bool
+	// unparsed are states Core's own parse of the state refuses before
+	// any call, so that they call nothing: Home Assistant's two states of
+	// an entity without a value, which the scene editor captures as they
+	// are, and which neither float() nor isdigit() takes.
+	unparsed []string
+	// listed marks a state Core sets only where the entity lists it in its
+	// live attribute options, and otherwise ignores: whether it is listed
+	// is the gate's to answer (ADR 0032, T24), as long as no tool calls
+	// the service.
+	listed bool
 }
+
+// noValue are Home Assistant's states of an entity that has none
+// (const.py STATE_UNKNOWN, STATE_UNAVAILABLE).
+var noValue = []string{"unknown", "unavailable"}
 
 // decimalState is a plain decimal number, what a JSON number of the tool
 // writes as text without an exponent.
@@ -145,8 +160,8 @@ var reproduceTable = map[string]reproduceDomain{
 			"humidity": {service: "climate.set_humidity", key: "humidity", null: nullOmits},
 		},
 	},
-	// A digit state is the value (:28-45).
-	"counter": {value: &stateAsValue{service: "counter.set_value", key: "value"}},
+	// A digit state is the value (:28-45); another calls nothing (:28-32).
+	"counter": {value: &stateAsValue{service: "counter.set_value", key: "value", unparsed: noValue}},
 	// :24-26, :227-250; a position or a tilt opens or closes where the
 	// cover has none (:52-104). A null is not set (:220-225).
 	"cover": {
@@ -200,8 +215,9 @@ var reproduceTable = map[string]reproduceDomain{
 	"input_datetime": {value: &stateAsValue{service: "input_datetime.set_datetime", key: "datetime"}},
 	// A float state is the value (:30-46). Python's float() also takes
 	// "nan", "inf" and exponents, which a script cannot send (the tool's
-	// number): only a plain decimal is accepted (decimalState).
-	"input_number": {value: &stateAsValue{service: "input_number.set_value", key: "value", decimal: true}},
+	// number): only a plain decimal is accepted (decimalState). A state
+	// float() refuses calls nothing (:30-36).
+	"input_number": {value: &stateAsValue{service: "input_number.set_value", key: "value", decimal: true, unparsed: noValue}},
 	// The state is the option (:54-60); options replace the helper's list
 	// (:39-52), answered by the gate from the helper's own (ADR 0032, T13).
 	"input_select": {
@@ -256,13 +272,16 @@ var reproduceTable = map[string]reproduceDomain{
 			"media_content_id":   {service: "media_player.play_media", key: "media_content_id", null: nullCalls},
 		},
 	},
-	// A float state is the value (:28-48).
-	"number": {value: &stateAsValue{service: "number.set_value", key: "value"}},
+	// A float state is the value (:28-48); one float() refuses calls
+	// nothing (:28-34).
+	"number": {value: &stateAsValue{service: "number.set_value", key: "value", unparsed: noValue}},
 	// :15, :42-45.
 	"remote": {states: onOff("remote")},
-	// A state among the entity's options is the option (:33-53); the
-	// options are the live entity's, which a write does not read.
-	"select": {value: &stateAsValue{service: "select.select_option", key: "option"}},
+	// A state among the entity's options is the option (:33-53); one the
+	// live entity does not list, or of an entity Home Assistant holds no
+	// state of, calls nothing (:29-39). The gate answers it from the
+	// entity's options (listed).
+	"select": {value: &stateAsValue{service: "select.select_option", key: "option", listed: true}},
 	// :15, :42-45.
 	"switch": {states: onOff("switch")},
 	// The state is the value (:32-40).
@@ -321,6 +340,19 @@ var unreproduced = []string{
 	"input_button", "schedule", "zone", "person", "sun",
 }
 
+// Choice is a state a scene sets on an entity whose reproduce sets it only
+// where the entity lists it among its live options, through a service no
+// tool calls (ADR 0032, T24): the gate answers whether the entity lists
+// it. Listed, it is that call; not listed, Core calls nothing.
+type Choice struct {
+	// Entity is the entity: select.x.
+	Entity string
+	// State is the state as written.
+	State string
+	// Place is the state's own place.
+	Place string
+}
+
 // Options are the options a scene sets on a dropdown helper, which the
 // gate answers from the helper's own list (ADR 0032, T13): Core replaces
 // the list with them (components/input_select/entity.py:95-119), and an
@@ -339,37 +371,44 @@ type Options struct {
 // the entry's state as Core reads it, a boolean already on or off; attrs
 // are the entry's other keys, none for a state alone; statePlace is where
 // the state stands.
-func reproduceEntry(id, domain, place, statePlace, state string, attrs map[string]json.RawMessage) (*Source, *Options, *Refusal) {
+func reproduceEntry(id, domain, place, statePlace, state string, attrs map[string]json.RawMessage) (entryFacts, *Refusal) {
 	if slices.Contains(indirect, domain) {
 		// Scene refuses these first; kept here so that the table's empty
 		// group row can never pass one.
-		return nil, nil, &Refusal{Place: place, Reason: "an entity of the domain " + domain + " acts on configuration the check does not read"}
+		return entryFacts{}, &Refusal{Place: place, Reason: "an entity of the domain " + domain + " acts on configuration the check does not read"}
 	}
 	row, ok := reproduceTable[domain]
 	if !ok {
 		if slices.Contains(unreproduced, domain) {
-			return nil, nil, nil
+			return entryFacts{}, nil
 		}
-		return nil, nil, &Refusal{Place: place, Reason: "Home Assistant sets an entity of the domain " + domain +
+		return entryFacts{}, &Refusal{Place: place, Reason: "Home Assistant sets an entity of the domain " + domain +
 			" through an integration whose reproduction of a scene ha-airlock has not read"}
 	}
+	var out entryFacts
 	services := row.states[state]
-	if row.value != nil {
-		services = []string{row.value.service}
-		if r := knownKey(statePlace, row.value.service, row.value.key, "this state"); r != nil {
-			return nil, nil, r
-		}
-		if row.value.decimal && !decimalState.MatchString(state) {
-			return nil, nil, &Refusal{Place: statePlace, Reason: "the state is a plain decimal number, as the control tool sends its value"}
+	if v := row.value; v != nil && !slices.Contains(v.unparsed, state) {
+		_, known := knownServices[v.service]
+		switch {
+		case v.listed && !known:
+			// Whether the entity lists the state is the gate's answer:
+			// listed, it is the call no tool makes.
+			out.choice = &Choice{Entity: id, State: state, Place: statePlace}
+		default:
+			services = []string{v.service}
+			if r := knownKey(statePlace, v.service, v.key, "this state"); r != nil {
+				return entryFacts{}, r
+			}
+			if v.decimal && !decimalState.MatchString(state) {
+				return entryFacts{}, &Refusal{Place: statePlace, Reason: "the state is a plain decimal number, as the control tool sends its value"}
+			}
 		}
 	}
 	for _, service := range services {
 		if _, known := knownServices[service]; !known {
-			return nil, nil, &Refusal{Place: statePlace, Reason: "no tool of ha-airlock calls " + service + ", which Home Assistant calls for this state"}
+			return entryFacts{}, &Refusal{Place: statePlace, Reason: "no tool of ha-airlock calls " + service + ", which Home Assistant calls for this state"}
 		}
 	}
-	var source *Source
-	var options *Options
 	for _, key := range sortedKeys(attrs) {
 		a, read := row.attributes[key]
 		if !read {
@@ -383,36 +422,44 @@ func reproduceEntry(id, domain, place, statePlace, state string, attrs map[strin
 		if a.answered {
 			list, r := optionList(at, value)
 			if r != nil {
-				return nil, nil, r
+				return entryFacts{}, r
 			}
-			options = &Options{Entity: id, Options: list, Place: at}
+			out.options = &Options{Entity: id, Options: list, Place: at}
 			continue
 		}
 		for _, service := range a.instead {
 			if _, known := knownServices[service]; !known {
-				return nil, nil, &Refusal{Place: at, Reason: "no tool of ha-airlock calls " + service + ", which Home Assistant calls for this attribute"}
+				return entryFacts{}, &Refusal{Place: at, Reason: "no tool of ha-airlock calls " + service + ", which Home Assistant calls for this attribute"}
 			}
 		}
 		if isNull && a.null == nullOmits {
 			if _, known := knownServices[a.service]; !known {
-				return nil, nil, &Refusal{Place: at, Reason: "no tool of ha-airlock calls " + a.service + ", which Home Assistant calls for this attribute"}
+				return entryFacts{}, &Refusal{Place: at, Reason: "no tool of ha-airlock calls " + a.service + ", which Home Assistant calls for this attribute"}
 			}
 			continue
 		}
 		if r := knownKey(at, a.service, a.key, "this attribute"); r != nil {
-			return nil, nil, r
+			return entryFacts{}, r
 		}
 		of := knownServices[a.service][a.key]
 		if r := (&scriptCheck{}).dataValue(at, of, value); r != nil {
-			return nil, nil, r
+			return entryFacts{}, r
 		}
 		if of == sourceValue {
 			var s string
 			_ = json.Unmarshal(value, &s)
-			source = &Source{Entity: id, Source: s, Place: at}
+			out.source = &Source{Entity: id, Source: s, Place: at}
 		}
 	}
-	return source, options, nil
+	return out, nil
+}
+
+// entryFacts are what the gate answers of one scene entry: the source it
+// sets, the options, a state only the entity's list decides.
+type entryFacts struct {
+	source  *Source
+	options *Options
+	choice  *Choice
 }
 
 // knownKey refuses at place a service no tool calls, or a key of its data
@@ -457,4 +504,47 @@ func sceneStateText(raw json.RawMessage) (string, bool) {
 		return s, true
 	}
 	return "", false
+}
+
+// SceneEntryDecides says whether a scene's member must be decided by its
+// entry in the scene editor's file, which a run then reads (ADR 0032,
+// T19): its domain's reproduce can reach a service no tool calls, a key
+// no tool sends, or what the gate answers (a source, options, a state the
+// entity's options decide), or a state Core passes on in a form the tool
+// cannot send (input_number's "nan", which Core's float() takes and its
+// range check, components/input_number/services.py:36-37, lets through),
+// or its domain's reproduce was not read. A member of another domain
+// reaches only the tools' services, whatever its entry holds, and is
+// decided by the rules over the entity alone; a value of it the tool
+// would refuse, out of range or of another type, Core's schema refuses.
+func SceneEntryDecides(id string) bool {
+	domain, _, _ := strings.Cut(id, ".")
+	if slices.Contains(indirect, domain) {
+		return true
+	}
+	row, ok := reproduceTable[domain]
+	if !ok {
+		return !slices.Contains(unreproduced, domain)
+	}
+	for _, services := range row.states {
+		for _, service := range services {
+			if _, known := knownServices[service]; !known {
+				return true
+			}
+		}
+	}
+	if v := row.value; v != nil && (v.decimal || knownKey("", v.service, v.key, "") != nil) {
+		return true
+	}
+	for _, a := range row.attributes {
+		if a.answered || knownKey("", a.service, a.key, "") != nil || knownServices[a.service][a.key] == sourceValue {
+			return true
+		}
+		for _, service := range a.instead {
+			if _, known := knownServices[service]; !known {
+				return true
+			}
+		}
+	}
+	return false
 }

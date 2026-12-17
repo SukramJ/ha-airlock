@@ -298,17 +298,17 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 		return nil, &Outcome{Message: "this configuration is refused: " + refusal.reason}
 	}
 	entities, place, v, err := g.decideNamed(ctx, core, set, caller, named)
-	sources := named.Sources
+	ask := asked(named)
 	if err == nil && v == nil && len(named.Calls) > 0 {
 		var more []approval.Entity
-		var calledSources []content.Source
-		more, calledSources, place, v, err = g.decideCalled(ctx, core, set, caller, root, named.Calls)
+		var calledAsked content.Named
+		more, calledAsked, place, v, err = g.decideCalled(ctx, core, set, caller, root, named.Calls)
 		entities = append(entities, more...)
-		sources = mergeSources(sources, calledSources)
+		ask = mergeAsked(ask, calledAsked)
 	}
 	var first *unlisted
-	if err == nil && v == nil && len(sources)+len(named.Options) > 0 {
-		first, err = answerSources(ctx, core, sources, named.Options)
+	if err == nil && v == nil && len(ask.Sources)+len(ask.Options)+len(ask.Choices) > 0 {
+		first, err = answerSources(ctx, core, ask)
 	}
 	switch {
 	case err != nil:
@@ -334,11 +334,13 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 		switch {
 		case !given(args, first.place()):
 			return nil, &Outcome{Message: storedRefused}
+		case !ownAsked(named, first):
+			// The answer is a callee's, which the client may not read.
+			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + calledSourceRefused}
 		case first.options != nil:
 			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + optionsRefused}
-		case !slices.Contains(named.Sources, first.source):
-			// The source is a callee's, which the client may not read.
-			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + calledSourceRefused}
+		case first.choice != nil:
+			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + choiceRefused}
 		}
 		return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + sourceRefused}
 	}
@@ -354,13 +356,29 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 const (
 	sourceRefused = "the media player does not list this source, or its list of sources cannot be read; " +
 		"ha-airlock writes only a source the player offers"
-	calledSourceRefused = "it calls a scene, a script or an automation that selects a source its media player does not list; " +
-		"the owner can read which in the audit log"
+	calledSourceRefused = "it calls a scene, a script or an automation that selects a source its media player does not list, " +
+		"or sets what an entity's own options refuse; the owner can read which in the audit log"
 	// optionsRefused is what the client is told when a scene's options
 	// for a dropdown helper stop the write (ADR 0032, T13).
 	optionsRefused = "the dropdown helper holds other options, or its options cannot be read; " +
 		"ha-airlock writes a scene's options only where they equal the helper's own, which they would replace"
+	// choiceRefused is what the client is told when a scene's state for a
+	// select entity stops the write (ADR 0032, T24).
+	choiceRefused = "the select entity lists this state, which Home Assistant would select through a service " +
+		"no tool of ha-airlock calls, or its options cannot be read"
 )
+
+// ownAsked says whether the first answer that stops a write is of the
+// configuration's own, not of a callee's, which the client may not read.
+func ownAsked(named content.Named, first *unlisted) bool {
+	switch {
+	case first.options != nil:
+		return slices.ContainsFunc(named.Options, func(o content.Options) bool { return o.Place == first.options.Place })
+	case first.choice != nil:
+		return slices.Contains(named.Choices, *first.choice)
+	}
+	return slices.Contains(named.Sources, first.source)
+}
 
 // contentRefusal is why the check of a kind stops configuration: the
 // decision, the place the reason lies in, and the reason, redacted.
