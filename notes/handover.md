@@ -3,6 +3,38 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: ADR 0031, PR 1 (#307) and PR 2 (#308) merged
+
+- **Done:** §6 step 0 measured on the owner's instance (read-only, an
+  admin token the owner put in the untracked `.ha.cred`): 3 scenes, none
+  with a `media_player` member, so T6 is (a), no mute tool. PR 1
+  (0.84.0-dev): `content.Scene` checks a media player's six reproduce
+  attributes, `source` in `Named.Sources`. PR 2 (0.85.0-dev):
+  `readScene` reads the scene editor's file where a member is a player
+  (`readScenePlayers`), hashes the players' entries before the check,
+  and a callee scene's hash includes it. Guards with bite proofs in the
+  PR bodies. CI green on both.
+- **Fable reads:** PR 1: `scene_get` declares no `Kind`, so it does not
+  withhold a scene (a claim corrected; behaviour unchanged). PR 2: an
+  unread scene's approval is now bound to the file (fixed); a stale
+  `scenes.yaml` entry with the id of an included scene is checked in
+  its place (plan §1, a limit for ADR 0031).
+- **Decided by default** (`notes/decisions.md`): an attribute is read as
+  the same-named key of its service in `knownServices`; no endpoint is
+  declared for the file read, the gate reads facts on `g.core`.
+- **Local gate:** `go test ./...` exhausts the ephemeral ports at the
+  default parallelism on this Mac; run it with `-p 2 -parallel 4`.
+- **Next: PR 3.** ADR 0031 with its index entry (amends ADR 0008 scenes,
+  ADR 0026 decisions 4–5, ADR 0030 decision 4; limits: hand edit not
+  reloaded, stale `scenes.yaml` entry, the six-attribute pin is a copy;
+  T10 open: other domains, `input_select.set_options` and
+  `alarm_trigger` first). The measurement of plan §6 on the test
+  instance: step 1 (negative control) on the App as it is there now
+  (0.83.0-dev), then update the App to 0.85.0-dev and run steps 2 and 3
+  there (0.84.0-dev is not installed on its own: its write behaviour is
+  in 0.85.0-dev unchanged). Objects `m32_*`, player `m32_player`
+  (list `["m32_a","m32_b"]`, `m32_player.set_sources`). Fresh session.
+
 ## 2026-12-17: scene slice S11 planned (ADR 0031)
 
 - **Done:** Fable planned S11, `notes/scene-source-plan.md`. A scene's
