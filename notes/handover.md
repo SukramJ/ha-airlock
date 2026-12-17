@@ -3,6 +3,24 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: scene slice S11 planned (ADR 0031)
+
+- **Done:** Fable planned S11, `notes/scene-source-plan.md`. A scene's
+  `source` is answered from the player's list, as for a tool and a
+  script (T1, owner chose, superseding S11 (a)). `sound_mode`,
+  `is_volume_muted` and `media_content_*` on a media-player member are
+  refused in a write and unread at a run. The run reads the stored
+  scene file only when a member is a media player (T4, T5).
+- **Open first (T6, owner chose "count first"):** plan §6 step 0, a
+  read-only count of the owner's scenes with a `media_player` member
+  and the attributes each sets. There is no `.ha.cred` for the owner's
+  instance in the repo, so the count needs an admin token from the
+  owner, or ha-airlock's `scene_get` on the owner's instance. If such
+  scenes carry `is_volume_muted`, PR 1 adds `media_player_volume_mute`.
+- **Next:** PR 1 (0.84.0-dev): `content.Scene` and the write, guards in
+  plan §5. Then PR 2 (0.85.0-dev): the run. Then PR 3: ADR 0031 and the
+  measurement. Fresh session.
+
 ## 2026-12-17: ADR 0030, PR 3: slice closed
 
 - **Done:** ADR 0030 written, with its index entry. The measurement of

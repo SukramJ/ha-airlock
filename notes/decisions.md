@@ -8,6 +8,9 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-17 | ADR 0031 | T6: `is_volume_muted` — count the owner's scenes first; a mute tool in PR 1 only if such scenes exist | owner chose | [scene-source-plan §3](./scene-source-plan.md) |
+| 2026-12-17 | ADR 0031 | T1: a scene's `source` is answered from the player's list (supersedes S11 (a)) | owner chose | [scene-source-plan §3](./scene-source-plan.md) |
+| 2026-12-17 | ADR 0031 | T2–T5, T7–T10: refuse sound_mode/mute/media_content_*, state-independent, run reads the stored file, unread on mismatch, unregistered unchanged, hash binding, written view as is, other domains a follow-up | by default (recommendation) | [scene-source-plan §3](./scene-source-plan.md) |
 | 2026-12-17 | source in script | PR 3: the measurement uses a custom integration `m32_player` on the test instance instead of `media_player.vlc_telnet`, which lists no source; the player stays installed there for the scene slice (S11), the scripts, scene and rules are removed | by default (recommendation) | [source-in-script-plan §9](./source-in-script-plan.md) |
 | 2026-12-17 | source in script | PR 3: the negative control ran on the installed 0.82.0-dev (the plan's version; 0.82.1-dev, also before PR 2, was not installed) | by default (recommendation) | [source-in-script-plan §9](./source-in-script-plan.md) |
 | 2026-12-17 | source in script | PR 2, the open point: a write is decided again when its approval is used (`preflight` → `planned` → `decideActing` → `decideContent` on every call, `gate.go` there), so the write's key needs no S7 answers: a list that dropped the source while the write waited refuses it at the repeat (guarded) | by default (recommendation) | [source-in-script-plan §8](./source-in-script-plan.md) |
