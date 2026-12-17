@@ -3,6 +3,24 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: ADR 0032, PR 1 (#313) merged
+
+- **Done:** 0.86.0-dev, the eleven control tools of T12 (b) with their
+  `knownServices` rows, phrases (forms `SetPreset` … `SetTiltOpen`, value
+  kinds `Direction`, `OnOff`), `docs/tools.md`. Field kinds `direction`
+  (`forward`/`reverse`) and `boolean` (JSON only). Bite proofs in the
+  PR body. `TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare` drives
+  the handler stage on two servers (sixty calls a minute per client).
+- **Decided by default:** T23 (plan §3, `notes/decisions.md`): modes and
+  presets are option text, no list read.
+- **Fable read:** no security finding. Limits recorded in plan §3 T23
+  for ADR 0032: an MQTT fan's other direction cannot be set (fails
+  closed); a script's `humidifier.set_mode` takes any JSON string; a
+  script's `fan.set_direction` without data reaches Core.
+- **Next:** PR 2 (0.87.0-dev): `internal/content/reproduce.go`, the
+  table, write and written view, `Named.Options` (plan §5). Then step 0
+  (read-only count on the owner's instance) before PR 3. Fresh session.
+
 ## 2026-12-17: T10 planned (ADR 0032)
 
 - **Done:** Fable planned T10, `notes/scene-services-plan.md`: one
