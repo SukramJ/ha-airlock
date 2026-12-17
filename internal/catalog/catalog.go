@@ -663,9 +663,9 @@ func (f Fact) String() string {
 		return "the source list of the media player (websocket: get_states)"
 	case RunContent:
 		return "the platform and the content of the scene, script or automation (websocket: config/entity_registry/get, " +
-			"get_states for a scene, script/config or automation/config; for a scene that sets a media player, " +
-			"rest: GET /api/config/scene/config/{key}), and the source list of a media player it selects a source on " +
-			"(websocket: get_states)"
+			"get_states for a scene, script/config or automation/config; for a scene with a member its entry decides, " +
+			"rest: GET /api/config/scene/config/{key}), and the source list of a media player it selects a source on, " +
+			"the options of a dropdown helper or a select entity it sets (websocket: get_states)"
 	case Features:
 		return "the supported features of the entity (websocket: get_states)"
 	}
@@ -702,9 +702,9 @@ type ContentFact struct {
 	Reads []string
 	// Hash is the SHA-256 of a script's or an automation's configuration
 	// as Home Assistant returned it, so that an approval is for that text;
-	// for a scene that sets a media player, of the players' entries in the
-	// scene editor's file (ADR 0031); empty for another scene, whose
-	// states are not in its state.
+	// for a scene with a member its entry decides, of the entities in the
+	// scene editor's file (ADR 0031; ADR 0032, T20); empty for another
+	// scene, whose states are not in its state.
 	Hash string
 	// Never is the place and the service of the Never list a script's or
 	// an automation's configuration names, which refuses the run whatever
@@ -724,6 +724,30 @@ type ContentFact struct {
 	// with the gate's answer from the player's list (ADR 0030); empty
 	// where it selects none.
 	Sources []SourceAnswer
+	// Entries are the options a scene sets on a dropdown helper and the
+	// states it sets on a select entity, its callees' included, each with
+	// the gate's answer from the entity's own options (ADR 0032, T13 and
+	// T24); empty where it sets none.
+	Entries []EntryAnswer
+}
+
+// EntryAnswer is what a scene's entry sets that the entity's own options
+// decide, with the gate's answer (ADR 0032).
+type EntryAnswer struct {
+	// Entity is the helper or the select entity.
+	Entity string
+	// Of is what the entry sets: "options", a dropdown helper's list, or
+	// "state", a select entity's state.
+	Of string
+	// Holds is true where Core calls no service for it that no tool
+	// calls: the options equal the helper's own, in their order; the
+	// select entity does not list the state. False where they differ, it
+	// lists it, its options cannot be read, or it was not asked because
+	// the run is not read whole.
+	Holds bool
+	// Value is what the entry writes, the options or the one state, for
+	// the answer: bound through the hash of the entries, never recorded.
+	Value []string `json:"-"`
 }
 
 // SourceAnswer is a source a run selects on a media player, with whether
@@ -745,8 +769,8 @@ type Called struct {
 	Entity string
 	// Hash is the SHA-256 of a script's or an automation's configuration
 	// as Home Assistant returned it, or of a scene's entities as its
-	// state names them, sorted, with the hash of its media players'
-	// entries where it sets one (ADR 0031).
+	// state names them, sorted, with the hash of its entries in the scene
+	// editor's file where they were read (ADR 0031, ADR 0032).
 	Hash string
 }
 
@@ -788,16 +812,20 @@ func (f Facts) Binding() string {
 	case f.Content != nil:
 		c := f.Content
 		fields := []any{c.Entity, c.Platform, c.Members, c.Reads, c.Unread, c.Hash}
-		if len(c.Called)+len(c.Sources) > 0 {
-			// Only a run that calls something or selects a source has the
-			// field, so that the binding of every other run stays as it
-			// was.
+		if len(c.Called)+len(c.Sources)+len(c.Entries) > 0 {
+			// Only a run that calls something, selects a source or sets
+			// what an entity's options decide has the field, so that the
+			// binding of every other run stays as it was.
 			fields = append(fields, c.Called)
 		}
-		if len(c.Sources) > 0 {
+		if len(c.Sources)+len(c.Entries) > 0 {
 			// Each answer binds: a source the player lists after the
 			// approval, or no longer lists, is another approval (ADR 0030).
 			fields = append(fields, c.Sources)
+		}
+		if len(c.Entries) > 0 {
+			// So does each answer from an entity's options (ADR 0032).
+			fields = append(fields, c.Entries)
 		}
 		raw, _ := json.Marshal(fields)
 		return "content=" + string(raw)

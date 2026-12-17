@@ -149,20 +149,6 @@ func TestServedSceneWhoseFileDiffersFromItsStateIsUnread(t *testing.T) {
 	r.waitsUnread(t, local, remote, sceneTurnOn, evening, r.activations)
 }
 
-// A scene without a media player is read from its state alone (ADR 0031):
-// without any file under its id it runs at once for both profiles.
-func TestSceneWithoutAPlayerReadsNoFile(t *testing.T) {
-	t.Parallel()
-	r, local, remote := startContentRunServer(t)
-	r.sceneFile(t, map[string]any{"state": "on"}, "light.unmatched")
-	r.dropSceneFile()
-	for _, token := range []string{local, remote} {
-		if text, isError := r.callToolWith(t, token, sceneTurnOn, evening); isError || strings.HasPrefix(text, "NOT RUN YET") {
-			t.Fatalf("isError %t: %s", isError, text)
-		}
-	}
-}
-
 // An approval of a scene that sets a media player is bound to the
 // players' entries (ADR 0031): approved for an unlisted source, it waits
 // again, sending nothing, once the volume it sets changed; set back, it

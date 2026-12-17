@@ -8,6 +8,45 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- Activating a scene is decided by every state and attribute it sets
+  (ADR 0032, 0.88.0-dev). `scene_turn_on`, and a script or an
+  automation that calls the scene, read the scene editor's configuration
+  wherever a member's state or attributes may reach a service no control
+  tool calls (a media player, a dropdown helper, a select, a counter, an
+  alarm panel, a climate device, a timer, a number helper and others); a scene of
+  switches, lights, locks, covers, fans and humidifiers alone is read
+  from its state as before. A counter set by its state, an alarm
+  `triggered` and the like make the run wait for the owner's approval
+  and refuse it to a client of the remote profile; a dropdown helper's
+  own `options` run by the rules, other ones wait with the helper
+  marked. An approval of such a scene holds while all its entries stay
+  the same, no longer only a media player's. Until now these states ran
+  by the rules over the entities alone.
+- A select entity's state in a scene is answered from the entity's own
+  options (ADR 0032, T24): one it does not list, such as the `unknown`
+  the scene editor captures from a light's effect select, selects
+  nothing and is written and runs by the rules; one it lists is refused
+  in a write and waits at a run. A counter's or a number's `unknown` or
+  `unavailable` sets nothing and passes. Until 0.87.0-dev every select
+  state in a scene was refused.
+
+- A scene is written only where it sets what a tool may set (ADR 0032,
+  0.87.0-dev). `scene_create` and `scene_update` read each entity's
+  state and attributes as the service Home Assistant calls for them when
+  it activates the scene, for all 25 domains that reproduce a scene, and
+  refuse at its place what no control tool calls: an alarm panel's
+  `triggered` and `armed_custom_bypass`, a counter's, timer's, text's,
+  date's, `number`'s, `select`'s, remote's, vacuum's or water heater's
+  state, a thermostat's `target_temp_high` and `target_temp_low`, and an
+  entity of a domain whose integration ha-airlock has not read. A
+  dropdown helper's `options` are written only where they equal the
+  helper's own. The page's list of what ha-airlock wrote flags a scene
+  that holds one, or whose helper no longer holds its options. A
+  scene's run is unchanged where it sets no media player; one that does
+  is read through the same check, and `options` there make it wait as
+  not read whole. Until now Home Assistant applied these states and
+  attributes through services no tool calls.
+
 - Activating a scene that sets a media player is decided by what it
   sets on the player (ADR 0031, 0.85.0-dev). `scene_turn_on`, and a
   script or an automation that calls the scene, read the player's entry
@@ -172,6 +211,19 @@ All notable changes to ha-airlock are recorded here. The format follows
   be proven clean: this removes the forms known to quote.
 
 ### Added
+
+- Eleven control tools for the settings a scene of a thermostat, a fan,
+  a humidifier or a tilting cover holds beside its state (ADR 0032,
+  0.86.0-dev): `climate_set_preset_mode`, `climate_set_fan_mode`,
+  `climate_set_swing_mode`, `climate_set_swing_horizontal_mode`,
+  `fan_set_preset_mode`, `fan_set_direction` (`forward` or `reverse`),
+  `fan_oscillate` (`true` or `false`), `humidifier_set_mode`,
+  `cover_open_cover_tilt`, `cover_close_cover_tilt` and
+  `cover_set_cover_tilt_position`. Each is decided by the rules as the
+  other control tools are, and its value is shown in the approval as it
+  is sent. A script or an automation that calls one of these services
+  with the tool's one field now runs by the rules over its entities
+  alone, where before it waited as not read whole.
 
 - Scripts and automations are run as what they do (ADR 0026,
   0.80.0-dev): the control tools `script_turn_on`, `automation_trigger`,

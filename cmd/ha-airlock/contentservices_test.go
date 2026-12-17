@@ -26,6 +26,9 @@ var toolEntities = map[string]string{
 	"alarm_control_panel.x":  sceneEntity("alarm_control_panel.x", "demo", "null", "null", "null", "airlock"),
 	"valve.gas":              sceneEntity("valve.gas", "demo", "null", "null", `"gas"`, "airlock"),
 	"media_player.living_tv": sceneEntity("media_player.living_tv", "demo", "null", "null", "null", "airlock"),
+	helperSelect:             sceneEntity(helperSelect, "input_select", "null", "null", "null", "airlock"),
+	effectSelect:             sceneEntity(effectSelect, "demo", "null", "null", "null", "airlock"),
+	"counter.cups":           sceneEntity("counter.cups", "counter", "null", "null", "null", "airlock"),
 }
 
 // toolsRule lets a client of the profile control what the content
@@ -34,7 +37,8 @@ var toolEntities = map[string]string{
 // says.
 func toolsRule(profile string) string {
 	return rule("tools-"+profile, `{"profile":"`+profile+`"}`,
-		`{"entities":["cover.plain","climate.plain","climate.denied","lock.x","alarm_control_panel.x","cover.garage","valve.gas","media_player.living_tv"]}`,
+		`{"entities":["cover.plain","climate.plain","climate.denied","lock.x","alarm_control_panel.x","cover.garage","valve.gas","media_player.living_tv",`+
+			`"`+helperSelect+`","`+effectSelect+`","counter.cups"]}`,
 		"control", "allow")
 }
 
@@ -102,18 +106,20 @@ func TestServedScriptCallingAToolsServiceRunsByTheRulesAlone(t *testing.T) {
 	t.Parallel()
 	position := step("cover.set_cover_position", "cover.plain", map[string]any{"position": 40})
 	temperature := step("climate.set_temperature", "climate.plain", map[string]any{"temperature": 21.5})
+	preset := step("climate.set_preset_mode", "climate.plain", map[string]any{"preset_mode": "away"})
 	for _, k := range runKinds() {
 		t.Run(k.tool, func(t *testing.T) {
 			t.Parallel()
 			r, local, remote := startContentRunServer(t)
-			k.store(r, k.config(t, position, temperature))
+			k.store(r, k.config(t, position, temperature, preset))
 			for _, token := range []string{local, remote} {
 				if text, isError := r.callToolWith(t, token, k.tool, k.args()); isError || strings.HasPrefix(text, "NOT RUN YET") {
 					t.Fatalf("allowed: isError %t: %s", isError, text)
 				}
 			}
 			if n := k.sent(r); n != 2 || len(serviceCalls(r.home, "cover.set_cover_position")) != 0 ||
-				len(serviceCalls(r.home, "climate.set_temperature")) != 0 || len(r.approvals(t)) != 0 {
+				len(serviceCalls(r.home, "climate.set_temperature")) != 0 || len(serviceCalls(r.home, "climate.set_preset_mode")) != 0 ||
+				len(r.approvals(t)) != 0 {
 				t.Fatalf("allowed: sent the run %d times, waiting %+v", n, r.approvals(t))
 			}
 

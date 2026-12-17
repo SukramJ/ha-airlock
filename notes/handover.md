@@ -3,6 +3,88 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: ADR 0032, step 0 and PR 3 (0.88.0-dev): the run
+
+- **Step 0 measured** (plan §4, `.measure/m33`, untracked): checked on
+  the test instance against `m33_count` and after its deletion (removed,
+  with `input_select.m33_sel`); the owner's instance, GET only: three
+  scenes, two MQTT ones without config or members, one UI scene of 12
+  lights and two Zigbee effect `select`s at `unknown`, which PR 2
+  refused while Core calls nothing (`select/reproduce_state.py:33-39`).
+- **Decided by default (T24, Fable's verdict):** a select's state is
+  answered from the entity's live `options`; `unknown`/`unavailable`
+  call nothing for counter, number, input_number. Three lines in
+  `notes/decisions.md`, T24 in plan §3.
+- **Done:** `content.SceneEntryDecides` (T19; input_number included,
+  Core takes `"nan"`), `Named.Choices`; gate: `readSceneEntries`
+  (whole-entities hash, T20), `ContentFact.Entries` answered in
+  `answerRun`, callees (`follow`), the write (`answerSources(Named)`,
+  `ownAsked`) and the written view; page mark text widened (en/de,
+  bundle). Bite proofs of every guard in the PR body.
+- **Fable read:** no high or medium finding; the lows fixed.
+- **Local tests:** `cmd/ha-airlock` exhausts the Mac's ephemeral ports
+  (16k TIME_WAIT; `main` fails the same way): run it in chunks with
+  `scratchpad/chunked.sh` or rely on CI.
+- **Next:** PR 4 (ADR 0032, index, measurement `m33_*` of plan §6 on
+  the test instance with the App at 0.88.0-dev, which now includes T24
+  cases, and amendments to ADR 0008, 0026, 0027, 0031). Fresh session.
+
+## 2026-12-17: ADR 0032, PR 2 (0.87.0-dev): table, write, written view
+
+- **Done:** `internal/content/reproduce.go`: Core's 25 reproduce
+  platforms as one table (states, state-as-value, attributes with
+  service, key, null rule); `content.Scene` decides every call by
+  `knownServices`; a domain outside the table and `unreproduced` is
+  refused. `Named.Options`: the write and the written view answer a
+  dropdown's `options` from the helper's own (same `get_states` read as
+  sources). Pin file `internal/content/testdata/core-reproduce.pin`;
+  `TestCoreReproduceFilesAreThePinned` runs with `HA_CORE_DIR=../core`.
+  Bite proofs of every plan §5 PR 2 guard in the PR body.
+- **Stopgap until PR 3:** `readScenePlayers` marks a scene with
+  `options` unread (the run does not answer them yet).
+- **Fable read:** no high or medium finding. Fixed: `input_number`
+  state only a plain decimal (`"nan"` passed Core's `float()`);
+  citations. Limits for ADR 0032: a bare fan `on` reaches
+  `fan.set_direction`/`fan.oscillate` with None (both known, Core's
+  schema refuses None); `input_datetime` row lists the key `datetime`
+  only (the service is unknown anyway); a custom integration shadowing
+  an `unreproduced` domain is unverified.
+- **Decided by default:** four lines in `notes/decisions.md` (PR 2).
+- **Next:** step 0 (read-only count on the owner's instance,
+  `.ha.cred`, plan §4), then PR 3 (0.88.0-dev, the run). Fresh session.
+
+## 2026-12-17: ADR 0032, PR 1 (#313) merged
+
+- **Done:** 0.86.0-dev, the eleven control tools of T12 (b) with their
+  `knownServices` rows, phrases (forms `SetPreset` … `SetTiltOpen`, value
+  kinds `Direction`, `OnOff`), `docs/tools.md`. Field kinds `direction`
+  (`forward`/`reverse`) and `boolean` (JSON only). Bite proofs in the
+  PR body. `TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare` drives
+  the handler stage on two servers (sixty calls a minute per client).
+- **Decided by default:** T23 (plan §3, `notes/decisions.md`): modes and
+  presets are option text, no list read.
+- **Fable read:** no security finding. Limits recorded in plan §3 T23
+  for ADR 0032: an MQTT fan's other direction cannot be set (fails
+  closed); a script's `humidifier.set_mode` takes any JSON string; a
+  script's `fan.set_direction` without data reaches Core.
+- **Next:** PR 2 (0.87.0-dev): `internal/content/reproduce.go`, the
+  table, write and written view, `Named.Options` (plan §5). Then step 0
+  (read-only count on the owner's instance) before PR 3. Fresh session.
+
+## 2026-12-17: T10 planned (ADR 0032)
+
+- **Done:** Fable planned T10, `notes/scene-services-plan.md`: one
+  reproduce table for all 25 Core domains with the platform; a scene's
+  state or attribute counts as the service Core calls for it and is
+  decided as a script's call (refused in a write, unread at a run).
+  Owner chose T12 (b), eleven new control tools, and T13 (b),
+  `input_select` `options` answered from the helper's live list. The
+  rest by default (`notes/decisions.md`).
+- **Next:** PR 1 (0.86.0-dev), the eleven tools (plan §5). Then PR 2
+  (table, write), step 0 (read-only count on the owner's instance,
+  `.ha.cred`) before PR 3 (run), PR 4 ADR 0032 and the measurement
+  (`m33_*`). Fresh session.
+
 ## 2026-12-17: ADR 0031, PR 3: slice closed
 
 - **Done:** ADR 0031 written, with its index entry. The measurement of
