@@ -283,6 +283,10 @@ what Core calls for it), ADR 0026 decisions 4–5, ADR 0027 decision 1
 Had the claim been false, step 3's first case would change the options
 and the counter without an approval, exactly as step 1 does.
 
+**Measured 2026-12-17** (Core 2026.12.2; step 1 on 0.85.0-dev, steps
+2–4 on 0.88.0-dev, step 4 on the demo's `climate.ecobee`): every case
+as planned; the record is ADR 0032, *Measured*.
+
 ## 7. Better than others, better than before, the right cut
 
 - **Others.** Core reproduces whatever the entry holds
