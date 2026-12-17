@@ -3,6 +3,26 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: ADR 0031, PR 3: slice closed
+
+- **Done:** ADR 0031 written, with its index entry. The measurement of
+  plan §6 ran on the test instance (ADR 0031 *Measured*): the negative
+  control on 0.83.0-dev, writes and runs on 0.85.0-dev; every case
+  behaved as planned. The 404 case was not measured (it needs an edit
+  of the configuration files); a served test pins it.
+- **Test instance left with:** App 0.85.0-dev, rules `454b1481…`, no
+  `m32_*` scene or script, the player `m32_player` installed (list
+  `["m32_a","m32_b"]`, source `m32_b`). After an App update the
+  clients' tokens no longer work: approve the clients anew.
+- **How the App is updated there:** `.measure/ws supervisor/api` with
+  `/store/reload` (answers an error, but reloads within about a minute)
+  and `/store/addons/<slug>/update` with `timeout: null`. Core's
+  `/api/hassio/store/...` REST proxy does not pass the update.
+- **Next:** T10, "a scene sets what a script may call", one reproduce
+  table per domain, `input_select.set_options` and `alarm_trigger`
+  first (ADR 0031 *Consequences*). Plan it with Fable first. Fresh
+  session.
+
 ## 2026-12-17: ADR 0031, PR 1 (#307) and PR 2 (#308) merged
 
 - **Done:** §6 step 0 measured on the owner's instance (read-only, an

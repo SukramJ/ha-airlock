@@ -745,7 +745,8 @@ type Called struct {
 	Entity string
 	// Hash is the SHA-256 of a script's or an automation's configuration
 	// as Home Assistant returned it, or of a scene's entities as its
-	// state names them, sorted.
+	// state names them, sorted, with the hash of its media players'
+	// entries where it sets one (ADR 0031).
 	Hash string
 }
 
