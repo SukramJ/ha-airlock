@@ -15,7 +15,13 @@ import (
 // valueKind is the shape the check takes for a key of a known service's
 // data (ADR 0027, decision 3): the tool's shape, so that a script means
 // what the tool means, without the tool's range or digit rule, since a run
-// shows no value and Core refuses what is out of range.
+// shows no value and Core refuses what is out of range. A humidifier's mode
+// is the exception: Core hands it to the integration unchecked
+// (components/humidifier/entity.py:162-164 @4bd327bcfb7), so a script's
+// mode is any JSON string the integration answers (ADR 0032, a limit).
+// A key is not required: a fan.set_direction step without a direction
+// reaches Core, whose schema has the field optional
+// (components/fan/services.py:64-69 @4bd327bcfb7).
 type valueKind int
 
 const (
@@ -26,7 +32,8 @@ const (
 	// numberValue is a JSON number. A number written as a string is not
 	// read: Core would coerce it, the tool never sends one.
 	numberValue
-	// textValue is a JSON string: an option of a dropdown helper.
+	// textValue is a JSON string: an option of a dropdown helper, a
+	// preset or another mode of a climate device, a fan or a humidifier.
 	textValue
 	// modeValue is one of Core's seven climate modes (hvacModes).
 	modeValue
@@ -38,6 +45,12 @@ const (
 	// player's list (ADR 0030, ADR 0031). Core's cv.string would also take a number; the tool
 	// never sends one.
 	sourceValue
+	// directionValue is one of a fan's two directions (fanDirections).
+	directionValue
+	// booleanValue is a JSON true or false: whether a fan oscillates.
+	// Core's cv.boolean would also take "on" or 1; the tool never sends
+	// one.
+	booleanValue
 )
 
 // selectSource is the service whose source is answered from the player's
@@ -46,6 +59,10 @@ const selectSource = "media_player.select_source"
 
 // hvacModes are Core's climate modes (components/climate/const.py:24-50).
 var hvacModes = []string{"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"}
+
+// fanDirections are a fan's two directions, the only ones the tool sends
+// (components/fan/const.py:23-24 @4bd327bcfb7).
+var fanDirections = []string{"forward", "reverse"}
 
 // lightTurnOn and lightTurnOff are the keys Core's light services take
 // beside the target (components/light/const.py:193-243,
@@ -78,7 +95,10 @@ var (
 // fan/services.py:18-31, :70-79, humidifier/services.py:58-81,
 // lock/services.py:10-31, alarm_control_panel/services.py:18-56,
 // media_player/services.py:96-182, switch/services.py:13-18,
-// input_boolean/services.py:36-41 (all under components/).
+// input_boolean/services.py:36-41 (all under components/). At
+// 4bd327bcfb7, the services ADR 0032 adds: climate/services.py:215-220,
+// :236-253, fan/services.py:58-69, :80-85, humidifier/services.py:67-72,
+// cover/services.py:58-70, :79-88.
 var knownServices = func() map[string]map[string]valueKind {
 	none := map[string]valueKind{}
 	code := map[string]valueKind{"code": codeValue}
@@ -106,6 +126,9 @@ var knownServices = func() map[string]map[string]valueKind {
 		"cover.close_cover":                      none,
 		"cover.stop_cover":                       none,
 		"cover.set_cover_position":               keys(numberValue, "position"),
+		"cover.open_cover_tilt":                  none,
+		"cover.close_cover_tilt":                 none,
+		"cover.set_cover_tilt_position":          keys(numberValue, "tilt_position"),
 		"valve.open_valve":                       none,
 		"valve.close_valve":                      none,
 		"valve.stop_valve":                       none,
@@ -115,12 +138,20 @@ var knownServices = func() map[string]map[string]valueKind {
 		"climate.set_temperature":                keys(numberValue, "temperature"),
 		"climate.set_hvac_mode":                  keys(modeValue, "hvac_mode"),
 		"climate.set_humidity":                   keys(numberValue, "humidity"),
+		"climate.set_preset_mode":                keys(textValue, "preset_mode"),
+		"climate.set_fan_mode":                   keys(textValue, "fan_mode"),
+		"climate.set_swing_mode":                 keys(textValue, "swing_mode"),
+		"climate.set_swing_horizontal_mode":      keys(textValue, "swing_horizontal_mode"),
 		"fan.turn_on":                            none,
 		"fan.turn_off":                           none,
 		"fan.set_percentage":                     keys(numberValue, "percentage"),
+		"fan.set_preset_mode":                    keys(textValue, "preset_mode"),
+		"fan.set_direction":                      keys(directionValue, "direction"),
+		"fan.oscillate":                          keys(booleanValue, "oscillating"),
 		"humidifier.turn_on":                     none,
 		"humidifier.turn_off":                    none,
 		"humidifier.set_humidity":                keys(numberValue, "humidity"),
+		"humidifier.set_mode":                    keys(textValue, "mode"),
 		"lock.lock":                              code,
 		"lock.unlock":                            code,
 		"lock.open":                              code,
@@ -203,6 +234,15 @@ func (c *scriptCheck) dataValue(place string, of valueKind, raw json.RawMessage)
 		}
 		if k := kind(raw); k != '"' && !isNumber(k) {
 			return &Refusal{Place: place, Reason: "a code is text or a number"}
+		}
+	case directionValue:
+		var direction string
+		if json.Unmarshal(raw, &direction) != nil || !slices.Contains(fanDirections, direction) {
+			return &Refusal{Place: place, Reason: "the direction is one of " + strings.Join(fanDirections, ", ")}
+		}
+	case booleanValue:
+		if k := string(raw); k != "true" && k != "false" {
+			return &Refusal{Place: place, Reason: "the value is a JSON true or false, as the control tool sends it"}
 		}
 	case sourceValue:
 		// Reached by a …Calling read alone: serviceCall refuses the

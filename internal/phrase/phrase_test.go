@@ -4,6 +4,7 @@
 package phrase_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/phrase"
@@ -184,6 +185,44 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 			phrase.Sentence{Form: phrase.SetHumidity, Object: "humidifier.t", Value: phrase.Value{Kind: phrase.Percent, Text: "45"}},
 			"Set humidifier.t to 45% humidity", "humidifier.t auf 45\u00a0% Luftfeuchtigkeit stellen",
 		},
+		{
+			phrase.Sentence{Form: phrase.SetMode, Object: "humidifier.t", Value: phrase.Value{Kind: phrase.Option, Text: "eco"}},
+			"Set humidifier.t to the mode “eco”", "humidifier.t auf den Modus „eco“ stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetPreset, Object: "climate.t", Value: phrase.Value{Kind: phrase.Option, Text: "away"}},
+			"Set climate.t to the preset “away”", "climate.t auf die Voreinstellung „away“ stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetFanMode, Object: "climate.t", Value: phrase.Value{Kind: phrase.Option, Text: "low"}},
+			"Set the fan mode of climate.t to “low”", "Den Lüftermodus von climate.t auf „low“ stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetSwingMode, Object: "climate.t", Value: phrase.Value{Kind: phrase.Option, Text: "on"}},
+			"Set the swing mode of climate.t to “on”", "Den Schwenkmodus von climate.t auf „on“ stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetSwingHorizontalMode, Object: "climate.t", Value: phrase.Value{Kind: phrase.Option, Text: "off"}},
+			"Set the horizontal swing mode of climate.t to “off”", "Den horizontalen Schwenkmodus von climate.t auf „off“ stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetDirection, Object: "fan.t", Value: phrase.Value{Kind: phrase.Direction, Text: "reverse"}},
+			"Set the direction of fan.t to reverse", "Die Drehrichtung von fan.t auf rückwärts stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.Oscillate, Object: "fan.t", Value: phrase.Value{Kind: phrase.OnOff, Text: "true"}},
+			"Make fan.t oscillate", "fan.t schwenken lassen",
+		},
+		{
+			phrase.Sentence{Form: phrase.Oscillate, Object: "fan.t", Value: phrase.Value{Kind: phrase.OnOff, Text: "false"}},
+			"Stop fan.t oscillating", "Das Schwenken von fan.t beenden",
+		},
+		{phrase.Sentence{Form: phrase.OpenTilt, Object: "cover.t"}, "Tilt cover.t open", "Die Lamellen von cover.t öffnen"},
+		{phrase.Sentence{Form: phrase.CloseTilt, Object: "cover.t"}, "Tilt cover.t closed", "Die Lamellen von cover.t schließen"},
+		{
+			phrase.Sentence{Form: phrase.SetTiltOpen, Object: "cover.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
+			"Set the tilt of cover.t to 40% open", "Die Lamellen von cover.t auf 40\u00a0% offen stellen",
+		},
 	} {
 		if got := c.sentence.In(phrase.English); got != c.english {
 			t.Errorf("%+v in English: %q, want %q", c.sentence, got, c.english)
@@ -210,6 +249,15 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 	if got := (phrase.Value{Kind: phrase.Mode, Text: "Heat"}).In(phrase.English); got != "" {
 		t.Errorf("a mode the server has no word for says %q", got)
 	}
+	for _, v := range []phrase.Value{{Kind: phrase.Direction, Text: "sideways"}, {Kind: phrase.OnOff, Text: "on"}} {
+		if got := v.In(phrase.English); got != "" {
+			t.Errorf("%+v, which the server has no word for, says %q", v, got)
+		}
+	}
+	// An oscillation is said only for a value the server has a word for.
+	if got := (phrase.Sentence{Form: phrase.Oscillate, Object: "fan.t", Value: phrase.Value{Kind: phrase.OnOff, Text: "1"}}).In(phrase.German); got != "" {
+		t.Errorf("an oscillation without a known value says %q", got)
+	}
 }
 
 // Every one of Core's climate modes has a word in both languages, and the
@@ -223,6 +271,20 @@ func TestEveryModeIsSaidInEnglishAndGerman(t *testing.T) {
 		v := phrase.Value{Kind: phrase.Mode, Text: m}
 		if v.In(phrase.English) == "" || v.In(phrase.German) == "" {
 			t.Errorf("mode %s: English %q, German %q", m, v.In(phrase.English), v.In(phrase.German))
+		}
+	}
+}
+
+// Each of a fan's two directions has a word in both languages.
+func TestEveryDirectionIsSaidInEnglishAndGerman(t *testing.T) {
+	t.Parallel()
+	if !slices.Equal(phrase.Directions(), []string{"forward", "reverse"}) {
+		t.Fatalf("directions: %v, want Core's two", phrase.Directions())
+	}
+	for _, d := range phrase.Directions() {
+		v := phrase.Value{Kind: phrase.Direction, Text: d}
+		if v.In(phrase.English) == "" || v.In(phrase.German) == "" {
+			t.Errorf("direction %s: English %q, German %q", d, v.In(phrase.English), v.In(phrase.German))
 		}
 	}
 }
