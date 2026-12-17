@@ -85,7 +85,24 @@ repeated:
   `is_volume_muted`, `media_content_type` and `media_content_id`, which
   Home Assistant reproduces through services no tool calls, are refused,
   whatever state the player is set to. A player's other attributes are
-  kept as written; Home Assistant does not apply them.
+  kept as written; Home Assistant does not apply them;
+- every other entity too is set only to what a tool may set (ADR 0032):
+  a state or an attribute counts as the service Home Assistant calls
+  for it when it activates the scene, and is refused at its place where
+  no control tool calls that service, or sends that key with it. So a
+  thermostat's `preset_mode`, `fan_mode` or `swing_mode`, a fan's
+  `direction` or `oscillating` and a cover's `current_tilt_position`
+  are accepted, but no alarm panel `triggered` or `armed_custom_bypass`,
+  no counter, timer, text, date, `number`, `select`, remote, vacuum or
+  water heater state, and no thermostat `target_temp_high` or
+  `target_temp_low`. A number helper's state is a plain decimal, as the
+  tool sends its value. An attribute is checked whatever the state; a
+  `null` is read as Home Assistant reads it. An entity of a domain whose
+  integration ha-airlock has not read (a custom integration's) is
+  refused;
+- a dropdown helper's `options` are accepted only where they equal the
+  helper's own, in their order: Home Assistant would replace the
+  helper's list with them.
 
 Even a change of the name alone is checked over every entity of the
 scene, because Home Assistant stores the scene whole. The application is

@@ -8,6 +8,23 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A scene is written only where it sets what a tool may set (ADR 0032,
+  0.87.0-dev). `scene_create` and `scene_update` read each entity's
+  state and attributes as the service Home Assistant calls for them when
+  it activates the scene, for all 25 domains that reproduce a scene, and
+  refuse at its place what no control tool calls: an alarm panel's
+  `triggered` and `armed_custom_bypass`, a counter's, timer's, text's,
+  date's, `number`'s, `select`'s, remote's, vacuum's or water heater's
+  state, a thermostat's `target_temp_high` and `target_temp_low`, and an
+  entity of a domain whose integration ha-airlock has not read. A
+  dropdown helper's `options` are written only where they equal the
+  helper's own. The page's list of what ha-airlock wrote flags a scene
+  that holds one, or whose helper no longer holds its options. A
+  scene's run is unchanged where it sets no media player; one that does
+  is read through the same check, and `options` there make it wait as
+  not read whole. Until now Home Assistant applied these states and
+  attributes through services no tool calls.
+
 - Activating a scene that sets a media player is decided by what it
   sets on the player (ADR 0031, 0.85.0-dev). `scene_turn_on`, and a
   script or an automation that calls the scene, read the player's entry

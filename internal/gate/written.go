@@ -248,9 +248,10 @@ type writtenPending struct {
 	called    *called
 	calledErr error
 	// unlisted is the first source the configuration or a callee selects
-	// that its player does not list, or whose list cannot be read, nil
-	// where all are listed; sourcesErr is why the lists could not be read
-	// (ADR 0030).
+	// that its player does not list, or whose list cannot be read, else
+	// the first options a scene sets that differ from its helper's, nil
+	// where all are listed and equal; sourcesErr is why the lists could
+	// not be read (ADR 0030, ADR 0032).
 	unlisted   *unlisted
 	sourcesErr error
 }
@@ -265,6 +266,15 @@ func (p *writtenPending) sources() []content.Source {
 		return p.named.Sources
 	}
 	return mergeSources(p.named.Sources, p.called.sources)
+}
+
+// options are the options the item's configuration sets on a dropdown
+// helper, a scene's own; none where the check refused it.
+func (p *writtenPending) options() []content.Options {
+	if p.refusal != nil {
+		return nil
+	}
+	return p.named.Options
 }
 
 // follow reads what the item's configuration calls, with the rest of the
@@ -387,29 +397,34 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 	return read.answerSources(ctx)
 }
 
-// answerSources answers the sources of every open item from one read of
-// the players' lists (ADR 0030, decision S9). The listing is judged under
+// answerSources answers the sources and the options of every open item
+// from one read of the players' lists and the helpers' options (ADR 0030,
+// decision S9; ADR 0032). The listing is judged under
 // rule sets it does not read for, so the lists are read before the rules
 // decide; judgeWritten uses an answer only once the rules let every
 // entity in.
 func (read *writtenRead) answerSources(ctx context.Context) *writtenRead {
 	var all []content.Source
+	var opts []content.Options
 	for i := range read.open {
 		all = append(all, read.open[i].sources()...)
+		opts = append(opts, read.open[i].options()...)
 	}
-	if len(all) == 0 {
+	if len(all)+len(opts) == 0 {
 		return read
 	}
-	lists, err := readSourceLists(ctx, read.core, players(all))
+	lists, err := readSourceLists(ctx, read.core, listed(all, opts))
 	for i := range read.open {
 		p := &read.open[i]
-		sources := p.sources()
+		sources, options := p.sources(), p.options()
 		switch {
-		case len(sources) == 0:
+		case len(sources)+len(options) == 0:
 		case err != nil:
 			p.sourcesErr = err
 		default:
-			_, p.unlisted = lists.answer(sources)
+			if _, p.unlisted = lists.answer(sources); p.unlisted == nil {
+				p.unlisted = lists.answerOptions(options)
+			}
 		}
 	}
 	return read
@@ -586,9 +601,10 @@ func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, p *written
 }
 
 // judgeSources notes in item where a source the configuration or a callee
-// selects stops it (ADR 0030): undecided while a list cannot be read,
-// flagged content_refused at the source's place where the player no
-// longer lists it, as the write would be refused now (decideContent). It
+// selects stops it (ADR 0030), or options a scene sets (ADR 0032):
+// undecided while a list cannot be read, flagged content_refused at the
+// place where the player no longer lists the source or the helper holds
+// other options, as the write would be refused now (decideContent). It
 // says whether it stopped the item.
 func (p *writtenPending) judgeSources(item *Written) bool {
 	switch u := p.unlisted; {
@@ -598,7 +614,7 @@ func (p *writtenPending) judgeSources(item *Written) bool {
 		*item = undecided(*item, errors.New(u.why))
 	case u != nil:
 		why, _ := redact.String(u.why)
-		flag(item, u.source.Place, stop("content_refused", why, ""))
+		flag(item, u.place(), stop("content_refused", why, ""))
 	default:
 		return false
 	}

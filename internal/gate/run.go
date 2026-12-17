@@ -168,6 +168,12 @@ func readScenePlayers(ctx context.Context, core catalog.Core, fact *catalog.Cont
 		fact.Unread = "the scene editor's configuration of the scene names other entities than Home Assistant has loaded"
 		return nil
 	}
+	if len(named.Options) > 0 {
+		// The run does not answer a dropdown helper's options from the
+		// helper's own list: fail closed.
+		fact.Unread = "the scene sets the options of " + named.Options[0].Entity + ", which the run does not answer"
+		return nil
+	}
 	fact.Sources = unanswered(named.Sources)
 	return nil
 }
