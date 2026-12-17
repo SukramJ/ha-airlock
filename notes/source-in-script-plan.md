@@ -134,3 +134,52 @@ or `template` player forwards, so it does not serve.
 `volume_mute`, which have no tool (D1); a feature check for
 `SELECT_SOURCE`, since Core refuses it; the whole-list binding; scenes
 (S11); any change to the direct tool.
+
+## 8. PR 2 built (0.83.0-dev)
+
+- `internal/gate/sources.go`: `readSourceLists` (one `get_states`, the
+  parse of `readSources` shared as `sourceListOf`), `answer`,
+  `answerSources`, `mergeSources`. `sourcesUnread` is gone.
+- Run: `readOwnRun` puts the sources on `ContentFact.Sources`
+  (`catalog.SourceAnswer{Entity, Source, Listed}`), `follow` collects a
+  callee's at the root's call place, `merge` joins them. `decideRun`
+  answers them after the entity loop, only on players the rules let in
+  that neither forward nor lack an entry (`answerRun`). Unlisted or
+  unreadable: ask locally with the player marked, `remote_profile`
+  remotely. The binding appends the answers only where a source is
+  named; the record's facts are set again after the answers.
+- Write: `decideContent` answers its own and its callees' sources after
+  `judgeNamed` and `decideCalled`; not listed or unreadable is
+  `content_refused` at the source's place (a callee's with its own
+  message). The open point of §3 is answered: the write is decided
+  again at the repeat (decisions.md).
+- Written view: `readWritten` reads the lists once for every open item;
+  `judgeWritten` flags `content_refused` at the place, or leaves the
+  item undecided while a list cannot be read.
+- Guards and their bites (each line removed, red observed, restored):
+
+| Guard | Bite |
+| --- | --- |
+| `TestServedRunSelectingAListedSourceRunsByTheRules` | membership in `answer`; the remote case in `decideRun`; the `Unlisted` mark |
+| `TestServedSourceListChangedAfterApprovalWaitsAgain` | `c.Sources` in `Binding` |
+| `TestServedWriteSelectingAnUnlistedSourceIsRefused` (with the repeat after the list changed) | the `answerSources` call in `decideContent` |
+| `TestSourceListIsReadOnlyForPlayersTheRulesLetIn` (unit) | the skip of a player not let in, in `answerRun` |
+| `TestAnswerRunIsClosedWhereNoListSaysTheSourceIsListed` (unit) | the fail-closed reason for a player not decided |
+| `TestServedRunSelectingASourceThroughACalleeIsChecked` | the collecting loop in `follow.visit` |
+| `TestServedWrittenScriptIsFlaggedWhenItsSourceIsNoLongerListed` | the flag in `judgeWritten` |
+| `TestScriptWithoutCallingStillRefusesSelectSource` | PR 1 |
+
+- The old "unread" examples (`runscripts_test.go`) use a template now;
+  the "source" rows of the write tables a template source.
+- Next: PR 3, ADR 0030 and the measurement of §6.
+
+**Fable hunt over PR 2:** nothing high. Medium-low fixed: the written
+view's reason for an unlisted source is redacted, as the write's is.
+Lows kept, for PR 3 or later: a callee's source in a write and in the
+written view has no served test (`calledSourceRefused` unpinned); a run
+refused before `answerRun` records its sources as `Listed: false`;
+the fail-closed branch for an undecided player is skipped where a run
+names sources but no entity (unreachable: `content` puts every target in
+`Control`); `calledSourceRefused` tells the client one bit about a
+callee. Unverified: whether integrations drop `source_list` while the
+player is off (plan §2), which would refuse writes and flag items then.

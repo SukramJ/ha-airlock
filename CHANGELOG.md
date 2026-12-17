@@ -8,6 +8,23 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A script or an automation that selects a source on a media player is
+  decided by the player's list of sources (ADR 0030, 0.83.0-dev).
+  `script_turn_on`, `automation_trigger`, `automation_turn_on` and
+  `automation_turn_off` answer each source a step selects with
+  `media_player.select_source`, in the run or in a scene, script or
+  automation it calls, from the player's `source_list` when the call
+  comes, and only on a player the owner's rules let in. A listed source
+  runs by the rules, as `media_player_select_source` does; one the
+  player does not list, or whose list cannot be read, waits for the
+  owner, whose approval marks the player and does not show the source,
+  and a client of the remote profile is refused it. The approval is
+  bound to each answer. Until now every such run waited as not read
+  whole. A script or an automation written through ha-airlock is refused
+  where a source is not listed, also when the approved write is repeated
+  after the list changed; the page's list of what ha-airlock wrote flags
+  one whose player no longer lists its source.
+
 - A script or an automation that calls a scene, a script or an
   automation is decided by what the callee does (ADR 0029, 0.82.0-dev).
   `script_turn_on`, `automation_trigger`, `automation_turn_on` and

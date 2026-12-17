@@ -171,10 +171,11 @@ func readOwnRun(ctx context.Context, core catalog.Core, id string) (*catalog.Con
 	// and a read refuse (ADR 0027, decision 4): what is read here is shown
 	// to no one, only the entities it names.
 	// The calling variants return a call of a scene, a script or an
-	// automation, which the caller follows (ADR 0029).
-	check := sourcesUnread(content.RunningScriptCalling)
+	// automation, which the caller follows (ADR 0029), and the sources it
+	// selects, which decideRun answers (ADR 0030).
+	check := content.RunningScriptCalling
 	if domain == "automation" {
-		check = sourcesUnread(content.RunningAutomationCalling)
+		check = content.RunningAutomationCalling
 	}
 	named, refusal := check(answer.Config)
 	if refusal != nil {
@@ -188,7 +189,21 @@ func readOwnRun(ctx context.Context, core catalog.Core, id string) (*catalog.Con
 	if named.Read != nil {
 		fact.Reads = named.Read
 	}
+	fact.Sources = unanswered(named.Sources)
 	return fact, named.Calls, nil
+}
+
+// unanswered are sources as a fact holds them before the gate answers
+// them: none listed; nil where there are none.
+func unanswered(sources []content.Source) []catalog.SourceAnswer {
+	if len(sources) == 0 {
+		return nil
+	}
+	out := make([]catalog.SourceAnswer, 0, len(sources))
+	for _, s := range sources {
+		out = append(out, catalog.SourceAnswer{Entity: s.Entity, Source: s.Source})
+	}
+	return out
 }
 
 // memberRefused is what the client is told when an entity a scene sets
@@ -228,7 +243,11 @@ func runWords(fact *catalog.ContentFact, use rules.Class) (does, told string) {
 // itself, or an entity that forwards to others or that the entity
 // registry does not hold — never runs without the owner's approval and is
 // refused to the remote profile; the reason for an entity is noted in the
-// content's Unread, so that the sentence and the binding say it. It returns the entities with the rules
+// content's Unread, so that the sentence and the binding say it. Then
+// each source the run selects on a player the rules let in is answered
+// from the player's list (ADR 0030, answerRun): one the player does not
+// list, or whose list cannot be read, waits for the owner, who is shown
+// the player marked, and is refused to the remote profile. It returns the entities with the rules
 // that decided each and whether the run waits for an approval, or the
 // verdict that refuses it.
 func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, fact *catalog.ContentFact,
@@ -253,6 +272,9 @@ func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rul
 		v := unreadable(err)
 		return nil, false, &v
 	}
+	// clean are the entities acted on that the rules let in and that
+	// neither forward nor lack a registry entry: only their lists are read.
+	clean := map[string]bool{}
 	for _, use := range []struct {
 		class rules.Class
 		ids   []string
@@ -298,11 +320,78 @@ func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rul
 			case v.Effect == rules.Ask:
 				ask = true
 			}
+			if use.class == rules.Control && v.Decision != "forwards" && v.Decision != "unregistered" {
+				clean[id] = true
+			}
 			members = append(members, approval.Entity{ID: id, Rules: v.Deciding, Use: string(use.class)})
+		}
+	}
+	why, err := answerRun(ctx, core, fact, clean, unread != "")
+	switch {
+	case err != nil:
+		v := unreadable(err)
+		return nil, false, &v
+	case why != "" && caller.Profile != rules.ProfileLocal:
+		v := remoteUnread(why)
+		return nil, false, &v
+	case why != "":
+		ask = true
+		for i := range members {
+			if members[i].Use == string(rules.Control) && sourceUnlisted(fact.Sources, members[i].ID) {
+				members[i].Unlisted = true
+			}
 		}
 	}
 	nameEntities(ctx, core, members)
 	return members, ask || unread != "", nil
+}
+
+// answerRun answers the sources a run selects (ADR 0030, decisions S3 and
+// S4), in fact.Sources: each on a player in clean from one read of the
+// lists of those players alone, after the rules decided every entity. A
+// source on a player not in clean is not asked about: the player forwards
+// or has no registry entry, so the run is not read whole already (unread).
+// It returns why the first source is not listed, or its player's list
+// cannot be read, empty where every source asked about is listed; a source
+// on a player that was not decided while the run is read whole is not
+// listed either, fail closed. An error is a read Home Assistant did not
+// answer.
+func answerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, clean map[string]bool, unread bool) (string, error) {
+	if len(fact.Sources) == 0 {
+		return "", nil
+	}
+	var asked []content.Source
+	for _, s := range fact.Sources {
+		if clean[s.Entity] {
+			asked = append(asked, content.Source{Entity: s.Entity, Source: s.Source})
+		}
+	}
+	lists, err := readSourceLists(ctx, core, players(asked))
+	if err != nil {
+		return "", err
+	}
+	why := ""
+	for i := range fact.Sources {
+		s := &fact.Sources[i]
+		if !clean[s.Entity] {
+			if !unread && why == "" {
+				why = s.Entity + " selects a source but was not decided as a player the run acts on"
+			}
+			continue
+		}
+		answers, first := lists.answer([]content.Source{{Entity: s.Entity, Source: s.Source}})
+		s.Listed = answers[0].Listed
+		if first != nil && why == "" {
+			why = first.why
+		}
+	}
+	return why, nil
+}
+
+// sourceUnlisted says whether the player has a source among sources that
+// is not listed.
+func sourceUnlisted(sources []catalog.SourceAnswer, player string) bool {
+	return slices.ContainsFunc(sources, func(s catalog.SourceAnswer) bool { return s.Entity == player && !s.Listed })
 }
 
 // remoteUnread refuses a client of the remote profile a run whose content

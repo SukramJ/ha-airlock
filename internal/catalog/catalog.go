@@ -663,7 +663,8 @@ func (f Fact) String() string {
 		return "the source list of the media player (websocket: get_states)"
 	case RunContent:
 		return "the platform and the content of the scene, script or automation (websocket: config/entity_registry/get, " +
-			"get_states for a scene, script/config or automation/config)"
+			"get_states for a scene, script/config or automation/config), and the source list of a media player it selects a source on " +
+			"(websocket: get_states)"
 	case Features:
 		return "the supported features of the entity (websocket: get_states)"
 	}
@@ -715,6 +716,23 @@ type ContentFact struct {
 	// sorted by entity (ADR 0029). Their entities are in Members and
 	// Reads; empty where the run calls none.
 	Called []Called
+	// Sources are the sources the run selects on a media player, its
+	// callees' included, each once, sorted by player and source, each
+	// with the gate's answer from the player's list (ADR 0030); empty
+	// where it selects none.
+	Sources []SourceAnswer
+}
+
+// SourceAnswer is a source a run selects on a media player, with whether
+// the player lists it now (ADR 0030).
+type SourceAnswer struct {
+	// Entity is the player, Source the source as the configuration
+	// writes it.
+	Entity, Source string
+	// Listed is true where the player's source_list holds the source;
+	// false where it does not, where the list cannot be read, and where
+	// the player was not asked because the run is not read whole.
+	Listed bool
 }
 
 // Called is a scene, a script or an automation a run calls, read by the
@@ -766,10 +784,16 @@ func (f Facts) Binding() string {
 	case f.Content != nil:
 		c := f.Content
 		fields := []any{c.Entity, c.Platform, c.Members, c.Reads, c.Unread, c.Hash}
-		if len(c.Called) > 0 {
-			// Only a run that calls something has the field, so that the
-			// binding of every other run stays as it was.
+		if len(c.Called)+len(c.Sources) > 0 {
+			// Only a run that calls something or selects a source has the
+			// field, so that the binding of every other run stays as it
+			// was.
 			fields = append(fields, c.Called)
+		}
+		if len(c.Sources) > 0 {
+			// Each answer binds: a source the player lists after the
+			// approval, or no longer lists, is another approval (ADR 0030).
+			fields = append(fields, c.Sources)
 		}
 		raw, _ := json.Marshal(fields)
 		return "content=" + string(raw)

@@ -199,11 +199,12 @@ func TestServedAutomationWriteRefusesWhatItCannotRead(t *testing.T) {
 			map[string]any{"action": "automation.trigger", "target": map[string]any{"entity_id": "automation.x"}, "data": map[string]any{"skip_condition": false}},
 			`actions[0].data["skip_condition"]`, "only without data",
 		},
-		// A source is not answered from the player's list yet (ADR 0030).
+		// A source is answered from the player's list (ADR 0030): one
+		// that is a template cannot be.
 		"source": {
 			"actions",
-			map[string]any{"action": "media_player.select_source", "target": map[string]any{"entity_id": "media_player.x"}, "data": map[string]any{"source": "TV"}},
-			`actions[0].data["source"]`, "against the player's list of sources",
+			map[string]any{"action": "media_player.select_source", "target": map[string]any{"entity_id": "media_player.x"}, "data": map[string]any{"source": "{{ 'TV' }}"}},
+			`actions[0].data["source"]`, "a template is not accepted",
 		},
 	} {
 		t.Run(name, func(t *testing.T) {

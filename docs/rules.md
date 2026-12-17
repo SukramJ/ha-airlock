@@ -197,7 +197,7 @@ under [What no rule opens](#what-no-rule-opens).
   trigger, a condition or a wait reads for `read`. What ha-airlock
   cannot read whole — a template, a service its check does not know (it
   knows the services the control tools call, each with the data its tool
-  sends; not the source of a media player), a key of data no tool sends
+  sends), a key of data no tool sends
   (a light's `exclude`, a cover's speed), a call of a script's own
   service `script.<name>` or a call of a scene, a script or an
   automation with data, the old keys `trigger`, `condition` and
@@ -213,6 +213,16 @@ under [What no rule opens](#what-no-rule-opens).
   decided through its calls the same way, and one whose callee cannot be
   read whole is refused. An approval holds while every callee is the
   same text too.
+  A source a step selects on a media player (`media_player.select_source`),
+  in the run or in a callee, is answered from the player's list when the
+  call comes (ADR 0030): a source the player lists is decided by your
+  rules for the player, as the tool's is; one it does not list, or whose
+  list cannot be read, waits for your approval, which marks the player
+  without showing the source, and a client of the remote profile is
+  refused it. An approval holds while each source is listed, or not, as
+  it was. A script or an automation ha-airlock writes is refused where
+  it, or what it calls, selects a source the player does not list, and
+  the page flags one it wrote once the player no longer lists its source.
   A step that locks, unlocks, arms or disarms is read (ADR 0027): the
   run waits for your approval, which names the lock, and a client of the
   remote profile is refused it. A code written into such a step is read

@@ -215,6 +215,8 @@ export const en = {
   "approvals.label.decided_by": "Decided by",
   "approvals.use.control": "to switch it",
   "approvals.use.read": "to read it",
+  "approvals.label.source": "Source",
+  "approvals.source_unlisted": "selects a source the player does not list, or whose list cannot be read",
   "approvals.state_unknown": "not known",
   "approvals.verb.creates": "Creates",
   "approvals.verb.deletes": "Deletes",

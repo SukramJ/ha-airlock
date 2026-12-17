@@ -157,9 +157,9 @@ func TestServedScriptAndAutomationRunsAreDecidedOverWhatTheyActOnAndRead(t *test
 
 // What the gate cannot read whole of a script or an automation never runs
 // without the owner's approval, and is refused to the remote profile (ADR
-// 0026, decision 2): a template, a call of a script's own service, a source a
-// step selects through a service the check does not read (ADR 0027,
-// decision 5), and an automation of another integration. The page says that not everything is
+// 0026, decision 2): a template, a call of a script's own service and an
+// automation of another integration. A source a step selects is answered
+// from the player's list since ADR 0030 (sources_test.go). The page says that not everything is
 // read. The control is the configuration read whole, which runs at once
 // for both profiles.
 func TestServedScriptAndAutomationThatCannotBeReadWaitAndAreRefusedRemote(t *testing.T) {
@@ -173,9 +173,6 @@ func TestServedScriptAndAutomationThatCannotBeReadWaitAndAreRefusedRemote(t *tes
 			// entity: the check does not follow it (ADR 0029).
 			"a script's own service": func(r *running) {
 				k.store(r, k.config(t, map[string]any{"action": "script.x"}))
-			},
-			"a source": func(r *running) {
-				k.store(r, k.config(t, map[string]any{"action": "media_player.select_source", "target": map[string]any{"entity_id": "media_player.x"}, "data": map[string]any{"source": "TV"}}))
 			},
 			"another platform": func(r *running) {
 				r.home.Mu.Lock()
@@ -229,7 +226,7 @@ func TestAnApprovedScriptOrAutomationDoesNotRunChangedContent(t *testing.T) {
 		t.Run(k.tool, func(t *testing.T) {
 			t.Parallel()
 			r, local, _ := startScriptRunServer(t)
-			unread := map[string]any{"action": "media_player.select_source", "target": map[string]any{"entity_id": "media_player.x"}, "data": map[string]any{"source": "TV"}}
+			unread := map[string]any{"action": "light.turn_on", "target": map[string]any{"entity_id": "{{ 'light.unmatched' }}"}}
 			approved := k.config(t, unread)
 			k.store(r, approved)
 			if text, _ := r.callToolWith(t, local, k.tool, k.args()); !strings.HasPrefix(text, "NOT RUN YET") {
@@ -298,7 +295,7 @@ func TestServedScriptRunWhatIfAgreesWithTheGate(t *testing.T) {
 		needsApproval bool
 	}{
 		"allowed": {turnOn("light.unmatched"), "allow", "", false},
-		"unread":  {map[string]any{"action": "media_player.select_source", "target": map[string]any{"entity_id": "media_player.x"}, "data": map[string]any{"source": "TV"}}, "ask", "", true},
+		"unread":  {map[string]any{"action": "light.turn_on", "target": map[string]any{"entity_id": "{{ 'light.unmatched' }}"}}, "ask", "", true},
 		// A lock is read now and decided by name: the lock minimum asks
 		// (ADR 0027).
 		"a lock":  {map[string]any{"action": "lock.lock", "target": map[string]any{"entity_id": "lock.x"}}, "ask", "", true},
