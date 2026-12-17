@@ -3,6 +3,27 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: ADR 0032, PR 4: slice closed
+
+- **Done:** ADR 0032 written with its index entry; the measurement of
+  plan §6 ran on the test instance (ADR 0032 *Measured*): the negative
+  control on 0.85.0-dev, writes, runs, binding, options, a select
+  (T24), a climate preset and a callee on 0.88.0-dev; every case as
+  planned. Not measured: the 404 for a non-player member, the other ten
+  new tools inside a scene (served tests of PR 1; the 404 is pinned for
+  a player only).
+- **Test instance left with:** App 0.88.0-dev, rules `454b1481…`, no
+  `m33_*` object, `climate.ecobee` preset `home`; the two journal
+  entries of `scene.m33_w0`/`m33_w5` stay (deleted outside ha-airlock).
+  Clients of both profiles approved for 0.88.0-dev (tokens in this
+  session's scratchpad, gone with it).
+- **Driver:** `.measure/m10` gained `states:<id,id>` (admin read of
+  state and options) and `decide:<approve|deny>` (every waiting
+  approval).
+- **Next:** T10 is closed. Open candidates: tools for the new domains
+  (ADR 0032, *Not closed here*), a breadth slice to plan with Fable.
+  Fresh session.
+
 ## 2026-12-17: ADR 0032, step 0 and PR 3 (0.88.0-dev): the run
 
 - **Step 0 measured** (plan §4, `.measure/m33`, untracked): checked on
