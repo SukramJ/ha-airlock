@@ -41,8 +41,9 @@ func contentCheck(kind catalog.Kind) func(json.RawMessage) (content.Named, *cont
 	}
 }
 
-// sourcesUnread refuses, at its first place, a configuration that selects
-// a source on a media player: the …Calling reads return each source for
+// sourcesUnread refuses a configuration that selects
+// a source on a media player, at the place of its first source by
+// player and source: the …Calling reads return each source for
 // the gate to answer from the player's list (ADR 0030), and the gate does
 // not answer it yet. Refused here, a source is unread at a run and refused
 // in a write, as it was while the check did not read
