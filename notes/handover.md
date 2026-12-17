@@ -3,6 +3,29 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: ADR 0030, PR 3: slice closed
+
+- **Done:** ADR 0030 written, with its index entry. The measurement of
+  plan §6 ran on the test instance (ADR 0030 *Measured*, plan §9):
+  cases 1–8, the negative control on 0.82.0-dev before the update to
+  0.83.0-dev. Every case behaved as planned.
+- **Measurement player:** `media_player.vlc_telnet` lists no source, so
+  a custom integration `m32_player` was installed on the test instance
+  (registered, list `["m32_a","m32_b"]`, service
+  `m32_player.set_sources`). It stays for S11 (decisions.md).
+- **Case 8 confirmed the scene gap:** a scene with
+  `source: m32_not_listed` ran by the rules, without approval, and set
+  the unlisted source, on both versions.
+- **Plan §2's question:** Core keeps `source_list` while off (capability
+  attribute); a real integration emptying it is still not measured.
+- **Test instance left with:** App 0.83.0-dev, rules `454b1481…`, no
+  `m32_*` script or scene, the player installed, two clients approved
+  anew (local, remote).
+- **Next:** the scene slice (plan S11): `content.Scene` refuses
+  `source`, `sound_mode`, `media_content_*` and `is_volume_muted` on a
+  media-player member in a write; the run side after it. Plan it with
+  Fable first. Fresh session.
+
 ## 2026-12-17: ADR 0030, PR 2 (#303, 0.83.0-dev) merged
 
 - **Done:** `internal/gate/sources.go` answers each source a script or

@@ -183,3 +183,35 @@ names sources but no entity (unreachable: `content` puts every target in
 `Control`); `calledSourceRefused` tells the client one bit about a
 callee. Unverified: whether integrations drop `source_list` while the
 player is off (plan §2), which would refuse writes and flag items then.
+
+## 9. PR 3: ADR 0030 and the measurement
+
+- [ADR 0030](../docs/adr/0030-a-source-a-script-or-an-automation-selects-is-answered-from-the-players-list.md)
+  written, with its index entry; *Measured* there holds cases 1–8.
+- `media_player.vlc_telnet` lists no source, so the measurement used a
+  custom integration `m32_player` (`custom_components/m32_player` on the
+  test instance, `media_player: - platform: m32_player` in
+  `configuration.yaml`, the old file kept as
+  `configuration.yaml.pre-m32`). Its entity has a unique id, the list
+  `["m32_a", "m32_b"]`, and the service `m32_player.set_sources`
+  (`{"sources": [...]}`) sets the list. It logs every `select_source`
+  at WARNING (`/api/hassio/core/logs`). It stays for S11.
+- Every case behaved as planned on 0.83.0-dev, and the negative control
+  on 0.82.0-dev waited, was refused remote, or refused the write.
+- **Case 8 confirmed the scene gap (§0)** on both versions: `scene.m32_s`
+  with `source: m32_not_listed` ran by the rules, without an approval,
+  and the player took the unlisted source. Next slice: S11.
+- **Plan §2's open question:** Core keeps `source_list` while off (a
+  capability attribute, `entity.py:704-714` against `:734-735`;
+  measured with `m32_player`). Whether a real integration empties its
+  own list while off is still not measured: VLC lists none in any
+  state.
+- Test instance left with: App 0.83.0-dev, rule set `454b1481…`, no
+  `m32_*` script or scene, `media_player.m32_player` installed. Two
+  clients approved anew (local, remote).
+- **Fable's read of the ADR text:** seven sentences made precise, no
+  code defect. Kept as lows: a script whose source the player no longer
+  lists cannot be deleted through ha-airlock (deletion decided by the
+  stored configuration, `gate.go:1322-1332`), as with a code; the
+  written view reads the lists before the rules (the owner's page);
+  a failed `get_states` refuses a run `unresolved` rather than asking.
