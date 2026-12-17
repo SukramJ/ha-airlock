@@ -3,6 +3,33 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: ADR 0030, PR 2 (#303, 0.83.0-dev) merged
+
+- **Done:** `internal/gate/sources.go` answers each source a script or
+  an automation selects (own and callees') from the player's
+  `source_list`: at a run (`answerRun`, players let in only), a write
+  (`decideContent`, `content_refused`) and the written view
+  (`judgeSources`). Unlisted at a run: asks locally with the player
+  marked (`approval.Entity.Unlisted`), `remote_profile` remotely. The
+  answers bind the approval (`ContentFact.Sources`). Seven guards with
+  bite proofs (plan §8). CI green.
+- **Open point answered:** a write is decided again when its approval is
+  used (`preflight` → `planned` → `decideContent`); pinned by
+  `TestServedWriteSelectingAnUnlistedSourceIsRefused`.
+- **Decided by default** (`notes/decisions.md`): unlisted does not set
+  `Unread` (the sentence stays, the player is marked); no answers in the
+  write's key; S4 as a unit guard (the snapshot reads `get_states` for
+  every media player before the rules).
+- **Fable hunt:** nothing high; medium-low fixed (written view's reason
+  redacted). Lows in plan §8 (no served test for a callee's source in a
+  write or the written view; `Listed: false` recorded for a run refused
+  before the answers).
+- **Next: PR 3.** ADR 0030 with its index entry, the measurement of plan
+  §6 on the test instance (`m32_*`, `media_player.vlc_telnet`; negative
+  control on 0.82.1-dev first, then update the App to 0.83.0-dev), case 8
+  (the scene gap, S11), and the plan §2 question whether VLC drops
+  `source_list` while off. Fresh session.
+
 ## 2026-12-17: ADR 0030, PR 1 (#301, 0.82.1-dev)
 
 - **Done:** in `internal/content`, `media_player.select_source` is a
