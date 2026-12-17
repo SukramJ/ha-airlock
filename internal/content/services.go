@@ -15,7 +15,13 @@ import (
 // valueKind is the shape the check takes for a key of a known service's
 // data (ADR 0027, decision 3): the tool's shape, so that a script means
 // what the tool means, without the tool's range or digit rule, since a run
-// shows no value and Core refuses what is out of range.
+// shows no value and Core refuses what is out of range. A humidifier's mode
+// is the exception: Core hands it to the integration unchecked
+// (components/humidifier/entity.py:162-164 @4bd327bcfb7), so a script's
+// mode is any JSON string the integration answers (ADR 0032, a limit).
+// A key is not required: a fan.set_direction step without a direction
+// reaches Core, whose schema has the field optional
+// (components/fan/services.py:64-69 @4bd327bcfb7).
 type valueKind int
 
 const (

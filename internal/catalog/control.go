@@ -83,12 +83,15 @@ const (
 	// and said in the server's words. Core takes any text
 	// (components/fan/services.py:64-69) and hands it to the integration
 	// unchecked (components/fan/entity.py:138-144); the tool takes the two
-	// that Core's fan states, so that no text reaches the integration that
-	// the sentence cannot say (ADR 0032).
+	// Core's constants name, so that no text reaches the integration that
+	// the sentence cannot say (ADR 0032). An integration may state another
+	// (an MQTT fan states any payload, components/mqtt/fan.py:426-432):
+	// its direction no tool and no script sets.
 	direction
 	// boolean is a JSON true or false, sent as written. Core's cv.boolean
 	// would also take "on", 1 and the like
-	// (components/fan/services.py:58-63 @4bd327bcfb7); the tool takes the
+	// (components/fan/services.py:58-63, helpers/config_validation.py:213-226
+	// @4bd327bcfb7); the tool takes the
 	// one spelling, so that one meaning has one approval.
 	boolean
 )
@@ -572,8 +575,9 @@ func controlTools() []Tool {
 		// components/cover/services.py:58-70, :79-88 @4bd327bcfb7. Each needs its
 		// feature, which Core checks. Core refuses a climate device's
 		// preset, fan, swing and horizontal swing mode and a fan's preset
-		// the entity does not list (components/climate/entity.py:448-467,
-		// :549-552, components/fan/entity.py:113-136); a humidifier's mode
+		// the entity does not list (components/climate/entity.py:446-466,
+		// called at :487-490, :515-518, :529-536, :549-552,
+		// components/fan/entity.py:114-136); a humidifier's mode
 		// it hands to the integration unchecked
 		// (components/humidifier/entity.py:162-164), as an input_select's
 		// option it checks. A mode is text of the closed shape every
