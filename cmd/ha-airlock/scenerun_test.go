@@ -213,8 +213,9 @@ func TestServedScriptCallingASceneWithAnUnlistedSourceWaits(t *testing.T) {
 			}
 			sent := k.sent(r)
 			r.sceneFile(t, map[string]any{"state": "on", "source": "Netflix"})
-			if text, isError := r.callToolWith(t, remote, k.tool, k.args()); !isError {
-				t.Fatalf("remote ran an unlisted source in the scene: %s", text)
+			text, isError := r.callToolWith(t, remote, k.tool, k.args())
+			if decision, _, _ := r.lastRecord(t, k.tool); !isError || decision != "remote_profile" || len(r.approvals(t)) != 0 {
+				t.Fatalf("remote: isError %t, recorded %q: %s", isError, decision, text)
 			}
 			if text, _ := r.callToolWith(t, local, k.tool, k.args()); !strings.HasPrefix(text, "NOT RUN YET") {
 				t.Fatalf("an unlisted source in the scene does not wait: %s", text)
@@ -230,6 +231,37 @@ func TestServedScriptCallingASceneWithAnUnlistedSourceWaits(t *testing.T) {
 			if text, _ := r.callToolWith(t, local, k.tool, k.args()); !strings.HasPrefix(text, "NOT RUN YET") || k.sent(r) != sent {
 				t.Fatalf("an approval for another scene ran: sent %d: %s", k.sent(r), text)
 			}
+			r.sceneFile(t, map[string]any{"state": "on", "source": "Netflix"})
+			if text, isError := r.callToolWith(t, local, k.tool, k.args()); isError || k.sent(r) != sent+1 {
+				t.Fatalf("under the approved scene: isError %t, sent %d: %s", isError, k.sent(r), text)
+			}
 		})
+	}
+}
+
+// An approval of a scene not read whole is bound to its players' entries
+// too (ADR 0031): approved for a mute, it waits again once the entry also
+// plays media, which the same reason would otherwise hide.
+func TestAnApprovedUnreadSceneDoesNotRunChangedAttributes(t *testing.T) {
+	t.Parallel()
+	r, local, _ := startContentRunServer(t)
+	r.sceneFile(t, map[string]any{"state": "on", "is_volume_muted": true})
+	if text, _ := r.callToolWith(t, local, sceneTurnOn, evening); !strings.HasPrefix(text, "NOT RUN YET") {
+		t.Fatalf("does not wait: %s", text)
+	}
+	waiting := r.approvals(t)
+	if len(waiting) != 1 {
+		t.Fatalf("waiting %+v", waiting)
+	}
+	if got := r.decide(t, waiting[0].ID, true); got.status != http.StatusOK {
+		t.Fatalf("approve: status %d: %s", got.status, got.body)
+	}
+	r.sceneFile(t, map[string]any{"state": "on", "is_volume_muted": true, "media_content_type": "music", "media_content_id": "x"})
+	if text, _ := r.callToolWith(t, local, sceneTurnOn, evening); !strings.HasPrefix(text, "NOT RUN YET") || r.activations() != 0 {
+		t.Fatalf("an approval for another entry ran: sent %d: %s", r.activations(), text)
+	}
+	r.sceneFile(t, map[string]any{"state": "on", "is_volume_muted": true})
+	if text, isError := r.callToolWith(t, local, sceneTurnOn, evening); isError || r.activations() != 1 {
+		t.Fatalf("under the approved entry: isError %t, sent %d: %s", isError, r.activations(), text)
 	}
 }

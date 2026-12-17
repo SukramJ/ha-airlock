@@ -150,6 +150,14 @@ func readScenePlayers(ctx context.Context, core catalog.Core, fact *catalog.Cont
 	case err != nil:
 		return fmt.Errorf("read the scene's configuration: %w", err)
 	}
+	// The players' entries are hashed before the check, as a script's
+	// configuration is: an approval of a scene not read whole holds for
+	// those entries only.
+	hash, err := playersHash(stored)
+	if err != nil {
+		return err
+	}
+	fact.Hash = hash
 	named, refusal := content.Scene(stored)
 	if refusal != nil {
 		message, _ := redact.String(refusal.Error())
@@ -160,28 +168,34 @@ func readScenePlayers(ctx context.Context, core catalog.Core, fact *catalog.Cont
 		fact.Unread = "the scene editor's configuration of the scene names other entities than Home Assistant has loaded"
 		return nil
 	}
+	fact.Sources = unanswered(named.Sources)
+	return nil
+}
+
+// playersHash is the SHA-256 of a scene file's media-player entries; of
+// the whole file where it is not an object of entities, which the check
+// then refuses.
+func playersHash(stored json.RawMessage) (string, error) {
+	raw := []byte(stored)
 	var file struct {
 		Entities map[string]json.RawMessage `json:"entities"`
 	}
-	if err := json.Unmarshal(stored, &file); err != nil {
-		return fmt.Errorf("read the scene's configuration: %w", err)
-	}
-	players := map[string]json.RawMessage{}
-	for id, entry := range file.Entities {
-		if isPlayer(id) {
-			players[id] = entry
+	if json.Unmarshal(stored, &file) == nil {
+		players := map[string]json.RawMessage{}
+		for id, entry := range file.Entities {
+			if isPlayer(id) {
+				players[id] = entry
+			}
+		}
+		// encoding/json writes a map's keys sorted: the hash does not
+		// depend on the file's order.
+		var err error
+		if raw, err = json.Marshal(players); err != nil {
+			return "", fmt.Errorf("hash the scene's media players: %w", err)
 		}
 	}
-	// encoding/json writes a map's keys sorted: the hash does not depend
-	// on the file's order.
-	raw, err := json.Marshal(players)
-	if err != nil {
-		return fmt.Errorf("hash the scene's media players: %w", err)
-	}
 	sum := sha256.Sum256(raw)
-	fact.Hash = hex.EncodeToString(sum[:])
-	fact.Sources = unanswered(named.Sources)
-	return nil
+	return hex.EncodeToString(sum[:]), nil
 }
 
 // readRun reads what a script or an automation does as Home Assistant
