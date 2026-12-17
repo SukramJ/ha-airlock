@@ -3,6 +3,29 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: ADR 0030, PR 1 (#301, 0.82.1-dev)
+
+- **Done:** in `internal/content`, `media_player.select_source` is a
+  known service (`sourceValue`). The `…Calling` reads return
+  `Named.Sources` (`Entity`, `Source`, `Place`), and the plain reads
+  refuse the service at its action. The exception in the catalog guard
+  is gone. Six guards have bite proofs (PR #301 lists them).
+- **Decided by default** (`notes/decisions.md`): the gate already used
+  the `…Calling` reads, so `sourcesUnread` (`internal/gate/content.go`)
+  wraps them fail closed. Until PR 2, a configuration with a source is
+  unread at a run and refused in a write, as before. No CHANGELOG
+  entry. Fable's read of the diff found nothing high: every caller
+  passes through the wrapper.
+- **Next: PR 2** in `internal/gate` and `internal/catalog`, written by
+  the coordinator. Remove `sourcesUnread` (its call sites are
+  `content.go` `contentCheck` and `run.go` `readOwnRun`) and replace it
+  with `answerSources`. The served tests that use `select_source` as
+  their "unread" example (`runscripts_test.go:178`, `:232`, `:301`) and
+  the "source" rows in `scripts_test.go`/`automations_test.go` then need
+  another example or the new expectation. Also open: is a write's
+  approval decided again when the write runs (`gate.go:1332`)? Version
+  0.83.0-dev. Fresh session.
+
 ## 2026-12-17: ADR 0030 planned (`select_source` in a script)
 
 - **Done:** Fable planned the slice in
