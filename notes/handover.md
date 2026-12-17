@@ -3,6 +3,20 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: T10 planned (ADR 0032)
+
+- **Done:** Fable planned T10, `notes/scene-services-plan.md`: one
+  reproduce table for all 25 Core domains with the platform; a scene's
+  state or attribute counts as the service Core calls for it and is
+  decided as a script's call (refused in a write, unread at a run).
+  Owner chose T12 (b), eleven new control tools, and T13 (b),
+  `input_select` `options` answered from the helper's live list. The
+  rest by default (`notes/decisions.md`).
+- **Next:** PR 1 (0.86.0-dev), the eleven tools (plan §5). Then PR 2
+  (table, write), step 0 (read-only count on the owner's instance,
+  `.ha.cred`) before PR 3 (run), PR 4 ADR 0032 and the measurement
+  (`m33_*`). Fresh session.
+
 ## 2026-12-17: ADR 0031, PR 3: slice closed
 
 - **Done:** ADR 0031 written, with its index entry. The measurement of
