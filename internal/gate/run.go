@@ -9,6 +9,8 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"net/http"
 	"regexp"
 	"slices"
 	"strings"
@@ -17,6 +19,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/content"
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -48,16 +51,17 @@ func RunsConfiguration(domain string) bool {
 // actions, another scene's entities, a group's members.
 var unreadDomains = []string{"automation", "group", "scene", "script"}
 
-// readScene reads what a scene sets as Home Assistant runs it, never the
-// editor's file, which may differ from what is loaded and holds no scene
-// written in YAML (ADR 0026, decision 4): the platform from its registry
-// entry, the entities from its state's attribute entity_id. A scene of
-// another platform, or a state that does not name its entities as a list
-// of entity ids, is read as not whole; an entity Home Assistant holds no
-// state of is an error.
+// readScene reads what a scene sets as Home Assistant runs it (ADR 0026,
+// decision 4): the platform from its registry entry, the entities from its
+// state's attribute entity_id. A scene of another platform, or a state
+// that does not name its entities as a list of entity ids, is read as not
+// whole; an entity Home Assistant holds no state of is an error. Where a
+// member is a media player, the attributes it sets are read too
+// (readScenePlayers, ADR 0031).
 func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, error) {
 	var entry struct {
 		Platform string `json:"platform"`
+		UniqueID string `json:"unique_id"`
 	}
 	if err := core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &entry); err != nil {
 		return nil, err
@@ -102,10 +106,82 @@ func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.Cont
 	for _, m := range fact.Members {
 		if domain, _, _ := strings.Cut(m, "."); slices.Contains(unreadDomains, domain) {
 			fact.Unread = "the scene sets " + m + ", an entity of the domain " + domain + ", which acts on what the gate does not read"
-			break
+			return fact, nil
 		}
 	}
-	return fact, nil
+	if !slices.ContainsFunc(fact.Members, isPlayer) {
+		// No member whose attributes the gate reads: the state is all.
+		return fact, nil
+	}
+	return fact, readScenePlayers(ctx, core, fact, entry.UniqueID)
+}
+
+// isPlayer says whether the entity is a media player.
+func isPlayer(id string) bool {
+	return strings.HasPrefix(id, "media_player.")
+}
+
+// readScenePlayers reads what a scene sets on its media players (ADR
+// 0031). Core's scene state names its entities only
+// (components/homeassistant/scene.py:375-382 @4bd327bcfb7), and no command
+// answers the loaded states, so the attributes are read from the scene
+// editor's file under the registry's unique id, which is the scene's id
+// there (GET /api/config/scene/config/{key}, components/config/
+// scene.py:42-51, components/config/view.py:90-101). The file is checked
+// as a write is (content.Scene): an attribute no tool sets makes the run
+// not read whole, a source is answered from the player's list. The file
+// is what runs only while it names the entities the state names; where it
+// does not, or holds no such id (404: a scene in an included file, or a
+// reload pending), the run is not read whole. A hand edit of attributes
+// alone, not reloaded, is not seen: Core exposes the loaded states
+// nowhere. The hash of the players' entries binds an approval to them.
+func readScenePlayers(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, key string) error {
+	if key == "" {
+		fact.Unread = "the scene sets a media player and has no id under which its attributes could be read"
+		return nil
+	}
+	var stored json.RawMessage
+	err := core.Do(ctx, http.MethodGet, catalog.ScenePath, key, nil, &stored)
+	var status *hacore.StatusError
+	switch {
+	case errors.As(err, &status) && status.Status == http.StatusNotFound:
+		fact.Unread = "the scene sets a media player, and the scene editor holds no configuration of it to read the attributes from"
+		return nil
+	case err != nil:
+		return fmt.Errorf("read the scene's configuration: %w", err)
+	}
+	named, refusal := content.Scene(stored)
+	if refusal != nil {
+		message, _ := redact.String(refusal.Error())
+		fact.Unread = "the scene cannot be read whole: " + message
+		return nil
+	}
+	if !slices.Equal(named.Control, fact.Members) {
+		fact.Unread = "the scene editor's configuration of the scene names other entities than Home Assistant has loaded"
+		return nil
+	}
+	var file struct {
+		Entities map[string]json.RawMessage `json:"entities"`
+	}
+	if err := json.Unmarshal(stored, &file); err != nil {
+		return fmt.Errorf("read the scene's configuration: %w", err)
+	}
+	players := map[string]json.RawMessage{}
+	for id, entry := range file.Entities {
+		if isPlayer(id) {
+			players[id] = entry
+		}
+	}
+	// encoding/json writes a map's keys sorted: the hash does not depend
+	// on the file's order.
+	raw, err := json.Marshal(players)
+	if err != nil {
+		return fmt.Errorf("hash the scene's media players: %w", err)
+	}
+	sum := sha256.Sum256(raw)
+	fact.Hash = hex.EncodeToString(sum[:])
+	fact.Sources = unanswered(named.Sources)
+	return nil
 }
 
 // readRun reads what a script or an automation does as Home Assistant

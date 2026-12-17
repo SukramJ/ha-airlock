@@ -170,8 +170,10 @@ func (f *follower) visit(ctx context.Context, c content.Call, place string, path
 }
 
 // readCallee reads one callee without following its calls: a scene as
-// readScene does, with its entities hashed, since a scene's state is all
-// the gate reads of it; a script or an automation as readOwnRun does.
+// readScene does, with its entities hashed, and the hash of its media
+// players' entries where readScene read one (ADR 0031): with its sources,
+// which the caller answers, that is all the gate reads of it. A script or
+// an automation as readOwnRun does.
 func readCallee(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, []content.Call, error) {
 	if domain, _, _ := strings.Cut(id, "."); domain != "scene" {
 		return readOwnRun(ctx, core, id)
@@ -181,6 +183,9 @@ func readCallee(ctx context.Context, core catalog.Core, id string) (*catalog.Con
 		return nil, nil, err
 	}
 	raw, _ := json.Marshal(fact.Members)
+	if fact.Hash != "" {
+		raw = append(raw, fact.Hash...)
+	}
 	sum := sha256.Sum256(raw)
 	fact.Hash = hex.EncodeToString(sum[:])
 	return fact, nil, nil

@@ -8,6 +8,19 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- Activating a scene that sets a media player is decided by what it
+  sets on the player (ADR 0031, 0.85.0-dev). `scene_turn_on`, and a
+  script or an automation that calls the scene, read the player's entry
+  from the scene editor's configuration: a `source` the player lists
+  runs by the rules; one it does not list waits for the owner, with the
+  player marked, and a client of the remote profile is refused it. A
+  `sound_mode`, `is_volume_muted` or `media_content_*`, a configuration
+  that names other entities than the scene's state, and a scene the
+  editor holds no configuration of make the run wait as not read whole.
+  The approval is bound to the players' entries. Until now a scene set
+  an unlisted source, or played media, by the rules alone. A scene
+  without a media player is read as before.
+
 - A scene's media player is checked for what Home Assistant reproduces
   on it (ADR 0031, 0.84.0-dev). `scene_create` and `scene_update` answer
   a player's `source` from the player's `source_list`, as a script's

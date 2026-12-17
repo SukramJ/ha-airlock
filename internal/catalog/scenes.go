@@ -33,6 +33,10 @@ import (
 // DELETE removes it (components/config/view.py:147-165).
 const scenePath = "/api/config/scene/config/{key}"
 
+// ScenePath is scenePath for the gate, which reads a scene's stored file
+// where the scene sets a media player (ADR 0031).
+const ScenePath = scenePath
+
 // scenePlatform is the platform of a scene that has a configuration.
 const scenePlatform = "homeassistant"
 
