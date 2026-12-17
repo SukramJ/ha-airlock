@@ -172,9 +172,9 @@ func readOwnRun(ctx context.Context, core catalog.Core, id string) (*catalog.Con
 	// to no one, only the entities it names.
 	// The calling variants return a call of a scene, a script or an
 	// automation, which the caller follows (ADR 0029).
-	check := content.RunningScriptCalling
+	check := sourcesUnread(content.RunningScriptCalling)
 	if domain == "automation" {
-		check = content.RunningAutomationCalling
+		check = sourcesUnread(content.RunningAutomationCalling)
 	}
 	named, refusal := check(answer.Config)
 	if refusal != nil {

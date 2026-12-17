@@ -190,6 +190,8 @@ type scriptCheck struct {
 	places        Places
 	// calls are the followed calls in the order they were read.
 	calls []Call
+	// sources are the selected sources in the order they were read.
+	sources []Source
 	// names are the places the check read as a name — an entity or a
 	// service — and nothing else may hold a string of that form.
 	names map[string]bool
@@ -209,7 +211,12 @@ func (c *scriptCheck) named() Named {
 		return cmp.Or(strings.Compare(a.Entity, b.Entity), strings.Compare(a.Service, b.Service))
 	})
 	calls = slices.CompactFunc(calls, func(a, b Call) bool { return a.Entity == b.Entity && a.Service == b.Service })
-	return Named{Control: slices.Compact(c.control), Read: slices.Compact(c.read), Places: c.places, Calls: calls}
+	sources := slices.Clone(c.sources)
+	slices.SortStableFunc(sources, func(a, b Source) int {
+		return cmp.Or(strings.Compare(a.Entity, b.Entity), strings.Compare(a.Source, b.Source))
+	})
+	sources = slices.CompactFunc(sources, func(a, b Source) bool { return a.Entity == b.Entity && a.Source == b.Source })
+	return Named{Control: slices.Compact(c.control), Read: slices.Compact(c.read), Places: c.places, Calls: calls, Sources: sources}
 }
 
 func (c *scriptCheck) top(top map[string]json.RawMessage) *Refusal {
@@ -408,6 +415,9 @@ func (c *scriptCheck) serviceCall(place string, fields map[string]json.RawMessag
 	if c.calling && slices.Contains(calledServices, service) {
 		return c.calledService(place, fields, service, targets)
 	}
+	if service == selectSource && !c.calling {
+		return &Refusal{Place: at, Reason: sourceUnanswered}
+	}
 	for _, t := range targets {
 		if r := targetDomain(t, domain); r != nil {
 			return r
@@ -416,8 +426,39 @@ func (c *scriptCheck) serviceCall(place string, fields map[string]json.RawMessag
 	if r := c.serviceData(place, at, fields, service); r != nil {
 		return r
 	}
+	if service == selectSource {
+		if r := c.source(place, fields, targets); r != nil {
+			return r
+		}
+	}
 	for _, t := range targets {
 		c.entity(&c.control, t)
+	}
+	return nil
+}
+
+// sourceUnanswered is why a read that returns no sources refuses
+// media_player.select_source: its caller would not ask the player's list.
+const sourceUnanswered = "a source is checked against the player's list of sources, which this read of the configuration does not answer"
+
+// source records the source a select_source step selects, once for every
+// target, at the source's place. Core requires the source and takes any
+// text (components/media_player/services.py:223-228 @4bd327bcfb7); its
+// value was read by serviceData, so here it is a JSON string.
+func (c *scriptCheck) source(place string, fields map[string]json.RawMessage, targets []named) *Refusal {
+	in := scriptChild(place, "data")
+	data, _ := object(fields["data"])
+	raw, ok := data["source"]
+	if !ok {
+		if _, given := fields["data"]; !given {
+			in = place
+		}
+		return &Refusal{Place: in, Reason: "media_player.select_source names the source it selects"}
+	}
+	var source string
+	_ = json.Unmarshal(raw, &source) // a JSON string: serviceData's dataValue refused any other
+	for _, t := range targets {
+		c.sources = append(c.sources, Source{Entity: t.id, Source: source, Place: scriptChild(in, "source")})
 	}
 	return nil
 }

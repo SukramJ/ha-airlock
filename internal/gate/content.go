@@ -31,13 +31,33 @@ func contentCheck(kind catalog.Kind) func(json.RawMessage) (content.Named, *cont
 	case catalog.KindScene:
 		return content.Scene
 	case catalog.KindScript:
-		return content.ScriptCalling
+		return sourcesUnread(content.ScriptCalling)
 	case catalog.KindAutomation:
-		return content.AutomationCalling
+		return sourcesUnread(content.AutomationCalling)
 	case catalog.KindDashboard:
 		return content.DashboardState
 	default:
 		return nil
+	}
+}
+
+// sourcesUnread refuses a configuration that selects
+// a source on a media player, at the place of its first source by
+// player and source: the …Calling reads return each source for
+// the gate to answer from the player's list (ADR 0030), and the gate does
+// not answer it yet. Refused here, a source is unread at a run and refused
+// in a write, as it was while the check did not read
+// media_player.select_source; it never passes by the player's rule alone.
+func sourcesUnread(check func(json.RawMessage) (content.Named, *content.Refusal)) func(json.RawMessage) (content.Named, *content.Refusal) {
+	return func(config json.RawMessage) (content.Named, *content.Refusal) {
+		named, refusal := check(config)
+		if refusal == nil && len(named.Sources) > 0 {
+			return content.Named{}, &content.Refusal{
+				Place:  named.Sources[0].Place,
+				Reason: "ha-airlock does not check a source a script or an automation selects against the player's list of sources",
+			}
+		}
+		return named, refusal
 	}
 }
 
