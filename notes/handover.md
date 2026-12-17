@@ -3,6 +3,23 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: ADR 0030 planned (`select_source` in a script)
+
+- **Done:** Fable planned the slice in
+  [`source-in-script-plan.md`](./source-in-script-plan.md), PR #300.
+  `Named.Sources` sits beside the calls of ADR 0029. The gate answers
+  each source from `source_list`, and the answers are bound to the
+  approval. A write is decided against today's list, and every run
+  checks the source again.
+- **Owner chose:** an unlisted source at a run asks (S3). The scene gap
+  (§0, not yet measured) is measured first, as case 8, and then gets its
+  own slice (S11).
+- **Open in PR 2:** is a write's approval decided again when the write
+  runs? `gate.go:1332` is the only caller of `decideContent`.
+- **Next:** PR 1 in `internal/content` (`impl` agent). After it, PR 2 in
+  `internal/gate`, a security path the coordinator writes. Fresh
+  session.
+
 ## 2026-12-16 — ADR 0029: PR 3, slice closed
 
 - **Done:** ADR 0029 written, with the index entry. The measurement of
