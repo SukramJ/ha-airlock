@@ -18,8 +18,7 @@ All notable changes to ha-airlock are recorded here. The format follows
   reproduces through services no tool calls, are refused at their
   place, whatever the player's state. The page's list of what
   ha-airlock wrote flags a scene that holds one, or whose player no
-  longer lists its source, and `scene_get` withholds such a scene's
-  entities. A scene's run still reads only its registry entry; it
+  longer lists its source. A scene's run still reads only its registry entry; it
   follows in 0.85.0-dev.
 
 - A script or an automation that selects a source on a media player is

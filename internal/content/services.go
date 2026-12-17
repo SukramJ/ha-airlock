@@ -34,8 +34,8 @@ const (
 	// runs, refused in a write and a read (ADR 0027, decision 4).
 	codeValue
 	// sourceValue is a media player's source: a JSON string, read only by
-	// a …Calling read, whose caller answers it from the player's list
-	// (ADR 0030). Core's cv.string would also take a number; the tool
+	// a …Calling read and by Scene, whose caller answers it from the
+	// player's list (ADR 0030, ADR 0031). Core's cv.string would also take a number; the tool
 	// never sends one.
 	sourceValue
 )

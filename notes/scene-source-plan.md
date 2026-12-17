@@ -59,9 +59,17 @@ tool). The owner chose the recommendation for both.
   (`internal/gate/run.go:58-110`); a scene callee goes through it
   (`internal/gate/follow.go:175-186`).
 
-**Read in PR 1:** `scene_get` withholds the entities of a scene the
-check refuses, with the kind's flag (`internal/gate/content.go:212-219`,
-`withholdUnreadable`), as for every kind that acts.
+**Read in PR 1 (Fable, confirmed):** `scene_get` does not pass the
+content check: the tool declares no `Kind` (`internal/catalog/scenes.go:
+175-215`), so `withholdUnreadable` is not reached (`internal/gate/
+gate.go:422`). A stored scene with a refused attribute is read as it
+is, filtered by the read rules; its attributes are what the state shows
+anyway. Unchanged by default (recommendation).
+
+**Stated limit of the guard:** `TestSceneMediaAttributesAreCoresSix`
+compares with a copy of Core's table; a seventh attribute in a later
+Core stays green. PR 3's ADR names it, and the check is read again at
+each Core pin.
 
 **Inferred, not measured:** a scene made in the UI while a player was
 on usually carries `is_volume_muted`, and while playing carries

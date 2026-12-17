@@ -26,9 +26,9 @@ import (
 // and an automation's return the scenes, scripts and automations they
 // call (ADR 0029): a write and the written view follow each
 // (decideCalled), a read names the callee as one more entity it reads.
-// They return the sources they select on a media player too, which a
-// write and the written view answer from the player's list (ADR 0030); a
-// read does not ask.
+// They, and a scene's, return the sources they select on a media player
+// too, which a write and the written view answer from the player's list
+// (ADR 0030, ADR 0031); a read does not ask.
 func contentCheck(kind catalog.Kind) func(json.RawMessage) (content.Named, *content.Refusal) {
 	switch kind {
 	case catalog.KindScene:
