@@ -39,11 +39,12 @@ type called struct {
 	named content.Named
 	// facts are the callees read, each once, sorted by entity.
 	facts []catalog.Called
-	// sources are the sources the callees select on a media player, each
-	// player and source once, at the place of the configuration's own
-	// call it is reached through, sorted (ADR 0030): answered by whoever
-	// decides the configuration, as its own are.
-	sources []content.Source
+	// asked are the sources the callees select on a media player (ADR
+	// 0030), and the options and select states their scenes set (ADR
+	// 0032), each once, at the place of the configuration's own call it is
+	// reached through, sorted (mergeAsked): answered by whoever decides
+	// the configuration, as its own are.
+	asked content.Named
 	// never is the first service of the Never list a callee calls, unread
 	// the first reason a callee is not read whole, each with the callee;
 	// place is the configuration's own call the one that decides was
@@ -64,8 +65,8 @@ func (c *called) unreadAt(why, place string) {
 // follow reads what the calls of the configuration of root do, depth
 // first: each callee once, its own calls in turn. A callee is decided by
 // its content as Home Assistant runs it, the content the run tools read
-// (readScene, readOwnRun): the editor's file only where a scene sets a
-// media player (ADR 0031), and then only as loaded. A call back to a
+// (readScene, readOwnRun): the editor's file only where a member's entry
+// decides the scene (ADR 0031, ADR 0032), and then only as loaded. A call back to a
 // configuration on the path that reaches it is a cycle: it is not read,
 // so what calls it is not read whole. So is a callee past the bound.
 // Through script.turn_on Core runs a cycle without bound: each start gets
@@ -100,7 +101,7 @@ func follow(ctx context.Context, core catalog.Core, root string, calls []content
 	slices.Sort(out.named.Read)
 	out.named.Read = slices.Compact(out.named.Read)
 	slices.SortFunc(out.facts, func(a, b catalog.Called) int { return strings.Compare(a.Entity, b.Entity) })
-	out.sources = mergeSources(out.sources, nil)
+	out.asked = mergeAsked(out.asked, content.Named{})
 	return out, nil
 }
 
@@ -159,7 +160,18 @@ func (f *follower) visit(ctx context.Context, c content.Call, place string, path
 		}
 	}
 	for _, s := range fact.Sources {
-		f.out.sources = append(f.out.sources, content.Source{Entity: s.Entity, Source: s.Source, Place: place})
+		f.out.asked.Sources = append(f.out.asked.Sources, content.Source{Entity: s.Entity, Source: s.Source, Place: place})
+	}
+	for _, e := range fact.Entries {
+		one := entryAsked(e)
+		for i := range one.Options {
+			one.Options[i].Place = place
+		}
+		for i := range one.Choices {
+			one.Choices[i].Place = place
+		}
+		f.out.asked.Options = append(f.out.asked.Options, one.Options...)
+		f.out.asked.Choices = append(f.out.asked.Choices, one.Choices...)
 	}
 	next := append(slices.Clone(path), c.Entity)
 	for _, call := range calls {
@@ -171,9 +183,10 @@ func (f *follower) visit(ctx context.Context, c content.Call, place string, path
 }
 
 // readCallee reads one callee without following its calls: a scene as
-// readScene does, with its entities hashed, and the hash of its media
-// players' entries where readScene read one (ADR 0031): with its sources,
-// which the caller answers, that is all the gate reads of it. A script or
+// readScene does, with its entities hashed, and the hash of its entries
+// where readScene read them (ADR 0031, ADR 0032): with its sources, its
+// options and its select states, which the caller answers, that is all
+// the gate reads of it. A script or
 // an automation as readOwnRun does.
 func readCallee(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, []content.Call, error) {
 	if domain, _, _ := strings.Cut(id, "."); domain != "scene" {
@@ -197,11 +210,8 @@ func readCallee(ctx context.Context, core catalog.Core, id string) (*catalog.Con
 // sources they select, still to be answered, and the first reason they
 // cannot run or be read whole.
 func (c *called) merge(fact *catalog.ContentFact) {
-	own := make([]content.Source, 0, len(fact.Sources))
-	for _, s := range fact.Sources {
-		own = append(own, content.Source{Entity: s.Entity, Source: s.Source})
-	}
-	fact.Sources = unanswered(mergeSources(own, c.sources))
+	merged := mergeAsked(factAsked(fact), c.asked)
+	fact.Sources, fact.Entries = unanswered(merged.Sources), unansweredEntries(merged)
 	fact.Members = union(fact.Members, c.named.Control)
 	fact.Reads = union(fact.Reads, c.named.Read)
 	if fact.Members == nil {
@@ -235,23 +245,23 @@ const calledRefused = "it calls a scene, a script or an automation that ha-airlo
 // sources the callees select are returned for the caller to answer with
 // its own (ADR 0030).
 func (g *Gate) decideCalled(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, root string, calls []content.Call,
-) (entities []approval.Entity, sources []content.Source, place string, refusal *Verdict, err error) {
+) (entities []approval.Entity, answered content.Named, place string, refusal *Verdict, err error) {
 	c, err := follow(ctx, core, root, calls)
 	if err != nil {
-		return nil, nil, "", nil, err
+		return nil, content.Named{}, "", nil, err
 	}
 	if v := c.refusal(); v != nil {
-		return nil, nil, c.place, v, nil
+		return nil, content.Named{}, c.place, v, nil
 	}
 	snap, err := resolve.ReadSnapshot(ctx, core, g.app, union(c.named.Control, c.named.Read))
 	if err != nil {
-		return nil, nil, "", nil, err
+		return nil, content.Named{}, "", nil, err
 	}
 	if entities, place, refusal = judgeNamed(snap, set, caller, c.named); refusal != nil {
-		return nil, nil, place, refusal, nil
+		return nil, content.Named{}, place, refusal, nil
 	}
 	nameEntities(ctx, core, entities)
-	return entities, c.sources, "", nil, nil
+	return entities, c.asked, "", nil, nil
 }
 
 // refusal is the verdict on a callee that cannot run or cannot be read

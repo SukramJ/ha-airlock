@@ -655,8 +655,10 @@ export interface WaitingEntity {
   rules?: string[];
   // use says what the configuration does with it: control or read.
   use?: "control" | "read";
-  // unlisted says the configuration selects a source on this media player
-  // that it does not list (ADR 0030); the source itself is not sent.
+  // unlisted says what the configuration sets on this entity is not what
+  // its own list allows: a source the player does not list (ADR 0030),
+  // other options than a helper's, a state a select lists (ADR 0032), or a
+  // list that cannot be read; the value itself is not sent.
   unlisted?: boolean;
 }
 

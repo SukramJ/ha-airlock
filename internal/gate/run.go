@@ -56,8 +56,8 @@ var unreadDomains = []string{"automation", "group", "scene", "script"}
 // state's attribute entity_id. A scene of another platform, or a state
 // that does not name its entities as a list of entity ids, is read as not
 // whole; an entity Home Assistant holds no state of is an error. Where a
-// member is a media player, the attributes it sets are read too
-// (readScenePlayers, ADR 0031).
+// member is one its entry decides, the entries are read too
+// (readSceneEntries; ADR 0031, ADR 0032).
 func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, error) {
 	var entry struct {
 		Platform string `json:"platform"`
@@ -109,35 +109,35 @@ func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.Cont
 			return fact, nil
 		}
 	}
-	if !slices.ContainsFunc(fact.Members, isPlayer) {
-		// No member whose attributes the gate reads: the state is all.
+	decided := slices.IndexFunc(fact.Members, content.SceneEntryDecides)
+	if decided < 0 {
+		// Every member reaches only the tools' services, whatever its
+		// entry holds (ADR 0032, T19): the state is all.
 		return fact, nil
 	}
-	return fact, readScenePlayers(ctx, core, fact, entry.UniqueID)
+	return fact, readSceneEntries(ctx, core, fact, entry.UniqueID, fact.Members[decided])
 }
 
-// isPlayer says whether the entity is a media player.
-func isPlayer(id string) bool {
-	return strings.HasPrefix(id, "media_player.")
-}
-
-// readScenePlayers reads what a scene sets on its media players (ADR
-// 0031). Core's scene state names its entities only
+// readSceneEntries reads what a scene sets on its members, for a scene
+// with a member whose entry decides it (first, content.SceneEntryDecides;
+// ADR 0031, ADR 0032). Core's scene state names its entities only
 // (components/homeassistant/scene.py:375-382 @4bd327bcfb7), and no command
-// answers the loaded states, so the attributes are read from the scene
+// answers the loaded states, so the entries are read from the scene
 // editor's file under the registry's unique id, which is the scene's id
 // there (GET /api/config/scene/config/{key}, components/config/
 // scene.py:42-51, components/config/view.py:90-101). The file is checked
-// as a write is (content.Scene): an attribute no tool sets makes the run
-// not read whole, a source is answered from the player's list. The file
-// is what runs only while it names the entities the state names; where it
-// does not, or holds no such id (404: a scene in an included file, or a
-// reload pending), the run is not read whole. A hand edit of attributes
-// alone, not reloaded, is not seen: Core exposes the loaded states
-// nowhere. The hash of the players' entries binds an approval to them.
-func readScenePlayers(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, key string) error {
+// as a write is (content.Scene): a state or an attribute Core reproduces
+// through a service no tool calls makes the run not read whole; a source,
+// a helper's options and a select entity's state are answered from the
+// entity's list (answerRun). The file is what runs only while it names
+// the entities the state names; where it does not, or holds no such id
+// (404: a scene in an included file, or a reload pending), the run is not
+// read whole. A hand edit of the entries alone, not reloaded, is not
+// seen: Core exposes the loaded states nowhere. The hash of the whole
+// entities binds an approval to them (ADR 0032, T20).
+func readSceneEntries(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, key, first string) error {
 	if key == "" {
-		fact.Unread = "the scene sets a media player and has no id under which its attributes could be read"
+		fact.Unread = "the scene sets " + first + ", which its entry decides, and has no id under which its entries could be read"
 		return nil
 	}
 	var stored json.RawMessage
@@ -145,15 +145,15 @@ func readScenePlayers(ctx context.Context, core catalog.Core, fact *catalog.Cont
 	var status *hacore.StatusError
 	switch {
 	case errors.As(err, &status) && status.Status == http.StatusNotFound:
-		fact.Unread = "the scene sets a media player, and the scene editor holds no configuration of it to read the attributes from"
+		fact.Unread = "the scene sets " + first + ", which its entry decides, and the scene editor holds no configuration of it to read the entries from"
 		return nil
 	case err != nil:
 		return fmt.Errorf("read the scene's configuration: %w", err)
 	}
-	// The players' entries are hashed before the check, as a script's
+	// The entries are hashed before the check, as a script's
 	// configuration is: an approval of a scene not read whole holds for
 	// those entries only.
-	hash, err := playersHash(stored)
+	hash, err := entriesHash(stored)
 	if err != nil {
 		return err
 	}
@@ -168,36 +168,26 @@ func readScenePlayers(ctx context.Context, core catalog.Core, fact *catalog.Cont
 		fact.Unread = "the scene editor's configuration of the scene names other entities than Home Assistant has loaded"
 		return nil
 	}
-	if len(named.Options) > 0 {
-		// The run does not answer a dropdown helper's options from the
-		// helper's own list: fail closed.
-		fact.Unread = "the scene sets the options of " + named.Options[0].Entity + ", which the run does not answer"
-		return nil
-	}
 	fact.Sources = unanswered(named.Sources)
+	fact.Entries = unansweredEntries(named)
 	return nil
 }
 
-// playersHash is the SHA-256 of a scene file's media-player entries; of
-// the whole file where it is not an object of entities, which the check
-// then refuses.
-func playersHash(stored json.RawMessage) (string, error) {
+// entriesHash is the SHA-256 of a scene file's entities; of the whole
+// file where it is not an object of entities, which the check then
+// refuses.
+func entriesHash(stored json.RawMessage) (string, error) {
 	raw := []byte(stored)
 	var file struct {
 		Entities map[string]json.RawMessage `json:"entities"`
 	}
-	if json.Unmarshal(stored, &file) == nil {
-		players := map[string]json.RawMessage{}
-		for id, entry := range file.Entities {
-			if isPlayer(id) {
-				players[id] = entry
-			}
-		}
-		// encoding/json writes a map's keys sorted: the hash does not
-		// depend on the file's order.
+	if json.Unmarshal(stored, &file) == nil && file.Entities != nil {
+		// encoding/json writes a map's keys sorted, and compacts each
+		// entry: the hash depends on neither the file's order nor its
+		// spacing.
 		var err error
-		if raw, err = json.Marshal(players); err != nil {
-			return "", fmt.Errorf("hash the scene's media players: %w", err)
+		if raw, err = json.Marshal(file.Entities); err != nil {
+			return "", fmt.Errorf("hash the scene's entities: %w", err)
 		}
 	}
 	sum := sha256.Sum256(raw)
@@ -287,6 +277,43 @@ func readOwnRun(ctx context.Context, core catalog.Core, id string) (*catalog.Con
 	}
 	fact.Sources = unanswered(named.Sources)
 	return fact, named.Calls, nil
+}
+
+// The two kinds of an EntryAnswer.
+const (
+	entryOptions = "options"
+	entryState   = "state"
+)
+
+// unansweredEntries are the options and choices of asked as a fact holds
+// them before the gate answers them: none holds; nil where there are none.
+func unansweredEntries(asked content.Named) []catalog.EntryAnswer {
+	if len(asked.Options)+len(asked.Choices) == 0 {
+		return nil
+	}
+	out := make([]catalog.EntryAnswer, 0, len(asked.Options)+len(asked.Choices))
+	for _, o := range asked.Options {
+		out = append(out, catalog.EntryAnswer{Entity: o.Entity, Of: entryOptions, Value: o.Options})
+	}
+	for _, c := range asked.Choices {
+		out = append(out, catalog.EntryAnswer{Entity: c.Entity, Of: entryState, Value: []string{c.State}})
+	}
+	return out
+}
+
+// factAsked is what fact asks of Home Assistant's lists, as content: its
+// sources, options and choices, without places.
+func factAsked(fact *catalog.ContentFact) content.Named {
+	var out content.Named
+	for _, s := range fact.Sources {
+		out.Sources = append(out.Sources, content.Source{Entity: s.Entity, Source: s.Source})
+	}
+	for _, e := range fact.Entries {
+		one := entryAsked(e)
+		out.Options = append(out.Options, one.Options...)
+		out.Choices = append(out.Choices, one.Choices...)
+	}
+	return out
 }
 
 // unanswered are sources as a fact holds them before the gate answers
@@ -449,7 +476,7 @@ func sourcesOfRun(ctx context.Context, core catalog.Core, caller rules.Caller, f
 		return false, &v
 	}
 	for i := range members {
-		if members[i].Use == string(rules.Control) && sourceUnlisted(fact.Sources, members[i].ID) {
+		if members[i].Use == string(rules.Control) && (sourceUnlisted(fact.Sources, members[i].ID) || entryUnheld(fact.Entries, members[i].ID)) {
 			members[i].Unlisted = true
 		}
 	}
@@ -457,26 +484,32 @@ func sourcesOfRun(ctx context.Context, core catalog.Core, caller rules.Caller, f
 }
 
 // answerRun answers the sources a run selects (ADR 0030, decisions S3 and
-// S4), in fact.Sources: each on a player in clean from one read of the
-// lists of those players alone, after the rules decided every entity. A
-// source on a player not in clean is not asked about: the player forwards
-// or has no registry entry, so the run is not read whole already (unread).
-// It returns why the first source is not listed, or its player's list
-// cannot be read, empty where every source asked about is listed; a source
-// on a player that was not decided while the run is read whole is not
-// listed either, fail closed. An error is a read Home Assistant did not
-// answer.
+// S4), in fact.Sources, and the options and select states its scenes set
+// (ADR 0032, T13 and T24), in fact.Entries: each on an entity in clean
+// from one read of the lists of those entities alone, after the rules
+// decided every entity. One on an entity not in clean is not asked about:
+// the entity forwards or has no registry entry, so the run is not read
+// whole already (unread). It returns why the first source is not listed,
+// the first options differ, the first select state is listed, or the
+// entity's list cannot be read, empty where every answer holds; one on an
+// entity that was not decided while the run is read whole does not hold
+// either, fail closed. An error is a read Home Assistant did not answer.
 func answerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, clean map[string]bool, unread bool) (string, error) {
-	if len(fact.Sources) == 0 {
+	if len(fact.Sources)+len(fact.Entries) == 0 {
 		return "", nil
 	}
-	var asked []content.Source
+	var ask content.Named
 	for _, s := range fact.Sources {
 		if clean[s.Entity] {
-			asked = append(asked, content.Source{Entity: s.Entity, Source: s.Source})
+			ask.Sources = append(ask.Sources, content.Source{Entity: s.Entity, Source: s.Source})
 		}
 	}
-	lists, err := readSourceLists(ctx, core, players(asked))
+	for _, e := range fact.Entries {
+		if clean[e.Entity] {
+			ask = mergeAsked(ask, entryAsked(e))
+		}
+	}
+	lists, err := readSourceLists(ctx, core, listed(ask))
 	if err != nil {
 		return "", err
 	}
@@ -495,7 +528,40 @@ func answerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact
 			why = first.why
 		}
 	}
+	for i := range fact.Entries {
+		e := &fact.Entries[i]
+		if !clean[e.Entity] {
+			if !unread && why == "" {
+				why = e.Entity + " is answered from its options but was not decided as an entity the run acts on"
+			}
+			continue
+		}
+		one := entryAsked(*e)
+		first := lists.answerOptions(one.Options)
+		if first == nil {
+			first = lists.answerChoices(one.Choices)
+		}
+		e.Holds = first == nil
+		if first != nil && why == "" {
+			why = first.why
+		}
+	}
 	return why, nil
+}
+
+// entryAsked is an entry of a fact as content asks it: options or a
+// choice, without a place.
+func entryAsked(e catalog.EntryAnswer) content.Named {
+	if e.Of == entryOptions {
+		return content.Named{Options: []content.Options{{Entity: e.Entity, Options: e.Value}}}
+	}
+	return content.Named{Choices: []content.Choice{{Entity: e.Entity, State: e.Value[0]}}}
+}
+
+// entryUnheld says whether the entity has an entry among entries whose
+// answer does not hold.
+func entryUnheld(entries []catalog.EntryAnswer, entity string) bool {
+	return slices.ContainsFunc(entries, func(e catalog.EntryAnswer) bool { return e.Entity == entity && !e.Holds })
 }
 
 // sourceUnlisted says whether the player has a source among sources that

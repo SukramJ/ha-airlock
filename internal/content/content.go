@@ -54,6 +54,10 @@ type Named struct {
 	// answered by the gate (ADR 0032). Only Scene returns them. One per
 	// helper, sorted by helper.
 	Options []Options
+	// Choices are the states a scene sets that the entity's own options
+	// decide (ADR 0032, T24), each entity also in Control: answered by the
+	// gate. Only Scene returns them. One per entity, sorted by entity.
+	Choices []Choice
 }
 
 // Source is a source a script or an automation selects on a media player
@@ -193,15 +197,18 @@ func Scene(after json.RawMessage) (Named, *Refusal) {
 		if r := sceneState(place, entities[id]); r != nil {
 			return Named{}, r
 		}
-		source, options, r := sceneEntry(id, place, entities[id])
+		facts, r := sceneEntry(id, place, entities[id])
 		if r != nil {
 			return Named{}, r
 		}
-		if source != nil {
-			named.Sources = append(named.Sources, *source)
+		if facts.source != nil {
+			named.Sources = append(named.Sources, *facts.source)
 		}
-		if options != nil {
-			named.Options = append(named.Options, *options)
+		if facts.options != nil {
+			named.Options = append(named.Options, *facts.options)
+		}
+		if facts.choice != nil {
+			named.Choices = append(named.Choices, *facts.choice)
 		}
 		named.Control = append(named.Control, id)
 		named.Places.Control[id] = place
@@ -230,7 +237,7 @@ func sceneState(place string, raw json.RawMessage) *Refusal {
 
 // sceneEntry checks one entity's entry, which sceneState has read, by
 // what Core's reproduce calls for it (reproduceEntry).
-func sceneEntry(id, place string, raw json.RawMessage) (*Source, *Options, *Refusal) {
+func sceneEntry(id, place string, raw json.RawMessage) (entryFacts, *Refusal) {
 	domain, _, _ := strings.Cut(id, ".")
 	stateRaw, statePlace, attrs := raw, place, map[string]json.RawMessage(nil)
 	if fields, err := object(raw); err == nil {

@@ -46,14 +46,20 @@ func (r *running) setOptions(t *testing.T, options string) {
 
 // startOptionsSceneServer starts the scene server with the stored scene s1
 // holding light.allowed, and the helper registered and holding the
-// options a and b.
+// options a and b, and the select entity registered and listing blink and
+// candle.
 func startOptionsSceneServer(t *testing.T) (r *running, accessToken string) {
 	t.Helper()
 	r, accessToken = startSceneServer(t, map[string]string{"s1": `{"id":"s1","name":"Evening","entities":{"light.allowed":"on"}}`}, nil)
 	r.addEntries(t, map[string]string{
 		helperSelect:    sceneEntity(helperSelect, "input_select", "null", "null", "null", "airlock"),
+		effectSelect:    sceneEntity(effectSelect, "demo", "null", "null", "null", "airlock"),
 		"scene.evening": storedSceneEntry,
 	})
+	r.home.Mu.Lock()
+	r.home.CoreResults["get_states"] = strings.TrimSuffix(r.home.CoreResults["get_states"], "]") +
+		`,{"entity_id":"` + effectSelect + `","state":"unknown","attributes":{"options":["blink","candle"]}}]`
+	r.home.Mu.Unlock()
 	r.setOptions(t, `["a","b"]`)
 	return r, accessToken
 }
@@ -68,8 +74,10 @@ func helperAt(options []string) map[string]any {
 // helper's own, in content or order, is refused with content_refused at
 // the options' place, nothing waiting and nothing written (ADR 0032,
 // T13); a helper without a state is refused alike, and so is a state Core
-// reproduces through a service no tool calls. The control: the helper's
-// own options are written after the approval.
+// reproduces through a service no tool calls, a select's state its entity
+// lists among them (T24). The control: the helper's own options are
+// written after the approval, and so is a select state the entity does
+// not list.
 func TestServedSceneWriteWithOtherOptionsIsRefused(t *testing.T) {
 	t.Parallel()
 	optionsPlace := `entities["` + helperSelect + `"].options`
@@ -78,11 +86,12 @@ func TestServedSceneWriteWithOtherOptionsIsRefused(t *testing.T) {
 		entities map[string]any
 		place    string
 	}{
-		"other":     {`["a","b"]`, helperAt([]string{"x", "y"}), optionsPlace},
-		"reordered": {`["a","b"]`, helperAt([]string{"b", "a"}), optionsPlace},
-		"no state":  {"", helperAt([]string{"a", "b"}), optionsPlace},
-		"a counter": {`["a","b"]`, map[string]any{"counter.cups": "7"}, `entities["counter.cups"]`},
-		"triggered": {`["a","b"]`, map[string]any{"alarm_control_panel.x": "triggered"}, `entities["alarm_control_panel.x"]`},
+		"other":                 {`["a","b"]`, helperAt([]string{"x", "y"}), optionsPlace},
+		"reordered":             {`["a","b"]`, helperAt([]string{"b", "a"}), optionsPlace},
+		"no state":              {"", helperAt([]string{"a", "b"}), optionsPlace},
+		"a counter":             {`["a","b"]`, map[string]any{"counter.cups": "7"}, `entities["counter.cups"]`},
+		"triggered":             {`["a","b"]`, map[string]any{"alarm_control_panel.x": "triggered"}, `entities["alarm_control_panel.x"]`},
+		"a select state listed": {`["a","b"]`, map[string]any{effectSelect: "candle"}, `entities["` + effectSelect + `"]`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -107,6 +116,10 @@ func TestServedSceneWriteWithOtherOptionsIsRefused(t *testing.T) {
 	}
 	if stored, _ := r.storedScene("s1"); !strings.Contains(stored, `"options":["a","b"]`) {
 		t.Fatalf("control: stored %s", stored)
+	}
+	if text, isError := r.writeServed(t, accessToken, "scene_update",
+		map[string]any{"entity_id": "scene.evening", "entities": map[string]any{effectSelect: "unknown"}}); isError {
+		t.Fatalf("control: a select state the entity does not list: %s", text)
 	}
 }
 

@@ -3,6 +3,32 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: ADR 0032, step 0 and PR 3 (0.88.0-dev): the run
+
+- **Step 0 measured** (plan §4, `.measure/m33`, untracked): checked on
+  the test instance against `m33_count` and after its deletion (removed,
+  with `input_select.m33_sel`); the owner's instance, GET only: three
+  scenes, two MQTT ones without config or members, one UI scene of 12
+  lights and two Zigbee effect `select`s at `unknown`, which PR 2
+  refused while Core calls nothing (`select/reproduce_state.py:33-39`).
+- **Decided by default (T24, Fable's verdict):** a select's state is
+  answered from the entity's live `options`; `unknown`/`unavailable`
+  call nothing for counter, number, input_number. Three lines in
+  `notes/decisions.md`, T24 in plan §3.
+- **Done:** `content.SceneEntryDecides` (T19; input_number included,
+  Core takes `"nan"`), `Named.Choices`; gate: `readSceneEntries`
+  (whole-entities hash, T20), `ContentFact.Entries` answered in
+  `answerRun`, callees (`follow`), the write (`answerSources(Named)`,
+  `ownAsked`) and the written view; page mark text widened (en/de,
+  bundle). Bite proofs of every guard in the PR body.
+- **Fable read:** no high or medium finding; the lows fixed.
+- **Local tests:** `cmd/ha-airlock` exhausts the Mac's ephemeral ports
+  (16k TIME_WAIT; `main` fails the same way): run it in chunks with
+  `scratchpad/chunked.sh` or rely on CI.
+- **Next:** PR 4 (ADR 0032, index, measurement `m33_*` of plan §6 on
+  the test instance with the App at 0.88.0-dev, which now includes T24
+  cases, and amendments to ADR 0008, 0026, 0027, 0031). Fresh session.
+
 ## 2026-12-17: ADR 0032, PR 2 (0.87.0-dev): table, write, written view
 
 - **Done:** `internal/content/reproduce.go`: Core's 25 reproduce

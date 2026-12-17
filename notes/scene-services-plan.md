@@ -174,6 +174,8 @@ by code of their own.
 | T22 | The rule and the entry's state | — | As ADR 0031 decision 2: an attribute is checked whatever the state | by default (recommendation) |
 | T23 | The new tools' values (PR 1) | (a) a mode or preset as text of the option shape, shown as sent; a fan's direction one of Core's two (`components/fan/const.py:23-24`), `oscillating` a JSON boolean; (b) besides, each mode checked against the entity's list as the gate read it, as a source is (ADR 0025, decision 3) | (a). Core refuses a climate device's four modes and a fan's preset that the entity does not list (`components/climate/entity.py:446-466`, called at `:487-490`, `:515-518`, `:529-536`, `:549-552`; `components/fan/entity.py:114-136`); only a humidifier's mode reaches the integration unchecked (`components/humidifier/entity.py:162-164`), as an `input_select`'s option is Core's to check. (b) would add a fact read per tool and a script answer per service (ADR 0030's machinery) for one service whose value is shown as it is sent. The direction is closed because Core passes any text to the integration (`components/fan/entity.py:138-144`) and the sentence says only the two. Limits for ADR 0032 (Fable's read of PR 1): a fan whose integration states another direction (MQTT, `components/mqtt/fan.py:426-432`) cannot have it set, failing closed; a script's `humidifier.set_mode` takes any JSON string, which the integration answers; a script's `fan.set_direction` without data reaches Core, where the field is optional (`components/fan/services.py:66`) and every Core integration's `set_direction` takes an argument | by default (recommendation) |
 
+| T24 | A select entity's state, and `unknown`/`unavailable` of a parsed state (decided after step 0, which found the owner's only UI scene holding two Zigbee effect selects at `unknown`) | (a) refused / unread, as PR 2; (b) a select's state answered from the entity's live `options`, as Core reads them (`components/select/reproduce_state.py:29-39`): not listed, nothing called; listed, the call no tool makes. For `counter`, `number`, `input_number` the states `unknown` and `unavailable` call nothing, Core's own parse refusing them statically (`counter/reproduce_state.py:28-32`, `number/reproduce_state.py:28-34`, `input_number/reproduce_state.py:30-36`); (c) a static rule for select too | (b). Each domain is decided where Core decides it: live where Core reads live, static where Core parses. (c) would be a convention, since options are arbitrary text. `input_datetime` waits for a read of `dt_util`'s parse; `text`, `input_text` send any state. The race of T13 applies; a state not listed today acts if the device lists it later and Home Assistant itself runs the scene. Best architecture: yes | by default (recommendation, Fable's verdict) |
+
 ## 4. Compatibility
 
 - Scenes ha-airlock wrote that hold a refused state or attribute become
@@ -191,6 +193,18 @@ by code of their own.
   each the states and attributes of §2 it holds, null or not. The script
   is first checked on the test instance against a scene `m33_count`
   with known contents, and again after its deletion.
+
+  **Measured 2026-12-17.** The script (`.measure/m33`, each member
+  decided alone by `content.Scene` at PR 2, options and sources against
+  the live state, GET only) was checked on the test instance against
+  `m33_count` (an input_boolean, an input_select with equal and then
+  other options, a climate preset, a fan direction, an alarm
+  `triggered`, a counter `7`): every member as expected; after the
+  deletion it counted no scene. The owner's instance holds three scenes:
+  two MQTT scenes with no stored configuration and no members, and one
+  UI scene of 12 lights (all by the rules) and two `select` effect
+  entities at `unknown`, which PR 2 refused while Core calls nothing for
+  them. Hence T24.
 
 ## 5. PRs and guards (bite: the named line removed)
 

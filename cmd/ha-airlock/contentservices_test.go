@@ -26,6 +26,9 @@ var toolEntities = map[string]string{
 	"alarm_control_panel.x":  sceneEntity("alarm_control_panel.x", "demo", "null", "null", "null", "airlock"),
 	"valve.gas":              sceneEntity("valve.gas", "demo", "null", "null", `"gas"`, "airlock"),
 	"media_player.living_tv": sceneEntity("media_player.living_tv", "demo", "null", "null", "null", "airlock"),
+	helperSelect:             sceneEntity(helperSelect, "input_select", "null", "null", "null", "airlock"),
+	effectSelect:             sceneEntity(effectSelect, "demo", "null", "null", "null", "airlock"),
+	"counter.cups":           sceneEntity("counter.cups", "counter", "null", "null", "null", "airlock"),
 }
 
 // toolsRule lets a client of the profile control what the content
@@ -34,7 +37,8 @@ var toolEntities = map[string]string{
 // says.
 func toolsRule(profile string) string {
 	return rule("tools-"+profile, `{"profile":"`+profile+`"}`,
-		`{"entities":["cover.plain","climate.plain","climate.denied","lock.x","alarm_control_panel.x","cover.garage","valve.gas","media_player.living_tv"]}`,
+		`{"entities":["cover.plain","climate.plain","climate.denied","lock.x","alarm_control_panel.x","cover.garage","valve.gas","media_player.living_tv",`+
+			`"`+helperSelect+`","`+effectSelect+`","counter.cups"]}`,
 		"control", "allow")
 }
 
