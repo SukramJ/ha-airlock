@@ -194,7 +194,9 @@ under [What no rule opens](#what-no-rule-opens).
   the player's `source_list` holds runs by your rules; one it does not
   list waits for your approval, which marks the player and does not
   show the source. A `sound_mode`, `is_volume_muted` or
-  `media_content_*`, which no tool sets, makes the scene not read whole,
+  `media_content_*`, or any state or attribute of another entity that
+  no tool sets (ADR 0032), or a dropdown helper's `options`, makes the
+  scene not read whole,
   and so does a configuration that names other entities than the
   scene's state, or none under the scene's id (a scene in an included
   YAML file). The approval holds while the player's entries stay the

@@ -7,8 +7,10 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
+	"strings"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/content"
@@ -22,22 +24,29 @@ import (
 // alone reads Home Assistant, so it answers them, after the rules let the
 // player in. A run, a write, a callee and the written view share this
 // answerer.
+//
+// A dropdown helper's options a scene sets are answered from the same
+// read (ADR 0032, T13): Core replaces the helper's list with them
+// (components/input_select/entity.py:95-119 @4bd327bcfb7), and only a
+// list equal to the helper's, in its order, changes nothing.
 
-// sourceLists are the source lists of media players as one read of
-// get_states found them.
+// sourceLists are the source lists of media players, and the options of
+// dropdown helpers, as one read of get_states found them.
 type sourceLists struct {
 	lists map[string][]string
-	// unread is why a player's list could not be read: Home Assistant
-	// holds no state of it, or the list is not a list of text.
+	// options are the helpers' options, by helper.
+	options map[string][]string
+	// unread is why a player's or a helper's list could not be read: Home
+	// Assistant holds no state of it, or the list is not a list of text.
 	unread map[string]string
 }
 
-// readSourceLists reads the lists of players in one read of get_states;
-// none where players is empty. An error is a read Home Assistant did not
-// answer.
-func readSourceLists(ctx context.Context, core catalog.Core, players []string) (*sourceLists, error) {
-	out := &sourceLists{lists: map[string][]string{}, unread: map[string]string{}}
-	if len(players) == 0 {
+// readSourceLists reads the lists of players, and the options of the
+// helpers among ids, in one read of get_states; none where ids is empty.
+// An error is a read Home Assistant did not answer.
+func readSourceLists(ctx context.Context, core catalog.Core, ids []string) (*sourceLists, error) {
+	out := &sourceLists{lists: map[string][]string{}, options: map[string][]string{}, unread: map[string]string{}}
+	if len(ids) == 0 {
 		return out, nil
 	}
 	var states []struct {
@@ -47,11 +56,21 @@ func readSourceLists(ctx context.Context, core catalog.Core, players []string) (
 	if err := core.Call(ctx, "get_states", nil, &states); err != nil {
 		return nil, err
 	}
-	for _, id := range players {
+	for _, id := range ids {
 		out.unread[id] = "Home Assistant holds no state of it"
 	}
 	for _, s := range states {
 		if _, asked := out.unread[s.EntityID]; !asked {
+			continue
+		}
+		if isHelperSelect(s.EntityID) {
+			options, err := optionsOf(s.Attributes)
+			if err != nil {
+				out.unread[s.EntityID] = err.Error()
+				continue
+			}
+			delete(out.unread, s.EntityID)
+			out.options[s.EntityID] = options
 			continue
 		}
 		list, err := sourceListOf(s.Attributes)
@@ -65,12 +84,62 @@ func readSourceLists(ctx context.Context, core catalog.Core, players []string) (
 	return out, nil
 }
 
+// isHelperSelect says whether the entity is a dropdown helper.
+func isHelperSelect(id string) bool {
+	return strings.HasPrefix(id, "input_select.")
+}
+
+// optionsOf reads a dropdown helper's options from its state's attribute
+// options, which Core writes as the helper's list
+// (components/select/entity.py:40-44 @4bd327bcfb7, InputSelect a
+// SelectEntity at components/input_select/entity.py:23): an absent or
+// malformed list cannot be read.
+func optionsOf(attributes map[string]json.RawMessage) ([]string, error) {
+	var options []string
+	if err := json.Unmarshal(attributes["options"], &options); err != nil || options == nil {
+		return nil, errors.New("its options are not a list of text")
+	}
+	return options, nil
+}
+
 // unlisted is the first source a player does not list, or whose player's
-// list could not be read (unreadable), with why.
+// list could not be read (unreadable), with why; or, where options is
+// set, the first options that differ from their helper's, or whose
+// helper's could not be read.
 type unlisted struct {
 	source     content.Source
+	options    *content.Options
 	why        string
 	unreadable bool
+}
+
+// place is where the source or the options stand.
+func (u *unlisted) place() string {
+	if u.options != nil {
+		return u.options.Place
+	}
+	return u.source.Place
+}
+
+// answerOptions answers each of opts from its helper's own options, in
+// the order of opts, and returns the first that differ, or whose
+// helper's options were not read; nil where all are equal.
+func (l *sourceLists) answerOptions(opts []content.Options) *unlisted {
+	for i := range opts {
+		o := &opts[i]
+		own, read := l.options[o.Entity]
+		switch {
+		case !read:
+			why, ok := l.unread[o.Entity]
+			if !ok {
+				why = "they were not read"
+			}
+			return &unlisted{options: o, why: "the options of " + o.Entity + " cannot be read: " + why, unreadable: true}
+		case !slices.Equal(own, o.Options):
+			return &unlisted{options: o, why: "the scene sets other options on " + o.Entity + " than it holds, which would replace them"}
+		}
+	}
+	return nil
 }
 
 // answer answers each source from its player's list, in the order of
@@ -98,15 +167,30 @@ func (l *sourceLists) answer(sources []content.Source) ([]catalog.SourceAnswer, 
 	return answers, first
 }
 
-// answerSources reads the lists of the players of sources and answers
-// each (sourceLists.answer).
-func answerSources(ctx context.Context, core catalog.Core, sources []content.Source) ([]catalog.SourceAnswer, *unlisted, error) {
-	lists, err := readSourceLists(ctx, core, players(sources))
+// answerSources reads the lists of the players of sources and the
+// options of the helpers of opts in one read, and answers each
+// (sourceLists.answer, sourceLists.answerOptions): the first source not
+// listed, else the first options that differ.
+func answerSources(ctx context.Context, core catalog.Core, sources []content.Source, opts []content.Options) (*unlisted, error) {
+	lists, err := readSourceLists(ctx, core, listed(sources, opts))
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
-	answers, first := lists.answer(sources)
-	return answers, first, nil
+	if _, first := lists.answer(sources); first != nil {
+		return first, nil
+	}
+	return lists.answerOptions(opts), nil
+}
+
+// listed are the players of sources and the helpers of opts, each once,
+// sorted.
+func listed(sources []content.Source, opts []content.Options) []string {
+	out := players(sources)
+	for _, o := range opts {
+		out = append(out, o.Entity)
+	}
+	slices.Sort(out)
+	return slices.Compact(out)
 }
 
 // players are the players of sources, each once, sorted.

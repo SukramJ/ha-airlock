@@ -273,7 +273,9 @@ func readingAll(named content.Named) content.Named {
 // read through each call and decided the same way (decideCalled, ADR
 // 0029); root is the configuration's entity, empty where it has none yet.
 // Last, every source it and its callees select on a media player is
-// answered from the player's list as it is now (ADR 0030, decision S6):
+// answered from the player's list as it is now (ADR 0030, decision S6),
+// and the options a scene sets on a dropdown helper from the helper's
+// own (ADR 0032, T13), different options refusing the write:
 // one not listed, or on a player whose list cannot be read, refuses the
 // write, whatever the profile, since an automation fires without the
 // gate. The write is decided again when its approval is used (planned),
@@ -305,8 +307,8 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 		sources = mergeSources(sources, calledSources)
 	}
 	var first *unlisted
-	if err == nil && v == nil && len(sources) > 0 {
-		_, first, err = answerSources(ctx, core, sources)
+	if err == nil && v == nil && len(sources)+len(named.Options) > 0 {
+		first, err = answerSources(ctx, core, sources, named.Options)
 	}
 	switch {
 	case err != nil:
@@ -326,12 +328,14 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 		}
 		return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + entityRefused}
 	case first != nil:
-		shown, _ := redact.String(first.source.Place)
+		shown, _ := redact.String(first.place())
 		why, _ := redact.String(first.why)
 		entry.Decision, entry.Result = "content_refused", "refused: "+shown+": "+why
 		switch {
-		case !given(args, first.source.Place):
+		case !given(args, first.place()):
 			return nil, &Outcome{Message: storedRefused}
+		case first.options != nil:
+			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + optionsRefused}
 		case !slices.Contains(named.Sources, first.source):
 			// The source is a callee's, which the client may not read.
 			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + calledSourceRefused}
@@ -352,6 +356,10 @@ const (
 		"ha-airlock writes only a source the player offers"
 	calledSourceRefused = "it calls a scene, a script or an automation that selects a source its media player does not list; " +
 		"the owner can read which in the audit log"
+	// optionsRefused is what the client is told when a scene's options
+	// for a dropdown helper stop the write (ADR 0032, T13).
+	optionsRefused = "the dropdown helper holds other options, or its options cannot be read; " +
+		"ha-airlock writes a scene's options only where they equal the helper's own, which they would replace"
 )
 
 // contentRefusal is why the check of a kind stops configuration: the

@@ -3,6 +3,30 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-17: ADR 0032, PR 2 (0.87.0-dev): table, write, written view
+
+- **Done:** `internal/content/reproduce.go`: Core's 25 reproduce
+  platforms as one table (states, state-as-value, attributes with
+  service, key, null rule); `content.Scene` decides every call by
+  `knownServices`; a domain outside the table and `unreproduced` is
+  refused. `Named.Options`: the write and the written view answer a
+  dropdown's `options` from the helper's own (same `get_states` read as
+  sources). Pin file `internal/content/testdata/core-reproduce.pin`;
+  `TestCoreReproduceFilesAreThePinned` runs with `HA_CORE_DIR=../core`.
+  Bite proofs of every plan §5 PR 2 guard in the PR body.
+- **Stopgap until PR 3:** `readScenePlayers` marks a scene with
+  `options` unread (the run does not answer them yet).
+- **Fable read:** no high or medium finding. Fixed: `input_number`
+  state only a plain decimal (`"nan"` passed Core's `float()`);
+  citations. Limits for ADR 0032: a bare fan `on` reaches
+  `fan.set_direction`/`fan.oscillate` with None (both known, Core's
+  schema refuses None); `input_datetime` row lists the key `datetime`
+  only (the service is unknown anyway); a custom integration shadowing
+  an `unreproduced` domain is unverified.
+- **Decided by default:** four lines in `notes/decisions.md` (PR 2).
+- **Next:** step 0 (read-only count on the owner's instance,
+  `.ha.cred`, plan §4), then PR 3 (0.88.0-dev, the run). Fresh session.
+
 ## 2026-12-17: ADR 0032, PR 1 (#313) merged
 
 - **Done:** 0.86.0-dev, the eleven control tools of T12 (b) with their
