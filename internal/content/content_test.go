@@ -5,6 +5,7 @@ package content_test
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strconv"
 	"testing"
@@ -135,5 +136,80 @@ func TestRefusalErrorJoinsPlaceAndReason(t *testing.T) {
 		if got := tc.refusal.Error(); got != tc.want {
 			t.Errorf("Error() = %q, want %q", got, tc.want)
 		}
+	}
+}
+
+// A scene's media player carries no attribute Core reproduces through a
+// service no tool calls, whatever its state: Core applies none to a player
+// turned off, but a later edit of the state alone would (ADR 0031). A
+// source and a volume are refused when not of the kind the tool sends.
+// Every other attribute stays open: Core ignores it.
+func TestSceneRefusesWhatAMediaPlayerHasNoToolFor(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		entry string
+		place string
+	}{
+		{"a sound mode", `{"state":"on","sound_mode":"movie"}`, `entities["media_player.tv"].sound_mode`},
+		{"a mute", `{"state":"on","is_volume_muted":true}`, `entities["media_player.tv"].is_volume_muted`},
+		{"a media content", `{"state":"playing","media_content_type":"music","media_content_id":"x"}`, `entities["media_player.tv"].media_content_id`},
+		{"a media content type alone", `{"state":"playing","media_content_type":"music"}`, `entities["media_player.tv"].media_content_type`},
+		{"a mute on a player turned off", `{"state":"off","is_volume_muted":false}`, `entities["media_player.tv"].is_volume_muted`},
+		{"a source that is a number", `{"state":"on","source":1}`, `entities["media_player.tv"].source`},
+		{"a source that is null", `{"state":"on","source":null}`, `entities["media_player.tv"].source`},
+		{"a volume that is a string", `{"state":"on","volume_level":"0.4"}`, `entities["media_player.tv"].volume_level`},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			named, refusal := content.Scene(json.RawMessage(scene(`{"light.a":"on","media_player.tv":` + tc.entry + `}`)))
+			if refusal == nil {
+				t.Fatalf("Scene accepted %s with %+v", tc.entry, named)
+			}
+			if refusal.Place != tc.place {
+				t.Errorf("Place = %q, want %q (reason %q)", refusal.Place, tc.place, refusal.Reason)
+			}
+			if named.Control != nil || named.Sources != nil {
+				t.Errorf("Named = %+v alongside a refusal", named)
+			}
+		})
+	}
+	// The same attributes on another domain are Core's to ignore, and a
+	// player's other attributes are too.
+	for _, entities := range []string{
+		`{"light.a":{"state":"on","is_volume_muted":true,"sound_mode":"x","media_content_id":"x"}}`,
+		`{"media_player.tv":{"state":"on","volume_level":0.4,"friendly_name":"TV","supported_features":1}}`,
+		`{"media_player.tv":"off"}`,
+	} {
+		if named, refusal := content.Scene(json.RawMessage(scene(entities))); refusal != nil {
+			t.Errorf("Scene refused %s: %+v", entities, refusal)
+		} else if named.Sources != nil {
+			t.Errorf("Sources = %v for %s, which sets none", named.Sources, entities)
+		}
+	}
+}
+
+// A scene's media player's source is returned for the gate to answer from
+// the player's list, at its own place, one per player, sorted by player;
+// the player is decided for control as every member is (ADR 0031).
+func TestSceneReturnsTheSourceItSets(t *testing.T) {
+	t.Parallel()
+	named, refusal := content.Scene(json.RawMessage(scene(`{
+		"media_player.tv":{"state":"on","source":"HDMI 1","volume_level":0.4},
+		"media_player.radio":{"state":"playing","source":"FM"},
+		"light.a":{"state":"on","source":"not a player's"}}`)))
+	if refusal != nil {
+		t.Fatalf("refused: %+v", refusal)
+	}
+	want := []content.Source{
+		{Entity: "media_player.radio", Source: "FM", Place: `entities["media_player.radio"].source`},
+		{Entity: "media_player.tv", Source: "HDMI 1", Place: `entities["media_player.tv"].source`},
+	}
+	if !reflect.DeepEqual(named.Sources, want) {
+		t.Errorf("Sources = %+v, want %+v", named.Sources, want)
+	}
+	if wantControl := []string{"light.a", "media_player.radio", "media_player.tv"}; !reflect.DeepEqual(named.Control, wantControl) {
+		t.Errorf("Control = %v, want %v", named.Control, wantControl)
 	}
 }

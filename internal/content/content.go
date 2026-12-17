@@ -45,13 +45,15 @@ type Named struct {
 	// player, each player also in Control: whether the player lists the
 	// source is answered by the gate from the player's state, as the
 	// control tool's is (ADR 0030). Only the …Calling reads return
-	// sources; the others refuse media_player.select_source. One per
+	// sources, and Scene, whose media player may carry a source
+	// (ADR 0031); the others refuse media_player.select_source. One per
 	// player and source, at its first place, sorted by player and source.
 	Sources []Source
 }
 
 // Source is a source a script or an automation selects on a media player
-// with media_player.select_source (ADR 0030).
+// with media_player.select_source (ADR 0030), or a scene sets as a media
+// player's attribute (ADR 0031).
 type Source struct {
 	// Entity is the player: media_player.x.
 	Entity string
@@ -138,7 +140,13 @@ var sceneKeys = []string{"id", "name", "icon", "entities", "metadata"}
 //   - a state that is neither a string nor a boolean, given alone or as
 //     the state key of an object;
 //   - a template, anywhere: in a key or a value, attributes and metadata
-//     included.
+//     included;
+//   - on a media player, an attribute Core reproduces through a service
+//     no tool calls (mediaAttributes), or one whose value is not of the
+//     kind the tool sends.
+//
+// A media player's source is returned in Named.Sources, for the gate to
+// answer from the player's list, as the tool's is (ADR 0031).
 //
 // What a rule decides — the lock minimum, an entity Home Assistant does not
 // know — is the gate's, which reads the registries.
@@ -176,10 +184,81 @@ func Scene(after json.RawMessage) (Named, *Refusal) {
 		if r := sceneState(place, entities[id]); r != nil {
 			return Named{}, r
 		}
+		if domain, _, _ := strings.Cut(id, "."); domain == "media_player" {
+			source, r := mediaPlayerEntry(place, entities[id])
+			if r != nil {
+				return Named{}, r
+			}
+			if source != nil {
+				named.Sources = append(named.Sources, Source{Entity: id, Source: *source, Place: place + ".source"})
+			}
+		}
 		named.Control = append(named.Control, id)
 		named.Places.Control[id] = place
 	}
 	return named, nil
+}
+
+// mediaAttributes are the attributes Core's reproduce of a media player
+// acts on, each with the service it calls for it
+// (components/media_player/reproduce_state.py:27-34, :93-142
+// @4bd327bcfb7; the names are components/media_player/const.py:164-187).
+// Core ignores every other attribute. An attribute is read as the key of
+// the same name in the service's data among knownServices: a scene sets
+// what a script may call, no more (ADR 0031). Its state maps only to
+// services the tools call (reproduce_state.py:67-84, :145-156).
+var mediaAttributes = map[string]string{
+	"source":             selectSource,
+	"sound_mode":         "media_player.select_sound_mode",
+	"volume_level":       "media_player.volume_set",
+	"is_volume_muted":    "media_player.volume_mute",
+	"media_content_type": "media_player.play_media",
+	"media_content_id":   "media_player.play_media",
+}
+
+// mediaPlayerEntry checks a media player's attributes in a scene and
+// returns the source it sets, if any. The attributes are refused whatever
+// the state, though Core applies none to a player turned off
+// (reproduce_state.py:67-71): a later edit of the state alone would make
+// them act.
+func mediaPlayerEntry(place string, raw json.RawMessage) (*string, *Refusal) {
+	if kind(raw) != '{' {
+		// A state alone: sceneState has read it.
+		return nil, nil
+	}
+	fields, err := object(raw)
+	if err != nil {
+		return nil, &Refusal{Place: place, Reason: "the entry is not an object of a state and attributes"}
+	}
+	var source *string
+	for _, key := range sortedKeys(fields) {
+		service, ok := mediaAttributes[key]
+		if !ok {
+			continue
+		}
+		at := place + "." + key
+		of, known := knownServices[service][key]
+		if !known {
+			return nil, &Refusal{Place: at, Reason: "no tool of ha-airlock calls " + service + ", which Home Assistant calls for this attribute"}
+		}
+		value := fields[key]
+		switch of {
+		case numberValue:
+			if !isNumber(kind(value)) {
+				return nil, &Refusal{Place: at, Reason: "the value is a JSON number, as the control tool sends it"}
+			}
+		case sourceValue:
+			var s string
+			if kind(value) != '"' || json.Unmarshal(value, &s) != nil {
+				return nil, &Refusal{Place: at, Reason: "the source is a JSON string, as the control tool sends it"}
+			}
+			source = &s
+		default:
+			// A kind a scene's attribute is not read as: fail closed.
+			return nil, &Refusal{Place: at, Reason: "this attribute is not read in a scene"}
+		}
+	}
+	return source, nil
 }
 
 // sceneState checks one entity's entry: a state, or an object of a state

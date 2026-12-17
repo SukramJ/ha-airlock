@@ -59,14 +59,24 @@ tool). The owner chose the recommendation for both.
   (`internal/gate/run.go:58-110`); a scene callee goes through it
   (`internal/gate/follow.go:175-186`).
 
+**Read in PR 1 (Fable, confirmed):** `scene_get` does not pass the
+content check: the tool declares no `Kind` (`internal/catalog/scenes.go:
+175-215`), so `withholdUnreadable` is not reached (`internal/gate/
+gate.go:422`). A stored scene with a refused attribute is read as it
+is, filtered by the read rules; its attributes are what the state shows
+anyway. Unchanged by default (recommendation).
+
+**Stated limit of the guard:** `TestSceneMediaAttributesAreCoresSix`
+compares with a copy of Core's table; a seventh attribute in a later
+Core stays green. PR 3's ADR names it, and the check is read again at
+each Core pin.
+
 **Inferred, not measured:** a scene made in the UI while a player was
 on usually carries `is_volume_muted`, and while playing carries
 `media_content_*`.
 
 **Unverified:** what `input_select.set_options` persists
-(`components/input_select/entity.py:95` not read); whether `scene_get`
-withholds a scene the check now refuses (`viewCheck` not read for
-scenes); where the gate's own REST read must be declared for the
+(`components/input_select/entity.py:95` not read); where the gate's own REST read must be declared for the
 confined connection (only `internal/catalog/catalog.go:661-669` read).
 
 ## 2. Other domains
@@ -150,6 +160,12 @@ decision 4.
 
 0. **Owner's instance, read-only:** count scenes with a `media_player`
    member and which of the six attributes each holds (informs T6).
+   **Measured 2026-12-17:** 3 scenes, none with a `media_player` member
+   (`GET /api/states`, `GET /api/config/scene/config/{id}`, admin token).
+   The script was first checked on the test instance with a scene
+   `m32_count` holding five of the six attributes on
+   `media_player.vlc_telnet`: counted 1 and the five; after its deletion
+   0. T6 is (a).
 1. **Negative control on 0.83.0-dev:** case 8 again: `scene.m32_s` with
    `source: m32_not_listed` runs without approval and the integration
    logs the source; a `scene_create` with `is_volume_muted` is written.
