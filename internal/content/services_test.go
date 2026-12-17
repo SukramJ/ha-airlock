@@ -30,10 +30,20 @@ var toolServices = map[string]string{
 	"valve.open_valve":         ``, "valve.close_valve": ``, "valve.stop_valve": ``,
 	"valve.set_valve_position": `{"position":0}`,
 	"climate.turn_on":          ``, "climate.turn_off": ``,
-	"climate.set_temperature": `{"temperature":21.5}`,
-	"climate.set_hvac_mode":   `{"hvac_mode":"heat_cool"}`,
-	"climate.set_humidity":    `{"humidity":45}`,
-	"fan.turn_on":             ``, "fan.turn_off": ``,
+	"climate.set_temperature":           `{"temperature":21.5}`,
+	"climate.set_hvac_mode":             `{"hvac_mode":"heat_cool"}`,
+	"climate.set_humidity":              `{"humidity":45}`,
+	"climate.set_preset_mode":           `{"preset_mode":"away"}`,
+	"climate.set_fan_mode":              `{"fan_mode":"low"}`,
+	"climate.set_swing_mode":            `{"swing_mode":"on"}`,
+	"climate.set_swing_horizontal_mode": `{"swing_horizontal_mode":"off"}`,
+	"fan.set_preset_mode":               `{"preset_mode":"auto"}`,
+	"fan.set_direction":                 `{"direction":"reverse"}`,
+	"fan.oscillate":                     `{"oscillating":false}`,
+	"humidifier.set_mode":               `{"mode":"eco"}`,
+	"cover.open_cover_tilt":             ``, "cover.close_cover_tilt": ``,
+	"cover.set_cover_tilt_position": `{"tilt_position":40}`,
+	"fan.turn_on":                   ``, "fan.turn_off": ``,
 	"fan.set_percentage": `{"percentage":30}`,
 	"humidifier.turn_on": ``, "humidifier.turn_off": ``,
 	"humidifier.set_humidity": `{"humidity":50}`,
@@ -63,7 +73,7 @@ func TestScriptCheckKnowsEveryServiceOfTheTableWithItsField(t *testing.T) {
 	t.Parallel()
 	want := slices.Sorted(slices.Values(append(slices.Collect(maps.Keys(toolServices)), "media_player.select_source")))
 	if got := slices.Sorted(maps.Keys(content.KnownServices())); !slices.Equal(got, want) {
-		t.Errorf("the check knows %v, want the 48 services the control tools call", got)
+		t.Errorf("the check knows %v, want the 59 services the control tools call", got)
 	}
 	for service, data := range toolServices {
 		step, entity := call(service, data)
@@ -103,6 +113,14 @@ func TestScriptCheckTakesNoDataAServiceIsNotKnownWith(t *testing.T) {
 		{"an option as a number", "input_select.select_option", `{"option":1}`, `sequence[0].data["option"]`},
 		{"a mode outside the seven", "climate.set_hvac_mode", `{"hvac_mode":"eco"}`, `sequence[0].data["hvac_mode"]`},
 		{"a mode in upper case", "climate.set_hvac_mode", `{"hvac_mode":"HEAT"}`, `sequence[0].data["hvac_mode"]`},
+		{"a preset as a number", "climate.set_preset_mode", `{"preset_mode":1}`, `sequence[0].data["preset_mode"]`},
+		{"a humidifier's mode as a list", "humidifier.set_mode", `{"mode":["eco"]}`, `sequence[0].data["mode"]`},
+		{"a direction outside the two", "fan.set_direction", `{"direction":"left"}`, `sequence[0].data["direction"]`},
+		{"a direction left out", "fan.set_direction", `{"direction":null}`, `sequence[0].data["direction"]`},
+		{"an oscillation as a word", "fan.oscillate", `{"oscillating":"on"}`, `sequence[0].data["oscillating"]`},
+		{"an oscillation as a number", "fan.oscillate", `{"oscillating":1}`, `sequence[0].data["oscillating"]`},
+		{"a tilt as a string", "cover.set_cover_tilt_position", `{"tilt_position":"40"}`, `sequence[0].data["tilt_position"]`},
+		{"a position on a tilt", "cover.open_cover_tilt", `{"position":40}`, `sequence[0].data["position"]`},
 		{"the tool's name of the volume", "media_player.volume_set", `{"volume":40}`, `sequence[0].data["volume"]`},
 		{"a code on a cover", "cover.open_cover", `{"code":"1234"}`, `sequence[0].data["code"]`},
 		{"a source", "media_player.select_source", `{"source":"TV"}`, "sequence[0].action"},

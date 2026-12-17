@@ -173,6 +173,19 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- Eleven control tools for the settings a scene of a thermostat, a fan,
+  a humidifier or a tilting cover holds beside its state (ADR 0032,
+  0.86.0-dev): `climate_set_preset_mode`, `climate_set_fan_mode`,
+  `climate_set_swing_mode`, `climate_set_swing_horizontal_mode`,
+  `fan_set_preset_mode`, `fan_set_direction` (`forward` or `reverse`),
+  `fan_oscillate` (`true` or `false`), `humidifier_set_mode`,
+  `cover_open_cover_tilt`, `cover_close_cover_tilt` and
+  `cover_set_cover_tilt_position`. Each is decided by the rules as the
+  other control tools are, and its value is shown in the approval as it
+  is sent. A script or an automation that calls one of these services
+  with the tool's one field now runs by the rules over its entities
+  alone, where before it waited as not read whole.
+
 - Scripts and automations are run as what they do (ADR 0026,
   0.80.0-dev): the control tools `script_turn_on`, `automation_trigger`,
   `automation_turn_on` and `automation_turn_off`. The owner's rules

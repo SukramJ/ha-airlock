@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -273,6 +274,22 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		return map[string]any{"entity_id": domain + ".guests", "humidity": 45}
 	case tool.Name == "fan_set_percentage":
 		return map[string]any{"entity_id": "fan.guests", "percentage": 40}
+	case tool.Name == "climate_set_preset_mode", tool.Name == "fan_set_preset_mode":
+		return map[string]any{"entity_id": domain + ".guests", "preset_mode": "away"}
+	case tool.Name == "climate_set_fan_mode":
+		return map[string]any{"entity_id": "climate.guests", "fan_mode": "low"}
+	case tool.Name == "climate_set_swing_mode":
+		return map[string]any{"entity_id": "climate.guests", "swing_mode": "on"}
+	case tool.Name == "climate_set_swing_horizontal_mode":
+		return map[string]any{"entity_id": "climate.guests", "swing_horizontal_mode": "on"}
+	case tool.Name == "fan_set_direction":
+		return map[string]any{"entity_id": "fan.guests", "direction": "reverse"}
+	case tool.Name == "fan_oscillate":
+		return map[string]any{"entity_id": "fan.guests", "oscillating": true}
+	case tool.Name == "humidifier_set_mode":
+		return map[string]any{"entity_id": "humidifier.guests", "mode": "eco"}
+	case tool.Name == "cover_set_cover_tilt_position":
+		return map[string]any{"entity_id": "cover.guests", "tilt_position": 40}
 	case tool.Name == "history_read":
 		return map[string]any{"start_time": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), "entity_ids": []string{"input_boolean.guests"}}
 	case tool.Name == "statistics_read":
@@ -333,82 +350,92 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 			return atHandler
 		}
 	}
+	// A client may make sixty calls a minute (internal/gate, callsPerMinute),
+	// and the test has one: the control tools, with their approvals, are
+	// more than that, so each of two servers drives every other one.
+	parts := map[stage]int{atRead: 1, atHandler: 2, atSystem: 1, atRun: 1, atPlan: 1, atFiles: 1}
 	t.Parallel()
-	for _, at := range []stage{atRead, atHandler, atSystem, atRun, atPlan, atFiles} {
-		t.Run(string(at), func(t *testing.T) {
-			t.Parallel()
-			r := startSneakingServer(t, at)
-			r.home.Mu.Lock()
-			r.home.CoreResults["config/entity_registry/get"] = guestHelper
-			r.home.CoreResults["config/area_registry/list"] = "[" + kitchenArea + "]"
-			r.home.CoreResults["config/label_registry/list"] = labels
-			r.home.CoreResults["get_config"] = metricConfig
-			// What script_turn_on and the automation tools run.
-			r.home.CoreResults["script/config"] = `{"config":{}}`
-			r.home.CoreResults["automation/config"] = `{"config":{}}`
-			// The source list media_player_select_source is checked against,
-			// the features lock_open and the arm tools require, and the
-			// scene scene_turn_on runs.
-			r.home.CoreResults["get_states"] = `[{"entity_id":"media_player.guests","state":"on","attributes":{"source_list":["TV"]}},` +
-				`{"entity_id":"lock.guests","state":"locked","attributes":{"supported_features":1}},` +
-				`{"entity_id":"alarm_control_panel.guests","state":"disarmed","attributes":{"supported_features":63}},` +
-				`{"entity_id":"scene.guests","state":"2026-12-13T08:00:00+00:00","attributes":{"entity_id":[]}}]`
-			if at == atSystem || at == atRead {
-				// The App the App actions and app_log_read name, with the
-				// update update_install installs, beside the own App.
-				r.home.Hassio = &provisiontest.Hassio{CoreVersion: "2026.12.0", CoreLatest: "2026.12.0", Apps: []provisiontest.App{
-					{Slug: provisiontest.AppSlug, Name: "ha-airlock", Version: "0.63.0", Latest: "0.63.0"},
-					{Slug: "core_samba", Name: "Samba share", Version: "12.3.0", Latest: "12.4.0"},
-				}}
-			}
-			r.home.Mu.Unlock()
-			r.setRules(t, askForBackups, askForRestarts, askForApps, askForUpdates, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
-				opens("label", everything), opens("entity", everything), opens("scene", everything), opens("script", everything),
-				opens("automation", everything), opens("dashboard", everything), readFiles)
-			accessToken := r.authorize(t, "local")
+	for at, n := range parts {
+		for part := range n {
+			t.Run(fmt.Sprintf("%s/%d", at, part), func(t *testing.T) {
+				t.Parallel()
+				r := startSneakingServer(t, at)
+				r.home.Mu.Lock()
+				r.home.CoreResults["config/entity_registry/get"] = guestHelper
+				r.home.CoreResults["config/area_registry/list"] = "[" + kitchenArea + "]"
+				r.home.CoreResults["config/label_registry/list"] = labels
+				r.home.CoreResults["get_config"] = metricConfig
+				// What script_turn_on and the automation tools run.
+				r.home.CoreResults["script/config"] = `{"config":{}}`
+				r.home.CoreResults["automation/config"] = `{"config":{}}`
+				// The source list media_player_select_source is checked against,
+				// the features lock_open and the arm tools require, and the
+				// scene scene_turn_on runs.
+				r.home.CoreResults["get_states"] = `[{"entity_id":"media_player.guests","state":"on","attributes":{"source_list":["TV"]}},` +
+					`{"entity_id":"lock.guests","state":"locked","attributes":{"supported_features":1}},` +
+					`{"entity_id":"alarm_control_panel.guests","state":"disarmed","attributes":{"supported_features":63}},` +
+					`{"entity_id":"scene.guests","state":"2026-12-13T08:00:00+00:00","attributes":{"entity_id":[]}}]`
+				if at == atSystem || at == atRead {
+					// The App the App actions and app_log_read name, with the
+					// update update_install installs, beside the own App.
+					r.home.Hassio = &provisiontest.Hassio{CoreVersion: "2026.12.0", CoreLatest: "2026.12.0", Apps: []provisiontest.App{
+						{Slug: provisiontest.AppSlug, Name: "ha-airlock", Version: "0.63.0", Latest: "0.63.0"},
+						{Slug: "core_samba", Name: "Samba share", Version: "12.3.0", Latest: "12.4.0"},
+					}}
+				}
+				r.home.Mu.Unlock()
+				r.setRules(t, askForBackups, askForRestarts, askForApps, askForUpdates, readEverything, controlEverything, opens("helper", everything), opens("area", everything),
+					opens("label", everything), opens("entity", everything), opens("scene", everything), opens("script", everything),
+					opens("automation", everything), opens("dashboard", everything), readFiles)
+				accessToken := r.authorize(t, "local")
 
-			driven, restarts := 0, 0
-			for _, tool := range catalog.All() {
-				if drivenAt(&tool) != at {
-					continue
-				}
-				driven++
-				if declaresRestart(&tool) {
-					restarts++
-				}
-				// A system action waits for the owner first, whatever the
-				// rules (ADR 0018, decision 4); its handler runs once approved.
-				if tool.Tier == catalog.R3 || tool.Tier == catalog.R1 && waitsForTheOwner(&tool) {
-					r.callToolWith(t, accessToken, tool.Name, argsFor(&tool))
-					waiting := r.approvals(t)
-					if len(waiting) != 1 {
-						t.Fatalf("%s: waiting %+v", tool.Name, waiting)
+				driven, restarts, seen := 0, 0, 0
+				for _, tool := range catalog.All() {
+					if drivenAt(&tool) != at {
+						continue
 					}
-					r.decide(t, waiting[0].ID, true)
+					seen++
+					if seen%parts[at] != part {
+						continue
+					}
+					driven++
+					if declaresRestart(&tool) {
+						restarts++
+					}
+					// A system action waits for the owner first, whatever the
+					// rules (ADR 0018, decision 4); its handler runs once approved.
+					if tool.Tier == catalog.R3 || tool.Tier == catalog.R1 && waitsForTheOwner(&tool) {
+						r.callToolWith(t, accessToken, tool.Name, argsFor(&tool))
+						waiting := r.approvals(t)
+						if len(waiting) != 1 {
+							t.Fatalf("%s: waiting %+v", tool.Name, waiting)
+						}
+						r.decide(t, waiting[0].ID, true)
+					}
+					text, isError := r.callToolWith(t, accessToken, tool.Name, argsFor(&tool))
+					decision, _, result := r.lastRecord(t, tool.Name)
+					want := "config/auth/list"
+					if at == atFiles {
+						want = "file: "
+					}
+					if !isError || decision != "undeclared_endpoint" || !strings.Contains(result, want) {
+						t.Errorf("%s: isError = %t, decision %q, result %q: %s", tool.Name, isError, decision, result, text)
+					}
+					if strings.HasPrefix(text, "NOT RUN YET") || strings.Contains(text, `"data"`) {
+						t.Errorf("%s: something of the call went out: %s", tool.Name, text)
+					}
 				}
-				text, isError := r.callToolWith(t, accessToken, tool.Name, argsFor(&tool))
-				decision, _, result := r.lastRecord(t, tool.Name)
-				want := "config/auth/list"
-				if at == atFiles {
-					want = "file: "
+				if driven == 0 {
+					t.Fatal("no tool was driven")
 				}
-				if !isError || decision != "undeclared_endpoint" || !strings.Contains(result, want) {
-					t.Errorf("%s: isError = %t, decision %q, result %q: %s", tool.Name, isError, decision, result, text)
+				if got := sneaked(r.home, restarts); len(got) != 0 {
+					t.Errorf("Home Assistant received what no tool declares: %v", got)
 				}
-				if strings.HasPrefix(text, "NOT RUN YET") || strings.Contains(text, `"data"`) {
-					t.Errorf("%s: something of the call went out: %s", tool.Name, text)
+				if waiting := r.approvals(t); len(waiting) != 0 {
+					t.Errorf("a refused call waits for an approval: %+v", waiting)
 				}
-			}
-			if driven == 0 {
-				t.Fatal("no tool was driven")
-			}
-			if got := sneaked(r.home, restarts); len(got) != 0 {
-				t.Errorf("Home Assistant received what no tool declares: %v", got)
-			}
-			if waiting := r.approvals(t); len(waiting) != 0 {
-				t.Errorf("a refused call waits for an approval: %+v", waiting)
-			}
-		})
+			})
+		}
 	}
 }
 

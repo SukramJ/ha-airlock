@@ -83,11 +83,18 @@ What can be controlled:
   letters, digits and common punctuation, without quotation marks;
 - `input_button`: `press`; `counter`: `increment`, `decrement`, `reset`;
 - `cover` and `valve`: open, close, stop, and set a position from 0 to
-  100 (how far it is open);
+  100 (how far it is open); a cover's tilt: open, close, and set a tilt
+  position from 0 to 100;
 - `climate`: `turn_on`, `turn_off`, `set_temperature` with one
   temperature, `set_hvac_mode` with one of Home Assistant's seven modes,
-  `set_humidity`; `fan`: `turn_on`, `turn_off`, `set_percentage`;
-  `humidifier`: `turn_on`, `turn_off`, `set_humidity`. A temperature is
+  `set_humidity`, and the preset, fan mode, swing mode and horizontal
+  swing mode; `fan`: `turn_on`, `turn_off`, `set_percentage`, the
+  preset, the direction (`forward` or `reverse`) and whether it
+  oscillates (`true` or `false`); `humidifier`: `turn_on`, `turn_off`,
+  `set_humidity`, `set_mode`. A preset or another mode is given as the
+  device lists it, as letters, digits and common punctuation; Home
+  Assistant refuses one a climate device or a fan does not list, and
+  hands a humidifier's mode to its integration. A temperature is
   shown in the unit of Home Assistant's unit system, read at every call;
   your approval holds for that unit only, and a call repeated after the
   unit changed waits again;

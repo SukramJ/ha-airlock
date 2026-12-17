@@ -78,6 +78,19 @@ const (
 	// source the list does not hold is refused before Core (ADR 0025,
 	// decision 3).
 	source
+	// direction is one of a fan's two directions (phrase.Directions;
+	// components/fan/const.py:23-24 @4bd327bcfb7), sent as Core names it
+	// and said in the server's words. Core takes any text
+	// (components/fan/services.py:64-69) and hands it to the integration
+	// unchecked (components/fan/entity.py:138-144); the tool takes the two
+	// that Core's fan states, so that no text reaches the integration that
+	// the sentence cannot say (ADR 0032).
+	direction
+	// boolean is a JSON true or false, sent as written. Core's cv.boolean
+	// would also take "on", 1 and the like
+	// (components/fan/services.py:58-63 @4bd327bcfb7); the tool takes the
+	// one spelling, so that one meaning has one approval.
+	boolean
 )
 
 // field is the one value a control tool takes beside the entity. The
@@ -177,6 +190,21 @@ func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error)
 			return nil, phrase.Value{}, fmt.Errorf("encode %s: %w", f.name, err)
 		}
 		return sent, phrase.Value{Kind: phrase.Mode, Text: text}, nil
+	case direction:
+		var text string
+		if json.Unmarshal(raw, &text) != nil || !slices.Contains(phrase.Directions(), text) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be one of %s", f.name, strings.Join(phrase.Directions(), ", "))
+		}
+		sent, err := json.Marshal(text)
+		if err != nil {
+			return nil, phrase.Value{}, fmt.Errorf("encode %s: %w", f.name, err)
+		}
+		return sent, phrase.Value{Kind: phrase.Direction, Text: text}, nil
+	case boolean:
+		if text := string(raw); text != "true" && text != "false" {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be true or false", f.name)
+		}
+		return raw, phrase.Value{Kind: phrase.OnOff, Text: string(raw)}, nil
 	case percent:
 		if !plainPercent.Match(raw) {
 			return nil, phrase.Value{}, fmt.Errorf("%s must be a whole number from 0 to 100, written with digits only", f.name)
@@ -246,6 +274,10 @@ func (f *field) schema() map[string]any { //nolint:revive // a JSON Schema fragm
 		return map[string]any{"type": "number", "description": f.about + " A plain decimal such as 21.5: no exponent, at most 9 digits before the point and 6 after it."}
 	case choice:
 		return map[string]any{"type": "string", "enum": phrase.Modes(), "description": f.about}
+	case direction:
+		return map[string]any{"type": "string", "enum": phrase.Directions(), "description": f.about}
+	case boolean:
+		return map[string]any{"type": "boolean", "description": f.about}
 	case percent, volume:
 		return map[string]any{"type": "integer", "minimum": 0, "maximum": 100, "description": f.about + " A whole number from 0 to 100, written with digits only."}
 	case option, source:
@@ -532,6 +564,42 @@ func controlTools() []Tool {
 		entityService("humidifier", "turn_off", "Turn a humidifier off", phrase.TurnOff),
 		valueService("humidifier", "set_humidity", "Set the target humidity of a humidifier", phrase.SetHumidity,
 			field{name: "humidity", kind: percent, about: "The target humidity in percent. Home Assistant refuses one outside the humidifier's range."}),
+		// The settings a scene of these devices holds beside their state,
+		// so that it runs by the rules (ADR 0032). The services and their
+		// fields: components/climate/services.py:215-220, :236-253,
+		// components/fan/services.py:58-69, :80-85,
+		// components/humidifier/services.py:67-72,
+		// components/cover/services.py:58-70, :79-88 @4bd327bcfb7. Each needs its
+		// feature, which Core checks. Core refuses a climate device's
+		// preset, fan, swing and horizontal swing mode and a fan's preset
+		// the entity does not list (components/climate/entity.py:448-467,
+		// :549-552, components/fan/entity.py:113-136); a humidifier's mode
+		// it hands to the integration unchecked
+		// (components/humidifier/entity.py:162-164), as an input_select's
+		// option it checks. A mode is text of the closed shape every
+		// option has, shown as it is sent; the list it is one of is the
+		// entity's, read by the class read only. No toggle: the sentence
+		// could not say the result (ADR 0010, decision 2).
+		valueService("climate", "set_preset_mode", "Set the preset of a climate device", phrase.SetPreset,
+			field{name: "preset_mode", kind: option, about: "The preset, as the device lists it. Home Assistant refuses one it does not list."}),
+		valueService("climate", "set_fan_mode", "Set the fan mode of a climate device", phrase.SetFanMode,
+			field{name: "fan_mode", kind: option, about: "The fan mode, as the device lists it. Home Assistant refuses one it does not list."}),
+		valueService("climate", "set_swing_mode", "Set the swing mode of a climate device", phrase.SetSwingMode,
+			field{name: "swing_mode", kind: option, about: "The swing mode, as the device lists it. Home Assistant refuses one it does not list."}),
+		valueService("climate", "set_swing_horizontal_mode", "Set the horizontal swing mode of a climate device", phrase.SetSwingHorizontalMode,
+			field{name: "swing_horizontal_mode", kind: option, about: "The horizontal swing mode, as the device lists it. Home Assistant refuses one it does not list."}),
+		valueService("fan", "set_preset_mode", "Set the preset of a fan", phrase.SetPreset,
+			field{name: "preset_mode", kind: option, about: "The preset, as the fan lists it. Home Assistant refuses one it does not list."}),
+		valueService("fan", "set_direction", "Set the direction of a fan", phrase.SetDirection,
+			field{name: "direction", kind: direction, about: "The direction the fan turns in."}),
+		valueService("fan", "oscillate", "Make a fan oscillate or stop it", phrase.Oscillate,
+			field{name: "oscillating", kind: boolean, about: "Whether the fan is to oscillate."}),
+		valueService("humidifier", "set_mode", "Set the mode of a humidifier", phrase.SetMode,
+			field{name: "mode", kind: option, about: "The mode, as the humidifier lists it. Home Assistant hands it to the integration, which answers one it does not have."}),
+		entityService("cover", "open_cover_tilt", "Tilt a cover open", phrase.OpenTilt),
+		entityService("cover", "close_cover_tilt", "Tilt a cover closed", phrase.CloseTilt),
+		valueService("cover", "set_cover_tilt_position", "Set how far a cover's tilt is open", phrase.SetTiltOpen,
+			field{name: "tilt_position", kind: percent, about: "How far the cover's tilt is to be open: 0 is closed, 100 fully open. Home Assistant refuses it for a cover that cannot set its tilt to a position."}),
 		// The services: components/lock/services.py:9-31,
 		// components/alarm_control_panel/services.py:18-56 @7cabde12812
 		// (ADR 0024). Each takes an optional code, which no tool takes:

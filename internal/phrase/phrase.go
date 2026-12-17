@@ -83,7 +83,12 @@ type Form int
 // actions run where its conditions hold, Enable and Disable an automation
 // switched on or off, each with the entities its content acts on or
 // reads; the Unread form of each says that the gate could not read it
-// whole (ADR 0026).
+// whole (ADR 0026). SetPreset names a climate device or a fan and an
+// Option, its preset; SetFanMode, SetSwingMode and SetSwingHorizontalMode
+// a climate device and an Option; SetDirection a fan and a Direction;
+// Oscillate a fan and an OnOff, whether it is to oscillate; OpenTilt and
+// CloseTilt a cover, SetTiltOpen a cover and a Percent, how far its tilt
+// is open (ADR 0032). SetMode says a humidifier's mode, an Option, too.
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -135,6 +140,15 @@ const (
 	EnableUnread
 	Disable
 	DisableUnread
+	SetPreset
+	SetFanMode
+	SetSwingMode
+	SetSwingHorizontalMode
+	SetDirection
+	Oscillate
+	OpenTilt
+	CloseTilt
+	SetTiltOpen
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -144,13 +158,17 @@ type ValueKind int
 // decimal point as the language writes it; an Option in the language's
 // quotation marks; a Percent with its digits and the sign as the
 // language writes it. A Temperature is said as a Number with its Unit; a
-// Mode by the server's own word for one of Core's climate modes.
+// Mode by the server's own word for one of Core's climate modes; a
+// Direction by the server's word for one of a fan's two directions; an
+// OnOff, "true" or "false" as JSON writes it, as on or off.
 const (
 	Number ValueKind = iota + 1
 	Option
 	Percent
 	Temperature
 	Mode
+	Direction
+	OnOff
 )
 
 // Unit is the unit of a Temperature: the unit of the Home Assistant
@@ -204,6 +222,37 @@ func Modes() []string {
 	return []string{"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"}
 }
 
+// directionWords are the server's words for a fan's two directions
+// (components/fan/const.py:23-24 @4bd327bcfb7).
+var directionWords = map[string][2]string{
+	"forward": {"forward", "vorwärts"},
+	"reverse": {"reverse", "rückwärts"},
+}
+
+// Directions returns a fan's two directions, the only text a Direction
+// holds.
+func Directions() []string {
+	return []string{"forward", "reverse"}
+}
+
+// onOffWords are the server's words for the two values of an OnOff.
+var onOffWords = map[string][2]string{
+	"true":  {"on", "ein"},
+	"false": {"off", "aus"},
+}
+
+// said says text by its entry in words, "" where it has none.
+func said(words map[string][2]string, text string, l Language) string {
+	w, ok := words[text]
+	switch {
+	case !ok:
+		return ""
+	case l == German:
+		return w[1]
+	}
+	return w[0]
+}
+
 // In renders the value in the language l.
 func (v Value) In(l Language) string {
 	switch v.Kind {
@@ -228,14 +277,11 @@ func (v Value) In(l Language) string {
 		}
 		return Value{Kind: Number, Text: v.Text}.In(l) + "\u00a0" + v.Unit.String()
 	case Mode:
-		words, ok := modeWords[v.Text]
-		if !ok {
-			return ""
-		}
-		if l == German {
-			return words[1]
-		}
-		return words[0]
+		return said(modeWords, v.Text, l)
+	case Direction:
+		return said(directionWords, v.Text, l)
+	case OnOff:
+		return said(onOffWords, v.Text, l)
 	}
 	return ""
 }
@@ -250,7 +296,9 @@ type Sentence struct {
 	// will have where the client chose it, such as a script's entity.
 	Object string
 	// Value is set for SetTo, SetOpen, SetTemperature, SetMode, SetSpeed,
-	// SetHumidity, SetVolume and SelectSource.
+	// SetHumidity, SetVolume, SelectSource, SetPreset, SetFanMode,
+	// SetSwingMode, SetSwingHorizontalMode, SetDirection, Oscillate and
+	// SetTiltOpen.
 	Value Value
 	// From and To are the installed and the latest version, of a checked
 	// shape, for UpdateApp and UpdateCore.
@@ -719,7 +767,7 @@ func (s Sentence) runEnglish() string {
 		return "Turn off " + s.Object + ": its triggers no longer start it and a run in progress stops" + unreadEnglish
 	default:
 	}
-	return ""
+	return s.deviceEnglish()
 }
 
 func (s Sentence) runGerman() string {
@@ -740,6 +788,70 @@ func (s Sentence) runGerman() string {
 		return s.Object + " ausschalten: seine Auslöser starten es nicht mehr, und ein laufender Durchlauf endet; es wirkt auf die unten aufgeführten Entitäten oder liest sie"
 	case DisableUnread:
 		return s.Object + " ausschalten: seine Auslöser starten es nicht mehr, und ein laufender Durchlauf endet" + unreadGerman
+	default:
+	}
+	return s.deviceGerman()
+}
+
+// deviceEnglish and deviceGerman say the forms of a climate device's, a
+// fan's, a humidifier's and a cover's further settings (ADR 0032); "" for
+// any other. Oscillate is said by its value; one it has no word for is
+// not said.
+func (s Sentence) deviceEnglish() string {
+	switch s.Form {
+	case SetPreset:
+		return "Set " + s.Object + " to the preset " + s.Value.In(English)
+	case SetFanMode:
+		return "Set the fan mode of " + s.Object + " to " + s.Value.In(English)
+	case SetSwingMode:
+		return "Set the swing mode of " + s.Object + " to " + s.Value.In(English)
+	case SetSwingHorizontalMode:
+		return "Set the horizontal swing mode of " + s.Object + " to " + s.Value.In(English)
+	case SetDirection:
+		return "Set the direction of " + s.Object + " to " + s.Value.In(English)
+	case Oscillate:
+		switch s.Value {
+		case Value{Kind: OnOff, Text: "true"}:
+			return "Make " + s.Object + " oscillate"
+		case Value{Kind: OnOff, Text: "false"}:
+			return "Stop " + s.Object + " oscillating"
+		}
+	case OpenTilt:
+		return "Tilt " + s.Object + " open"
+	case CloseTilt:
+		return "Tilt " + s.Object + " closed"
+	case SetTiltOpen:
+		return "Set the tilt of " + s.Object + " to " + s.Value.In(English) + " open"
+	default:
+	}
+	return ""
+}
+
+func (s Sentence) deviceGerman() string {
+	switch s.Form {
+	case SetPreset:
+		return s.Object + " auf die Voreinstellung " + s.Value.In(German) + " stellen"
+	case SetFanMode:
+		return "Den Lüftermodus von " + s.Object + " auf " + s.Value.In(German) + " stellen"
+	case SetSwingMode:
+		return "Den Schwenkmodus von " + s.Object + " auf " + s.Value.In(German) + " stellen"
+	case SetSwingHorizontalMode:
+		return "Den horizontalen Schwenkmodus von " + s.Object + " auf " + s.Value.In(German) + " stellen"
+	case SetDirection:
+		return "Die Drehrichtung von " + s.Object + " auf " + s.Value.In(German) + " stellen"
+	case Oscillate:
+		switch s.Value {
+		case Value{Kind: OnOff, Text: "true"}:
+			return s.Object + " schwenken lassen"
+		case Value{Kind: OnOff, Text: "false"}:
+			return "Das Schwenken von " + s.Object + " beenden"
+		}
+	case OpenTilt:
+		return "Die Lamellen von " + s.Object + " öffnen"
+	case CloseTilt:
+		return "Die Lamellen von " + s.Object + " schließen"
+	case SetTiltOpen:
+		return "Die Lamellen von " + s.Object + " auf " + s.Value.In(German) + " offen stellen"
 	default:
 	}
 	return ""
