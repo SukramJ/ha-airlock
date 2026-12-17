@@ -189,6 +189,19 @@ under [What no rule opens](#what-no-rule-opens).
   entry) waits too, and the approval says so. A client of the remote
   profile is refused both. An approval holds while the scene sets the
   same entities.
+  A scene that sets a media player is read from the scene editor's
+  configuration as well (ADR 0031), as a write is checked: a `source`
+  the player's `source_list` holds runs by your rules; one it does not
+  list waits for your approval, which marks the player and does not
+  show the source. A `sound_mode`, `is_volume_muted` or
+  `media_content_*`, which no tool sets, makes the scene not read whole,
+  and so does a configuration that names other entities than the
+  scene's state, or none under the scene's id (a scene in an included
+  YAML file). The approval holds while the player's entries stay the
+  same. A change of the editor's file that Home Assistant has not
+  reloaded is not seen: Home Assistant shows the loaded attributes
+  nowhere. A script or an automation that calls the scene is decided
+  the same way.
 - Running a script (`script_turn_on`), triggering an automation
   (`automation_trigger`, its conditions checked) and turning one on or
   off (`automation_turn_on`, `automation_turn_off`) are decided the same

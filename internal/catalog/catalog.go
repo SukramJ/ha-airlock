@@ -663,7 +663,8 @@ func (f Fact) String() string {
 		return "the source list of the media player (websocket: get_states)"
 	case RunContent:
 		return "the platform and the content of the scene, script or automation (websocket: config/entity_registry/get, " +
-			"get_states for a scene, script/config or automation/config), and the source list of a media player it selects a source on " +
+			"get_states for a scene, script/config or automation/config; for a scene that sets a media player, " +
+			"rest: GET /api/config/scene/config/{key}), and the source list of a media player it selects a source on " +
 			"(websocket: get_states)"
 	case Features:
 		return "the supported features of the entity (websocket: get_states)"
@@ -701,7 +702,9 @@ type ContentFact struct {
 	Reads []string
 	// Hash is the SHA-256 of a script's or an automation's configuration
 	// as Home Assistant returned it, so that an approval is for that text;
-	// empty for a scene, whose states are not in its state.
+	// for a scene that sets a media player, of the players' entries in the
+	// scene editor's file (ADR 0031); empty for another scene, whose
+	// states are not in its state.
 	Hash string
 	// Never is the place and the service of the Never list a script's or
 	// an automation's configuration names, which refuses the run whatever

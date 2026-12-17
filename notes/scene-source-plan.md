@@ -66,6 +66,15 @@ gate.go:422`). A stored scene with a refused attribute is read as it
 is, filtered by the read rules; its attributes are what the state shows
 anyway. Unchanged by default (recommendation).
 
+**Stated limit of T5 (Fable, PR 2 read):** Core's scene editor reads
+`scenes.yaml` only and answers the first raw `id` match
+(`components/config/view.py:169`, `:222`, `:250-255` @4bd327bcfb7). A
+scene loaded from an included file or a package, beside a stale
+`scenes.yaml` entry with the same id and the same entities, is checked
+by the stale entry's attributes. Only id and entities are compared;
+ha-airlock never writes such a pair (`internal/catalog/scenes.go:466`,
+`:555-562`). ADR 0031 names it beside the hand edit not reloaded.
+
 **Stated limit of the guard:** `TestSceneMediaAttributesAreCoresSix`
 compares with a copy of Core's table; a seventh attribute in a later
 Core stays green. PR 3's ADR names it, and the check is read again at

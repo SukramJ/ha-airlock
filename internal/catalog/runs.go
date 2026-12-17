@@ -63,7 +63,10 @@ func sceneTurnOn() Tool {
 		"do not allow refuses the call. Where the scene sets a lock, an alarm panel, a garage, door or gate cover " +
 		"or a gas valve, or what it does cannot be read whole, the call waits for the owner's approval. Depending " +
 		"on the rules it waits for the approval in any case: it then returns without having run, and runs when it " +
-		"is repeated with the same arguments after the approval, while the scene sets the same entities."
+		"is repeated with the same arguments after the approval, while the scene sets the same entities. A media " +
+		"player it sets is read from the scene editor's configuration: a source only one the player lists runs by " +
+		"the rules; a source the player does not list, or a sound mode, a mute or a media content, which no tool " +
+		"sets, waits for the owner's approval."
 	return readsContent(t, phrase.ActivateUnread)
 }
 
