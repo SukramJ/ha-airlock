@@ -8,6 +8,8 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-17 | ADR 0031 | T6 resolved as (a): the owner's instance has 3 scenes, none with a `media_player` member (§6 step 0, measured); no mute tool, `is_volume_muted` refused | by default (recommendation), on the owner's rule | [scene-source-plan §6](./scene-source-plan.md) |
+| 2026-12-17 | ADR 0031 | A scene's media attribute is read as the key of the same name in its service's data among `knownServices`; a later tool for the service opens the attribute with it | by default (recommendation) | [scene-source-plan §3 T2](./scene-source-plan.md) |
 | 2026-12-17 | ADR 0031 | T6: `is_volume_muted` — count the owner's scenes first; a mute tool in PR 1 only if such scenes exist | owner chose | [scene-source-plan §3](./scene-source-plan.md) |
 | 2026-12-17 | ADR 0031 | T1: a scene's `source` is answered from the player's list (supersedes S11 (a)) | owner chose | [scene-source-plan §3](./scene-source-plan.md) |
 | 2026-12-17 | ADR 0031 | T2–T5, T7–T10: refuse sound_mode/mute/media_content_*, state-independent, run reads the stored file, unread on mismatch, unregistered unchanged, hash binding, written view as is, other domains a follow-up | by default (recommendation) | [scene-source-plan §3](./scene-source-plan.md) |

@@ -78,7 +78,14 @@ repeated:
 - every entity it names is decided for `control` by your rules, as if the
   application switched it now. One that is denied, that no rule allows,
   that passes control on to others (a group) or that belongs to
-  ha-airlock's own App refuses the whole scene.
+  ha-airlock's own App refuses the whole scene;
+- a media player is set only to what a tool may set: a `source` the
+  player's `source_list` holds now, as `media_player_select_source`
+  allows, and a `volume_level` that is a number. `sound_mode`,
+  `is_volume_muted`, `media_content_type` and `media_content_id`, which
+  Home Assistant reproduces through services no tool calls, are refused,
+  whatever state the player is set to. A player's other attributes are
+  kept as written; Home Assistant does not apply them.
 
 Even a change of the name alone is checked over every entity of the
 scene, because Home Assistant stores the scene whole. The application is

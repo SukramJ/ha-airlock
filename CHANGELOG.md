@@ -8,6 +8,20 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- A scene's media player is checked for what Home Assistant reproduces
+  on it (ADR 0031, 0.84.0-dev). `scene_create` and `scene_update` answer
+  a player's `source` from the player's `source_list`, as a script's
+  `media_player.select_source` is: one the player does not list, or on a
+  player whose list cannot be read, is refused at its place. `volume_level`
+  is taken as a number. `sound_mode`, `is_volume_muted`,
+  `media_content_type` and `media_content_id`, which Home Assistant
+  reproduces through services no tool calls, are refused at their
+  place, whatever the player's state. The page's list of what
+  ha-airlock wrote flags a scene that holds one, or whose player no
+  longer lists its source, and `scene_get` withholds such a scene's
+  entities. A scene's run still reads only its registry entry; it
+  follows in 0.85.0-dev.
+
 - A script or an automation that selects a source on a media player is
   decided by the player's list of sources (ADR 0030, 0.83.0-dev).
   `script_turn_on`, `automation_trigger`, `automation_turn_on` and
