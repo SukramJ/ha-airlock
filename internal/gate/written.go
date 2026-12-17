@@ -384,8 +384,7 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 	if len(read.open) > 0 || len(read.vanished) > 0 {
 		read.snap, read.err = resolve.ReadSnapshot(ctx, read.core, g.app, ids)
 	}
-	read.answerSources(ctx)
-	return read
+	return read.answerSources(ctx)
 }
 
 // answerSources answers the sources of every open item from one read of
@@ -393,13 +392,13 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 // rule sets it does not read for, so the lists are read before the rules
 // decide; judgeWritten uses an answer only once the rules let every
 // entity in.
-func (read *writtenRead) answerSources(ctx context.Context) {
+func (read *writtenRead) answerSources(ctx context.Context) *writtenRead {
 	var all []content.Source
 	for i := range read.open {
 		all = append(all, read.open[i].sources()...)
 	}
 	if len(all) == 0 {
-		return
+		return read
 	}
 	lists, err := readSourceLists(ctx, read.core, players(all))
 	for i := range read.open {
@@ -413,6 +412,7 @@ func (read *writtenRead) answerSources(ctx context.Context) {
 			_, p.unlisted = lists.answer(sources)
 		}
 	}
+	return read
 }
 
 // judge decides the reading under set, on a copy of its items, and sorts
@@ -579,21 +579,30 @@ func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, p *written
 		}
 		entities = append(entities, more...)
 	}
-	switch u := p.unlisted; {
-	case p.sourcesErr != nil:
-		*item = undecided(*item, p.sourcesErr)
-		return
-	case u != nil && u.unreadable:
-		*item = undecided(*item, errors.New(u.why))
-		return
-	case u != nil:
-		// A list that dropped the source since the write: the write
-		// would be refused now (decideContent).
-		why, _ := redact.String(u.why)
-		flag(item, u.source.Place, stop("content_refused", why, ""))
+	if p.judgeSources(item) {
 		return
 	}
 	item.State, item.Entities = WrittenAllowed, entities
+}
+
+// judgeSources notes in item where a source the configuration or a callee
+// selects stops it (ADR 0030): undecided while a list cannot be read,
+// flagged content_refused at the source's place where the player no
+// longer lists it, as the write would be refused now (decideContent). It
+// says whether it stopped the item.
+func (p *writtenPending) judgeSources(item *Written) bool {
+	switch u := p.unlisted; {
+	case p.sourcesErr != nil:
+		*item = undecided(*item, p.sourcesErr)
+	case u != nil && u.unreadable:
+		*item = undecided(*item, errors.New(u.why))
+	case u != nil:
+		why, _ := redact.String(u.why)
+		flag(item, u.source.Place, stop("content_refused", why, ""))
+	default:
+		return false
+	}
+	return true
 }
 
 // flag notes a refusal in the item: undecided where it could not be read,

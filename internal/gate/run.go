@@ -326,24 +326,38 @@ func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rul
 			members = append(members, approval.Entity{ID: id, Rules: v.Deciding, Use: string(use.class)})
 		}
 	}
-	why, err := answerRun(ctx, core, fact, clean, unread != "")
+	unlisted, refused := sourcesOfRun(ctx, core, caller, fact, clean, unread != "", members)
+	if refused != nil {
+		return nil, false, refused
+	}
+	nameEntities(ctx, core, members)
+	return members, ask || unlisted || unread != "", nil
+}
+
+// sourcesOfRun answers the run's sources (answerRun) and says whether one
+// is not listed: then the players are marked among members for the owner,
+// and a client of the remote profile is refused the run. A read Home
+// Assistant did not answer refuses it as unreadable.
+func sourcesOfRun(ctx context.Context, core catalog.Core, caller rules.Caller, fact *catalog.ContentFact, clean map[string]bool,
+	unread bool, members []approval.Entity,
+) (unlisted bool, refused *Verdict) {
+	why, err := answerRun(ctx, core, fact, clean, unread)
 	switch {
 	case err != nil:
 		v := unreadable(err)
-		return nil, false, &v
-	case why != "" && caller.Profile != rules.ProfileLocal:
+		return false, &v
+	case why == "":
+		return false, nil
+	case caller.Profile != rules.ProfileLocal:
 		v := remoteUnread(why)
-		return nil, false, &v
-	case why != "":
-		ask = true
-		for i := range members {
-			if members[i].Use == string(rules.Control) && sourceUnlisted(fact.Sources, members[i].ID) {
-				members[i].Unlisted = true
-			}
+		return false, &v
+	}
+	for i := range members {
+		if members[i].Use == string(rules.Control) && sourceUnlisted(fact.Sources, members[i].ID) {
+			members[i].Unlisted = true
 		}
 	}
-	nameEntities(ctx, core, members)
-	return members, ask || unread != "", nil
+	return true, nil
 }
 
 // answerRun answers the sources a run selects (ADR 0030, decisions S3 and
@@ -439,6 +453,9 @@ func (g *Gate) runContent(ctx context.Context, core catalog.Core, set []rules.Ru
 		entry.Decision, entry.Rules, entry.Result = refused.Decision, union(entry.Rules, refused.Deciding), "refused: "+refused.Refusal
 		return nil, &Outcome{Message: refused.Message}
 	}
+	// The content's answers, its sources' among them (ADR 0030), were read
+	// by decideRun: the record keeps the binding as it binds.
+	entry.Facts, _ = redact.String(facts.Binding())
 	for i := range members {
 		entry.Rules = union(entry.Rules, members[i].Rules)
 	}

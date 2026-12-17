@@ -547,9 +547,6 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 			return c, stopped
 		}
 		c.binding = facts.Binding()
-		// The content's answers, its sources' among them (ADR 0030), are
-		// read by runContent: the record keeps the binding as it binds.
-		entry.Facts, _ = redact.String(c.binding)
 		action, err := tool.Act(args, facts)
 		if err != nil {
 			message, _ := redact.String(err.Error())
