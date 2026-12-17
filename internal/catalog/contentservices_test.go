@@ -15,13 +15,12 @@ import (
 // The content check reads in a script what a control tool does (ADR 0027,
 // decision 7): its table is exactly the services the control tools send
 // and the keys of the data each sends, measured from what each tool sends
-// Home Assistant. The three differences are stated here, each by itself:
-// select_source is not read (decision 5); a light's data holds Core's
-// keys, which ADR 0008 accepted; a lock's and a panel's data may hold a
-// code, read only in what runs (decision 4).
+// Home Assistant. The two differences are stated here, each by itself:
+// a light's data holds Core's keys, which ADR 0008 accepted; a lock's and
+// a panel's data may hold a code, read only in what runs (decision 4).
+// select_source is read with its source since ADR 0030.
 func TestTheContentCheckKnowsExactlyTheControlToolsServices(t *testing.T) {
 	t.Parallel()
-	notRead := "media_player.select_source"
 	lights := map[string][]string{
 		"light.turn_on": {
 			"brightness", "brightness_pct", "brightness_step", "brightness_step_pct", "color_name", "color_temp_kelvin",
@@ -58,11 +57,6 @@ func TestTheContentCheckKnowsExactlyTheControlToolsServices(t *testing.T) {
 		}
 		want := slices.Sorted(maps.Keys(call.Data))
 		switch {
-		case service == notRead:
-			if keys, ok := table[service]; ok {
-				t.Errorf("%s: the check reads it with %v; a source is checked against the player's list, which it does not read", service, keys)
-			}
-			continue
 		case lights[service] != nil:
 			want = lights[service]
 		case coded[service]:

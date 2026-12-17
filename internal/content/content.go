@@ -41,6 +41,25 @@ type Named struct {
 	// …Calling reads return calls; the others refuse them. One per entity
 	// and service, at its first place, sorted by entity and service.
 	Calls []Call
+	// Sources are the sources the configuration selects on a media
+	// player, each player also in Control: whether the player lists the
+	// source is answered by the gate from the player's state, as the
+	// control tool's is (ADR 0030). Only the …Calling reads return
+	// sources; the others refuse media_player.select_source. One per
+	// player and source, at its first place, sorted by player and source.
+	Sources []Source
+}
+
+// Source is a source a script or an automation selects on a media player
+// with media_player.select_source (ADR 0030).
+type Source struct {
+	// Entity is the player: media_player.x.
+	Entity string
+	// Source is the source as written, a literal: a template is refused
+	// before it is read.
+	Source string
+	// Place is the first place the source stands, the source's own value.
+	Place string
 }
 
 // Call is a call of a scene, a script or an automation by a script or an

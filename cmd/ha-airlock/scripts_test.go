@@ -187,6 +187,12 @@ func TestServedScriptWriteRefusesWhatActsIndirectly(t *testing.T) {
 			map[string]any{"action": "light.toggle", "target": map[string]any{"entity_id": "light.allowed"}},
 			"sequence[0].action", "does not know this service's data",
 		},
+		// A source is not answered from the player's list yet (ADR 0030):
+		// it does not pass by the player's rule alone.
+		"source": {
+			map[string]any{"action": "media_player.select_source", "target": map[string]any{"entity_id": "media_player.x"}, "data": map[string]any{"source": "TV"}},
+			`sequence[0].data["source"]`, "against the player's list of sources",
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()

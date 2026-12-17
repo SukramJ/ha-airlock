@@ -33,7 +33,16 @@ const (
 	// codeValue is a lock's or an alarm panel's code: read only in what
 	// runs, refused in a write and a read (ADR 0027, decision 4).
 	codeValue
+	// sourceValue is a media player's source: a JSON string, read only by
+	// a …Calling read, whose caller answers it from the player's list
+	// (ADR 0030). Core's cv.string would also take a number; the tool
+	// never sends one.
+	sourceValue
 )
+
+// selectSource is the service whose source is answered from the player's
+// list (ADR 0030): a read that does not return sources refuses it.
+const selectSource = "media_player.select_source"
 
 // hvacModes are Core's climate modes (components/climate/const.py:24-50).
 var hvacModes = []string{"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"}
@@ -55,8 +64,10 @@ var (
 // knownServices are the services a script or an automation may call, each
 // with the keys its data may hold: the services the control tools call,
 // each with the tool's one field (ADR 0027). media_player.select_source is
-// not among them: a source is checked against the player's list, which
-// the check does not read (decision 5). A key of data beyond these is not
+// among them since ADR 0030, which supersedes ADR 0027 decision 5: the
+// check returns its source in Named.Sources, and the gate answers it from
+// the player's list, as the tool's is answered; a read that returns no
+// sources refuses it (selectSource). A key of data beyond these is not
 // read, whatever Core takes. A service joins when a tool calls it; the
 // guard of internal/catalog holds the two equal.
 //
@@ -126,6 +137,7 @@ var knownServices = func() map[string]map[string]valueKind {
 		"media_player.media_next_track":          none,
 		"media_player.media_previous_track":      none,
 		"media_player.volume_set":                keys(numberValue, "volume_level"),
+		selectSource:                             keys(sourceValue, "source"),
 	}
 }()
 
@@ -191,6 +203,12 @@ func (c *scriptCheck) dataValue(place string, of valueKind, raw json.RawMessage)
 		}
 		if k := kind(raw); k != '"' && !isNumber(k) {
 			return &Refusal{Place: place, Reason: "a code is text or a number"}
+		}
+	case sourceValue:
+		// Reached by a …Calling read alone: serviceCall refuses the
+		// service in the others.
+		if kind(raw) != '"' {
+			return &Refusal{Place: place, Reason: "the source is a JSON string, as the control tool sends it"}
 		}
 	}
 	return nil

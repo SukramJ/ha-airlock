@@ -15,7 +15,8 @@ import (
 
 // toolServices are the services the control tools call, each with the
 // data its tool sends, as a JSON object; media_player.select_source is
-// not among them (ADR 0027, decision 5).
+// not among them: only a …Calling read takes it (ADR 0030), and
+// sources_test.go reads it.
 var toolServices = map[string]string{
 	"light.turn_on": `{"brightness":120}`, "light.turn_off": `{"transition":2}`,
 	"switch.turn_on": ``, "switch.turn_off": ``,
@@ -60,8 +61,9 @@ func call(service, data string) (step, entity string) {
 
 func TestScriptCheckKnowsEveryServiceOfTheTableWithItsField(t *testing.T) {
 	t.Parallel()
-	if got := slices.Sorted(maps.Keys(content.KnownServices())); !slices.Equal(got, slices.Sorted(maps.Keys(toolServices))) {
-		t.Errorf("the check knows %v, want the 47 services the control tools call", got)
+	want := slices.Sorted(slices.Values(append(slices.Collect(maps.Keys(toolServices)), "media_player.select_source")))
+	if got := slices.Sorted(maps.Keys(content.KnownServices())); !slices.Equal(got, want) {
+		t.Errorf("the check knows %v, want the 48 services the control tools call", got)
 	}
 	for service, data := range toolServices {
 		step, entity := call(service, data)
