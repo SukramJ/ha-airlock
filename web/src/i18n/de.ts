@@ -216,6 +216,8 @@ export const de: Record<keyof typeof en, string> = {
   "approvals.label.decided_by": "Entschieden durch",
   "approvals.use.control": "zum Schalten",
   "approvals.use.read": "zum Lesen",
+  "approvals.label.source": "Quelle",
+  "approvals.source_unlisted": "wählt eine Quelle, die der Player nicht aufführt oder deren Liste nicht gelesen werden kann",
   "approvals.state_unknown": "unbekannt",
   "approvals.verb.creates": "Erstellt",
   "approvals.verb.deletes": "Löscht",

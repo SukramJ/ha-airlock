@@ -53,3 +53,9 @@ func FollowCalls(ctx context.Context, core catalog.Core, root string, calls []co
 	}
 	return c.named.Control, c.facts, c.unread, nil
 }
+
+// AnswerRun is answerRun: it answers fact's sources on the players in
+// clean.
+func AnswerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, clean map[string]bool, unread bool) (string, error) {
+	return answerRun(ctx, core, fact, clean, unread)
+}

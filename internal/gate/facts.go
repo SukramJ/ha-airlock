@@ -181,17 +181,26 @@ func readSources(ctx context.Context, core catalog.Core, id string) ([]string, e
 		if s.EntityID != id {
 			continue
 		}
-		sources := []string{}
-		raw, ok := s.Attributes["source_list"]
-		if !ok || string(raw) == "null" {
-			return sources, nil
-		}
-		if err := json.Unmarshal(raw, &sources); err != nil || sources == nil {
-			return nil, errors.New("its source list is not a list of text")
-		}
-		return sources, nil
+		return sourceListOf(s.Attributes)
 	}
 	return nil, errors.New("no state of it in Home Assistant")
+}
+
+// sourceListOf reads the attribute source_list of a media player's state:
+// empty, never nil, where it is absent or null, which Core writes only
+// where the list is empty or the player lacks the feature
+// (components/media_player/entity.py:704-714 @4bd327bcfb7); an error
+// where it is not a list of text.
+func sourceListOf(attributes map[string]json.RawMessage) ([]string, error) {
+	sources := []string{}
+	raw, ok := attributes["source_list"]
+	if !ok || string(raw) == "null" {
+		return sources, nil
+	}
+	if err := json.Unmarshal(raw, &sources); err != nil || sources == nil {
+		return nil, errors.New("its source list is not a list of text")
+	}
+	return sources, nil
 }
 
 // readFeatures reads the supported features an entity states in its

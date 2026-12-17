@@ -26,38 +26,21 @@ import (
 // and an automation's return the scenes, scripts and automations they
 // call (ADR 0029): a write and the written view follow each
 // (decideCalled), a read names the callee as one more entity it reads.
+// They return the sources they select on a media player too, which a
+// write and the written view answer from the player's list (ADR 0030); a
+// read does not ask.
 func contentCheck(kind catalog.Kind) func(json.RawMessage) (content.Named, *content.Refusal) {
 	switch kind {
 	case catalog.KindScene:
 		return content.Scene
 	case catalog.KindScript:
-		return sourcesUnread(content.ScriptCalling)
+		return content.ScriptCalling
 	case catalog.KindAutomation:
-		return sourcesUnread(content.AutomationCalling)
+		return content.AutomationCalling
 	case catalog.KindDashboard:
 		return content.DashboardState
 	default:
 		return nil
-	}
-}
-
-// sourcesUnread refuses a configuration that selects
-// a source on a media player, at the place of its first source by
-// player and source: the …Calling reads return each source for
-// the gate to answer from the player's list (ADR 0030), and the gate does
-// not answer it yet. Refused here, a source is unread at a run and refused
-// in a write, as it was while the check did not read
-// media_player.select_source; it never passes by the player's rule alone.
-func sourcesUnread(check func(json.RawMessage) (content.Named, *content.Refusal)) func(json.RawMessage) (content.Named, *content.Refusal) {
-	return func(config json.RawMessage) (content.Named, *content.Refusal) {
-		named, refusal := check(config)
-		if refusal == nil && len(named.Sources) > 0 {
-			return content.Named{}, &content.Refusal{
-				Place:  named.Sources[0].Place,
-				Reason: "ha-airlock does not check a source a script or an automation selects against the player's list of sources",
-			}
-		}
-		return named, refusal
 	}
 }
 
@@ -289,6 +272,12 @@ func readingAll(named content.Named) content.Named {
 // that decided them, for the owner. Then what the configuration calls is
 // read through each call and decided the same way (decideCalled, ADR
 // 0029); root is the configuration's entity, empty where it has none yet.
+// Last, every source it and its callees select on a media player is
+// answered from the player's list as it is now (ADR 0030, decision S6):
+// one not listed, or on a player whose list cannot be read, refuses the
+// write, whatever the profile, since an automation fires without the
+// gate. The write is decided again when its approval is used (planned),
+// so a list that changed while it waited is read then.
 //
 // A kind that acts and has no check wired is refused: fail closed.
 func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
@@ -307,10 +296,17 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 		return nil, &Outcome{Message: "this configuration is refused: " + refusal.reason}
 	}
 	entities, place, v, err := g.decideNamed(ctx, core, set, caller, named)
+	sources := named.Sources
 	if err == nil && v == nil && len(named.Calls) > 0 {
 		var more []approval.Entity
-		more, place, v, err = g.decideCalled(ctx, core, set, caller, root, named.Calls)
+		var calledSources []content.Source
+		more, calledSources, place, v, err = g.decideCalled(ctx, core, set, caller, root, named.Calls)
 		entities = append(entities, more...)
+		sources = mergeSources(sources, calledSources)
+	}
+	var first *unlisted
+	if err == nil && v == nil && len(sources) > 0 {
+		_, first, err = answerSources(ctx, core, sources)
 	}
 	switch {
 	case err != nil:
@@ -329,12 +325,34 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + calledRefused}
 		}
 		return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + entityRefused}
+	case first != nil:
+		shown, _ := redact.String(first.source.Place)
+		why, _ := redact.String(first.why)
+		entry.Decision, entry.Result = "content_refused", "refused: "+shown+": "+why
+		switch {
+		case !given(args, first.source.Place):
+			return nil, &Outcome{Message: storedRefused}
+		case !slices.Contains(named.Sources, first.source):
+			// The source is a callee's, which the client may not read.
+			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + calledSourceRefused}
+		}
+		return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + sourceRefused}
 	}
 	for i := range entities {
 		entry.Rules = union(entry.Rules, entities[i].Rules)
 	}
 	return entities, nil
 }
+
+// sourceRefused is what the client is told when a source the
+// configuration selects stops the write; calledSourceRefused when one a
+// callee selects does, which the client may not read (ADR 0030).
+const (
+	sourceRefused = "the media player does not list this source, or its list of sources cannot be read; " +
+		"ha-airlock writes only a source the player offers"
+	calledSourceRefused = "it calls a scene, a script or an automation that selects a source its media player does not list; " +
+		"the owner can read which in the audit log"
+)
 
 // contentRefusal is why the check of a kind stops configuration: the
 // decision, the place the reason lies in, and the reason, redacted.

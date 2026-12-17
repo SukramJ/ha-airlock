@@ -39,6 +39,11 @@ type called struct {
 	named content.Named
 	// facts are the callees read, each once, sorted by entity.
 	facts []catalog.Called
+	// sources are the sources the callees select on a media player, each
+	// player and source once, at the place of the configuration's own
+	// call it is reached through, sorted (ADR 0030): answered by whoever
+	// decides the configuration, as its own are.
+	sources []content.Source
 	// never is the first service of the Never list a callee calls, unread
 	// the first reason a callee is not read whole, each with the callee;
 	// place is the configuration's own call the one that decides was
@@ -94,6 +99,7 @@ func follow(ctx context.Context, core catalog.Core, root string, calls []content
 	slices.Sort(out.named.Read)
 	out.named.Read = slices.Compact(out.named.Read)
 	slices.SortFunc(out.facts, func(a, b catalog.Called) int { return strings.Compare(a.Entity, b.Entity) })
+	out.sources = mergeSources(out.sources, nil)
 	return out, nil
 }
 
@@ -151,6 +157,9 @@ func (f *follower) visit(ctx context.Context, c content.Call, place string, path
 			f.out.named.Places.Read[id] = place
 		}
 	}
+	for _, s := range fact.Sources {
+		f.out.sources = append(f.out.sources, content.Source{Entity: s.Entity, Source: s.Source, Place: place})
+	}
 	next := append(slices.Clone(path), c.Entity)
 	for _, call := range calls {
 		if err := f.visit(ctx, call, place, next, depth+1); err != nil {
@@ -178,9 +187,15 @@ func readCallee(ctx context.Context, core catalog.Core, id string) (*catalog.Con
 }
 
 // merge adds what the callees do to the run's own content: their
-// entities, the callees with their hashes, which bind an approval, and the
-// first reason they cannot run or be read whole.
+// entities, the callees with their hashes, which bind an approval, the
+// sources they select, still to be answered, and the first reason they
+// cannot run or be read whole.
 func (c *called) merge(fact *catalog.ContentFact) {
+	own := make([]content.Source, 0, len(fact.Sources))
+	for _, s := range fact.Sources {
+		own = append(own, content.Source{Entity: s.Entity, Source: s.Source})
+	}
+	fact.Sources = unanswered(mergeSources(own, c.sources))
 	fact.Members = union(fact.Members, c.named.Control)
 	fact.Reads = union(fact.Reads, c.named.Read)
 	if fact.Members == nil {
@@ -210,25 +225,27 @@ const calledRefused = "it calls a scene, a script or an automation that ha-airlo
 // read does; then every entity the callees act on or read is decided as
 // the configuration's own are (judgeNamed), at the place of the call it is
 // reached through. The callees themselves were decided for control with
-// the configuration's own entities, before their content is read.
+// the configuration's own entities, before their content is read. The
+// sources the callees select are returned for the caller to answer with
+// its own (ADR 0030).
 func (g *Gate) decideCalled(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, root string, calls []content.Call,
-) (entities []approval.Entity, place string, refusal *Verdict, err error) {
+) (entities []approval.Entity, sources []content.Source, place string, refusal *Verdict, err error) {
 	c, err := follow(ctx, core, root, calls)
 	if err != nil {
-		return nil, "", nil, err
+		return nil, nil, "", nil, err
 	}
 	if v := c.refusal(); v != nil {
-		return nil, c.place, v, nil
+		return nil, nil, c.place, v, nil
 	}
 	snap, err := resolve.ReadSnapshot(ctx, core, g.app, union(c.named.Control, c.named.Read))
 	if err != nil {
-		return nil, "", nil, err
+		return nil, nil, "", nil, err
 	}
 	if entities, place, refusal = judgeNamed(snap, set, caller, c.named); refusal != nil {
-		return nil, place, refusal, nil
+		return nil, nil, place, refusal, nil
 	}
 	nameEntities(ctx, core, entities)
-	return entities, "", nil, nil
+	return entities, c.sources, "", nil, nil
 }
 
 // refusal is the verdict on a callee that cannot run or cannot be read

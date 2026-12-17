@@ -247,6 +247,24 @@ type writtenPending struct {
 	// calls nothing.
 	called    *called
 	calledErr error
+	// unlisted is the first source the configuration or a callee selects
+	// that its player does not list, or whose list cannot be read, nil
+	// where all are listed; sourcesErr is why the lists could not be read
+	// (ADR 0030).
+	unlisted   *unlisted
+	sourcesErr error
+}
+
+// sources are the sources the item's configuration and its callees
+// select; none where the check refused it or a callee could not be read.
+func (p *writtenPending) sources() []content.Source {
+	if p.refusal != nil || p.calledErr != nil {
+		return nil
+	}
+	if p.called == nil {
+		return p.named.Sources
+	}
+	return mergeSources(p.named.Sources, p.called.sources)
 }
 
 // follow reads what the item's configuration calls, with the rest of the
@@ -366,6 +384,34 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 	if len(read.open) > 0 || len(read.vanished) > 0 {
 		read.snap, read.err = resolve.ReadSnapshot(ctx, read.core, g.app, ids)
 	}
+	return read.answerSources(ctx)
+}
+
+// answerSources answers the sources of every open item from one read of
+// the players' lists (ADR 0030, decision S9). The listing is judged under
+// rule sets it does not read for, so the lists are read before the rules
+// decide; judgeWritten uses an answer only once the rules let every
+// entity in.
+func (read *writtenRead) answerSources(ctx context.Context) *writtenRead {
+	var all []content.Source
+	for i := range read.open {
+		all = append(all, read.open[i].sources()...)
+	}
+	if len(all) == 0 {
+		return read
+	}
+	lists, err := readSourceLists(ctx, read.core, players(all))
+	for i := range read.open {
+		p := &read.open[i]
+		sources := p.sources()
+		switch {
+		case len(sources) == 0:
+		case err != nil:
+			p.sourcesErr = err
+		default:
+			_, p.unlisted = lists.answer(sources)
+		}
+	}
 	return read
 }
 
@@ -450,7 +496,9 @@ func entityGone(item *Written, snap *resolve.Snapshot) bool {
 // the size of the difference, then its content. An item whose entity was
 // never learned has no object to decide; it still stops where the App's
 // slug is unknown, as every write does, and its content is decided all
-// the same, and then what it calls, read through each call (ADR 0029).
+// the same, and then what it calls, read through each call (ADR 0029), and
+// last the sources it and its callees select, answered from the players'
+// lists (ADR 0030).
 func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, p *writtenPending, item *Written) {
 	caller, named, refusal := p.caller, p.named, p.refusal
 	class := rules.Configure(item.Kind)
@@ -531,7 +579,30 @@ func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, p *written
 		}
 		entities = append(entities, more...)
 	}
+	if p.judgeSources(item) {
+		return
+	}
 	item.State, item.Entities = WrittenAllowed, entities
+}
+
+// judgeSources notes in item where a source the configuration or a callee
+// selects stops it (ADR 0030): undecided while a list cannot be read,
+// flagged content_refused at the source's place where the player no
+// longer lists it, as the write would be refused now (decideContent). It
+// says whether it stopped the item.
+func (p *writtenPending) judgeSources(item *Written) bool {
+	switch u := p.unlisted; {
+	case p.sourcesErr != nil:
+		*item = undecided(*item, p.sourcesErr)
+	case u != nil && u.unreadable:
+		*item = undecided(*item, errors.New(u.why))
+	case u != nil:
+		why, _ := redact.String(u.why)
+		flag(item, u.source.Place, stop("content_refused", why, ""))
+	default:
+		return false
+	}
+	return true
 }
 
 // flag notes a refusal in the item: undecided where it could not be read,

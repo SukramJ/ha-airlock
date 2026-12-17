@@ -45,6 +45,9 @@ type waitingEntity struct {
 	Rules []string `json:"rules,omitempty"`
 	// Use is what the configuration does with it: control or read.
 	Use string `json:"use,omitempty"`
+	// Unlisted says that the configuration selects a source on it that
+	// it does not list (ADR 0030).
+	Unlisted bool `json:"unlisted,omitempty"`
 }
 
 // waitingCall is a call as the page shows it for a decision. Every field
@@ -107,7 +110,7 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, user string) 
 				continue
 			}
 			state, known := states[e.ID]
-			call.Entities = append(call.Entities, waitingEntity{ID: e.ID, Name: e.Name, State: state, Known: known, Rules: e.Rules, Use: e.Use})
+			call.Entities = append(call.Entities, waitingEntity{ID: e.ID, Name: e.Name, State: state, Known: known, Rules: e.Rules, Use: e.Use, Unlisted: e.Unlisted})
 		}
 		if p.Change != nil {
 			call.Change = viewOf(p.Change)

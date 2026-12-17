@@ -79,6 +79,11 @@ type Entity struct {
 	// App says that ID is an App's slug, not an entity: Home Assistant
 	// keeps no state for it that the page could show (ADR 0019).
 	App bool
+	// Unlisted says that the configuration selects a source on this
+	// media player that the player does not list, or whose list could not
+	// be read (ADR 0030). The source itself is not shown: it is text of
+	// the configuration, not one the player offers.
+	Unlisted bool
 }
 
 // Difference is what a configuration change would replace, as the owner is

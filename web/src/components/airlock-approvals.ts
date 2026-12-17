@@ -218,6 +218,10 @@ export class AirlockApprovals extends LitElement {
                         ? `${t("approvals.use.read")}: `
                         : ""}${e.rules.join(", ")}
                     </dd>`
+                : nothing}
+              ${e.unlisted
+                ? html`<dt>${t("approvals.label.source")}</dt>
+                    <dd>${t("approvals.source_unlisted")}</dd>`
                 : nothing}`,
         )}
         ${change
