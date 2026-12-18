@@ -3,6 +3,38 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-18: ADR 0035, the R0 diagnosis remainder: slice closed
+
+- **Done:** PR 1 #330 (served guard: a script or automation run over a
+  guarded button or `config` setting, directly or through a called
+  script, waits locally and is refused remotely; tests only), PR 2 #331
+  (`trace_get`, `trace_list` rebuilt, `diagnostics_list`,
+  `diagnostics_get`; `redact.StrictText` for a trace's error;
+  0.96.0-dev), PR 3 #332 (`hardware_info`, `network_info` through Core;
+  `readsOnly` gained `hardware/info` and `network`; 0.97.0-dev), PR 4
+  (ADR 0035 with *Measured*, index, `CONCEPT.md` §4). Owner chose O1
+  (diagnostics: Core's part only), O2 (no event capture), O3 (host
+  facts through Core). Plan: `notes/r0-remainder-plan.md`.
+- **Measured** (ADR 0035 *Measured*): every step as planned but two
+  not performable live (a run over a guarded button: no such demo
+  device; a dongle's serial: empty hardware list on the VM). Found: of
+  the resolution centre only `ISSUE_KEYS_FOR_REPAIRS` reaches repairs
+  (`no_current_backup` does not) — the ADR and CHANGELOG say so.
+- **Test instance left with:** App 0.97.0-dev, rules `454b1481…`, no
+  `m36_*` object. Clients `local`/`remote` approved on 0.97.0-dev
+  (tokens in this session's scratchpad, gone with it). Drivers built
+  from `.measure/m10` and `.measure/ws` (untracked).
+- **Open, recorded in `notes/decisions.md` and ADR 0035
+  *Consequences*:** a trace tells about entities the rules may deny
+  (trigger, a condition's bit) — deciding it per entity is an ADR of
+  its own; a trace error of no known form leaves as `[redacted]`;
+  `issue_id` unshaped; `trace_list` bounded by Core's stored runs only;
+  "enx<MAC>" adapter names on HAOS unverified.
+- **Next:** a slice to plan with Fable. Candidates: the remote-profile
+  closure (D9 removal record, in-force cause per item; ADR 0023 Open),
+  the release and hardening pass (first tag, AppArmor allow-list), a
+  per-entity trace decision. Fresh session.
+
 ## 2026-12-18: ADR 0034, light values and the last one-value controls: slice closed
 
 - **Done:** PR 1 #324 (light brightness, colour temperature, colour,

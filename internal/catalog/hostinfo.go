@@ -19,9 +19,10 @@ import (
 // Supervisor's hardware, network or resolution paths
 // (components/hassio/http.py:52-67, 401 at :156-158 at core 4bd327bcfb7),
 // and every tool reaches Home Assistant under one identity through one
-// connection (ADR 0035, O3). The resolution centre's issues reach
-// repairs_list_issues as repair issues (components/hassio/coordinator.py:349-381 for
-// the unhealthy and unsupported reasons, :384-442 for the issues).
+// connection (ADR 0035, O3). Of the resolution centre only what Core files
+// as a repair reaches repairs_list_issues: the unhealthy and unsupported
+// reasons (components/hassio/coordinator.py:349-381) and the issues whose
+// key is in ISSUE_KEYS_FOR_REPAIRS (:150-165, filed at :384-442).
 // Both answers are rebuilt from typed keys: what names the device or the
 // home on a network, a serial number and every address, is left out.
 
