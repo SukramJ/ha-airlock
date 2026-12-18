@@ -543,6 +543,8 @@ func All() []Tool {
 		traceGet(),
 		diagnosticsList(),
 		diagnosticsGet(),
+		hardwareInfo(),
+		networkInfo(),
 		logbookEvents(),
 		historyRead(),
 		statisticsList(),

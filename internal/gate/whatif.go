@@ -145,6 +145,13 @@ func readsOnly(command string) bool {
 		// (components/script/__init__.py:192-215,
 		// components/automation/__init__.py:212-233 @7cabde12812).
 		command == "script/config" || command == "automation/config" ||
+		// The hardware the platforms state and Core's network adapters:
+		// each handler answers what is held, the hardware platforms imported
+		// once (components/hardware/websocket_api.py:25-43,
+		// helpers/integration_platform.py:318-380; components/network/websocket.py:25-41
+		// from the singleton of network.py:33-41, set up at
+		// network/__init__.py:194 @4bd327bcfb7).
+		command == "hardware/info" || command == "network" ||
 		strings.HasSuffix(command, "/list") ||
 		strings.HasSuffix(command, "/get") ||
 		strings.HasSuffix(command, "/list_composite_splits")
