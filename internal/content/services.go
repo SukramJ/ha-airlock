@@ -148,7 +148,8 @@ var (
 // input_boolean/services.py:36-41 (all under components/). At
 // 4bd327bcfb7, the services ADR 0032 adds: climate/services.py:215-220,
 // :236-253, fan/services.py:58-69, :80-85, humidifier/services.py:67-72,
-// cover/services.py:58-70, :79-88.
+// cover/services.py:58-70, :79-88; the services ADR 0034 adds:
+// media_player/services.py:183-197, :278-300.
 var knownServices = func() map[string]map[string]valueKind {
 	none := map[string]valueKind{}
 	code := map[string]valueKind{"code": codeValue}
