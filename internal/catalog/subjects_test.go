@@ -19,7 +19,7 @@ import (
 // list of backups, which is about the system as a whole (ADR 0018,
 // decision 5); and the check of the configuration files (ADR 0020,
 // decision 10); and the raw logs (ADR 0022, decision 8).
-var diagnosing = []string{"system_log_list", "repairs_list_issues", "config_entries_list", "trace_list", "backup_list", "config_check", "supervisor_log_read", "app_log_read"}
+var diagnosing = []string{"system_log_list", "repairs_list_issues", "config_entries_list", "trace_list", "backup_list", "config_check", "supervisor_log_read", "app_log_read", "trace_get", "diagnostics_list", "diagnostics_get"}
 
 func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 	t.Parallel()

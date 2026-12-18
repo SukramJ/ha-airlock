@@ -8,6 +8,19 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- `trace_get`, `diagnostics_list` and `diagnostics_get` (ADR 0035,
+  0.96.0-dev). `trace_get` returns one run of an automation or script,
+  rebuilt: its steps' paths and times, the run each started, whether a
+  condition held, the branch chosen, a delay and which service a step
+  called; its errors as log text. The configuration, the variables, the
+  states a condition read and a call's data are left out and counted:
+  Core redacts nothing in a trace. `diagnostics_get` returns Core's part
+  of a config entry's diagnostics (versions, the manifest's names and
+  flags, custom integrations and their versions, setup times, repair
+  issues without their data) and never the integration's own data,
+  whose top-level keys it counts; the time zone is left out.
+  `trace_get` and `diagnostics_get` are open to the local profile only;
+  `diagnostics_list` is decided by your rules.
 - Pressing a button, turning a siren on and off, and starting, pausing
   and docking a lawn mower (ADR 0034, 0.95.0-dev): six control tools,
   decided by your rules; a script, an automation or a scene that calls
@@ -60,6 +73,9 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- `trace_list` returns a run's keys as Core states them, its error and
+  trigger with every quoted value replaced, and leaves out a key Core
+  adds; it no longer passes Core's answer on (ADR 0035, 0.96.0-dev).
 - The descriptions of the scene tools and of `scene_turn_on`, and the
   page's word for a scene that sets what its own list does not allow,
   say what holds since the control tools of ADR 0033: a select's,

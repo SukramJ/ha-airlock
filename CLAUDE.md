@@ -29,12 +29,12 @@ Assistant App: one container beside Core.
   App's container runs: it provisions its own Home Assistant user, serves
   the sidebar page through Ingress and, behind the owner's HTTPS reverse
   proxy, the OAuth 2.1 authorization server and the MCP endpoint. Every
-  tool call passes `internal/gate`. The catalogue holds thirty-six read-only
+  tool call passes `internal/gate`. The catalogue holds thirty-nine read-only
   tools (R0, among them the reads of Apps and updates of ADR 0019,
   Core's check of the configuration, whose messages leave rebuilt to where
   an error stands, ADR 0020, and history and statistics, decided per
   named entity, and the raw logs of Core, the Supervisor, the host and
-  an App, never the own and never for the remote profile, ADR 0022), one hundred and two control tools (R1: switching, the helpers' values of ADR 0009, covers and valves of ADR 0010, climate devices, fans and humidifiers of ADR 0011, a temperature stated in the unit the gate reads, their presets, modes, direction, oscillation and a cover's tilt of ADR 0032, locks and alarm panels of ADR 0024, each call approved and none with a code, one without the feature its service needs refused before it is asked, ADR 0028, media players of ADR 0025, a source only one the player lists, and activating a scene, running a script, triggering and switching an automation, each decided for every entity it acts on or reads, ADR 0026, a script read whole where it calls the control tools' services with their data, ADR 0027, and numbers, selects, texts, dates, timers, a counter's value, vacuums, water heaters and remotes of ADR 0033, a text in password mode refused, a date only in the form its helper holds, and a light's brightness, colour temperature, colour and effect of ADR 0034, each refused before the owner is asked where the light cannot take it, and a media player's mute, shuffle, repeat and sound mode, a sound mode only one the player lists, and pressing a button, a siren on and off, a lawn mower's start, pause and dock, a button on a device that holds a guarded entity under the lock minimum) and forty-two tools that change
+  an App, never the own and never for the remote profile, ADR 0022, and a run's trace and a config entry's diagnostics, rebuilt from typed keys, never a trace's configuration, variables, states or call data and never an integration's own data, local profile only, ADR 0035), one hundred and two control tools (R1: switching, the helpers' values of ADR 0009, covers and valves of ADR 0010, climate devices, fans and humidifiers of ADR 0011, a temperature stated in the unit the gate reads, their presets, modes, direction, oscillation and a cover's tilt of ADR 0032, locks and alarm panels of ADR 0024, each call approved and none with a code, one without the feature its service needs refused before it is asked, ADR 0028, media players of ADR 0025, a source only one the player lists, and activating a scene, running a script, triggering and switching an automation, each decided for every entity it acts on or reads, ADR 0026, a script read whole where it calls the control tools' services with their data, ADR 0027, and numbers, selects, texts, dates, timers, a counter's value, vacuums, water heaters and remotes of ADR 0033, a text in password mode refused, a date only in the form its helper holds, and a light's brightness, colour temperature, colour and effect of ADR 0034, each refused before the owner is asked where the light cannot take it, and a media player's mute, shuffle, repeat and sound mode, a sound mode only one the player lists, and pressing a button, a siren on and off, a lawn mower's start, pause and dock, a button on a device that holds a guarded entity under the lock minimum) and forty-two tools that change
   configuration (R2: the eight helper domains, areas, labels, the
   entity registry, scenes, scripts and automations, whose every entity is
   decided by the rules and which may call the control tools' services,
@@ -167,7 +167,8 @@ that implements it.
   `TestServedLogbookCarriesNoPasswordRow`,
   `TestServedFileReadHidesWhatASceneCapturedOfAPasswordText`,
   `TestServedSceneReadLeavesOutAPasswordText`,
-  `TestServedPasswordTextIsRefusedBeforeTheOwnerIsAsked`
+  `TestServedPasswordTextIsRefusedBeforeTheOwnerIsAsked`,
+  `TestServedTraceCarriesNoStateOfAPasswordText`
   (`cmd/ha-airlock`); `TestWaitingCallShowsNoStateOfAPasswordText`
   (`internal/panel`).
 
