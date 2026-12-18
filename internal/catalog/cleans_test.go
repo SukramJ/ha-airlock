@@ -11,14 +11,14 @@ import (
 )
 
 // The tools that clean what they read inside their handler, through
-// redact.CheckConfig, redact.LogText or redact.LogLines, declare it, so
+// redact.CheckConfig, redact.LogText, redact.StrictText or redact.LogLines, declare it, so
 // that the audit counts their cleaning (catalog.Tool.Cleans); no other
 // tool does, none without a Handler and none whose result the gate
 // filters. A new tool that cleans itself joins this list in the same
 // change. Reviewed: the list is not derived from the handlers.
 func TestTheToolsThatCleanThemselvesDeclareIt(t *testing.T) {
 	t.Parallel()
-	want := []string{"app_log_read", "config_check", "repairs_list_issues", "supervisor_log_read", "system_log_list"}
+	want := []string{"app_log_read", "config_check", "repairs_list_issues", "supervisor_log_read", "system_log_list", "trace_get", "trace_list"}
 	var got []string
 	for _, tool := range catalog.All() {
 		if tool.Cleans {

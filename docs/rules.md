@@ -386,7 +386,8 @@ under [What no rule opens](#what-no-rule-opens).
   carry in their state — an occupancy sensor, a geocoded sensor, a
   template that copies a zone — is your rules' to hold back.
 - A diagnosis whose text can name where someone is (`trace_list`,
-  `system_log_list`, `repairs_list_issues`) for a client of the remote
+  `trace_get`, `system_log_list`, `repairs_list_issues`) and a config
+  entry's diagnostics (`diagnostics_get`) for a client of the remote
   profile, whatever a rule says: an automation's trace says "*person*
   entered *zone*", and the logs carry free text of every integration.
 - A raw log (`supervisor_log_read`, `app_log_read`) for a client of the

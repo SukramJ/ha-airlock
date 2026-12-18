@@ -81,48 +81,6 @@ func configEntriesList() Tool {
 	}
 }
 
-// traceList reads the summaries of automation or script runs.
-func traceList() Tool {
-	return Tool{
-		Name:  "trace_list",
-		Title: "List automation and script traces",
-		Description: "Returns summaries of the stored runs of automations or scripts: when a run started and " +
-			"finished, how it ended, and its error if it failed. Optionally for one automation or script." + localOnlyNote,
-		Tier: R0, LocalOnly: true,
-		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
-		Endpoints: []Endpoint{Command("trace/list")},
-		InputSchema: json.RawMessage(`{
-  "type": "object",
-  "properties": {
-    "domain": {"type": "string", "enum": ["automation", "script"]},
-    "item_id": {"type": "string", "pattern": "^[A-Za-z0-9_]{1,128}$", "description": "The id of one automation or script. All of the domain if left out."}
-  },
-  "required": ["domain"],
-  "additionalProperties": false
-}`),
-		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
-			in := struct {
-				Domain string  `json:"domain"`
-				ItemID *string `json:"item_id"`
-			}{}
-			if err := decodeArgs(args, &in); err != nil {
-				return nil, err
-			}
-			if in.Domain != "automation" && in.Domain != "script" {
-				return nil, errors.New("domain must be automation or script")
-			}
-			params := map[string]string{"domain": in.Domain}
-			if in.ItemID != nil {
-				if !itemIDShape.MatchString(*in.ItemID) {
-					return nil, errors.New("item_id must be the id of an automation or script")
-				}
-				params["item_id"] = *in.ItemID
-			}
-			return passThrough(ctx, core, "trace/list", params)
-		},
-	}
-}
-
 // localOnlyNote ends the description of a tool that is LocalOnly.
 const localOnlyNote = " Open to a client of the local profile only."
 

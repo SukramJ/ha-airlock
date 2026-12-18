@@ -55,6 +55,8 @@ func TestDiagnosticToolsSendTheCommandTheyDeclare(t *testing.T) {
 		{"config_entries_list", `{"domain":"mqtt"}`, "config_entries/get", `{"domain":"mqtt"}`},
 		{"trace_list", `{"domain":"automation"}`, "trace/list", `{"domain":"automation"}`},
 		{"trace_list", `{"domain":"script","item_id":"morning_routine"}`, "trace/list", `{"domain":"script","item_id":"morning_routine"}`},
+		{"trace_get", `{"domain":"script","item_id":"morning_routine","run_id":"0123456789abcdef0123456789abcdef"}`, "trace/get", `{"domain":"script","item_id":"morning_routine","run_id":"0123456789abcdef0123456789abcdef"}`},
+		{"diagnostics_list", `{}`, "diagnostics/list", `null`},
 		{"logbook_events", `{"start_time":"2026-11-12T08:00:00+01:00"}`, "logbook/get_events", `{"start_time":"2026-11-12T08:00:00+01:00"}`},
 		{
 			"logbook_events", `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","entity_ids":["light.kitchen"]}`,
@@ -63,8 +65,11 @@ func TestDiagnosticToolsSendTheCommandTheyDeclare(t *testing.T) {
 	}
 	for _, tc := range cases {
 		result := `{"issues":[]}`
-		if tc.tool == "logbook_events" {
+		switch tc.tool {
+		case "logbook_events", "trace_list", "diagnostics_list":
 			result = `[]`
+		case "trace_get":
+			result = `{}`
 		}
 		_, core, err := runTool(t, tc.tool, tc.args, result)
 		if err != nil {
