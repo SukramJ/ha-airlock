@@ -11,8 +11,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 - `trace_get`, `diagnostics_list` and `diagnostics_get` (ADR 0035,
   0.96.0-dev). `trace_get` returns one run of an automation or script,
   rebuilt: its steps' paths and times, the run each started, whether a
-  condition held, the branch chosen, a delay and which service a step
-  called; its errors as log text. The configuration, the variables, the
+  condition held, the branch chosen and which service a step called;
+  its errors as log text, strictly. The configuration, the variables, the
   states a condition read and a call's data are left out and counted:
   Core redacts nothing in a trace. `diagnostics_get` returns Core's part
   of a config entry's diagnostics (versions, the manifest's names and

@@ -110,6 +110,13 @@ func LogText(logger, s string) (clean string, redactions int) {
 	return logText(logger, s, strict)
 }
 
+// StrictText is LogText for a text of no logger that can state a value
+// without quoting it: a line of a known form is rebuilt as LogText
+// rebuilds it, any other line is replaced whole, an exception's type kept.
+func StrictText(s string) (clean string, redactions int) {
+	return logText("", s, true)
+}
+
 // logText is LogText with the strictness given.
 func logText(logger, s string, strict bool) (clean string, redactions int) {
 	lines := strings.Split(s, "\n")

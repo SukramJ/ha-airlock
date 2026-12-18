@@ -40,13 +40,15 @@ var (
 	// util/uuid.py:7-13).
 	runIDShape = regexp.MustCompile(`^[0-9a-f]{32}$`)
 	// tracePathShape is a step's path in a configuration: its keys and
-	// indices joined by "/" (helpers/trace.py).
+	// indices joined by "/" (helpers/trace.py:223-228).
 	tracePathShape = regexp.MustCompile(`^[a-z_]+(?:/[a-z0-9_]+)*$`)
 	// choiceWords are the branches a choose or an if step states besides an
 	// option's index (helpers/script.py:1020, :1032, :1077, :1083).
 	choiceWords = map[string]bool{"default": true, "then": true, "else": true}
 	// traceFlags are the results that are a boolean (helpers/script.py:816,
-	// :931, :1062, :1320-1323, :1459-1471, :1486).
+	// :931, :1062, :1320-1323, :1459-1471, :1486; helpers/condition/tracing.py:62-71).
+	// A delay is left out: it can be a template's rendered value
+	// (helpers/script.py:1436-1438, :1453-1462).
 	traceFlags = []string{"result", "enabled", "done", "timeout", "running_script"}
 )
 
@@ -76,7 +78,7 @@ type traceTimestamp struct {
 // clean passes the summary's free text through the log redactor and drops
 // a last step that is no path; it returns how many parts it replaced.
 func (s *traceSummary) clean() int {
-	n := cleanTraceText(s.Error) + cleanTraceText(s.Trigger)
+	n := cleanTraceError(s.Error) + cleanTraceText(s.Trigger)
 	if s.LastStep != nil && !isTracePath(*s.LastStep) {
 		s.LastStep = nil
 		n++
@@ -91,6 +93,19 @@ func cleanTraceText(text *string) int {
 		return 0
 	}
 	clean, n := redact.LogText("", cutText(*text, traceTextMost))
+	*text = clean
+	return n
+}
+
+// cleanTraceError is cleanTraceText for an error, strictly: an error is
+// the exception's text (helpers/trace.py:120, components/trace/models.py:173),
+// which can state a value without quoting it, as a text's tried value
+// ("Value {value} for {entity_id} is too long", components/text/strings.json:57-63).
+func cleanTraceError(text *string) int {
+	if text == nil {
+		return 0
+	}
+	clean, n := redact.StrictText(cutText(*text, traceTextMost))
 	*text = clean
 	return n
 }
@@ -138,7 +153,7 @@ func traceList() Tool {
 		Description: "Returns summaries of the stored runs of automations or scripts: when a run started and " +
 			"finished, how it ended, the step it ended at, and its error and trigger with every quoted value " +
 			"replaced. Optionally for one automation or script; item_id is its id, not its entity." + localOnlyNote,
-		Tier: R0, LocalOnly: true,
+		Tier: R0, LocalOnly: true, Cleans: true,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints: []Endpoint{Command("trace/list")},
 		InputSchema: json.RawMessage(`{
@@ -209,6 +224,8 @@ func traceResult(raw map[string]json.RawMessage) (kept map[string]any, omitted i
 	kept = map[string]any{}
 	for key, value := range raw {
 		switch {
+		case string(value) == "null":
+			omitted++
 		case slices.Contains(traceFlags, key):
 			var b bool
 			if json.Unmarshal(value, &b) != nil {
@@ -227,13 +244,6 @@ func traceResult(raw map[string]json.RawMessage) (kept map[string]any, omitted i
 			default:
 				omitted++
 			}
-		case key == "delay":
-			var seconds float64
-			if json.Unmarshal(value, &seconds) != nil {
-				omitted++
-				continue
-			}
-			kept[key] = seconds
 		case key == "params":
 			// Of a call only which service it was: its data and target
 			// carry the values (helpers/script.py:1320-1323).
@@ -309,7 +319,7 @@ func rebuildTrace(raw map[string]json.RawMessage) (json.RawMessage, error) {
 				}
 			}
 			step := traceStep{Path: el.Path, Timestamp: el.Timestamp, Error: el.Error}
-			redactions += cleanTraceText(step.Error)
+			redactions += cleanTraceError(step.Error)
 			if c := el.ChildID; c != nil {
 				if (c.Domain == "automation" || c.Domain == "script") && itemIDShape.MatchString(c.ItemID) && runIDShape.MatchString(c.RunID) {
 					step.Child = c
@@ -346,11 +356,11 @@ func traceGet() Tool {
 		Title: "Read an automation or script trace",
 		Description: "Returns one stored run of an automation or script, as trace_list names it: how it ended, " +
 			"and its steps in order with the path each ran at, its error with every quoted value replaced, the " +
-			"run it started, and of its result only whether a condition held, the branch chosen, a delay, and " +
-			"which service a step called. The configuration, variables, states read and the data of calls are " +
+			"run it started, and of its result only whether a condition held, the branch chosen, and " +
+			"which service a step called; the trigger and whether a condition held can tell about any entity. The configuration, variables, states read and the data of calls are " +
 			"left out and counted in omitted; read the configuration with automation_get or script_get. At " +
 			"most 300 steps, then truncated is set." + localOnlyNote,
-		Tier: R0, LocalOnly: true,
+		Tier: R0, LocalOnly: true, Cleans: true,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints: []Endpoint{Command("trace/get")},
 		InputSchema: json.RawMessage(`{

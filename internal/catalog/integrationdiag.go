@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"slices"
 
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -17,7 +18,7 @@ import (
 // cleaned only by the key list it chose: Core's download view passes the
 // answer on as it is (components/diagnostics/__init__.py:222, :301 at core
 // 4bd327bcfb7) and calls no redaction itself; async_redact_data is the
-// integration's to call (components/diagnostics/util.py:29-55). No shape
+// integration's to call (components/diagnostics/util.py:29-56). No shape
 // is declared, so the integration's data cannot be rebuilt nor decided per
 // entity: it never leaves, and the tool returns Core's own part, rebuilt
 // from typed keys, with how many top-level keys of the data were withheld
@@ -37,7 +38,7 @@ var (
 )
 
 // systemInfoKept are the keys of Core's system info that leave
-// (helpers/system_info.py:54-120), with run_as_root, which the download
+// (helpers/system_info.py:54-118), with run_as_root, which the download
 // adds (components/diagnostics/__init__.py:204-206). The time zone is
 // left out: it says where the home is.
 var systemInfoKept = map[string]bool{
@@ -57,7 +58,7 @@ var manifestKept = map[string]bool{
 }
 
 // diagnosticsIssue is a repair issue of the integration as the download
-// holds it (helpers/issue_registry.py:81-100), without its data and its
+// holds it (helpers/issue_registry.py:81-106), without its data and its
 // placeholders.
 type diagnosticsIssue struct {
 	Domain            string  `json:"domain"`
@@ -70,6 +71,16 @@ type diagnosticsIssue struct {
 	IssueDomain       *string `json:"issue_domain,omitempty"`
 	Severity          *string `json:"severity,omitempty"`
 	TranslationKey    *string `json:"translation_key,omitempty"`
+}
+
+// diagnosticsHandlers is an integration that offers diagnostics, and for
+// what (components/diagnostics/__init__.py:130-139).
+type diagnosticsHandlers struct {
+	Domain   string `json:"domain"`
+	Handlers struct {
+		ConfigEntry bool `json:"config_entry"`
+		Device      bool `json:"device"`
+	} `json:"handlers"`
 }
 
 // diagnosticsList lists the integrations that offer diagnostics.
@@ -93,27 +104,16 @@ func diagnosticsList() Tool {
 				return nil, err
 			}
 			// components/diagnostics/__init__.py:123-141.
-			var answer []struct {
-				Domain   string `json:"domain"`
-				Handlers struct {
-					ConfigEntry bool `json:"config_entry"`
-					Device      bool `json:"device"`
-				} `json:"handlers"`
-			}
+			var answer []diagnosticsHandlers
 			if err := core.Call(ctx, "diagnostics/list", nil, &answer); err != nil {
 				return nil, fmt.Errorf("diagnostics/list: %w", err)
 			}
-			kept := answer[:0]
-			for _, a := range answer {
-				if domainShape.MatchString(a.Domain) {
-					kept = append(kept, a)
-				}
-			}
+			kept := slices.DeleteFunc(answer, func(a diagnosticsHandlers) bool { return !domainShape.MatchString(a.Domain) })
 			if kept == nil {
-				kept = answer[:0:0]
+				kept = []diagnosticsHandlers{}
 			}
 			return encodeResult(struct {
-				Integrations any `json:"integrations"` //nolint:revive // the typed list above
+				Integrations []diagnosticsHandlers `json:"integrations"`
 			}{kept})
 		},
 	}
@@ -200,9 +200,11 @@ func rebuildDiagnostics(raw map[string]json.RawMessage) (json.RawMessage, error)
 			return nil, fmt.Errorf("decode setup_times: %w", err)
 		}
 	}
-	for platform, phases := range setupTimes {
-		if platform != "null" && !domainShape.MatchString(platform) {
-			delete(setupTimes, platform)
+	// By the group of the setup: "null" for the integration, a config
+	// entry's id for an entry (config_entries.py:1013-1015).
+	for group, phases := range setupTimes {
+		if group != "null" && !entryIDShape.MatchString(group) {
+			delete(setupTimes, group)
 			omitted++
 			continue
 		}

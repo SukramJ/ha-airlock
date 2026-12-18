@@ -68,13 +68,13 @@ const secretTrace = `{
   "condition/0/entity_id/0":[{"path":"condition/0/entity_id/0","timestamp":"2026-12-18T08:00:00.3+00:00","result":{"result":true,"state":"sec-state","wanted_state":"sec-wanted"}}],
   "action/0":[{"path":"action/0","timestamp":"2026-12-18T08:00:00.4+00:00","child_id":{"domain":"script","item_id":"inner","run_id":"fedcba9876543210fedcba9876543210"},
    "result":{"params":{"domain":"notify","service":"x","service_data":{"message":"sec-data"},"target":{"entity_id":["notify.sec"]}},"running_script":false,"choice":"sec-choice","stop":"sec-stop","unknown":"sec-unknown"}}],
-  "action/1":[{"path":"action/1","timestamp":"2026-12-18T08:00:00.5+00:00","result":{"choice":2,"delay":1.5,"done":true},"template_errors":["sec-template"]}]
+  "action/1":[{"path":"action/1","timestamp":"2026-12-18T08:00:00.5+00:00","result":{"choice":2,"delay":1.5,"done":true,"timeout":null},"template_errors":["sec-template"]}]
  }
 }`
 
 // A trace leaves rebuilt from a closed list of keys, each of its type
 // (ADR 0035, T2): of the steps only the path, the time, the run started
-// and of the result whether a condition held, the branch, a delay and
+// and of the result whether a condition held, the branch and
 // which service was called. The configuration, the context, the
 // variables, a call's data and target, a state read and every key not
 // listed are left out and counted. The control: what is listed leaves.
@@ -105,16 +105,16 @@ func TestATraceLeavesOnlyItsDeclaredKeys(t *testing.T) {
 	}
 	// config, blueprint_inputs, context; changed_variables; entities;
 	// state, wanted_state; service_data, target, choice, stop, unknown;
-	// template_errors.
-	if got.Omitted != 13 {
-		t.Errorf("omitted %d, want 13: %s", got.Omitted, out)
+	// delay, a null timeout, template_errors.
+	if got.Omitted != 15 {
+		t.Errorf("omitted %d, want 15: %s", got.Omitted, out)
 	}
 	call, last := got.Steps[3], got.Steps[4]
 	if call.Path != "action/0" || !strings.Contains(string(call.Child), `"item_id":"inner"`) ||
 		!strings.Contains(out, `"params":{"domain":"notify","service":"x"}`) || call.Result["running_script"] != false {
 		t.Errorf("the call's step: %+v", call)
 	}
-	if last.Result["choice"] != float64(2) || last.Result["delay"] != 1.5 || last.Result["done"] != true {
+	if _, null := last.Result["timeout"]; last.Result["choice"] != float64(2) || last.Result["done"] != true || null || last.Result["delay"] != nil {
 		t.Errorf("the last step: %+v", last)
 	}
 	if got.Steps[1].Result["result"] != true {
@@ -124,17 +124,19 @@ func TestATraceLeavesOnlyItsDeclaredKeys(t *testing.T) {
 
 // A trace's error, its trigger and a step's error are free text that can
 // quote a value (helpers/validation_errors.py:299): each leaves through
-// the log redactor (ADR 0035, T3). The control: an entity id in the text
-// stays, as in a log line.
+// the log redactor (ADR 0035, T3); an error strictly, as it can state a
+// value unquoted, a text's tried password among them (text/strings.json:57-63).
+// The control: an entity id in the trigger stays, as in a log line.
 func TestATraceErrorLeavesAsLogText(t *testing.T) {
 	t.Parallel()
 	trace := `{"run_id":"0123456789abcdef0123456789abcdef","domain":"automation","item_id":"evening","state":"stopped",
 	 "script_execution":"error","timestamp":{"start":null,"finish":null},"last_step":"action/0",
 	 "error":"expected str for dictionary value @ data['note']. Got 'sec-one'",
 	 "trigger":"state of input_boolean.x",
-	 "trace":{"action/0":[{"path":"action/0","timestamp":"t","error":"Invalid value 'sec-two' for light.kitchen"}]}}`
+	 "trace":{"action/0":[{"path":"action/0","timestamp":"t","error":"Invalid value 'sec-two' for light.kitchen"}],
+	  "action/1":[{"path":"action/1","timestamp":"u","error":"Value sec-three for text.pw is too long"}]}}`
 	out, _ := runAnswered(t, "trace_get", runArgs, trace)
-	if strings.Contains(out, "sec-") || !strings.Contains(out, "input_boolean.x") {
+	if strings.Contains(out, "sec-") || !strings.Contains(out, `"trigger":"state of input_boolean.x"`) {
 		t.Fatalf("the trace: %s", out)
 	}
 }
