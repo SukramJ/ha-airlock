@@ -14,17 +14,17 @@ appended to; the history is in git.
   tools (the demo remote has no registry entry), the logbook floor
   live (no entry in the window), O1 live (no device with a lock and a
   `config` entity on the test instance); served tests pin them.
-- **Test instance left with:** App 0.91.1-dev, rules `454b1481…`, no
+- **Test instance left with:** App 0.91.2-dev (`homeassistant:
+  "2026.8.0"` accepted by the Supervisor), rules `454b1481…`, no
   `m34_*` object; demo number 500, text "Hello world", water heater
   45 °C (away mode off), vacuum returning to base. Clients of both
-  profiles approved for 0.91.1-dev (tokens in this session's
-  scratchpad, gone with it).
-- **Open, for the owner:** CodeQL alert 9 (`go/weak-sensitive-data-hashing`,
-  `internal/approval/approval.go:249`) since #320: a false positive.
-  Its "source" is the word "password" in `secretStop`'s message
-  (`internal/gate/gate.go`), and the SHA-256 is the approval's binding
-  of the arguments, no password store; a password text's call is
-  refused before a key is made. Dismissing it is the owner's call.
+  profiles were approved for 0.91.1-dev; after the update approve
+  them anew.
+- **CodeQL alert 9** (`go/weak-sensitive-data-hashing`,
+  `internal/approval/approval.go:249`, since #320) dismissed as a
+  false positive on the owner's choice (2026-12-18): its source is the
+  word "password" in `secretStop`'s message; the SHA-256 binds an
+  approval to the arguments and stores no password.
 - **Unverified notes kept:** `1e999` in a written scene; trace_list's
   free-text errors; a flow-style or upper-case key in a hand-written
   file; history recorded before a text's mode changed.
