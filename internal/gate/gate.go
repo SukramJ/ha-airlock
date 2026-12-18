@@ -1405,6 +1405,13 @@ func (g *Gate) decideActing(ctx context.Context, core catalog.Core, set []rules.
 // stands. In the state before, of an update or a deletion, the journal
 // would keep the code and the change's undo would write it back.
 func refuseCodes(kind catalog.Kind, plan *catalog.Change, entry *audit.Entry) *Outcome {
+	// A scene the editor captured keeps a text's state, for a text in
+	// password mode its password; its state before would stand on the
+	// page and in the journal (ADR 0033).
+	if kind == catalog.KindScene && holdsTextState(plan.Before) {
+		entry.Decision, entry.Result = "content_refused", "refused: the state before holds the state of a text that is not in text mode"
+		return &Outcome{Message: storedRefused}
+	}
 	if !kind.HoldsCodes() {
 		return nil
 	}
@@ -1418,6 +1425,36 @@ func refuseCodes(kind catalog.Kind, plan *catalog.Change, entry *audit.Entry) *O
 		return &Outcome{Message: storedRefused}
 	}
 	return nil
+}
+
+// holdsTextState says whether a scene's state holds an entry for a text
+// or a text helper that does not state the mode text: the editor captures
+// the entity's attributes beside its state, the mode among them, so an
+// entry without the mode text may hold a password. A state that cannot
+// be read holds one.
+func holdsTextState(state json.RawMessage) bool {
+	if len(state) == 0 {
+		return false
+	}
+	var scene struct {
+		Entities map[string]json.RawMessage `json:"entities"`
+	}
+	if json.Unmarshal(state, &scene) != nil {
+		return true
+	}
+	for id, raw := range scene.Entities {
+		domain, _, _ := strings.Cut(strings.ToLower(id), ".")
+		if domain != "text" && domain != "input_text" {
+			continue
+		}
+		var entry struct {
+			Mode string `json:"mode"`
+		}
+		if json.Unmarshal(raw, &entry) != nil || entry.Mode != "text" {
+			return true
+		}
+	}
+	return false
 }
 
 // holdsCode says whether a state holds a value under a key of

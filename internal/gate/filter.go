@@ -294,8 +294,9 @@ func withheld(err error) *refusal {
 	}
 }
 
-// whole returns a Whole list: as it came for a client of the local
-// profile, rebuilt for any other (ADR 0023, decision 3): each item from
+// whole returns a Whole list: for a client of the local profile as it
+// came but for the items about a text in password mode, or caused by one
+// (ADR 0033); rebuilt for any other (ADR 0023, decision 3): each item from
 // the keys its Rows keeps, and none whose subjects tell where someone is,
 // that Home Assistant's entity registry does not hold, or which is about
 // no entity. Then the list is cut to the call's limit, so that the flag

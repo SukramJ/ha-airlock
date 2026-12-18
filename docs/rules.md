@@ -322,7 +322,10 @@ under [What no rule opens](#what-no-rule-opens).
   lists it as missing, a scene read leaves it out, its history is
   refused (`secret_state`), the logbook leaves out its entries and those
   its change caused, a file read hides what a scene captured under its
-  id, and the page shows no state of it in a waiting call. A list that
+  id, and the page shows no state of it in a waiting call. A scene whose
+  stored state holds a text's state without the mode `text` is not
+  updated or deleted through ha-airlock, as the change journal would
+  keep it. A list that
   only names it, such as `entities_list`, still names it. Where the rules
   refuse anyway, the refusal is theirs.
 - An entity without a registry entry, such as a template switch or a

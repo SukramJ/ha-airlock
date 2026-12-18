@@ -189,3 +189,51 @@ func TestServedSceneReadLeavesOutAPasswordText(t *testing.T) {
 		t.Fatalf("scene_get: isError %t: %s", isError, text)
 	}
 }
+
+// A scene whose stored state holds a text's captured state that does not
+// state the mode text is not updated: its state before would stand on the
+// page and in the journal of changes (ADR 0033). The control: a scene
+// whose text states the mode text is, by the same call.
+func TestServedSceneUpdateKeepingNoPasswordInTheJournal(t *testing.T) {
+	t.Parallel()
+	for mode, refused := range map[string]bool{"password": true, "text": false} {
+		t.Run(mode, func(t *testing.T) {
+			t.Parallel()
+			r, accessToken := startSceneServer(t, map[string]string{
+				"s1": `{"id":"s1","name":"Evening","entities":{"light.allowed":"on","text.gone":{"state":"` + secret + `","mode":"` + mode + `"}}}`,
+			}, nil)
+			before, _ := r.storedScene("s1")
+			args := map[string]any{"entity_id": "scene.evening", "entities": map[string]any{"light.allowed": "off"}}
+			if !refused {
+				if text, isError := r.writeServed(t, accessToken, "scene_update", args); isError {
+					t.Fatalf("control: %s", text)
+				}
+				return
+			}
+			text, isError := r.callToolWith(t, accessToken, "scene_update", args)
+			decision, _, _ := r.lastRecord(t, "scene_update")
+			after, _ := r.storedScene("s1")
+			if !isError || decision != "content_refused" || len(r.approvals(t)) != 0 || after != before || r.journalled() {
+				t.Fatalf("isError %t, recorded %q: %s", isError, decision, text)
+			}
+		})
+	}
+}
+
+// What a scene captured of a text Home Assistant no longer holds, removed
+// or renamed, is hidden in a file read too: its mode cannot be read, and
+// it may have been a password (ADR 0033).
+func TestServedFileReadHidesWhatASceneCapturedOfARemovedText(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	secretHome(t, r)
+	scenes := "- id: '1'\n  name: Evening\n  entities:\n    input_text.gone:\n      state: " + secret + "\n    text.name:\n      state: Ada\n"
+	if err := os.WriteFile(filepath.Join(r.haConfigDir, "scenes.yaml"), []byte(scenes), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	r.setRules(t, readEverything, readFiles)
+	text, isError := r.callToolWith(t, r.authorize(t, rules.ProfileLocal), "config_file_read", map[string]any{"path": "scenes.yaml"})
+	if isError || strings.Contains(text, secret) || !strings.Contains(text, "state: Ada") {
+		t.Fatalf("read: isError %t: %s", isError, text)
+	}
+}
