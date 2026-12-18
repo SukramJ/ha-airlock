@@ -45,7 +45,8 @@ All notable changes to ha-airlock are recorded here. The format follows
   without the mode `text` is not changed, as the journal would keep it. A
   list whose entries are not one entity each must declare its rows to run
   at all, for the local profile too. The App now needs Home Assistant
-  2026.10.0 or newer, which states a text helper's mode in its registry.
+  2026.8.0 or newer, which states a text helper's mode in its registry
+  (0.91.2-dev corrects the 2026.10.0 that 0.91.0-dev named).
 
 - The lock minimum guards a lock's and an alarm panel's settings and
   secret texts (ADR 0033, 0.89.0-dev). An entity of the category
