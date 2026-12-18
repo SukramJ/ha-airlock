@@ -241,7 +241,7 @@ to 82.
   input_datetime 1, timer 14, counter 0, vacuum 1, water_heater 0,
   remote 2; no text in password mode; 18 devices hold a guarded entity,
   with 35 `config` entities beside: a door lock's auto-relock switch and
-  nine permission switches, eleven wall thermostats' mode selects (each
+  eight permission switches, eleven wall thermostats' mode selects (each
   thermostat has a `lock` entity, its child lock) and fifteen `update`
   entities. The owner chose O1 (b) and O2 (c) on 2026-12-18.
 

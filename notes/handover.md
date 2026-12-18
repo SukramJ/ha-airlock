@@ -3,6 +3,34 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-18: ADR 0033, the new domains: slice closed
+
+- **Done:** PR 1 #318 (lock minimum: a guarded device's `config`
+  entities, a password text), PR 2 #319 (24 control tools, 0.90.0-dev),
+  PR 2b #320 (a password is read by no client, 0.91.0-dev, Core
+  2026.8.0 required; 0.91.2-dev corrects the 2026.10.0 of 0.91.0-dev), PR 3 #321 (T24 removed, scenes and scripts of
+  the new domains, 0.91.1-dev), PR 4 (ADR 0033 with *Measured*, index).
+  Every case of plan §6 measured as planned; not measured: the remote
+  tools (the demo remote has no registry entry), the logbook floor
+  live (no entry in the window), O1 live (no device with a lock and a
+  `config` entity on the test instance); served tests pin them.
+- **Test instance left with:** App 0.91.1-dev, rules `454b1481…`, no
+  `m34_*` object; demo number 500, text "Hello world", water heater
+  45 °C (away mode off), vacuum returning to base. Clients of both
+  profiles approved for 0.91.1-dev (tokens in this session's
+  scratchpad, gone with it).
+- **Open, for the owner:** CodeQL alert 9 (`go/weak-sensitive-data-hashing`,
+  `internal/approval/approval.go:249`) since #320: a false positive.
+  Its "source" is the word "password" in `secretStop`'s message
+  (`internal/gate/gate.go`), and the SHA-256 is the approval's binding
+  of the arguments, no password store; a password text's call is
+  refused before a key is made. Dismissing it is the owner's call.
+- **Unverified notes kept:** `1e999` in a written scene; trace_list's
+  free-text errors; a flow-style or upper-case key in a hand-written
+  file; history recorded before a text's mode changed.
+- **Next:** a breadth slice to plan with Fable (open candidates in
+  `notes/decisions.md` and ADR 0033 *Consequences*). Fresh session.
+
 ## 2026-12-17: ADR 0032, PR 4: slice closed
 
 - **Done:** ADR 0032 written with its index entry; the measurement of
