@@ -396,6 +396,10 @@ under [What no rule opens](#what-no-rule-opens).
   For a local client it is decided as every diagnosis, by a rule over
   *everything* that allows `diagnose`, which the first rule set has. An
   App is selected by such a rule only.
+- The host's hardware and network adapters (`hardware_info`,
+  `network_info`) for a client of the remote profile, whatever a rule
+  says: they describe the home's installation. Neither returns a serial
+  number or an address.
 - The log of ha-airlock's own App, by its slug in any case or as `self`,
   whatever a rule says (`own_app`): Home Assistant would serve it.
 - The history or statistics of an entity that Home Assistant's entity
