@@ -3,6 +3,39 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-18: ADR 0034, light values and the last one-value controls: slice closed
+
+- **Done:** PR 1 #324 (light brightness, colour temperature, colour,
+  effect; a group refused; 0.92.0-dev), PR 2 #325 (mute, shuffle,
+  repeat; 0.93.0-dev), PR 3 #326 (sound mode in tool, script and scene,
+  answered from `sound_mode_list`; 0.94.0-dev), PR 4 #327 (button,
+  siren, lawn mower; O1: a button on a guarded device under the lock
+  minimum, the owner's choice; 0.95.0-dev), PR 5 (ADR 0034 with
+  *Measured*, index). Step 0 on the owner's instance (GET only,
+  `.measure/m35`, untracked): 14 lights whose state names members, no player with a sound
+  mode list, at least 7 buttons beside a guarded entity (a car's engine
+  start/stop beside its door lock).
+- **Not measured live** (served tests pin them): a brightness on an
+  `onoff` light (a switch shown as a light is refused as forwarding),
+  the player tools and a listed sound mode (demo players unregistered),
+  the sirens (demo unregistered; the instance's other sirens are
+  openccu devices, not touched).
+- **Test instance left with:** App 0.95.0-dev, rules `454b1481…`, no
+  `m35_*` object, the switch_as_x entry removed, `light.bed_light` off,
+  `lawn_mower.my_lawn_mower` returning. Clients `m35-local` and
+  `m35-remote` approved on 0.95.0-dev (tokens in this session's
+  scratchpad, gone with it): approve anew. The App is updated there by
+  `.measure/ws supervisor/api` `/store/reload`, then
+  `/store/addons/816cd011_ha_airlock/update` (`timeout: null`).
+- **Open, recorded in `notes/decisions.md`:** no served test runs a
+  script (`script_turn_on`) over a guarded setting or button; a
+  malformed `sound_mode_list` makes a player's lists unread for runs
+  and writes; `lawn_mower.stop` waits for a Core minimum of 2026.10.0;
+  the unverified notes of ADR 0033's hand-over (`1e999`, trace_list,
+  flow-style keys, history before a mode change) stay.
+- **Next:** a slice to plan with Fable (candidates: the run-path guard
+  above, ADR 0034 *Consequences*, `notes/decisions.md`). Fresh session.
+
 ## 2026-12-18: ADR 0033, the new domains: slice closed
 
 - **Done:** PR 1 #318 (lock minimum: a guarded device's `config`
