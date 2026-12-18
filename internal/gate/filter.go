@@ -112,7 +112,7 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 				// nothing could be left out.
 				d = rules.Unfiltered(set, caller, tool.Class)
 			default:
-				d = itemDecision(set, caller, tool.Class, target, shape.Registered)
+				d = itemDecision(set, caller, tool.Class, target, shape.Registered, shape.States)
 			}
 		}
 		for _, id := range d.Deciding {
@@ -294,8 +294,9 @@ func withheld(err error) *refusal {
 	}
 }
 
-// whole returns a Whole list: as it came for a client of the local
-// profile, rebuilt for any other (ADR 0023, decision 3): each item from
+// whole returns a Whole list: for a client of the local profile as it
+// came but for the items about a text in password mode, or caused by one
+// (ADR 0033); rebuilt for any other (ADR 0023, decision 3): each item from
 // the keys its Rows keeps, and none whose subjects tell where someone is,
 // that Home Assistant's entity registry does not hold, or which is about
 // no entity. Then the list is cut to the call's limit, so that the flag
@@ -312,13 +313,10 @@ func (g *Gate) whole(ctx context.Context, shape catalog.Shape, caller rules.Call
 		return filtered{}, withheld(err)
 	}
 	out := filtered{}
-	if caller.Profile != rules.ProfileLocal {
-		var err error
-		if items, out.omitted, err = g.rows(ctx, shape, items); err != nil {
-			return filtered{}, err
-		}
-	}
 	var err error
+	if items, out.omitted, err = g.rows(ctx, shape, items, caller.Profile != rules.ProfileLocal); err != nil {
+		return filtered{}, err
+	}
 	if shape.Limit.Arg != "" {
 		cut := len(items) > limit
 		if cut {
@@ -337,10 +335,21 @@ func (g *Gate) whole(ctx context.Context, shape catalog.Shape, caller rules.Call
 	return out, nil
 }
 
-// rows rebuilds the items of a Whole list for a client of the remote
-// profile and counts those it left out; whole says which.
-func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string]json.RawMessage) (kept []map[string]json.RawMessage, omitted int, err error) {
+// rows reads the items of a Whole list by their subjects and counts those
+// it left out. For every profile it leaves out an item about a text in
+// password mode, or caused by one, whose state is the secret (ADR 0033);
+// the other items of a client of the local profile come as they came. For
+// a client of the remote profile it rebuilds every item from what Rows
+// keeps, and leaves out one without a subject, one that tells where
+// someone is and one of an entity the registry does not hold.
+func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string]json.RawMessage, remote bool) (kept []map[string]json.RawMessage, omitted int, err error) {
 	if shape.Rows == nil || len(shape.Rows.Subjects) == 0 {
+		if !remote {
+			return nil, 0, &refusal{
+				decision: "undeclared_subjects", reason: "refused: the list does not declare whose state its items carry",
+				message: "the tool does not declare what it is about",
+			}
+		}
 		return nil, 0, &refusal{
 			decision: "remote_profile", reason: "refused: the list does not declare what of an item a remote client is given",
 			message: "this list is open to a client of the local profile only",
@@ -370,7 +379,7 @@ func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string
 	}
 	kept = []map[string]json.RawMessage{}
 	for i, item := range items {
-		leaveOut := subjectsOf[i][0] == ""
+		leaveOut := remote && subjectsOf[i][0] == ""
 		for _, id := range subjectsOf[i] {
 			if leaveOut || id == "" {
 				continue
@@ -382,10 +391,14 @@ func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string
 			// An entity the registry does not hold has no platform to
 			// read: a proximity sensor whose entry was removed, which the
 			// recorder still serves, would not be told apart.
-			leaveOut = presence(t) || !t.InRegistry
+			leaveOut = secretState(t) || remote && (presence(t) || !t.InRegistry)
 		}
 		if leaveOut {
 			omitted++
+			continue
+		}
+		if !remote {
+			kept = append(kept, item)
 			continue
 		}
 		rebuilt := map[string]json.RawMessage{}

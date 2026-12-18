@@ -152,7 +152,7 @@ func statesGet() Tool {
 			"change. Entities that have no state are listed as missing.",
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
-		Result:    Shape{Items: "states", ID: "entity_id", Absent: "missing"},
+		Result:    Shape{Items: "states", ID: "entity_id", Absent: "missing", States: true},
 		Endpoints: []Endpoint{Command("get_states")},
 		InputSchema: json.RawMessage(`{
   "type": "object",

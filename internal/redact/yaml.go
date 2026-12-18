@@ -60,6 +60,13 @@ type hiding struct {
 // left: an owner's file can hold a credential under any key, in a URL or
 // in free text.
 func YAML(text string) (clean string, redactions int) {
+	return YAMLHiding(text, nil)
+}
+
+// YAMLHiding is YAML that also hides the value and the block beneath
+// every key secret holds: an entity id whose state may be a secret, under
+// which a scene keeps what it captured. A nil secret hides nothing more.
+func YAMLHiding(text string, secret func(key string) bool) (clean string, redactions int) {
 	lines := strings.Split(text, "\n")
 	count := 0
 	h := hiding{block: -1}
@@ -92,7 +99,7 @@ func YAML(text string) (clean string, redactions int) {
 			continue
 		}
 		m := yamlKey.FindStringSubmatchIndex(line)
-		if len(m) < 8 || !fileSensitive(unquote(line[m[4]:m[5]])) {
+		if len(m) < 8 || !hidden(unquote(line[m[4]:m[5]]), secret) {
 			lines[i] = flowValues(line, &count)
 			h.depth = openFlow(line)
 			continue
@@ -117,6 +124,12 @@ func YAML(text string) (clean string, redactions int) {
 		}
 	}
 	return strings.Join(lines, "\n"), count
+}
+
+// hidden says whether the value under key is hidden: a sensitive key, or
+// one secret holds.
+func hidden(key string, secret func(string) bool) bool {
+	return fileSensitive(key) || secret != nil && secret(key)
 }
 
 // carry reads a hidden value's text and returns the quote and the bracket

@@ -318,6 +318,10 @@ type Shape struct {
 	// registry. One that has no entry by the time it is decided was
 	// removed in between, and is left out.
 	Registered bool
+	// States says each item carries its subject's state: an item of a
+	// text in password mode, whose state is the secret, is left out for
+	// every profile (ADR 0033).
+	States bool
 	// Fields are the result's other keys, of any value, that are passed
 	// through: what a named read says of its subject beside the items.
 	Fields []string
@@ -577,7 +581,8 @@ const (
 	AbsentNote   = "An entity they do not allow is listed as missing, like one that does not exist."
 	WholeNote    = "It runs only where the owner's rules allow reading every entity, because its entries cannot be " +
 		"told apart by entity."
-	RowsNote = "For a client of the remote profile each entry is rebuilt to the time, the entity, its state and " +
+	RowsNote = "An entry about a text in password mode, or caused by one, is left out for every client. " +
+		"For a client of the remote profile each entry is rebuilt to the time, the entity, its state and " +
 		"what caused it, without free text; an entry about no entity, or one that tells where someone is, " +
 		"is left out."
 )

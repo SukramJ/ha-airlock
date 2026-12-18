@@ -59,6 +59,13 @@ func TestOpenedSaysWhatTheGateDecidesNow(t *testing.T) {
 			now:  gate.Held{Target: light, OwnApp: true},
 			want: map[rules.Class]rules.Effect{},
 		},
+		// A text in password mode is read by no one (ADR 0033): out of it,
+		// its read opens, and its control no longer asks.
+		"text out of password mode": {
+			before: &gate.Held{Target: rules.Target{Kind: rules.TargetEntity, ID: "text.vault", InRegistry: true, Password: true}},
+			now:    gate.Held{Target: rules.Target{Kind: rules.TargetEntity, ID: "text.vault", InRegistry: true}},
+			want:   map[rules.Class]rules.Effect{rules.Read: rules.Allow, rules.Control: rules.Allow},
+		},
 		"lock minimum": {
 			now:  gate.Held{Target: lock},
 			want: map[rules.Class]rules.Effect{rules.Control: rules.Ask, rules.Configure("entity"): rules.Ask},

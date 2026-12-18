@@ -314,3 +314,28 @@ func TestAWaitingAppIsListedAsAnAppWithoutAState(t *testing.T) {
 		t.Fatalf("states were read %d times for a call that names only an App", core.calls)
 	}
 }
+
+// A waiting call that names a text in password mode, such as a scene that
+// sets it, shows no state of it: its state is the password (ADR 0033).
+// The control: a text in text mode beside it shows its state.
+func TestWaitingCallShowsNoStateOfAPasswordText(t *testing.T) {
+	t.Parallel()
+	core := &countingCore{states: `[{"entity_id":"text.vault","state":"hunter2","attributes":{"mode":"password"}},` +
+		`{"entity_id":"input_text.note","state":"Ada","attributes":{"mode":"text"}}]`}
+	f := newFixtureOn(t, rulestore.View{}, false, core)
+	created := time.Now()
+	f.waiting.list = []approval.Request{{
+		ID: "a1", Key: "k", Client: "c", Tool: "scene_turn_on", Sentence: phrase.Sentence{Form: phrase.Activate, Object: "scene.evening"},
+		Arguments: json.RawMessage(`{"entity_id":"scene.evening"}`),
+		Entities:  []approval.Entity{{ID: "text.vault"}, {ID: "input_text.note"}},
+		CreatedAt: created, Expires: created.Add(approval.WaitFor),
+	}}
+	got := f.approvals(t)
+	if len(got) != 1 || len(got[0].Entities) != 2 || got[0].Entities[0].State != "[redacted]" || got[0].Entities[1].State != "Ada" {
+		t.Fatalf("listed %+v", got)
+	}
+	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/approvals", "", nil)
+	if strings.Contains(string(data), "hunter2") {
+		t.Fatalf("the list shows the password: %s", data)
+	}
+}

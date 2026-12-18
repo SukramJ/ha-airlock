@@ -66,7 +66,7 @@ func ClassesOf(domain string) []rules.Class {
 // comparison both ask it, so that both show what the gate does.
 func DecideClass(set []rules.Rule, caller rules.Caller, class rules.Class, app string, reg Registry, t rules.Target) Verdict {
 	if class == rules.Read {
-		return DecideItem(set, caller, class, t, false)
+		return DecideItem(set, caller, class, t, false, true)
 	}
 	return DecideEntity(set, caller, class, app, reg, t.ID, func(string) (rules.Target, *rules.Target, error) {
 		return t, nil, nil

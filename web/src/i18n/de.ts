@@ -536,6 +536,7 @@ export const de: Record<keyof typeof en, string> = {
   "stop.content_unchecked": "ha-airlock kann nicht lesen, was diese Konfiguration tun würde",
   "stop.never_service": "es ruft einen Dienst auf, den ha-airlock nie aufruft, was auch immer die Regeln sagen",
   "stop.content_refused": "die Konfiguration enthält etwas, das ha-airlock nicht schreibt",
+  "stop.secret_state": "die Entität ist ein Text im Passwortmodus: ihren Zustand, das Passwort, liest keine Anwendung",
   "stop.lock_minimum": "die Konfiguration nennt ein Schloss, eine Alarmanlage, ein Garagen-, Tür- oder Tor-Cover, ein Gasventil, eine Einstellung eines Geräts, das eines davon hat, oder einen Text im Passwortmodus",
   "stop.unsupported": "die Entität nennt die Funktion nicht, die der Dienst braucht, Home Assistant würde ihn ablehnen",
   "stop.unknown_entity": "die Konfiguration nennt eine Entität, die Home Assistant nicht kennt",
