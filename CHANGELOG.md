@@ -13,8 +13,9 @@ All notable changes to ha-airlock are recorded here. The format follows
   hardware platforms state, without a serial number and with a link's
   site only; the network adapters with their flags and how many IPv4
   and IPv6 addresses each holds, never an address. Open to the local
-  profile only. The Supervisor's resolution centre reaches you through
-  `repairs_list_issues`, as Core files its issues as repairs.
+  profile only. Of the Supervisor's resolution centre, what Core files as
+  a repair reaches you through `repairs_list_issues`; its suggestions
+  and other issues do not.
 - `trace_get`, `diagnostics_list` and `diagnostics_get` (ADR 0035,
   0.96.0-dev). `trace_get` returns one run of an automation or script,
   rebuilt: its steps' paths and times, the run each started, whether a
