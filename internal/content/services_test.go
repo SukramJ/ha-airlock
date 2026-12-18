@@ -51,7 +51,18 @@ var toolServices = map[string]string{
 	"alarm_control_panel.alarm_disarm": ``, "alarm_control_panel.alarm_arm_home": ``,
 	"alarm_control_panel.alarm_arm_away": ``, "alarm_control_panel.alarm_arm_night": ``,
 	"alarm_control_panel.alarm_arm_vacation": ``,
-	"media_player.turn_on":                   ``, "media_player.turn_off": ``,
+	"number.set_value":                       `{"value":-0.5}`, "select.select_option": `{"option":"Eco"}`,
+	"text.set_value": `{"value":"Hello"}`, "input_text.set_value": `{"value":""}`,
+	"input_datetime.set_datetime": `{"date":"2026-12-20"}`,
+	"timer.start":                 `{"duration":"0:05:00"}`, "timer.pause": ``, "timer.cancel": ``, "timer.finish": ``,
+	"counter.set_value": `{"value":7}`,
+	"vacuum.start":      ``, "vacuum.pause": ``, "vacuum.stop": ``, "vacuum.return_to_base": ``,
+	"vacuum.locate": ``, "vacuum.clean_spot": ``, "vacuum.set_fan_speed": `{"fan_speed":"max"}`,
+	"water_heater.turn_on": ``, "water_heater.turn_off": ``,
+	"water_heater.set_operation_mode": `{"operation_mode":"eco"}`,
+	"water_heater.set_temperature":    `{"temperature":55}`, "water_heater.set_away_mode": `{"away_mode":true}`,
+	"remote.turn_on": ``, "remote.turn_off": ``,
+	"media_player.turn_on": ``, "media_player.turn_off": ``,
 	"media_player.media_play": ``, "media_player.media_pause": ``, "media_player.media_stop": ``,
 	"media_player.media_next_track": ``, "media_player.media_previous_track": ``,
 	"media_player.volume_set": `{"volume_level":0.4}`,
@@ -73,7 +84,7 @@ func TestScriptCheckKnowsEveryServiceOfTheTableWithItsField(t *testing.T) {
 	t.Parallel()
 	want := slices.Sorted(slices.Values(append(slices.Collect(maps.Keys(toolServices)), "media_player.select_source")))
 	if got := slices.Sorted(maps.Keys(content.KnownServices())); !slices.Equal(got, want) {
-		t.Errorf("the check knows %v, want the 59 services the control tools call", got)
+		t.Errorf("the check knows %v, want the 83 services the control tools call", got)
 	}
 	for service, data := range toolServices {
 		step, entity := call(service, data)
@@ -125,6 +136,16 @@ func TestScriptCheckTakesNoDataAServiceIsNotKnownWith(t *testing.T) {
 		{"a code on a cover", "cover.open_cover", `{"code":"1234"}`, `sequence[0].data["code"]`},
 		{"a source", "media_player.select_source", `{"source":"TV"}`, "sequence[0].action"},
 		{"a toggle", "fan.toggle", ``, "sequence[0].action"},
+		{"a counter's fraction", "counter.set_value", `{"value":5.7}`, `sequence[0].data["value"]`},
+		{"a duration in seconds", "timer.start", `{"duration":300}`, `sequence[0].data["duration"]`},
+		{"a duration as a mapping", "timer.start", `{"duration":{"minutes":5}}`, `sequence[0].data["duration"]`},
+		{"a signed duration", "timer.start", `{"duration":"-0:05:00"}`, `sequence[0].data["duration"]`},
+		{"a date that is not one", "input_datetime.set_datetime", `{"date":"2026-02-30"}`, `sequence[0].data["date"]`},
+		{"a time under the key of a date", "input_datetime.set_datetime", `{"date":"08:30:00"}`, `sequence[0].data["date"]`},
+		{"a timestamp", "input_datetime.set_datetime", `{"timestamp":1766000000}`, `sequence[0].data["timestamp"]`},
+		{"an away mode as a word", "water_heater.set_away_mode", `{"away_mode":"on"}`, `sequence[0].data["away_mode"]`},
+		{"a command to a remote", "remote.send_command", `{"command":"power"}`, "sequence[0].action"},
+		{"a fan speed as a number", "vacuum.set_fan_speed", `{"fan_speed":2}`, `sequence[0].data["fan_speed"]`},
 		{"a trigger of the panel", "alarm_control_panel.alarm_trigger", ``, "sequence[0].action"},
 	}
 	for _, tc := range cases {

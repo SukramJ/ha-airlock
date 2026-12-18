@@ -1,8 +1,9 @@
 # Letting an application switch something
 
 ha-airlock can turn lights, switches and toggle helpers on and off, and
-set the values of number, dropdown, button and counter helpers, for an
-application you approved. Nothing is switched until one of your rules
+set the values of number, dropdown, button and counter helpers, and
+control the other devices listed below, for an application you
+approved. Nothing is switched until one of your rules
 (`docs/rules.md`) allows the class `control` for the entity; with the
 effect `ask`, you approve every single call.
 
@@ -81,7 +82,33 @@ What can be controlled:
   exponent); Home Assistant refuses a value outside the helper's range;
 - `input_select`: `select_option`, with one of the helper's options as
   letters, digits and common punctuation, without quotation marks;
-- `input_button`: `press`; `counter`: `increment`, `decrement`, `reset`;
+- `input_button`: `press`; `counter`: `increment`, `decrement`, `reset`,
+  and `set_value` with a whole number written with digits only;
+- `number`: `set_value`, with a plain decimal, as for a number helper;
+  `select`: `select_option`, with one of the entity's options;
+- `text` and `input_text`: `set_value`, with a text of letters, digits
+  and common punctuation, without quotation marks, or empty, which you
+  are shown as clearing it. A text in password mode is never set: the
+  call is refused before you are asked, and a client of the remote
+  profile never controls it. Where a text is outside its length or
+  pattern, Home Assistant refuses it for a `text` and keeps the old
+  value of an `input_text` without an error;
+- `input_datetime`: `set_datetime`, with a date such as `2026-12-20`, a
+  time such as `08:30:00`, or both such as `2026-12-20 08:30:00`: the
+  form the helper holds, read at every call. A value of another form is
+  refused before you are asked: Home Assistant would set only the part
+  the helper holds, without an error, or refuse the call;
+- `timer`: `start`, with a duration such as `0:05:00` or without one,
+  which resumes a paused timer, runs an idle one for its configured
+  duration and starts a running one again; `pause`, `cancel`, and `finish`, which ends it as if it had
+  run out;
+- `vacuum`: `start`, `pause`, `stop`, `return_to_base`, `locate`,
+  `clean_spot`, and `set_fan_speed` with a speed as the vacuum lists it;
+- `water_heater`: `turn_on`, `turn_off`, `set_operation_mode` with a
+  mode as the heater lists it, `set_temperature` in the unit of Home
+  Assistant's unit system (Home Assistant checks no range for a water
+  heater), and `set_away_mode` with `true` or `false`;
+- `remote`: `turn_on` and `turn_off`; no command is sent;
 - `cover` and `valve`: open, close, stop, and set a position from 0 to
   100 (how far it is open); a cover's tilt: open, close, and set a tilt
   position from 0 to 100;
@@ -125,7 +152,8 @@ another entity, an area or a device is refused before it leaves
 ha-airlock. An entity without a registry entry (written in YAML without a
 `unique_id`) is not controlled at all. There is no tool that triggers an
 alarm or arms it in a custom mode, none that plays a media item or groups
-players, and none for free text. The full list is in
+players, none that sends a command to a remote or a vacuum, and none
+for a text in password mode. The full list is in
 `docs/tools.md`.
 
 ## Without asking each time

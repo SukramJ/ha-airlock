@@ -250,7 +250,7 @@ func TestScriptCheckReadsServiceCallsByADR0008(t *testing.T) {
 		{"a restart", `{"action":"homeassistant.restart"}`, "sequence[0].action"},
 		{"a reload", `{"service":"homeassistant.reload_all"}`, "sequence[0].service"},
 		{"a service not on the table", `{"action":"light.toggle","entity_id":"light.a"}`, "sequence[0].action"},
-		{"a service of an unknown integration", `{"action":"vacuum.start","entity_id":"vacuum.a"}`, "sequence[0].action"},
+		{"a service of an unknown integration", `{"action":"vacuum.send_command","entity_id":"vacuum.a","data":{"command":"x"}}`, "sequence[0].action"},
 		{"no target", `{"action":"light.turn_on"}`, "sequence[0]"},
 		{"a target without entities", `{"action":"light.turn_on","target":{}}`, "sequence[0]"},
 		{"an empty list of targets", `{"action":"light.turn_on","entity_id":[]}`, "sequence[0].entity_id"},

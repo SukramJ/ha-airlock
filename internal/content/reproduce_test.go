@@ -33,6 +33,12 @@ func flatTable() []string {
 			if row.value.decimal {
 				line += " decimal"
 			}
+			if row.value.digits {
+				line += " digits"
+			}
+			if row.value.moment {
+				line += " by its form"
+			}
 			out = append(out, line)
 		}
 		for name, a := range row.attributes {
@@ -42,6 +48,12 @@ func flatTable() []string {
 			}
 			if a.answered {
 				line += " answered"
+			}
+			if a.onOff {
+				line += " on/off"
+			}
+			if a.unbounded {
+				line += " unbounded"
 			}
 			out = append(out, line)
 		}
@@ -100,7 +112,7 @@ var coreReproduce = []string{
 	"climate state heat -> climate.set_hvac_mode",
 	"climate state heat_cool -> climate.set_hvac_mode",
 	"climate state off -> climate.set_hvac_mode",
-	"counter every state -> counter.set_value value",
+	"counter every state -> counter.set_value value digits",
 	"cover .current_position -> cover.set_cover_position position null skips instead cover.open_cover cover.close_cover",
 	"cover .current_tilt_position -> cover.set_cover_tilt_position tilt_position null skips instead cover.open_cover_tilt cover.close_cover_tilt",
 	"cover state closed -> cover.close_cover cover.set_cover_position cover.close_cover_tilt cover.set_cover_tilt_position",
@@ -120,7 +132,7 @@ var coreReproduce = []string{
 	"humidifier state on -> humidifier.turn_on",
 	"input_boolean state off -> input_boolean.turn_off",
 	"input_boolean state on -> input_boolean.turn_on",
-	"input_datetime every state -> input_datetime.set_datetime datetime",
+	"input_datetime every state -> input_datetime.set_datetime datetime by its form",
 	"input_number every state -> input_number.set_value value decimal",
 	"input_select .options -> input_select.set_options options null calls answered",
 	"input_select every state -> input_select.select_option option",
@@ -153,7 +165,7 @@ var coreReproduce = []string{
 	"media_player state on -> media_player.turn_on",
 	"media_player state paused -> media_player.turn_on media_player.media_pause",
 	"media_player state playing -> media_player.turn_on media_player.media_play",
-	"number every state -> number.set_value value",
+	"number every state -> number.set_value value decimal",
 	"remote state off -> remote.turn_off",
 	"remote state on -> remote.turn_on",
 	"select every state -> select.select_option option",
@@ -170,8 +182,8 @@ var coreReproduce = []string{
 	"vacuum state idle -> vacuum.stop",
 	"vacuum state paused -> vacuum.pause",
 	"vacuum state returning -> vacuum.return_to_base",
-	"water_heater .away_mode -> water_heater.set_away_mode away_mode null skips",
-	"water_heater .temperature -> water_heater.set_temperature temperature null skips",
+	"water_heater .away_mode -> water_heater.set_away_mode away_mode null skips on/off",
+	"water_heater .temperature -> water_heater.set_temperature temperature null skips unbounded",
 	"water_heater state eco -> water_heater.set_operation_mode",
 	"water_heater state electric -> water_heater.set_operation_mode",
 	"water_heater state gas -> water_heater.set_operation_mode",

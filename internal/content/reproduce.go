@@ -57,6 +57,19 @@ type reproduceAttribute struct {
 	// state instead of deciding by knownServices: a dropdown helper's
 	// options (ADR 0032, T13).
 	answered bool
+	// onOff reads the attribute as Home Assistant's state writes it, the
+	// text on or off, as the tool's true or false, and nothing else Core's
+	// cv.boolean would take: a water heater's away mode
+	// (components/water_heater/entity.py:167-171 @4bd327bcfb7; ADR 0033,
+	// N12).
+	onOff bool
+	// unbounded marks an attribute whose service Core neither bounds nor
+	// keeps to a number: a water heater's temperature is Coerce(float),
+	// which takes the text "nan", with no range
+	// (components/water_heater/services.py:30-35 @4bd327bcfb7), passed on
+	// as the scene holds it (reproduce_state.py:83-100). A run reads the
+	// scene's file for it, so that its form is the tool's.
+	unbounded bool
 }
 
 // stateAsValue is a state Core passes as the value of a service's key,
@@ -66,6 +79,16 @@ type stateAsValue struct {
 	// decimal accepts only a state of decimalState's form: the tool's
 	// value is a JSON number, and Core parses the state with float().
 	decimal bool
+	// digits accepts only a state of plain digits, which Core's isdigit()
+	// takes and the tool's whole number sends (ADR 0033, N12).
+	digits bool
+	// moment accepts only a state of one of a date and time helper's three
+	// forms, read as the key of its form. Core picks the key by the live
+	// helper's kind and calls only where the state parses as that kind
+	// (components/input_datetime/reproduce_state.py:52-84 @4bd327bcfb7);
+	// either way the call is set_datetime with a key the tool sends, an
+	// equivalence stated here (ADR 0033, N12).
+	moment bool
 	// unparsed are states Core's own parse of the state refuses before
 	// any call, so that they call nothing: Home Assistant's two states of
 	// an entity without a value, which the scene editor captures as they
@@ -85,6 +108,57 @@ var noValue = []string{"unknown", "unavailable"}
 // decimalState is a plain decimal number, what a JSON number of the tool
 // writes as text without an exponent.
 var decimalState = regexp.MustCompile(`^-?\d+(\.\d+)?$`)
+
+// check refuses a state that is the value in a form the tool does not
+// send it in, or under a key no tool sends.
+func (v *stateAsValue) check(state, statePlace string) *Refusal {
+	key := v.key
+	if v.moment {
+		of := momentKind(state)
+		if of == 0 {
+			return &Refusal{Place: statePlace, Reason: "the state is a date such as 2026-12-20, a time such as 08:30:00 or both, as the control tool sends its value"}
+		}
+		key = momentKeys[of]
+	}
+	if r := knownKey(statePlace, v.service, key, "this state"); r != nil {
+		return r
+	}
+	if v.decimal && !decimalState.MatchString(state) {
+		return &Refusal{Place: statePlace, Reason: "the state is a plain decimal number, as the control tool sends its value"}
+	}
+	if v.digits && !digitState.MatchString(state) {
+		return &Refusal{Place: statePlace, Reason: "the state is a whole number of plain digits, as the control tool sends its value"}
+	}
+	return nil
+}
+
+// onOrOff refuses a value other than on or off, as Home Assistant states
+// it, and true or false, as the tool sends it.
+func onOrOff(at string, value json.RawMessage) *Refusal {
+	var text string
+	if k := string(value); k != "true" && k != "false" && (json.Unmarshal(value, &text) != nil || text != "on" && text != "off") {
+		return &Refusal{Place: at, Reason: "the value is on or off, as Home Assistant states it, or true or false, as the control tool sends it"}
+	}
+	return nil
+}
+
+// digitState is a state Core's isdigit() takes and the tool can send.
+var digitState = regexp.MustCompile(`^\d{1,9}$`)
+
+// momentKind is the kind of a date and time helper's value a state is,
+// by its form; 0 for none.
+func momentKind(state string) valueKind {
+	for _, of := range []valueKind{dateValue, timeValue, datetimeValue} {
+		raw, _ := json.Marshal(state)
+		if momentOf(of, raw) {
+			return of
+		}
+	}
+	return 0
+}
+
+// momentKeys are set_datetime's keys, by the kind of value.
+var momentKeys = map[valueKind]string{dateValue: "date", timeValue: "time", datetimeValue: "datetime"}
 
 // reproduceDomain is what Core's reproduce of one domain calls.
 type reproduceDomain struct {
@@ -161,7 +235,7 @@ var reproduceTable = map[string]reproduceDomain{
 		},
 	},
 	// A digit state is the value (:28-45); another calls nothing (:28-32).
-	"counter": {value: &stateAsValue{service: "counter.set_value", key: "value", unparsed: noValue}},
+	"counter": {value: &stateAsValue{service: "counter.set_value", key: "value", digits: true, unparsed: noValue}},
 	// :24-26, :227-250; a position or a tilt opens or closes where the
 	// cover has none (:52-104). A null is not set (:220-225).
 	"cover": {
@@ -210,9 +284,8 @@ var reproduceTable = map[string]reproduceDomain{
 	// :28-41.
 	"input_boolean": {states: onOff("input_boolean")},
 	// The state is the datetime, the time or the date, by the helper's
-	// kind (:55-84); the key listed is the first, the service being one
-	// no tool calls.
-	"input_datetime": {value: &stateAsValue{service: "input_datetime.set_datetime", key: "datetime"}},
+	// kind (:55-84): read as the key of its own form (moment).
+	"input_datetime": {value: &stateAsValue{service: "input_datetime.set_datetime", key: "datetime", moment: true}},
 	// A float state is the value (:30-46). Python's float() also takes
 	// "nan", "inf" and exponents, which a script cannot send (the tool's
 	// number): only a plain decimal is accepted (decimalState). A state
@@ -273,8 +346,10 @@ var reproduceTable = map[string]reproduceDomain{
 		},
 	},
 	// A float state is the value (:28-48); one float() refuses calls
-	// nothing (:28-34).
-	"number": {value: &stateAsValue{service: "number.set_value", key: "value", unparsed: noValue}},
+	// nothing (:28-34). Python's float() also takes "nan", which Core's
+	// range check passes (components/number/services.py:19): only a plain
+	// decimal is accepted, as for input_number.
+	"number": {value: &stateAsValue{service: "number.set_value", key: "value", decimal: true, unparsed: noValue}},
 	// :15, :42-45.
 	"remote": {states: onOff("remote")},
 	// A state among the entity's options is the option (:33-53); one the
@@ -314,8 +389,8 @@ var reproduceTable = map[string]reproduceDomain{
 			"high_demand": {"water_heater.set_operation_mode"}, "performance": {"water_heater.set_operation_mode"},
 		},
 		attributes: map[string]reproduceAttribute{
-			"temperature": {service: "water_heater.set_temperature", key: "temperature", null: nullSkips},
-			"away_mode":   {service: "water_heater.set_away_mode", key: "away_mode", null: nullSkips},
+			"temperature": {service: "water_heater.set_temperature", key: "temperature", null: nullSkips, unbounded: true},
+			"away_mode":   {service: "water_heater.set_away_mode", key: "away_mode", null: nullSkips, onOff: true},
 		},
 	},
 }
@@ -396,11 +471,8 @@ func reproduceEntry(id, domain, place, statePlace, state string, attrs map[strin
 			out.choice = &Choice{Entity: id, State: state, Place: statePlace}
 		default:
 			services = []string{v.service}
-			if r := knownKey(statePlace, v.service, v.key, "this state"); r != nil {
+			if r := v.check(state, statePlace); r != nil {
 				return entryFacts{}, r
-			}
-			if v.decimal && !decimalState.MatchString(state) {
-				return entryFacts{}, &Refusal{Place: statePlace, Reason: "the state is a plain decimal number, as the control tool sends its value"}
 			}
 		}
 	}
@@ -442,6 +514,12 @@ func reproduceEntry(id, domain, place, statePlace, state string, attrs map[strin
 			return entryFacts{}, r
 		}
 		of := knownServices[a.service][a.key]
+		if a.onOff {
+			if r := onOrOff(at, value); r != nil {
+				return entryFacts{}, r
+			}
+			continue
+		}
 		if r := (&scriptCheck{}).dataValue(at, of, value); r != nil {
 			return entryFacts{}, r
 		}
@@ -533,11 +611,11 @@ func SceneEntryDecides(id string) bool {
 			}
 		}
 	}
-	if v := row.value; v != nil && (v.decimal || knownKey("", v.service, v.key, "") != nil) {
+	if v := row.value; v != nil && (v.decimal || v.digits || v.moment || knownKey("", v.service, v.key, "") != nil) {
 		return true
 	}
 	for _, a := range row.attributes {
-		if a.answered || knownKey("", a.service, a.key, "") != nil || knownServices[a.service][a.key] == sourceValue {
+		if a.answered || a.unbounded || knownKey("", a.service, a.key, "") != nil || knownServices[a.service][a.key] == sourceValue {
 			return true
 		}
 		for _, service := range a.instead {

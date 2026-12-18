@@ -20,7 +20,8 @@ func sceneOf(id, entry string) (content.Named, *content.Refusal) {
 // tool calls, or with a key no tool sends, is refused at its place, as a
 // script's call of it is (ADR 0032, T11). The control: what Core
 // reproduces through the tools' services passes, the eleven of ADR 0032's
-// tools among them.
+// tools and the domains of ADR 0033 among them; of these, a state or a
+// value the tool would not send in that form is refused (N12).
 func TestSceneRefusesWhatNoToolCalls(t *testing.T) {
 	t.Parallel()
 	refused := []struct {
@@ -28,22 +29,20 @@ func TestSceneRefusesWhatNoToolCalls(t *testing.T) {
 	}{
 		{"a panel triggered", "alarm_control_panel.house", `"triggered"`, `entities["alarm_control_panel.house"]`},
 		{"a panel armed with bypass", "alarm_control_panel.house", `{"state":"armed_custom_bypass"}`, `entities["alarm_control_panel.house"].state`},
-		{"a counter's state", "counter.cups", `"7"`, `entities["counter.cups"]`},
 		{"a counter's state Core would ignore", "counter.cups", `"seven"`, `entities["counter.cups"]`},
-		{"a timer started", "timer.tea", `"active"`, `entities["timer.tea"]`},
-		{"a timer's duration on an idle timer", "timer.tea", `{"state":"foo","duration":"0:05:00"}`, `entities["timer.tea"].duration`},
+		{"a counter's state with a fraction", "counter.cups", `"7.5"`, `entities["counter.cups"]`},
+		{"a counter's signed state Core's isdigit refuses", "counter.cups", `"-1"`, `entities["counter.cups"]`},
+		{"a timer's duration in seconds", "timer.tea", `{"state":"active","duration":300}`, `entities["timer.tea"].duration`},
+		{"a timer's signed duration", "timer.tea", `{"state":"active","duration":"-0:05:00"}`, `entities["timer.tea"].duration`},
+		{"a date of no form the helper writes", "input_datetime.wake", `"7:00"`, `entities["input_datetime.wake"]`},
+		{"a date that is not one", "input_datetime.wake", `"2026-02-30"`, `entities["input_datetime.wake"]`},
+		{"a number Python's float takes and the tool cannot send, of a number entity", "number.level", `"nan"`, `entities["number.level"]`},
+		{"a water heater's temperature as text Core's float takes", "water_heater.tank", `{"state":"eco","temperature":"nan"}`, `entities["water_heater.tank"].temperature`},
+		{"an away mode Core's boolean takes and the state never writes", "water_heater.tank", `{"state":"eco","away_mode":"yes"}`, `entities["water_heater.tank"].away_mode`},
 		{"a climate range", "climate.hall", `{"state":"heat_cool","target_temp_high":24}`, `entities["climate.hall"].target_temp_high`},
-		{"a text", "input_text.note", `"hello"`, `entities["input_text.note"]`},
-		{"a date", "input_datetime.wake", `"07:00:00"`, `entities["input_datetime.wake"]`},
-		{"a number entity", "number.level", `"3"`, `entities["number.level"]`},
-		{"a remote", "remote.tv", `true`, `entities["remote.tv"]`},
 		{"an alert", "alert.door", `"off"`, `entities["alert.door"]`},
-		{"a vacuum", "vacuum.robot", `"cleaning"`, `entities["vacuum.robot"]`},
-		{"a vacuum's fan speed", "vacuum.robot", `{"state":"foo","fan_speed":"max"}`, `entities["vacuum.robot"].fan_speed`},
 		{"a number Python's float takes and the tool cannot send", "input_number.level", `"nan"`, `entities["input_number.level"]`},
 		{"a number with an exponent", "input_number.level", `{"state":"1e3"}`, `entities["input_number.level"].state`},
-		{"a water heater", "water_heater.tank", `"eco"`, `entities["water_heater.tank"]`},
-		{"a water heater's temperature", "water_heater.tank", `{"state":"foo","temperature":55}`, `entities["water_heater.tank"].temperature`},
 		{"a preset that is a number", "climate.hall", `{"state":"heat","preset_mode":1}`, `entities["climate.hall"].preset_mode`},
 		{"a direction Core's two do not hold", "fan.ceiling", `{"state":"on","direction":"left"}`, `entities["fan.ceiling"].direction`},
 		{"a tilt that is text", "cover.blind", `{"state":"open","current_tilt_position":"50"}`, `entities["cover.blind"].current_tilt_position`},
@@ -78,6 +77,24 @@ func TestSceneRefusesWhatNoToolCalls(t *testing.T) {
 		{"switch.fan", `"foo"`},
 		{"counter.cups", `"unknown"`},
 		{"number.level", `"unavailable"`},
+		{"counter.cups", `"7"`},
+		{"timer.tea", `"active"`},
+		{"timer.tea", `{"state":"active","duration":"0:05:00"}`},
+		{"timer.tea", `{"state":"foo","duration":"00:05:00"}`},
+		{"input_text.note", `"hello"`},
+		{"text.note", `"hello"`},
+		{"input_datetime.wake", `"07:00:00"`},
+		{"input_datetime.wake", `"2026-12-20"`},
+		{"input_datetime.wake", `"2026-12-20 07:00:00"`},
+		{"number.level", `"3"`},
+		{"number.level", `"-0.5"`},
+		{"select.mode", `"eco"`},
+		{"remote.tv", `true`},
+		{"vacuum.robot", `"cleaning"`},
+		{"vacuum.robot", `{"state":"docked","fan_speed":"max"}`},
+		{"water_heater.tank", `"eco"`},
+		{"water_heater.tank", `{"state":"on","temperature":55,"away_mode":"on"}`},
+		{"water_heater.tank", `{"state":"off","away_mode":false}`},
 		{"input_number.level", `{"state":"unknown"}`},
 	} {
 		if _, refusal := sceneOf(c.id, c.entry); refusal != nil {
@@ -153,11 +170,11 @@ func TestSceneReturnsTheOptionsItSets(t *testing.T) {
 	}
 }
 
-// A select entity's state is returned for the gate to answer from the
-// entity's own options, at the state's place (ADR 0032, T24): Core sets it
-// only where the live entity lists it. The scene's own options attribute
-// of a select is not read, as Core does not read it.
-func TestSceneReturnsTheSelectStateItSets(t *testing.T) {
+// A select entity's state is the call of select.select_option, a tool's
+// service since ADR 0033: decided by the rules, never answered by the
+// gate (N13). The scene's own options attribute of a select is not read,
+// as Core does not read it.
+func TestSceneOfASelectSetsItsStateThroughTheTool(t *testing.T) {
 	t.Parallel()
 	named, refusal := content.Scene(json.RawMessage(scene(`{
 		"select.effect":{"state":"unknown","options":["blink","candle"],"friendly_name":"Effect"},
@@ -166,12 +183,8 @@ func TestSceneReturnsTheSelectStateItSets(t *testing.T) {
 	if refusal != nil {
 		t.Fatalf("refused: %+v", refusal)
 	}
-	want := []content.Choice{
-		{Entity: "select.effect", State: "unknown", Place: `entities["select.effect"].state`},
-		{Entity: "select.mode", State: "on", Place: `entities["select.mode"]`},
-	}
-	if !reflect.DeepEqual(named.Choices, want) || len(named.Options) != 0 {
-		t.Errorf("Choices = %+v, Options = %+v, want %+v", named.Choices, named.Options, want)
+	if len(named.Choices)+len(named.Options) != 0 || !reflect.DeepEqual(named.Control, []string{"light.a", "select.effect", "select.mode"}) {
+		t.Errorf("Choices = %+v, Options = %+v, Control = %v; want the three entities decided by the rules", named.Choices, named.Options, named.Control)
 	}
 }
 
@@ -184,10 +197,14 @@ func TestSceneEntryDecidesWhereTheRulesAloneCannot(t *testing.T) {
 	t.Parallel()
 	byEntry := []string{
 		"alarm_control_panel", "alert", "automation", "climate", "counter", "group", "input_datetime", "input_select",
-		"input_number", "input_text", "media_player", "number", "remote", "scene", "script", "select", "text", "timer", "vacuum",
-		"water_heater", "my_custom_domain",
+		"input_number", "media_player", "number", "scene", "script", "water_heater", "my_custom_domain",
 	}
-	byState := []string{"cover", "fan", "humidifier", "input_boolean", "light", "lock", "switch", "sensor", "button"}
+	// The domains of ADR 0033 whose every state and value any form
+	// Core takes reaches a tool's service (N14).
+	byState := []string{
+		"cover", "fan", "humidifier", "input_boolean", "light", "lock", "switch", "sensor", "button",
+		"select", "text", "input_text", "timer", "vacuum", "remote",
+	}
 	for _, d := range byEntry {
 		if !content.SceneEntryDecides(d + ".x") {
 			t.Errorf("%s: read from the state alone", d)
