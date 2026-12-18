@@ -109,6 +109,9 @@ var controlCases = map[string]controlCase{
 	"media_player_media_previous_track":      {"media_player", "media_previous_track", ``, ""},
 	"media_player_volume_set":                {"media_player", "volume_set", `"volume":40`, "40%"},
 	"media_player_select_source":             {"media_player", "select_source", `"source":"TV"`, "the source “TV”"},
+	"media_player_volume_mute":               {"media_player", "volume_mute", `"is_volume_muted":true`, ""},
+	"media_player_shuffle_set":               {"media_player", "shuffle_set", `"shuffle":false`, ""},
+	"media_player_repeat_set":                {"media_player", "repeat_set", `"repeat":"all"`, "all tracks"},
 	"scene_turn_on":                          {"scene", "turn_on", ``, ""},
 	"script_turn_on":                         {"script", "turn_on", ``, ""},
 	"automation_trigger":                     {"automation", "trigger", ``, ""},
@@ -832,6 +835,36 @@ func TestALightValueTheLightCannotTakeIsRefused(t *testing.T) {
 		}
 		if err != nil && (strings.Contains(err.Error(), "2200") || strings.Contains(err.Error(), "4000") || strings.Contains(err.Error(), "rainbow")) {
 			t.Errorf("%s: the refusal names what the light holds: %v", c.tool, err)
+		}
+	}
+}
+
+// A repeat mode is one of Core's three, sent as Core names it and said in
+// the server's words (ADR 0034, M2).
+func TestARepeatIsOneOfCoresThree(t *testing.T) {
+	t.Parallel()
+	tool, _ := catalog.Lookup("media_player_repeat_set")
+	for mode, said := range map[string]string{
+		"off": "Turn off repeat on media_player.t", "one": "Make media_player.t repeat the current track",
+		"all": "Make media_player.t repeat all tracks",
+	} {
+		args := `{"entity_id":"media_player.t","repeat":"` + mode + `"}`
+		if _, core, err := runTool(t, tool.Name, args, `null`); err != nil || len(core.params) != 1 ||
+			!strings.HasSuffix(core.params[0], `"service_data":{"repeat":"`+mode+`"}}`) {
+			t.Errorf("%s: sent %v, %v", mode, core.params, err)
+		}
+		if action, err := tool.Act(json.RawMessage(args), celsius); err != nil || action.Sentence.In(phrase.English) != said {
+			t.Errorf("%s: said %q, %v", mode, action.Sentence.In(phrase.English), err)
+		}
+	}
+	for _, bad := range []string{`"ONE"`, `"shuffle"`, `""`, `true`, `1`} {
+		args := `{"entity_id":"media_player.t","repeat":` + bad + `}`
+		if action, err := tool.Act(json.RawMessage(args), celsius); err == nil {
+			t.Errorf("%s: said %q", bad, action.Sentence.In(phrase.English))
+		}
+		// The handler checks the value too: what is not said is not sent.
+		if _, core, err := runTool(t, tool.Name, args, `null`); err == nil || len(core.params) != 0 {
+			t.Errorf("%s: sent %v", bad, core.params)
 		}
 	}
 }

@@ -142,7 +142,8 @@ func TestRefusalErrorJoinsPlaceAndReason(t *testing.T) {
 // A scene's media player carries no attribute Core reproduces through a
 // service no tool calls, whatever its state: Core applies none to a player
 // turned off, but a later edit of the state alone would (ADR 0031). A
-// source and a volume are refused when not of the kind the tool sends.
+// source, a volume and a mute are refused when not of the kind the tool
+// sends; a mute is read since ADR 0034 gave it a tool.
 // Every other attribute stays open: Core ignores it.
 func TestSceneRefusesWhatAMediaPlayerHasNoToolFor(t *testing.T) {
 	t.Parallel()
@@ -152,10 +153,9 @@ func TestSceneRefusesWhatAMediaPlayerHasNoToolFor(t *testing.T) {
 		place string
 	}{
 		{"a sound mode", `{"state":"on","sound_mode":"movie"}`, `entities["media_player.tv"].sound_mode`},
-		{"a mute", `{"state":"on","is_volume_muted":true}`, `entities["media_player.tv"].is_volume_muted`},
 		{"a media content", `{"state":"playing","media_content_type":"music","media_content_id":"x"}`, `entities["media_player.tv"].media_content_id`},
 		{"a media content type alone", `{"state":"playing","media_content_type":"music"}`, `entities["media_player.tv"].media_content_type`},
-		{"a mute on a player turned off", `{"state":"off","is_volume_muted":false}`, `entities["media_player.tv"].is_volume_muted`},
+		{"a mute that is a word", `{"state":"on","is_volume_muted":"on"}`, `entities["media_player.tv"].is_volume_muted`},
 		{"a source that is a number", `{"state":"on","source":1}`, `entities["media_player.tv"].source`},
 		{"a source that is null", `{"state":"on","source":null}`, `entities["media_player.tv"].source`},
 		{"a volume that is a string", `{"state":"on","volume_level":"0.4"}`, `entities["media_player.tv"].volume_level`},
@@ -181,6 +181,9 @@ func TestSceneRefusesWhatAMediaPlayerHasNoToolFor(t *testing.T) {
 		`{"light.a":{"state":"on","is_volume_muted":true,"sound_mode":"x","media_content_id":"x"}}`,
 		`{"media_player.tv":{"state":"on","volume_level":0.4,"friendly_name":"TV","supported_features":1}}`,
 		`{"media_player.tv":"off"}`,
+		// A mute is what volume_mute sets (ADR 0034, M5).
+		`{"media_player.tv":{"state":"on","is_volume_muted":true}}`,
+		`{"media_player.tv":{"state":"off","is_volume_muted":false}}`,
 	} {
 		if named, refusal := content.Scene(json.RawMessage(scene(entities))); refusal != nil {
 			t.Errorf("Scene refused %s: %+v", entities, refusal)

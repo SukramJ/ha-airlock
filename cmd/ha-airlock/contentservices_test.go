@@ -124,7 +124,8 @@ func step(service, entity string, data map[string]any) map[string]any {
 
 // A script or an automation calling a service a control tool calls is
 // decided by the rules over its entities alone (ADR 0027), one of every
-// domain ADR 0033 added among them: allowed, it
+// domain ADR 0033 added and a player's mute, shuffle and repeat (ADR
+// 0034) among them: allowed, it
 // runs at once and Home Assistant is sent the run, never the services
 // themselves; one entity denied refuses it and nothing is sent. The
 // control: a key the tool does not send (a cover's speed) leaves the
@@ -134,11 +135,17 @@ func TestServedScriptCallingAToolsServiceRunsByTheRulesAlone(t *testing.T) {
 	position := step("cover.set_cover_position", "cover.plain", map[string]any{"position": 40})
 	temperature := step("climate.set_temperature", "climate.plain", map[string]any{"temperature": 21.5})
 	preset := step("climate.set_preset_mode", "climate.plain", map[string]any{"preset_mode": "away"})
+	// The media player's mute, shuffle and repeat of ADR 0034.
+	playback := []map[string]any{
+		step("media_player.volume_mute", "media_player.living_tv", map[string]any{"is_volume_muted": true}),
+		step("media_player.shuffle_set", "media_player.living_tv", map[string]any{"shuffle": false}),
+		step("media_player.repeat_set", "media_player.living_tv", map[string]any{"repeat": "one"}),
+	}
 	for _, k := range runKinds() {
 		t.Run(k.tool, func(t *testing.T) {
 			t.Parallel()
 			r, local, remote := startContentRunServer(t)
-			k.store(r, k.config(t, append([]map[string]any{position, temperature, preset}, newDomainSteps...)...))
+			k.store(r, k.config(t, append(append([]map[string]any{position, temperature, preset}, newDomainSteps...), playback...)...))
 			for _, token := range []string{local, remote} {
 				if text, isError := r.callToolWith(t, token, k.tool, k.args()); isError || strings.HasPrefix(text, "NOT RUN YET") {
 					t.Fatalf("allowed: isError %t: %s", isError, text)

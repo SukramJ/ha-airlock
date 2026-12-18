@@ -71,6 +71,9 @@ const (
 	dateValue
 	timeValue
 	datetimeValue
+	// repeatValue is one of a media player's three repeat modes
+	// (repeatModes), a JSON string.
+	repeatValue
 )
 
 // durationShape is a timer's duration as its state writes it, leading
@@ -106,6 +109,10 @@ var hvacModes = []string{"off", "heat", "cool", "heat_cool", "auto", "dry", "fan
 // fanDirections are a fan's two directions, the only ones the tool sends
 // (components/fan/const.py:23-24 @4bd327bcfb7).
 var fanDirections = []string{"forward", "reverse"}
+
+// repeatModes are Core's repeat modes, the only ones the tool sends
+// (components/media_player/const.py:146-151 @4bd327bcfb7).
+var repeatModes = []string{"off", "one", "all"}
 
 // lightTurnOn and lightTurnOff are the keys Core's light services take
 // beside the target (components/light/const.py:193-243,
@@ -212,6 +219,9 @@ var knownServices = func() map[string]map[string]valueKind {
 		"media_player.media_previous_track":      none,
 		"media_player.volume_set":                keys(numberValue, "volume_level"),
 		selectSource:                             keys(sourceValue, "source"),
+		"media_player.volume_mute":               keys(booleanValue, "is_volume_muted"),
+		"media_player.shuffle_set":               keys(booleanValue, "shuffle"),
+		"media_player.repeat_set":                keys(repeatValue, "repeat"),
 		"number.set_value":                       keys(numberValue, "value"),
 		"select.select_option":                   keys(textValue, "option"),
 		"text.set_value":                         keys(textValue, "value"),
@@ -302,10 +312,16 @@ func (c *scriptCheck) dataValue(place string, of valueKind, raw json.RawMessage)
 		if k := kind(raw); k != '"' && !isNumber(k) {
 			return &Refusal{Place: place, Reason: "a code is text or a number"}
 		}
-	case directionValue:
-		var direction string
-		if json.Unmarshal(raw, &direction) != nil || !slices.Contains(fanDirections, direction) {
-			return &Refusal{Place: place, Reason: "the direction is one of " + strings.Join(fanDirections, ", ")}
+	case directionValue, repeatValue:
+		// One of a closed list: a fan's directions or a player's repeat
+		// modes.
+		list, noun := fanDirections, "the direction"
+		if of == repeatValue {
+			list, noun = repeatModes, "the repeat mode"
+		}
+		var text string
+		if json.Unmarshal(raw, &text) != nil || !slices.Contains(list, text) {
+			return &Refusal{Place: place, Reason: noun + " is one of " + strings.Join(list, ", ")}
 		}
 	case booleanValue:
 		if k := string(raw); k != "true" && k != "false" {

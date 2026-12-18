@@ -116,10 +116,8 @@ func TestServedSceneSettingAnUnlistedSourceWaits(t *testing.T) {
 func TestServedSceneWithAttributeNoToolSetsIsUnread(t *testing.T) {
 	t.Parallel()
 	for name, entry := range map[string]map[string]any{
-		"a mute":          {"state": "on", "is_volume_muted": true},
 		"a sound mode":    {"state": "on", "sound_mode": "movie"},
 		"a media content": {"state": "playing", "media_content_type": "music", "media_content_id": "x"},
-		"a mute when off": {"state": "off", "is_volume_muted": false},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -128,6 +126,35 @@ func TestServedSceneWithAttributeNoToolSetsIsUnread(t *testing.T) {
 			r.waitsUnread(t, local, remote, sceneTurnOn, evening, r.activations)
 		})
 	}
+}
+
+// A scene that mutes or unmutes a player is read whole since a tool sets
+// the mute (ADR 0034, M5): it runs by the rules at once, for both
+// profiles. The control: a mute written as text is not what the tool
+// sends, and the scene waits, unread.
+func TestServedSceneThatMutesAPlayerRunsByTheRules(t *testing.T) {
+	t.Parallel()
+	for name, entry := range map[string]map[string]any{
+		"a mute":          {"state": "on", "is_volume_muted": true},
+		"a mute when off": {"state": "off", "is_volume_muted": false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r, local, remote := startContentRunServer(t)
+			r.sceneFile(t, entry)
+			for _, token := range []string{local, remote} {
+				if text, isError := r.callToolWith(t, token, sceneTurnOn, evening); isError || strings.HasPrefix(text, "NOT RUN YET") {
+					t.Fatalf("isError %t: %s", isError, text)
+				}
+			}
+			if r.activations() != 2 || len(r.approvals(t)) != 0 {
+				t.Fatalf("sent %d, waiting %+v", r.activations(), r.approvals(t))
+			}
+		})
+	}
+	r, local, remote := startContentRunServer(t)
+	r.sceneFile(t, map[string]any{"state": "on", "is_volume_muted": "true"})
+	r.waitsUnread(t, local, remote, sceneTurnOn, evening, r.activations)
 }
 
 // The scene editor's file is what runs only while it names what Home
@@ -226,12 +253,12 @@ func TestServedScriptCallingASceneWithAnUnlistedSourceWaits(t *testing.T) {
 }
 
 // An approval of a scene not read whole is bound to its players' entries
-// too (ADR 0031): approved for a mute, it waits again once the entry also
-// plays media, which the same reason would otherwise hide.
+// too (ADR 0031): approved for a sound mode, it waits again once the
+// entry also plays media, which the same reason would otherwise hide.
 func TestAnApprovedUnreadSceneDoesNotRunChangedAttributes(t *testing.T) {
 	t.Parallel()
 	r, local, _ := startContentRunServer(t)
-	r.sceneFile(t, map[string]any{"state": "on", "is_volume_muted": true})
+	r.sceneFile(t, map[string]any{"state": "on", "sound_mode": "movie"})
 	if text, _ := r.callToolWith(t, local, sceneTurnOn, evening); !strings.HasPrefix(text, "NOT RUN YET") {
 		t.Fatalf("does not wait: %s", text)
 	}
@@ -242,11 +269,11 @@ func TestAnApprovedUnreadSceneDoesNotRunChangedAttributes(t *testing.T) {
 	if got := r.decide(t, waiting[0].ID, true); got.status != http.StatusOK {
 		t.Fatalf("approve: status %d: %s", got.status, got.body)
 	}
-	r.sceneFile(t, map[string]any{"state": "on", "is_volume_muted": true, "media_content_type": "music", "media_content_id": "x"})
+	r.sceneFile(t, map[string]any{"state": "on", "sound_mode": "movie", "media_content_type": "music", "media_content_id": "x"})
 	if text, _ := r.callToolWith(t, local, sceneTurnOn, evening); !strings.HasPrefix(text, "NOT RUN YET") || r.activations() != 0 {
 		t.Fatalf("an approval for another entry ran: sent %d: %s", r.activations(), text)
 	}
-	r.sceneFile(t, map[string]any{"state": "on", "is_volume_muted": true})
+	r.sceneFile(t, map[string]any{"state": "on", "sound_mode": "movie"})
 	if text, isError := r.callToolWith(t, local, sceneTurnOn, evening); isError || r.activations() != 1 {
 		t.Fatalf("under the approved entry: isError %t, sent %d: %s", isError, r.activations(), text)
 	}

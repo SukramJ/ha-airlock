@@ -46,7 +46,7 @@ func TestSceneRefusesWhatNoToolCalls(t *testing.T) {
 		{"a preset that is a number", "climate.hall", `{"state":"heat","preset_mode":1}`, `entities["climate.hall"].preset_mode`},
 		{"a direction Core's two do not hold", "fan.ceiling", `{"state":"on","direction":"left"}`, `entities["fan.ceiling"].direction`},
 		{"a tilt that is text", "cover.blind", `{"state":"open","current_tilt_position":"50"}`, `entities["cover.blind"].current_tilt_position`},
-		{"a mute", "media_player.tv", `{"state":"on","is_volume_muted":true}`, `entities["media_player.tv"].is_volume_muted`},
+		{"a mute as text", "media_player.tv", `{"state":"on","is_volume_muted":"true"}`, `entities["media_player.tv"].is_volume_muted`},
 	}
 	for _, tc := range refused {
 		t.Run(tc.name, func(t *testing.T) {

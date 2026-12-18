@@ -246,6 +246,13 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 			phrase.Sentence{Form: phrase.SetAwayMode, Object: "water_heater.t", Value: phrase.Value{Kind: phrase.OnOff, Text: "false"}},
 			"Turn off the away mode of water_heater.t", "Den Abwesenheitsmodus von water_heater.t ausschalten",
 		},
+		{phrase.Sentence{Form: phrase.SetMuted, Object: "media_player.t", Value: phrase.Value{Kind: phrase.OnOff, Text: "true"}}, "Mute media_player.t", "media_player.t stummschalten"},
+		{phrase.Sentence{Form: phrase.SetMuted, Object: "media_player.t", Value: phrase.Value{Kind: phrase.OnOff, Text: "false"}}, "Unmute media_player.t", "Die Stummschaltung von media_player.t aufheben"},
+		{phrase.Sentence{Form: phrase.SetShuffle, Object: "media_player.t", Value: phrase.Value{Kind: phrase.OnOff, Text: "true"}}, "Turn on shuffle on media_player.t", "Die Zufallswiedergabe von media_player.t einschalten"},
+		{phrase.Sentence{Form: phrase.SetShuffle, Object: "media_player.t", Value: phrase.Value{Kind: phrase.OnOff, Text: "false"}}, "Turn off shuffle on media_player.t", "Die Zufallswiedergabe von media_player.t ausschalten"},
+		{phrase.Sentence{Form: phrase.SetRepeat, Object: "media_player.t", Value: phrase.Value{Kind: phrase.Repeat, Text: "off"}}, "Turn off repeat on media_player.t", "Die Wiederholung von media_player.t ausschalten"},
+		{phrase.Sentence{Form: phrase.SetRepeat, Object: "media_player.t", Value: phrase.Value{Kind: phrase.Repeat, Text: "one"}}, "Make media_player.t repeat the current track", "media_player.t den aktuellen Titel wiederholen lassen"},
+		{phrase.Sentence{Form: phrase.SetRepeat, Object: "media_player.t", Value: phrase.Value{Kind: phrase.Repeat, Text: "all"}}, "Make media_player.t repeat all tracks", "media_player.t alle Titel wiederholen lassen"},
 		{
 			phrase.Sentence{Form: phrase.TurnOnAt, Object: "light.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
 			"Turn on light.t at 40% brightness", "light.t mit 40\u00a0% Helligkeit einschalten",
