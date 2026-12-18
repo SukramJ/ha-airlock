@@ -15,15 +15,31 @@ import (
 // within the time a listening connection waits.
 var ErrSilent = errors.New("home assistant sent nothing within the time a listening connection waits")
 
+// Event is what Listen hands on of an event: its type and, of its data,
+// the action and the entity ids it names (helpers/entity_registry.py:196-209
+// @4bd327bcfb7). Nothing else of the payload leaves Listen.
+type Event struct {
+	Type string
+	// Action is the data's action: create, remove or update for a
+	// registry's event.
+	Action string
+	// EntityID is the entity the event names; OldEntityID the id it had
+	// before a rename.
+	EntityID, OldEntityID string
+}
+
 // Listen subscribes to each of the event types, calls subscribed once every
-// subscription holds, and then hands the type of every event that arrives
-// to on, until ctx ends or the connection fails.
+// subscription holds, and then hands every event that arrives to on, until
+// ctx ends or the connection fails.
 // It always returns an error: ctx's when ctx ended, else what broke the
 // connection.
 //
-// An event is handed on by its type alone. Its payload never leaves this
-// method, so no consumer can decide from what an event claims; a consumer
-// that must know what changed reads it (ADR 0007, step 7).
+// No consumer opens anything by what an event claims: a consumer that must
+// know what changed reads it (ADR 0007, step 7). The entity ids and the
+// action are handed on for the one use that can only make a decision
+// stricter: an id an event names removed is recorded as removed, and what
+// leaves of its history is cut there (ADR 0036). An event that lies about
+// a removal cuts more, never less.
 //
 // Each subscription's result is awaited and checked before the next is
 // sent: a type Core refuses is an error, never a subscription that only
@@ -33,7 +49,7 @@ var ErrSilent = errors.New("home assistant sent nothing within the time a listen
 // pong (components/websocket_api/commands.py:824-829).
 //
 // A listening connection takes no further Call: Listen owns its reads.
-func (c *Conn) Listen(ctx context.Context, eventTypes []string, interval time.Duration, subscribed func(), on func(eventType string)) error {
+func (c *Conn) Listen(ctx context.Context, eventTypes []string, interval time.Duration, subscribed func(), on func(Event)) error {
 	if interval <= 0 {
 		return errors.New("listen: the ping interval must be positive")
 	}
@@ -83,8 +99,8 @@ func (c *Conn) Listen(ctx context.Context, eventTypes []string, interval time.Du
 			return fmt.Errorf("listen to home assistant: %w", ctxErr(ctx, err))
 		}
 		if msg.Type == "event" {
-			if t, ok := eventType(msg.Event); ok {
-				on(t)
+			if e, ok := eventOf(msg.Event); ok {
+				on(e)
 			}
 		}
 	}
@@ -93,7 +109,7 @@ func (c *Conn) Listen(ctx context.Context, eventTypes []string, interval time.Du
 // subscribe sends subscribe_events for each type and waits for its result.
 // Events that arrive before the last result are handed on. The caller
 // holds c.mu.
-func (c *Conn) subscribe(ctx context.Context, eventTypes []string, wait time.Duration, on func(string)) error {
+func (c *Conn) subscribe(ctx context.Context, eventTypes []string, wait time.Duration, on func(Event)) error {
 	if len(eventTypes) == 0 {
 		return errors.New("listen: no event type to subscribe to")
 	}
@@ -116,8 +132,8 @@ func (c *Conn) subscribe(ctx context.Context, eventTypes []string, wait time.Dur
 				return fmt.Errorf("subscribe to %s: %w", t, ctxErr(ctx, err))
 			}
 			if msg.Type == "event" {
-				if et, ok := eventType(msg.Event); ok {
-					on(et)
+				if e, ok := eventOf(msg.Event); ok {
+					on(e)
 				}
 				continue
 			}
@@ -148,17 +164,29 @@ func (c *Conn) ping(wait time.Duration) error {
 	return c.ws.WriteJSON(map[string]any{"id": c.lastID, "type": "ping"})
 }
 
-// eventType reads the type of an event message's event
-// (components/websocket_api/messages.py:125-155 @cb180946f06). Nothing
-// else of the event is read.
-func eventType(raw json.RawMessage) (string, bool) {
+// eventOf reads an event message's event
+// (components/websocket_api/messages.py:125-155 @cb180946f06): its type,
+// and the data's action and entity ids where they are strings (the data
+// of an entity registry event, helpers/entity_registry.py:196-209,
+// 1867-1871 @4bd327bcfb7). Nothing else of the event is read; data of
+// another shape hands on the type alone.
+func eventOf(raw json.RawMessage) (Event, bool) {
 	var e struct {
-		EventType string `json:"event_type"`
+		EventType string          `json:"event_type"`
+		Data      json.RawMessage `json:"data"`
 	}
 	if json.Unmarshal(raw, &e) != nil || e.EventType == "" {
-		return "", false
+		return Event{}, false
 	}
-	return e.EventType, true
+	var data struct {
+		Action      string `json:"action"`
+		EntityID    string `json:"entity_id"`
+		OldEntityID string `json:"old_entity_id"`
+	}
+	if json.Unmarshal(e.Data, &data) != nil {
+		data.Action, data.EntityID, data.OldEntityID = "", "", ""
+	}
+	return Event{Type: e.EventType, Action: data.Action, EntityID: data.EntityID, OldEntityID: data.OldEntityID}, true
 }
 
 // isTimeout reports whether err is a read deadline that passed.

@@ -151,6 +151,13 @@ App the file is `/data/audit.jsonl`.
   administrator's acknowledgment: `arguments` names the entity and the
   state, `approver` the administrator. `registry_baseline` records a
   baseline taken whole, with the reason in `result` (`docs/rules.md`).
+- An entry with `event` `entity_lineage` records that the record of
+  entity ids, when each was first seen and last removed
+  (`entity-lineage.json` in the App's data directory), was begun anew,
+  with the reason in `result`: `no record was kept` at the first start,
+  or `the record could not be read: …`, in which case the old file is
+  kept beside it as `entity-lineage.json.unreadable` and nothing removed
+  before this entry is known.
 - An entry with `event` `tool_call` carries the `rules_hash` of the rule
   set the call was decided under, the one a what-if of the same call on
   the sidebar page names. The set is read once, when the call begins: a

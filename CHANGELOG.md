@@ -8,6 +8,16 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- The record of entity ids (ADR 0036, 0.98.0-dev):
+  `entity-lineage.json` in the App's data directory holds, for each
+  entity id, when ha-airlock first saw it and when the entity that holds
+  it was last seen to be another: as an entity registry event names a
+  removal or a rename away from it, or as a read of the registry finds it
+  gone, under another registry entry, or registered where it had no
+  entry before, also after a change made while ha-airlock was stopped. A record begun anew is recorded in
+  the audit log as `entity_lineage`; one that cannot be read is kept
+  beside it and nothing removed before is taken as known. Nothing reads
+  it yet: the next step cuts `history_read` and `statistics_read` there.
 - `hardware_info` and `network_info` (ADR 0035, 0.97.0-dev), through
   Core's own commands: the board and USB dongles Home Assistant's
   hardware platforms state, without a serial number and with a link's

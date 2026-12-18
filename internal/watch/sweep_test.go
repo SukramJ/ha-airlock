@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -41,8 +42,9 @@ func TestALeftoverTempFileIsRemovedAtOpen(t *testing.T) {
 	_, err := Open(Config{
 		Path:    path,
 		Core:    &recordingCore{},
-		Listen:  func(context.Context, []string, time.Duration, func(), func(string)) error { return nil },
+		Listen:  func(context.Context, []string, time.Duration, func(), func(hacore.Event)) error { return nil },
 		Rules:   noRules{},
+		Lineage: noLineage{},
 		Callers: func() []rules.Caller { return nil },
 		Audit:   noAudit{},
 		Notify:  func(context.Context, bool) {},
@@ -61,3 +63,9 @@ func TestALeftoverTempFileIsRemovedAtOpen(t *testing.T) {
 		t.Errorf("the owner's file beside the store is gone: %v", err)
 	}
 }
+
+// noLineage is a lineage record that keeps nothing.
+type noLineage struct{}
+
+func (noLineage) Removed(string, time.Time) error            { return nil }
+func (noLineage) Observe(map[string]string, time.Time) error { return nil }
