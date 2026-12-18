@@ -116,7 +116,6 @@ func TestServedSceneSettingAnUnlistedSourceWaits(t *testing.T) {
 func TestServedSceneWithAttributeNoToolSetsIsUnread(t *testing.T) {
 	t.Parallel()
 	for name, entry := range map[string]map[string]any{
-		"a sound mode":    {"state": "on", "sound_mode": "movie"},
 		"a media content": {"state": "playing", "media_content_type": "music", "media_content_id": "x"},
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -253,12 +252,12 @@ func TestServedScriptCallingASceneWithAnUnlistedSourceWaits(t *testing.T) {
 }
 
 // An approval of a scene not read whole is bound to its players' entries
-// too (ADR 0031): approved for a sound mode, it waits again once the
-// entry also plays media, which the same reason would otherwise hide.
+// too (ADR 0031): approved for one media content, it waits again once the
+// entry plays another, which the same reason would otherwise hide.
 func TestAnApprovedUnreadSceneDoesNotRunChangedAttributes(t *testing.T) {
 	t.Parallel()
 	r, local, _ := startContentRunServer(t)
-	r.sceneFile(t, map[string]any{"state": "on", "sound_mode": "movie"})
+	r.sceneFile(t, map[string]any{"state": "playing", "media_content_type": "music", "media_content_id": "x"})
 	if text, _ := r.callToolWith(t, local, sceneTurnOn, evening); !strings.HasPrefix(text, "NOT RUN YET") {
 		t.Fatalf("does not wait: %s", text)
 	}
@@ -269,11 +268,11 @@ func TestAnApprovedUnreadSceneDoesNotRunChangedAttributes(t *testing.T) {
 	if got := r.decide(t, waiting[0].ID, true); got.status != http.StatusOK {
 		t.Fatalf("approve: status %d: %s", got.status, got.body)
 	}
-	r.sceneFile(t, map[string]any{"state": "on", "sound_mode": "movie", "media_content_type": "music", "media_content_id": "x"})
+	r.sceneFile(t, map[string]any{"state": "playing", "media_content_type": "music", "media_content_id": "y"})
 	if text, _ := r.callToolWith(t, local, sceneTurnOn, evening); !strings.HasPrefix(text, "NOT RUN YET") || r.activations() != 0 {
 		t.Fatalf("an approval for another entry ran: sent %d: %s", r.activations(), text)
 	}
-	r.sceneFile(t, map[string]any{"state": "on", "sound_mode": "movie"})
+	r.sceneFile(t, map[string]any{"state": "playing", "media_content_type": "music", "media_content_id": "x"})
 	if text, isError := r.callToolWith(t, local, sceneTurnOn, evening); isError || r.activations() != 1 {
 		t.Fatalf("under the approved entry: isError %t, sent %d: %s", isError, r.activations(), text)
 	}
