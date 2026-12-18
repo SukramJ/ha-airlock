@@ -501,7 +501,7 @@ func reproduceEntry(id, domain, place, statePlace, state string, attrs map[strin
 		if of == sourceValue {
 			var s string
 			_ = json.Unmarshal(value, &s)
-			out.source = &Source{Entity: id, Source: s, Place: at}
+			out.sources = append(out.sources, Source{Entity: id, Of: sourceServices[a.service], Source: s, Place: at})
 		}
 	}
 	return out, nil
@@ -510,7 +510,7 @@ func reproduceEntry(id, domain, place, statePlace, state string, attrs map[strin
 // entryFacts are what the gate answers of one scene entry: the source it
 // sets, the options.
 type entryFacts struct {
-	source  *Source
+	sources []Source
 	options *Options
 }
 

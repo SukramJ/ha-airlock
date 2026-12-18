@@ -8,6 +8,12 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- `media_player_select_sound_mode` (ADR 0034, 0.94.0-dev): a sound mode
+  only one the player's sound mode list holds, read at every call, the
+  approval bound to the list. A script, an automation or a scene that
+  selects a sound mode is answered from that list, never from the source
+  list: a listed mode runs by the rules, another waits for the owner and
+  is refused to the remote profile, and a write with one is refused.
 - Three control tools for a media player (ADR 0034, 0.93.0-dev):
   `media_player_volume_mute`, `media_player_shuffle_set` and
   `media_player_repeat_set` (off, one, all). A script or an automation

@@ -82,9 +82,9 @@ repeated:
   ha-airlock's own App refuses the whole scene;
 - a media player is set only to what a tool may set: a `source` the
   player's `source_list` holds now, as `media_player_select_source`
-  allows, a `volume_level` that is a number and an `is_volume_muted`
-  that is true or false (ADR 0034). `sound_mode`,
-  `media_content_type` and `media_content_id`, which
+  allows, a `sound_mode` its `sound_mode_list` holds now, a
+  `volume_level` that is a number and an `is_volume_muted` that is true
+  or false (ADR 0034). `media_content_type` and `media_content_id`, which
   Home Assistant reproduces through services no tool calls, are refused,
   whatever state the player is set to. A player's other attributes are
   kept as written; Home Assistant does not apply them;

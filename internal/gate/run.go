@@ -300,7 +300,7 @@ func unansweredEntries(asked content.Named) []catalog.EntryAnswer {
 func factAsked(fact *catalog.ContentFact) content.Named {
 	var out content.Named
 	for _, s := range fact.Sources {
-		out.Sources = append(out.Sources, content.Source{Entity: s.Entity, Source: s.Source})
+		out.Sources = append(out.Sources, content.Source{Entity: s.Entity, Of: s.Of, Source: s.Source})
 	}
 	for _, e := range fact.Entries {
 		out.Options = append(out.Options, entryAsked(e)...)
@@ -316,7 +316,7 @@ func unanswered(sources []content.Source) []catalog.SourceAnswer {
 	}
 	out := make([]catalog.SourceAnswer, 0, len(sources))
 	for _, s := range sources {
-		out = append(out, catalog.SourceAnswer{Entity: s.Entity, Source: s.Source})
+		out = append(out, catalog.SourceAnswer{Entity: s.Entity, Of: s.Of, Source: s.Source})
 	}
 	return out
 }
@@ -493,7 +493,7 @@ func answerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact
 	var ask content.Named
 	for _, s := range fact.Sources {
 		if clean[s.Entity] {
-			ask.Sources = append(ask.Sources, content.Source{Entity: s.Entity, Source: s.Source})
+			ask.Sources = append(ask.Sources, content.Source{Entity: s.Entity, Of: s.Of, Source: s.Source})
 		}
 	}
 	for _, e := range fact.Entries {
@@ -514,7 +514,7 @@ func answerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact
 			}
 			continue
 		}
-		answers, first := lists.answer([]content.Source{{Entity: s.Entity, Source: s.Source}})
+		answers, first := lists.answer([]content.Source{{Entity: s.Entity, Of: s.Of, Source: s.Source}})
 		s.Listed = answers[0].Listed
 		if first != nil && why == "" {
 			why = first.why

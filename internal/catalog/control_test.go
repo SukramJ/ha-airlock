@@ -29,7 +29,7 @@ type controlCase struct {
 var celsius = catalog.Facts{
 	TemperatureUnit: phrase.Celsius, Sources: []string{"TV", "Radio"},
 	Content:  &catalog.ContentFact{Platform: "homeassistant", Members: []string{"light.kitchen"}},
-	TextMode: "text", Datetime: &catalog.DatetimeFact{HasDate: true},
+	TextMode: "text", Datetime: &catalog.DatetimeFact{HasDate: true}, SoundModes: []string{"Movie", "Music"},
 	Light: &catalog.LightFact{Modes: []string{"color_temp", "hs"}, Features: 4, Effects: []string{"rainbow"}, MinKelvin: kelvinAt(2000), MaxKelvin: kelvinAt(6500)},
 }
 
@@ -112,6 +112,7 @@ var controlCases = map[string]controlCase{
 	"media_player_volume_mute":               {"media_player", "volume_mute", `"is_volume_muted":true`, ""},
 	"media_player_shuffle_set":               {"media_player", "shuffle_set", `"shuffle":false`, ""},
 	"media_player_repeat_set":                {"media_player", "repeat_set", `"repeat":"all"`, "all tracks"},
+	"media_player_select_sound_mode":         {"media_player", "select_sound_mode", `"sound_mode":"Movie"`, "the sound mode “Movie”"},
 	"scene_turn_on":                          {"scene", "turn_on", ``, ""},
 	"script_turn_on":                         {"script", "turn_on", ``, ""},
 	"automation_trigger":                     {"automation", "trigger", ``, ""},
@@ -550,6 +551,7 @@ func TestTemperatureIsStatedInTheUnitTheGateRead(t *testing.T) {
 		"input_text_set_value": catalog.TextMode, "input_datetime_set_datetime": catalog.DatetimeKind,
 		"light_turn_on_brightness_pct": catalog.LightAbilities, "light_turn_on_color_temp_kelvin": catalog.LightAbilities,
 		"light_turn_on_rgb_color": catalog.LightAbilities, "light_turn_on_effect": catalog.LightAbilities,
+		"media_player_select_sound_mode": catalog.SoundModeList,
 	}
 	for _, other := range catalog.All() {
 		if other.Reads != reads[other.Name] {

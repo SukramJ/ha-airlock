@@ -68,7 +68,7 @@ func sceneTurnOn() Tool {
 		"sets an entity whose state or attributes Home Assistant may reproduce through a service no control tool " +
 		"calls (a media player, a dropdown helper, a number, a counter, a date helper, a water heater, an alarm panel " +
 		"and others), what it sets is read from the scene editor's configuration: what reaches only the control " +
-		"tools' services runs by the rules, and so do a source the player lists and a helper's own options; " +
+		"tools' services runs by the rules, and so do a source or a sound mode the player lists and a helper's own options; " +
 		"anything else, such as a source the player does not list, other options, a counter's value that is not " +
 		"whole or an alarm triggered, waits for the owner's approval, which then holds while the scene's " +
 		"configuration stays the same."

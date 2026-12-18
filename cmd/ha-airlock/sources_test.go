@@ -23,6 +23,17 @@ func selectOn(player, source string) map[string]any {
 // sources is its source_list, written as JSON, or "" for no state at all.
 func (r *running) setSources(t *testing.T, sources string) {
 	t.Helper()
+	if sources == "" {
+		r.setTV(t, "")
+		return
+	}
+	r.setTV(t, `{"source_list":`+sources+`}`)
+}
+
+// setTV sets the state of tv in what Core answers for get_states, with
+// the attributes given as a JSON object, or "" for no state at all.
+func (r *running) setTV(t *testing.T, attributes string) {
+	t.Helper()
 	r.home.Mu.Lock()
 	defer r.home.Mu.Unlock()
 	var states []json.RawMessage
@@ -40,8 +51,8 @@ func (r *running) setSources(t *testing.T, sources string) {
 			kept = append(kept, s)
 		}
 	}
-	if sources != "" {
-		kept = append(kept, json.RawMessage(`{"entity_id":"`+tv+`","state":"on","attributes":{"source_list":`+sources+`}}`))
+	if attributes != "" {
+		kept = append(kept, json.RawMessage(`{"entity_id":"`+tv+`","state":"on","attributes":`+attributes+`}`))
 	}
 	out, err := json.Marshal(kept)
 	if err != nil {

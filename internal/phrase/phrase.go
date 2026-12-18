@@ -100,7 +100,8 @@ type Form int
 // on, which the service does to a light that is off (ADR 0034). SetMuted
 // names a media player and an OnOff, whether it is muted; SetShuffle a
 // media player and an OnOff; SetRepeat a media player and a Repeat
-// (ADR 0034).
+// (ADR 0034). SelectSoundMode names a media player and an Option its
+// sound mode list holds (ADR 0034).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -178,6 +179,7 @@ const (
 	SetMuted
 	SetShuffle
 	SetRepeat
+	SelectSoundMode
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -953,6 +955,8 @@ func (s Sentence) playbackEnglish() string {
 		return "Make " + s.Object + " repeat the current track"
 	case s.Form == SetRepeat && s.Value == Value{Kind: Repeat, Text: "all"}:
 		return "Make " + s.Object + " repeat all tracks"
+	case s.Form == SelectSoundMode && s.Value.Kind == Option:
+		return "Switch " + s.Object + " to the sound mode " + s.Value.In(English)
 	}
 	return ""
 }
@@ -973,6 +977,8 @@ func (s Sentence) playbackGerman() string {
 		return s.Object + " den aktuellen Titel wiederholen lassen"
 	case s.Form == SetRepeat && s.Value == Value{Kind: Repeat, Text: "all"}:
 		return s.Object + " alle Titel wiederholen lassen"
+	case s.Form == SelectSoundMode && s.Value.Kind == Option:
+		return s.Object + " auf den Klangmodus " + s.Value.In(German) + " umschalten"
 	}
 	return ""
 }

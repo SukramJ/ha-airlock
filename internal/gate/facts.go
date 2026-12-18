@@ -92,14 +92,15 @@ func readFacts(ctx context.Context, core catalog.Core, reads catalog.Fact, named
 		}
 		facts.Features = &features
 		return facts, nil
-	case catalog.TextMode, catalog.DatetimeKind, catalog.LightAbilities:
+	case catalog.TextMode, catalog.DatetimeKind, catalog.LightAbilities, catalog.SoundModeList:
 		return readKind(ctx, core, reads, named)
 	}
 	return facts, fmt.Errorf("the tool reads a fact the gate does not know: %d", reads)
 }
 
-// readKind reads the kind of one entity from its state: a text's mode or
-// what a date and time helper holds.
+// readKind reads what one entity's state says of it: a text's mode, what
+// a date and time helper holds, a light's abilities, a player's sound
+// mode list.
 func readKind(ctx context.Context, core catalog.Core, reads catalog.Fact, named []string) (catalog.Facts, error) {
 	var facts catalog.Facts
 	if len(named) != 1 {
@@ -114,6 +115,8 @@ func readKind(ctx context.Context, core catalog.Core, reads catalog.Fact, named 
 		facts.TextMode, err = textMode(attributes)
 	case catalog.LightAbilities:
 		facts.Light, err = lightAbilities(attributes)
+	case catalog.SoundModeList:
+		facts.SoundModes, err = soundModeListOf(attributes)
 	default:
 		facts.Datetime, err = datetimeKind(attributes)
 	}
@@ -290,15 +293,29 @@ func readSources(ctx context.Context, core catalog.Core, id string) ([]string, e
 // (components/media_player/entity.py:704-714 @4bd327bcfb7); an error
 // where it is not a list of text.
 func sourceListOf(attributes map[string]json.RawMessage) ([]string, error) {
-	sources := []string{}
-	raw, ok := attributes["source_list"]
+	return listOf(attributes, "source_list", "source list")
+}
+
+// soundModeListOf reads the attribute sound_mode_list of a media
+// player's state, which Core writes alike, only where the list is not
+// empty and the player has the feature SELECT_SOUND_MODE
+// (components/media_player/entity.py:716-719 @4bd327bcfb7).
+func soundModeListOf(attributes map[string]json.RawMessage) ([]string, error) {
+	return listOf(attributes, "sound_mode_list", "sound mode list")
+}
+
+// listOf reads a list of text from the attribute key: empty, never nil,
+// where it is absent or null; an error where it is not a list of text.
+func listOf(attributes map[string]json.RawMessage, key, noun string) ([]string, error) {
+	list := []string{}
+	raw, ok := attributes[key]
 	if !ok || string(raw) == "null" {
-		return sources, nil
+		return list, nil
 	}
-	if err := json.Unmarshal(raw, &sources); err != nil || sources == nil {
-		return nil, errors.New("its source list is not a list of text")
+	if err := json.Unmarshal(raw, &list); err != nil || list == nil {
+		return nil, errors.New("its " + noun + " is not a list of text")
 	}
-	return sources, nil
+	return list, nil
 }
 
 // readFeatures reads the supported features an entity states in its

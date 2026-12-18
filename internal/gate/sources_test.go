@@ -10,6 +10,7 @@ import (
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/content"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 )
 
@@ -97,5 +98,21 @@ func TestAnswerRunIsClosedWhereNoListSaysTheSourceIsListed(t *testing.T) {
 				t.Fatalf("why %q, err %v, listed %t; want %q", why, err, fact.Sources[0].Listed, c.want)
 			}
 		})
+	}
+}
+
+// A sound mode is answered from the player's sound mode list, never from
+// its source list (ADR 0034, M4): a word the source list holds and the
+// sound mode list does not is not listed. The control: a word of the
+// sound mode list is.
+func TestASoundModeIsNeverAnsweredFromTheSourceList(t *testing.T) {
+	t.Parallel()
+	states := `[{"entity_id":"media_player.a","attributes":{"source_list":["Movie"],"sound_mode_list":["Music"]}}]`
+	for mode, want := range map[string]string{"Movie": `media_player.a does not list the sound mode "Movie"`, "Music": ""} {
+		fact := &catalog.ContentFact{Sources: []catalog.SourceAnswer{{Entity: "media_player.a", Of: content.SoundMode, Source: mode}}}
+		why, err := gate.AnswerRun(context.Background(), &statesCore{states: states}, fact, map[string]bool{"media_player.a": true}, false)
+		if err != nil || why != want || fact.Sources[0].Listed != (want == "") {
+			t.Errorf("%s: why %q, err %v, listed %t; want %q", mode, why, err, fact.Sources[0].Listed, want)
+		}
 	}
 }

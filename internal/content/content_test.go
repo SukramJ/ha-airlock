@@ -152,7 +152,7 @@ func TestSceneRefusesWhatAMediaPlayerHasNoToolFor(t *testing.T) {
 		entry string
 		place string
 	}{
-		{"a sound mode", `{"state":"on","sound_mode":"movie"}`, `entities["media_player.tv"].sound_mode`},
+		{"a sound mode that is a number", `{"state":"on","sound_mode":1}`, `entities["media_player.tv"].sound_mode`},
 		{"a media content", `{"state":"playing","media_content_type":"music","media_content_id":"x"}`, `entities["media_player.tv"].media_content_id`},
 		{"a media content type alone", `{"state":"playing","media_content_type":"music"}`, `entities["media_player.tv"].media_content_type`},
 		{"a mute that is a word", `{"state":"on","is_volume_muted":"on"}`, `entities["media_player.tv"].is_volume_muted`},

@@ -150,6 +150,8 @@ What can be controlled:
   you are shown and which is sent to Home Assistant as its hundredth;
   `volume_mute`, `shuffle_set` and `repeat_set` (off, the current
   track or all tracks; ADR 0034);
+  `select_sound_mode` with a sound mode the player lists, read and bound
+  as a source is (ADR 0034);
   `select_source` with a source the player lists. The list is read at
   every call: a source not on it is refused, and your approval holds for
   the list as it was read, so a call repeated after the list changed

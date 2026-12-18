@@ -84,9 +84,9 @@ func call(service, data string) (step, entity string) {
 
 func TestScriptCheckKnowsEveryServiceOfTheTableWithItsField(t *testing.T) {
 	t.Parallel()
-	want := slices.Sorted(slices.Values(append(slices.Collect(maps.Keys(toolServices)), "media_player.select_source")))
+	want := slices.Sorted(slices.Values(append(slices.Collect(maps.Keys(toolServices)), "media_player.select_source", "media_player.select_sound_mode")))
 	if got := slices.Sorted(maps.Keys(content.KnownServices())); !slices.Equal(got, want) {
-		t.Errorf("the check knows %v, want the 86 services the control tools call", got)
+		t.Errorf("the check knows %v, want the 87 services the control tools call", got)
 	}
 	for service, data := range toolServices {
 		step, entity := call(service, data)
