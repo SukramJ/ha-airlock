@@ -85,6 +85,15 @@ export class AirlockApprovals extends LitElement {
       border-top: 1px solid var(--divider-color);
       padding: var(--ha-space-3) 0;
     }
+    .swatch {
+      width: 1.2em;
+      height: 1.2em;
+      vertical-align: -0.2em;
+      margin-inline-start: var(--ha-space-2);
+    }
+    .swatch rect {
+      stroke: var(--divider-color);
+    }
     section:first-of-type {
       border-top: none;
       padding-top: 0;
@@ -198,10 +207,20 @@ export class AirlockApprovals extends LitElement {
     return waiting.map((c) => this.renderCall(c));
   }
 
+  // renderSwatch draws the colour a call sets, which the server took from
+  // the checked value (ADR 0034). It is the fill of an SVG shape, a
+  // presentation attribute, so that the page's content security policy,
+  // which admits no inline style, holds.
+  private renderSwatch(colour: string) {
+    return html`<svg class="swatch" viewBox="0 0 16 16" role="img" aria-label=${t("approvals.swatch", { colour })}>
+      <rect x="0.5" y="0.5" width="15" height="15" rx="3" fill=${colour}></rect>
+    </svg>`;
+  }
+
   private renderCall(c: WaitingCall) {
     const change = c.change;
     return html`<section>
-      <p><strong>${c.summary}</strong></p>
+      <p><strong>${c.summary}</strong>${c.colour ? this.renderSwatch(c.colour) : nothing}</p>
       <dl>
         ${c.entities.map(
           (e) =>

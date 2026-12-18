@@ -671,6 +671,9 @@ export interface WaitingCall {
   client_name?: string;
   tool: string;
   summary: string;
+  // colour is the colour the call sets, # and six upper-case hex digits,
+  // from the checked value: the page draws a swatch of it (ADR 0034).
+  colour?: string;
   // arguments are the JSON the call sent, as the audit log records it
   // (credentials and codes redacted), as text: parsed and written again,
   // a large number would be shown rounded. The approval is bound to the

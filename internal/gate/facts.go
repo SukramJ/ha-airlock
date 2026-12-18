@@ -92,7 +92,7 @@ func readFacts(ctx context.Context, core catalog.Core, reads catalog.Fact, named
 		}
 		facts.Features = &features
 		return facts, nil
-	case catalog.TextMode, catalog.DatetimeKind:
+	case catalog.TextMode, catalog.DatetimeKind, catalog.LightAbilities:
 		return readKind(ctx, core, reads, named)
 	}
 	return facts, fmt.Errorf("the tool reads a fact the gate does not know: %d", reads)
@@ -109,9 +109,12 @@ func readKind(ctx context.Context, core catalog.Core, reads catalog.Fact, named 
 	if err != nil {
 		return facts, fmt.Errorf("read the state of %s: %w", named[0], err)
 	}
-	if reads == catalog.TextMode {
+	switch reads {
+	case catalog.TextMode:
 		facts.TextMode, err = textMode(attributes)
-	} else {
+	case catalog.LightAbilities:
+		facts.Light, err = lightAbilities(attributes)
+	default:
 		facts.Datetime, err = datetimeKind(attributes)
 	}
 	if err != nil {
@@ -159,6 +162,30 @@ func datetimeKind(attributes map[string]json.RawMessage) (*catalog.DatetimeFact,
 		return nil, errors.New("it states no has_date and has_time")
 	}
 	return &kind, nil
+}
+
+// lightAbilities is what a light can take, as its state's capability
+// attributes write it (components/light/entity.py:160-185 @4bd327bcfb7):
+// supported_color_modes always, effect_list with the feature EFFECT, the
+// colour temperature limits with the mode color_temp. A light that
+// states no colour modes is an error: nothing is taken for granted about
+// it. A limit or a list of another shape is an error too.
+func lightAbilities(attributes map[string]json.RawMessage) (*catalog.LightFact, error) {
+	var light catalog.LightFact
+	if json.Unmarshal(attributes["supported_color_modes"], &light.Modes) != nil || light.Modes == nil {
+		return nil, errors.New("it states no supported_color_modes")
+	}
+	if raw, ok := attributes["supported_features"]; ok && json.Unmarshal(raw, &light.Features) != nil {
+		return nil, errors.New("its supported_features are not a number")
+	}
+	for key, into := range map[string]any{ //nolint:revive // wire-decoded JSON before type-dispatch: each target is a typed pointer
+		"effect_list": &light.Effects, "min_color_temp_kelvin": &light.MinKelvin, "max_color_temp_kelvin": &light.MaxKelvin,
+	} {
+		if raw, ok := attributes[key]; ok && json.Unmarshal(raw, into) != nil {
+			return nil, fmt.Errorf("its %s is not of the shape Home Assistant writes", key)
+		}
+	}
+	return &light, nil
 }
 
 // readUpdate reads an update entity: its registry entry
