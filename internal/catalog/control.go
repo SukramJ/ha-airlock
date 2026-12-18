@@ -1106,10 +1106,12 @@ func sceneDomainTools() []Tool {
 		valueService("vacuum", "set_fan_speed", "Set the fan speed of a vacuum", phrase.SetFanSpeed,
 			field{name: "fan_speed", kind: option, about: "The fan speed, as the vacuum lists it. Home Assistant passes it to the integration unchecked."}),
 		// A button, a siren and a lawn mower (ADR 0034): services with the
-		// entity alone, each refused by Core where the entity lacks its
-		// feature (components/button/services.py:11-15,
+		// entity alone (components/button/services.py:11-15,
 		// components/siren/services.py:106-114,
-		// components/lawn_mower/services.py:13-25 @4bd327bcfb7). What a
+		// components/lawn_mower/services.py:13-24 @4bd327bcfb7). A press
+		// requires no feature; the siren's and the mower's services are
+		// refused by Core where the entity lacks theirs
+		// (helpers/service.py:778-789). What a
 		// press does is the integration's; a button on a device that holds
 		// a guarded entity is under the lock minimum (rules.Guarded). A
 		// siren's tone, duration and volume are not sent.

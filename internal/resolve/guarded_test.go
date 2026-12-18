@@ -125,8 +125,12 @@ func TestASettingIsNotResolvedWithoutItsDevices(t *testing.T) {
 	for _, command := range []string{"config/entity_registry/list", "config/entity_registry/get_entries"} {
 		h := guardedHouse()
 		h.fail = map[string]error{command: errors.New("down")}
-		if _, err := read(t, h, "").Entity(context.Background(), "switch.relock"); err == nil {
-			t.Errorf("a setting resolved without %s", command)
+		for _, id := range []string{"switch.relock", "button.start_engine"} {
+			h := guardedHouse()
+			h.fail = map[string]error{command: errors.New("down")}
+			if _, err := read(t, h, "").Entity(context.Background(), id); err == nil {
+				t.Errorf("%s resolved without %s", id, command)
+			}
 		}
 		h = guardedHouse()
 		h.fail = map[string]error{command: errors.New("down")}
