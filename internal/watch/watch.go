@@ -4,7 +4,7 @@
 // Package watch watches Home Assistant's registries and says which entity
 // a change there opened under the owner's rules (ADR 0007, step 7).
 //
-// An event is a trigger and nothing else: on each, after a quiet spell,
+// An event is a trigger for what opened: on each, after a quiet spell,
 // the watcher reads every entity afresh, as the page's in-force view does,
 // and compares it with a baseline, what the owner last accepted. A change
 // that opens nothing advances the baseline silently; one that opens a
@@ -12,6 +12,12 @@
 // pending until an administrator acknowledges it or it opens nothing any
 // more. Missed events, a lost connection and a restart all end in the
 // same full read.
+//
+// The watcher also keeps the lineage of each entity id (internal/lineage,
+// ADR 0036): every full read records which ids are registered and which
+// went, and an entity registry event that names a removal is recorded at
+// once. That is the one thing taken from an event's payload, and it can
+// only cut what leaves.
 //
 // The gate never reads the watcher: every tool call reads Home Assistant
 // afresh. A repository guard keeps the gate's packages from importing
@@ -33,6 +39,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/datafile"
 	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -53,9 +60,20 @@ type Core interface {
 	Call(ctx context.Context, command string, params, out any) error //nolint:revive // command-specific JSON: any is the encoding/json contract
 }
 
-// Listen subscribes to the event types and hands on the type of each event,
-// as provision.Core.Listen does, until ctx ends or the connection fails.
-type Listen func(ctx context.Context, eventTypes []string, interval time.Duration, subscribed func(), on func(eventType string)) error
+// Listen subscribes to the event types and hands on each event, as
+// provision.Core.Listen does, until ctx ends or the connection fails.
+type Listen func(ctx context.Context, eventTypes []string, interval time.Duration, subscribed func(), on func(hacore.Event)) error
+
+// Lineage is the record of when each entity id was first observed and
+// last removed (internal/lineage, ADR 0036).
+type Lineage interface {
+	// Removed records that an event named the removal of the entity that
+	// held id, at at.
+	Removed(id string, at time.Time) error
+	// Observe records a whole read of the registry: every id it found, and
+	// the id of its registry entry, empty for one with a state only.
+	Observe(present map[string]string, at time.Time) error
+}
 
 // Rules is the rule set in force, as the gate decides by it.
 type Rules interface {
@@ -103,6 +121,9 @@ type Config struct {
 	// App is the slug of ha-airlock's own App, as the gate is given it.
 	App   string
 	Rules Rules
+	// Lineage is written from every full read and every removal an event
+	// names.
+	Lineage Lineage
 	// Callers are the approved clients, each with the profile of a grant.
 	Callers func() []rules.Caller
 	Audit   Appender
@@ -185,6 +206,8 @@ func Open(cfg Config) (*Watcher, error) {
 		return nil, errors.New("watch: no subscription")
 	case cfg.Rules == nil:
 		return nil, errors.New("watch: no rule set")
+	case cfg.Lineage == nil:
+		return nil, errors.New("watch: no lineage record")
 	case cfg.Callers == nil:
 		return nil, errors.New("watch: no clients")
 	case cfg.Audit == nil:
@@ -294,7 +317,8 @@ func (w *Watcher) listen(ctx context.Context) (bool, error) {
 	ended := make(chan error, 1)
 	go func() {
 		// Ends with ctx, which this method cancels on return.
-		ended <- w.cfg.Listen(ctx, EventTypes, w.cfg.Pace.Ping, func() { close(subscribed) }, func(string) {
+		ended <- w.cfg.Listen(ctx, EventTypes, w.cfg.Pace.Ping, func() { close(subscribed) }, func(e hacore.Event) {
+			w.removedBy(ctx, e)
 			select {
 			case triggers <- struct{}{}:
 			default:
@@ -374,17 +398,31 @@ func (w *Watcher) pass(ctx context.Context) {
 	}
 }
 
-// present reads every entity Home Assistant knows, as the page's in-force
-// view reads them.
-func (w *Watcher) present(ctx context.Context) (map[string]record, error) {
+// read reads every entity Home Assistant knows, as the page's in-force
+// view reads them, and records in the lineage what the read found: also
+// without the App's slug, which nothing of the lineage needs. Its time is
+// taken after the read returned (lineage.Lineage.Observe).
+func (w *Watcher) read(ctx context.Context) ([]string, *resolve.Snapshot, error) {
 	ids, err := resolve.Entities(ctx, w.cfg.Core)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
 	snap, err := resolve.ReadSnapshot(ctx, w.cfg.Core, w.cfg.App, ids)
 	if err != nil {
-		return nil, err
+		return nil, nil, err
 	}
+	entries := make(map[string]string, len(ids))
+	for _, id := range ids {
+		entries[id] = snap.EntryID(id)
+	}
+	if err := w.cfg.Lineage.Observe(entries, w.cfg.Now()); err != nil {
+		return nil, nil, err
+	}
+	return ids, snap, nil
+}
+
+// recordsOf is every entity of a read as the baseline holds it.
+func recordsOf(ids []string, snap *resolve.Snapshot) (map[string]record, error) {
 	out := make(map[string]record, len(ids))
 	for _, id := range ids {
 		r, err := recordOf(snap, id)
@@ -394,6 +432,32 @@ func (w *Watcher) present(ctx context.Context) (map[string]record, error) {
 		out[id] = r
 	}
 	return out, nil
+}
+
+// removedBy records the removal an entity registry event names: the
+// entity's own, or, for a rename, the id it left. It is recorded at once,
+// not at the pass the event triggers: an entity removed and created again
+// under its id before that pass reads the same as one never removed
+// (helpers/entity_registry.py:1689-1703 @4bd327bcfb7). A record that
+// could not be written is kept in memory and written by the next change.
+func (w *Watcher) removedBy(ctx context.Context, e hacore.Event) {
+	if e.Type != "entity_registry_updated" {
+		return
+	}
+	var id string
+	switch e.Action {
+	case "remove":
+		id = e.EntityID
+	case "update":
+		id = e.OldEntityID
+	}
+	if id == "" {
+		return
+	}
+	if err := w.cfg.Lineage.Removed(id, w.cfg.Now()); err != nil {
+		message, _ := redact.String(err.Error())
+		w.cfg.Logger.WarnContext(ctx, "a removal is not yet written down", slog.String("error", message))
+	}
 }
 
 // opening is what the audit log records of an entity a pass found opened.
@@ -408,19 +472,25 @@ type opening struct {
 func (w *Watcher) compare(ctx context.Context) (int, error) {
 	ctx, cancel := context.WithTimeout(ctx, passTimeout)
 	defer cancel()
+	// The lineage first, whatever the slug and the rules: a removal this
+	// read found is recorded even where nothing else can be compared.
+	ids, snap, err := w.read(ctx)
+	if err != nil {
+		return 0, err
+	}
 	// Without the App's slug every call but a read is stopped on both
 	// sides of a comparison: nothing could be seen as opened, and a
 	// baseline advanced now would hide what a start with the slug opens.
 	if w.cfg.App == "" {
 		return 0, fmt.Errorf("the App's own entities cannot be told apart, so nothing is compared: %w", resolve.ErrAppUnknown)
 	}
+	present, err := recordsOf(ids, snap)
+	if err != nil {
+		return 0, err
+	}
 	set, rulesHash, err := w.cfg.Rules.InForce()
 	if err != nil {
 		return 0, fmt.Errorf("the rules are not in force: %w", err)
-	}
-	present, err := w.present(ctx)
-	if err != nil {
-		return 0, err
 	}
 	w.mu.Lock()
 	base, noted, rebuild, aside := w.base, w.noted, w.rebuild, w.unreadable
@@ -433,7 +503,7 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 	next, nextNoted := maps.Clone(base), map[string]string{}
 	pending := map[string]string{}
 	var recorded []audit.Entry
-	ids := slices.Sorted(maps.Keys(present))
+	ids = slices.Sorted(maps.Keys(present))
 	for _, id := range ids {
 		now := present[id]
 		if b, ok := base[id]; ok && b.hash(id) == now.hash(id) {

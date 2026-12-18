@@ -26,38 +26,42 @@ func failed(ws *websocket.Conn, id uint64, code string) {
 		[]byte(`{"id":`+jsonNumber(id)+`,"type":"result","success":false,"error":{"code":"`+code+`","message":"refused"}}`))
 }
 
-// collected gathers the event types Listen hands on.
+// collected gathers the events Listen hands on.
 type collected struct {
-	mu    sync.Mutex
-	types []string
-	got   chan struct{}
+	mu     sync.Mutex
+	events []hacore.Event
+	got    chan struct{}
 }
 
 func newCollected() *collected { return &collected{got: make(chan struct{}, 16)} }
 
-func (c *collected) on(eventType string) {
+func (c *collected) on(e hacore.Event) {
 	c.mu.Lock()
-	c.types = append(c.types, eventType)
+	c.events = append(c.events, e)
 	c.mu.Unlock()
 	c.got <- struct{}{}
 }
 
-func (c *collected) seen() []string {
+func (c *collected) seen() []hacore.Event {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return slices.Clone(c.types)
+	return slices.Clone(c.events)
 }
 
-func TestListenHandsOnTheTypeOfEveryEventOfItsSubscriptions(t *testing.T) {
+// Of an event's data only the action and the entity ids leave, and only
+// where they are strings; the rest of the payload, a rename's changes
+// among it, does not.
+func TestListenHandsOnTheTypeActionAndEntityIDsOfEveryEventOfItsSubscriptions(t *testing.T) {
 	t.Parallel()
 	f := newFakeCore(t, func(ws *websocket.Conn, cmd command) bool {
 		switch cmd.Type {
 		case "subscribe_events":
 			result(ws, cmd.ID, `null`)
 			if cmd.EventType == "area_registry_updated" {
-				// An event of each subscription, with a payload Listen must
-				// not hand on.
-				event(ws, 1, "entity_registry_updated", `{"action":"update","entity_id":"light.a","changes":{"area_id":null}}`)
+				// Events of each subscription, with a payload Listen must
+				// not hand on whole.
+				event(ws, 1, "entity_registry_updated", `{"action":"update","entity_id":"light.b","old_entity_id":"light.a","changes":{"area_id":null}}`)
+				event(ws, 1, "entity_registry_updated", `{"action":"remove","entity_id":["light.c"]}`)
 				event(ws, cmd.ID, "area_registry_updated", `{"action":"update","area_id":"kitchen"}`)
 			}
 		case "ping":
@@ -75,7 +79,7 @@ func TestListenHandsOnTheTypeOfEveryEventOfItsSubscriptions(t *testing.T) {
 	go func() {
 		done <- conn.Listen(ctx, []string{"entity_registry_updated", "area_registry_updated"}, time.Second, func() {}, c.on)
 	}()
-	for range 2 {
+	for range 3 {
 		select {
 		case <-c.got:
 		case err := <-done:
@@ -84,7 +88,12 @@ func TestListenHandsOnTheTypeOfEveryEventOfItsSubscriptions(t *testing.T) {
 			t.Fatalf("events handed on: %v", c.seen())
 		}
 	}
-	if got := c.seen(); !slices.Equal(got, []string{"entity_registry_updated", "area_registry_updated"}) {
+	want := []hacore.Event{
+		{Type: "entity_registry_updated", Action: "update", EntityID: "light.b", OldEntityID: "light.a"},
+		{Type: "entity_registry_updated"},
+		{Type: "area_registry_updated", Action: "update"},
+	}
+	if got := c.seen(); !slices.Equal(got, want) {
 		t.Fatalf("handed on %v", got)
 	}
 	cancel()
@@ -125,7 +134,7 @@ func TestListenRefusesASubscriptionCoreRefused(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	err = conn.Listen(ctx, []string{"entity_registry_updated", "device_registry_updated"}, time.Second, func() {}, func(string) {})
+	err = conn.Listen(ctx, []string{"entity_registry_updated", "device_registry_updated"}, time.Second, func() {}, func(hacore.Event) {})
 	var cmdErr *hacore.CommandError
 	if !errors.As(err, &cmdErr) || cmdErr.Code != "unauthorized" {
 		t.Fatalf("Listen = %v, want the refused subscription's error", err)
@@ -148,7 +157,7 @@ func TestListenGivesUpAConnectionThatFallsSilent(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	start := time.Now()
-	err = conn.Listen(ctx, []string{"entity_registry_updated"}, 100*time.Millisecond, func() {}, func(string) {})
+	err = conn.Listen(ctx, []string{"entity_registry_updated"}, 100*time.Millisecond, func() {}, func(hacore.Event) {})
 	if !errors.Is(err, hacore.ErrSilent) {
 		t.Fatalf("Listen = %v, want ErrSilent", err)
 	}
@@ -180,7 +189,7 @@ func TestListenStaysOnAConnectionThatAnswersItsPings(t *testing.T) {
 	// Ten intervals: a connection held only by its pongs.
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	err = conn.Listen(ctx, []string{"entity_registry_updated"}, 100*time.Millisecond, func() {}, func(string) {})
+	err = conn.Listen(ctx, []string{"entity_registry_updated"}, 100*time.Millisecond, func() {}, func(hacore.Event) {})
 	if !errors.Is(err, context.DeadlineExceeded) {
 		t.Fatalf("Listen = %v, want it to last until ctx ended", err)
 	}

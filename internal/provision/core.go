@@ -45,7 +45,7 @@ func (c *Core) Call(ctx context.Context, command string, params, out any) error 
 // types, as hacore.Conn.Listen does, until ctx ends or the connection
 // fails. A caller that wants to listen again calls it again: the token is
 // fresh each time.
-func (c *Core) Listen(ctx context.Context, eventTypes []string, interval time.Duration, subscribed func(), on func(eventType string)) error {
+func (c *Core) Listen(ctx context.Context, eventTypes []string, interval time.Duration, subscribed func(), on func(hacore.Event)) error {
 	token, err := c.auth.accessToken(ctx, c.cred)
 	if err != nil {
 		return err

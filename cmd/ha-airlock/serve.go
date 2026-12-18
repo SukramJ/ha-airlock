@@ -28,11 +28,13 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/hafiles"
 	"github.com/SukramJ/ha-airlock/internal/halt"
+	"github.com/SukramJ/ha-airlock/internal/lineage"
 	"github.com/SukramJ/ha-airlock/internal/mcpserver"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/panel"
 	"github.com/SukramJ/ha-airlock/internal/prefs"
 	"github.com/SukramJ/ha-airlock/internal/provision"
+	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
@@ -300,10 +302,12 @@ type state struct {
 	journal *changes.Journal
 	rules   *rulestore.Store
 	prefs   *prefs.Store
+	lineage *lineage.Lineage
 }
 
 // openState opens the grants, the kill switch, the journal of changes, the
-// owner's rules and what each administrator chose for the page.
+// owner's rules, what each administrator chose for the page and the
+// record of each entity id's lineage.
 func openState(ctx context.Context, env environment, auditLog *audit.Log, logger *slog.Logger) (state, error) {
 	var st state
 	var err error
@@ -322,7 +326,30 @@ func openState(ctx context.Context, env environment, auditLog *audit.Log, logger
 	if st.prefs, err = prefs.Open(filepath.Join(env.dataDir, "preferences.json")); err != nil {
 		return state{}, err
 	}
+	if st.lineage, err = openLineage(ctx, env, auditLog, logger); err != nil {
+		return state{}, err
+	}
 	return st, nil
+}
+
+// openLineage opens the record of when each entity id was first observed
+// and last removed (ADR 0036). A record begun anew, at the first start or
+// in place of one that could not be read, is recorded in the audit log
+// with the reason: from then on is all it knows.
+func openLineage(ctx context.Context, env environment, auditLog *audit.Log, logger *slog.Logger) (*lineage.Lineage, error) {
+	l, reason, err := lineage.Open(filepath.Join(env.dataDir, "entity-lineage.json"), env.now())
+	if err != nil {
+		return nil, err
+	}
+	if reason == "" {
+		return l, nil
+	}
+	message, _ := redact.String(reason)
+	logger.InfoContext(ctx, "the record of entity ids is begun", slog.String("reason", message))
+	if _, err := auditLog.Append(ctx, audit.Entry{Event: "entity_lineage", Result: message}); err != nil {
+		return nil, fmt.Errorf("record the begun lineage: %w", err)
+	}
+	return l, nil
 }
 
 // openRules opens the owner's rules. Rules that are not the ones last
@@ -454,7 +481,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	})
 	watcher, err := watch.Open(watch.Config{
 		Path: filepath.Join(env.dataDir, "registry-baseline.json"), Core: core, Listen: core.Listen, App: slug,
-		Rules: ruleSet, Callers: callersOf(store), Audit: auditLog, Notify: openedNotice(core, logger),
+		Rules: ruleSet, Lineage: st.lineage, Callers: callersOf(store), Audit: auditLog, Notify: openedNotice(core, logger),
 		Logger: logger, Now: env.now, Pace: env.watchPace,
 	})
 	if err != nil {

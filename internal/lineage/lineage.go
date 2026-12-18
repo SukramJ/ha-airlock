@@ -1,0 +1,273 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+// Package lineage keeps what Home Assistant cannot say of an entity id:
+// when ha-airlock first saw it, and when an entity that held it was last
+// removed (ADR 0036).
+//
+// Core's recorder keeps a removed entity's rows under its id and purges
+// nothing on the removal: its one listener on the entity registry acts on
+// renames only (components/recorder/entity_registry.py:39-56
+// @4bd327bcfb7). An entity created again under the id answers with them,
+// and its registry entry does not tell the two apart: a deleted entry is
+// given back to a creation under the same key with its old created_at,
+// for 30 days (helpers/entity_registry.py:97,1689-1703,2768). The record
+// kept here is the only place a predecessor's rows can be told from the
+// entity's own.
+//
+// The watcher writes the record, from every full read of the registry and
+// from each removal an event names; the gate reads it. A removal recorded
+// here can only cut what leaves, never open anything.
+package lineage
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"sync"
+	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/datafile"
+)
+
+// maxFile bounds the file the record is read from. An entry is under a
+// hundred bytes: a million ids keep well below it.
+const maxFile = 64 << 20
+
+// fileVersion is the shape of the file. A file of another shape is
+// unreadable, never taken for an empty record.
+const fileVersion = 1
+
+// tempPattern names the temp file a write goes through, and what Open
+// sweeps after a killed write.
+const tempPattern = ".entity-lineage-*"
+
+// Entry is what the record holds of one entity id.
+type Entry struct {
+	// FirstObserved is when a read of the registry, or an event, first
+	// named the id.
+	FirstObserved time.Time `json:"first_observed"`
+	// Registered is whether the last read found the id in the entity
+	// registry, and EntryID the id of the registry entry it found.
+	// Only a read sets them: an event that names a removal is not taken
+	// for the registry's state.
+	Registered bool   `json:"registered,omitempty"`
+	EntryID    string `json:"entry_id,omitempty"`
+	// Removed is when the entity that holds the id was last seen to be
+	// another than the one before: the time an event naming a removal
+	// arrived, or the time of a read that found the id no longer
+	// registered, registered under another entry, or registered where the
+	// read before found it without an entry or not at all. Zero when
+	// none was.
+	Removed time.Time `json:"removed,omitzero"`
+}
+
+// Cut is what the record says of one id at the time it is asked.
+type Cut struct {
+	// Known is whether the id was ever observed.
+	Known bool
+	Entry
+	// Lost is when a record that could not be read was replaced; zero when
+	// none was. What was removed before it is unknown.
+	Lost time.Time
+}
+
+// file is the record on disk.
+type file struct {
+	Version int `json:"version"`
+	// Since is when the record was begun.
+	Since time.Time `json:"since"`
+	// Lost is when an unreadable record was set aside and this one begun.
+	Lost    time.Time        `json:"lost,omitzero"`
+	Entries map[string]Entry `json:"entries"`
+}
+
+// Lineage is the record. It is safe for concurrent use.
+type Lineage struct {
+	path string
+	mu   sync.Mutex
+	f    file
+	// dirty is set when memory holds what the file does not: a write
+	// failed, and the next change writes it all.
+	dirty bool
+}
+
+// Open reads the record at path. A missing file begins an empty record at
+// now. A file that cannot be read is moved aside, kept for a reader, and
+// a new record is begun whose Lost is now: what it held is not taken for
+// nothing removed. reason says why a record was begun, empty when one was
+// read.
+func Open(path string, now time.Time) (l *Lineage, reason string, err error) {
+	if path == "" {
+		return nil, "", errors.New("lineage: no file")
+	}
+	// Leftovers of a killed write. Safe to remove: Open runs under the data
+	// directory's lock (ADR 0014), so no other process is writing them.
+	if err := datafile.Sweep(path, tempPattern); err != nil {
+		return nil, "", fmt.Errorf("lineage: remove leftover temp files: %w", err)
+	}
+	l = &Lineage{path: path}
+	f, err := load(path)
+	switch {
+	case err == nil && f != nil:
+		l.f = *f
+		return l, "", nil
+	case err == nil:
+		reason = "no record was kept"
+		l.f = file{Version: fileVersion, Since: now.UTC(), Entries: map[string]Entry{}}
+	default:
+		reason = "the record could not be read: " + err.Error()
+		if rerr := os.Rename(path, path+".unreadable"); rerr != nil {
+			return nil, "", fmt.Errorf("lineage: set the unreadable record aside: %w", rerr)
+		}
+		l.f = file{Version: fileVersion, Since: now.UTC(), Lost: now.UTC(), Entries: map[string]Entry{}}
+	}
+	if err := l.save(); err != nil {
+		return nil, "", err
+	}
+	return l, reason, nil
+}
+
+// Cut returns what the record says of id.
+func (l *Lineage) Cut(id string) Cut {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	e, ok := l.f.Entries[id]
+	return Cut{Known: ok, Entry: e, Lost: l.f.Lost}
+}
+
+// Removed records that an event named the removal of the entity that held
+// id, at at. Whether the id is registered is left to the reads: an entity
+// created again and removed once more unheard is then still a registered
+// id the next read finds gone. It is kept in memory whatever the write
+// does: a failed write is retried by the next change.
+func (l *Lineage) Removed(id string, at time.Time) error {
+	if id == "" {
+		return nil
+	}
+	at = at.UTC()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	was, ok := l.f.Entries[id]
+	e := was
+	if !ok {
+		e.FirstObserved = at
+	}
+	e.Removed = later(e.Removed, at)
+	if ok && e == was && !l.dirty {
+		return nil
+	}
+	l.f.Entries[id] = e
+	l.dirty = true
+	return l.saveLocked()
+}
+
+// Observe records a whole read of the registry made by at: present maps
+// every id the read found to the id of its registry entry, empty for one
+// with a state only. An id seen for the first time is first observed at
+// at. An id is cut at at where the read before found it registered and
+// this one does not (absent or with a state only), finds it under another
+// entry (removed and created again under another unique id), or finds it
+// registered where the read before did not (an entity with a state only,
+// whose rows the gate never handed out, or one an event named removed).
+// A removal and a creation under the same entry between two reads, with
+// no event heard, is not seen: Core gives the entry back with its id
+// (helpers/entity_registry.py:1689-1703 @4bd327bcfb7).
+//
+// at must be taken after the read returned: a removal the read missed
+// happened before it, so the cut at at loses none of the predecessor's
+// rows; it may cut a few of the successor's, which is the safe side.
+func (l *Lineage) Observe(present map[string]string, at time.Time) error {
+	at = at.UTC()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	next := maps.Clone(l.f.Entries)
+	for id, entryID := range present {
+		registered := entryID != ""
+		e, ok := next[id]
+		switch {
+		case !ok:
+			e.FirstObserved = at
+		case e.Registered != registered,
+			registered && e.EntryID != "" && e.EntryID != entryID:
+			e.Removed = later(e.Removed, at)
+		}
+		e.Registered, e.EntryID = registered, entryID
+		next[id] = e
+	}
+	for id, e := range next {
+		if _, ok := present[id]; ok || !e.Registered {
+			continue
+		}
+		e.Registered, e.EntryID, e.Removed = false, "", later(e.Removed, at)
+		next[id] = e
+	}
+	if maps.Equal(next, l.f.Entries) && !l.dirty {
+		return nil
+	}
+	l.f.Entries = next
+	l.dirty = true
+	return l.saveLocked()
+}
+
+// later is the later of two times: a removal recorded is never moved
+// back, which would hand a predecessor's rows out again.
+func later(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
+}
+
+func (l *Lineage) save() error {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.saveLocked()
+}
+
+// saveLocked writes the record. The caller holds l.mu.
+func (l *Lineage) saveLocked() error {
+	data, err := json.Marshal(&l.f)
+	if err != nil {
+		return fmt.Errorf("lineage: encode the record: %w", err)
+	}
+	if err := datafile.Write(l.path, tempPattern, append(data, '\n')); err != nil {
+		return fmt.Errorf("lineage: write the record: %w", err)
+	}
+	l.dirty = false
+	return nil
+}
+
+// load reads the file. A missing file is (nil, nil); one that cannot be
+// read or is not of this version is an error, never an empty record.
+func load(path string) (*file, error) {
+	f, err := os.Open(path) //nolint:gosec // a fixed file in the App's data directory
+	if errors.Is(err, os.ErrNotExist) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("open the record: %w", err)
+	}
+	defer func() { _ = f.Close() }()
+	data, err := io.ReadAll(io.LimitReader(f, maxFile+1))
+	if err != nil {
+		return nil, fmt.Errorf("read the record: %w", err)
+	}
+	if len(data) > maxFile {
+		return nil, fmt.Errorf("the record is longer than %d bytes", maxFile)
+	}
+	var out file
+	if err := json.Unmarshal(data, &out); err != nil {
+		return nil, fmt.Errorf("decode the record: %w", err)
+	}
+	if out.Version != fileVersion {
+		return nil, fmt.Errorf("the record is of version %d, not %d", out.Version, fileVersion)
+	}
+	if out.Entries == nil || out.Since.IsZero() {
+		return nil, errors.New("the record holds no entries or no time it was begun")
+	}
+	return &out, nil
+}
