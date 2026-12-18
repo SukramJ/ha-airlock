@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net"
 	"net/url"
 	"regexp"
 
@@ -19,15 +20,25 @@ import (
 // (components/hassio/http.py:52-67, 401 at :156-158 at core 4bd327bcfb7),
 // and every tool reaches Home Assistant under one identity through one
 // connection (ADR 0035, O3). The resolution centre's issues reach
-// repairs_list_issues as repair issues (components/hassio/coordinator.py:349-381).
+// repairs_list_issues as repair issues (components/hassio/coordinator.py:349-381 for
+// the unhealthy and unsupported reasons, :384-442 for the issues).
 // Both answers are rebuilt from typed keys: what names the device or the
 // home on a network, a serial number and every address, is left out.
 
-// adapterShape is a network adapter's name, as the kernel names it.
-var adapterShape = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,64}$`)
+var (
+	// adapterShape is a network adapter's name, as the kernel names it
+	// (components/network/util.py:109).
+	adapterShape = regexp.MustCompile(`^[A-Za-z0-9_.:@-]{1,64}$`)
+	// hardwareAddress is a run of twelve hex digits in an adapter's name:
+	// a name can be made of the adapter's hardware address, as
+	// "enx001122334455" (unverified on Home Assistant OS).
+	hardwareAddress = regexp.MustCompile(`[0-9A-Fa-f]{12,}`)
+	// siteShape is a URL's host, a name and an optional port.
+	siteShape = regexp.MustCompile(`^[a-z0-9-]{1,63}(?:\.[a-z0-9-]{1,63}){0,8}(?::\d{1,5})?$`)
+)
 
 // hardwareItem is one piece of hardware as it leaves
-// (components/hardware/models.py:31-59).
+// (components/hardware/models.py:30-59).
 type hardwareItem struct {
 	Name          *string         `json:"name"`
 	Board         *hardwareBoard  `json:"board"`
@@ -36,7 +47,7 @@ type hardwareItem struct {
 	URL           *string         `json:"url"`
 }
 
-// hardwareBoard is a board (models.py:31-38).
+// hardwareBoard is a board (models.py:30-37).
 type hardwareBoard struct {
 	HassioBoardID *string `json:"hassio_board_id"`
 	Manufacturer  *string `json:"manufacturer"`
@@ -70,7 +81,8 @@ func siteOnly(s *string, omitted *int) *string {
 		return nil
 	}
 	u, err := url.Parse(*s)
-	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+	// A host of an address says where the device is on the network.
+	if err != nil || (u.Scheme != "https" && u.Scheme != "http") || !siteShape.MatchString(u.Host) || net.ParseIP(u.Hostname()) != nil {
 		*omitted++
 		return nil
 	}
@@ -109,6 +121,16 @@ func rebuildHardware(raw []map[string]json.RawMessage) (json.RawMessage, error) 
 		}
 		item := hardwareItem{Name: shortWord(in.Name, &omitted), URL: siteOnly(in.URL, &omitted)}
 		if b := in.Board; b != nil {
+			var keys map[string]json.RawMessage
+			if json.Unmarshal(r["board"], &keys) == nil {
+				for key := range keys {
+					switch key {
+					case "hassio_board_id", "manufacturer", "model", "revision":
+					default:
+						omitted++
+					}
+				}
+			}
 			item.Board = &hardwareBoard{
 				HassioBoardID: shortWord(b.HassioBoardID, &omitted), Manufacturer: shortWord(b.Manufacturer, &omitted),
 				Model: shortWord(b.Model, &omitted), Revision: shortWord(b.Revision, &omitted),
@@ -185,7 +207,7 @@ func hardwareInfo() Tool {
 }
 
 // networkAdapter is an adapter as it leaves: its name and flags, and how
-// many addresses of each family it holds (components/network/models.py:21-30).
+// many addresses of each family it holds (components/network/models.py:22-31).
 type networkAdapter struct {
 	Name    string `json:"name"`
 	Index   *int   `json:"index"`
@@ -229,15 +251,19 @@ func rebuildNetwork(raw json.RawMessage) (json.RawMessage, error) {
 			omitted++
 			continue
 		}
+		name := hardwareAddress.ReplaceAllString(a.Name, "…")
+		if name != a.Name {
+			omitted++
+		}
 		adapters = append(adapters, networkAdapter{
-			Name: a.Name, Index: a.Index, Enabled: a.Enabled, Auto: a.Auto, Default: a.Default,
+			Name: name, Index: a.Index, Enabled: a.Enabled, Auto: a.Auto, Default: a.Default,
 			IPv4: len(a.IPv4), IPv6: len(a.IPv6),
 		})
 	}
 	configured := []string{}
 	for _, name := range in.ConfiguredAdapters {
 		if adapterShape.MatchString(name) {
-			configured = append(configured, name)
+			configured = append(configured, hardwareAddress.ReplaceAllString(name, "…"))
 		} else {
 			omitted++
 		}

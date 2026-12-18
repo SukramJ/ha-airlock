@@ -12,10 +12,10 @@ import (
 // models.py:31-59), with a serial number, a link with a path and query,
 // and a key Core might add with an address in it.
 const secretHardware = `{"hardware":[
- {"name":"Home Assistant Yellow","board":{"hassio_board_id":"yellow","manufacturer":"homeassistant","model":"yellow","revision":null},
+ {"name":"Home Assistant Yellow","board":{"hassio_board_id":"yellow","manufacturer":"homeassistant","model":"yellow","revision":null,"serial":"sec-board"},
   "config_entries":["01JABCDEFGHJKMNPQRSTVWXYZ0"],"dongle":null,"url":"https://yellow.home-assistant.io/sec-path?sec-query"},
  {"name":"SkyConnect","board":null,"config_entries":[],"dongle":{"vid":"10C4","pid":"EA60","serial_number":"sec-serial",
-  "manufacturer":"Nabu Casa","description":"SkyConnect v1.0"},"url":null,"added":"sec-192.168.1.20"}]}`
+  "manufacturer":"Nabu Casa","description":"SkyConnect v1.0"},"url":"http://192.168.1.20:8080","added":"sec-192.168.1.20"}]}`
 
 // hardware_info leaves out a dongle's serial number, a link's path and
 // query, and a key it does not know (ADR 0035, S2). The control: the
@@ -26,10 +26,10 @@ func TestHardwareInfoBlanksASerialNumber(t *testing.T) {
 	if len(core.sent) != 1 || core.sent[0] != "hardware/info" {
 		t.Fatalf("sent %v", core.sent)
 	}
-	if strings.Contains(out, "sec-") {
+	if strings.Contains(out, "sec-") || strings.Contains(out, "192.168") {
 		t.Fatalf("a secret left: %s", out)
 	}
-	for _, want := range []string{`"hassio_board_id":"yellow"`, `"vid":"10C4"`, `"pid":"EA60"`, `"url":"https://yellow.home-assistant.io"`, `"omitted":3`} {
+	for _, want := range []string{`"hassio_board_id":"yellow"`, `"vid":"10C4"`, `"pid":"EA60"`, `"url":"https://yellow.home-assistant.io"`, `"omitted":5`} {
 		if !strings.Contains(out, want) {
 			t.Errorf("missing %s: %s", want, out)
 		}
@@ -37,8 +37,9 @@ func TestHardwareInfoBlanksASerialNumber(t *testing.T) {
 }
 
 // network as Core answers it (components/network/websocket.py:25-42,
-// models.py:6-30).
+// models.py:6-31).
 const secretNetwork = `{"adapters":[
+ {"name":"enx001122aabbcc","index":3,"enabled":false,"auto":false,"default":false,"ipv4":[],"ipv6":[]},
  {"name":"end0","index":2,"enabled":true,"auto":true,"default":true,
   "ipv4":[{"address":"sec-192.168.1.20","network_prefix":24}],
   "ipv6":[{"address":"sec-fe80::1","flowinfo":0,"scope_id":2,"network_prefix":64},{"address":"sec-2001:db8::1","flowinfo":0,"scope_id":0,"network_prefix":64}]}],
@@ -53,10 +54,10 @@ func TestNetworkInfoBlanksEveryAddress(t *testing.T) {
 	if len(core.sent) != 1 || core.sent[0] != "network" {
 		t.Fatalf("sent %v", core.sent)
 	}
-	if strings.Contains(out, "sec-") {
+	if strings.Contains(out, "sec-") || strings.Contains(out, "001122aabbcc") {
 		t.Fatalf("a secret left: %s", out)
 	}
-	want := `{"adapters":[{"name":"end0","index":2,"enabled":true,"auto":true,"default":true,"ipv4_addresses":1,"ipv6_addresses":2}],"configured_adapters":["end0"],"omitted":1}`
+	want := `{"adapters":[{"name":"enx…","index":3,"enabled":false,"auto":false,"default":false,"ipv4_addresses":0,"ipv6_addresses":0},{"name":"end0","index":2,"enabled":true,"auto":true,"default":true,"ipv4_addresses":1,"ipv6_addresses":2}],"configured_adapters":["end0"],"omitted":2}`
 	if out != want {
 		t.Fatalf("got %s, want %s", out, want)
 	}
