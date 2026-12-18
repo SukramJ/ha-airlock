@@ -252,7 +252,7 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 			continue
 		}
 		domain, _, _ := strings.Cut(tool.Name, "_")
-		for _, d := range append(slices.Clone(helperDomains), "alarm_control_panel", "media_player", "water_heater") {
+		for _, d := range append(slices.Clone(helperDomains), "alarm_control_panel", "media_player", "water_heater", "lawn_mower") {
 			if strings.HasPrefix(tool.Name, d+"_") {
 				domain = d
 			}

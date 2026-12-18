@@ -273,14 +273,14 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 			t.Errorf("tool %q names subjects but neither acts nor plans", tool.Name)
 		}
 	}
-	// The seventy-two control tools, sixteen helper updates and deletions, the
+	// The seventy-eight control tools, sixteen helper updates and deletions, the
 	// area, label and entity updates, scene_get, scene_update, script_get,
 	// script_update, automation_get, automation_update, and the deletions
 	// of a scene, a script and an automation, and dashboard_get,
 	// dashboard_update, dashboard_save and dashboard_delete, the three
 	// App actions and update_install, history_read and statistics_read, and
 	// app_log_read.
-	if named != 135 {
-		t.Errorf("%d tools name their subjects, want 135", named)
+	if named != 141 {
+		t.Errorf("%d tools name their subjects, want 141", named)
 	}
 }

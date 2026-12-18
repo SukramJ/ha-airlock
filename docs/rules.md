@@ -183,7 +183,7 @@ under [What no rule opens](#what-no-rule-opens).
   match, one Home Assistant does not know, and one no rule opens (below)
   refuses the run; the client is not told which, the audit record is.
   A scene that sets a lock, an alarm panel, a garage, door or gate cover,
-  a gas valve, a setting of a device that holds one or a text in password
+  a gas valve, a setting or a button of a device that holds one or a text in password
   mode waits for your approval, and one ha-airlock cannot read
   whole (a scene of another integration; one that sets a script, an
   automation, another scene, a group or an entity without a registry
@@ -346,8 +346,10 @@ under [What no rule opens](#what-no-rule-opens).
   class is decided by your rules alone. The same lock minimum holds for
   a setting (an entity of the category `config`) of a device that holds
   one of them, such as a lock's auto-relock switch or its users'
-  permissions, and for a text in password mode, whose value would stand
-  in the approval and the audit log (ADR 0033). Locking and arming wait as
+  permissions, for a button on such a device whatever its category, such
+  as a car's engine start beside its door lock (ADR 0034), and for a text
+  in password mode, whose value would stand in the approval and the
+  audit log (ADR 0033). Locking and arming wait as
   unlocking and disarming do (ADR 0024). A client of the remote profile does not control them at
   all, whatever a rule says (`remote_profile`, ADR 0023): the approval is
   given on a page the owner away from home does not see, for a door no

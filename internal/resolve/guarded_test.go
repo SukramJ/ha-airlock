@@ -36,6 +36,8 @@ func guardedHouse() *home {
 		{"entity_id": "switch.door_setting", "device_id": "child"},
 		{"entity_id": "switch.other_setting", "device_id": "other"},
 		{"entity_id": "switch.plug", "device_id": "plug"},
+		{"entity_id": "button.start_engine", "device_id": "hub"},
+		{"entity_id": "button.other_restart", "device_id": "other"},
 		{"entity_id": "sensor.loose_lock", "device_id": null}]`
 	h.lists["get_states"] = `[{"entity_id": "text.loose_pin", "attributes": {"mode": "password"}},
 		{"entity_id": "text.loose_name", "attributes": {"mode": "text"}},
@@ -48,6 +50,8 @@ func guardedHouse() *home {
 	h.entities["switch.pad_setting"] = `{"device_id": "pad", "labels": [], "platform": "zha", "entity_category": "config"}`
 	h.entities["switch.pad_relay_setting"] = `{"device_id": "pad-relay", "labels": [], "platform": "zha", "entity_category": "config"}`
 	h.entities["switch.split_setting"] = `{"device_id": "elsewhere", "labels": [], "platform": "zha", "entity_category": "config"}`
+	h.entities["button.start_engine"] = `{"device_id": "hub", "labels": [], "platform": "zha"}`
+	h.entities["button.other_restart"] = `{"device_id": "other", "labels": [], "platform": "zha", "entity_category": "config"}`
 	h.entities["text.pin"] = `{"device_id": null, "labels": [], "platform": "demo", "capabilities": {"mode": "password", "max": 255}}`
 	h.entities["text.name"] = `{"device_id": null, "labels": [], "platform": "demo", "capabilities": {"mode": "text"}}`
 	h.entities["text.odd"] = `{"device_id": null, "labels": [], "platform": "demo", "capabilities": {"mode": 1}}`
@@ -59,8 +63,8 @@ func guardedHouse() *home {
 // its parent device, a garage cover by the integration's class on its own;
 // a lock on a child device guards its parent's and its sibling's, and one
 // split of a composite the other's; not a cover whose owner chose another
-// class, and not a device beside. A
-// text states its password mode from the registry's capabilities, or from
+// class, and not a device beside. A button is resolved so whatever its
+// category (ADR 0034, O1). A text states its password mode from the registry's capabilities, or from
 // its state where it has no entry. Both ways of resolving answer alike
 // (ADR 0033).
 func TestASettingKnowsItsDeviceHoldsAGuardedEntity(t *testing.T) {
@@ -73,6 +77,8 @@ func TestASettingKnowsItsDeviceHoldsAGuardedEntity(t *testing.T) {
 		{"switch.door_setting", true, false},
 		{"switch.other_setting", false, false},
 		{"switch.plug", false, false},
+		{"button.start_engine", true, false},
+		{"button.other_restart", false, false},
 		{"switch.pad_setting", true, false},
 		{"switch.pad_relay_setting", true, false},
 		{"switch.split_setting", true, false},
@@ -119,8 +125,12 @@ func TestASettingIsNotResolvedWithoutItsDevices(t *testing.T) {
 	for _, command := range []string{"config/entity_registry/list", "config/entity_registry/get_entries"} {
 		h := guardedHouse()
 		h.fail = map[string]error{command: errors.New("down")}
-		if _, err := read(t, h, "").Entity(context.Background(), "switch.relock"); err == nil {
-			t.Errorf("a setting resolved without %s", command)
+		for _, id := range []string{"switch.relock", "button.start_engine"} {
+			h := guardedHouse()
+			h.fail = map[string]error{command: errors.New("down")}
+			if _, err := read(t, h, "").Entity(context.Background(), id); err == nil {
+				t.Errorf("%s resolved without %s", id, command)
+			}
 		}
 		h = guardedHouse()
 		h.fail = map[string]error{command: errors.New("down")}

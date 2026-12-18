@@ -232,6 +232,7 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 		{phrase.Sentence{Form: phrase.Cancel, Object: "timer.t"}, "Cancel timer.t", "timer.t abbrechen"},
 		{phrase.Sentence{Form: phrase.Finish, Object: "timer.t"}, "Finish timer.t: it ends as if it had run out", "timer.t beenden: er endet, als wäre er abgelaufen"},
 		{phrase.Sentence{Form: phrase.ReturnToBase, Object: "vacuum.t"}, "Send vacuum.t back to its dock", "vacuum.t zur Ladestation zurückschicken"},
+		{phrase.Sentence{Form: phrase.StartMowing, Object: "lawn_mower.m"}, "Start lawn_mower.m mowing", "lawn_mower.m mähen lassen"},
 		{phrase.Sentence{Form: phrase.Locate, Object: "vacuum.t"}, "Make vacuum.t signal where it is", "vacuum.t melden lassen, wo er ist"},
 		{phrase.Sentence{Form: phrase.CleanSpot, Object: "vacuum.t"}, "Make vacuum.t clean the spot where it stands", "vacuum.t die Stelle reinigen lassen, an der er steht"},
 		{

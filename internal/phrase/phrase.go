@@ -168,6 +168,7 @@ const (
 	Cancel
 	Finish
 	ReturnToBase
+	StartMowing
 	Locate
 	CleanSpot
 	SetFanSpeed
@@ -901,6 +902,8 @@ func (s Sentence) deviceEnglish() string {
 		return "Finish " + s.Object + ": it ends as if it had run out"
 	case ReturnToBase:
 		return "Send " + s.Object + " back to its dock"
+	case StartMowing:
+		return "Start " + s.Object + " mowing"
 	case Locate:
 		return "Make " + s.Object + " signal where it is"
 	case CleanSpot:
@@ -1035,6 +1038,8 @@ func (s Sentence) deviceGerman() string {
 		return s.Object + " beenden: er endet, als wäre er abgelaufen"
 	case ReturnToBase:
 		return s.Object + " zur Ladestation zurückschicken"
+	case StartMowing:
+		return s.Object + " mähen lassen"
 	case Locate:
 		return s.Object + " melden lassen, wo er ist"
 	case CleanSpot:
