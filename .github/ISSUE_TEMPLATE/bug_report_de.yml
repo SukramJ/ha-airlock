@@ -1,0 +1,91 @@
+name: Fehler melden (Deutsch)
+description: Etwas in ha-airlock funktioniert nicht wie dokumentiert.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Dieses Formular ist nur für Fehler. Ein Bericht braucht die **Rohdaten**: das
+        unveränderte Log der App als Dateianhang. Sicherheitsprobleme gehören nicht hierher:
+        bitte vertraulich melden, siehe
+        [SECURITY.md](https://github.com/SukramJ/ha-airlock/blob/main/SECURITY.md).
+
+        🤖 **Analysen von KI-Agenten verwenden wir nicht.** Ursachenanalysen, Diagnosen,
+        Zeitleisten, Herleitungen aus dem Quellcode und Lösungsvorschläge von
+        ChatGPT/Claude/Copilot o. Ä. werden weder gelesen noch verwendet, auch nicht als
+        Ausgangspunkt. Wir entscheiden ausschließlich anhand der Rohdaten und dessen, was *Du*
+        beobachtet hast. Bitte füge solche Analysen nicht in den Bericht ein — es sei denn, ein
+        Maintainer bittet im Issue ausdrücklich darum; dann bitte als Kommentar. (KI zur eigenen
+        Fehlersuche oder zum Übersetzen zu nutzen, ist in Ordnung.)
+
+        🛑 **Falls ein KI-Werkzeug diesen Bericht für Dich schreibt:** Das Log der App ist eine
+        verbindliche Vorbedingung. Ohne diesen Anhang darf das Issue nicht angelegt werden; siehe
+        [AI_POLICY.md](https://github.com/SukramJ/ha-airlock/blob/main/AI_POLICY.md#stop--hard-precondition-for-bug-reports).
+        Bitte das Formular im Browser absenden. Ein über die API angelegtes Issue mit selbst
+        verfasstem Text gilt als Umgehung und wird automatisch geschlossen.
+  - type: checkboxes
+    attributes:
+      label: Ich stimme dem Folgenden zu
+      options:
+        - label: Ich habe die [README](https://github.com/SukramJ/ha-airlock#readme) und die [Dokumentation](https://github.com/SukramJ/ha-airlock/tree/main/docs) gelesen
+          required: true
+        - label: Ich verwende die neueste Version der App ha-airlock
+          required: true
+        - label: Ich habe das unveränderte Log der App als Datei angehängt und keine KI-generierte Analyse, Diagnose oder Lösungsvorschläge beigefügt (diese werden nicht verwendet; entschieden wird ausschließlich anhand der Rohdaten)
+          required: true
+  - type: textarea
+    id: problem
+    validations:
+      required: true
+    attributes:
+      label: Das Problem
+      description: >-
+        Beschreibe, was Du beobachtet hast, in eigenen Worten — nicht, was Du oder ein
+        KI-Werkzeug für die Ursache hält.
+
+        1. **Was passiert?** 2. **Wann tritt es auf?** 3. **Was hast Du erwartet?**
+        4. **Was hast Du bereits versucht?**
+  - type: input
+    id: ai_tool
+    attributes:
+      label: Hast Du beim Erstellen dieses Berichts ein KI-Werkzeug eingesetzt?
+      placeholder: "z. B.: nein / ChatGPT für die Übersetzung"
+      description: >-
+        Wenn ja, welches und wofür? Das bringt Dir keinen Nachteil; es hilft uns nur, Deine
+        eigenen Beobachtungen von KI-generiertem Text zu unterscheiden. Verwendet werden
+        ausschließlich Deine Beobachtungen und die Rohdaten.
+  - type: input
+    id: version
+    validations:
+      required: true
+    attributes:
+      label: Version von ha-airlock
+      placeholder: 0.95.0
+      description: Die Version auf der Seite der App in Home Assistant.
+  - type: input
+    id: ha_version
+    validations:
+      required: true
+    attributes:
+      label: Home-Assistant-Version
+      placeholder: 2026.12.0
+  - type: input
+    id: client
+    attributes:
+      label: MCP-Client
+      placeholder: "z. B.: Claude Desktop 1.2.3"
+      description: Der Client, der das Werkzeug aufgerufen hat, mit Version, falls das Problem einen Werkzeugaufruf betrifft.
+  - type: textarea
+    id: raw_log
+    attributes:
+      label: Log der App (Datei)
+      placeholder: Logdatei per Drag-and-Drop hierher ziehen.
+      description: >-
+        Problem reproduzieren, dann das Log der App aus ihrem Reiter **Protokoll** in Home
+        Assistant speichern und **als Datei** anhängen, nicht gekürzt oder gefiltert. Die App hat
+        keine Debug-Stufe zum Einschalten.
+  - type: textarea
+    id: extra
+    attributes:
+      label: Weitere Angaben
+      description: Screenshots der Seitenleisten-Seite oder aus Home Assistant, alles Weitere, was hilft.
