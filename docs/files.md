@@ -64,7 +64,9 @@ part.
 Values under keys that name a credential (`password`, `token`, `secret`,
 `api_key` and the like), a location (`latitude`, `longitude`,
 `elevation`), a `code`, a `pin`, a `username`, `auth`, a `key`, `pass`,
-`passphrase`, `pwd` or `psk` are replaced with `[redacted]`, and so is
+`passphrase`, `pwd` or `psk`, and under the id of a text or a text
+helper in password mode (what a scene captured of it, its password,
+ADR 0033), are replaced with `[redacted]`, and so is
 every line indented beneath such a key or commented there, and every line
 a quoted or bracketed value runs on to. A commented-out entry such as
 `# code: 1234` loses its value too. `!secret name` stays: it is a reference and holds no value; no

@@ -160,6 +160,16 @@ that implements it.
   names, log lines and notification texts can carry injection payloads.
 - **Never log or return a credential.** Tokens, passwords and config-entry
   secrets are redacted at the boundary, and never written to the audit log.
+  A text in password mode, whose state is its password, is read by no
+  client and its value tried is not recorded (ADR 0033). Guard:
+  `TestServedPasswordTextIsMissingFromStatesForEveryProfile`,
+  `TestServedHistoryOfAPasswordTextIsRefusedBehindTheRulesDeny`,
+  `TestServedLogbookCarriesNoPasswordRow`,
+  `TestServedFileReadHidesWhatASceneCapturedOfAPasswordText`,
+  `TestServedSceneReadLeavesOutAPasswordText`,
+  `TestServedPasswordTextIsRefusedBeforeTheOwnerIsAsked`
+  (`cmd/ha-airlock`); `TestWaitingCallShowsNoStateOfAPasswordText`
+  (`internal/panel`).
 
 ### Home Assistant source is the authority
 

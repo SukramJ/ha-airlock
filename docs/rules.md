@@ -317,6 +317,14 @@ under [What no rule opens](#what-no-rule-opens).
   state lists members. The entities
   they would act on are not decided, so none of them is controlled, whatever
   a rule says. Where the rules refuse anyway, the refusal is theirs.
+- The state of a text or a text helper in password mode, which is its
+  password (ADR 0033). No client of any profile reads it: `states_get`
+  lists it as missing, a scene read leaves it out, its history is
+  refused (`secret_state`), the logbook leaves out its entries and those
+  its change caused, a file read hides what a scene captured under its
+  id, and the page shows no state of it in a waiting call. A list that
+  only names it, such as `entities_list`, still names it. Where the rules
+  refuse anyway, the refusal is theirs.
 - An entity without a registry entry, such as a template switch or a
   generic thermostat written in YAML without a `unique_id`. Home Assistant
   does not say who provides it, so whether it acts on further entities

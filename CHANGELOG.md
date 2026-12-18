@@ -25,6 +25,15 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- The password of a text or a text helper in password mode is read by no
+  client (ADR 0033, 0.91.0-dev). Its state is the password: until now
+  `states_get`, `history_read`, `logbook_events`, `scene_get` and
+  `config_file_read` of `scenes.yaml` returned it to whoever the rules
+  let read the entity, the remote profile included, and the page showed
+  it in a waiting call. A call that would set one keeps only the entity
+  in the audit log. A list whose entries are not one entity each must
+  declare its rows to run at all, for the local profile too.
+
 - The lock minimum guards a lock's and an alarm panel's settings and
   secret texts (ADR 0033, 0.89.0-dev). An entity of the category
   `config` on a device that holds a lock, an alarm panel, a garage, door

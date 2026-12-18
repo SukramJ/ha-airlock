@@ -5,16 +5,19 @@ package panel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
 	"net/http"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
+	"github.com/SukramJ/ha-airlock/internal/redact"
 )
 
 // Approvals are the tool calls that wait for an administrator's decision,
@@ -153,8 +156,11 @@ func (a *API) statesOf(ctx context.Context, waiting []approval.Request) map[stri
 	ctx, cancel := context.WithTimeout(ctx, statesTimeout)
 	defer cancel()
 	var all []struct {
-		EntityID string `json:"entity_id"`
-		State    string `json:"state"`
+		EntityID   string `json:"entity_id"`
+		State      string `json:"state"`
+		Attributes struct {
+			Mode json.RawMessage `json:"mode"`
+		} `json:"attributes"`
 	}
 	if err := a.core.Call(ctx, "get_states", nil, &all); err != nil {
 		a.logger.WarnContext(ctx, "entity states could not be read for the waiting calls", slog.Any("error", fmt.Errorf("get_states: %w", err)))
@@ -162,9 +168,17 @@ func (a *API) statesOf(ctx context.Context, waiting []approval.Request) map[stri
 	}
 	out := make(map[string]string, len(ids))
 	for i := range all {
-		if slices.Contains(ids, all[i].EntityID) {
-			out[all[i].EntityID] = all[i].State
+		if !slices.Contains(ids, all[i].EntityID) {
+			continue
 		}
+		// A text in password mode states its password: the page says
+		// no more than that it holds one (ADR 0033).
+		state := all[i].State
+		if domain, _, _ := strings.Cut(all[i].EntityID, "."); (domain == "text" || domain == "input_text") &&
+			string(all[i].Attributes.Mode) == `"password"` {
+			state = redact.Mark
+		}
+		out[all[i].EntityID] = state
 	}
 	return out
 }

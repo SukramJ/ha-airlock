@@ -188,7 +188,7 @@ func sceneGet() Tool {
 		Class: rules.Read, Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: sceneNamed},
 		// Each entity of a stored scene is a read of that entity, decided
 		// for read like an item of a list (ADR 0008, step 2).
-		Result:    Shape{Items: "entities", ID: "entity_id", Fields: []string{"id", "name", "icon"}},
+		Result:    Shape{Items: "entities", ID: "entity_id", Fields: []string{"id", "name", "icon"}, States: true},
 		Endpoints: []Endpoint{Command("config/entity_registry/get"), REST(http.MethodGet, scenePath)},
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {\n    " + sceneEntitySchema +
 			"\n  },\n  \"required\": [\"entity_id\"],\n  \"additionalProperties\": false\n}"),

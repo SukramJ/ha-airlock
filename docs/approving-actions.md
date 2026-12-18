@@ -57,7 +57,8 @@ box per call, oldest first:
   Home Assistant did not say; the card reads the list again every ten
   seconds and after each decision. An App (a system action,
   `docs/system-actions.md`) is listed as an App, with its slug and name
-  and no state;
+  and no state; a text in password mode shows `[redacted]`, as its
+  state is its password (ADR 0033);
 - the application that asks, the tool and the arguments it sent, and
   how long the call has waited.
 

@@ -783,8 +783,18 @@ func readsText(tool *catalog.Tool) bool {
 // profileFloor refuses a client of a profile other than local what only
 // the local profile reaches, whatever the rules say: the floors by
 // profile, before the rules (ADR 0023, decision 1).
+//
+// One floor holds for every profile: a list whose items are not one
+// subject each and that does not declare its rows cannot leave out the
+// rows of a text in password mode, whose state is the secret (ADR 0033).
 func profileFloor(tool *catalog.Tool, caller rules.Caller) (*refusal, bool) {
 	if caller.Profile == rules.ProfileLocal {
+		if tool.Result.Whole && (tool.Result.Rows == nil || len(tool.Result.Rows.Subjects) == 0) {
+			return &refusal{
+				decision: "undeclared_subjects", reason: "refused: the list does not declare whose state its items carry",
+				message: "the tool does not declare what it is about",
+			}, true
+		}
 		return nil, false
 	}
 	// The audit's reason names the floor, so that the record says which
@@ -867,6 +877,21 @@ func subjectFloor(caller rules.Caller, class rules.Class, id string, t rules.Tar
 	return Verdict{}, false
 }
 
+// secretState says whether an entity's state is a secret: a text or a
+// text helper in password mode holds the password as its state
+// (components/text/entity.py:66-88 @4bd327bcfb7, which input_text's
+// entity inherits). No rule opens it to a read, for any profile (ADR
+// 0033): a credential never leaves the server.
+func secretState(t rules.Target) bool {
+	return t.Kind == rules.TargetEntity && t.Password
+}
+
+// secretStop is the stop of a read of a secret state.
+func secretStop(id string) Verdict {
+	return stop("secret_state", id+" is a text in password mode: its state is a secret",
+		"the state of a text in password mode is read by no client")
+}
+
 // presence says whether an entity tells where someone is: a device
 // tracker, whose state is the zone it is in
 // (components/device_tracker/entity.py:340-355 @7cabde12812); a person,
@@ -911,16 +936,22 @@ func DecideEntity(set []rules.Rule, caller rules.Caller, class rules.Class, app 
 // filter decides it. registered says the list was read from the entity
 // registry (catalog.Shape.Registered). A page that shows whether an entity
 // would be listed asks it, so that it shows what the filter does.
-func DecideItem(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered bool) Verdict {
-	return judged(itemDecision(set, caller, class, t, registered), nil)
+func DecideItem(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered, states bool) Verdict {
+	return judged(itemDecision(set, caller, class, t, registered, states), nil)
 }
 
 // itemDecision decides one item of a filtered list. An item read from the
 // entity registry that has no entry now was removed in between: decided
 // without its entry, it would escape every rule over its labels, device
 // or area.
-func itemDecision(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered bool) rules.Decision {
+func itemDecision(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered, states bool) rules.Decision {
 	if registered && t.Kind == rules.TargetEntity && !t.InRegistry {
+		return rules.Decision{Effect: rules.Deny}
+	}
+	// An item that carries the state of a text in password mode is left
+	// out for every profile, whatever the rules say (ADR 0033): its state
+	// is the secret. A list that carries no state still names it.
+	if states && secretState(t) {
 		return rules.Decision{Effect: rules.Deny}
 	}
 	// An item that tells where someone is is left out for a client of the
@@ -1016,6 +1047,12 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 		}
 		if v, closed := subjectFloor(caller, class, id, before); closed {
 			hold(v)
+		}
+		// A read of a text in password mode reads its state, the secret,
+		// for every profile (ADR 0033); held behind the rules' deny, so
+		// that a client the rules refuse learns nothing of its mode.
+		if reads && secretState(before) {
+			hold(secretStop(id))
 		}
 		// An entity that passes control on to others, such as a group,
 		// would act on entities no rule was asked about.
