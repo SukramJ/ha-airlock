@@ -304,6 +304,12 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		return map[string]any{"entity_id": "water_heater.guests", "temperature": 50}
 	case tool.Name == "water_heater_set_away_mode":
 		return map[string]any{"entity_id": "water_heater.guests", "away_mode": true}
+	case tool.Name == "media_player_volume_mute":
+		return map[string]any{"entity_id": "media_player.guests", "is_volume_muted": true}
+	case tool.Name == "media_player_shuffle_set":
+		return map[string]any{"entity_id": "media_player.guests", "shuffle": true}
+	case tool.Name == "media_player_repeat_set":
+		return map[string]any{"entity_id": "media_player.guests", "repeat": "all"}
 	case tool.Name == "light_turn_on_brightness_pct":
 		return map[string]any{"entity_id": "light.guests", "brightness_pct": 40}
 	case tool.Name == "light_turn_on_color_temp_kelvin":

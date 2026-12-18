@@ -154,6 +154,11 @@ const (
 	// @4bd327bcfb7), so an effect the light does not list is refused
 	// before the owner is asked (ADR 0034).
 	effect
+	// repeat is one of Core's three repeat modes (phrase.Repeats;
+	// components/media_player/const.py:146-151 @4bd327bcfb7), which Core
+	// coerces the value to (services.py:291-300), sent as Core names it
+	// and said in the server's words (ADR 0034).
+	repeat
 )
 
 // field is the one value a control tool takes beside the entity. The
@@ -310,7 +315,7 @@ func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error)
 			return nil, phrase.Value{}, fmt.Errorf("%s must be a whole number written with digits only, at most 9 of them, such as 7 or -3", f.name)
 		}
 		return raw, phrase.Value{Kind: phrase.Number, Text: string(raw)}, nil
-	case plainText, moment, duration:
+	case plainText, moment, duration, repeat:
 		return f.readString(raw)
 	case brightness, kelvin, colour:
 		return f.readLight(raw)
@@ -319,7 +324,7 @@ func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error)
 }
 
 // readString reads the fields whose value is a JSON string in a form of
-// its own: a text, a moment and a duration.
+// its own: a text, a moment, a duration and a repeat mode.
 func (f *field) readString(raw json.RawMessage) (json.RawMessage, phrase.Value, error) {
 	switch f.kind {
 	case plainText:
@@ -358,6 +363,16 @@ func (f *field) readString(raw json.RawMessage) (json.RawMessage, phrase.Value, 
 			return nil, phrase.Value{}, fmt.Errorf("encode %s: %w", f.name, err)
 		}
 		return sent, phrase.Value{Kind: phrase.Duration, Text: text}, nil
+	case repeat:
+		var text string
+		if json.Unmarshal(raw, &text) != nil || !slices.Contains(phrase.Repeats(), text) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be one of %s", f.name, strings.Join(phrase.Repeats(), ", "))
+		}
+		sent, err := json.Marshal(text)
+		if err != nil {
+			return nil, phrase.Value{}, fmt.Errorf("encode %s: %w", f.name, err)
+		}
+		return sent, phrase.Value{Kind: phrase.Repeat, Text: text}, nil
 	default:
 		return nil, phrase.Value{}, fmt.Errorf("%s is not read as a string", f.name)
 	}
@@ -479,6 +494,8 @@ func (f *field) schema() map[string]any { //nolint:revive // a JSON Schema fragm
 		return map[string]any{"type": "string", "enum": phrase.Modes(), "description": f.about}
 	case direction:
 		return map[string]any{"type": "string", "enum": phrase.Directions(), "description": f.about}
+	case repeat:
+		return map[string]any{"type": "string", "enum": phrase.Repeats(), "description": f.about}
 	case boolean:
 		return map[string]any{"type": "boolean", "description": f.about}
 	case percent, volume:
@@ -1018,6 +1035,15 @@ func controlTools() []Tool {
 			field{name: "volume", key: "volume_level", kind: volume, about: "The volume in percent of the player's full volume; it is sent to Home Assistant as its hundredth, 40 as 0.4."}),
 		valueService("media_player", "select_source", "Select the source of a media player", phrase.SelectSource,
 			field{name: "source", kind: source, about: "The source, exactly as the player's source list holds it. A source the list does not hold is refused."}),
+		// components/media_player/services.py:183-197, :278-283, :291-300
+		// @4bd327bcfb7 (ADR 0034). Each needs its feature, which Core
+		// checks.
+		valueService("media_player", "volume_mute", "Mute or unmute a media player", phrase.SetMuted,
+			field{name: "is_volume_muted", kind: boolean, about: "true to mute the player, false to unmute it."}),
+		valueService("media_player", "shuffle_set", "Turn shuffle on or off on a media player", phrase.SetShuffle,
+			field{name: "shuffle", kind: boolean, about: "true to turn shuffle on, false to turn it off."}),
+		valueService("media_player", "repeat_set", "Set the repeat mode of a media player", phrase.SetRepeat,
+			field{name: "repeat", kind: repeat, about: "off, one to repeat the current track, or all to repeat all tracks."}),
 	}, sceneDomainTools()...)
 }
 

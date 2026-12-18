@@ -8,6 +8,12 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- Three control tools for a media player (ADR 0034, 0.93.0-dev):
+  `media_player_volume_mute`, `media_player_shuffle_set` and
+  `media_player_repeat_set` (off, one, all). A script or an automation
+  that calls these services with the values the tools send is decided by
+  the rules alone, and a scene that mutes or unmutes a player is read
+  whole and runs by the rules instead of waiting.
 - Four control tools that turn a light on with one value (ADR 0034,
   0.92.0-dev): `light_turn_on_brightness_pct` (1 to 100),
   `light_turn_on_color_temp_kelvin`, `light_turn_on_rgb_color` (`#RRGGBB`,

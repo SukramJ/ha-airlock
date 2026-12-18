@@ -61,7 +61,9 @@ var toolServices = map[string]string{
 	"water_heater.turn_on": ``, "water_heater.turn_off": ``,
 	"water_heater.set_operation_mode": `{"operation_mode":"eco"}`,
 	"water_heater.set_temperature":    `{"temperature":55}`, "water_heater.set_away_mode": `{"away_mode":true}`,
-	"remote.turn_on": ``, "remote.turn_off": ``,
+	"media_player.volume_mute": `{"is_volume_muted":true}`, "media_player.shuffle_set": `{"shuffle":false}`,
+	"media_player.repeat_set": `{"repeat":"one"}`,
+	"remote.turn_on":          ``, "remote.turn_off": ``,
 	"media_player.turn_on": ``, "media_player.turn_off": ``,
 	"media_player.media_play": ``, "media_player.media_pause": ``, "media_player.media_stop": ``,
 	"media_player.media_next_track": ``, "media_player.media_previous_track": ``,
@@ -84,7 +86,7 @@ func TestScriptCheckKnowsEveryServiceOfTheTableWithItsField(t *testing.T) {
 	t.Parallel()
 	want := slices.Sorted(slices.Values(append(slices.Collect(maps.Keys(toolServices)), "media_player.select_source")))
 	if got := slices.Sorted(maps.Keys(content.KnownServices())); !slices.Equal(got, want) {
-		t.Errorf("the check knows %v, want the 83 services the control tools call", got)
+		t.Errorf("the check knows %v, want the 86 services the control tools call", got)
 	}
 	for service, data := range toolServices {
 		step, entity := call(service, data)
@@ -144,6 +146,9 @@ func TestScriptCheckTakesNoDataAServiceIsNotKnownWith(t *testing.T) {
 		{"a time under the key of a date", "input_datetime.set_datetime", `{"date":"08:30:00"}`, `sequence[0].data["date"]`},
 		{"a timestamp", "input_datetime.set_datetime", `{"timestamp":1766000000}`, `sequence[0].data["timestamp"]`},
 		{"an away mode as a word", "water_heater.set_away_mode", `{"away_mode":"on"}`, `sequence[0].data["away_mode"]`},
+		{"a repeat mode Core's three do not hold", "media_player.repeat_set", `{"repeat":"shuffle"}`, `sequence[0].data["repeat"]`},
+		{"a repeat mode in upper case", "media_player.repeat_set", `{"repeat":"ONE"}`, `sequence[0].data["repeat"]`},
+		{"a mute as a word", "media_player.volume_mute", `{"is_volume_muted":"on"}`, `sequence[0].data["is_volume_muted"]`},
 		{"a command to a remote", "remote.send_command", `{"command":"power"}`, "sequence[0].action"},
 		{"a fan speed as a number", "vacuum.set_fan_speed", `{"fan_speed":2}`, `sequence[0].data["fan_speed"]`},
 		{"a trigger of the panel", "alarm_control_panel.alarm_trigger", ``, "sequence[0].action"},

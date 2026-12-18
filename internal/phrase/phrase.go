@@ -97,7 +97,10 @@ type Form int
 // light and a Percent of its brightness, TurnOnWithTemperature a light
 // and a Kelvin, TurnOnInColour a light and a Colour, TurnOnWithEffect a
 // light and an Option, its effect: each says that the light is turned
-// on, which the service does to a light that is off (ADR 0034).
+// on, which the service does to a light that is off (ADR 0034). SetMuted
+// names a media player and an OnOff, whether it is muted; SetShuffle a
+// media player and an OnOff; SetRepeat a media player and a Repeat
+// (ADR 0034).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -172,6 +175,9 @@ const (
 	TurnOnWithTemperature
 	TurnOnInColour
 	TurnOnWithEffect
+	SetMuted
+	SetShuffle
+	SetRepeat
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -189,7 +195,8 @@ type ValueKind int
 // writes it, are said as written: their digits are the same in both
 // languages (ADR 0033). A Kelvin, a light's colour temperature as a
 // whole number, is said with the sign K; a Colour, six upper-case hex
-// digits after #, as written (ADR 0034).
+// digits after #, as written. A Repeat is one of Core's three repeat
+// modes, said by the sentence (ADR 0034).
 const (
 	Number ValueKind = iota + 1
 	Option
@@ -202,6 +209,7 @@ const (
 	Duration
 	Kelvin
 	Colour
+	Repeat
 )
 
 // Unit is the unit of a Temperature: the unit of the Home Assistant
@@ -268,6 +276,19 @@ func Directions() []string {
 	return []string{"forward", "reverse"}
 }
 
+// Repeats returns Core's repeat modes (components/media_player/const.py:
+// 146-151 @4bd327bcfb7), the only text a Repeat holds.
+func Repeats() []string {
+	return []string{"off", "one", "all"}
+}
+
+// repeatWords are the server's words for Core's repeat modes.
+var repeatWords = map[string][2]string{
+	"off": {"off", "aus"},
+	"one": {"the current track", "den aktuellen Titel"},
+	"all": {"all tracks", "alle Titel"},
+}
+
 // onOffWords are the server's words for the two values of an OnOff.
 var onOffWords = map[string][2]string{
 	"true":  {"on", "ein"},
@@ -323,6 +344,8 @@ func (v Value) In(l Language) string {
 		return v.Text + "\u00a0K"
 	case Colour:
 		return v.Text
+	case Repeat:
+		return said(repeatWords, v.Text, l)
 	}
 	return ""
 }
@@ -909,6 +932,48 @@ func (s Sentence) lightEnglish() string {
 		return "Turn on " + s.Object + " with the effect " + s.Value.In(English)
 	default:
 	}
+	return s.playbackEnglish()
+}
+
+// playbackEnglish and playbackGerman say a media player's mute, shuffle
+// and repeat (ADR 0034); "" for any other form or value.
+func (s Sentence) playbackEnglish() string {
+	switch {
+	case s.Form == SetMuted && s.Value == Value{Kind: OnOff, Text: "true"}:
+		return "Mute " + s.Object
+	case s.Form == SetMuted && s.Value == Value{Kind: OnOff, Text: "false"}:
+		return "Unmute " + s.Object
+	case s.Form == SetShuffle && s.Value == Value{Kind: OnOff, Text: "true"}:
+		return "Turn on shuffle on " + s.Object
+	case s.Form == SetShuffle && s.Value == Value{Kind: OnOff, Text: "false"}:
+		return "Turn off shuffle on " + s.Object
+	case s.Form == SetRepeat && s.Value == Value{Kind: Repeat, Text: "off"}:
+		return "Turn off repeat on " + s.Object
+	case s.Form == SetRepeat && s.Value == Value{Kind: Repeat, Text: "one"}:
+		return "Make " + s.Object + " repeat the current track"
+	case s.Form == SetRepeat && s.Value == Value{Kind: Repeat, Text: "all"}:
+		return "Make " + s.Object + " repeat all tracks"
+	}
+	return ""
+}
+
+func (s Sentence) playbackGerman() string {
+	switch {
+	case s.Form == SetMuted && s.Value == Value{Kind: OnOff, Text: "true"}:
+		return s.Object + " stummschalten"
+	case s.Form == SetMuted && s.Value == Value{Kind: OnOff, Text: "false"}:
+		return "Die Stummschaltung von " + s.Object + " aufheben"
+	case s.Form == SetShuffle && s.Value == Value{Kind: OnOff, Text: "true"}:
+		return "Die Zufallswiedergabe von " + s.Object + " einschalten"
+	case s.Form == SetShuffle && s.Value == Value{Kind: OnOff, Text: "false"}:
+		return "Die Zufallswiedergabe von " + s.Object + " ausschalten"
+	case s.Form == SetRepeat && s.Value == Value{Kind: Repeat, Text: "off"}:
+		return "Die Wiederholung von " + s.Object + " ausschalten"
+	case s.Form == SetRepeat && s.Value == Value{Kind: Repeat, Text: "one"}:
+		return s.Object + " den aktuellen Titel wiederholen lassen"
+	case s.Form == SetRepeat && s.Value == Value{Kind: Repeat, Text: "all"}:
+		return s.Object + " alle Titel wiederholen lassen"
+	}
 	return ""
 }
 
@@ -924,7 +989,7 @@ func (s Sentence) lightGerman() string {
 		return s.Object + " mit dem Effekt " + s.Value.In(German) + " einschalten"
 	default:
 	}
-	return ""
+	return s.playbackGerman()
 }
 
 func (s Sentence) deviceGerman() string {

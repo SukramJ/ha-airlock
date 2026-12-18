@@ -33,8 +33,8 @@ func tvAt(attributes map[string]any) map[string]any {
 // waiting and nothing written, as a script's is (ADR 0031, ADR 0030
 // decision S6); a player without a state is refused alike. An attribute
 // Core reproduces through a service no tool calls is refused at its place.
-// The control: a listed source and a volume are written after the
-// approval.
+// The control: a listed source, a volume and a mute (ADR 0034) are
+// written after the approval.
 func TestServedSceneWriteWithAnUnlistedSourceIsRefused(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
@@ -42,9 +42,9 @@ func TestServedSceneWriteWithAnUnlistedSourceIsRefused(t *testing.T) {
 		attributes map[string]any
 		place      string
 	}{
-		"unlisted": {`["TV"]`, map[string]any{"source": "Netflix"}, `entities["` + tv + `"].source`},
-		"no state": {"", map[string]any{"source": "TV"}, `entities["` + tv + `"].source`},
-		"a mute":   {`["TV"]`, map[string]any{"is_volume_muted": true}, `entities["` + tv + `"].is_volume_muted`},
+		"unlisted":     {`["TV"]`, map[string]any{"source": "Netflix"}, `entities["` + tv + `"].source`},
+		"no state":     {"", map[string]any{"source": "TV"}, `entities["` + tv + `"].source`},
+		"a sound mode": {`["TV"]`, map[string]any{"sound_mode": "movie"}, `entities["` + tv + `"].sound_mode`},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -64,7 +64,7 @@ func TestServedSceneWriteWithAnUnlistedSourceIsRefused(t *testing.T) {
 
 	r, accessToken := startSourceSceneServer(t)
 	if text, isError := r.writeServed(t, accessToken, "scene_update",
-		map[string]any{"entity_id": "scene.evening", "entities": tvAt(map[string]any{"source": "TV", "volume_level": 0.4})}); isError {
+		map[string]any{"entity_id": "scene.evening", "entities": tvAt(map[string]any{"source": "TV", "volume_level": 0.4, "is_volume_muted": true})}); isError {
 		t.Fatalf("control: a listed source: %s", text)
 	}
 	if stored, _ := r.storedScene("s1"); !strings.Contains(stored, `"source":"TV"`) {

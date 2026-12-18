@@ -78,7 +78,15 @@ waits any more.
 
 What can be controlled:
 
-- `light`, `switch` and `input_boolean`: `turn_on` and `turn_off`;
+- `light`, `switch` and `input_boolean`: `turn_on` and `turn_off`. A
+  light is also turned on with one value: a brightness from 1 to 100 %,
+  a colour temperature in kelvin, a colour as `#RRGGBB` (shown beside a
+  swatch) or an effect. What the light can take is read at every call:
+  a value it would ignore or turn into something else (a colour on a
+  light of white alone, an effect it does not list, a temperature
+  outside the range it states) is refused, and so is a light group;
+  your approval holds for the light's abilities as they were read
+  (ADR 0034);
 - `input_number`: `set_value`, with a plain decimal such as 21.5 (no
   exponent); Home Assistant refuses a value outside the helper's range;
 - `input_select`: `select_option`, with one of the helper's options as
@@ -140,6 +148,8 @@ What can be controlled:
 - `media_player`: `turn_on`, `turn_off`, play, pause, stop, next and
   previous track; `volume_set` with a whole percent from 0 to 100, which
   you are shown and which is sent to Home Assistant as its hundredth;
+  `volume_mute`, `shuffle_set` and `repeat_set` (off, the current
+  track or all tracks; ADR 0034);
   `select_source` with a source the player lists. The list is read at
   every call: a source not on it is refused, and your approval holds for
   the list as it was read, so a call repeated after the list changed

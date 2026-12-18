@@ -208,7 +208,7 @@ under [What no rule opens](#what-no-rule-opens).
   one of the helper's three forms, and a water heater's `temperature` a
   number, as the tools send them. Any other
   state or attribute that no tool sets (a `sound_mode`,
-  `is_volume_muted`, `media_content_*`, an alarm `triggered`) makes the
+  `media_content_*`, an alarm `triggered`) makes the
   scene not read whole,
   and so does a configuration that names other entities than the
   scene's state, or none under the scene's id (a scene in an included
