@@ -30,7 +30,10 @@ var celsius = catalog.Facts{
 	TemperatureUnit: phrase.Celsius, Sources: []string{"TV", "Radio"},
 	Content:  &catalog.ContentFact{Platform: "homeassistant", Members: []string{"light.kitchen"}},
 	TextMode: "text", Datetime: &catalog.DatetimeFact{HasDate: true},
+	Light: &catalog.LightFact{Modes: []string{"color_temp", "hs"}, Features: 4, Effects: []string{"rainbow"}, MinKelvin: kelvinAt(2000), MaxKelvin: kelvinAt(6500)},
 }
+
+func kelvinAt(n int) *int { return &n }
 
 // sentAs is the service data of a case whose value Core takes in another
 // form than the client gives it: the volume, in percent, as its hundredth.
@@ -38,13 +41,17 @@ var celsius = catalog.Facts{
 // nothing: its conditions are checked (ADR 0026).
 var sentAs = map[string]string{
 	"media_player_volume_set": `"volume_level":0.4`, "automation_trigger": `"skip_condition":false`,
-	"input_datetime_set_datetime": `"date":"2026-12-20"`,
+	"input_datetime_set_datetime": `"date":"2026-12-20"`, "light_turn_on_rgb_color": `"rgb_color":[255,136,0]`,
 }
 
 // controlCases are the R1 tools.
 var controlCases = map[string]controlCase{
 	"light_turn_on":                          {"light", "turn_on", ``, ""},
 	"light_turn_off":                         {"light", "turn_off", ``, ""},
+	"light_turn_on_brightness_pct":           {"light", "turn_on", `"brightness_pct":40`, "40% brightness"},
+	"light_turn_on_color_temp_kelvin":        {"light", "turn_on", `"color_temp_kelvin":2700`, "2700\u00a0K"},
+	"light_turn_on_rgb_color":                {"light", "turn_on", `"rgb_color":"#FF8800"`, "#FF8800"},
+	"light_turn_on_effect":                   {"light", "turn_on", `"effect":"rainbow"`, "“rainbow”"},
 	"switch_turn_on":                         {"switch", "turn_on", ``, ""},
 	"switch_turn_off":                        {"switch", "turn_off", ``, ""},
 	"input_boolean_turn_on":                  {"input_boolean", "turn_on", ``, ""},
@@ -538,6 +545,8 @@ func TestTemperatureIsStatedInTheUnitTheGateRead(t *testing.T) {
 		"alarm_control_panel_alarm_arm_vacation": catalog.Features,
 		"water_heater_set_temperature":           catalog.TemperatureUnit, "text_set_value": catalog.TextMode,
 		"input_text_set_value": catalog.TextMode, "input_datetime_set_datetime": catalog.DatetimeKind,
+		"light_turn_on_brightness_pct": catalog.LightAbilities, "light_turn_on_color_temp_kelvin": catalog.LightAbilities,
+		"light_turn_on_rgb_color": catalog.LightAbilities, "light_turn_on_effect": catalog.LightAbilities,
 	}
 	for _, other := range catalog.All() {
 		if other.Reads != reads[other.Name] {
@@ -711,6 +720,118 @@ func TestRequiredFeaturesAreCores(t *testing.T) {
 		}
 		if (tool.Requires != 0) != (tool.Reads == catalog.Features) {
 			t.Errorf("%s requires %d and reads %v", tool.Name, tool.Requires, tool.Reads)
+		}
+	}
+}
+
+// A brightness is a whole percent from 1 to 100, sent as brightness_pct
+// with the client's digits: 0 would turn the light off under a sentence
+// that says on, and a fraction would be shown as one value and set as
+// another (ADR 0034).
+func TestABrightnessIsAWholePercentFromOneToAHundred(t *testing.T) {
+	t.Parallel()
+	tool, _ := catalog.Lookup("light_turn_on_brightness_pct")
+	for _, digits := range []string{"1", "40", "100"} {
+		args := `{"entity_id":"light.t","brightness_pct":` + digits + `}`
+		if _, core, err := runTool(t, tool.Name, args, `null`); err != nil || len(core.params) != 1 ||
+			!strings.HasSuffix(core.params[0], `"service_data":{"brightness_pct":`+digits+`}}`) {
+			t.Errorf("%s: sent %v, %v", digits, core.params, err)
+		}
+	}
+	for _, bad := range []string{"0", "101", "40.5", "040", `"40"`, "-1", "1e2"} {
+		args := `{"entity_id":"light.t","brightness_pct":` + bad + `}`
+		if action, err := tool.Act(json.RawMessage(args), celsius); err == nil {
+			t.Errorf("%s: said %q", bad, action.Sentence.In(phrase.English))
+		}
+	}
+}
+
+// A colour temperature is a whole number of four or five digits.
+func TestAKelvinIsFourOrFiveDigits(t *testing.T) {
+	t.Parallel()
+	tool, _ := catalog.Lookup("light_turn_on_color_temp_kelvin")
+	for _, digits := range []string{"2000", "2700", "6500"} {
+		args := `{"entity_id":"light.t","color_temp_kelvin":` + digits + `}`
+		if _, core, err := runTool(t, tool.Name, args, `null`); err != nil || len(core.params) != 1 ||
+			!strings.HasSuffix(core.params[0], `"service_data":{"color_temp_kelvin":`+digits+`}}`) {
+			t.Errorf("%s: sent %v, %v", digits, core.params, err)
+		}
+	}
+	// A light whose range admits every value, so that only the shape
+	// refuses.
+	unbounded := catalog.Facts{Light: &catalog.LightFact{Modes: []string{"color_temp"}, MinKelvin: kelvinAt(1), MaxKelvin: kelvinAt(1000000)}}
+	for _, bad := range []string{"999", "100000", "2700.0", "02700", `"2700"`, "-2700"} {
+		args := `{"entity_id":"light.t","color_temp_kelvin":` + bad + `}`
+		if action, err := tool.Act(json.RawMessage(args), unbounded); err == nil {
+			t.Errorf("%s: said %q", bad, action.Sentence.In(phrase.English))
+		}
+	}
+}
+
+// A colour is # and six upper-case hex digits, one spelling for one
+// colour, sent as the three bytes Core's rgb_color takes.
+func TestAColourIsSixUpperCaseHexDigitsSentAsThreeBytes(t *testing.T) {
+	t.Parallel()
+	tool, _ := catalog.Lookup("light_turn_on_rgb_color")
+	for text, bytes := range map[string]string{
+		"#FF8800": "[255,136,0]", "#000000": "[0,0,0]", "#FFFFFF": "[255,255,255]", "#0A1B2C": "[10,27,44]",
+	} {
+		args := `{"entity_id":"light.t","rgb_color":"` + text + `"}`
+		if _, core, err := runTool(t, tool.Name, args, `null`); err != nil || len(core.params) != 1 ||
+			!strings.HasSuffix(core.params[0], `"service_data":{"rgb_color":`+bytes+`}}`) {
+			t.Errorf("%s: sent %v, %v", text, core.params, err)
+		}
+	}
+	for _, bad := range []string{`"#ff8800"`, `"FF8800"`, `"#FF880"`, `"#FF88000"`, `"#GG8800"`, `[255,136,0]`, `"#FF8800 "`} {
+		args := `{"entity_id":"light.t","rgb_color":` + bad + `}`
+		if action, err := tool.Act(json.RawMessage(args), celsius); err == nil {
+			t.Errorf("%s: said %q", bad, action.Sentence.In(phrase.English))
+		}
+	}
+}
+
+// What a light cannot take, Core drops or converts and turns the light on
+// with the rest: the tool refuses it before the owner is asked, from the
+// abilities the gate read, and does not name them (ADR 0034). A light the
+// gate did not read is refused too.
+func TestALightValueTheLightCannotTakeIsRefused(t *testing.T) {
+	t.Parallel()
+	onoff := &catalog.LightFact{Modes: []string{"onoff"}}
+	white := &catalog.LightFact{Modes: []string{"color_temp"}, MinKelvin: kelvinAt(2200), MaxKelvin: kelvinAt(4000)}
+	colourOnly := &catalog.LightFact{Modes: []string{"hs"}}
+	noEffects := &catalog.LightFact{Modes: []string{"hs"}, Features: 0, Effects: []string{"rainbow"}}
+	for _, c := range []struct {
+		tool, value string
+		light       *catalog.LightFact
+		takes       bool
+	}{
+		{"light_turn_on_brightness_pct", `"brightness_pct":40`, onoff, false},
+		{"light_turn_on_brightness_pct", `"brightness_pct":40`, &catalog.LightFact{Modes: []string{"brightness"}}, true},
+		{"light_turn_on_brightness_pct", `"brightness_pct":40`, nil, false},
+		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":2700`, onoff, false},
+		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":2700`, white, true},
+		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":2100`, white, false},
+		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":4100`, white, false},
+		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":4000`, white, true},
+		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":2700`, colourOnly, false},
+		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":2700`, &catalog.LightFact{Modes: []string{"color_temp"}}, false},
+		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":2700`, &catalog.LightFact{Modes: []string{"hs"}, MinKelvin: kelvinAt(2000), MaxKelvin: kelvinAt(6500)}, false},
+		{"light_turn_on_brightness_pct", `"brightness_pct":40`, &catalog.LightFact{Modes: []string{"brightness"}, Group: true}, false},
+		{"light_turn_on_rgb_color", `"rgb_color":"#FF8800"`, white, false},
+		{"light_turn_on_rgb_color", `"rgb_color":"#FF8800"`, colourOnly, true},
+		{"light_turn_on_effect", `"effect":"rainbow"`, noEffects, false},
+		{"light_turn_on_effect", `"effect":"rainbow"`, &catalog.LightFact{Modes: []string{"hs"}, Features: 4}, false},
+		{"light_turn_on_effect", `"effect":"Rainbow"`, &catalog.LightFact{Modes: []string{"hs"}, Features: 4, Effects: []string{"rainbow"}}, false},
+		{"light_turn_on_effect", `"effect":"rainbow"`, &catalog.LightFact{Modes: []string{"onoff"}, Features: 4, Effects: []string{"rainbow"}}, true},
+	} {
+		tool, _ := catalog.Lookup(c.tool)
+		facts := catalog.Facts{Light: c.light}
+		_, err := tool.Act(json.RawMessage(`{"entity_id":"light.t",`+c.value+`}`), facts)
+		if (err == nil) != c.takes {
+			t.Errorf("%s %s on %+v: %v, want taken %v", c.tool, c.value, c.light, err, c.takes)
+		}
+		if err != nil && (strings.Contains(err.Error(), "2200") || strings.Contains(err.Error(), "4000") || strings.Contains(err.Error(), "rainbow")) {
+			t.Errorf("%s: the refusal names what the light holds: %v", c.tool, err)
 		}
 	}
 }

@@ -8,6 +8,19 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- Four control tools that turn a light on with one value (ADR 0034,
+  0.92.0-dev): `light_turn_on_brightness_pct` (1 to 100),
+  `light_turn_on_color_temp_kelvin`, `light_turn_on_rgb_color` (`#RRGGBB`,
+  sent as its three bytes) and `light_turn_on_effect`. The gate reads the
+  light's colour modes, effects and colour temperature range at every
+  call; a value Home Assistant would drop or turn into something else,
+  such as a colour on a light of colour temperature alone or an effect
+  the light does not list, is refused before the owner is asked, and an
+  approval holds while the light's abilities stay the same. A light
+  group, whose members would each take the value by their own
+  abilities, is refused; a colour temperature is taken only by a light
+  that states its range. The page shows a swatch beside a colour that
+  waits for approval.
 - Twenty-four control tools for the domains a scene sets beside the
   others (ADR 0033, 0.90.0-dev): `number_set_value`,
   `select_select_option`, `text_set_value`, `input_text_set_value`,

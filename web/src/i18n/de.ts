@@ -219,6 +219,7 @@ export const de: Record<keyof typeof en, string> = {
   "approvals.label.source": "Quelle",
   "approvals.source_unlisted": "setzt, was die eigene Liste nicht zulässt (eine Quelle, die der Player nicht aufführt, andere Optionen als die des Helfers), oder die Liste kann nicht gelesen werden",
   "approvals.state_unknown": "unbekannt",
+  "approvals.swatch": "Die Farbe {colour}",
   "approvals.verb.creates": "Erstellt",
   "approvals.verb.deletes": "Löscht",
   "approvals.verb.changes": "Ändert",

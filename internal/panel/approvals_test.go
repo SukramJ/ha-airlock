@@ -59,6 +59,7 @@ type shownCall struct {
 	ClientName string `json:"client_name"`
 	Tool       string `json:"tool"`
 	Summary    string `json:"summary"`
+	Colour     string `json:"colour"`
 	Arguments  string `json:"arguments"`
 	System     bool   `json:"system"`
 	Entities   []struct {
@@ -337,5 +338,31 @@ func TestWaitingCallShowsNoStateOfAPasswordText(t *testing.T) {
 	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/approvals", "", nil)
 	if strings.Contains(string(data), "hunter2") {
 		t.Fatalf("the list shows the password: %s", data)
+	}
+}
+
+// A call that sets a colour carries it for the page's swatch, from the
+// sentence's checked value (ADR 0034, L6); a call of another value, or a
+// colour of another shape, carries none.
+func TestWaitingCallShowsASwatchOfTheCheckedColour(t *testing.T) {
+	t.Parallel()
+	f := newFixtureOn(t, rulestore.View{}, false, &countingCore{states: `[]`})
+	created := time.Now()
+	request := func(id string, value phrase.Value) approval.Request {
+		return approval.Request{
+			ID: id, Key: id, Client: "c", Tool: "light_turn_on_rgb_color",
+			Sentence:  phrase.Sentence{Form: phrase.TurnOnInColour, Object: "light.desk", Value: value},
+			Arguments: json.RawMessage(`{"entity_id":"light.desk"}`), Entities: []approval.Entity{{ID: "light.desk"}},
+			CreatedAt: created, Expires: created.Add(approval.WaitFor),
+		}
+	}
+	f.waiting.list = []approval.Request{
+		request("a1", phrase.Value{Kind: phrase.Colour, Text: "#FF8800"}),
+		request("a2", phrase.Value{Kind: phrase.Option, Text: "#FF8800"}),
+		request("a3", phrase.Value{Kind: phrase.Colour, Text: "red;x"}),
+	}
+	got := f.approvals(t)
+	if len(got) != 3 || got[0].Colour != "#FF8800" || got[1].Colour != "" || got[2].Colour != "" {
+		t.Fatalf("listed %+v", got)
 	}
 }

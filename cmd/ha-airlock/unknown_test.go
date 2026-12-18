@@ -277,6 +277,10 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 		case "input_datetime":
 			// The kind the date tool reads (ADR 0033).
 			attributes = `{"has_date":false,"has_time":true}`
+		case "light":
+			// What the light tools read of the light (ADR 0034).
+			attributes = `{"supported_color_modes":["color_temp","hs"],"supported_features":4,"effect_list":["Rainbow"],` +
+				`"min_color_temp_kelvin":2000,"max_color_temp_kelvin":6500}`
 		}
 		states = append(states, `{"entity_id":"`+id+`","state":"on","attributes":`+attributes+`}`)
 	}

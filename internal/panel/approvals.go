@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"slices"
 	"strings"
 	"time"
@@ -65,6 +66,11 @@ type waitingCall struct {
 	ClientName string `json:"client_name,omitempty"`
 	Tool       string `json:"tool"`
 	Summary    string `json:"summary"`
+	// Colour is the colour the call sets, # and six upper-case hex
+	// digits, taken from the sentence's checked value and never from
+	// text: the page draws a swatch of it beside the summary, as a hex
+	// code is not read by an owner (ADR 0034, L6).
+	Colour string `json:"colour,omitempty"`
 	// Arguments are the redacted arguments as the text they are: decoded
 	// in the browser, a number beyond 2^53 would be shown rounded.
 	Arguments string          `json:"arguments"`
@@ -104,6 +110,9 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, user string) 
 			Created: p.CreatedAt.UTC(), Expires: p.Expires.UTC(), Waiting: int64(now.Sub(p.CreatedAt) / time.Second),
 		}
 		call.System = a.isSystemAction(p.Tool)
+		if v := p.Sentence.Value; v.Kind == phrase.Colour && swatchColour.MatchString(v.Text) {
+			call.Colour = v.Text
+		}
 		if call.Arguments == "" {
 			call.Arguments = "{}"
 		}
@@ -125,6 +134,9 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, user string) 
 		Approvals []waitingCall `json:"approvals"`
 	}{out})
 }
+
+// swatchColour is the one shape of a colour the page draws.
+var swatchColour = regexp.MustCompile(`^#[0-9A-F]{6}$`)
 
 // isSystemAction says whether the served tool of the name is a system
 // action, or is not served at all.

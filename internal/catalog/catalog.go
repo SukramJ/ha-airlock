@@ -667,6 +667,16 @@ const (
 	// or refuses a value that holds no part of it (:241-268), so a value
 	// of another form is refused before the owner is asked (ADR 0033).
 	DatetimeKind
+	// LightAbilities is what the decided light can take, read from its
+	// state's capability attributes: its colour modes, its effects where
+	// it states the feature, its colour temperature limits where it has
+	// the mode color_temp (components/light/entity.py:160-185
+	// @4bd327bcfb7). Core drops what a light cannot do, or converts it,
+	// and turns the light on with what is left (helper.py:170-200,
+	// services.py:57), so a value the light does not take is refused
+	// before the owner is asked; an approval is bound to the abilities as
+	// read (ADR 0034).
+	LightAbilities
 )
 
 // String names the fact as docs/tools.md lists it.
@@ -690,6 +700,8 @@ func (f Fact) String() string {
 		return "the mode of the text entity (websocket: get_states)"
 	case DatetimeKind:
 		return "whether the helper holds a date, a time or both (websocket: get_states)"
+	case LightAbilities:
+		return "the colour modes, effects and colour temperature range of the light (websocket: get_states)"
 	}
 	return ""
 }
@@ -713,6 +725,25 @@ type Facts struct {
 	TextMode string
 	// Datetime is set where the tool Reads the DatetimeKind.
 	Datetime *DatetimeFact
+	// Light is set where the tool Reads the LightAbilities.
+	Light *LightFact
+}
+
+// LightFact is what a light can take, as its state says it.
+type LightFact struct {
+	// Modes are its supported_color_modes.
+	Modes []string `json:"modes"`
+	// Features are its supported_features.
+	Features int `json:"features"`
+	// Effects are its effect_list, nil where it states none.
+	Effects []string `json:"effects"`
+	// MinKelvin and MaxKelvin are its colour temperature limits, nil
+	// where it states none.
+	MinKelvin *int `json:"min_kelvin"`
+	MaxKelvin *int `json:"max_kelvin"`
+	// Group says the light is a group of lights: its state names its
+	// members.
+	Group bool `json:"group"`
 }
 
 // DatetimeFact is what a date and time helper holds.
@@ -868,6 +899,9 @@ func (f Facts) Binding() string {
 		return "text_mode=" + string(raw)
 	case f.Datetime != nil:
 		return "datetime_kind=" + strconv.FormatBool(f.Datetime.HasDate) + "," + strconv.FormatBool(f.Datetime.HasTime)
+	case f.Light != nil:
+		raw, _ := json.Marshal(f.Light)
+		return "light=" + string(raw)
 	}
 	return ""
 }

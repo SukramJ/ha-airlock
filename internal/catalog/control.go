@@ -12,6 +12,7 @@ import (
 	"io"
 	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -125,6 +126,34 @@ const (
 	// (helpers/config_validation.py:561-593) and would end the timer at
 	// once.
 	duration
+	// brightness is a whole number from 1 to 100, written with plain
+	// digits: a light's brightness in percent, sent as brightness_pct, the
+	// key and the range the frontend sends. Never 0, which turns the light
+	// off (components/light/services.py:49-57 @4bd327bcfb7) under a
+	// sentence that says on. Only on a light with a mode that has a
+	// brightness: Core drops it elsewhere and turns the light on
+	// (components/light/helper.py:184-185).
+	brightness
+	// kelvin is a light's colour temperature, a whole number of four or
+	// five digits. Only on a light with the mode color_temp, within the
+	// limits it states: Core checks none (components/light/entity.py:167-175
+	// @4bd327bcfb7). A light of colour alone states no limits, and Core
+	// renders the white in colour clamped to limits it does not state
+	// (helper.py:254-277, util/color.py:517-520, :542-544): refused.
+	kelvin
+	// colour is six upper-case hex digits after #, sent as the three bytes
+	// of rgb_color. Only on a light with a colour mode: Core turns a
+	// colour into the nearest white on a light of colour temperature alone
+	// (components/light/helper.py:308-338 @4bd327bcfb7), and drops it
+	// where the light has neither (:186-199).
+	colour
+	// effect is an option, as text of the closed shape, that the light
+	// lists in its effect_list as the gate read it for the call. Core
+	// checks no effect against the list and drops one without the feature
+	// EFFECT (components/light/helper.py:174-175, const.py:237
+	// @4bd327bcfb7), so an effect the light does not list is refused
+	// before the owner is asked (ADR 0034).
+	effect
 )
 
 // field is the one value a control tool takes beside the entity. The
@@ -147,6 +176,9 @@ type field struct {
 	// bare is the form of a call without a value: an optional value left
 	// out, or a text emptied.
 	bare phrase.Form
+	// keyed says the tool's name ends with the field's name: one service
+	// with several tools, each of one value (ADR 0034).
+	keyed bool
 }
 
 var (
@@ -157,6 +189,9 @@ var (
 	plainTime    = regexp.MustCompile(`^\d{2}:\d{2}:\d{2}$`)
 	plainBoth    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$`)
 	plainSpan    = regexp.MustCompile(`^(0|[1-9]\d{0,3}):[0-5]\d:[0-5]\d$`)
+	plainBright  = regexp.MustCompile(`^([1-9]\d?|100)$`)
+	plainKelvin  = regexp.MustCompile(`^[1-9]\d{3,4}$`)
+	plainColour  = regexp.MustCompile(`^#[0-9A-F]{6}$`)
 	// reservedFields are no control tool's field. The first are the keys
 	// by which Core finds the entities a service acts on, in the target or
 	// in the service data (helpers/config_validation.py:1384-1403,
@@ -260,7 +295,7 @@ func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error)
 			return nil, phrase.Value{}, fmt.Errorf("%s must be a whole number from 0 to 100, written with digits only", f.name)
 		}
 		return json.RawMessage(fraction(string(raw))), phrase.Value{Kind: phrase.Percent, Text: string(raw)}, nil
-	case option, source:
+	case option, source, effect:
 		var text string
 		if json.Unmarshal(raw, &text) != nil || !optionShape(text) {
 			return nil, phrase.Value{}, fmt.Errorf("%s must be 1 to %d letters, digits and common punctuation, without quotation marks or a space at either end", f.name, optionMaxRunes)
@@ -277,6 +312,8 @@ func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error)
 		return raw, phrase.Value{Kind: phrase.Number, Text: string(raw)}, nil
 	case plainText, moment, duration:
 		return f.readString(raw)
+	case brightness, kelvin, colour:
+		return f.readLight(raw)
 	}
 	return nil, phrase.Value{}, fmt.Errorf("%s has no kind", f.name)
 }
@@ -324,6 +361,50 @@ func (f *field) readString(raw json.RawMessage) (json.RawMessage, phrase.Value, 
 	default:
 		return nil, phrase.Value{}, fmt.Errorf("%s is not read as a string", f.name)
 	}
+}
+
+// readLight reads the values of a light: a brightness, a colour
+// temperature and a colour.
+func (f *field) readLight(raw json.RawMessage) (json.RawMessage, phrase.Value, error) {
+	switch f.kind {
+	case brightness:
+		if !plainBright.Match(raw) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be a whole number from 1 to 100, written with digits only", f.name)
+		}
+		return raw, phrase.Value{Kind: phrase.Percent, Text: string(raw)}, nil
+	case kelvin:
+		if !plainKelvin.Match(raw) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be a whole number of four or five digits, such as 2700", f.name)
+		}
+		return raw, phrase.Value{Kind: phrase.Kelvin, Text: string(raw)}, nil
+	case colour:
+		var text string
+		if json.Unmarshal(raw, &text) != nil || !plainColour.MatchString(text) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be # and six upper-case hex digits, such as #FF8800", f.name)
+		}
+		sent, err := json.Marshal([]int{hexByte(text[1:3]), hexByte(text[3:5]), hexByte(text[5:7])})
+		if err != nil {
+			return nil, phrase.Value{}, fmt.Errorf("encode %s: %w", f.name, err)
+		}
+		return sent, phrase.Value{Kind: phrase.Colour, Text: text}, nil
+	default:
+		return nil, phrase.Value{}, fmt.Errorf("%s is not a light's value", f.name)
+	}
+}
+
+// hexByte is the value of two upper-case hex digits, as plainColour
+// admits them.
+func hexByte(digits string) int {
+	n := 0
+	for _, r := range digits {
+		n *= 16
+		if r >= 'A' {
+			n += int(r-'A') + 10
+		} else {
+			n += int(r - '0')
+		}
+	}
+	return n
 }
 
 // momentKey is the key of set_datetime a moment is sent under, by its
@@ -375,6 +456,8 @@ func (f *field) reads() Fact {
 		return TextMode
 	case f.kind == moment:
 		return DatetimeKind
+	case f.kind == brightness, f.kind == kelvin, f.kind == colour, f.kind == effect:
+		return LightAbilities
 	}
 	return 0
 }
@@ -400,7 +483,13 @@ func (f *field) schema() map[string]any { //nolint:revive // a JSON Schema fragm
 		return map[string]any{"type": "boolean", "description": f.about}
 	case percent, volume:
 		return map[string]any{"type": "integer", "minimum": 0, "maximum": 100, "description": f.about + " A whole number from 0 to 100, written with digits only."}
-	case option, source:
+	case brightness:
+		return map[string]any{"type": "integer", "minimum": 1, "maximum": 100, "description": f.about + " A whole number from 1 to 100, written with digits only."}
+	case kelvin:
+		return map[string]any{"type": "integer", "minimum": 1000, "maximum": 99999, "description": f.about + " A whole number of four or five digits."}
+	case colour:
+		return map[string]any{"type": "string", "pattern": plainColour.String(), "description": f.about + " # and six upper-case hex digits, such as #FF8800."}
+	case option, source, effect:
 		return map[string]any{"type": "string", "minLength": 1, "maxLength": optionMaxRunes, "description": f.about +
 			" Letters, digits and common punctuation, without quotation marks or a space at either end."}
 	case whole:
@@ -433,6 +522,9 @@ type called struct {
 	bareForm phrase.Form
 	// text says the entity's mode was read and must not be password.
 	text bool
+	// light is the kind of a light's value, which the light's abilities
+	// must admit; 0 for any other.
+	light fieldKind
 }
 
 // action states what the checked call does, its value said with the
@@ -451,6 +543,11 @@ func (c called) action(form phrase.Form, facts Facts) (Action, error) {
 	}
 	if c.value.Kind == phrase.Moment {
 		if r := momentFits(c.value.Text, facts.Datetime); r != "" {
+			return Action{}, fmt.Errorf("%s %s", c.entity, r)
+		}
+	}
+	if c.light != 0 {
+		if r := lightTakes(c.light, c.value.Text, facts.Light); r != "" {
 			return Action{}, fmt.Errorf("%s %s", c.entity, r)
 		}
 	}
@@ -478,6 +575,65 @@ func (c called) action(form phrase.Form, facts Facts) (Action, error) {
 		return Action{}, fmt.Errorf("the call on %s cannot be stated", c.entity)
 	}
 	return Action{Sentence: sentence, Entities: []string{c.entity}}, nil
+}
+
+// The light's modes that have a brightness and that render a colour
+// (components/light/const.py:76-94 @4bd327bcfb7: every valid mode
+// but onoff has a brightness, five render a colour).
+var (
+	brightnessModes = []string{"brightness", "color_temp", "hs", "xy", "rgb", "rgbw", "rgbww", "white"}
+	colourModes     = []string{"hs", "rgb", "rgbw", "rgbww", "xy"}
+)
+
+// lightEffect is LightEntityFeature.EFFECT (components/light/const.py:52
+// @4bd327bcfb7).
+const lightEffect = 4
+
+// lightTakes says why the light, as the gate read it, does not take the
+// value, "" where it does: what Core would drop, or turn into something
+// else, is refused before the owner is asked (ADR 0034). The refusal does
+// not name what the light lists or its limits: those are for the class
+// read, which a rule that allows control does not grant.
+func lightTakes(kind fieldKind, text string, light *LightFact) string {
+	if light == nil {
+		return "was not read: what the light can do is not known"
+	}
+	if light.Group {
+		// A group of lights states the union of its members' modes and
+		// hands the call to each member, which drops or converts what it
+		// cannot take (components/group/light.py:163-177, :245-256,
+		// :282-293 @4bd327bcfb7): what the group states is not what each
+		// member takes.
+		return "is a group of lights: each member would take the value by its own abilities"
+	}
+	has := func(modes []string) bool {
+		return slices.ContainsFunc(light.Modes, func(m string) bool { return slices.Contains(modes, m) })
+	}
+	switch kind {
+	case brightness:
+		if !has(brightnessModes) {
+			return "cannot be dimmed"
+		}
+	case kelvin:
+		if !slices.Contains(light.Modes, "color_temp") || light.MinKelvin == nil || light.MaxKelvin == nil {
+			return "has no colour temperature with a range"
+		}
+		k, err := strconv.Atoi(text)
+		if err != nil || k < *light.MinKelvin || k > *light.MaxKelvin {
+			return "does not state the colour temperature in its range"
+		}
+	case colour:
+		if !has(colourModes) {
+			return "has no colour"
+		}
+	case effect:
+		if light.Features&lightEffect == 0 || !slices.Contains(light.Effects, text) {
+			return "does not list the effect"
+		}
+	default:
+		return "is asked for a value that is not a light's"
+	}
+	return ""
 }
 
 // momentFits says why a moment does not fit the helper as the gate read
@@ -588,6 +744,10 @@ func valueService(domain, service, title string, form phrase.Form, f field) Tool
 
 func controlTool(domain, service, title string, form phrase.Form, f *field, fixed map[string]json.RawMessage) Tool {
 	check := checker(domain, f, fixed)
+	name := domain + "_" + service
+	if f != nil && f.keyed {
+		name += "_" + f.name
+	}
 	properties := map[string]any{ //nolint:revive // a JSON Schema: any is the encoding/json contract
 		"entity_id": map[string]any{"type": "string", "pattern": "^" + domain + `\.[a-z0-9_]{1,128}$`, "description": "The entity, for example " + domain + ".example."},
 	}
@@ -607,7 +767,7 @@ func controlTool(domain, service, title string, form phrase.Form, f *field, fixe
 		schema = nil
 	}
 	return Tool{
-		Name:  domain + "_" + service,
+		Name:  name,
 		Title: title,
 		Description: fmt.Sprintf("Calls the service %s.%s on one entity of the domain %s%s. The owner's rules decide "+
 			"whether it may be controlled. Depending on them the call waits for the owner's approval: it then "+
@@ -708,6 +868,9 @@ func checker(domain string, f *field, fixed map[string]json.RawMessage) func(jso
 			key = momentKey(value.Text)
 		}
 		c.data, c.value, c.listed = map[string]json.RawMessage{key: sent}, value, f.kind == source
+		if f.reads() == LightAbilities {
+			c.light = f.kind
+		}
 		c.bare = value.Kind == 0
 		return c, nil
 	}
@@ -722,6 +885,18 @@ func controlTools() []Tool {
 	return append([]Tool{
 		entityService("light", "turn_on", "Turn a light on", phrase.TurnOn),
 		entityService("light", "turn_off", "Turn a light off", phrase.TurnOff),
+		// One tool for each value of light.turn_on, each of one key
+		// (components/light/services.py:82, light/const.py:193-238
+		// @4bd327bcfb7; ADR 0034). The light's abilities are read: what
+		// Core would drop or convert is refused before the owner is asked.
+		valueService("light", "turn_on", "Turn a light on at a brightness", phrase.TurnOnAt,
+			field{name: "brightness_pct", kind: brightness, keyed: true, about: "The brightness in percent. A light that cannot be dimmed is refused; use light_turn_off to turn a light off."}),
+		valueService("light", "turn_on", "Turn a light on at a colour temperature", phrase.TurnOnWithTemperature,
+			field{name: "color_temp_kelvin", kind: kelvin, keyed: true, about: "The colour temperature in kelvin. A light without a colour temperature and its range, or a value outside the range, is refused."}),
+		valueService("light", "turn_on", "Turn a light on in a colour", phrase.TurnOnInColour,
+			field{name: "rgb_color", kind: colour, keyed: true, about: "The colour, sent to Home Assistant as its three bytes. A light without a colour is refused."}),
+		valueService("light", "turn_on", "Turn a light on with an effect", phrase.TurnOnWithEffect,
+			field{name: "effect", kind: effect, keyed: true, about: "The effect, exactly as the light's effect list holds it. An effect the light does not list is refused."}),
 		entityService("switch", "turn_on", "Turn a switch on", phrase.TurnOn),
 		entityService("switch", "turn_off", "Turn a switch off", phrase.TurnOff),
 		entityService("input_boolean", "turn_on", "Turn a toggle helper on", phrase.TurnOn),

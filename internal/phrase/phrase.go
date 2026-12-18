@@ -93,7 +93,11 @@ type Form int
 // a timer and a Duration it runs for; Cancel and Finish a timer ended,
 // without or with its finished event; ReturnToBase, Locate and CleanSpot
 // a vacuum; SetFanSpeed a vacuum and an Option, its fan speed;
-// SetAwayMode a water heater and an OnOff (ADR 0033).
+// SetAwayMode a water heater and an OnOff (ADR 0033). TurnOnAt names a
+// light and a Percent of its brightness, TurnOnWithTemperature a light
+// and a Kelvin, TurnOnInColour a light and a Colour, TurnOnWithEffect a
+// light and an Option, its effect: each says that the light is turned
+// on, which the service does to a light that is off (ADR 0034).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -164,6 +168,10 @@ const (
 	CleanSpot
 	SetFanSpeed
 	SetAwayMode
+	TurnOnAt
+	TurnOnWithTemperature
+	TurnOnInColour
+	TurnOnWithEffect
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -179,7 +187,9 @@ type ValueKind int
 // date, a time or both as Home Assistant's input_datetime state writes
 // them, and a Duration, hours, minutes and seconds as a timer's state
 // writes it, are said as written: their digits are the same in both
-// languages (ADR 0033).
+// languages (ADR 0033). A Kelvin, a light's colour temperature as a
+// whole number, is said with the sign K; a Colour, six upper-case hex
+// digits after #, as written (ADR 0034).
 const (
 	Number ValueKind = iota + 1
 	Option
@@ -190,6 +200,8 @@ const (
 	OnOff
 	Moment
 	Duration
+	Kelvin
+	Colour
 )
 
 // Unit is the unit of a Temperature: the unit of the Home Assistant
@@ -307,6 +319,10 @@ func (v Value) In(l Language) string {
 		return v.Text
 	case Duration:
 		return v.Text + " (h:mm:ss)"
+	case Kelvin:
+		return v.Text + "\u00a0K"
+	case Colour:
+		return v.Text
 	}
 	return ""
 }
@@ -323,7 +339,8 @@ type Sentence struct {
 	// Value is set for SetTo, SetOpen, SetTemperature, SetMode, SetSpeed,
 	// SetHumidity, SetVolume, SelectSource, SetPreset, SetFanMode,
 	// SetSwingMode, SetSwingHorizontalMode, SetDirection, Oscillate,
-	// SetTiltOpen, StartFor, SetFanSpeed and SetAwayMode.
+	// SetTiltOpen, StartFor, SetFanSpeed, SetAwayMode, TurnOnAt,
+	// TurnOnWithTemperature, TurnOnInColour and TurnOnWithEffect.
 	Value Value
 	// From and To are the installed and the latest version, of a checked
 	// shape, for UpdateApp and UpdateCore.
@@ -873,6 +890,39 @@ func (s Sentence) deviceEnglish() string {
 			return "Turn off the away mode of " + s.Object
 		}
 	default:
+		return s.lightEnglish()
+	}
+	return ""
+}
+
+// lightEnglish and lightGerman say the forms of a light with a value
+// (ADR 0034); "" for any other.
+func (s Sentence) lightEnglish() string {
+	switch s.Form {
+	case TurnOnAt:
+		return "Turn on " + s.Object + " at " + s.Value.In(English) + " brightness"
+	case TurnOnWithTemperature:
+		return "Turn on " + s.Object + " at a colour temperature of " + s.Value.In(English)
+	case TurnOnInColour:
+		return "Turn on " + s.Object + " in the colour " + s.Value.In(English)
+	case TurnOnWithEffect:
+		return "Turn on " + s.Object + " with the effect " + s.Value.In(English)
+	default:
+	}
+	return ""
+}
+
+func (s Sentence) lightGerman() string {
+	switch s.Form {
+	case TurnOnAt:
+		return s.Object + " mit " + s.Value.In(German) + " Helligkeit einschalten"
+	case TurnOnWithTemperature:
+		return s.Object + " mit einer Farbtemperatur von " + s.Value.In(German) + " einschalten"
+	case TurnOnInColour:
+		return s.Object + " in der Farbe " + s.Value.In(German) + " einschalten"
+	case TurnOnWithEffect:
+		return s.Object + " mit dem Effekt " + s.Value.In(German) + " einschalten"
+	default:
 	}
 	return ""
 }
@@ -928,6 +978,7 @@ func (s Sentence) deviceGerman() string {
 			return "Den Abwesenheitsmodus von " + s.Object + " ausschalten"
 		}
 	default:
+		return s.lightGerman()
 	}
 	return ""
 }

@@ -247,6 +247,22 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 			"Turn off the away mode of water_heater.t", "Den Abwesenheitsmodus von water_heater.t ausschalten",
 		},
 		{
+			phrase.Sentence{Form: phrase.TurnOnAt, Object: "light.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
+			"Turn on light.t at 40% brightness", "light.t mit 40\u00a0% Helligkeit einschalten",
+		},
+		{
+			phrase.Sentence{Form: phrase.TurnOnWithTemperature, Object: "light.t", Value: phrase.Value{Kind: phrase.Kelvin, Text: "2700"}},
+			"Turn on light.t at a colour temperature of 2700\u00a0K", "light.t mit einer Farbtemperatur von 2700\u00a0K einschalten",
+		},
+		{
+			phrase.Sentence{Form: phrase.TurnOnInColour, Object: "light.t", Value: phrase.Value{Kind: phrase.Colour, Text: "#FF8800"}},
+			"Turn on light.t in the colour #FF8800", "light.t in der Farbe #FF8800 einschalten",
+		},
+		{
+			phrase.Sentence{Form: phrase.TurnOnWithEffect, Object: "light.t", Value: phrase.Value{Kind: phrase.Option, Text: "rainbow"}},
+			"Turn on light.t with the effect \u201crainbow\u201d", "light.t mit dem Effekt \u201erainbow\u201c einschalten",
+		},
+		{
 			phrase.Sentence{Form: phrase.SetTo, Object: "input_datetime.t", Value: phrase.Value{Kind: phrase.Moment, Text: "2026-12-20 08:00:00"}},
 			"Set input_datetime.t to 2026-12-20 08:00:00", "input_datetime.t auf 2026-12-20 08:00:00 setzen",
 		},
