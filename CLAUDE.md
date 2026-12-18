@@ -181,7 +181,7 @@ inferred from a response.
 | [home-assistant/core](https://github.com/home-assistant/core) | `../core/` | WebSocket and REST API, auth, context, registries |
 | [home-assistant/frontend](https://github.com/home-assistant/frontend) | `../frontend/` | how the UI calls the API — a caller that works |
 | [home-assistant/supervisor](https://github.com/home-assistant/supervisor) | `../supervisor/` | App permissions, Ingress, the Supervisor API |
-| [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) | `../../GitHub-Ext/ha-mcp/` | functional reference for *what* is useful. MIT. Not a gold standard, not a dependency, and its trust model is the one this project rejects |
+| [ha-mcp](https://github.com/homeassistant-ai/ha-mcp) | `../ha-mcp/` | functional reference for *what* is useful. MIT. Not a gold standard, not a dependency, and its trust model is the one this project rejects |
 
 - **Cite `path:line` and the commit** for every Home Assistant fact that
   enters a comment, the concept, an ADR or a brief.
