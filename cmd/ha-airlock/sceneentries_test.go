@@ -78,15 +78,16 @@ func (r *running) waitsMarked(t *testing.T, local, remote, marked string) string
 
 // A scene whose state Core reproduces through a service no tool calls is
 // not read whole at a run (ADR 0032, T11): a panel triggered or armed with
-// bypass, a counter set by its state, a timer started; it waits locally
-// and is refused to the remote profile. The control: a counter's state
+// bypass; and one a tool's service would set in a form the tool does not
+// send (ADR 0033, N12), a counter set to a fraction; it waits locally and
+// is refused to the remote profile. The control: a counter's state
 // Core's own parse refuses calls nothing, and the scene runs at once.
 func TestServedSceneThatTriggersAnAlarmIsUnread(t *testing.T) {
 	t.Parallel()
 	for name, entities := range map[string]map[string]any{
-		"triggered":     {"light.unmatched": "on", "alarm_control_panel.x": "triggered"},
-		"bypass":        {"light.unmatched": "on", "alarm_control_panel.x": map[string]any{"state": "armed_custom_bypass"}},
-		"a counter set": {"light.unmatched": "on", "counter.cups": "7"},
+		"triggered":                   {"light.unmatched": "on", "alarm_control_panel.x": "triggered"},
+		"bypass":                      {"light.unmatched": "on", "alarm_control_panel.x": map[string]any{"state": "armed_custom_bypass"}},
+		"a counter set to a fraction": {"light.unmatched": "on", "counter.cups": "7.5"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -121,24 +122,20 @@ func TestServedSceneSettingOtherOptionsWaits(t *testing.T) {
 	}
 }
 
-// A scene's state for a select entity is answered at a run from the
-// entity's own options (ADR 0032, T24): a state it does not list, as the
-// unknown a light's effect select states and the scene editor captures,
-// calls nothing and the scene runs at once for both profiles; a state it
-// lists would be selected through a service no tool calls, so the scene
-// is refused to the remote profile and waits locally with the entity
-// marked.
-func TestServedSceneSettingASelectStateItListsWaits(t *testing.T) {
+// A scene's state for a select entity is the call of select_option, a
+// tool's service since ADR 0033 (N13): listed or not by the entity, the
+// scene runs by the rules at once for both profiles, and no answer from
+// the entity's options is recorded.
+func TestServedSceneSettingASelectStateRunsByTheRules(t *testing.T) {
 	t.Parallel()
 	r, local, remote := startContentRunServer(t)
 	r.sceneEntries(t, map[string]any{"light.unmatched": "on", effectSelect: map[string]any{"state": "unknown", "options": []string{"blink", "candle"}}})
-	r.runsAtOnce(t, local, remote, "control: a state the entity does not list")
-	if audit := r.auditText(t); !strings.Contains(audit, `\"Of\":\"state\",\"Holds\":true`) {
-		t.Fatalf("no record holds the answer")
-	}
-
+	r.runsAtOnce(t, local, remote, "a state the entity does not list")
 	r.sceneEntries(t, map[string]any{"light.unmatched": "on", effectSelect: "candle"})
-	r.waitsMarked(t, local, remote, effectSelect)
+	r.runsAtOnce(t, local, remote, "a state the entity lists")
+	if audit := r.auditText(t); strings.Contains(audit, `\"Of\":\"state\"`) {
+		t.Fatalf("a record holds an answer from the select's options")
+	}
 }
 
 // A scene of entities whose reproduce reaches only the tools' services is
@@ -181,10 +178,10 @@ func TestAnApprovedSceneDoesNotRunAChangedState(t *testing.T) {
 }
 
 // A script or an automation calling a scene is decided by the scene's
-// entries as the scene's own run is (ADR 0032): a counter set by its state
-// makes the run not read whole, waiting locally and refused to the remote
-// profile; a select state the entity lists waits with the entity marked.
-// The control: a select state it does not list runs for both profiles.
+// entries as the scene's own run is (ADR 0032): a counter set to a
+// fraction, a form no tool sends (ADR 0033), makes the run not read
+// whole, waiting locally and refused to the remote profile. The control:
+// a scene of a light and a select runs for both profiles.
 func TestServedScriptCallingASceneThatSetsACounterWaits(t *testing.T) {
 	t.Parallel()
 	for _, k := range runKinds() {
@@ -201,23 +198,7 @@ func TestServedScriptCallingASceneThatSetsACounterWaits(t *testing.T) {
 			}
 			sent := k.sent(r)
 
-			r.sceneEntries(t, map[string]any{"light.unmatched": "on", effectSelect: "blink"})
-			text, isError := r.callToolWith(t, remote, k.tool, k.args())
-			if decision, _, _ := r.lastRecord(t, k.tool); !isError || decision != "remote_profile" || len(r.approvals(t)) != 0 {
-				t.Fatalf("a listed state, remote: isError %t, recorded %q: %s", isError, decision, text)
-			}
-			if text, _ := r.callToolWith(t, local, k.tool, k.args()); !strings.HasPrefix(text, "NOT RUN YET") {
-				t.Fatalf("a listed state does not wait: %s", text)
-			}
-			waiting := r.approvals(t)
-			if len(waiting) != 1 || strings.Join(unlistedMarks(t, waiting[0]), ",") != effectSelect {
-				t.Fatalf("the page shows %+v", waiting)
-			}
-			if got := r.decide(t, waiting[0].ID, false); got.status != http.StatusOK {
-				t.Fatalf("deny: status %d: %s", got.status, got.body)
-			}
-
-			r.sceneEntries(t, map[string]any{"light.unmatched": "on", "counter.cups": "7"})
+			r.sceneEntries(t, map[string]any{"light.unmatched": "on", "counter.cups": "7.5"})
 			r.waitsUnread(t, local, remote, k.tool, k.args(), func() int { return k.sent(r) })
 			if k.sent(r) != sent {
 				t.Fatalf("sent %d, want %d", k.sent(r), sent)

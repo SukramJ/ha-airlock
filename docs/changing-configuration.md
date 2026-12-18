@@ -93,11 +93,17 @@ repeated:
   no control tool calls that service, or sends that key with it. So a
   thermostat's `preset_mode`, `fan_mode` or `swing_mode`, a fan's
   `direction` or `oscillating` and a cover's `current_tilt_position`
-  are accepted, but no alarm panel `triggered` or `armed_custom_bypass`,
-  no counter, timer, text, date, `number`, `select`, remote, vacuum or
-  water heater state, and no thermostat `target_temp_high` or
-  `target_temp_low`. A number helper's state is a plain decimal, as the
-  tool sends its value. An attribute is checked whatever the state; a
+  are accepted, and so are a counter's, a timer's, a text's, a date's,
+  a `number`'s, a `select`'s, a remote's, a vacuum's and a water
+  heater's state with a timer's `duration`, a vacuum's `fan_speed` and a
+  water heater's `temperature` and `away_mode` (ADR 0033); but no alarm
+  panel `triggered` or `armed_custom_bypass`, and no thermostat
+  `target_temp_high` or `target_temp_low`. A number helper's and a
+  `number`'s state is a plain decimal, a counter's whole digits, a
+  date's one of the helper's three forms (`2026-12-20`, `08:30:00`,
+  `2026-12-20 08:30:00`), a timer's `duration` hours, minutes and
+  seconds such as `0:05:00`, and an `away_mode` `on`, `off`, `true` or
+  `false`, as the tools send them. An attribute is checked whatever the state; a
   `null` is read as Home Assistant reads it. An entity of a domain whose
   integration ha-airlock has not read (a custom integration's) is
   refused;

@@ -223,6 +223,33 @@ func TestEveryFormIsSaidInEnglishAndGerman(t *testing.T) {
 			phrase.Sentence{Form: phrase.SetTiltOpen, Object: "cover.t", Value: phrase.Value{Kind: phrase.Percent, Text: "40"}},
 			"Set the tilt of cover.t to 40% open", "Die Lamellen von cover.t auf 40\u00a0% offen stellen",
 		},
+		{phrase.Sentence{Form: phrase.Clear, Object: "text.t"}, "Clear text.t", "text.t leeren"},
+		{phrase.Sentence{Form: phrase.Start, Object: "timer.t"}, "Start timer.t", "timer.t starten"},
+		{
+			phrase.Sentence{Form: phrase.StartFor, Object: "timer.t", Value: phrase.Value{Kind: phrase.Duration, Text: "0:05:00"}},
+			"Start timer.t for 0:05:00 (h:mm:ss)", "timer.t für 0:05:00 (h:mm:ss) starten",
+		},
+		{phrase.Sentence{Form: phrase.Cancel, Object: "timer.t"}, "Cancel timer.t", "timer.t abbrechen"},
+		{phrase.Sentence{Form: phrase.Finish, Object: "timer.t"}, "Finish timer.t: it ends as if it had run out", "timer.t beenden: er endet, als wäre er abgelaufen"},
+		{phrase.Sentence{Form: phrase.ReturnToBase, Object: "vacuum.t"}, "Send vacuum.t back to its dock", "vacuum.t zur Ladestation zurückschicken"},
+		{phrase.Sentence{Form: phrase.Locate, Object: "vacuum.t"}, "Make vacuum.t signal where it is", "vacuum.t melden lassen, wo er ist"},
+		{phrase.Sentence{Form: phrase.CleanSpot, Object: "vacuum.t"}, "Make vacuum.t clean the spot where it stands", "vacuum.t die Stelle reinigen lassen, an der er steht"},
+		{
+			phrase.Sentence{Form: phrase.SetFanSpeed, Object: "vacuum.t", Value: phrase.Value{Kind: phrase.Option, Text: "max"}},
+			"Set the fan speed of vacuum.t to \u201cmax\u201d", "Die Saugstufe von vacuum.t auf \u201emax\u201c stellen",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetAwayMode, Object: "water_heater.t", Value: phrase.Value{Kind: phrase.OnOff, Text: "true"}},
+			"Turn on the away mode of water_heater.t", "Den Abwesenheitsmodus von water_heater.t einschalten",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetAwayMode, Object: "water_heater.t", Value: phrase.Value{Kind: phrase.OnOff, Text: "false"}},
+			"Turn off the away mode of water_heater.t", "Den Abwesenheitsmodus von water_heater.t ausschalten",
+		},
+		{
+			phrase.Sentence{Form: phrase.SetTo, Object: "input_datetime.t", Value: phrase.Value{Kind: phrase.Moment, Text: "2026-12-20 08:00:00"}},
+			"Set input_datetime.t to 2026-12-20 08:00:00", "input_datetime.t auf 2026-12-20 08:00:00 setzen",
+		},
 	} {
 		if got := c.sentence.In(phrase.English); got != c.english {
 			t.Errorf("%+v in English: %q, want %q", c.sentence, got, c.english)

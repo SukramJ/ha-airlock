@@ -89,6 +89,11 @@ type Form int
 // Oscillate a fan and an OnOff, whether it is to oscillate; OpenTilt and
 // CloseTilt a cover, SetTiltOpen a cover and a Percent, how far its tilt
 // is open (ADR 0032). SetMode says a humidifier's mode, an Option, too.
+// Clear names a text emptied; Start a timer or a vacuum started, StartFor
+// a timer and a Duration it runs for; Cancel and Finish a timer ended,
+// without or with its finished event; ReturnToBase, Locate and CleanSpot
+// a vacuum; SetFanSpeed a vacuum and an Option, its fan speed;
+// SetAwayMode a water heater and an OnOff (ADR 0033).
 const (
 	Run Form = iota + 1
 	TurnOn
@@ -149,6 +154,16 @@ const (
 	OpenTilt
 	CloseTilt
 	SetTiltOpen
+	Clear
+	Start
+	StartFor
+	Cancel
+	Finish
+	ReturnToBase
+	Locate
+	CleanSpot
+	SetFanSpeed
+	SetAwayMode
 )
 
 // ValueKind is what a value is, and so how it is said.
@@ -160,7 +175,11 @@ type ValueKind int
 // language writes it. A Temperature is said as a Number with its Unit; a
 // Mode by the server's own word for one of Core's climate modes; a
 // Direction by the server's word for one of a fan's two directions; an
-// OnOff, "true" or "false" as JSON writes it, as on or off.
+// OnOff, "true" or "false" as JSON writes it, as on or off. A Moment, a
+// date, a time or both as Home Assistant's input_datetime state writes
+// them, and a Duration, hours, minutes and seconds as a timer's state
+// writes it, are said as written: their digits are the same in both
+// languages (ADR 0033).
 const (
 	Number ValueKind = iota + 1
 	Option
@@ -169,6 +188,8 @@ const (
 	Mode
 	Direction
 	OnOff
+	Moment
+	Duration
 )
 
 // Unit is the unit of a Temperature: the unit of the Home Assistant
@@ -282,6 +303,10 @@ func (v Value) In(l Language) string {
 		return said(directionWords, v.Text, l)
 	case OnOff:
 		return said(onOffWords, v.Text, l)
+	case Moment:
+		return v.Text
+	case Duration:
+		return v.Text + " (h:mm:ss)"
 	}
 	return ""
 }
@@ -297,8 +322,8 @@ type Sentence struct {
 	Object string
 	// Value is set for SetTo, SetOpen, SetTemperature, SetMode, SetSpeed,
 	// SetHumidity, SetVolume, SelectSource, SetPreset, SetFanMode,
-	// SetSwingMode, SetSwingHorizontalMode, SetDirection, Oscillate and
-	// SetTiltOpen.
+	// SetSwingMode, SetSwingHorizontalMode, SetDirection, Oscillate,
+	// SetTiltOpen, StartFor, SetFanSpeed and SetAwayMode.
 	Value Value
 	// From and To are the installed and the latest version, of a checked
 	// shape, for UpdateApp and UpdateCore.
@@ -822,6 +847,31 @@ func (s Sentence) deviceEnglish() string {
 		return "Tilt " + s.Object + " closed"
 	case SetTiltOpen:
 		return "Set the tilt of " + s.Object + " to " + s.Value.In(English) + " open"
+	case Clear:
+		return "Clear " + s.Object
+	case Start:
+		return "Start " + s.Object
+	case StartFor:
+		return "Start " + s.Object + " for " + s.Value.In(English)
+	case Cancel:
+		return "Cancel " + s.Object
+	case Finish:
+		return "Finish " + s.Object + ": it ends as if it had run out"
+	case ReturnToBase:
+		return "Send " + s.Object + " back to its dock"
+	case Locate:
+		return "Make " + s.Object + " signal where it is"
+	case CleanSpot:
+		return "Make " + s.Object + " clean the spot where it stands"
+	case SetFanSpeed:
+		return "Set the fan speed of " + s.Object + " to " + s.Value.In(English)
+	case SetAwayMode:
+		switch s.Value {
+		case Value{Kind: OnOff, Text: "true"}:
+			return "Turn on the away mode of " + s.Object
+		case Value{Kind: OnOff, Text: "false"}:
+			return "Turn off the away mode of " + s.Object
+		}
 	default:
 	}
 	return ""
@@ -852,6 +902,31 @@ func (s Sentence) deviceGerman() string {
 		return "Die Lamellen von " + s.Object + " schließen"
 	case SetTiltOpen:
 		return "Die Lamellen von " + s.Object + " auf " + s.Value.In(German) + " offen stellen"
+	case Clear:
+		return s.Object + " leeren"
+	case Start:
+		return s.Object + " starten"
+	case StartFor:
+		return s.Object + " für " + s.Value.In(German) + " starten"
+	case Cancel:
+		return s.Object + " abbrechen"
+	case Finish:
+		return s.Object + " beenden: er endet, als wäre er abgelaufen"
+	case ReturnToBase:
+		return s.Object + " zur Ladestation zurückschicken"
+	case Locate:
+		return s.Object + " melden lassen, wo er ist"
+	case CleanSpot:
+		return s.Object + " die Stelle reinigen lassen, an der er steht"
+	case SetFanSpeed:
+		return "Die Saugstufe von " + s.Object + " auf " + s.Value.In(German) + " stellen"
+	case SetAwayMode:
+		switch s.Value {
+		case Value{Kind: OnOff, Text: "true"}:
+			return "Den Abwesenheitsmodus von " + s.Object + " einschalten"
+		case Value{Kind: OnOff, Text: "false"}:
+			return "Den Abwesenheitsmodus von " + s.Object + " ausschalten"
+		}
 	default:
 	}
 	return ""

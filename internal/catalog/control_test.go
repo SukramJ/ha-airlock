@@ -28,14 +28,18 @@ type controlCase struct {
 // of a media player that lists two sources, and of a scene read whole.
 var celsius = catalog.Facts{
 	TemperatureUnit: phrase.Celsius, Sources: []string{"TV", "Radio"},
-	Content: &catalog.ContentFact{Platform: "homeassistant", Members: []string{"light.kitchen"}},
+	Content:  &catalog.ContentFact{Platform: "homeassistant", Members: []string{"light.kitchen"}},
+	TextMode: "text", Datetime: &catalog.DatetimeFact{HasDate: true},
 }
 
 // sentAs is the service data of a case whose value Core takes in another
 // form than the client gives it: the volume, in percent, as its hundredth.
 // The trigger of an automation sends what the server fixes, the client
 // nothing: its conditions are checked (ADR 0026).
-var sentAs = map[string]string{"media_player_volume_set": `"volume_level":0.4`, "automation_trigger": `"skip_condition":false`}
+var sentAs = map[string]string{
+	"media_player_volume_set": `"volume_level":0.4`, "automation_trigger": `"skip_condition":false`,
+	"input_datetime_set_datetime": `"date":"2026-12-20"`,
+}
 
 // controlCases are the R1 tools.
 var controlCases = map[string]controlCase{
@@ -103,6 +107,30 @@ var controlCases = map[string]controlCase{
 	"automation_trigger":                     {"automation", "trigger", ``, ""},
 	"automation_turn_on":                     {"automation", "turn_on", ``, ""},
 	"automation_turn_off":                    {"automation", "turn_off", ``, ""},
+	"number_set_value":                       {"number", "set_value", `"value":21.5`, "21.5"},
+	"select_select_option":                   {"select", "select_option", `"option":"Eco"`, "“Eco”"},
+	"text_set_value":                         {"text", "set_value", `"value":"Hello"`, "“Hello”"},
+	"input_text_set_value":                   {"input_text", "set_value", `"value":"Hello"`, "“Hello”"},
+	"input_datetime_set_datetime":            {"input_datetime", "set_datetime", `"value":"2026-12-20"`, "2026-12-20"},
+	"timer_start":                            {"timer", "start", `"duration":"0:05:00"`, "0:05:00 (h:mm:ss)"},
+	"timer_pause":                            {"timer", "pause", ``, ""},
+	"timer_cancel":                           {"timer", "cancel", ``, ""},
+	"timer_finish":                           {"timer", "finish", ``, ""},
+	"counter_set_value":                      {"counter", "set_value", `"value":7`, "7"},
+	"vacuum_start":                           {"vacuum", "start", ``, ""},
+	"vacuum_pause":                           {"vacuum", "pause", ``, ""},
+	"vacuum_stop":                            {"vacuum", "stop", ``, ""},
+	"vacuum_return_to_base":                  {"vacuum", "return_to_base", ``, ""},
+	"vacuum_locate":                          {"vacuum", "locate", ``, ""},
+	"vacuum_clean_spot":                      {"vacuum", "clean_spot", ``, ""},
+	"vacuum_set_fan_speed":                   {"vacuum", "set_fan_speed", `"fan_speed":"max"`, "“max”"},
+	"water_heater_turn_on":                   {"water_heater", "turn_on", ``, ""},
+	"water_heater_turn_off":                  {"water_heater", "turn_off", ``, ""},
+	"water_heater_set_operation_mode":        {"water_heater", "set_operation_mode", `"operation_mode":"eco"`, "the mode “eco”"},
+	"water_heater_set_temperature":           {"water_heater", "set_temperature", `"temperature":55`, "55\u00a0°C"},
+	"water_heater_set_away_mode":             {"water_heater", "set_away_mode", `"away_mode":true`, ""},
+	"remote_turn_on":                         {"remote", "turn_on", ``, ""},
+	"remote_turn_off":                        {"remote", "turn_off", ``, ""},
 }
 
 // args is a valid call of the case's tool on entity.
@@ -508,6 +536,8 @@ func TestTemperatureIsStatedInTheUnitTheGateRead(t *testing.T) {
 		"lock_open": catalog.Features, "alarm_control_panel_alarm_arm_home": catalog.Features,
 		"alarm_control_panel_alarm_arm_away": catalog.Features, "alarm_control_panel_alarm_arm_night": catalog.Features,
 		"alarm_control_panel_alarm_arm_vacation": catalog.Features,
+		"water_heater_set_temperature":           catalog.TemperatureUnit, "text_set_value": catalog.TextMode,
+		"input_text_set_value": catalog.TextMode, "input_datetime_set_datetime": catalog.DatetimeKind,
 	}
 	for _, other := range catalog.All() {
 		if other.Reads != reads[other.Name] {

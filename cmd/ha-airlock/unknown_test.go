@@ -252,7 +252,7 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 			continue
 		}
 		domain, _, _ := strings.Cut(tool.Name, "_")
-		for _, d := range append(slices.Clone(helperDomains), "alarm_control_panel", "media_player") {
+		for _, d := range append(slices.Clone(helperDomains), "alarm_control_panel", "media_player", "water_heater") {
 			if strings.HasPrefix(tool.Name, d+"_") {
 				domain = d
 			}
@@ -267,9 +267,16 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 			// The source list media_player_select_source is checked against.
 			attributes = `{"source_list":["TV"]}`
 		}
-		if domain == "lock" || domain == "alarm_control_panel" {
+		switch domain {
+		case "lock", "alarm_control_panel":
 			// Every feature lock_open and the arm tools require (ADR 0028).
 			attributes = `{"supported_features":63}`
+		case "text", "input_text":
+			// The mode the text tools read (ADR 0033).
+			attributes = `{"mode":"text"}`
+		case "input_datetime":
+			// The kind the date tool reads (ADR 0033).
+			attributes = `{"has_date":false,"has_time":true}`
 		}
 		states = append(states, `{"entity_id":"`+id+`","state":"on","attributes":`+attributes+`}`)
 	}

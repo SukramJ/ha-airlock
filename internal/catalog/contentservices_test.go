@@ -61,6 +61,10 @@ func TestTheContentCheckKnowsExactlyTheControlToolsServices(t *testing.T) {
 			want = lights[service]
 		case coded[service]:
 			want = slices.Sorted(slices.Values(append(want, "code")))
+		case service == "input_datetime.set_datetime":
+			// The tool sends the value under the key of its form, which
+			// the case gives one of (ADR 0033).
+			want = []string{"date", "datetime", "time"}
 		}
 		keys, ok := table[service]
 		if !ok {

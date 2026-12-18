@@ -280,7 +280,7 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 	// dashboard_update, dashboard_save and dashboard_delete, the three
 	// App actions and update_install, history_read and statistics_read, and
 	// app_log_read.
-	if named != 103 {
-		t.Errorf("%d tools name their subjects, want 103", named)
+	if named != 127 {
+		t.Errorf("%d tools name their subjects, want 127", named)
 	}
 }

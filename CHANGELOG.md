@@ -6,6 +6,23 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- Twenty-four control tools for the domains a scene sets beside the
+  others (ADR 0033, 0.90.0-dev): `number_set_value`,
+  `select_select_option`, `text_set_value`, `input_text_set_value`,
+  `input_datetime_set_datetime`, `timer_start` (with a duration or
+  without), `timer_pause`, `timer_cancel`, `timer_finish`,
+  `counter_set_value`, seven vacuum tools (start, pause, stop, return
+  to the dock, locate, clean the spot, fan speed), five water heater
+  tools (on, off, operation mode, temperature, away mode) and
+  `remote_turn_on`/`remote_turn_off`. A text in password mode is
+  refused before the owner is asked; a date is sent only in the form
+  its helper holds, read at every call. A scene or a script that sets
+  these entities, in the form the tools send, is now decided by the
+  rules instead of waiting; a select's state is the call of
+  `select_option`, no longer answered from the entity's options.
+
 ### Security
 
 - The lock minimum guards a lock's and an alarm panel's settings and

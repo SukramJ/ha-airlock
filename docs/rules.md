@@ -191,23 +191,25 @@ under [What no rule opens](#what-no-rule-opens).
   profile is refused both. An approval holds while the scene sets the
   same entities.
   A scene that sets an entity whose state or attributes Home Assistant
-  may reproduce through a service no tool calls — a media player, a
-  dropdown helper, a select, a counter, an alarm panel, a climate
-  device, a timer, a text, a date, a number, a remote, a vacuum or a
-  water heater — is read from
-  the scene editor's configuration as well (ADR 0031, ADR 0032), as a
-  write is checked; a scene of switches, lights, locks, covers, fans
-  and humidifiers alone is not. A `source` the player's
+  may reproduce through a service no tool calls, or in a form no tool
+  sends — a media player, a dropdown helper, a counter, an alarm panel,
+  a climate device, a date, a number, a water heater — is read from
+  the scene editor's configuration as well (ADR 0031, ADR 0032, ADR
+  0033), as a write is checked; a scene of switches, lights, locks,
+  covers, fans, humidifiers, selects, texts, timers, vacuums and
+  remotes alone is not: what Home Assistant reproduces of
+  them is a tool's call in any form it takes. A `source` the player's
   `source_list` holds runs by your rules; one it does not list waits
   for your approval, which marks the player and does not show the
   source. A dropdown helper's `options` equal to its own run by your
-  rules; other ones wait, the helper marked. A select's state its
-  entity does not list (such as the `unknown` a light's effect select
-  states) selects nothing and runs by your rules; one it lists waits,
-  the select marked. A counter's state of `unknown` or `unavailable`,
-  and a number's, sets nothing. Any other state or attribute that no
-  tool sets (a `sound_mode`, `is_volume_muted`, `media_content_*`, a
-  counter's value, an alarm `triggered`) makes the scene not read whole,
+  rules; other ones wait, the helper marked. A counter's state of
+  `unknown` or `unavailable`, and a number's, sets nothing; a counter's
+  other state is whole digits, a number's a plain decimal and a date
+  one of the helper's three forms, and a water heater's `temperature` a
+  number, as the tools send them. Any other
+  state or attribute that no tool sets (a `sound_mode`,
+  `is_volume_muted`, `media_content_*`, an alarm `triggered`) makes the
+  scene not read whole,
   and so does a configuration that names other entities than the
   scene's state, or none under the scene's id (a scene in an included
   YAML file). The approval holds while the scene's entries stay the

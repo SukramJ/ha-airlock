@@ -204,7 +204,7 @@ func waitsForTheOwner(tool *catalog.Tool) bool {
 // domain, the R2 tools what their schema asks.
 func argsFor(tool *catalog.Tool) map[string]any {
 	domain, verb, _ := strings.Cut(tool.Name, "_")
-	for _, d := range []string{"input_boolean", "input_button", "input_number", "input_text", "input_select", "input_datetime", "alarm_control_panel", "media_player"} {
+	for _, d := range []string{"input_boolean", "input_button", "input_number", "input_text", "input_select", "input_datetime", "alarm_control_panel", "media_player", "water_heater"} {
 		if rest, ok := strings.CutPrefix(tool.Name, d+"_"); ok {
 			domain, verb = d, rest
 		}
@@ -288,6 +288,22 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		return map[string]any{"entity_id": "fan.guests", "oscillating": true}
 	case tool.Name == "humidifier_set_mode":
 		return map[string]any{"entity_id": "humidifier.guests", "mode": "eco"}
+	case tool.Name == "number_set_value", tool.Name == "counter_set_value":
+		return map[string]any{"entity_id": domain + ".guests", "value": 2}
+	case tool.Name == "select_select_option":
+		return map[string]any{"entity_id": "select.guests", "option": "Eco"}
+	case tool.Name == "text_set_value", tool.Name == "input_text_set_value":
+		return map[string]any{"entity_id": domain + ".guests", "value": "Hello"}
+	case tool.Name == "input_datetime_set_datetime":
+		return map[string]any{"entity_id": "input_datetime.guests", "value": "07:00:00"}
+	case tool.Name == "vacuum_set_fan_speed":
+		return map[string]any{"entity_id": "vacuum.guests", "fan_speed": "max"}
+	case tool.Name == "water_heater_set_operation_mode":
+		return map[string]any{"entity_id": "water_heater.guests", "operation_mode": "eco"}
+	case tool.Name == "water_heater_set_temperature":
+		return map[string]any{"entity_id": "water_heater.guests", "temperature": 50}
+	case tool.Name == "water_heater_set_away_mode":
+		return map[string]any{"entity_id": "water_heater.guests", "away_mode": true}
 	case tool.Name == "cover_set_cover_tilt_position":
 		return map[string]any{"entity_id": "cover.guests", "tilt_position": 40}
 	case tool.Name == "history_read":
@@ -374,7 +390,11 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 				r.home.CoreResults["get_states"] = `[{"entity_id":"media_player.guests","state":"on","attributes":{"source_list":["TV"]}},` +
 					`{"entity_id":"lock.guests","state":"locked","attributes":{"supported_features":1}},` +
 					`{"entity_id":"alarm_control_panel.guests","state":"disarmed","attributes":{"supported_features":63}},` +
-					`{"entity_id":"scene.guests","state":"2026-12-13T08:00:00+00:00","attributes":{"entity_id":[]}}]`
+					`{"entity_id":"scene.guests","state":"2026-12-13T08:00:00+00:00","attributes":{"entity_id":[]}},` +
+					// The modes the text tools read and the kind the date tool reads.
+					`{"entity_id":"text.guests","state":"","attributes":{"mode":"text"}},` +
+					`{"entity_id":"input_text.guests","state":"","attributes":{"mode":"text"}},` +
+					`{"entity_id":"input_datetime.guests","state":"07:00:00","attributes":{"has_date":false,"has_time":true}}]`
 				if at == atSystem || at == atRead {
 					// The App the App actions and app_log_read name, with the
 					// update update_install installs, beside the own App.

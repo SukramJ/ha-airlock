@@ -533,7 +533,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		// it: the record keeps it redacted, before any check refuses on it,
 		// so that a refusal's record holds its reason; the key binds it as
 		// read.
-		entry.Facts, _ = redact.String(facts.Binding())
+		recordFacts(entry, facts)
 		// A service Core runs only on an entity with a feature is refused
 		// here where the entity lacks it, so that the owner is never asked
 		// for a call Core would refuse. It comes after the verdict: a
@@ -646,12 +646,19 @@ type Verdict struct {
 	// named are the subjects the arguments name, for a tool whose
 	// arguments name them.
 	named []string
+	// secret says a named subject is a text in password mode: what the
+	// call would set is the secret, kept out of the audit log whatever
+	// the verdict (ADR 0033).
+	secret bool
 }
 
 // refused notes the verdict in the audit entry and reports whether the
 // call stops here.
 func (v *Verdict) refused(entry *audit.Entry) bool {
 	entry.Decision, entry.Rules = v.Decision, v.Deciding
+	if v.secret {
+		entry.Arguments = secretArguments(entry.Arguments)
+	}
 	if v.Refusal == "" {
 		return false
 	}
@@ -716,17 +723,20 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 		// unrecorded is the first named entity of a recorded read that the
 		// entity registry does not hold; told only where the rules do not
 		// deny, as Decide tells what it holds back.
-		unrecorded := ""
+		unrecorded, secret := "", false
 		v := Decide(set, caller, tool.Class, s.Of, reg, ids, func(id string) (rules.Target, *rules.Target, error) {
 			now, moved, err := placeNamed(ctx, reg, s.Of, id, place)
 			if s.Recorded && err == nil && unrecorded == "" && now.Kind == rules.TargetEntity && !now.InRegistry {
 				unrecorded = id
 			}
+			secret = secret || now.Password
 			return now, moved, err
 		})
+		v.secret = secret
 		if v.Effect != rules.Deny && unrecorded != "" {
-			return stop("unregistered", unrecorded+" has no entry in Home Assistant's entity registry, and the recorder keeps what a removed entity was",
+			v = stop("unregistered", unrecorded+" has no entry in Home Assistant's entity registry, and the recorder keeps what a removed entity was",
 				"ha-airlock does not read the history of an entity that Home Assistant's entity registry does not hold")
+			v.secret = secret
 		}
 		return v
 	default:
@@ -2047,6 +2057,36 @@ func appNames(ctx context.Context, core catalog.Core, slugs []string) []approval
 		entities = append(entities, entity)
 	}
 	return entities
+}
+
+// recordFacts notes in the entry what was read for the call, redacted. A
+// text whose mode is read as password where the registry said otherwise
+// keeps no more of its arguments than if the registry had said so.
+func recordFacts(entry *audit.Entry, facts catalog.Facts) {
+	entry.Facts, _ = redact.String(facts.Binding())
+	if facts.TextMode == "password" {
+		entry.Arguments = secretArguments(entry.Arguments)
+	}
+}
+
+// secretArguments keeps of a call on a text in password mode the entity
+// it names: every other argument is what the call would set, the secret
+// or a guess at it (ADR 0033), and stands in the record as [redacted].
+func secretArguments(args json.RawMessage) json.RawMessage {
+	var fields map[string]json.RawMessage
+	if json.Unmarshal(args, &fields) != nil {
+		return args
+	}
+	for key := range fields {
+		if key != "entity_id" {
+			fields[key] = json.RawMessage(`"[redacted]"`)
+		}
+	}
+	out, err := json.Marshal(fields)
+	if err != nil {
+		return json.RawMessage(`"[redacted]"`)
+	}
+	return out
 }
 
 // redactedArguments is what the audit log, and an approval waiting on the

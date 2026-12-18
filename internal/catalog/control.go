@@ -13,6 +13,7 @@ import (
 	"regexp"
 	"slices"
 	"strings"
+	"time"
 	"unicode"
 	"unicode/utf8"
 
@@ -94,6 +95,36 @@ const (
 	// @4bd327bcfb7); the tool takes the
 	// one spelling, so that one meaning has one approval.
 	boolean
+	// whole is a whole number, plain digits with an optional sign: a
+	// counter's value. Core coerces the value to an integer
+	// (components/counter/services.py:21-25 @4bd327bcfb7), so 5.7 would
+	// be shown as one value and set as another; the tool takes digits only.
+	whole
+	// plainText is the text of a text entity or helper: of the option's
+	// closed shape, shown in quotation marks, or empty, which the tool
+	// says as clearing it. Core checks the length and the pattern
+	// (components/text/services.py:20-49 @4bd327bcfb7); an input_text
+	// logs a value out of them and keeps its own
+	// (components/input_text/entity.py:109-125). The entity's mode is read
+	// (TextMode): one in password mode is refused (ADR 0033).
+	plainText
+	// moment is a date, a time or both, in the one form each takes in
+	// Home Assistant's state of a date and time helper
+	// (components/input_datetime/entity.py:163-174 @4bd327bcfb7):
+	// 2026-12-20, 08:30:00 or 2026-12-20 08:30:00, a real date, no offset.
+	// It is sent under the key of its form, date, time or datetime
+	// (components/input_datetime/services.py:64-88), and only to a helper
+	// that holds exactly that (DatetimeKind): Core would set the part the
+	// helper holds and drop the rest without an error, or refuse a value
+	// that holds no part of it (:241-268).
+	moment
+	// duration is how long a timer runs, hours, minutes and seconds as the
+	// timer's state writes them (components/timer/entity.py:36-40
+	// @4bd327bcfb7): 0:05:00. Never zero, which Core reads as no duration
+	// and resumes with (:184-187), and never signed, which Core takes
+	// (helpers/config_validation.py:561-593) and would end the timer at
+	// once.
+	duration
 )
 
 // field is the one value a control tool takes beside the entity. The
@@ -110,11 +141,22 @@ type field struct {
 	kind fieldKind
 	// about says in the schema what the value is.
 	about string
+	// optional says the client may leave the value out: the service is
+	// then called without data, and the sentence takes the form bare.
+	optional bool
+	// bare is the form of a call without a value: an optional value left
+	// out, or a text emptied.
+	bare phrase.Form
 }
 
 var (
 	plainDecimal = regexp.MustCompile(`^-?(0|[1-9]\d{0,8})(\.\d{1,6})?$`)
 	plainPercent = regexp.MustCompile(`^(0|[1-9]\d?|100)$`)
+	plainWhole   = regexp.MustCompile(`^-?(0|[1-9]\d{0,8})$`)
+	plainDate    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
+	plainTime    = regexp.MustCompile(`^\d{2}:\d{2}:\d{2}$`)
+	plainBoth    = regexp.MustCompile(`^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$`)
+	plainSpan    = regexp.MustCompile(`^(0|[1-9]\d{0,3}):[0-5]\d:[0-5]\d$`)
 	// reservedFields are no control tool's field. The first are the keys
 	// by which Core finds the entities a service acts on, in the target or
 	// in the service data (helpers/config_validation.py:1384-1403,
@@ -228,8 +270,79 @@ func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error)
 			return nil, phrase.Value{}, fmt.Errorf("encode %s: %w", f.name, err)
 		}
 		return sent, phrase.Value{Kind: phrase.Option, Text: text}, nil
+	case whole:
+		if !plainWhole.Match(raw) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be a whole number written with digits only, at most 9 of them, such as 7 or -3", f.name)
+		}
+		return raw, phrase.Value{Kind: phrase.Number, Text: string(raw)}, nil
+	case plainText, moment, duration:
+		return f.readString(raw)
 	}
 	return nil, phrase.Value{}, fmt.Errorf("%s has no kind", f.name)
+}
+
+// readString reads the fields whose value is a JSON string in a form of
+// its own: a text, a moment and a duration.
+func (f *field) readString(raw json.RawMessage) (json.RawMessage, phrase.Value, error) {
+	switch f.kind {
+	case plainText:
+		var text string
+		// A JSON null decodes to the empty string: only a string is a
+		// text, so that null never clears one.
+		if !bytes.HasPrefix(raw, []byte(`"`)) || json.Unmarshal(raw, &text) != nil || text != "" && !optionShape(text) {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be empty or 1 to %d letters, digits and common punctuation, without quotation marks or a space at either end", f.name, optionMaxRunes)
+		}
+		sent, err := json.Marshal(text)
+		if err != nil {
+			return nil, phrase.Value{}, fmt.Errorf("encode %s: %w", f.name, err)
+		}
+		if text == "" {
+			// Said by the form bare: empty quotation marks are not seen.
+			return sent, phrase.Value{}, nil
+		}
+		return sent, phrase.Value{Kind: phrase.Option, Text: text}, nil
+	case moment:
+		var text string
+		if json.Unmarshal(raw, &text) != nil || momentKey(text) == "" {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be a date such as 2026-12-20, a time such as 08:30:00, or both such as 2026-12-20 08:30:00, a real date and time without an offset", f.name)
+		}
+		sent, err := json.Marshal(text)
+		if err != nil {
+			return nil, phrase.Value{}, fmt.Errorf("encode %s: %w", f.name, err)
+		}
+		return sent, phrase.Value{Kind: phrase.Moment, Text: text}, nil
+	case duration:
+		var text string
+		if json.Unmarshal(raw, &text) != nil || !plainSpan.MatchString(text) || strings.Trim(text, "0:") == "" {
+			return nil, phrase.Value{}, fmt.Errorf("%s must be hours, minutes and seconds such as 0:05:00, not all zero and without a sign", f.name)
+		}
+		sent, err := json.Marshal(text)
+		if err != nil {
+			return nil, phrase.Value{}, fmt.Errorf("encode %s: %w", f.name, err)
+		}
+		return sent, phrase.Value{Kind: phrase.Duration, Text: text}, nil
+	default:
+		return nil, phrase.Value{}, fmt.Errorf("%s is not read as a string", f.name)
+	}
+}
+
+// momentKey is the key of set_datetime a moment is sent under, by its
+// form; "" for text of none of the three forms or not a real date or time.
+func momentKey(text string) string {
+	layouts := []struct {
+		shape       *regexp.Regexp
+		layout, key string
+	}{
+		{plainDate, "2006-01-02", "date"},
+		{plainTime, "15:04:05", "time"},
+		{plainBoth, "2006-01-02 15:04:05", "datetime"},
+	}
+	for _, l := range layouts {
+		if parsed, err := time.Parse(l.layout, text); l.shape.MatchString(text) && err == nil && parsed.Format(l.layout) == text {
+			return l.key
+		}
+	}
+	return ""
 }
 
 // fraction writes a whole percent, plain digits from 0 to 100, as the
@@ -258,6 +371,10 @@ func (f *field) reads() Fact {
 		return TemperatureUnit
 	case f.kind == source:
 		return SourceList
+	case f.kind == plainText:
+		return TextMode
+	case f.kind == moment:
+		return DatetimeKind
 	}
 	return 0
 }
@@ -286,6 +403,17 @@ func (f *field) schema() map[string]any { //nolint:revive // a JSON Schema fragm
 	case option, source:
 		return map[string]any{"type": "string", "minLength": 1, "maxLength": optionMaxRunes, "description": f.about +
 			" Letters, digits and common punctuation, without quotation marks or a space at either end."}
+	case whole:
+		return map[string]any{"type": "integer", "description": f.about + " A whole number written with digits only, at most 9 of them."}
+	case plainText:
+		return map[string]any{"type": "string", "maxLength": optionMaxRunes, "description": f.about +
+			" Empty, or letters, digits and common punctuation, without quotation marks or a space at either end."}
+	case moment:
+		return map[string]any{"type": "string", "description": f.about +
+			" A date such as 2026-12-20, a time such as 08:30:00, or both such as 2026-12-20 08:30:00: the form the helper holds."}
+	case duration:
+		return map[string]any{"type": "string", "pattern": plainSpan.String(), "description": f.about +
+			" Hours, minutes and seconds such as 0:05:00, not all zero."}
 	}
 	return nil
 }
@@ -299,11 +427,33 @@ type called struct {
 	value phrase.Value
 	// listed says the value must be one of the entity's sources.
 	listed bool
+	// bare says the call has no value to say: the sentence takes
+	// bareForm, the field's bare form.
+	bare     bool
+	bareForm phrase.Form
+	// text says the entity's mode was read and must not be password.
+	text bool
 }
 
 // action states what the checked call does, its value said with the
 // facts the gate read for it.
 func (c called) action(form phrase.Form, facts Facts) (Action, error) {
+	if c.text {
+		// The refusal names the mode, the entity's capability: a client
+		// the rules let control the text learns that it holds a secret,
+		// never the secret.
+		switch facts.TextMode {
+		case "":
+			return Action{}, errors.New("the mode of the text was not read")
+		case "password":
+			return Action{}, fmt.Errorf("%s is in password mode: ha-airlock does not set a secret, which would stand in the approval and the audit log", c.entity)
+		}
+	}
+	if c.value.Kind == phrase.Moment {
+		if r := momentFits(c.value.Text, facts.Datetime); r != "" {
+			return Action{}, fmt.Errorf("%s %s", c.entity, r)
+		}
+	}
 	if c.listed && !slices.Contains(facts.Sources, c.value.Text) {
 		// The list is not named back: what the entity holds is for the
 		// class read, which a rule that allows control does not grant.
@@ -320,7 +470,42 @@ func (c called) action(form phrase.Form, facts Facts) (Action, error) {
 	if c.value.Kind != 0 && c.value.In(phrase.English) == "" {
 		return Action{}, fmt.Errorf("the value of %s cannot be stated", c.entity)
 	}
-	return Action{Sentence: phrase.Sentence{Form: form, Object: c.entity, Value: c.value}, Entities: []string{c.entity}}, nil
+	if c.bare {
+		form = c.bareForm
+	}
+	sentence := phrase.Sentence{Form: form, Object: c.entity, Value: c.value}
+	if sentence.In(phrase.English) == "" {
+		return Action{}, fmt.Errorf("the call on %s cannot be stated", c.entity)
+	}
+	return Action{Sentence: sentence, Entities: []string{c.entity}}, nil
+}
+
+// momentFits says why a moment does not fit the helper as the gate read
+// it, "" where it does: a date only where it holds a date alone, a time
+// where it holds a time alone, both where it holds both.
+func momentFits(text string, kind *DatetimeFact) string {
+	if kind == nil {
+		return "was not read: whether it holds a date, a time or both is not known"
+	}
+	want := "datetime"
+	switch {
+	case kind.HasDate && !kind.HasTime:
+		want = "date"
+	case kind.HasTime && !kind.HasDate:
+		want = "time"
+	case !kind.HasDate && !kind.HasTime:
+		return "holds neither a date nor a time"
+	}
+	if momentKey(text) == want {
+		return ""
+	}
+	switch want {
+	case "date":
+		return "holds a date alone: the value must be a date such as 2026-12-20"
+	case "time":
+		return "holds a time alone: the value must be a time such as 08:30:00"
+	}
+	return "holds a date and a time: the value must be both, such as 2026-12-20 08:30:00"
 }
 
 // decodeObject reads args as one JSON object and refuses a key that occurs
@@ -402,38 +587,7 @@ func valueService(domain, service, title string, form phrase.Form, f field) Tool
 }
 
 func controlTool(domain, service, title string, form phrase.Form, f *field, fixed map[string]json.RawMessage) Tool {
-	check := func(args json.RawMessage) (called, error) {
-		if f != nil && (reservedFields[f.name] || reservedFields[f.dataKey()]) {
-			return called{}, fmt.Errorf("the tool declares the field %s, which no control tool may take", f.name)
-		}
-		in, err := decodeObject(args)
-		if err != nil {
-			return called{}, err
-		}
-		var c called
-		if json.Unmarshal(in["entity_id"], &c.entity) != nil || !entityIDShape.MatchString(c.entity) || !strings.HasPrefix(c.entity, domain+".") {
-			return called{}, fmt.Errorf("entity_id must be an entity of the domain %s, such as %s.example", domain, domain)
-		}
-		for key := range in {
-			if key != "entity_id" && (f == nil || key != f.name) {
-				return called{}, fmt.Errorf("invalid arguments: unknown field %q", key)
-			}
-		}
-		if f == nil {
-			c.data = fixed
-			return c, nil
-		}
-		raw, ok := in[f.name]
-		if !ok {
-			return called{}, fmt.Errorf("invalid arguments: %s is missing", f.name)
-		}
-		sent, value, err := f.read(raw)
-		if err != nil {
-			return called{}, err
-		}
-		c.data, c.value, c.listed = map[string]json.RawMessage{f.dataKey(): sent}, value, f.kind == source
-		return c, nil
-	}
+	check := checker(domain, f, fixed)
 	properties := map[string]any{ //nolint:revive // a JSON Schema: any is the encoding/json contract
 		"entity_id": map[string]any{"type": "string", "pattern": "^" + domain + `\.[a-z0-9_]{1,128}$`, "description": "The entity, for example " + domain + ".example."},
 	}
@@ -441,8 +595,12 @@ func controlTool(domain, service, title string, form phrase.Form, f *field, fixe
 	what := ""
 	if f != nil {
 		properties[f.name] = f.schema()
-		required = append(required, f.name)
 		what = " with the " + f.name + " the client gives"
+		if f.optional {
+			what = " with the " + f.name + " the client gives, or without it"
+		} else {
+			required = append(required, f.name)
+		}
 	}
 	schema, err := json.MarshalIndent(map[string]any{"type": "object", "properties": properties, "required": required, "additionalProperties": false}, "", "  ")
 	if err != nil {
@@ -508,13 +666,60 @@ func controlTool(domain, service, title string, form phrase.Form, f *field, fixe
 	}
 }
 
+// checker is the check of a control tool's arguments: one entity of the
+// domain and, where the tool has a field, its value, nothing else.
+func checker(domain string, f *field, fixed map[string]json.RawMessage) func(json.RawMessage) (called, error) {
+	return func(args json.RawMessage) (called, error) {
+		if f != nil && (reservedFields[f.name] || reservedFields[f.dataKey()]) {
+			return called{}, fmt.Errorf("the tool declares the field %s, which no control tool may take", f.name)
+		}
+		in, err := decodeObject(args)
+		if err != nil {
+			return called{}, err
+		}
+		var c called
+		if json.Unmarshal(in["entity_id"], &c.entity) != nil || !entityIDShape.MatchString(c.entity) || !strings.HasPrefix(c.entity, domain+".") {
+			return called{}, fmt.Errorf("entity_id must be an entity of the domain %s, such as %s.example", domain, domain)
+		}
+		for key := range in {
+			if key != "entity_id" && (f == nil || key != f.name) {
+				return called{}, fmt.Errorf("invalid arguments: unknown field %q", key)
+			}
+		}
+		if f == nil {
+			c.data = fixed
+			return c, nil
+		}
+		c.text, c.bareForm = f.kind == plainText, f.bare
+		raw, ok := in[f.name]
+		switch {
+		case !ok && f.optional:
+			c.bare = true
+			return c, nil
+		case !ok:
+			return called{}, fmt.Errorf("invalid arguments: %s is missing", f.name)
+		}
+		sent, value, err := f.read(raw)
+		if err != nil {
+			return called{}, err
+		}
+		key := f.dataKey()
+		if f.kind == moment {
+			key = momentKey(value.Text)
+		}
+		c.data, c.value, c.listed = map[string]json.RawMessage{key: sent}, value, f.kind == source
+		c.bare = value.Kind == 0
+		return c, nil
+	}
+}
+
 // controlTools are the tools of tier R1: one per service, each kind of
 // entity under its own record (ADR 0005 for the switches, ADR 0009 for
 // the helpers' values, ADR 0010 for covers and valves, ADR 0011 for
 // climate, fan and humidifier, ADR 0024 for locks and alarm panels, ADR
 // 0025 for media players).
 func controlTools() []Tool {
-	return []Tool{
+	return append([]Tool{
 		entityService("light", "turn_on", "Turn a light on", phrase.TurnOn),
 		entityService("light", "turn_off", "Turn a light off", phrase.TurnOff),
 		entityService("switch", "turn_on", "Turn a switch on", phrase.TurnOn),
@@ -638,5 +843,68 @@ func controlTools() []Tool {
 			field{name: "volume", key: "volume_level", kind: volume, about: "The volume in percent of the player's full volume; it is sent to Home Assistant as its hundredth, 40 as 0.4."}),
 		valueService("media_player", "select_source", "Select the source of a media player", phrase.SelectSource,
 			field{name: "source", kind: source, about: "The source, exactly as the player's source list holds it. A source the list does not hold is refused."}),
+	}, sceneDomainTools()...)
+}
+
+// sceneDomainTools are the control tools of the domains a scene's
+// reproduce sets beside the others (ADR 0033).
+func sceneDomainTools() []Tool {
+	return []Tool{
+		// The domains a scene's reproduce sets beside these (ADR 0033); the
+		// services and their fields as notes/new-domains-plan.md §1 reads
+		// them at @4bd327bcfb7: components/number/services.py:47,
+		// select/services.py:34-38, text/services.py:58,
+		// input_text/services.py:36-40, input_datetime/services.py:64-88,
+		// timer/services.py:43-63, counter/services.py:21-25,
+		// vacuum/services.py:94-156, water_heater/services.py:25-40,
+		// :78-107, remote/services.py:16-36.
+		valueService("number", "set_value", "Set a number entity", phrase.SetTo,
+			field{name: "value", kind: number, about: "The number to set. Home Assistant refuses one outside the entity's range."}),
+		valueService("select", "select_option", "Select an option of a select entity", phrase.SetTo,
+			field{name: "option", kind: option, about: "The option to select, as the entity lists it. Home Assistant refuses one it does not list."}),
+		valueService("text", "set_value", "Set a text entity", phrase.SetTo,
+			field{name: "value", kind: plainText, bare: phrase.Clear, about: "The text to set, or empty to clear it. Home Assistant refuses one " +
+				"outside the entity's length or pattern. A text in password mode is refused."}),
+		noting(valueService("input_text", "set_value", "Set a text helper", phrase.SetTo,
+			field{name: "value", kind: plainText, bare: phrase.Clear, about: "The text to set, or empty to clear it. A text helper in password mode is refused."}),
+			" A text helper keeps its value, without an error, where the text is outside its length or pattern: the result says the service was called, not that the text was set."),
+		noting(valueService("input_datetime", "set_datetime", "Set a date and time helper", phrase.SetTo,
+			field{name: "value", kind: moment, about: "The date, the time or both, in the form the helper holds."}),
+			" The value is sent as date, time or datetime by its form, and only to a helper that holds exactly that; "+
+				"a time is Home Assistant's local time."),
+		valueService("timer", "start", "Start a timer", phrase.StartFor,
+			field{name: "duration", kind: duration, optional: true, bare: phrase.Start, about: "How long the timer runs. Without it a paused " +
+				"timer resumes, an idle one runs for its configured duration and a running one starts again."}),
+		entityService("timer", "pause", "Pause a timer", phrase.Pause),
+		entityService("timer", "cancel", "Cancel a timer", phrase.Cancel),
+		entityService("timer", "finish", "Finish a timer as if it had run out", phrase.Finish),
+		valueService("counter", "set_value", "Set a counter", phrase.SetTo,
+			field{name: "value", kind: whole, about: "The whole number to set. Home Assistant refuses one beyond the counter's minimum or maximum or off its step."}),
+		entityService("vacuum", "start", "Start a vacuum cleaning", phrase.Start),
+		entityService("vacuum", "pause", "Pause a vacuum", phrase.Pause),
+		entityService("vacuum", "stop", "Stop a vacuum", phrase.Stop),
+		entityService("vacuum", "return_to_base", "Send a vacuum back to its dock", phrase.ReturnToBase),
+		entityService("vacuum", "locate", "Make a vacuum signal where it is", phrase.Locate),
+		entityService("vacuum", "clean_spot", "Make a vacuum clean the spot where it stands", phrase.CleanSpot),
+		valueService("vacuum", "set_fan_speed", "Set the fan speed of a vacuum", phrase.SetFanSpeed,
+			field{name: "fan_speed", kind: option, about: "The fan speed, as the vacuum lists it. Home Assistant passes it to the integration unchecked."}),
+		entityService("water_heater", "turn_on", "Turn a water heater on", phrase.TurnOn),
+		entityService("water_heater", "turn_off", "Turn a water heater off", phrase.TurnOff),
+		valueService("water_heater", "set_operation_mode", "Set the operation mode of a water heater", phrase.SetMode,
+			field{name: "operation_mode", kind: option, about: "The operation mode, as the water heater lists it. Home Assistant refuses one it does not list."}),
+		noting(valueService("water_heater", "set_temperature", "Set the target temperature of a water heater", phrase.SetTemperature,
+			field{name: "temperature", kind: temperature, about: "The target temperature, in the unit Home Assistant uses."}),
+			" Home Assistant checks no range for a water heater: the value reaches the integration as given."),
+		valueService("water_heater", "set_away_mode", "Turn the away mode of a water heater on or off", phrase.SetAwayMode,
+			field{name: "away_mode", kind: boolean, about: "true to turn the away mode on, false to turn it off."}),
+		entityService("remote", "turn_on", "Turn a remote on", phrase.TurnOn),
+		entityService("remote", "turn_off", "Turn a remote off", phrase.TurnOff),
 	}
+}
+
+// noting adds to a tool's description what the owner and the client
+// should know of its service beyond the generic text.
+func noting(t Tool, note string) Tool {
+	t.Description += note
+	return t
 }

@@ -92,8 +92,73 @@ func readFacts(ctx context.Context, core catalog.Core, reads catalog.Fact, named
 		}
 		facts.Features = &features
 		return facts, nil
+	case catalog.TextMode, catalog.DatetimeKind:
+		return readKind(ctx, core, reads, named)
 	}
 	return facts, fmt.Errorf("the tool reads a fact the gate does not know: %d", reads)
+}
+
+// readKind reads the kind of one entity from its state: a text's mode or
+// what a date and time helper holds.
+func readKind(ctx context.Context, core catalog.Core, reads catalog.Fact, named []string) (catalog.Facts, error) {
+	var facts catalog.Facts
+	if len(named) != 1 {
+		return facts, fmt.Errorf("the kind of an entity is read about one entity, not %d", len(named))
+	}
+	attributes, err := readAttributes(ctx, core, named[0])
+	if err != nil {
+		return facts, fmt.Errorf("read the state of %s: %w", named[0], err)
+	}
+	if reads == catalog.TextMode {
+		facts.TextMode, err = textMode(attributes)
+	} else {
+		facts.Datetime, err = datetimeKind(attributes)
+	}
+	if err != nil {
+		return facts, fmt.Errorf("read the kind of %s: %w", named[0], err)
+	}
+	return facts, nil
+}
+
+// readAttributes reads the attributes of one entity's state; an entity
+// Home Assistant holds no state of is an error.
+func readAttributes(ctx context.Context, core catalog.Core, id string) (map[string]json.RawMessage, error) {
+	var states []struct {
+		EntityID   string                     `json:"entity_id"`
+		Attributes map[string]json.RawMessage `json:"attributes"`
+	}
+	if err := core.Call(ctx, "get_states", nil, &states); err != nil {
+		return nil, err
+	}
+	for _, s := range states {
+		if s.EntityID == id {
+			return s.Attributes, nil
+		}
+	}
+	return nil, errors.New("no state of it in Home Assistant")
+}
+
+// textMode is a text's mode as its state writes it: text or password
+// (components/text/entity.py:57-64 @4bd327bcfb7, which input_text's
+// entity inherits, input_text/entity.py:47). Any other answer is an error: a mode the server does not know
+// is not taken for text.
+func textMode(attributes map[string]json.RawMessage) (string, error) {
+	var mode string
+	if json.Unmarshal(attributes["mode"], &mode) != nil || mode != "text" && mode != "password" {
+		return "", errors.New("its mode is neither text nor password")
+	}
+	return mode, nil
+}
+
+// datetimeKind is whether a date and time helper holds a date, a time or
+// both, as its state writes it (components/input_datetime/entity.py:
+// 176-183 @4bd327bcfb7).
+func datetimeKind(attributes map[string]json.RawMessage) (*catalog.DatetimeFact, error) {
+	var kind catalog.DatetimeFact
+	if json.Unmarshal(attributes["has_date"], &kind.HasDate) != nil || json.Unmarshal(attributes["has_time"], &kind.HasTime) != nil {
+		return nil, errors.New("it states no has_date and has_time")
+	}
+	return &kind, nil
 }
 
 // readUpdate reads an update entity: its registry entry

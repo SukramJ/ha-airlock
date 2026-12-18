@@ -6,8 +6,10 @@ package content
 import (
 	"encoding/json"
 	"maps"
+	"regexp"
 	"slices"
 	"strings"
+	"time"
 )
 
 // Every Core line cited in this file is at 7cabde12812.
@@ -51,7 +53,48 @@ const (
 	// Core's cv.boolean would also take "on" or 1; the tool never sends
 	// one.
 	booleanValue
+	// durationValue is how long a timer runs: a JSON string of hours,
+	// minutes and seconds, as the timer's state writes it. Core's
+	// cv.time_period also takes seconds as a number, a sign and a
+	// mapping (helpers/config_validation.py:561-606 @4bd327bcfb7), which
+	// the tool never sends: they are refused, not read.
+	durationValue
+	// wholeValue is a counter's value: a JSON number of whole digits, as
+	// the tool sends it. Core coerces a fraction to an integer
+	// (components/counter/services.py:21-25 @4bd327bcfb7), so 5.7 would
+	// be read as one value and set as another.
+	wholeValue
+	// dateValue, timeValue and datetimeValue are a date and time helper's
+	// value under the key of its form, a JSON string in the one form each
+	// takes in the helper's state (components/input_datetime/entity.py:163-174
+	// @4bd327bcfb7), a real date and time.
+	dateValue
+	timeValue
+	datetimeValue
 )
+
+// durationShape is a timer's duration as its state writes it, leading
+// zeros allowed, no sign.
+var durationShape = regexp.MustCompile(`^\d{1,4}:[0-5]\d:[0-5]\d$`)
+
+// wholeShape is a counter's value as the tool sends it.
+var wholeShape = regexp.MustCompile(`^-?(0|[1-9]\d{0,8})$`)
+
+// momentLayouts are the forms of a date and time helper's value, by kind.
+var momentLayouts = map[valueKind]string{
+	dateValue: "2006-01-02", timeValue: "15:04:05", datetimeValue: "2006-01-02 15:04:05",
+}
+
+// momentOf says whether raw is a JSON string of the form of kind, a real
+// date and time written as the layout writes it.
+func momentOf(of valueKind, raw json.RawMessage) bool {
+	var text string
+	if json.Unmarshal(raw, &text) != nil {
+		return false
+	}
+	parsed, err := time.Parse(momentLayouts[of], text)
+	return err == nil && parsed.Format(momentLayouts[of]) == text
+}
 
 // selectSource is the service whose source is answered from the player's
 // list (ADR 0030): a read that does not return sources refuses it.
@@ -169,6 +212,30 @@ var knownServices = func() map[string]map[string]valueKind {
 		"media_player.media_previous_track":      none,
 		"media_player.volume_set":                keys(numberValue, "volume_level"),
 		selectSource:                             keys(sourceValue, "source"),
+		"number.set_value":                       keys(numberValue, "value"),
+		"select.select_option":                   keys(textValue, "option"),
+		"text.set_value":                         keys(textValue, "value"),
+		"input_text.set_value":                   keys(textValue, "value"),
+		"input_datetime.set_datetime":            {"date": dateValue, "time": timeValue, "datetime": datetimeValue},
+		"timer.start":                            keys(durationValue, "duration"),
+		"timer.pause":                            none,
+		"timer.cancel":                           none,
+		"timer.finish":                           none,
+		"counter.set_value":                      keys(wholeValue, "value"),
+		"vacuum.start":                           none,
+		"vacuum.pause":                           none,
+		"vacuum.stop":                            none,
+		"vacuum.return_to_base":                  none,
+		"vacuum.locate":                          none,
+		"vacuum.clean_spot":                      none,
+		"vacuum.set_fan_speed":                   keys(textValue, "fan_speed"),
+		"water_heater.turn_on":                   none,
+		"water_heater.turn_off":                  none,
+		"water_heater.set_operation_mode":        keys(textValue, "operation_mode"),
+		"water_heater.set_temperature":           keys(numberValue, "temperature"),
+		"water_heater.set_away_mode":             keys(booleanValue, "away_mode"),
+		"remote.turn_on":                         none,
+		"remote.turn_off":                        none,
 	}
 }()
 
@@ -243,6 +310,19 @@ func (c *scriptCheck) dataValue(place string, of valueKind, raw json.RawMessage)
 	case booleanValue:
 		if k := string(raw); k != "true" && k != "false" {
 			return &Refusal{Place: place, Reason: "the value is a JSON true or false, as the control tool sends it"}
+		}
+	case wholeValue:
+		if !wholeShape.Match(raw) {
+			return &Refusal{Place: place, Reason: "the value is a whole number of digits, as the control tool sends it"}
+		}
+	case durationValue:
+		var text string
+		if json.Unmarshal(raw, &text) != nil || !durationShape.MatchString(text) {
+			return &Refusal{Place: place, Reason: "the duration is a JSON string of hours, minutes and seconds such as 0:05:00, as the control tool sends it"}
+		}
+	case dateValue, timeValue, datetimeValue:
+		if !momentOf(of, raw) {
+			return &Refusal{Place: place, Reason: "the value is a JSON string of the form " + momentLayouts[of] + " with a real date and time, as the control tool sends it"}
 		}
 	case sourceValue:
 		// Reached by a …Calling read alone: serviceCall refuses the

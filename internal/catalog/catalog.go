@@ -649,6 +649,19 @@ const (
 	// @7cabde12812). A tool that Requires a feature reads it, so that the
 	// owner is never asked for a call Core will refuse (ADR 0028).
 	Features
+	// TextMode is the decided text entity's mode, text or password, read
+	// from its state's capability attribute
+	// (components/text/entity.py:57-64 @4bd327bcfb7). A text in password
+	// mode is never set through a tool: its value would stand in the
+	// approval, the audit log and the client's context (ADR 0033).
+	TextMode
+	// DatetimeKind is whether the decided date and time helper holds a
+	// date, a time or both, read from its state's has_date and has_time
+	// (components/input_datetime/entity.py:176-183 @4bd327bcfb7). Core sets
+	// only the part a helper holds and drops the rest without an error,
+	// or refuses a value that holds no part of it (:241-268), so a value
+	// of another form is refused before the owner is asked (ADR 0033).
+	DatetimeKind
 )
 
 // String names the fact as docs/tools.md lists it.
@@ -668,6 +681,10 @@ func (f Fact) String() string {
 			"the options of a dropdown helper or a select entity it sets (websocket: get_states)"
 	case Features:
 		return "the supported features of the entity (websocket: get_states)"
+	case TextMode:
+		return "the mode of the text entity (websocket: get_states)"
+	case DatetimeKind:
+		return "whether the helper holds a date, a time or both (websocket: get_states)"
 	}
 	return ""
 }
@@ -686,6 +703,16 @@ type Facts struct {
 	// Features is set where the tool Reads the Features: the entity's
 	// supported features, 0 where it states none.
 	Features *int
+	// TextMode is set where the tool Reads it: the entity's mode, as its
+	// state says it.
+	TextMode string
+	// Datetime is set where the tool Reads the DatetimeKind.
+	Datetime *DatetimeFact
+}
+
+// DatetimeFact is what a date and time helper holds.
+type DatetimeFact struct {
+	HasDate, HasTime bool
 }
 
 // ContentFact is what a run does as the gate read it for one call.
@@ -831,6 +858,11 @@ func (f Facts) Binding() string {
 		return "content=" + string(raw)
 	case f.Features != nil:
 		return "supported_features=" + strconv.Itoa(*f.Features)
+	case f.TextMode != "":
+		raw, _ := json.Marshal(f.TextMode)
+		return "text_mode=" + string(raw)
+	case f.Datetime != nil:
+		return "datetime_kind=" + strconv.FormatBool(f.Datetime.HasDate) + "," + strconv.FormatBool(f.Datetime.HasTime)
 	}
 	return ""
 }
