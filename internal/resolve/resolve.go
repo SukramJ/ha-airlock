@@ -97,6 +97,10 @@ type Registries struct {
 	// entry, or that the registry does not hold one. A failed read is
 	// not kept.
 	entries map[string]held
+	// guardedDevices are the devices that hold an entity under the lock
+	// minimum, read once per decision where a setting is resolved (ADR
+	// 0033); nil until then.
+	guardedDevices map[string]bool
 }
 
 // held is what the entity registry answered for one entity: its entry,
@@ -171,6 +175,91 @@ type entry struct {
 	// @cb180946f06), and one entry of another type must not fail the
 	// decode of every entry beside it.
 	UniqueID json.RawMessage `json:"unique_id"`
+	// Capabilities are the entity's capability attributes, which get and
+	// get_entries answer in the extended dict
+	// (helpers/entity_registry.py:428-436 @4bd327bcfb7). Only a text's
+	// mode is read (components/text/entity.py:57-64); a value of another
+	// type is read as no mode, never as a failed decode.
+	Capabilities map[string]json.RawMessage `json:"capabilities"`
+}
+
+// password says whether capability attributes state the text mode
+// password (components/text/const.py:35-39 @4bd327bcfb7).
+func password(capabilities map[string]json.RawMessage) bool {
+	return isString(capabilities["mode"], "password")
+}
+
+// setting says whether an entry is a setting of a device: of the category
+// config and on one. Guarded reads for it whether the device holds an
+// entity under the lock minimum.
+func (e entry) setting() bool {
+	return deref(e.EntityCategory) == "config" && deref(e.DeviceID) != ""
+}
+
+// readGuardedDevices reads, once per decision, which devices hold an
+// entity under the lock minimum: every registry entry with a device from
+// config/entity_registry/list, which names no device class
+// (helpers/entity_registry.py:393-425 @4bd327bcfb7), then the covers and
+// valves among them through get_entries, whose extended dict does
+// (:428-438), so that their class is the one Registries.registered reads.
+// A failed read refuses the decision: a setting resolved without it would
+// slip past the minimum.
+func (r *Registries) readGuardedDevices(ctx context.Context) error {
+	if r.guardedDevices != nil {
+		return nil
+	}
+	var list []struct {
+		EntityID string  `json:"entity_id"`
+		DeviceID *string `json:"device_id"`
+	}
+	if err := r.core.Call(ctx, "config/entity_registry/list", nil, &list); err != nil {
+		return fmt.Errorf("read the entity registry: %w", err)
+	}
+	guarded := map[string]bool{}
+	classed := map[string]string{}
+	for _, e := range list {
+		device := deref(e.DeviceID)
+		if device == "" {
+			continue
+		}
+		switch domain, _, _ := strings.Cut(e.EntityID, "."); domain {
+		case "lock", "alarm_control_panel":
+			guarded[device] = true
+		case "cover", "valve":
+			classed[e.EntityID] = device
+		}
+	}
+	if len(classed) > 0 {
+		ids := make([]string, 0, len(classed))
+		for id := range classed {
+			ids = append(ids, id)
+		}
+		slices.Sort(ids)
+		var got map[string]*entry
+		if err := r.core.Call(ctx, "config/entity_registry/get_entries", map[string][]string{"entity_ids": ids}, &got); err != nil {
+			return fmt.Errorf("read the registry entries of covers and valves: %w", err)
+		}
+		for _, id := range ids {
+			e, ok := got[id]
+			if !ok {
+				return fmt.Errorf("the registry did not answer for %s", id)
+			}
+			if e != nil && rules.Guarded(rules.Target{Kind: rules.TargetEntity, ID: id, DeviceClass: e.deviceClass()}) {
+				guarded[classed[id]] = true
+			}
+		}
+	}
+	r.guardedDevices = guarded
+	return nil
+}
+
+// deviceClass is the class Core shows: the owner's, else the
+// integration's (helpers/entity.py:1178-1182 @640ddbbc619).
+func (e entry) deviceClass() string {
+	if c := deref(e.DeviceClass); c != "" {
+		return c
+	}
+	return deref(e.OriginalDeviceClass)
 }
 
 // NotHeld reports that Home Assistant does not hold what a call names: an
@@ -223,6 +312,11 @@ func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (
 		}
 		r.forwarding[id] = states[id].grouped
 	}
+	if e.e.setting() {
+		if err := r.readGuardedDevices(ctx); err != nil {
+			return rules.Target{}, err
+		}
+	}
 	return r.registered(id, e.e, p)
 }
 
@@ -252,7 +346,7 @@ func (r *Registries) entry(ctx context.Context, id string) (held, error) {
 // state says; an entity without a state has nothing beyond its id.
 func (r *Registries) unregistered(id string, s state) rules.Target {
 	r.forwarding[id] = s.members || s.grouped
-	return rules.Target{Kind: rules.TargetEntity, ID: id, DeviceClass: s.class}
+	return rules.Target{Kind: rules.TargetEntity, ID: id, DeviceClass: s.class, Password: s.password}
 }
 
 // registered resolves an entity from its registry entry, placed as a call
@@ -261,10 +355,8 @@ func (r *Registries) registered(id string, e entry, p Placement) (rules.Target, 
 	t := rules.Target{Kind: rules.TargetEntity, ID: id, InRegistry: true}
 	t.Integration = e.Platform
 	t.EntityCategory = deref(e.EntityCategory)
-	t.DeviceClass = deref(e.DeviceClass)
-	if t.DeviceClass == "" {
-		t.DeviceClass = deref(e.OriginalDeviceClass)
-	}
+	t.DeviceClass = e.deviceClass()
+	t.Password = password(e.Capabilities)
 	t.Labels = slices.Clone(e.Labels)
 
 	// The device's area is its own, else that of the first device above it
@@ -283,6 +375,17 @@ func (r *Registries) registered(id string, e entry, p Placement) (rules.Target, 
 			return rules.Target{}, err
 		}
 		t.Devices = chain
+		if e.setting() {
+			// The devices were read where the setting was resolved; a
+			// setting resolved without them is refused, never decided as
+			// unguarded.
+			if r.guardedDevices == nil {
+				return rules.Target{}, fmt.Errorf("the devices of %s were not read for the lock minimum", t.ID)
+			}
+			for _, d := range chain {
+				t.GuardedDevice = t.GuardedDevice || r.guardedDevices[d]
+			}
+		}
 		for _, d := range chain {
 			dev, ok := r.devices[d]
 			if !ok {
@@ -364,6 +467,10 @@ type state struct {
 	// entity the
 	// rules did not decide (ADR 0025, decision 4).
 	grouped bool
+	// password says the state's attribute mode is password, as a text in
+	// password mode states it (components/text/entity.py:57-64
+	// @4bd327bcfb7).
+	password bool
 }
 
 // states reads every state, by entity id, once per decision. Core has no
@@ -378,6 +485,7 @@ func (r *Registries) states(ctx context.Context) (map[string]state, error) {
 			DeviceClass  string          `json:"device_class"`
 			EntityID     []string        `json:"entity_id"`
 			GroupMembers json.RawMessage `json:"group_members"`
+			Mode         json.RawMessage `json:"mode"`
 		} `json:"attributes"`
 	}
 	if err := r.core.Call(ctx, "get_states", nil, &states); err != nil {
@@ -385,7 +493,7 @@ func (r *Registries) states(ctx context.Context) (map[string]state, error) {
 	}
 	out := make(map[string]state, len(states))
 	for _, s := range states {
-		out[s.EntityID] = state{class: s.Attributes.DeviceClass, members: len(s.Attributes.EntityID) > 0, grouped: grouped(s.EntityID, s.Attributes.GroupMembers)}
+		out[s.EntityID] = state{class: s.Attributes.DeviceClass, members: len(s.Attributes.EntityID) > 0, grouped: grouped(s.EntityID, s.Attributes.GroupMembers), password: isString(s.Attributes.Mode, "password")}
 	}
 	r.read = out
 	return out, nil

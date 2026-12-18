@@ -267,6 +267,22 @@ func TestASystemRuleCannotAllow(t *testing.T) {
 	}
 }
 
+// setting is an entity of the category config whose device holds, or
+// does not hold, an entity under the lock minimum.
+func setting(id string, guardedDevice bool) rules.Target {
+	t := entity(id, "")
+	t.EntityCategory = "config"
+	t.GuardedDevice = guardedDevice
+	return t
+}
+
+// password is an entity that states the text mode password.
+func password(id string) rules.Target {
+	t := entity(id, "")
+	t.Password = true
+	return t
+}
+
 func TestLocksAlarmPanelsAndOpeningCoversAskAtLeast(t *testing.T) {
 	t.Parallel()
 	allowAll := []rules.Rule{{
@@ -302,6 +318,14 @@ func TestLocksAlarmPanelsAndOpeningCoversAskAtLeast(t *testing.T) {
 		{"valve without a class", valve(""), false},
 		{"gas as a cover's class", cover("gas"), false},
 		{"switch", entity("switch.x", ""), false},
+		{"setting of a guarded device", setting("switch.relock", true), true},
+		{"setting of another device", setting("switch.relock", false), false},
+		{"control entity of a guarded device", func() rules.Target { t := setting("switch.relock", true); t.EntityCategory = ""; return t }(), false},
+		{"diagnostic entity of a guarded device", func() rules.Target { t := setting("switch.relock", true); t.EntityCategory = "diagnostic"; return t }(), false},
+		{"password text", password("text.pin"), true},
+		{"password input_text", password("input_text.pin"), true},
+		{"text", entity("text.name", ""), false},
+		{"password mode on a sensor", password("sensor.pin"), false},
 	}
 	for _, tc := range cases {
 		got := rules.Decide(allowAll, local, rules.Control, []rules.Target{tc.target})

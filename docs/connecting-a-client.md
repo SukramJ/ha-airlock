@@ -74,8 +74,10 @@ a rule (`docs/rules.md`, ADR 0023).
 
 Some things no rule opens to a client of the `remote` profile: a change
 of configuration, a system action, a read of Home Assistant's
-configuration files, a raw log, the control of a lock, an alarm panel, a
-garage, door or gate cover or a gas valve, and any entity that tells
+configuration files, a raw log, the control of what the lock minimum
+guards (a lock, an alarm panel, a garage, door or gate cover, a gas valve,
+a setting of a device that holds one, a text in password mode), and any
+entity that tells
 where someone is — a device tracker, a person, a zone, a sensor of the
 proximity integration — named, listed, in its history or as the cause of
 a logbook entry; in every other result the keys that state where someone

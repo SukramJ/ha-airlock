@@ -535,7 +535,7 @@ export const en = {
   "stop.content_unchecked": "ha-airlock cannot read what this configuration would do",
   "stop.never_service": "it calls a service ha-airlock never calls, whatever the rules say",
   "stop.content_refused": "the configuration holds something ha-airlock does not write",
-  "stop.lock_minimum": "the configuration names a lock, an alarm panel, a garage, door or gate cover, or a gas valve",
+  "stop.lock_minimum": "the configuration names a lock, an alarm panel, a garage, door or gate cover, a gas valve, a setting of a device that holds one, or a text in password mode",
   "stop.unsupported": "the entity does not state the feature the service needs, so Home Assistant would refuse it",
   "stop.unknown_entity": "the configuration names an entity Home Assistant does not know",
   "stop.undo": "an undo",

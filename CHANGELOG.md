@@ -8,6 +8,17 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Security
 
+- The lock minimum guards a lock's and an alarm panel's settings and
+  secret texts (ADR 0033, 0.89.0-dev). An entity of the category
+  `config` on a device that holds a lock, an alarm panel, a garage, door
+  or gate cover or a gas valve — a lock's auto-relock switch, its users'
+  permission switches, a mode select — now asks for the owner's approval
+  even where a rule allows, is refused to a client of the remote
+  profile, and is never named by a scene, a script or an automation
+  ha-airlock writes. A text or a text helper in password mode is
+  guarded the same way. Until now such settings were switched by the
+  rules alone.
+
 - Activating a scene is decided by every state and attribute it sets
   (ADR 0032, 0.88.0-dev). `scene_turn_on`, and a script or an
   automation that calls the scene, read the scene editor's configuration
