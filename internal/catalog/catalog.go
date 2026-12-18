@@ -683,7 +683,7 @@ func (f Fact) String() string {
 		return "the platform and the content of the scene, script or automation (websocket: config/entity_registry/get, " +
 			"get_states for a scene, script/config or automation/config; for a scene with a member its entry decides, " +
 			"rest: GET /api/config/scene/config/{key}), and the source list of a media player it selects a source on, " +
-			"the options of a dropdown helper or a select entity it sets (websocket: get_states)"
+			"the options of a dropdown helper it sets (websocket: get_states)"
 	case Features:
 		return "the supported features of the entity (websocket: get_states)"
 	case TextMode:
@@ -756,28 +756,28 @@ type ContentFact struct {
 	// with the gate's answer from the player's list (ADR 0030); empty
 	// where it selects none.
 	Sources []SourceAnswer
-	// Entries are the options a scene sets on a dropdown helper and the
-	// states it sets on a select entity, its callees' included, each with
-	// the gate's answer from the entity's own options (ADR 0032, T13 and
-	// T24); empty where it sets none.
+	// Entries are the options a scene sets on a dropdown helper, its
+	// callees' included, each with the gate's answer from the helper's own
+	// options (ADR 0032, T13); empty where it sets none.
 	Entries []EntryAnswer
 }
 
-// EntryAnswer is what a scene's entry sets that the entity's own options
+// EntryAnswer is what a scene's entry sets that the helper's own options
 // decide, with the gate's answer (ADR 0032).
 type EntryAnswer struct {
-	// Entity is the helper or the select entity.
+	// Entity is the helper.
 	Entity string
-	// Of is what the entry sets: "options", a dropdown helper's list, or
-	// "state", a select entity's state.
+	// Of is what the entry sets: "options", a dropdown helper's list. A
+	// select entity's state ("state", ADR 0032 T24) is now set through
+	// select.select_option and decided by the rules (ADR 0033); the word
+	// stays in records written before.
 	Of string
 	// Holds is true where Core calls no service for it that no tool
-	// calls: the options equal the helper's own, in their order; the
-	// select entity does not list the state. False where they differ, it
-	// lists it, its options cannot be read, or it was not asked because
-	// the run is not read whole.
+	// calls: the options equal the helper's own, in their order. False
+	// where they differ, its options cannot be read, or it was not asked
+	// because the run is not read whole.
 	Holds bool
-	// Value is what the entry writes, the options or the one state, for
+	// Value is what the entry writes, the options, for
 	// the answer: bound through the hash of the entries, never recorded.
 	Value []string `json:"-"`
 }

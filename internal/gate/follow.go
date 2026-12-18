@@ -164,14 +164,10 @@ func (f *follower) visit(ctx context.Context, c content.Call, place string, path
 	}
 	for _, e := range fact.Entries {
 		one := entryAsked(e)
-		for i := range one.Options {
-			one.Options[i].Place = place
+		for i := range one {
+			one[i].Place = place
 		}
-		for i := range one.Choices {
-			one.Choices[i].Place = place
-		}
-		f.out.asked.Options = append(f.out.asked.Options, one.Options...)
-		f.out.asked.Choices = append(f.out.asked.Choices, one.Choices...)
+		f.out.asked.Options = append(f.out.asked.Options, one...)
 	}
 	next := append(slices.Clone(path), c.Entity)
 	for _, call := range calls {

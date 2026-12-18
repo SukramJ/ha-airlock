@@ -94,11 +94,6 @@ type stateAsValue struct {
 	// an entity without a value, which the scene editor captures as they
 	// are, and which neither float() nor isdigit() takes.
 	unparsed []string
-	// listed marks a state Core sets only where the entity lists it in its
-	// live attribute options, and otherwise ignores: whether it is listed
-	// is the gate's to answer (ADR 0032, T24), as long as no tool calls
-	// the service.
-	listed bool
 }
 
 // noValue are Home Assistant's states of an entity that has none
@@ -354,9 +349,10 @@ var reproduceTable = map[string]reproduceDomain{
 	"remote": {states: onOff("remote")},
 	// A state among the entity's options is the option (:33-53); one the
 	// live entity does not list, or of an entity Home Assistant holds no
-	// state of, calls nothing (:29-39). The gate answers it from the
-	// entity's options (listed).
-	"select": {value: &stateAsValue{service: "select.select_option", key: "option", listed: true}},
+	// state of, calls nothing (:29-39). select.select_option, which a tool
+	// calls, is decided by the rules for the entity whatever the state;
+	// Core checks the option against the list once more.
+	"select": {value: &stateAsValue{service: "select.select_option", key: "option"}},
 	// :15, :42-45.
 	"switch": {states: onOff("switch")},
 	// The state is the value (:32-40).
@@ -415,19 +411,6 @@ var unreproduced = []string{
 	"input_button", "schedule", "zone", "person", "sun",
 }
 
-// Choice is a state a scene sets on an entity whose reproduce sets it only
-// where the entity lists it among its live options, through a service no
-// tool calls (ADR 0032, T24): the gate answers whether the entity lists
-// it. Listed, it is that call; not listed, Core calls nothing.
-type Choice struct {
-	// Entity is the entity: select.x.
-	Entity string
-	// State is the state as written.
-	State string
-	// Place is the state's own place.
-	Place string
-}
-
 // Options are the options a scene sets on a dropdown helper, which the
 // gate answers from the helper's own list (ADR 0032, T13): Core replaces
 // the list with them (components/input_select/entity.py:95-119), and an
@@ -463,17 +446,9 @@ func reproduceEntry(id, domain, place, statePlace, state string, attrs map[strin
 	var out entryFacts
 	services := row.states[state]
 	if v := row.value; v != nil && !slices.Contains(v.unparsed, state) {
-		_, known := knownServices[v.service]
-		switch {
-		case v.listed && !known:
-			// Whether the entity lists the state is the gate's answer:
-			// listed, it is the call no tool makes.
-			out.choice = &Choice{Entity: id, State: state, Place: statePlace}
-		default:
-			services = []string{v.service}
-			if r := v.check(state, statePlace); r != nil {
-				return entryFacts{}, r
-			}
+		services = []string{v.service}
+		if r := v.check(state, statePlace); r != nil {
+			return entryFacts{}, r
 		}
 	}
 	for _, service := range services {
@@ -533,11 +508,10 @@ func reproduceEntry(id, domain, place, statePlace, state string, attrs map[strin
 }
 
 // entryFacts are what the gate answers of one scene entry: the source it
-// sets, the options, a state only the entity's list decides.
+// sets, the options.
 type entryFacts struct {
 	source  *Source
 	options *Options
-	choice  *Choice
 }
 
 // knownKey refuses at place a service no tool calls, or a key of its data

@@ -66,12 +66,12 @@ func sceneTurnOn() Tool {
 		"on the rules it waits for the approval in any case: it then returns without having run, and runs when it " +
 		"is repeated with the same arguments after the approval, while the scene sets the same entities. Where it " +
 		"sets an entity whose state or attributes Home Assistant may reproduce through a service no control tool " +
-		"calls (a media player, a dropdown helper, a number helper, a select, a counter, an alarm panel and others), what it sets is " +
-		"read from the scene editor's configuration: what reaches only the control tools' services runs by the " +
-		"rules, and so do a source the player lists, a helper's own options and a select's state the entity does " +
-		"not list, which selects nothing; anything else, such as a source the player does not list, other options, " +
-		"a counter's value or an alarm triggered, waits for the owner's approval, which then holds while the " +
-		"scene's configuration stays the same."
+		"calls (a media player, a dropdown helper, a number, a counter, a date helper, a water heater, an alarm panel " +
+		"and others), what it sets is read from the scene editor's configuration: what reaches only the control " +
+		"tools' services runs by the rules, and so do a source the player lists and a helper's own options; " +
+		"anything else, such as a source the player does not list, other options, a counter's value that is not " +
+		"whole or an alarm triggered, waits for the owner's approval, which then holds while the scene's " +
+		"configuration stays the same."
 	return readsContent(t, phrase.ActivateUnread)
 }
 

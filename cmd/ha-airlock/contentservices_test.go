@@ -31,6 +31,27 @@ var toolEntities = map[string]string{
 	"counter.cups":           sceneEntity("counter.cups", "counter", "null", "null", "null", "airlock"),
 }
 
+// newDomainSteps call one service of each domain ADR 0033 gave control
+// tools, each on an entity of newDomainEntities.
+var newDomainSteps = []map[string]any{
+	step("number.set_value", "number.plain", map[string]any{"value": 2.5}),
+	step("select.select_option", "select.plain", map[string]any{"option": "eco"}),
+	step("text.set_value", "text.plain", map[string]any{"value": "hello"}),
+	step("input_text.set_value", "input_text.plain", map[string]any{"value": "hello"}),
+	step("input_datetime.set_datetime", "input_datetime.plain", map[string]any{"time": "07:30:00"}),
+	step("timer.start", "timer.plain", map[string]any{"duration": "00:05:00"}),
+	step("counter.set_value", "counter.cups", map[string]any{"value": 3}),
+	step("vacuum.set_fan_speed", "vacuum.plain", map[string]any{"fan_speed": "max"}),
+	step("water_heater.set_away_mode", "water_heater.plain", map[string]any{"away_mode": true}),
+	step("remote.turn_off", "remote.plain", nil),
+}
+
+// newDomainEntities are the entities newDomainSteps act on.
+var newDomainEntities = []string{
+	"number.plain", "select.plain", "text.plain", "input_text.plain", "input_datetime.plain", "timer.plain",
+	"vacuum.plain", "water_heater.plain", "remote.plain",
+}
+
 // toolsRule lets a client of the profile control what the content
 // services' tests act on: the plain entities, and what the lock minimum
 // guards, which then waits (or is refused to remote) whatever the rule
@@ -38,7 +59,7 @@ var toolEntities = map[string]string{
 func toolsRule(profile string) string {
 	return rule("tools-"+profile, `{"profile":"`+profile+`"}`,
 		`{"entities":["cover.plain","climate.plain","climate.denied","lock.x","alarm_control_panel.x","cover.garage","valve.gas","media_player.living_tv",`+
-			`"`+helperSelect+`","`+effectSelect+`","counter.cups"]}`,
+			`"`+helperSelect+`","`+effectSelect+`","counter.cups","`+strings.Join(newDomainEntities, `","`)+`"]}`,
 		"control", "allow")
 }
 
@@ -78,6 +99,11 @@ func startContentRunServer(t *testing.T) (r *running, local, remote string) {
 	t.Helper()
 	r, local, remote = startScriptRunServer(t)
 	r.addEntries(t, toolEntities)
+	more := map[string]string{}
+	for _, id := range newDomainEntities {
+		more[id] = sceneEntity(id, "demo", "null", "null", "null", "airlock")
+	}
+	r.addEntries(t, more)
 	r.setRules(t, append(append([]string{}, runRules...), readEverythingRemote, readDenied, climateDenied,
 		rule("runs-local", `{"profile":"local"}`, `{"entities":["script.evening","automation.evening"]}`, "control", "allow"),
 		rule("runs-remote", `{"profile":"remote"}`, `{"entities":["script.evening","automation.evening"]}`, "control", "allow"),
@@ -97,7 +123,8 @@ func step(service, entity string, data map[string]any) map[string]any {
 }
 
 // A script or an automation calling a service a control tool calls is
-// decided by the rules over its entities alone (ADR 0027): allowed, it
+// decided by the rules over its entities alone (ADR 0027), one of every
+// domain ADR 0033 added among them: allowed, it
 // runs at once and Home Assistant is sent the run, never the services
 // themselves; one entity denied refuses it and nothing is sent. The
 // control: a key the tool does not send (a cover's speed) leaves the
@@ -111,7 +138,7 @@ func TestServedScriptCallingAToolsServiceRunsByTheRulesAlone(t *testing.T) {
 		t.Run(k.tool, func(t *testing.T) {
 			t.Parallel()
 			r, local, remote := startContentRunServer(t)
-			k.store(r, k.config(t, position, temperature, preset))
+			k.store(r, k.config(t, append([]map[string]any{position, temperature, preset}, newDomainSteps...)...))
 			for _, token := range []string{local, remote} {
 				if text, isError := r.callToolWith(t, token, k.tool, k.args()); isError || strings.HasPrefix(text, "NOT RUN YET") {
 					t.Fatalf("allowed: isError %t: %s", isError, text)

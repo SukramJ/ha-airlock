@@ -23,6 +23,16 @@ All notable changes to ha-airlock are recorded here. The format follows
   rules instead of waiting; a select's state is the call of
   `select_option`, no longer answered from the entity's options.
 
+### Changed
+
+- The descriptions of the scene tools and of `scene_turn_on`, and the
+  page's word for a scene that sets what its own list does not allow,
+  say what holds since the control tools of ADR 0033: a select's,
+  a text's, a number's, a counter's, a date helper's, a timer's, a
+  vacuum's, a water heater's and a remote's state in a scene is the call
+  of their tool, decided by the rules (0.91.1-dev). The select's answer
+  from its own options (ADR 0032, T24) is gone with the code behind it.
+
 ### Security
 
 - The password of a text or a text helper in password mode is read by no

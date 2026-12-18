@@ -138,6 +138,39 @@ func TestServedSceneSettingASelectStateRunsByTheRules(t *testing.T) {
 	}
 }
 
+// A scene of the domains ADR 0033 gave control tools reaches only their
+// services: on the server as main builds it, it runs by the rules at once
+// for both profiles, a timer with its duration, a vacuum, a water heater
+// with its mode, temperature and away mode, a remote, a select, a text, a
+// text helper, a number and a date helper among it. The control: one
+// entity of them the rules deny refuses the scene, and nothing is sent.
+func TestServedSceneOfTheNewDomainsRunsByTheRules(t *testing.T) {
+	t.Parallel()
+	r, local, remote := startContentRunServer(t)
+	entries := map[string]any{
+		"light.unmatched":      "on",
+		"timer.plain":          map[string]any{"state": "active", "duration": "0:05:00"},
+		"vacuum.plain":         "cleaning",
+		"water_heater.plain":   map[string]any{"state": "eco", "temperature": 55, "away_mode": "off"},
+		"remote.plain":         "off",
+		"select.plain":         "eco",
+		"text.plain":           "hello",
+		"input_text.plain":     "hello",
+		"number.plain":         "2.5",
+		"input_datetime.plain": "07:30:00",
+	}
+	r.sceneEntries(t, entries)
+	r.runsAtOnce(t, local, remote, "the new domains")
+
+	entries["climate.denied"] = "heat"
+	r.sceneEntries(t, entries)
+	before := r.activations()
+	text, isError := r.callToolWith(t, local, sceneTurnOn, evening)
+	if decision, _, _ := r.lastRecord(t, sceneTurnOn); !isError || decision != "deny" || r.activations() != before {
+		t.Fatalf("a denied entity among them: isError %t, recorded %q, sent %d: %s", isError, decision, r.activations()-before, text)
+	}
+}
+
 // A scene of entities whose reproduce reaches only the tools' services is
 // read from its state alone (ADR 0032, T19): without any file under its id
 // it runs at once for both profiles. The control: the same scene with a
@@ -150,6 +183,23 @@ func TestSceneOfSwitchesReadsNoFile(t *testing.T) {
 	r.runsAtOnce(t, local, remote, "no file")
 
 	r.sceneEntries(t, map[string]any{"light.unmatched": "on", "cover.plain": "open", "counter.cups": "unknown"})
+	r.dropSceneFile()
+	r.waitsUnread(t, local, remote, sceneTurnOn, evening, r.activations)
+}
+
+// A scene's state for a select entity, a text or a text helper is the
+// value of their tools' service whatever it is (ADR 0033): such a scene
+// is read from its state alone and runs without any file under its id.
+// The control: a number's state, whose form the entry decides, is not
+// read whole without the file.
+func TestSceneOfSelectsReadsNoFile(t *testing.T) {
+	t.Parallel()
+	r, local, remote := startContentRunServer(t)
+	r.sceneEntries(t, map[string]any{"light.unmatched": "on", "select.plain": "eco", "text.plain": "hello", "input_text.plain": "hi"})
+	r.dropSceneFile()
+	r.runsAtOnce(t, local, remote, "no file")
+
+	r.sceneEntries(t, map[string]any{"light.unmatched": "on", "select.plain": "eco", "number.plain": "2.5"})
 	r.dropSceneFile()
 	r.waitsUnread(t, local, remote, sceneTurnOn, evening, r.activations)
 }

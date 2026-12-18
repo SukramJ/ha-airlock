@@ -279,39 +279,31 @@ func readOwnRun(ctx context.Context, core catalog.Core, id string) (*catalog.Con
 	return fact, named.Calls, nil
 }
 
-// The two kinds of an EntryAnswer.
-const (
-	entryOptions = "options"
-	entryState   = "state"
-)
+// entryOptions is the kind of an EntryAnswer: a dropdown helper's list.
+const entryOptions = "options"
 
-// unansweredEntries are the options and choices of asked as a fact holds
-// them before the gate answers them: none holds; nil where there are none.
+// unansweredEntries are the options of asked as a fact holds them before
+// the gate answers them: none holds; nil where there are none.
 func unansweredEntries(asked content.Named) []catalog.EntryAnswer {
-	if len(asked.Options)+len(asked.Choices) == 0 {
+	if len(asked.Options) == 0 {
 		return nil
 	}
-	out := make([]catalog.EntryAnswer, 0, len(asked.Options)+len(asked.Choices))
+	out := make([]catalog.EntryAnswer, 0, len(asked.Options))
 	for _, o := range asked.Options {
 		out = append(out, catalog.EntryAnswer{Entity: o.Entity, Of: entryOptions, Value: o.Options})
-	}
-	for _, c := range asked.Choices {
-		out = append(out, catalog.EntryAnswer{Entity: c.Entity, Of: entryState, Value: []string{c.State}})
 	}
 	return out
 }
 
 // factAsked is what fact asks of Home Assistant's lists, as content: its
-// sources, options and choices, without places.
+// sources and options, without places.
 func factAsked(fact *catalog.ContentFact) content.Named {
 	var out content.Named
 	for _, s := range fact.Sources {
 		out.Sources = append(out.Sources, content.Source{Entity: s.Entity, Source: s.Source})
 	}
 	for _, e := range fact.Entries {
-		one := entryAsked(e)
-		out.Options = append(out.Options, one.Options...)
-		out.Choices = append(out.Choices, one.Choices...)
+		out.Options = append(out.Options, entryAsked(e)...)
 	}
 	return out
 }
@@ -484,8 +476,8 @@ func sourcesOfRun(ctx context.Context, core catalog.Core, caller rules.Caller, f
 }
 
 // answerRun answers the sources a run selects (ADR 0030, decisions S3 and
-// S4), in fact.Sources, and the options and select states its scenes set
-// (ADR 0032, T13 and T24), in fact.Entries: each on an entity in clean
+// S4), in fact.Sources, and the options its scenes set on a dropdown
+// helper (ADR 0032, T13), in fact.Entries: each on an entity in clean
 // from one read of the lists of those entities alone, after the rules
 // decided every entity. One on an entity not in clean is not asked about:
 // the entity forwards or has no registry entry, so the run is not read
@@ -506,7 +498,7 @@ func answerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact
 	}
 	for _, e := range fact.Entries {
 		if clean[e.Entity] {
-			ask = mergeAsked(ask, entryAsked(e))
+			ask = mergeAsked(ask, content.Named{Options: entryAsked(e)})
 		}
 	}
 	lists, err := readSourceLists(ctx, core, listed(ask))
@@ -536,11 +528,7 @@ func answerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact
 			}
 			continue
 		}
-		one := entryAsked(*e)
-		first := lists.answerOptions(one.Options)
-		if first == nil {
-			first = lists.answerChoices(one.Choices)
-		}
+		first := lists.answerOptions(entryAsked(*e))
 		e.Holds = first == nil
 		if first != nil && why == "" {
 			why = first.why
@@ -549,13 +537,10 @@ func answerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact
 	return why, nil
 }
 
-// entryAsked is an entry of a fact as content asks it: options or a
-// choice, without a place.
-func entryAsked(e catalog.EntryAnswer) content.Named {
-	if e.Of == entryOptions {
-		return content.Named{Options: []content.Options{{Entity: e.Entity, Options: e.Value}}}
-	}
-	return content.Named{Choices: []content.Choice{{Entity: e.Entity, State: e.Value[0]}}}
+// entryAsked is an entry of a fact as content asks it: the options,
+// without a place.
+func entryAsked(e catalog.EntryAnswer) []content.Options {
+	return []content.Options{{Entity: e.Entity, Options: e.Value}}
 }
 
 // entryUnheld says whether the entity has an entry among entries whose
