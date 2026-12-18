@@ -357,6 +357,15 @@ type Target struct {
 	Integration string
 	// EntityCategory is the entity's category, empty for none.
 	EntityCategory string
+	// GuardedDevice says whether a device in Devices holds an entity under
+	// the lock minimum. It is read only for an entity of the category
+	// config, which Guarded asks it for, and false for any other.
+	GuardedDevice bool
+	// Password says whether the entity states the text mode password: the
+	// registry's capabilities for an entity with an entry, which Core keeps
+	// equal to the state's capability attributes
+	// (helpers/entity.py:1259-1268 @4bd327bcfb7), else the state's.
+	Password bool
 	// Creates is, for TargetNone, the domain a creation creates.
 	Creates string
 }
@@ -622,6 +631,12 @@ func Readable(set []Rule, c Caller, class Class) Decision {
 // The class is the one Core shows: the owner's choice in the registry,
 // else the integration's (helpers/entity.py:1178-1182 @640ddbbc619), so an
 // entity without a class is not guarded.
+//
+// Two more are guarded (ADR 0033): a setting, an entity of the category
+// config, on a device that holds one of those, because a lock's relock
+// or its users' permissions are switches and selects beside it; and a
+// text in password mode, whose value would stand in the approval, the
+// audit log and the journal, as a code would (ADR 0024, decision 3).
 func Guarded(t Target) bool {
 	if t.Kind != TargetEntity {
 		return false
@@ -635,9 +650,15 @@ func Guarded(t Target) bool {
 			return true
 		}
 	case "valve":
-		return t.DeviceClass == "gas"
+		if t.DeviceClass == "gas" {
+			return true
+		}
+	case "text", "input_text":
+		if t.Password {
+			return true
+		}
 	}
-	return false
+	return t.EntityCategory == "config" && t.GuardedDevice
 }
 
 // ErrInvalid is wrapped by every error Validate returns.

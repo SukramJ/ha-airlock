@@ -73,7 +73,8 @@ repeated:
   `metadata` and the `id` Home Assistant keeps, and every state is a
   string or `true`/`false`;
 - it names no entity of `script`, `automation`, `scene` or `group`, no
-  lock, no alarm panel, no garage, door or gate cover, no gas valve, and no entity
+  lock, no alarm panel, no garage, door or gate cover, no gas valve, no
+  setting of a device that holds one, no text in password mode, and no entity
   Home Assistant does not know;
 - every entity it names is decided for `control` by your rules, as if the
   application switched it now. One that is denied, that no rule allows,
@@ -142,7 +143,8 @@ the approved call is repeated:
   never calls (a shell command, a Python script, the Supervisor, backups,
   restarting Home Assistant) is refused whatever the rules say;
 - it names no entity of `script`, `automation`, `scene` or `group`, no
-  lock, no alarm panel, no garage, door or gate cover, no gas valve, and no entity
+  lock, no alarm panel, no garage, door or gate cover, no gas valve, no
+  setting of a device that holds one, no text in password mode, and no entity
   Home Assistant does not know, also not in a condition;
 - every entity a service call switches is decided for `control`, every
   entity a condition or a `wait_for_trigger` reads for `read`, by your
@@ -166,8 +168,11 @@ changes and the written view, a code in a script or an automation shows
 as `[redacted]`.
 
 `script_get` shows the sequence only where the check reads it and every
-entity it names is one your rules let the application read; otherwise
-the sequence is left out whole and the answer says `sequence_withheld`.
+entity it names is one your rules let the application read and none is
+under the lock minimum (a lock, an alarm panel, a garage, door or gate
+cover, a gas valve, a setting of a device that holds one, a text in
+password mode); otherwise the sequence is left out whole and the answer
+says `sequence_withheld`.
 Most scripts made in the editor use templates or devices and are read
 without their sequence.
 
@@ -252,7 +257,8 @@ id.
 
 `automation_get` shows triggers, conditions and actions only where the
 check reads them and every entity they name is one your rules let the
-application read; otherwise all three are left out together and the
+application read and none is under the lock minimum; otherwise all three
+are left out together and the
 answer says `content_withheld`. An automation that uses a device
 trigger, a template or a blueprint is read without them.
 

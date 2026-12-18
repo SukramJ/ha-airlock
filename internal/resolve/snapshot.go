@@ -56,7 +56,7 @@ func ReadSnapshot(ctx context.Context, core Core, app string, entities []string)
 	if err := core.Call(ctx, "config/entity_registry/get_entries", map[string][]string{"entity_ids": ids}, &got); err != nil {
 		return nil, fmt.Errorf("read the registry entries: %w", err)
 	}
-	stated := false
+	stated, settings := false, false
 	for _, id := range ids {
 		e, ok := got[id]
 		if !ok {
@@ -66,6 +66,12 @@ func ReadSnapshot(ctx context.Context, core Core, app string, entities []string)
 		// The states are read for an entity without an entry and for a media
 		// player, which is decided by its group as well.
 		stated = stated || e == nil || strings.HasPrefix(id, "media_player.")
+		settings = settings || e != nil && e.setting()
+	}
+	if settings {
+		if err := reg.readGuardedDevices(ctx); err != nil {
+			return nil, err
+		}
 	}
 	if stated {
 		if s.states, err = reg.states(ctx); err != nil {
