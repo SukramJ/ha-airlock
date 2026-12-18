@@ -183,8 +183,8 @@ func TestSceneOfASelectSetsItsStateThroughTheTool(t *testing.T) {
 	if refusal != nil {
 		t.Fatalf("refused: %+v", refusal)
 	}
-	if len(named.Choices)+len(named.Options) != 0 || !reflect.DeepEqual(named.Control, []string{"light.a", "select.effect", "select.mode"}) {
-		t.Errorf("Choices = %+v, Options = %+v, Control = %v; want the three entities decided by the rules", named.Choices, named.Options, named.Control)
+	if len(named.Options) != 0 || !reflect.DeepEqual(named.Control, []string{"light.a", "select.effect", "select.mode"}) {
+		t.Errorf("Options = %+v, Control = %v; want the three entities decided by the rules", named.Options, named.Control)
 	}
 }
 

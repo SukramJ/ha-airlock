@@ -307,7 +307,7 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 		ask = mergeAsked(ask, calledAsked)
 	}
 	var first *unlisted
-	if err == nil && v == nil && len(ask.Sources)+len(ask.Options)+len(ask.Choices) > 0 {
+	if err == nil && v == nil && len(ask.Sources)+len(ask.Options) > 0 {
 		first, err = answerSources(ctx, core, ask)
 	}
 	switch {
@@ -339,8 +339,6 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + calledSourceRefused}
 		case first.options != nil:
 			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + optionsRefused}
-		case first.choice != nil:
-			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + choiceRefused}
 		}
 		return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + sourceRefused}
 	}
@@ -362,20 +360,13 @@ const (
 	// for a dropdown helper stop the write (ADR 0032, T13).
 	optionsRefused = "the dropdown helper holds other options, or its options cannot be read; " +
 		"ha-airlock writes a scene's options only where they equal the helper's own, which they would replace"
-	// choiceRefused is what the client is told when a scene's state for a
-	// select entity stops the write (ADR 0032, T24).
-	choiceRefused = "the select entity lists this state, which Home Assistant would select through a service " +
-		"no tool of ha-airlock calls, or its options cannot be read"
 )
 
 // ownAsked says whether the first answer that stops a write is of the
 // configuration's own, not of a callee's, which the client may not read.
 func ownAsked(named content.Named, first *unlisted) bool {
-	switch {
-	case first.options != nil:
+	if first.options != nil {
 		return slices.ContainsFunc(named.Options, func(o content.Options) bool { return o.Place == first.options.Place })
-	case first.choice != nil:
-		return slices.Contains(named.Choices, *first.choice)
 	}
 	return slices.Contains(named.Sources, first.source)
 }

@@ -217,7 +217,7 @@ export const de: Record<keyof typeof en, string> = {
   "approvals.use.control": "zum Schalten",
   "approvals.use.read": "zum Lesen",
   "approvals.label.source": "Quelle",
-  "approvals.source_unlisted": "setzt, was die eigene Liste nicht zulässt (eine Quelle, die der Player nicht aufführt, andere Optionen als die des Helfers, einen Zustand, den das Select über einen Dienst wählen würde, den kein Werkzeug aufruft), oder die Liste kann nicht gelesen werden",
+  "approvals.source_unlisted": "setzt, was die eigene Liste nicht zulässt (eine Quelle, die der Player nicht aufführt, andere Optionen als die des Helfers), oder die Liste kann nicht gelesen werden",
   "approvals.state_unknown": "unbekannt",
   "approvals.verb.creates": "Erstellt",
   "approvals.verb.deletes": "Löscht",

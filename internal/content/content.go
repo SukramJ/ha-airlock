@@ -54,10 +54,6 @@ type Named struct {
 	// answered by the gate (ADR 0032). Only Scene returns them. One per
 	// helper, sorted by helper.
 	Options []Options
-	// Choices are the states a scene sets that the entity's own options
-	// decide (ADR 0032, T24), each entity also in Control: answered by the
-	// gate. Only Scene returns them. One per entity, sorted by entity.
-	Choices []Choice
 }
 
 // Source is a source a script or an automation selects on a media player
@@ -206,9 +202,6 @@ func Scene(after json.RawMessage) (Named, *Refusal) {
 		}
 		if facts.options != nil {
 			named.Options = append(named.Options, *facts.options)
-		}
-		if facts.choice != nil {
-			named.Choices = append(named.Choices, *facts.choice)
 		}
 		named.Control = append(named.Control, id)
 		named.Places.Control[id] = place

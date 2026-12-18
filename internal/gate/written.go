@@ -409,14 +409,12 @@ func (read *writtenRead) answerSources(ctx context.Context) *writtenRead {
 		p := &read.open[i]
 		ask := p.asked()
 		switch {
-		case len(ask.Sources)+len(ask.Options)+len(ask.Choices) == 0:
+		case len(ask.Sources)+len(ask.Options) == 0:
 		case err != nil:
 			p.sourcesErr = err
 		default:
 			if _, p.unlisted = lists.answer(ask.Sources); p.unlisted == nil {
-				if p.unlisted = lists.answerOptions(ask.Options); p.unlisted == nil {
-					p.unlisted = lists.answerChoices(ask.Choices)
-				}
+				p.unlisted = lists.answerOptions(ask.Options)
 			}
 		}
 	}
