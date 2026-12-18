@@ -3,6 +3,15 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-18: ADR 0036 planned (remote-profile closure)
+
+- **Plan:** `notes/removal-record-plan.md` (Fable's fact note, PRs 1-5,
+  guards, measurement). Owner chose R2 (remote cut at first observed,
+  local uncut) and R3 (release slice next); R1, R4-R7 by default.
+- **Next:** fresh session, Opus: read the plan's *Unverified* lines
+  (Fable), then PR 1. Local branch `claude/script-run-guard` kept
+  (PR #330 merged, tip differs from its head).
+
 ## 2026-12-18: ADR 0035, the R0 diagnosis remainder: slice closed
 
 - **Done:** PR 1 #330 (served guard: a script or automation run over a
