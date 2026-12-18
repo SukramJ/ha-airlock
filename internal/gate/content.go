@@ -348,13 +348,14 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 	return entities, nil
 }
 
-// sourceRefused is what the client is told when a source the
-// configuration selects stops the write; calledSourceRefused when one a
-// callee selects does, which the client may not read (ADR 0030).
+// sourceRefused is what the client is told when a source or a sound
+// mode the configuration selects stops the write; calledSourceRefused
+// when one a callee selects does, which the client may not read (ADR
+// 0030, ADR 0034).
 const (
-	sourceRefused = "the media player does not list this source, or its list of sources cannot be read; " +
-		"ha-airlock writes only a source the player offers"
-	calledSourceRefused = "it calls a scene, a script or an automation that selects a source its media player does not list, " +
+	sourceRefused = "the media player does not list this source or sound mode, or its list cannot be read; " +
+		"ha-airlock writes only a source or a sound mode the player offers"
+	calledSourceRefused = "it calls a scene, a script or an automation that selects a source or a sound mode its media player does not list, " +
 		"or sets what an entity's own options refuse; the owner can read which in the audit log"
 	// optionsRefused is what the client is told when a scene's options
 	// for a dropdown helper stop the write (ADR 0032, T13).

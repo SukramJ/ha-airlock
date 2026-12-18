@@ -42,8 +42,9 @@ const (
 	// codeValue is a lock's or an alarm panel's code: read only in what
 	// runs, refused in a write and a read (ADR 0027, decision 4).
 	codeValue
-	// sourceValue is a media player's source: a JSON string, read only by
-	// a …Calling read and by Scene, whose caller answers it from the
+	// sourceValue is a media player's source or sound mode (ADR 0034): a
+	// JSON string, read only by a …Calling read and by Scene, whose
+	// caller answers it from the
 	// player's list (ADR 0030, ADR 0031). Core's cv.string would also take a number; the tool
 	// never sends one.
 	sourceValue
@@ -352,7 +353,7 @@ func (c *scriptCheck) dataValue(place string, of valueKind, raw json.RawMessage)
 		// Reached by a …Calling read alone: serviceCall refuses the
 		// service in the others.
 		if kind(raw) != '"' {
-			return &Refusal{Place: place, Reason: "the source is a JSON string, as the control tool sends it"}
+			return &Refusal{Place: place, Reason: "the source or the sound mode is a JSON string, as the control tool sends it"}
 		}
 	}
 	return nil

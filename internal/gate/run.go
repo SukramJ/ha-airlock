@@ -510,7 +510,11 @@ func answerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact
 		s := &fact.Sources[i]
 		if !clean[s.Entity] {
 			if !unread && why == "" {
-				why = s.Entity + " selects a source but was not decided as a player the run acts on"
+				what := "a source"
+				if s.Of == content.SoundMode {
+					what = "a sound mode"
+				}
+				why = s.Entity + " selects " + what + " but was not decided as a player the run acts on"
 			}
 			continue
 		}

@@ -835,8 +835,9 @@ type SourceAnswer struct {
 	// "sound_mode" for the sound mode list (ADR 0034). Left out where
 	// empty, so that a source's binding is the one it was.
 	Of string `json:",omitempty"`
-	// Listed is true where the player's source_list holds the source;
-	// false where it does not, where the list cannot be read, and where
+	// Listed is true where the player's list (source_list, or
+	// sound_mode_list by Of) holds the value; false where it does not,
+	// where the list cannot be read, and where
 	// the player was not asked because the run is not read whole.
 	Listed bool
 }
