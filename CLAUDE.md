@@ -275,6 +275,7 @@ ha-airlock/
 │   ├── gate/            — the one enforcement point: identity, rules, tool, redaction, audit
 │   ├── hafiles/         — the only opener of Home Assistant's configuration folder (read-only mount): the floor, the limits (ADR 0020, 0021)
 │   ├── halt/            — the kill switch: one persistent flag the gate obeys
+│   ├── lineage/         — each entity id's first observation and last removal (ADR 0036): the watcher writes it, the gate cuts history by it
 │   ├── hacore/          — client for Core's WebSocket and REST API (hacoretest: its stand-in for tests)
 │   ├── mcpserver/       — the catalogue over MCP; every call goes to the gate
 │   ├── oauth/           — the authorization server (ADR 0004) and its public wait and error pages
