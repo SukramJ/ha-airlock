@@ -42,8 +42,9 @@ const (
 	// codeValue is a lock's or an alarm panel's code: read only in what
 	// runs, refused in a write and a read (ADR 0027, decision 4).
 	codeValue
-	// sourceValue is a media player's source: a JSON string, read only by
-	// a …Calling read and by Scene, whose caller answers it from the
+	// sourceValue is a media player's source or sound mode (ADR 0034): a
+	// JSON string, read only by a …Calling read and by Scene, whose
+	// caller answers it from the
 	// player's list (ADR 0030, ADR 0031). Core's cv.string would also take a number; the tool
 	// never sends one.
 	sourceValue
@@ -103,6 +104,12 @@ func momentOf(of valueKind, raw json.RawMessage) bool {
 // list (ADR 0030): a read that does not return sources refuses it.
 const selectSource = "media_player.select_source"
 
+// sourceServices are the services whose value is answered from a list of
+// the player, by the list (Source.Of): the source and, since ADR 0034, the
+// sound mode, which Core hands on unchecked alike
+// (components/media_player/entity.py:498-512 @4bd327bcfb7).
+var sourceServices = map[string]string{selectSource: "", "media_player.select_sound_mode": SoundMode}
+
 // hvacModes are Core's climate modes (components/climate/const.py:24-50).
 var hvacModes = []string{"off", "heat", "cool", "heat_cool", "auto", "dry", "fan_only"}
 
@@ -149,7 +156,7 @@ var (
 // 4bd327bcfb7, the services ADR 0032 adds: climate/services.py:215-220,
 // :236-253, fan/services.py:58-69, :80-85, humidifier/services.py:67-72,
 // cover/services.py:58-70, :79-88; the services ADR 0034 adds:
-// media_player/services.py:183-197, :278-300.
+// media_player/services.py:183-197, :229-234, :278-300.
 var knownServices = func() map[string]map[string]valueKind {
 	none := map[string]valueKind{}
 	code := map[string]valueKind{"code": codeValue}
@@ -223,6 +230,7 @@ var knownServices = func() map[string]map[string]valueKind {
 		"media_player.volume_mute":               keys(booleanValue, "is_volume_muted"),
 		"media_player.shuffle_set":               keys(booleanValue, "shuffle"),
 		"media_player.repeat_set":                keys(repeatValue, "repeat"),
+		"media_player.select_sound_mode":         keys(sourceValue, "sound_mode"),
 		"number.set_value":                       keys(numberValue, "value"),
 		"select.select_option":                   keys(textValue, "option"),
 		"text.set_value":                         keys(textValue, "value"),
@@ -345,7 +353,7 @@ func (c *scriptCheck) dataValue(place string, of valueKind, raw json.RawMessage)
 		// Reached by a …Calling read alone: serviceCall refuses the
 		// service in the others.
 		if kind(raw) != '"' {
-			return &Refusal{Place: place, Reason: "the source is a JSON string, as the control tool sends it"}
+			return &Refusal{Place: place, Reason: "the source or the sound mode is a JSON string, as the control tool sends it"}
 		}
 	}
 	return nil

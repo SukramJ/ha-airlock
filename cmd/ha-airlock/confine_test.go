@@ -308,6 +308,8 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		return map[string]any{"entity_id": "media_player.guests", "is_volume_muted": true}
 	case tool.Name == "media_player_shuffle_set":
 		return map[string]any{"entity_id": "media_player.guests", "shuffle": true}
+	case tool.Name == "media_player_select_sound_mode":
+		return map[string]any{"entity_id": "media_player.guests", "sound_mode": "Movie"}
 	case tool.Name == "media_player_repeat_set":
 		return map[string]any{"entity_id": "media_player.guests", "repeat": "all"}
 	case tool.Name == "light_turn_on_brightness_pct":
@@ -401,7 +403,7 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 				// The source list media_player_select_source is checked against,
 				// the features lock_open and the arm tools require, and the
 				// scene scene_turn_on runs.
-				r.home.CoreResults["get_states"] = `[{"entity_id":"media_player.guests","state":"on","attributes":{"source_list":["TV"]}},` +
+				r.home.CoreResults["get_states"] = `[{"entity_id":"media_player.guests","state":"on","attributes":{"source_list":["TV"],"sound_mode_list":["Movie"]}},` +
 					`{"entity_id":"lock.guests","state":"locked","attributes":{"supported_features":1}},` +
 					`{"entity_id":"alarm_control_panel.guests","state":"disarmed","attributes":{"supported_features":63}},` +
 					`{"entity_id":"scene.guests","state":"2026-12-13T08:00:00+00:00","attributes":{"entity_id":[]}},` +

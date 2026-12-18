@@ -207,8 +207,8 @@ under [What no rule opens](#what-no-rule-opens).
   other state is whole digits, a number's a plain decimal and a date
   one of the helper's three forms, and a water heater's `temperature` a
   number, as the tools send them. Any other
-  state or attribute that no tool sets (a `sound_mode`,
-  `media_content_*`, an alarm `triggered`) makes the
+  state or attribute that no tool sets (`media_content_*`, an alarm
+  `triggered`) makes the
   scene not read whole,
   and so does a configuration that names other entities than the
   scene's state, or none under the scene's id (a scene in an included
@@ -243,7 +243,9 @@ under [What no rule opens](#what-no-rule-opens).
   same text too.
   A source a step selects on a media player (`media_player.select_source`),
   in the run or in a callee, is answered from the player's list when the
-  call comes (ADR 0030): a source the player lists is decided by your
+  call comes (ADR 0030), and a sound mode (`media_player.select_sound_mode`)
+  from its sound mode list, never from the source list (ADR 0034): a
+  source the player lists is decided by your
   rules for the player, as the tool's is; one it does not list, or whose
   list cannot be read, waits for your approval, which marks the player
   without showing the source, and a client of the remote profile is

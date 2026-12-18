@@ -159,6 +159,12 @@ const (
 	// coerces the value to (services.py:291-300), sent as Core names it
 	// and said in the server's words (ADR 0034).
 	repeat
+	// soundMode is an option, as text of the closed shape, that the media
+	// player's sound mode list holds as the gate read it for the call
+	// (Facts.SoundModes): Core hands a sound mode on unchecked
+	// (components/media_player/entity.py:506-512 @4bd327bcfb7), as it
+	// does a source (ADR 0034, M3).
+	soundMode
 )
 
 // field is the one value a control tool takes beside the entity. The
@@ -300,7 +306,7 @@ func (f *field) read(raw json.RawMessage) (json.RawMessage, phrase.Value, error)
 			return nil, phrase.Value{}, fmt.Errorf("%s must be a whole number from 0 to 100, written with digits only", f.name)
 		}
 		return json.RawMessage(fraction(string(raw))), phrase.Value{Kind: phrase.Percent, Text: string(raw)}, nil
-	case option, source, effect:
+	case option, source, effect, soundMode:
 		var text string
 		if json.Unmarshal(raw, &text) != nil || !optionShape(text) {
 			return nil, phrase.Value{}, fmt.Errorf("%s must be 1 to %d letters, digits and common punctuation, without quotation marks or a space at either end", f.name, optionMaxRunes)
@@ -467,6 +473,8 @@ func (f *field) reads() Fact {
 		return TemperatureUnit
 	case f.kind == source:
 		return SourceList
+	case f.kind == soundMode:
+		return SoundModeList
 	case f.kind == plainText:
 		return TextMode
 	case f.kind == moment:
@@ -506,7 +514,7 @@ func (f *field) schema() map[string]any { //nolint:revive // a JSON Schema fragm
 		return map[string]any{"type": "integer", "minimum": 1000, "maximum": 99999, "description": f.about + " A whole number of four or five digits."}
 	case colour:
 		return map[string]any{"type": "string", "pattern": plainColour.String(), "description": f.about + " # and six upper-case hex digits, such as #FF8800."}
-	case option, source, effect:
+	case option, source, effect, soundMode:
 		return map[string]any{"type": "string", "minLength": 1, "maxLength": optionMaxRunes, "description": f.about +
 			" Letters, digits and common punctuation, without quotation marks or a space at either end."}
 	case whole:
@@ -531,8 +539,9 @@ type called struct {
 	// nothing for a tool without a field.
 	data  map[string]json.RawMessage
 	value phrase.Value
-	// listed says the value must be one of the entity's sources.
-	listed bool
+	// listed says the value must be one of the entity's sources, or of its
+	// sound modes where soundModes is set.
+	listed, soundModes bool
 	// bare says the call has no value to say: the sentence takes
 	// bareForm, the field's bare form.
 	bare     bool
@@ -568,10 +577,13 @@ func (c called) action(form phrase.Form, facts Facts) (Action, error) {
 			return Action{}, fmt.Errorf("%s %s", c.entity, r)
 		}
 	}
-	if c.listed && !slices.Contains(facts.Sources, c.value.Text) {
+	if c.listed && !c.soundModes && !slices.Contains(facts.Sources, c.value.Text) {
 		// The list is not named back: what the entity holds is for the
 		// class read, which a rule that allows control does not grant.
 		return Action{}, fmt.Errorf("the source is not one %s lists", c.entity)
+	}
+	if c.listed && c.soundModes && !slices.Contains(facts.SoundModes, c.value.Text) {
+		return Action{}, fmt.Errorf("the sound mode is not one %s lists", c.entity)
 	}
 	if c.value.Kind == phrase.Temperature {
 		// No temperature is stated without the unit Core reads it in; the
@@ -884,7 +896,8 @@ func checker(domain string, f *field, fixed map[string]json.RawMessage) func(jso
 		if f.kind == moment {
 			key = momentKey(value.Text)
 		}
-		c.data, c.value, c.listed = map[string]json.RawMessage{key: sent}, value, f.kind == source
+		c.data, c.value, c.listed = map[string]json.RawMessage{key: sent}, value, f.kind == source || f.kind == soundMode
+		c.soundModes = f.kind == soundMode
 		if f.reads() == LightAbilities {
 			c.light = f.kind
 		}
@@ -1044,6 +1057,9 @@ func controlTools() []Tool {
 			field{name: "shuffle", kind: boolean, about: "true to turn shuffle on, false to turn it off."}),
 		valueService("media_player", "repeat_set", "Set the repeat mode of a media player", phrase.SetRepeat,
 			field{name: "repeat", kind: repeat, about: "off, one to repeat the current track, or all to repeat all tracks."}),
+		// components/media_player/services.py:229-234 @4bd327bcfb7.
+		valueService("media_player", "select_sound_mode", "Select the sound mode of a media player", phrase.SelectSoundMode,
+			field{name: "sound_mode", kind: soundMode, about: "The sound mode, exactly as the player's sound mode list holds it. A sound mode the list does not hold is refused."}),
 	}, sceneDomainTools()...)
 }
 

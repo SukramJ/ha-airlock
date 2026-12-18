@@ -160,7 +160,7 @@ func (f *follower) visit(ctx context.Context, c content.Call, place string, path
 		}
 	}
 	for _, s := range fact.Sources {
-		f.out.asked.Sources = append(f.out.asked.Sources, content.Source{Entity: s.Entity, Source: s.Source, Place: place})
+		f.out.asked.Sources = append(f.out.asked.Sources, content.Source{Entity: s.Entity, Of: s.Of, Source: s.Source, Place: place})
 	}
 	for _, e := range fact.Entries {
 		one := entryAsked(e)

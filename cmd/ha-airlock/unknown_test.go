@@ -265,7 +265,7 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 		attributes := `{}`
 		if domain == "media_player" {
 			// The source list media_player_select_source is checked against.
-			attributes = `{"source_list":["TV"]}`
+			attributes = `{"source_list":["TV"],"sound_mode_list":["Movie"]}`
 		}
 		switch domain {
 		case "lock", "alarm_control_panel":

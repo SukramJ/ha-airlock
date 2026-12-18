@@ -677,6 +677,13 @@ const (
 	// before the owner is asked; an approval is bound to the abilities as
 	// read (ADR 0034).
 	LightAbilities
+	// SoundModeList is the list of sound modes a media player states in its
+	// attribute sound_mode_list, read for the entity the rules decided.
+	// Core hands a sound mode on unchecked
+	// (components/media_player/entity.py:506-512 @4bd327bcfb7), so the
+	// tool sends only one the list holds, and an approval is bound to the
+	// list as read (ADR 0034, M3).
+	SoundModeList
 )
 
 // String names the fact as docs/tools.md lists it.
@@ -702,6 +709,8 @@ func (f Fact) String() string {
 		return "whether the helper holds a date, a time or both (websocket: get_states)"
 	case LightAbilities:
 		return "the colour modes, effects and colour temperature range of the light (websocket: get_states)"
+	case SoundModeList:
+		return "the sound mode list of the media player (websocket: get_states)"
 	}
 	return ""
 }
@@ -727,6 +736,9 @@ type Facts struct {
 	Datetime *DatetimeFact
 	// Light is set where the tool Reads the LightAbilities.
 	Light *LightFact
+	// SoundModes is set where the tool Reads the SoundModeList: the sound
+	// modes the entity lists, in its order, empty where it lists none.
+	SoundModes []string
 }
 
 // LightFact is what a light can take, as its state says it.
@@ -819,8 +831,13 @@ type SourceAnswer struct {
 	// Entity is the player, Source the source as the configuration
 	// writes it.
 	Entity, Source string
-	// Listed is true where the player's source_list holds the source;
-	// false where it does not, where the list cannot be read, and where
+	// Of is the list it is answered from: "" for the source list,
+	// "sound_mode" for the sound mode list (ADR 0034). Left out where
+	// empty, so that a source's binding is the one it was.
+	Of string `json:",omitempty"`
+	// Listed is true where the player's list (source_list, or
+	// sound_mode_list by Of) holds the value; false where it does not,
+	// where the list cannot be read, and where
 	// the player was not asked because the run is not read whole.
 	Listed bool
 }
@@ -902,6 +919,9 @@ func (f Facts) Binding() string {
 	case f.Light != nil:
 		raw, _ := json.Marshal(f.Light)
 		return "light=" + string(raw)
+	case f.SoundModes != nil:
+		raw, _ := json.Marshal(f.SoundModes)
+		return "sound_mode_list=" + string(raw)
 	}
 	return ""
 }

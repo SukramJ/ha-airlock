@@ -36,7 +36,7 @@ func TestScriptWithoutCallingStillRefusesSelectSource(t *testing.T) {
 			if want := r.places + "[0].action"; refusal.Place != want {
 				t.Errorf("Place = %q, want %q", refusal.Place, want)
 			}
-			if !strings.Contains(refusal.Reason, "list of sources") {
+			if !strings.Contains(refusal.Reason, "against the player's list") {
 				t.Errorf("Reason = %q, want that the player's list is not asked", refusal.Reason)
 			}
 		})
@@ -109,5 +109,38 @@ func TestCallingReadsRefuseASourceTheyCannotRead(t *testing.T) {
 				}
 			})
 		}
+	}
+}
+
+// A sound mode is named for the gate as a source of the sound mode list,
+// never of the source list (ADR 0034, M4): a calling read returns it with
+// Of set, beside a source of the same word on the same player; a read
+// that returns no sources refuses it at its action, as it does a source.
+func TestASoundModeIsNamedForItsOwnList(t *testing.T) {
+	t.Parallel()
+	mode := `{"action":"media_player.select_sound_mode","target":{"entity_id":"media_player.a"},"data":{"sound_mode":"Movie"}}`
+	for _, r := range reads {
+		t.Run(r.name, func(t *testing.T) {
+			t.Parallel()
+			named, refusal := r.calling(json.RawMessage(r.wrap(mode, selectSource(`"Movie"`, "media_player.a"))))
+			if refusal != nil {
+				t.Fatalf("refused: %v", refusal)
+			}
+			want := []content.Source{
+				{Entity: "media_player.a", Source: "Movie", Place: r.places + `[1].data["source"]`},
+				{Entity: "media_player.a", Of: content.SoundMode, Source: "Movie", Place: r.places + `[0].data["sound_mode"]`},
+			}
+			if !reflect.DeepEqual(named.Sources, want) {
+				t.Errorf("Sources = %+v, want %+v", named.Sources, want)
+			}
+			if named, refusal := r.plain(json.RawMessage(r.wrap(mode))); refusal == nil || refusal.Place != r.places+"[0].action" {
+				t.Errorf("a read without sources: %+v, %+v", named, refusal)
+			}
+		})
+	}
+	named, refusal := content.Scene(json.RawMessage(scene(`{"media_player.tv":{"state":"on","source":"Movie","sound_mode":"Movie"}}`)))
+	// An entry's attributes are read in the order of their keys.
+	if refusal != nil || len(named.Sources) != 2 || named.Sources[0].Of != content.SoundMode || named.Sources[1].Of != "" {
+		t.Errorf("a scene: %+v, %v", named.Sources, refusal)
 	}
 }

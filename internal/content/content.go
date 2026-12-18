@@ -14,6 +14,7 @@ package content
 
 import (
 	"bytes"
+	"cmp"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -62,11 +63,30 @@ type Named struct {
 type Source struct {
 	// Entity is the player: media_player.x.
 	Entity string
+	// Of is the list the value is answered from: "" for the player's
+	// source_list, SoundMode for its sound_mode_list (ADR 0034, M4). A
+	// sound mode is never answered from the source list.
+	Of string
 	// Source is the source as written, a literal: a template is refused
 	// before it is read.
 	Source string
 	// Place is the first place the source stands, the source's own value.
 	Place string
+}
+
+// SoundMode is the Of of a sound mode: answered from the player's
+// sound_mode_list (ADR 0034).
+const SoundMode = "sound_mode"
+
+// SameSource says whether a and b select the same value from the same
+// list on the same player.
+func SameSource(a, b Source) bool {
+	return a.Entity == b.Entity && a.Of == b.Of && a.Source == b.Source
+}
+
+// CompareSource orders sources by player, list and value.
+func CompareSource(a, b Source) int {
+	return cmp.Or(strings.Compare(a.Entity, b.Entity), strings.Compare(a.Of, b.Of), strings.Compare(a.Source, b.Source))
 }
 
 // Call is a call of a scene, a script or an automation by a script or an
@@ -197,9 +217,7 @@ func Scene(after json.RawMessage) (Named, *Refusal) {
 		if r != nil {
 			return Named{}, r
 		}
-		if facts.source != nil {
-			named.Sources = append(named.Sources, *facts.source)
-		}
+		named.Sources = append(named.Sources, facts.sources...)
 		if facts.options != nil {
 			named.Options = append(named.Options, *facts.options)
 		}

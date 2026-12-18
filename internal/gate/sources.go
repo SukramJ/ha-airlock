@@ -34,6 +34,9 @@ import (
 // dropdown helpers, as one read of get_states found them.
 type sourceLists struct {
 	lists map[string][]string
+	// soundModes are the players' sound mode lists, by entity (ADR 0034):
+	// a sound mode is answered from these, never from the source list.
+	soundModes map[string][]string
 	// options are the helpers' options, by entity.
 	options map[string][]string
 	// unread is why a player's or a helper's list could not be read: Home
@@ -45,7 +48,7 @@ type sourceLists struct {
 // helpers among ids, in one read of get_states; none where ids is empty.
 // An error is a read Home Assistant did not answer.
 func readSourceLists(ctx context.Context, core catalog.Core, ids []string) (*sourceLists, error) {
-	out := &sourceLists{lists: map[string][]string{}, options: map[string][]string{}, unread: map[string]string{}}
+	out := &sourceLists{lists: map[string][]string{}, soundModes: map[string][]string{}, options: map[string][]string{}, unread: map[string]string{}}
 	if len(ids) == 0 {
 		return out, nil
 	}
@@ -78,8 +81,13 @@ func readSourceLists(ctx context.Context, core catalog.Core, ids []string) (*sou
 			out.unread[s.EntityID] = err.Error()
 			continue
 		}
+		modes, err := soundModeListOf(s.Attributes)
+		if err != nil {
+			out.unread[s.EntityID] = err.Error()
+			continue
+		}
 		delete(out.unread, s.EntityID)
-		out.lists[s.EntityID] = list
+		out.lists[s.EntityID], out.soundModes[s.EntityID] = list, modes
 	}
 	return out, nil
 }
@@ -150,9 +158,13 @@ func (l *sourceLists) answer(sources []content.Source) ([]catalog.SourceAnswer, 
 	answers := make([]catalog.SourceAnswer, 0, len(sources))
 	var first *unlisted
 	for _, s := range sources {
-		list, read := l.lists[s.Entity]
+		lists, noun, listNoun := l.lists, "the source ", "the source list of "
+		if s.Of == content.SoundMode {
+			lists, noun, listNoun = l.soundModes, "the sound mode ", "the sound mode list of "
+		}
+		list, read := lists[s.Entity]
 		listed := read && slices.Contains(list, s.Source)
-		answers = append(answers, catalog.SourceAnswer{Entity: s.Entity, Source: s.Source, Listed: listed})
+		answers = append(answers, catalog.SourceAnswer{Entity: s.Entity, Of: s.Of, Source: s.Source, Listed: listed})
 		switch {
 		case listed || first != nil:
 		case !read:
@@ -160,9 +172,9 @@ func (l *sourceLists) answer(sources []content.Source) ([]catalog.SourceAnswer, 
 			if !ok {
 				why = "its list was not read"
 			}
-			first = &unlisted{source: s, why: "the source list of " + s.Entity + " cannot be read: " + why, unreadable: true}
+			first = &unlisted{source: s, why: listNoun + s.Entity + " cannot be read: " + why, unreadable: true}
 		default:
-			first = &unlisted{source: s, why: s.Entity + " does not list the source " + strconv.Quote(s.Source)}
+			first = &unlisted{source: s, why: s.Entity + " does not list " + noun + strconv.Quote(s.Source)}
 		}
 	}
 	return answers, first
@@ -222,12 +234,11 @@ func players(sources []content.Source) []string {
 	return slices.Compact(out)
 }
 
-// mergeSources returns the sources of a and b, each player and source
-// once at its first place, a's before b's, sorted by player and source.
+// mergeSources returns the sources of a and b, each player, list and
+// value once at its first place, a's before b's, sorted by player, list
+// and value.
 func mergeSources(a, b []content.Source) []content.Source {
 	out := slices.Concat(a, b)
-	slices.SortStableFunc(out, func(x, y content.Source) int {
-		return cmp.Or(cmp.Compare(x.Entity, y.Entity), cmp.Compare(x.Source, y.Source))
-	})
-	return slices.CompactFunc(out, func(x, y content.Source) bool { return x.Entity == y.Entity && x.Source == y.Source })
+	slices.SortStableFunc(out, content.CompareSource)
+	return slices.CompactFunc(out, content.SameSource)
 }

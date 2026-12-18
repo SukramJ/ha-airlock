@@ -212,10 +212,8 @@ func (c *scriptCheck) named() Named {
 	})
 	calls = slices.CompactFunc(calls, func(a, b Call) bool { return a.Entity == b.Entity && a.Service == b.Service })
 	sources := slices.Clone(c.sources)
-	slices.SortStableFunc(sources, func(a, b Source) int {
-		return cmp.Or(strings.Compare(a.Entity, b.Entity), strings.Compare(a.Source, b.Source))
-	})
-	sources = slices.CompactFunc(sources, func(a, b Source) bool { return a.Entity == b.Entity && a.Source == b.Source })
+	slices.SortStableFunc(sources, CompareSource)
+	sources = slices.CompactFunc(sources, SameSource)
 	return Named{Control: slices.Compact(c.control), Read: slices.Compact(c.read), Places: c.places, Calls: calls, Sources: sources}
 }
 
@@ -415,7 +413,7 @@ func (c *scriptCheck) serviceCall(place string, fields map[string]json.RawMessag
 	if c.calling && slices.Contains(calledServices, service) {
 		return c.calledService(place, fields, service, targets)
 	}
-	if service == selectSource && !c.calling {
+	if _, answered := sourceServices[service]; answered && !c.calling {
 		return &Refusal{Place: at, Reason: sourceUnanswered}
 	}
 	for _, t := range targets {
@@ -426,8 +424,8 @@ func (c *scriptCheck) serviceCall(place string, fields map[string]json.RawMessag
 	if r := c.serviceData(place, at, fields, service); r != nil {
 		return r
 	}
-	if service == selectSource {
-		if r := c.source(place, fields, targets); r != nil {
+	if of, answered := sourceServices[service]; answered {
+		if r := c.source(place, fields, targets, service, of); r != nil {
 			return r
 		}
 	}
@@ -438,27 +436,33 @@ func (c *scriptCheck) serviceCall(place string, fields map[string]json.RawMessag
 }
 
 // sourceUnanswered is why a read that returns no sources refuses
-// media_player.select_source: its caller would not ask the player's list.
-const sourceUnanswered = "a source is checked against the player's list of sources, which this read of the configuration does not answer"
+// media_player.select_source and media_player.select_sound_mode: its
+// caller would not ask the player's list.
+const sourceUnanswered = "a source or a sound mode is checked against the player's list, which this read of the configuration does not answer"
 
-// source records the source a select_source step selects, once for every
-// target, at the source's place. Core requires the source and takes any
-// text (components/media_player/services.py:223-228 @4bd327bcfb7); its
-// value was read by serviceData, so here it is a JSON string.
-func (c *scriptCheck) source(place string, fields map[string]json.RawMessage, targets []named) *Refusal {
+// source records the source a select_source step selects, or the sound
+// mode a select_sound_mode step selects, once for every target, at the
+// value's place. Core requires the value and takes any text
+// (components/media_player/services.py:223-234 @4bd327bcfb7); it was read
+// by serviceData, so here it is a JSON string.
+func (c *scriptCheck) source(place string, fields map[string]json.RawMessage, targets []named, service, of string) *Refusal {
+	key := "source"
+	if of == SoundMode {
+		key = SoundMode
+	}
 	in := scriptChild(place, "data")
 	data, _ := object(fields["data"])
-	raw, ok := data["source"]
+	raw, ok := data[key]
 	if !ok {
 		if _, given := fields["data"]; !given {
 			in = place
 		}
-		return &Refusal{Place: in, Reason: "media_player.select_source names the source it selects"}
+		return &Refusal{Place: in, Reason: service + " names the " + strings.ReplaceAll(key, "_", " ") + " it selects"}
 	}
 	var source string
 	_ = json.Unmarshal(raw, &source) // a JSON string: serviceData's dataValue refused any other
 	for _, t := range targets {
-		c.sources = append(c.sources, Source{Entity: t.id, Source: source, Place: scriptChild(in, "source")})
+		c.sources = append(c.sources, Source{Entity: t.id, Of: of, Source: source, Place: scriptChild(in, key)})
 	}
 	return nil
 }

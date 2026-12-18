@@ -49,8 +49,8 @@ type waitingEntity struct {
 	Rules []string `json:"rules,omitempty"`
 	// Use is what the configuration does with it: control or read.
 	Use string `json:"use,omitempty"`
-	// Unlisted says that the configuration selects a source on it that
-	// it does not list (ADR 0030).
+	// Unlisted says that the configuration selects a source or a sound
+	// mode on it that it does not list (ADR 0030, ADR 0034).
 	Unlisted bool `json:"unlisted,omitempty"`
 }
 
