@@ -741,6 +741,9 @@ type LightFact struct {
 	// where it states none.
 	MinKelvin *int `json:"min_kelvin"`
 	MaxKelvin *int `json:"max_kelvin"`
+	// Group says the light is a group of lights: its state names its
+	// members.
+	Group bool `json:"group"`
 }
 
 // DatetimeFact is what a date and time helper holds.

@@ -185,6 +185,12 @@ func lightAbilities(attributes map[string]json.RawMessage) (*catalog.LightFact, 
 			return nil, fmt.Errorf("its %s is not of the shape Home Assistant writes", key)
 		}
 	}
+	// A light group names its members in entity_id
+	// (components/group/light.py:150-152 @4bd327bcfb7).
+	var members []string
+	if raw, ok := attributes["entity_id"]; ok && (json.Unmarshal(raw, &members) != nil || len(members) > 0) {
+		light.Group = true
+	}
 	return &light, nil
 }
 

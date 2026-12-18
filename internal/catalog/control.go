@@ -135,11 +135,11 @@ const (
 	// (components/light/helper.py:184-185).
 	brightness
 	// kelvin is a light's colour temperature, a whole number of four or
-	// five digits. Only on a light with the mode color_temp or a colour
-	// mode, where Core renders the same white in colour
-	// (components/light/helper.py:254-277 @4bd327bcfb7), and within the
-	// limits the light states: Core checks none
-	// (components/light/entity.py:167-175).
+	// five digits. Only on a light with the mode color_temp, within the
+	// limits it states: Core checks none (components/light/entity.py:167-175
+	// @4bd327bcfb7). A light of colour alone states no limits, and Core
+	// renders the white in colour clamped to limits it does not state
+	// (helper.py:254-277, util/color.py:517-520, :542-544): refused.
 	kelvin
 	// colour is six upper-case hex digits after #, sent as the three bytes
 	// of rgb_color. Only on a light with a colour mode: Core turns a
@@ -585,7 +585,7 @@ var (
 	colourModes     = []string{"hs", "rgb", "rgbw", "rgbww", "xy"}
 )
 
-// lightEffect is LightEntityFeature.EFFECT (components/light/const.py:51
+// lightEffect is LightEntityFeature.EFFECT (components/light/const.py:52
 // @4bd327bcfb7).
 const lightEffect = 4
 
@@ -598,6 +598,14 @@ func lightTakes(kind fieldKind, text string, light *LightFact) string {
 	if light == nil {
 		return "was not read: what the light can do is not known"
 	}
+	if light.Group {
+		// A group of lights states the union of its members' modes and
+		// hands the call to each member, which drops or converts what it
+		// cannot take (components/group/light.py:163-177, :245-256,
+		// :282-293 @4bd327bcfb7): what the group states is not what each
+		// member takes.
+		return "is a group of lights: each member would take the value by its own abilities"
+	}
 	has := func(modes []string) bool {
 		return slices.ContainsFunc(light.Modes, func(m string) bool { return slices.Contains(modes, m) })
 	}
@@ -607,11 +615,11 @@ func lightTakes(kind fieldKind, text string, light *LightFact) string {
 			return "cannot be dimmed"
 		}
 	case kelvin:
-		if !slices.Contains(light.Modes, "color_temp") && !has(colourModes) {
-			return "has neither a colour temperature nor a colour"
+		if !slices.Contains(light.Modes, "color_temp") || light.MinKelvin == nil || light.MaxKelvin == nil {
+			return "has no colour temperature with a range"
 		}
 		k, err := strconv.Atoi(text)
-		if err != nil || light.MinKelvin != nil && k < *light.MinKelvin || light.MaxKelvin != nil && k > *light.MaxKelvin {
+		if err != nil || k < *light.MinKelvin || k > *light.MaxKelvin {
 			return "does not state the colour temperature in its range"
 		}
 	case colour:
@@ -884,7 +892,7 @@ func controlTools() []Tool {
 		valueService("light", "turn_on", "Turn a light on at a brightness", phrase.TurnOnAt,
 			field{name: "brightness_pct", kind: brightness, keyed: true, about: "The brightness in percent. A light that cannot be dimmed is refused; use light_turn_off to turn a light off."}),
 		valueService("light", "turn_on", "Turn a light on at a colour temperature", phrase.TurnOnWithTemperature,
-			field{name: "color_temp_kelvin", kind: kelvin, keyed: true, about: "The colour temperature in kelvin. A light with neither a colour temperature nor a colour, or one that states a range the value is outside, is refused."}),
+			field{name: "color_temp_kelvin", kind: kelvin, keyed: true, about: "The colour temperature in kelvin. A light without a colour temperature and its range, or a value outside the range, is refused."}),
 		valueService("light", "turn_on", "Turn a light on in a colour", phrase.TurnOnInColour,
 			field{name: "rgb_color", kind: colour, keyed: true, about: "The colour, sent to Home Assistant as its three bytes. A light without a colour is refused."}),
 		valueService("light", "turn_on", "Turn a light on with an effect", phrase.TurnOnWithEffect,

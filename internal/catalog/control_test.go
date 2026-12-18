@@ -757,8 +757,9 @@ func TestAKelvinIsFourOrFiveDigits(t *testing.T) {
 			t.Errorf("%s: sent %v, %v", digits, core.params, err)
 		}
 	}
-	// A light that states no range, so that only the shape refuses.
-	unbounded := catalog.Facts{Light: &catalog.LightFact{Modes: []string{"hs"}}}
+	// A light whose range admits every value, so that only the shape
+	// refuses.
+	unbounded := catalog.Facts{Light: &catalog.LightFact{Modes: []string{"color_temp"}, MinKelvin: kelvinAt(1), MaxKelvin: kelvinAt(1000000)}}
 	for _, bad := range []string{"999", "100000", "2700.0", "02700", `"2700"`, "-2700"} {
 		args := `{"entity_id":"light.t","color_temp_kelvin":` + bad + `}`
 		if action, err := tool.Act(json.RawMessage(args), unbounded); err == nil {
@@ -812,7 +813,10 @@ func TestALightValueTheLightCannotTakeIsRefused(t *testing.T) {
 		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":2100`, white, false},
 		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":4100`, white, false},
 		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":4000`, white, true},
-		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":9000`, colourOnly, true},
+		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":2700`, colourOnly, false},
+		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":2700`, &catalog.LightFact{Modes: []string{"color_temp"}}, false},
+		{"light_turn_on_color_temp_kelvin", `"color_temp_kelvin":2700`, &catalog.LightFact{Modes: []string{"hs"}, MinKelvin: kelvinAt(2000), MaxKelvin: kelvinAt(6500)}, false},
+		{"light_turn_on_brightness_pct", `"brightness_pct":40`, &catalog.LightFact{Modes: []string{"brightness"}, Group: true}, false},
 		{"light_turn_on_rgb_color", `"rgb_color":"#FF8800"`, white, false},
 		{"light_turn_on_rgb_color", `"rgb_color":"#FF8800"`, colourOnly, true},
 		{"light_turn_on_effect", `"effect":"rainbow"`, noEffects, false},

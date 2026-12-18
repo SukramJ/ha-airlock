@@ -46,6 +46,16 @@ func TestServedLightValueTheLightCannotTakeIsRefusedBeforeTheOwnerIsAsked(t *tes
 			`{"supported_color_modes":["color_temp"],"supported_features":0,"min_color_temp_kelvin":2200,"max_color_temp_kelvin":6500}`,
 			`{"supported_color_modes":["color_temp"],"supported_features":0,"min_color_temp_kelvin":2000,"max_color_temp_kelvin":6500}`,
 		},
+		"brightness on a group of lights": {
+			"light_turn_on_brightness_pct", "brightness_pct", 40,
+			`{"supported_color_modes":["brightness"],"supported_features":0,"entity_id":["light.a","light.b"]}`,
+			`{"supported_color_modes":["brightness"],"supported_features":0}`,
+		},
+		"kelvin on a light of colour alone": {
+			"light_turn_on_color_temp_kelvin", "color_temp_kelvin", 2700,
+			`{"supported_color_modes":["hs"],"supported_features":0}`,
+			`{"supported_color_modes":["color_temp","hs"],"supported_features":0,"min_color_temp_kelvin":2000,"max_color_temp_kelvin":6500}`,
+		},
 		"effect the light does not list": {
 			"light_turn_on_effect", "effect", "Rainbow",
 			`{"supported_color_modes":["hs"],"supported_features":4,"effect_list":["Colorloop","Strobe"]}`,

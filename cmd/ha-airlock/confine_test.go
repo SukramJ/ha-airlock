@@ -304,6 +304,14 @@ func argsFor(tool *catalog.Tool) map[string]any {
 		return map[string]any{"entity_id": "water_heater.guests", "temperature": 50}
 	case tool.Name == "water_heater_set_away_mode":
 		return map[string]any{"entity_id": "water_heater.guests", "away_mode": true}
+	case tool.Name == "light_turn_on_brightness_pct":
+		return map[string]any{"entity_id": "light.guests", "brightness_pct": 40}
+	case tool.Name == "light_turn_on_color_temp_kelvin":
+		return map[string]any{"entity_id": "light.guests", "color_temp_kelvin": 2700}
+	case tool.Name == "light_turn_on_rgb_color":
+		return map[string]any{"entity_id": "light.guests", "rgb_color": "#FF8800"}
+	case tool.Name == "light_turn_on_effect":
+		return map[string]any{"entity_id": "light.guests", "effect": "Rainbow"}
 	case tool.Name == "cover_set_cover_tilt_position":
 		return map[string]any{"entity_id": "cover.guests", "tilt_position": 40}
 	case tool.Name == "history_read":
@@ -394,7 +402,10 @@ func TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare(t *testing.T) {
 					// The modes the text tools read and the kind the date tool reads.
 					`{"entity_id":"text.guests","state":"","attributes":{"mode":"text"}},` +
 					`{"entity_id":"input_text.guests","state":"","attributes":{"mode":"text"}},` +
-					`{"entity_id":"input_datetime.guests","state":"07:00:00","attributes":{"has_date":false,"has_time":true}}]`
+					`{"entity_id":"input_datetime.guests","state":"07:00:00","attributes":{"has_date":false,"has_time":true}},` +
+					// What the light tools read of the light.
+					`{"entity_id":"light.guests","state":"off","attributes":{"supported_color_modes":["color_temp","hs"],` +
+					`"supported_features":4,"effect_list":["Rainbow"],"min_color_temp_kelvin":2000,"max_color_temp_kelvin":6500}}]`
 				if at == atSystem || at == atRead {
 					// The App the App actions and app_log_read name, with the
 					// update update_install installs, beside the own App.

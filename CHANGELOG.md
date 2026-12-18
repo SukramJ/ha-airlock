@@ -16,8 +16,11 @@ All notable changes to ha-airlock are recorded here. The format follows
   call; a value Home Assistant would drop or turn into something else,
   such as a colour on a light of colour temperature alone or an effect
   the light does not list, is refused before the owner is asked, and an
-  approval holds while the light's abilities stay the same. The page
-  shows a swatch beside a colour that waits for approval.
+  approval holds while the light's abilities stay the same. A light
+  group, whose members would each take the value by their own
+  abilities, is refused; a colour temperature is taken only by a light
+  that states its range. The page shows a swatch beside a colour that
+  waits for approval.
 - Twenty-four control tools for the domains a scene sets beside the
   others (ADR 0033, 0.90.0-dev): `number_set_value`,
   `select_select_option`, `text_set_value`, `input_text_set_value`,
