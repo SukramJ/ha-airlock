@@ -204,6 +204,13 @@ func (e entry) setting() bool {
 // (:428-438), so that their class is the one Registries.registered reads.
 // A failed read refuses the decision: a setting resolved without it would
 // slip past the minimum.
+//
+// A guarded entity guards its whole device: the device, every device
+// above it by parent_device_id and the composite ids of their splits are
+// marked, so that a setting on the parent, on a sibling child or on
+// another split of the same composite, each of whose chains holds one of
+// them, is guarded too. Core calls a child device a logical part of its
+// parent (helpers/device_registry.py:385-391 @4bd327bcfb7).
 func (r *Registries) readGuardedDevices(ctx context.Context) error {
 	if r.guardedDevices != nil {
 		return nil
@@ -249,7 +256,17 @@ func (r *Registries) readGuardedDevices(ctx context.Context) error {
 			}
 		}
 	}
-	r.guardedDevices = guarded
+	whole := map[string]bool{}
+	for device := range guarded {
+		chain, err := r.chain(device)
+		if err != nil {
+			return fmt.Errorf("the device of a guarded entity: %w", err)
+		}
+		for _, d := range chain {
+			whole[d] = true
+		}
+	}
+	r.guardedDevices = whole
 	return nil
 }
 

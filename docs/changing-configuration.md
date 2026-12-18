@@ -168,8 +168,11 @@ changes and the written view, a code in a script or an automation shows
 as `[redacted]`.
 
 `script_get` shows the sequence only where the check reads it and every
-entity it names is one your rules let the application read; otherwise
-the sequence is left out whole and the answer says `sequence_withheld`.
+entity it names is one your rules let the application read and none is
+under the lock minimum (a lock, an alarm panel, a garage, door or gate
+cover, a gas valve, a setting of a device that holds one, a text in
+password mode); otherwise the sequence is left out whole and the answer
+says `sequence_withheld`.
 Most scripts made in the editor use templates or devices and are read
 without their sequence.
 
@@ -254,7 +257,8 @@ id.
 
 `automation_get` shows triggers, conditions and actions only where the
 check reads them and every entity they name is one your rules let the
-application read; otherwise all three are left out together and the
+application read and none is under the lock minimum; otherwise all three
+are left out together and the
 answer says `content_withheld`. An automation that uses a device
 trigger, a template or a blueprint is read without them.
 

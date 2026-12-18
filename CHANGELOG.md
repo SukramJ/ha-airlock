@@ -17,7 +17,10 @@ All notable changes to ha-airlock are recorded here. The format follows
   profile, and is never named by a scene, a script or an automation
   ha-airlock writes. A text or a text helper in password mode is
   guarded the same way. Until now such settings were switched by the
-  rules alone.
+  rules alone. A lock on a child device guards the settings of its
+  parent and its siblings, and of the other splits of a composite
+  device. The registry watch reports a setting whose device no longer
+  holds a guarded entity, and a text out of password mode, as opened.
 
 - Activating a scene is decided by every state and attribute it sets
   (ADR 0032, 0.88.0-dev). `scene_turn_on`, and a script or an

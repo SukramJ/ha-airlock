@@ -45,8 +45,12 @@ type record struct {
 	DeviceClass    string   `json:"device_class,omitempty"`
 	Integration    string   `json:"integration,omitempty"`
 	EntityCategory string   `json:"entity_category,omitempty"`
-	Forwards       bool     `json:"forwards,omitempty"`
-	OwnApp         bool     `json:"own_app,omitempty"`
+	// GuardedDevice and Password put the entity under the lock minimum
+	// (ADR 0033): a change of either changes what the gate decides.
+	GuardedDevice bool `json:"guarded_device,omitempty"`
+	Password      bool `json:"password,omitempty"`
+	Forwards      bool `json:"forwards,omitempty"`
+	OwnApp        bool `json:"own_app,omitempty"`
 }
 
 // recordOf reads the entity's record from a snapshot read for it.
@@ -59,7 +63,7 @@ func recordOf(snap *resolve.Snapshot, id string) (record, error) {
 	return record{
 		EntryID: snap.EntryID(id), InRegistry: t.InRegistry, Devices: t.Devices, Area: t.Area, Floor: t.Floor,
 		Labels: t.Labels, DeviceClass: t.DeviceClass, Integration: t.Integration, EntityCategory: t.EntityCategory,
-		Forwards: h.Forwards, OwnApp: h.OwnApp,
+		GuardedDevice: t.GuardedDevice, Password: t.Password, Forwards: h.Forwards, OwnApp: h.OwnApp,
 	}, nil
 }
 
@@ -69,6 +73,7 @@ func (r *record) held(id string) gate.Held {
 		Target: rules.Target{
 			Kind: rules.TargetEntity, ID: id, InRegistry: r.InRegistry, Devices: r.Devices, Area: r.Area, Floor: r.Floor,
 			Labels: r.Labels, DeviceClass: r.DeviceClass, Integration: r.Integration, EntityCategory: r.EntityCategory,
+			GuardedDevice: r.GuardedDevice, Password: r.Password,
 		},
 		Forwards: r.Forwards, OwnApp: r.OwnApp,
 	}

@@ -6,6 +6,7 @@ package resolve_test
 import (
 	"context"
 	"errors"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/resolve"
@@ -17,7 +18,17 @@ import (
 // in password mode with and without a registry entry.
 func guardedHouse() *home {
 	h := house()
+	h.lists["config/device_registry/list"] = strings.Replace(h.lists["config/device_registry/list"], `{"id": "other"`,
+		`{"id": "pad", "identifiers": [], "labels": []},
+		{"id": "pad-lock", "identifiers": [], "labels": [], "parent_device_id": "pad"},
+		{"id": "pad-relay", "identifiers": [], "labels": [], "parent_device_id": "pad"},
+		{"id": "elsewhere", "identifiers": [], "labels": []},
+		{"id": "other"`, 1)
 	h.lists["config/entity_registry/list"] = `[
+		{"entity_id": "lock.pad", "device_id": "pad-lock"},
+		{"entity_id": "switch.pad_setting", "device_id": "pad"},
+		{"entity_id": "switch.pad_relay_setting", "device_id": "pad-relay"},
+		{"entity_id": "switch.split_setting", "device_id": "elsewhere"},
 		{"entity_id": "lock.door", "device_id": "hub"},
 		{"entity_id": "cover.garage", "device_id": "child"},
 		{"entity_id": "cover.window", "device_id": "other"},
@@ -34,6 +45,9 @@ func guardedHouse() *home {
 	h.entities["switch.relock"] = `{"device_id": "plug", "labels": [], "platform": "zha", "entity_category": "config"}`
 	h.entities["switch.door_setting"] = `{"device_id": "child", "labels": [], "platform": "zha", "entity_category": "config"}`
 	h.entities["switch.other_setting"] = `{"device_id": "other", "labels": [], "platform": "zha", "entity_category": "config"}`
+	h.entities["switch.pad_setting"] = `{"device_id": "pad", "labels": [], "platform": "zha", "entity_category": "config"}`
+	h.entities["switch.pad_relay_setting"] = `{"device_id": "pad-relay", "labels": [], "platform": "zha", "entity_category": "config"}`
+	h.entities["switch.split_setting"] = `{"device_id": "elsewhere", "labels": [], "platform": "zha", "entity_category": "config"}`
 	h.entities["text.pin"] = `{"device_id": null, "labels": [], "platform": "demo", "capabilities": {"mode": "password", "max": 255}}`
 	h.entities["text.name"] = `{"device_id": null, "labels": [], "platform": "demo", "capabilities": {"mode": "text"}}`
 	h.entities["text.odd"] = `{"device_id": null, "labels": [], "platform": "demo", "capabilities": {"mode": 1}}`
@@ -43,7 +57,9 @@ func guardedHouse() *home {
 // A setting, an entity of the category config, is resolved with whether a
 // device in its chain holds an entity under the lock minimum: a lock on
 // its parent device, a garage cover by the integration's class on its own;
-// not a cover whose owner chose another class, and not a device beside. A
+// a lock on a child device guards its parent's and its sibling's, and one
+// split of a composite the other's; not a cover whose owner chose another
+// class, and not a device beside. A
 // text states its password mode from the registry's capabilities, or from
 // its state where it has no entry. Both ways of resolving answer alike
 // (ADR 0033).
@@ -57,6 +73,9 @@ func TestASettingKnowsItsDeviceHoldsAGuardedEntity(t *testing.T) {
 		{"switch.door_setting", true, false},
 		{"switch.other_setting", false, false},
 		{"switch.plug", false, false},
+		{"switch.pad_setting", true, false},
+		{"switch.pad_relay_setting", true, false},
+		{"switch.split_setting", true, false},
 		{"text.pin", false, true},
 		{"text.name", false, false},
 		{"text.odd", false, false},

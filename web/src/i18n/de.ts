@@ -249,7 +249,7 @@ export const de: Record<keyof typeof en, string> = {
     "Nur freigeben, wenn dies gerade eben selbst gestartet wurde und der Code oben derselbe ist, den der Browser anzeigt.",
   "clients.profile.choose": "auswählen …",
   "clients.note.remote":
-    "Eine Anwendung mit dem Profil remote liest und steuert nur, was eine Regel öffnet, die sie oder das Profil remote nennt. Was eine Regel auch sagt: Sie ändert nie die Konfiguration, startet keine Systemaktion und liest weder Home Assistants Dateien noch Roh-Logs noch die Diagnosen, deren Text nennen kann, wo jemand ist; sie liest keine Entität, die sagt, wo jemand ist, steuert kein Schloss, keine Alarmanlage, kein Garagen-, Tür- oder Tor-Cover und kein Gasventil, und ihren Ergebnissen fehlen die Attribute, die sagen, wo jemand ist.",
+    "Eine Anwendung mit dem Profil remote liest und steuert nur, was eine Regel öffnet, die sie oder das Profil remote nennt. Was eine Regel auch sagt: Sie ändert nie die Konfiguration, startet keine Systemaktion und liest weder Home Assistants Dateien noch Roh-Logs noch die Diagnosen, deren Text nennen kann, wo jemand ist; sie liest keine Entität, die sagt, wo jemand ist, steuert kein Schloss, keine Alarmanlage, kein Garagen-, Tür- oder Tor-Cover, kein Gasventil, keine Einstellung eines Geräts, das eines davon trägt, und keinen Text im Passwortmodus, und ihren Ergebnissen fehlen die Attribute, die sagen, wo jemand ist.",
   "clients.unopened": "Keine Regel nennt diese Anwendung oder das Profil remote: Jeder ihrer Aufrufe wird abgelehnt.",
   "clients.approved.heading": "Freigegeben",
   "clients.approved.empty": "Keine Anwendung ist freigegeben.",

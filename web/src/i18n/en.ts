@@ -248,7 +248,7 @@ export const en = {
     "Approve only if you started this yourself just now and the code above is the one your browser shows.",
   "clients.profile.choose": "choose …",
   "clients.note.remote":
-    "An application of the profile remote reads and controls only what a rule naming it or the profile remote opens. Whatever a rule says, it never changes configuration, starts a system action or reads Home Assistant's files, raw logs or the diagnoses whose text can name where someone is; it never reads an entity that tells where someone is, never controls a lock, an alarm panel, a garage, door or gate cover or a gas valve, and its results lose the attributes that tell where someone is.",
+    "An application of the profile remote reads and controls only what a rule naming it or the profile remote opens. Whatever a rule says, it never changes configuration, starts a system action or reads Home Assistant's files, raw logs or the diagnoses whose text can name where someone is; it never reads an entity that tells where someone is, never controls a lock, an alarm panel, a garage, door or gate cover, a gas valve, a setting of a device that holds one or a text in password mode, and its results lose the attributes that tell where someone is.",
   "clients.unopened": "No rule names this application or the profile remote: every call it makes is refused.",
   "clients.approved.heading": "Approved",
   "clients.approved.empty": "No application is approved.",
