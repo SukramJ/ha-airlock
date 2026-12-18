@@ -66,7 +66,7 @@ func ReadSnapshot(ctx context.Context, core Core, app string, entities []string)
 		// The states are read for an entity without an entry and for a media
 		// player, which is decided by its group as well.
 		stated = stated || e == nil || strings.HasPrefix(id, "media_player.")
-		settings = settings || e != nil && e.setting()
+		settings = settings || e != nil && e.setting(id)
 	}
 	if settings {
 		if err := reg.readGuardedDevices(ctx); err != nil {

@@ -250,7 +250,7 @@ export const de: Record<keyof typeof en, string> = {
     "Nur freigeben, wenn dies gerade eben selbst gestartet wurde und der Code oben derselbe ist, den der Browser anzeigt.",
   "clients.profile.choose": "auswählen …",
   "clients.note.remote":
-    "Eine Anwendung mit dem Profil remote liest und steuert nur, was eine Regel öffnet, die sie oder das Profil remote nennt. Was eine Regel auch sagt: Sie ändert nie die Konfiguration, startet keine Systemaktion und liest weder Home Assistants Dateien noch Roh-Logs noch die Diagnosen, deren Text nennen kann, wo jemand ist; sie liest keine Entität, die sagt, wo jemand ist, steuert kein Schloss, keine Alarmanlage, kein Garagen-, Tür- oder Tor-Cover, kein Gasventil, keine Einstellung eines Geräts, das eines davon trägt, und keinen Text im Passwortmodus, und ihren Ergebnissen fehlen die Attribute, die sagen, wo jemand ist.",
+    "Eine Anwendung mit dem Profil remote liest und steuert nur, was eine Regel öffnet, die sie oder das Profil remote nennt. Was eine Regel auch sagt: Sie ändert nie die Konfiguration, startet keine Systemaktion und liest weder Home Assistants Dateien noch Roh-Logs noch die Diagnosen, deren Text nennen kann, wo jemand ist; sie liest keine Entität, die sagt, wo jemand ist, steuert kein Schloss, keine Alarmanlage, kein Garagen-, Tür- oder Tor-Cover, kein Gasventil, keine Einstellung und keinen Knopf eines Geräts, das eines davon trägt, und keinen Text im Passwortmodus, und ihren Ergebnissen fehlen die Attribute, die sagen, wo jemand ist.",
   "clients.unopened": "Keine Regel nennt diese Anwendung oder das Profil remote: Jeder ihrer Aufrufe wird abgelehnt.",
   "clients.approved.heading": "Freigegeben",
   "clients.approved.empty": "Keine Anwendung ist freigegeben.",
@@ -538,7 +538,7 @@ export const de: Record<keyof typeof en, string> = {
   "stop.never_service": "es ruft einen Dienst auf, den ha-airlock nie aufruft, was auch immer die Regeln sagen",
   "stop.content_refused": "die Konfiguration enthält etwas, das ha-airlock nicht schreibt",
   "stop.secret_state": "die Entität ist ein Text im Passwortmodus: ihren Zustand, das Passwort, liest keine Anwendung",
-  "stop.lock_minimum": "die Konfiguration nennt ein Schloss, eine Alarmanlage, ein Garagen-, Tür- oder Tor-Cover, ein Gasventil, eine Einstellung eines Geräts, das eines davon hat, oder einen Text im Passwortmodus",
+  "stop.lock_minimum": "die Konfiguration nennt ein Schloss, eine Alarmanlage, ein Garagen-, Tür- oder Tor-Cover, ein Gasventil, eine Einstellung oder einen Knopf eines Geräts, das eines davon hat, oder einen Text im Passwortmodus",
   "stop.unsupported": "die Entität nennt die Funktion nicht, die der Dienst braucht, Home Assistant würde ihn ablehnen",
   "stop.unknown_entity": "die Konfiguration nennt eine Entität, die Home Assistant nicht kennt",
   "stop.undo": "ein Rückgängigmachen",

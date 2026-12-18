@@ -359,7 +359,8 @@ type Target struct {
 	EntityCategory string
 	// GuardedDevice says whether a device in Devices holds an entity under
 	// the lock minimum. It is read only for an entity of the category
-	// config, which Guarded asks it for, and false for any other.
+	// config and for a button, which Guarded asks it for, and false for
+	// any other.
 	GuardedDevice bool
 	// Password says whether the entity states the text mode password: the
 	// registry's capabilities for an entity with an entry, which Core keeps
@@ -634,7 +635,10 @@ func Readable(set []Rule, c Caller, class Class) Decision {
 //
 // Two more are guarded (ADR 0033): a setting, an entity of the category
 // config, on a device that holds one of those, because a lock's relock
-// or its users' permissions are switches and selects beside it; and a
+// or its users' permissions are switches and selects beside it, and a
+// button on such a device whatever its category (ADR 0034, O1), because
+// what a press does is its integration's alone (a car's engine start
+// beside its door lock, a panel's reset); and a
 // text in password mode, whose value would stand in the approval, the
 // audit log and the journal, as a code would (ADR 0024, decision 3).
 func Guarded(t Target) bool {
@@ -658,7 +662,7 @@ func Guarded(t Target) bool {
 			return true
 		}
 	}
-	return t.EntityCategory == "config" && t.GuardedDevice
+	return (t.EntityCategory == "config" || t.Domain() == "button") && t.GuardedDevice
 }
 
 // ErrInvalid is wrapped by every error Validate returns.

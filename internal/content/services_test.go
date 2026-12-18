@@ -57,6 +57,8 @@ var toolServices = map[string]string{
 	"timer.start":                 `{"duration":"0:05:00"}`, "timer.pause": ``, "timer.cancel": ``, "timer.finish": ``,
 	"counter.set_value": `{"value":7}`,
 	"vacuum.start":      ``, "vacuum.pause": ``, "vacuum.stop": ``, "vacuum.return_to_base": ``,
+	"button.press": ``, "siren.turn_on": ``, "siren.turn_off": ``,
+	"lawn_mower.start_mowing": ``, "lawn_mower.pause": ``, "lawn_mower.dock": ``,
 	"vacuum.locate": ``, "vacuum.clean_spot": ``, "vacuum.set_fan_speed": `{"fan_speed":"max"}`,
 	"water_heater.turn_on": ``, "water_heater.turn_off": ``,
 	"water_heater.set_operation_mode": `{"operation_mode":"eco"}`,
@@ -86,7 +88,7 @@ func TestScriptCheckKnowsEveryServiceOfTheTableWithItsField(t *testing.T) {
 	t.Parallel()
 	want := slices.Sorted(slices.Values(append(slices.Collect(maps.Keys(toolServices)), "media_player.select_source", "media_player.select_sound_mode")))
 	if got := slices.Sorted(maps.Keys(content.KnownServices())); !slices.Equal(got, want) {
-		t.Errorf("the check knows %v, want the 87 services the control tools call", got)
+		t.Errorf("the check knows %v, want the 93 services the control tools call", got)
 	}
 	for service, data := range toolServices {
 		step, entity := call(service, data)
@@ -119,6 +121,8 @@ func TestScriptCheckTakesNoDataAServiceIsNotKnownWith(t *testing.T) {
 		{"an exclude on a cover", "cover.close_cover", `{"exclude":{"area_id":"kitchen"}}`, `sequence[0].data["exclude"]`},
 		{"an exclude beside a light's key", "light.turn_on", `{"brightness":10,"exclude":{"area_id":"kitchen"}}`, `sequence[0].data["exclude"]`},
 		{"a key on a switch", "switch.turn_on", `{"x":1}`, `sequence[0].data["x"]`},
+		{"a siren's tone", "siren.turn_on", `{"tone":"fire"}`, `sequence[0].data["tone"]`},
+		{"a siren's duration", "siren.turn_on", `{"duration":30}`, `sequence[0].data["duration"]`},
 		{"a light's key on turn_off", "light.turn_off", `{"brightness":10}`, `sequence[0].data["brightness"]`},
 		{"a number as a string", "input_number.set_value", `{"value":"21.5"}`, `sequence[0].data["value"]`},
 		{"a position as a string", "cover.set_cover_position", `{"position":"40"}`, `sequence[0].data["position"]`},

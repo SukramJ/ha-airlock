@@ -204,7 +204,7 @@ func waitsForTheOwner(tool *catalog.Tool) bool {
 // domain, the R2 tools what their schema asks.
 func argsFor(tool *catalog.Tool) map[string]any {
 	domain, verb, _ := strings.Cut(tool.Name, "_")
-	for _, d := range []string{"input_boolean", "input_button", "input_number", "input_text", "input_select", "input_datetime", "alarm_control_panel", "media_player", "water_heater"} {
+	for _, d := range []string{"input_boolean", "input_button", "input_number", "input_text", "input_select", "input_datetime", "alarm_control_panel", "media_player", "water_heater", "lawn_mower"} {
 		if rest, ok := strings.CutPrefix(tool.Name, d+"_"); ok {
 			domain, verb = d, rest
 		}

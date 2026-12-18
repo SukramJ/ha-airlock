@@ -8,6 +8,16 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- Pressing a button, turning a siren on and off, and starting, pausing
+  and docking a lawn mower (ADR 0034, 0.95.0-dev): six control tools,
+  decided by your rules; a script, an automation or a scene that calls
+  them is decided for each entity as the tools are. A siren's tone,
+  duration and volume are not sent, and a script that sets one is
+  refused at its key. A button on a device that holds a lock, an alarm
+  panel, a garage, door or gate cover or a gas valve is under the lock
+  minimum whatever its category: every press asks, a client of the
+  remote profile never presses it, and a script that presses it is not
+  written.
 - `media_player_select_sound_mode` (ADR 0034, 0.94.0-dev): a sound mode
   only one the player's sound mode list holds, read at every call, the
   approval bound to the list. A script, an automation or a scene that

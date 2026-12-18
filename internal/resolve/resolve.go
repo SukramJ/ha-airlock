@@ -189,11 +189,11 @@ func password(capabilities map[string]json.RawMessage) bool {
 	return isString(capabilities["mode"], "password")
 }
 
-// setting says whether an entry is a setting of a device: of the category
-// config and on one. Guarded reads for it whether the device holds an
-// entity under the lock minimum.
-func (e entry) setting() bool {
-	return deref(e.EntityCategory) == "config" && deref(e.DeviceID) != ""
+// setting says whether an entry is one Guarded asks about its device: on
+// a device, and of the category config or a button (ADR 0034, O1). Guarded
+// reads for it whether the device holds an entity under the lock minimum.
+func (e entry) setting(id string) bool {
+	return (deref(e.EntityCategory) == "config" || strings.HasPrefix(id, "button.")) && deref(e.DeviceID) != ""
 }
 
 // readGuardedDevices reads, once per decision, which devices hold an
@@ -329,7 +329,7 @@ func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (
 		}
 		r.forwarding[id] = states[id].grouped
 	}
-	if e.e.setting() {
+	if e.e.setting(id) {
 		if err := r.readGuardedDevices(ctx); err != nil {
 			return rules.Target{}, err
 		}
@@ -392,7 +392,7 @@ func (r *Registries) registered(id string, e entry, p Placement) (rules.Target, 
 			return rules.Target{}, err
 		}
 		t.Devices = chain
-		if e.setting() {
+		if e.setting(t.ID) {
 			// The devices were read where the setting was resolved; a
 			// setting resolved without them is refused, never decided as
 			// unguarded.

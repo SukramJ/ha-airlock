@@ -177,7 +177,7 @@ as `[redacted]`.
 `script_get` shows the sequence only where the check reads it and every
 entity it names is one your rules let the application read and none is
 under the lock minimum (a lock, an alarm panel, a garage, door or gate
-cover, a gas valve, a setting of a device that holds one, a text in
+cover, a gas valve, a setting or a button of a device that holds one, a text in
 password mode); otherwise the sequence is left out whole and the answer
 says `sequence_withheld`.
 Most scripts made in the editor use templates or devices and are read

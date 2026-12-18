@@ -1105,6 +1105,20 @@ func sceneDomainTools() []Tool {
 		entityService("vacuum", "clean_spot", "Make a vacuum clean the spot where it stands", phrase.CleanSpot),
 		valueService("vacuum", "set_fan_speed", "Set the fan speed of a vacuum", phrase.SetFanSpeed,
 			field{name: "fan_speed", kind: option, about: "The fan speed, as the vacuum lists it. Home Assistant passes it to the integration unchecked."}),
+		// A button, a siren and a lawn mower (ADR 0034): services with the
+		// entity alone, each refused by Core where the entity lacks its
+		// feature (components/button/services.py:11-15,
+		// components/siren/services.py:106-114,
+		// components/lawn_mower/services.py:13-25 @4bd327bcfb7). What a
+		// press does is the integration's; a button on a device that holds
+		// a guarded entity is under the lock minimum (rules.Guarded). A
+		// siren's tone, duration and volume are not sent.
+		entityService("button", "press", "Press a button", phrase.Press),
+		entityService("siren", "turn_on", "Turn a siren on", phrase.TurnOn),
+		entityService("siren", "turn_off", "Turn a siren off", phrase.TurnOff),
+		entityService("lawn_mower", "start_mowing", "Start a lawn mower mowing", phrase.StartMowing),
+		entityService("lawn_mower", "pause", "Pause a lawn mower", phrase.Pause),
+		entityService("lawn_mower", "dock", "Send a lawn mower back to its dock", phrase.ReturnToBase),
 		entityService("water_heater", "turn_on", "Turn a water heater on", phrase.TurnOn),
 		entityService("water_heater", "turn_off", "Turn a water heater off", phrase.TurnOff),
 		valueService("water_heater", "set_operation_mode", "Set the operation mode of a water heater", phrase.SetMode,

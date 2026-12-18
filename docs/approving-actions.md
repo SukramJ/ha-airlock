@@ -118,6 +118,14 @@ What can be controlled:
   Assistant's unit system (Home Assistant checks no range for a water
   heater), and `set_away_mode` with `true` or `false`;
 - `remote`: `turn_on` and `turn_off`; no command is sent;
+- `button`: `press`. What a press does is the integration's alone: a
+  button on a device that holds a lock, an alarm panel, a garage, door
+  or gate cover or a gas valve asks at least at every press and is never
+  pressed by a client of the remote profile, whatever its category
+  (ADR 0034);
+- `siren`: `turn_on` and `turn_off`; no tone, duration or volume is
+  sent;
+- `lawn_mower`: `start_mowing`, `pause` and `dock`;
 - `cover` and `valve`: open, close, stop, and set a position from 0 to
   100 (how far it is open); a cover's tilt: open, close, and set a tilt
   position from 0 to 100;
@@ -165,7 +173,8 @@ another entity, an area or a device is refused before it leaves
 ha-airlock. An entity without a registry entry (written in YAML without a
 `unique_id`) is not controlled at all. There is no tool that triggers an
 alarm or arms it in a custom mode, none that plays a media item or groups
-players, none that sends a command to a remote or a vacuum, and none
+players, none that sends a command to a remote or a vacuum, none that
+sounds a siren with a tone or for a duration, and none
 for a text in password mode. The full list is in
 `docs/tools.md`.
 

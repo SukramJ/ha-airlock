@@ -871,7 +871,7 @@ func subjectFloor(caller rules.Caller, class rules.Class, id string, t rules.Tar
 	// owner away from home does not see, for a door no one is there to
 	// watch.
 	case class == rules.Control && rules.Guarded(t):
-		return stop("remote_profile", id+" is under the lock minimum: a lock, an alarm panel, a cover that opens a garage, a door or a gate, a gas valve, a setting of a device that holds one, or a text in password mode",
+		return stop("remote_profile", id+" is under the lock minimum: a lock, an alarm panel, a cover that opens a garage, a door or a gate, a gas valve, a setting or a button of a device that holds one, or a text in password mode",
 			"what the lock minimum guards is controlled by a client of the local profile only"), true
 	}
 	return Verdict{}, false
