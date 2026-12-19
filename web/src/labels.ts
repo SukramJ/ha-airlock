@@ -107,3 +107,18 @@ export function decisionLabel(decision: string): string {
   }
   return label("label.effect.", decision) ?? label("label.decision.", decision) ?? label("stop.", decision) ?? decision;
 }
+
+// omittedBy names, in parentheses, why the items of a list were left out
+// and how many for each cause, as the record counts them (ADR 0036); a
+// cause the page does not know is shown by its name.
+export function omittedBy(r: AuditRecord): string {
+  const by = Object.entries(r.omitted_by ?? {}).sort(([a], [b]) => a.localeCompare(b));
+  if (by.length === 0) {
+    return "";
+  }
+  const parts = by.map(([cause, count]) => {
+    const key = `audit.omitted_by.${cause}`;
+    return known(key) ? t(key, { count }) : `${count} ${cause}`;
+  });
+  return ` (${parts.join(", ")})`;
+}

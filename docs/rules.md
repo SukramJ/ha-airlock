@@ -508,7 +508,10 @@ denies anything to the client, which this field does not show.
 The cells are decided by the gate's own decision for a call that names
 the entity, from the rules in force and Home Assistant's registries read
 for the request; nothing is cached. The `read` cell is the decision for
-an item of `states_get`. What a cell cannot show: a call refused for its
+an item of `states_get`; where a floor no rule opens leaves the item out,
+the cell names it instead of a bare `deny`: `secret_state` for a text in
+password mode, `presence` for what tells where someone is, for the
+remote profile (ADR 0036). What a cell cannot show: a call refused for its
 other arguments, a client over its rate limit, and the kill switch, which
 the status shows. A change of configuration that a cell shows as `ask`
 still needs your approval. Clicking an entity shows every rule that

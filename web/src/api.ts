@@ -381,6 +381,9 @@ export interface AuditRecord {
   result?: string;
   duration_ms?: number;
   omitted?: number;
+  // omitted_by counts the same items by why each was left out (ADR 0036):
+  // the rules, or a floor no rule opens. Never which.
+  omitted_by?: Record<string, number>;
   // files is what a tool of R4 listed and read of Home Assistant's
   // configuration folder: the path, and for a read the size and the
   // SHA-256 of the bytes read; never the content.
