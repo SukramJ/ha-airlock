@@ -2,10 +2,9 @@
 # Copyright (C) 2026 SukramJ.
 #
 # One static binary in an image without a shell. A release builds this file
-# for each architecture and publishes the image (.github/workflows/
-# release.yml); on the development channel the Supervisor builds it from
-# the App directory, with buildx and BUILD_VERSION
-# (supervisor/apps/build.py:216-260 @6ebc26e). Both base images are pinned
+# for each architecture, with the repository as context, and publishes the
+# image addon/config.yaml names (.github/workflows/release.yml, ADR 0039);
+# the Supervisor pulls it and builds nothing. Both base images are pinned
 # by digest, which Dependabot moves. The compiler runs on the build host
 # and cross-compiles: Go needs no emulation for another architecture.
 FROM --platform=$BUILDPLATFORM golang:1.27.5-alpine@sha256:8a75a689dd0c842764e6df05ff6d8a06fd2c2824f3668352f747bef28e6b39fa AS builder

@@ -2,9 +2,9 @@
 
 ## Supported versions
 
-The latest release on the release channel (the branch `release`) is
-supported; a fix is a new release, not a patch to an older one. Reports
-against `main`, the development channel, are welcome too.
+The latest release, the version `addon/config.yaml` names on `main`,
+is supported; a fix is a new release, not a patch to an older one.
+Reports against unreleased code on `main` are welcome too.
 
 ## Reporting a vulnerability
 

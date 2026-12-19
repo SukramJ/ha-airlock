@@ -133,9 +133,8 @@ jobs:
           go install golang.org/x/vuln/cmd/govulncheck@latest
           make vuln
 
-  # The image both channels run: the release workflow builds it on a tag,
-  # the Supervisor on the development channel. This builds it for both
-  # architectures on every change, so that a base image's bump that
+  # The image the release workflow builds on a tag. This builds it for
+  # both architectures on every change, so that a base image's bump that
   # breaks it never merges unbuilt.
   image:
     name: image
@@ -148,3 +147,30 @@ jobs:
           for platform in linux/amd64 linux/arm64; do
             docker buildx build --platform "${platform}" --build-arg BUILD_VERSION=0.0.0-ci .
           done
+
+  # What a new install reads from addon/ on main besides the image, the
+  # configuration, the AppArmor profile and the translations
+  # (supervisor/store/data.py:280, apps/app.py:1229 @6ebc26e), changes
+  # only with the version, in a release commit (ADR 0039): otherwise it
+  # would reach new installs with no release.
+  addon:
+    name: addon
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: addon/ changes only in a release commit
+        env:
+          BASE: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed="$(git diff --name-only "${BASE}" HEAD -- addon/config.yaml addon/apparmor.txt addon/translations)"
+          [ -z "${changed}" ] && exit 0
+          read_version() { sed -n 's/^version: "\(.*\)"$/\1/p'; }
+          before="$(git show "${BASE}:addon/config.yaml" 2>/dev/null | read_version)"
+          after="$(read_version < addon/config.yaml)"
+          if [ -n "${before}" ] && [ "${before}" = "${after}" ]; then
+            echo "::error::addon/ changes (${changed//$'\n'/, }) at the released version ${after}: they belong to a release commit"
+            exit 1
+          fi

@@ -8,21 +8,24 @@ at <https://github.com/SukramJ/ha-airlock/tree/main/docs>.
 
 ## Installing
 
-Add the repository with its release channel, the branch `release`:
+Add the repository under **Settings → Apps → App store → Repositories**:
 
 ```
-https://github.com/SukramJ/ha-airlock#release
+https://github.com/SukramJ/ha-airlock
 ```
 
-The address is part of the App's identity: an App added under another
-address is another App, with its own, empty data. The repository without
-`#release` is the development channel; it builds from source on your
-device and changes with every merge.
+The Supervisor finds the App in the folder `addon/` and pulls its
+released image for your device's architecture; it builds nothing. The
+address is part of the App's identity: an App added under another
+address is another App, with its own, empty data.
 
 After installing, open the sidebar page **ha-airlock**. It shows the
 rules in force, the applications that asked to connect, the calls that
 wait for you, and the audit log. On its first start the App creates its
-own Home Assistant user (`ha-airlock`), with no administrator rights.
+own Home Assistant user (`ha-airlock`), local only and in Core's
+administrators' group, which the diagnostic commands and event
+subscriptions it reads require; what reaches a client is decided by
+your rules, not by that group.
 
 ## Connecting a client
 
@@ -71,7 +74,7 @@ The last line holds the check to the release workflow, which publishes
 only a tag that `main` holds.
 
 (`ha-airlock-aarch64` on a 64-bit ARM device.) The Supervisor itself
-checks no signature, and the release channel names a version, not a
+checks no signature, and `addon/config.yaml` names a version, not a
 digest.
 
 The audit log is `/data/audit.jsonl`. `ha-airlock audit verify` checks

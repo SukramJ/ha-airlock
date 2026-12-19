@@ -1,3 +1,6 @@
-name: ha-airlock (development)
+# Home Assistant App repository descriptor: add this GitHub repository under
+# Settings -> Apps -> App store -> Repositories; the Supervisor then finds
+# the App in addon/ (ADR 0039).
+name: ha-airlock
 url: https://github.com/SukramJ/ha-airlock
-maintainer: SukramJ
+maintainer: SukramJ <me@sukramj.dev>

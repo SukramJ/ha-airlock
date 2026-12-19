@@ -1,13 +1,13 @@
-# Home Assistant App configuration, read by the Supervisor.
+# Home Assistant App configuration, read by the Supervisor from this folder
+# of the repository, which is the App's channel (ADR 0039).
 #
-# An installed App runs on the Supervisor's copy of this file
-# (supervisor/apps/app.py:589-591 at 0097bc7). An update replaces the copy
-# with the store's, and so does a rebuild at an unchanged version, but only
-# after the store was reloaded (app.py:1443-1444, apps/data.py:57-61,
-# apps/manager.py:386-387; measured 2026-12-08 for map). Raise the version
-# with every change, so that the owner's update brings it.
+# The version is the newest release's: the Supervisor pulls `image` at
+# this version for the host's architecture (supervisor/apps/model.py:984-991,
+# docker/app.py:842-845 @6ebc26e) and builds nothing. It changes only in a
+# release commit, which the tag v<version> on it publishes.
 name: ha-airlock
-version: "0.106.0-dev"
+version: "0.105.1"
+image: ghcr.io/sukramj/ha-airlock-{arch}
 # The oldest Home Assistant the App installs on (supervisor/apps/model.py:965-972
 # at c8f29b7). From 2026.8.0 a text helper states its mode in the entity
 # registry (core 1ba9b9c1a1a, "Migrate InputText entity to inherit
