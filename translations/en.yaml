@@ -1,0 +1,11 @@
+# The words the Supervisor shows beside the App's options and its port
+# (supervisor/store/data.py:51-70, apps/validate.py:614-630 @6ebc26e).
+configuration:
+  public_url:
+    name: Public URL
+    description: >-
+      The HTTPS origin under which your reverse proxy serves the MCP port,
+      for example https://airlock.example.org. Without it there is no MCP
+      access; the sidebar page works regardless.
+network:
+  8443/tcp: MCP and OAuth, plain HTTP, for your HTTPS reverse proxy only

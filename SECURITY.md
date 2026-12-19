@@ -1,7 +1,10 @@
 # Security Policy
 
-ha-airlock is in development; there is no released version to support
-yet. Reports against `main` are welcome.
+## Supported versions
+
+The latest release on the release channel (the branch `release`) is
+supported; a fix is a new release, not a patch to an older one. Reports
+against `main`, the development channel, are welcome too.
 
 ## Reporting a vulnerability
 

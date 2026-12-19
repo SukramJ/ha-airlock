@@ -5,6 +5,9 @@ on:
     branches: [main]
   pull_request:
     branches: [main]
+  # The release runs this whole gate on the tagged commit first
+  # (release.yml).
+  workflow_call:
 
 permissions:
   contents: read
@@ -129,3 +132,19 @@ jobs:
         run: |
           go install golang.org/x/vuln/cmd/govulncheck@latest
           make vuln
+
+  # The image both channels run: the release workflow builds it on a tag,
+  # the Supervisor on the development channel. This builds it for both
+  # architectures on every change, so that a base image's bump that
+  # breaks it never merges unbuilt.
+  image:
+    name: image
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: docker buildx build (amd64, arm64)
+        run: |
+          docker buildx create --use
+          for platform in linux/amd64 linux/arm64; do
+            docker buildx build --platform "${platform}" --build-arg BUILD_VERSION=0.0.0-ci .
+          done

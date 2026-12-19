@@ -1,5 +1,21 @@
 # Third-party notices
 
+## The binaries
+
+ha-airlock's two binaries are built from the Go standard library and
+runtime (BSD-3-Clause) and from the modules in `vendor/`, each with its
+licence beside it there: `golang.org/x/net`, `x/oauth2`, `x/sync`,
+`x/sys`, `x/time` (BSD-3-Clause), `github.com/gorilla/websocket`
+(BSD-2-Clause), `github.com/yosida95/uritemplate/v3` (BSD-3-Clause),
+`github.com/modelcontextprotocol/go-sdk` (MIT and Apache-2.0, as its
+licence file states), `github.com/google/jsonschema-go` (MIT),
+`github.com/segmentio/asm` (MIT No Attribution) and
+`github.com/segmentio/encoding` (MIT). The image carries every one of
+these texts in `/app/LICENSES`, written by the Dockerfile from the
+toolchain and `vendor/` at build time.
+
+## The sidebar page
+
 ha-airlock's binary embeds the sidebar page's application
 (`internal/panel/dist/app.js`), built from `web/`. The bundle contains the
 packages below and carries their licence comments at its end. Packages

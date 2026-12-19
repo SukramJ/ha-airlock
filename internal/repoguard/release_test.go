@@ -1,0 +1,52 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+package repoguard_test
+
+import (
+	"regexp"
+	"strings"
+	"testing"
+)
+
+var appVersion = regexp.MustCompile(`(?m)^version: "([^"]+)"$`)
+
+// TestAReleasedVersionHasItsChangelogSection holds a release commit to
+// its record: where config.yaml names a version without -dev, CHANGELOG.md
+// has its section, so the release channel never offers a version whose
+// changes are not written down. The release workflow refuses the tag on
+// the same ground, after the fact; this refuses the commit before it.
+func TestAReleasedVersionHasItsChangelogSection(t *testing.T) {
+	t.Parallel()
+	m := appVersion.FindStringSubmatch(readRepoFile(t, "config.yaml"))
+	if m == nil {
+		t.Fatal("config.yaml names no version")
+	}
+	if strings.Contains(m[1], "-dev") {
+		return
+	}
+	if !strings.Contains(readRepoFile(t, "CHANGELOG.md"), "\n## ["+m[1]+"]") {
+		t.Errorf("config.yaml names the release %s, and CHANGELOG.md has no section ## [%s]", m[1], m[1])
+	}
+}
+
+var (
+	ciGoVersion    = regexp.MustCompile(`(?m)^ {2}GO_VERSION: "([^"]+)"$`)
+	imageGoVersion = regexp.MustCompile(`(?m)^FROM --platform=\$BUILDPLATFORM golang:([0-9.]+)-alpine@sha256:[0-9a-f]{64} AS builder$`)
+)
+
+// TestTheImageIsBuiltWithTheGatesGo holds the image's compiler to the one
+// the gate tests with (ci.yml's GO_VERSION): a release is the code the
+// gate passed, built by the same toolchain. A base image's bump that
+// moves one moves both, or fails here.
+func TestTheImageIsBuiltWithTheGatesGo(t *testing.T) {
+	t.Parallel()
+	ci := ciGoVersion.FindStringSubmatch(readRepoFile(t, ".github/workflows/ci.yml"))
+	image := imageGoVersion.FindStringSubmatch(readRepoFile(t, "Dockerfile"))
+	if ci == nil || image == nil {
+		t.Fatalf("no Go version in ci.yml (%v) or no digest-pinned builder in the Dockerfile (%v)", ci, image)
+	}
+	if ci[1] != image[1] {
+		t.Errorf("the image builds with Go %s, the gate tests with %s", image[1], ci[1])
+	}
+}
