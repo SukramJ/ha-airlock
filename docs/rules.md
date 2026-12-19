@@ -425,8 +425,12 @@ under [What no rule opens](#what-no-rule-opens).
   saw, so it never receives a `sum`. A renamed entity keeps the cut of
   the id it left: Home Assistant moves the rows with it. Not held: a
   removal and a creation under the same registry entry while ha-airlock
-  was stopped is not seen, and a local client reads such an entity
-  whole; the cut is ha-airlock's clock when it heard or read the change,
+  was stopped, or not connected to Home Assistant's events, is not
+  seen: a client of either profile then reads the
+  predecessor's rows, a remote one those after ha-airlock first saw the
+  id. The states the successor had until ha-airlock next read the
+  registry, a few seconds after its creation, are cut with the
+  predecessor's. The cut is ha-airlock's clock when it heard or read the change,
   so a clock behind Home Assistant's, or an integration that is slow to
   take its entity's state away, can leave the removal's own row, and in
   the first five-minute row of statistics the predecessor's last value,

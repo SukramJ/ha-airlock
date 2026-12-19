@@ -8,6 +8,14 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- ADR 0036 is written, with its measurement on a test instance, and
+  `docs/rules.md` corrects a limit it measured: an entity removed and
+  created again under the same registry entry while ha-airlock was
+  stopped hands its predecessor's rows to a client of either profile
+  (a remote one those after ha-airlock first saw the id), not to a
+  local client only; the successor's states until the next read of the
+  registry are cut with the predecessor's.
+
 - The sidebar page says why an item is left out (ADR 0036, 0.101.0-dev):
   the in-force view's `read` cell names a floor no rule opens,
   `secret_state` or `presence`, instead of a bare deny, and the audit
