@@ -103,6 +103,10 @@ const (
 	// records writes without a known outcome: announced, and then closed as
 	// unknown at a start or still open (ADR 0012).
 	exitUnfinished
+	// exitNewer is "audit verify" on a log a newer ha-airlock wrote: the
+	// chain holds up to a line of a format this one does not read
+	// (ADR 0037). It is not a break; a newer ha-airlock checks it whole.
+	exitNewer
 )
 
 func main() {
@@ -193,6 +197,11 @@ func runAudit(ctx context.Context, args []string, stdout io.Writer, logger *slog
 		return exitUsage
 	}
 	summary, err := audit.VerifyFile(args[1])
+	if errors.Is(err, audit.ErrNewer) {
+		logger.ErrorContext(ctx, "audit log holds lines of a newer format: verify it with the ha-airlock that wrote it",
+			slog.Uint64("records_checked", summary.Records), slog.Any("error", err))
+		return exitNewer
+	}
 	if err != nil {
 		logger.ErrorContext(ctx, "audit log does not verify", slog.Any("error", err))
 		return exitFailed

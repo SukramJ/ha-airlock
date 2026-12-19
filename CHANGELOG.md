@@ -8,6 +8,15 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- The audit log's format only grows from the first release on (ADR 0037,
+  0.102.0-dev): the envelope, the hash, the chain and every field are
+  kept, and a later version only adds. A line may name its format in
+  `entry.v`; none does today. A line of a newer format than the server
+  reads is reported as such, never as broken: `audit verify` exits with
+  status 4, and the server does not start on such a log and says why.
+  `docs/audit-log.md` lists every field, `rules`, `facts` and `time`
+  among them.
+
 - ADR 0036 is written, with its measurement on a test instance, and
   `docs/rules.md` corrects a limit it measured: an entity removed and
   created again under the same registry entry while ha-airlock was

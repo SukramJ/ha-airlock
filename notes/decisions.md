@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | Release PR 2 | ADR 0037: the hash is checked before `v` (a changed line is broken whatever it says); a negative `v` is broken; `audit verify` on a newer log exits 4; the server does not start on it and leaves it untouched; the golden file holds one entry with every field and an announced write; the event table of `docs/audit-log.md` left for the release PR | by default (recommendation) | [release-hardening-plan §3](./release-hardening-plan.md) |
 | 2026-12-19 | release plan | H1: the audit format is frozen as it is at the first tag and only grows (new optional fields, events, decisions, `omitted_by` keys); the envelope, the hash, `seq`/`prev`/`time` and every field's name and meaning stay | owner chose | [release-hardening-plan §2](./release-hardening-plan.md) |
 | 2026-12-19 | release plan | H2: a format marker `v` that is absent for format 1; a line of a higher `v` is refused as `ErrNewer`, never as broken | by default (recommendation) | [release-hardening-plan §2](./release-hardening-plan.md) |
 | 2026-12-19 | release plan | H4: the first tag is a 0.x version (recommended was 1.0.0: the freeze is then stated by ADR 0037, not by SemVer); its number is the release commit's version without `-dev` | owner chose | [release-hardening-plan §2](./release-hardening-plan.md) |
