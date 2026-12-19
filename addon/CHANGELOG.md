@@ -5,6 +5,13 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.107.0
+
+- A rule can name several clients or both profiles at once, so one
+  rule serves, say, the local and the remote Claude. A remote client is
+  still opened to only by a rule that names it or the profile `remote`.
+  A rule set holding such a list is not read by an older version.
+
 ## 0.106.0
 
 - Add the repository itself, `https://github.com/SukramJ/ha-airlock`:

@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.107.0] - 2026-12-19
+
 ### Added
 
 - **A rule names a list of clients** (ADR 0040): `clients.client` and
