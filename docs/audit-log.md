@@ -20,10 +20,14 @@ App the file is `/data/audit.jsonl`.
   zeros.
 - `hash` is the SHA-256, in hex, of the bytes of `entry` exactly as they
   stand in the file.
+- `entry.time` is when the line was written, in UTC.
 - The other fields of `entry` describe the event: `event`, `client`,
-  `tool`, `arguments`, `decision`, `approver`, `diff`, `result`,
-  `duration_ms`, `omitted`, `omitted_by`, `files`, `rules_hash`, `phase`,
-  `intent`.
+  `tool`, `arguments`, `decision`, `rules` (the ids of the owner's rules
+  that set the effect), `approver`, `diff`, `result`, `facts` (what the
+  server read of Home Assistant for the approval's sentence, the text the
+  approval was bound to; read it as a whole, its inner form is not part
+  of the format), `duration_ms`, `omitted`, `omitted_by`, `files`,
+  `rules_hash`, `phase`, `intent`.
   Empty ones are left out.
 - `arguments` are the call's arguments as the application sent them,
   with credentials replaced by `[redacted]`: the values of keys that
@@ -209,6 +213,22 @@ An entry larger than about 4 MB encoded is refused rather than written:
 the check reads lines up to that size, and a longer one would make the
 whole log fail it.
 
+## The format only grows
+
+From the first release on, the format of a line is kept (ADR 0037): the
+envelope `{"hash","entry"}`, the hash, `seq`, `prev`, `time`, the pairing
+of an announcement and its outcome, and every field's name and meaning.
+A later version may add fields that can be left out, events, decisions
+and `omitted_by` keys; it never renames, removes or retypes one. A
+reader that ignores fields it does not know reads every later line. What
+`result` says after its first word (`ok`, `error:`, `refused:`,
+`unknown:`) is text for a person and may change.
+
+A line may carry `entry.v`, its format. Without it a line is format 1,
+which is every line written so far. A version is raised only for a line
+an older server could not check; such a server stops at that line with
+"written by a newer ha-airlock" instead of calling the log broken.
+
 ## Checking a log
 
 ```sh
@@ -223,10 +243,14 @@ open — prints `chain holds: N
 records, head H; writes without a known outcome: closed as unknown …;
 still open …` with their sequence numbers and exits with status 3. On a
 running server an announcement may still be open because its write is
-under way. A wrong invocation exits with status 2.
+under way. A log that holds a line of a newer format than this server
+reads prints which line and exits with status 4; the lines before it
+were checked, and the ha-airlock that wrote it checks the rest. A wrong
+invocation exits with status 2.
 
 The server runs the same check when it opens the log and refuses to append
-to a log that fails it.
+to a log that fails it, or that a newer ha-airlock wrote: it does not
+start and says so.
 
 When a write or a sync of the log fails while the server runs, the
 server no longer knows whether the line reached the file. It then takes

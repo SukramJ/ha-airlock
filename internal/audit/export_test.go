@@ -6,6 +6,7 @@ package audit
 import (
 	"errors"
 	"os"
+	"time"
 )
 
 // errInjected is the failure the stand-in files below report.
@@ -63,4 +64,10 @@ func TearNextWrite(l *Log) {
 // WithLock has Open take the lock with lock instead of the platform's.
 func WithLock(lock func(*os.File) error) Option {
 	return func(l *Log) { l.lock = lock }
+}
+
+// WithClock gives the log a clock of the test's own, so that a line's
+// bytes are the same in every run.
+func WithClock(now func() time.Time) Option {
+	return func(l *Log) { l.now = now }
 }

@@ -227,6 +227,11 @@ func runServe(ctx context.Context, env environment, logger *slog.Logger) int {
 			slog.Any("error", err))
 		return exitFailed
 	}
+	if errors.Is(err, audit.ErrNewer) {
+		logger.ErrorContext(ctx, "cannot start: the audit log was written by a newer ha-airlock; install that version again, "+
+			"or move the log aside to start a new one", slog.Any("error", err))
+		return exitFailed
+	}
 	if err != nil {
 		logger.ErrorContext(ctx, "cannot start", slog.Any("error", err))
 		return exitFailed

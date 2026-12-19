@@ -58,6 +58,23 @@ var ErrTooLarge = errors.New("audit entry is too large")
 // not hold.
 var ErrBroken = errors.New("audit log is broken")
 
+// Format is the version of the line format this server writes and reads
+// (ADR 0037). The format only grows: a later version adds optional
+// fields, events, decisions and omitted_by keys, and never renames,
+// removes or retypes a field, nor changes the envelope, the hash or the
+// chain. A line without "v" is format 1, which is every line written so
+// far; this server writes none. A version is raised only for a line an
+// older server could not check, such as a phase its pairing does not
+// know, so that the older server says the log is newer instead of broken.
+const Format = 1
+
+// ErrNewer reports a log holding a line of a format above Format: it was
+// written by a newer ha-airlock. It is never wrapped around ErrBroken,
+// because the chain up to that line holds and the line's hash matches.
+// Open refuses such a log as it refuses a broken one: appending to it
+// would put lines of an older format after a newer one.
+var ErrNewer = errors.New("audit log was written by a newer ha-airlock")
+
 // ErrInUse reports a log that another process holds open for appending.
 // One process appends to a log: the number and the hash of the last line
 // are kept in memory, and a second writer would write the same number
@@ -159,6 +176,8 @@ type FileAccess struct {
 
 // stored is an Entry as it stands in the file.
 type stored struct {
+	// V is the line's format; zero, and left out, for format 1.
+	V    int       `json:"v,omitempty"`
 	Seq  uint64    `json:"seq"`
 	Prev string    `json:"prev"`
 	Time time.Time `json:"time"`
@@ -455,6 +474,9 @@ func walk(r io.Reader, visit func(Record) error) (Summary, error) {
 			return summary, fmt.Errorf("%w: line %d: %w", ErrBroken, number, err)
 		}
 		record, err := checkLine(raw, number, summary.Head)
+		if errors.Is(err, ErrNewer) {
+			return summary, fmt.Errorf("line %d: %w", number, err)
+		}
 		if err != nil {
 			return summary, fmt.Errorf("%w: line %d: %w", ErrBroken, number, err)
 		}
@@ -952,6 +974,15 @@ func checkLine(raw []byte, number uint64, prev string) (Record, error) {
 	var s stored
 	if err := json.Unmarshal(l.Entry, &s); err != nil {
 		return Record{}, fmt.Errorf("entry is not valid: %w", err)
+	}
+	// The envelope and the hash are the same in every format, so the
+	// version is read only of a line whose hash holds: a changed line is
+	// broken whatever its "v" says.
+	switch {
+	case s.V > Format:
+		return Record{}, fmt.Errorf("%w: format %d, this server reads up to %d", ErrNewer, s.V, Format)
+	case s.V < 0:
+		return Record{}, fmt.Errorf("format %d is not a version", s.V)
 	}
 	if s.Seq != number {
 		return Record{}, fmt.Errorf("sequence number is %d", s.Seq)
