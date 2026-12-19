@@ -46,7 +46,10 @@ What the App's container is given, whatever the rules allow a client:
   ([`docs/files.md`](./docs/files.md)). The App's AppArmor profile
   keeps the server's process itself out of every name containing
   "secret" and out of `.storage/`; only a small helper may read a
-  `secrets.yaml`, to see whether it includes other files.
+  `secrets.yaml`, to see whether it includes other files. The profile
+  is an allow-list: the server writes only its data folder, executes
+  only that helper and holds no capability but reading past a file's
+  mode; the sidebar page shows whether it is in force (ADR 0038).
 - **Its own configuration folder, read-only**, and its own data folder,
   where the audit log, the rules, the journal of changes and its Core
   credential are kept.

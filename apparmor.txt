@@ -1,59 +1,66 @@
 # SPDX-License-Identifier: Apache-2.0
 # Copyright (C) 2026 SukramJ.
 #
-# The App's AppArmor profile (ADR 0020, decision 4). The Supervisor loads
-# it in place of Docker's default and names it after the App's slug
-# (supervisor/apps/app.py:1485-1517, utils/apparmor.py:57-73 @0097bc7);
-# only the one top-level profile line is renamed, so no rule names the
-# profile literally.
+# The App's AppArmor profile (ADR 0020, decision 4; ADR 0038). The
+# Supervisor loads it in place of Docker's default and names it after the
+# App's slug (supervisor/apps/app.py:1506-1541, utils/apparmor.py:57-85
+# @6ebc26e); only the one top-level profile line is renamed, so no rule
+# names the profile literally.
 #
-# The rules up to the floor are Docker's default profile
-# (github.com/moby/profiles apparmor/template.go): the App is confined no
-# less than without this file. Below them the floor of internal/hafiles is
-# held a second time, under the process, where a path bug in the server
-# cannot cross it. Measured on Home Assistant OS 19.0.dev: the file rules
-# hold; the network rules are not enforced by that kernel.
+# An allow-list (ADR 0038): the process is given what it was measured to
+# need, and nothing else. The Supervisor starts every App without seccomp
+# and with Docker's default capabilities (docker/interface.py:203-207,
+# docker/app.py:392-424 @6ebc26e), so this profile is the confinement
+# below the container's namespaces: one capability, writes only in
+# /data, one program executed, in its own profile. Measured on Home Assistant
+# OS 19.0.dev: file and capability rules hold; network rules are not
+# enforced by that kernel and are written for one that does.
 
 #include <tunables/global>
 
 profile ha_airlock flags=(attach_disconnected,mediate_deleted) {
   #include <abstractions/base>
 
-  network,
-  deny network ax25,
-  deny network ipx,
-  deny network appletalk,
-  deny network netrom,
-  deny network rose,
-  deny network econet,
-  deny network atmsvc,
-  deny network irda,
-  deny network wanpipe,
-  deny network isdn,
-  deny network caif,
-  deny network alg,
-  deny network vsock,
-  capability,
-  file,
-  umount,
+  # Core, the Supervisor and an OAuth client's metadata over TCP; DNS
+  # over UDP; the Supervisor's socket where it names one.
+  network inet stream,
+  network inet6 stream,
+  network inet dgram,
+  network inet6 dgram,
+  network unix stream,
 
-  deny @{PROC}/* w,
-  deny @{PROC}/{[^1-9/],[^1-9/][^0-9/],[^1-9s/][^0-9y/][^0-9s/],[^1-9/][^0-9/][^0-9/][^0-9/]*}/** w,
-  deny @{PROC}/sys/[^k]** w,
-  deny @{PROC}/sys/kernel/{?,??,[^s][^h][^m]**} w,
-  deny @{PROC}/sysrq-trigger rwklx,
-  deny @{PROC}/kcore rwklx,
+  # The binary itself, and what the Go runtime and its resolver read.
+  /app/ha-airlock mr,
+  /etc/hosts r,
+  /etc/resolv.conf r,
+  /etc/nsswitch.conf r,
+  /etc/localtime r,
+  /usr/share/zoneinfo/{,**} r,
+  /etc/ssl/{,**} r,
+  @{PROC}/sys/net/core/somaxconn r,
+  /sys/kernel/mm/transparent_hugepage/hpage_pmd_size r,
+  @{PROC}/@{pid}/{cgroup,mountinfo} r,
+  @{PROC}/@{pid}/attr/{,apparmor/}current r,
+  /sys/fs/cgroup/{,**} r,
 
-  deny mount,
+  # The App's data folder is the one place written: the audit log, its
+  # lock, the journal, the rules and every other file of the server.
+  /data/ r,
+  /data/** rwk,
 
-  deny /sys/[^f]*/** wklx,
-  deny /sys/f[^s]*/** wklx,
-  deny /sys/fs/[^c]*/** wklx,
-  deny /sys/fs/c[^g]*/** wklx,
-  deny /sys/fs/cg[^r]*/** wklx,
-  deny /sys/firmware/** rwklx,
-  deny /sys/devices/virtual/powercap/** rwklx,
-  deny /sys/kernel/security/** rwklx,
+  # The App's own configuration folder and Home Assistant's, read-only.
+  # The server reads them as root past a file's mode, as it did under
+  # Docker's default, whose set holds dac_override and not
+  # dac_read_search; the path rules keep its writes to /data, so a mode
+  # is passed only where the profile already lets it go.
+  capability dac_override,
+  /config/{,**} r,
+  /homeassistant/{,**} r,
+
+  # The Supervisor's socket folders, the two it mounts
+  # (supervisor/docker/app.py:467-487 @6ebc26e): a connect writes the
+  # socket.
+  /run/supervisor/{api,core}/{,**} rw,
 
   signal (receive) peer=unconfined,
   signal (receive) peer=runc,
@@ -61,6 +68,13 @@ profile ha_airlock flags=(attach_disconnected,mediate_deleted) {
   signal (send,receive) peer=@{profile_name},
   signal (send) peer=@{profile_name}//secrets_scan,
   ptrace (trace,tracedby,read,readby) peer=@{profile_name},
+
+  deny mount,
+  deny umount,
+  deny @{PROC}/sysrq-trigger rwklx,
+  deny @{PROC}/kcore rwklx,
+  deny /sys/firmware/** rwklx,
+  deny /sys/kernel/security/** rwklx,
 
   # The floor: Home Assistant's configuration folder is never written, no
   # name containing "secret" and nothing under .storage is opened, at any

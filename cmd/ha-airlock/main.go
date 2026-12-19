@@ -97,6 +97,9 @@ type environment struct {
 	// label: confinement.Files in every server main starts; none reads
 	// as unknown.
 	confinementFiles []string
+	// statusFile is where the kernel states the process's capabilities:
+	// confinement.StatusFile in the binary main starts.
+	statusFile string
 	// probePlaces are where "probe confinement" makes its attempts:
 	// confinement.AppPlaces in the binary main starts.
 	probePlaces confinement.Places
@@ -141,6 +144,7 @@ func main() {
 
 		confinementFiles: confinement.Files,
 		probePlaces:      confinement.AppPlaces,
+		statusFile:       confinement.StatusFile,
 	}
 	code := run(ctx, os.Args[1:], env, os.Stdout)
 	stop()
@@ -214,7 +218,16 @@ func runConfinementProbe(ctx context.Context, env environment, stdout io.Writer)
 		return exitFailed
 	}
 	encoder := json.NewEncoder(stdout)
-	if err := encoder.Encode(confinement.Read(env.confinementFiles)); err != nil {
+	// The App's slug names its profile; without the Supervisor the label
+	// is printed, never called enforced.
+	slug := ""
+	if env.supervisorAPI.Reachable() {
+		slug, _ = supervisor.AppSlug(ctx, env.supervisorAPI)
+	}
+	if err := encoder.Encode(confinement.Read(env.confinementFiles, slug)); err != nil {
+		return exitFailed
+	}
+	if err := encoder.Encode(map[string]string{"capabilities_effective": confinement.Effective(env.statusFile)}); err != nil {
 		return exitFailed
 	}
 	for _, a := range confinement.Try(env.probePlaces) {

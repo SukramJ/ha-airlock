@@ -23,7 +23,9 @@ floor below, in code. Under it, the App's AppArmor profile
 The search for a `secrets.yaml` that includes other files runs in a
 helper, `/app/ha-airlock-secrets`, the only program the profile lets read
 a file named `secrets.yaml`; it answers the server with one word. Where
-AppArmor is turned off for the App, the floor in code stands alone.
+AppArmor is turned off for the App, the floor in code stands alone, and
+the sidebar page says so: it shows the label the kernel confines the
+server to, and warns when the profile is not in enforce mode (ADR 0038).
 
 ## The tools
 

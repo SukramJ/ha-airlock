@@ -202,10 +202,10 @@ func publicHost(publicURL string) (string, error) {
 }
 
 // readConfinement reads the process's AppArmor label, logs it, and returns
-// a notice when the profile is not in enforce mode or no label could be
-// read (ADR 0038).
-func readConfinement(ctx context.Context, env environment, logger *slog.Logger) (confinement.State, []panel.Notice) {
-	confined := confinement.Read(env.confinementFiles)
+// a notice unless it is the App's own profile, named after slug, in
+// enforce mode (ADR 0038).
+func readConfinement(ctx context.Context, env environment, slug string, logger *slog.Logger) (confinement.State, []panel.Notice) {
+	confined := confinement.Read(env.confinementFiles, slug)
 	logger.InfoContext(ctx, "confinement read", slog.String("label", confined.Label), slog.Bool("enforced", confined.Enforced))
 	if confined.Enforced {
 		return confined, nil
@@ -460,17 +460,18 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	}
 	logger.InfoContext(ctx, "home assistant user is ready", slog.String("user_id", cred.UserID), slog.Bool("created", created))
 
-	notices := policyFiles(env.configDir, env.dataDir)
-	confined, unconfined := readConfinement(ctx, env, logger)
-	notices = append(notices, unconfined...)
-	for _, notice := range notices {
-		logger.WarnContext(ctx, notice.English())
-	}
 	// Without the App's slug its own entities cannot be told apart; the
 	// gate then controls and configures nothing, and the server runs on.
+	// Nor can its profile be told from another, so the page warns.
 	slug, err := supervisor.AppSlug(ctx, env.supervisorAPI)
 	if err != nil {
 		logger.ErrorContext(ctx, "no entity is controlled or configured: the App's own cannot be told apart", slog.Any("reason", err))
+	}
+	notices := policyFiles(env.configDir, env.dataDir)
+	confined, unconfined := readConfinement(ctx, env, slug, logger)
+	notices = append(notices, unconfined...)
+	for _, notice := range notices {
+		logger.WarnContext(ctx, notice.English())
 	}
 	st, err := openState(ctx, env, auditLog, logger)
 	if err != nil {

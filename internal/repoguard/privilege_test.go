@@ -5,6 +5,7 @@ package repoguard_test
 
 import (
 	"regexp"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -21,13 +22,26 @@ var granting = []string{
 	"devices", "udev", "privileged", "apparmor", "full_access",
 	"audio", "video", "gpio", "usb", "uart", "devicetree", "kernel_modules",
 	"realtime", "stdin", "docker_api", "auth_api", "hassio_role", "journald",
+	"tmpfs", "services", "environment",
 }
 
-var topLevelKey = regexp.MustCompile(`^([a-z_]+):`)
+// known are the keys config.yaml may set: each is read and judged here,
+// as none of granting is among them. A key beside them, quoted or not,
+// fails until it is added with a reason (ADR 0038).
+var known = []string{
+	"name", "version", "homeassistant", "slug", "description", "url", "arch",
+	"hassio_api", "homeassistant_api", "init", "ingress", "ingress_port",
+	"panel_title", "panel_icon", "map", "ports", "ports_description",
+	"options", "schema", "image",
+}
+
+// topLevelKey matches a key at the start of a line, quoted or not.
+var topLevelKey = regexp.MustCompile(`^["']?([^\s"':#]+)["']?\s*:`)
 
 // TestTheAppAsksTheSupervisorForNoPrivilege holds config.yaml to what the
 // App needs: none of the keys that widen its container or its role
-// stands there, so each is at the Supervisor's default (ADR 0038). The
+// stands there, so each is at the Supervisor's default, and no key it does
+// not know stands there either (ADR 0038). The
 // App's maps are held read-only by
 // TestTheAppMapsHomeAssistantsConfigurationReadOnly.
 func TestTheAppAsksTheSupervisorForNoPrivilege(t *testing.T) {
@@ -37,10 +51,11 @@ func TestTheAppAsksTheSupervisorForNoPrivilege(t *testing.T) {
 		if m == nil {
 			continue
 		}
-		for _, key := range granting {
-			if m[1] == key {
-				t.Errorf("config.yaml sets %q: %s", key, strings.TrimSpace(line))
-			}
+		switch {
+		case slices.Contains(granting, m[1]):
+			t.Errorf("config.yaml sets %q: %s", m[1], strings.TrimSpace(line))
+		case !slices.Contains(known, m[1]):
+			t.Errorf("config.yaml sets %q, a key this guard does not know: %s", m[1], strings.TrimSpace(line))
 		}
 	}
 }

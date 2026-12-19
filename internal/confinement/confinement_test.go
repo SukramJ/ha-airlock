@@ -20,24 +20,36 @@ func labelFile(t *testing.T, text string) string {
 	return name
 }
 
-// Only a profile in enforce mode is enforced; an unreadable label, an
-// unconfined process and a profile in complain mode are not.
+// Only the App's own profile in enforce mode is enforced; another profile
+// in enforce mode (Docker's default, where the host refused the App's),
+// an unreadable label, an unconfined process, a profile in complain mode
+// and a process that does not know its profile's name are not.
 func TestOnlyAProfileInEnforceModeIsEnforced(t *testing.T) {
 	t.Parallel()
 	missing := filepath.Join(t.TempDir(), "missing")
 	for _, c := range []struct {
-		name  string
-		files []string
-		want  confinement.State
+		name    string
+		files   []string
+		profile string
+		want    confinement.State
 	}{
-		{"enforce", []string{labelFile(t, "ha_airlock (enforce)\n")}, confinement.State{Label: "ha_airlock (enforce)", Enforced: true}},
-		{"complain", []string{labelFile(t, "ha_airlock (complain)\n")}, confinement.State{Label: "ha_airlock (complain)"}},
-		{"unconfined", []string{labelFile(t, "unconfined\x00")}, confinement.State{Label: "unconfined"}},
-		{"the second file", []string{missing, labelFile(t, "ha_airlock (enforce)")}, confinement.State{Label: "ha_airlock (enforce)", Enforced: true}},
-		{"an empty file, then none", []string{labelFile(t, ""), missing}, confinement.State{}},
-		{"no file", nil, confinement.State{}},
+		{"docker's default", []string{labelFile(t, "docker-default (enforce)\n")}, "", confinement.State{Label: "docker-default (enforce)"}},
+		{"no name known", []string{labelFile(t, "ha_airlock (enforce)\n")}, "-", confinement.State{Label: "ha_airlock (enforce)"}},
+		{"enforce", []string{labelFile(t, "ha_airlock (enforce)\n")}, "", confinement.State{Label: "ha_airlock (enforce)", Enforced: true}},
+		{"complain", []string{labelFile(t, "ha_airlock (complain)\n")}, "", confinement.State{Label: "ha_airlock (complain)"}},
+		{"unconfined", []string{labelFile(t, "unconfined\x00")}, "", confinement.State{Label: "unconfined"}},
+		{"the second file", []string{missing, labelFile(t, "ha_airlock (enforce)")}, "", confinement.State{Label: "ha_airlock (enforce)", Enforced: true}},
+		{"an empty file, then none", []string{labelFile(t, ""), missing}, "", confinement.State{}},
+		{"no file", nil, "", confinement.State{}},
 	} {
-		if got := confinement.Read(c.files); got != c.want {
+		profile := c.profile
+		switch profile {
+		case "":
+			profile = "ha_airlock"
+		case "-":
+			profile = ""
+		}
+		if got := confinement.Read(c.files, profile); got != c.want {
 			t.Errorf("%s: %+v, want %+v", c.name, got, c.want)
 		}
 	}
