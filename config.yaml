@@ -7,7 +7,7 @@
 # apps/manager.py:386-387; measured 2026-12-08 for map). Raise the version
 # with every change, so that the owner's update brings it.
 name: ha-airlock
-version: "0.105.0-dev"
+version: "0.105.0"
 # The oldest Home Assistant the App installs on (supervisor/apps/model.py:965-972
 # at c8f29b7). From 2026.8.0 a text helper states its mode in the entity
 # registry (core 1ba9b9c1a1a, "Migrate InputText entity to inherit

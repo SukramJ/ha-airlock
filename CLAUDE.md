@@ -355,6 +355,16 @@ under `docs/` describes updates the page in the same pull request.
   reloaded; the Supervisor rebuilds from its store copy, which only a
   reload refreshes (`supervisor/apps/app.py:1443-1444` at `0097bc7`;
   measured 2026-12-08). Reviewed.
+- **A release** (ADR 0037, 0038; `notes/release-hardening-plan.md`) is
+  one commit on `main` that drops `-dev` from `config.yaml` and turns
+  `[Unreleased]` into the version's section, then the tag
+  `v<version>` on it, then a commit that raises `main` to the next
+  minor `-dev`. The tag runs `.github/workflows/release.yml`: the gate,
+  an attested image per architecture, and the branch `release`, the
+  channel users install from, which only that workflow writes. From the
+  first release on, the audit log's format only grows (ADR 0037).
+  Guards: `TestAReleasedVersionHasItsChangelogSection`,
+  `TestTheReleasedFormatVerifiesAndEncodesAsItDid`.
 - Never push `--force` to `main`.
 - **Push, pull request and tag are the session's own calls.** An
   implementing agent works locally and reports; the owner's session reads

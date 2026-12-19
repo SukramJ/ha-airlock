@@ -471,3 +471,7 @@ with its control is in the record named, the summary is in
 5. The **remote profile** opened up for use from outside the home, last.
    Built: one listener and its authorization server (ADR 0004), closed in
    code and opened by rules that name it (ADR 0023).
+6. **The first release**, 0.105.0 (2026-12-19): the audit log's format
+   frozen to grow only (ADR 0037), the process confined by an AppArmor
+   allow-list it shows on its page (ADR 0038), an attested image per
+   architecture on the release channel.

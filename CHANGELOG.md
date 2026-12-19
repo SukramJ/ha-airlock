@@ -6,6 +6,12 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.105.0] - 2026-12-19
+
+The first release. From it on the audit log's format only grows
+(ADR 0037), and the App is published as an attested image on the
+release channel, `https://github.com/SukramJ/ha-airlock#release`.
+
 ### Changed
 
 - Releases are published (0.105.0-dev): a tag `v<version>` runs the
