@@ -148,7 +148,10 @@ jobs:
           else
             git checkout -q --orphan release
           fi
-          git rm -rq --ignore-unmatch . >/dev/null
+          # An orphan branch starts with main's files staged: -f removes them,
+          # and clean what the checkout left untracked.
+          git rm -rfq --ignore-unmatch . >/dev/null
+          git clean -fdxq
           cp -R "$out/." .
           git add -A
           git commit -q -m "release: ${GITHUB_REF_NAME}"
