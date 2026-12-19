@@ -35,6 +35,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/hafiles"
+	"github.com/SukramJ/ha-airlock/internal/lineage"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
@@ -142,6 +143,15 @@ type Config struct {
 	// Files is Home Assistant's configuration folder (ADR 0020). Nil
 	// means it is not mounted: every tool of R4 refuses.
 	Files Folder
+	// Lineage says from when each entity id's recorded rows are its
+	// holder's own (ADR 0036). Nil refuses every read of the recorder.
+	Lineage Lineage
+}
+
+// Lineage is the record of each entity id's first observation and last
+// removal, as internal/lineage keeps it.
+type Lineage interface {
+	Cut(id string) lineage.Cut
 }
 
 // callsPerMinute is how many tool calls a client of a profile may make per
@@ -184,6 +194,7 @@ type Gate struct {
 	rules   Rules
 	now     func() time.Time
 	files   Folder
+	lineage Lineage
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
@@ -234,7 +245,7 @@ func New(cfg Config) *Gate {
 	}
 	return &Gate{
 		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: cfg.Core, tools: byName, timeout: cfg.Timeout,
-		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: now, files: files, buckets: map[string]*bucket{},
+		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, buckets: map[string]*bucket{},
 		admin: make(chan struct{}, 1),
 	}
 }
@@ -410,6 +421,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		stage = reads
 	}
 	conn := confine(g.core, tool, forward, stage, g.app, c.verdict.named...)
+	conn.cuts = c.verdict.cuts
 	result, err := tool.Handler(runCtx, conn, args)
 	conn.end()
 	if v := conn.violation(); v != nil {
@@ -650,6 +662,10 @@ type Verdict struct {
 	// call would set is the secret, kept out of the audit log whatever
 	// the verdict (ADR 0033).
 	secret bool
+	// cuts holds, for a read of the recorder, the time from which each
+	// named entity's rows are its holder's own; an id without a cut is
+	// read whole. Nil for every other call (ADR 0036).
+	cuts map[string]time.Time
 }
 
 // refused notes the verdict in the audit entry and reports whether the
@@ -738,11 +754,53 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 				"ha-airlock does not read the history of an entity that Home Assistant's entity registry does not hold")
 			v.secret = secret
 		}
+		if s.Recorded && v.Effect != rules.Deny {
+			if g.lineage == nil {
+				return stop("lineage_unknown", "no record of removed entities is kept, so a removed entity's rows cannot be told apart",
+					"ha-airlock cannot tell a removed entity's history from this one's, so it reads none")
+			}
+			v.cuts = g.cutsOf(caller, ids)
+		}
 		return v
 	default:
 		return undeclared
 	}
 	return judged(rules.Decide(set, caller, tool.Class, targets), nil)
+}
+
+// cutsOf is, for each id a read of the recorder names, the time from which
+// its rows are handed out (ADR 0036): the last time ha-airlock saw the
+// entity holding it change, and the time a record that could not be read
+// was begun anew. A client of any profile but local reads, besides, only
+// from when ha-airlock first saw the id, and nothing of an id it never saw:
+// a predecessor removed before that cannot be told apart (the owner's
+// decision R2). A local client reads an id never seen from the loss only.
+func (g *Gate) cutsOf(caller rules.Caller, ids []string) map[string]time.Time {
+	now := g.now()
+	cuts := make(map[string]time.Time, len(ids))
+	for _, id := range ids {
+		c := g.lineage.Cut(id)
+		at := latestOf(c.Removed, c.Lost)
+		if caller.Profile != rules.ProfileLocal {
+			if c.Known {
+				at = latestOf(at, c.FirstObserved)
+			} else {
+				at = now
+			}
+		}
+		if !at.IsZero() {
+			cuts[id] = at
+		}
+	}
+	return cuts
+}
+
+// latestOf is the later of two times.
+func latestOf(a, b time.Time) time.Time {
+	if b.After(a) {
+		return b
+	}
+	return a
 }
 
 // placeNamed places a named subject where it is and, for a call that moves

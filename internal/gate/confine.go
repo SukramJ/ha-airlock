@@ -14,6 +14,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
@@ -66,6 +67,12 @@ type confined struct {
 	// own is the slug of ha-airlock's own App, empty where it is not
 	// known; no App service names it, nor "self" (ADR 0019, decision 6).
 	own string
+	// recorded is set for a tool that reads the recorder: its every
+	// command passes its answer through the endpoint's cutter with cuts,
+	// and without a cutter, or without cuts decided, it is refused (ADR
+	// 0036).
+	recorded bool
+	cuts     map[string]time.Time
 
 	mu    sync.Mutex
 	first *UndeclaredError
@@ -92,7 +99,7 @@ const (
 func confine(core catalog.Core, tool *catalog.Tool, undo, planning bool, own string, targets ...string) *confined {
 	return &confined{
 		core: core, tool: tool.Name, tier: tool.Tier, endpoints: tool.Endpoints, undo: undo, planning: planning,
-		own: own, targets: targets,
+		own: own, targets: targets, recorded: tool.Subjects.Recorded,
 	}
 }
 
@@ -131,8 +138,18 @@ func (c *confined) Call(ctx context.Context, command string, params, out any) er
 	if command == "call_service" {
 		request += " (" + domain + "." + service + ")"
 	}
-	if !c.admits(func(e catalog.Endpoint) bool { return e.AdmitsCommand(command, domain, service) }) {
+	var cut catalog.Cutter
+	if !c.admits(func(e catalog.Endpoint) bool {
+		if !e.AdmitsCommand(command, domain, service) {
+			return false
+		}
+		cut = e.Cut()
+		return true
+	}) {
 		return c.refuse(request)
+	}
+	if c.recorded && (cut == nil || c.cuts == nil) {
+		return c.refuse(request + " (a read of the recorder without its cut)")
 	}
 	if command == "call_service" {
 		// Core lowers the domain and the service it calls (core.py:2961-2964
@@ -161,6 +178,9 @@ func (c *confined) Call(ctx context.Context, command string, params, out any) er
 	if err := c.open(request, read); err != nil {
 		return err
 	}
+	if c.recorded {
+		return c.cutCall(ctx, command, sent, out, cut)
+	}
 	var err error
 	if sent == nil {
 		err = c.core.Call(ctx, command, nil, out)
@@ -169,6 +189,26 @@ func (c *confined) Call(ctx context.Context, command string, params, out any) er
 	}
 	c.answered(read, err)
 	return err
+}
+
+// cutCall sends a read of the recorder and hands the tool only what the
+// cut leaves of the answer: the tool never sees a removed predecessor's
+// rows (ADR 0036).
+func (c *confined) cutCall(ctx context.Context, command string, sent json.RawMessage, out any, cut catalog.Cutter) error { //nolint:revive // command-specific JSON: any is the encoding/json contract
+	var answer json.RawMessage
+	err := c.core.Call(ctx, command, sent, &answer)
+	c.answered(true, err)
+	if err != nil {
+		return err
+	}
+	kept, err := cut(answer, sent, c.cuts)
+	if err != nil {
+		return fmt.Errorf("%s: %w", command, err)
+	}
+	if err := json.Unmarshal(kept, out); err != nil {
+		return fmt.Errorf("decode %s: %w", command, err)
+	}
+	return nil
 }
 
 // Do passes a declared REST request on and refuses every other.

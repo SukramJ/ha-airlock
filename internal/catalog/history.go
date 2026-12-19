@@ -51,7 +51,9 @@ func historyRead() Tool {
 		Title: "Read entity history",
 		Description: "Returns the states up to 20 named entities had over a period of at most 7 days, oldest first, " +
 			"with the time of each change. At most 2000 states in all; where there are more, the oldest are left " +
-			"out and truncated is true.",
+			"out and truncated is true. Where an earlier entity held the same id and was removed, only the states " +
+			"after ha-airlock saw it change are returned, without the state at the start of the period; a client " +
+			"of the remote profile reads only from when ha-airlock first saw the entity.",
 		Tier:  R0,
 		Class: rules.Read,
 		Subjects: Subjects{
@@ -64,7 +66,7 @@ func historyRead() Tool {
 				return h.ids, nil
 			},
 		},
-		Endpoints: []Endpoint{Command("history/history_during_period")},
+		Endpoints: []Endpoint{Command("history/history_during_period").withCut(cutHistoryKind)},
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {
@@ -375,7 +377,10 @@ func statisticsRead() Tool {
 		Description: "Returns the long-term statistics of up to 20 named entities over a period, a row per " +
 			"5 minutes, hour, day, week or month: mean, min, max, sum, state, change and last reset. The period " +
 			"is at most 7 days of 5-minute rows, 2000 hours or 2000 days. At most 2000 rows in all; where there " +
-			"are more, the oldest are left out and truncated is true.",
+			"are more, the oldest are left out and truncated is true. Where an earlier entity held the same id and " +
+			"was removed, only the rows that start after ha-airlock saw it change are returned, with no sum and no " +
+			"change in the first; a client of the remote profile reads only from when ha-airlock first saw the " +
+			"entity, the same way.",
 		Tier:  R0,
 		Class: rules.Read,
 		Subjects: Subjects{
@@ -388,7 +393,7 @@ func statisticsRead() Tool {
 				return s.ids, nil
 			},
 		},
-		Endpoints: []Endpoint{Command("recorder/statistics_during_period")},
+		Endpoints: []Endpoint{Command("recorder/statistics_during_period").withCut(cutStatisticsKind)},
 		InputSchema: json.RawMessage(`{
   "type": "object",
   "properties": {

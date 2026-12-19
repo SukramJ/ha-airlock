@@ -409,12 +409,32 @@ under [What no rule opens](#what-no-rule-opens).
   area would still match it. Where the rules refuse anyway, the refusal
   is theirs. `statistics_list` leaves such statistics out, and external
   statistics (an id such as `domain:name`), which no rule can select.
-  Not held: an entity that is registered now answers with every row the
-  recorder keeps under its id, also those of an earlier entity that had
-  the same id and was removed. The registry entry gives no sign that
-  tells the two apart: a helper deleted and created again under the
-  same name gets, within 30 days, its old registry entry back, with the
-  old time of creation (ADR 0023, Open).
+  An entity that is registered now is read from the last time
+  ha-airlock saw the entity holding its id change (ADR 0036): removed
+  (as Home Assistant's event says, or as a read of the registry finds
+  it gone), registered under another entry, or registered where it had
+  none. The recorder keeps a removed entity's rows under its id, and the
+  registry entry gives no sign that tells the two apart: a helper deleted
+  and created again under the same name gets, within 30 days, its old
+  registry entry back, with the old time of creation. From that time a
+  history holds no state before it and no state at the start of the
+  period; statistics hold the rows that start at or after it, with no
+  `sum` (a sensor's sum goes on from its predecessor's) and no `change`
+  in the first row. A client of the remote profile reads every entity
+  only from when ha-airlock first saw it, and nothing of one it never
+  saw, so it never receives a `sum`. A renamed entity keeps the cut of
+  the id it left: Home Assistant moves the rows with it. Not held: a
+  removal and a creation under the same registry entry while ha-airlock
+  was stopped is not seen, and a local client reads such an entity
+  whole; the cut is ha-airlock's clock when it heard or read the change,
+  so a clock behind Home Assistant's, or an integration that is slow to
+  take its entity's state away, can leave the removal's own row, and in
+  the first five-minute row of statistics the predecessor's last value,
+  after the cut. The record is
+  `entity-lineage.json` in the App's data directory; one that could not
+  be read is set aside, and every entity is then read only from the time
+  it was begun anew. Without it no history or statistics are read
+  (`lineage_unknown`).
 - What the catalogue does not have: "allow everything" allows the tools
   in `docs/tools.md`, nothing more.
 
@@ -454,7 +474,7 @@ The audit record of every tool call names its `decision` — `allow`, `ask`,
 `deny`, or the check that refused it besides the rules — before them,
 whatever the call names (`halted`, `rate_limited`, `rules_broken`,
 `own_app_unknown`, `invalid_arguments`, …); where the rules would let the
-call go on (`own_app`, `forwards`, `unregistered`, and `unresolved` for an
+call go on (`own_app`, `forwards`, `unregistered`, `lineage_unknown`, and `unresolved` for an
 area that does not exist, as the subject or where an entity moves, and
 for a move of an entity without a registry entry); or in the plan of a change
 (`rule_label`, …) — and under

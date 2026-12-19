@@ -527,6 +527,7 @@ export const de: Record<keyof typeof en, string> = {
   "stop.own_app": "die Entität gehört zur App von ha-airlock selbst",
   "stop.forwards": "die Entität wirkt beim Steuern auf andere Entitäten",
   "stop.hassio_entity": "die Entität gehört zur Integration hassio, die Apps startet und stoppt",
+  "stop.lineage_unknown": "es wird kein Protokoll entfernter Entitäten geführt, daher ist der Verlauf einer entfernten Entität nicht von dem dieser zu unterscheiden",
   "stop.unregistered": "die Entität hat keinen Eintrag in der Entitäten-Registry von Home Assistant, daher ist nicht lesbar, worauf sie wirkt",
   "stop.invalid_arguments": "die Argumente sind nicht gültig",
   "stop.unresolved": "die Betroffenen konnten nicht gelesen werden",

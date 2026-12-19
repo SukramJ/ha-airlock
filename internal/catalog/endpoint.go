@@ -4,9 +4,11 @@
 package catalog
 
 import (
+	"encoding/json"
 	"slices"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/content"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
@@ -118,6 +120,48 @@ type Endpoint struct {
 	// note is shown to the owner after the endpoint, and changes nothing
 	// of what it admits.
 	note string
+	// cut names what the gate's connection applies to the answer of a read
+	// of the recorder before the tool sees it (ADR 0036). A kind, not the
+	// function, so that an Endpoint stays comparable.
+	cut cutKind
+}
+
+// cutKind names a Cutter; cutNone is none.
+type cutKind int
+
+const (
+	cutNone cutKind = iota
+	cutHistoryKind
+	cutStatisticsKind
+)
+
+// Cutter removes from Core's answer to a read of the recorder what lies
+// before each id's cut: the rows of a removed predecessor, and for the
+// remote profile what predates ha-airlock's first sight of the id (ADR
+// 0036). sent is the request as it went to Core; cuts holds the cut of
+// each id that has one, and an id without one is left as it is. It is
+// pure: it knows Core's answer's shape, the gate decides the cuts.
+type Cutter func(answer, sent json.RawMessage, cuts map[string]time.Time) (json.RawMessage, error)
+
+// withCut makes the gate's connection pass the command's answer through
+// the cutter of kind. A tool whose subjects are Recorded declares its
+// every command with one; the connection refuses such a tool's command
+// without it.
+func (e Endpoint) withCut(kind cutKind) Endpoint {
+	e.cut = kind
+	return e
+}
+
+// Cut returns the endpoint's cutter, nil for none.
+func (e Endpoint) Cut() Cutter {
+	switch e.cut {
+	case cutHistoryKind:
+		return cutHistory
+	case cutStatisticsKind:
+		return cutStatistics
+	case cutNone:
+	}
+	return nil
 }
 
 type endpointKind int

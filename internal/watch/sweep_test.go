@@ -67,5 +67,7 @@ func TestALeftoverTempFileIsRemovedAtOpen(t *testing.T) {
 // noLineage is a lineage record that keeps nothing.
 type noLineage struct{}
 
+func (noLineage) Renamed(string, string, time.Time) error { return nil }
+
 func (noLineage) Removed(string, time.Time) error            { return nil }
 func (noLineage) Observe(map[string]string, time.Time) error { return nil }
