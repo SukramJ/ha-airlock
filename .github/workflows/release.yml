@@ -1,0 +1,155 @@
+name: release
+
+# A tag v<version> publishes the App: the whole gate on the tagged commit,
+# one image per architecture with GitHub's provenance attestation, and
+# then the release channel, the branch `release`, which users add as
+# https://github.com/SukramJ/ha-airlock#release (ADR 0038's plan, H5-H7).
+# The channel is written last, so it never names a version whose image is
+# not there. The Supervisor pulls `image:version` for the host's
+# architecture (supervisor/apps/model.py:986-991, docker/app.py:839-845
+# @6ebc26e) and verifies no signature (apps/model.py:890-892): the
+# attestation is for the owner to check (DOCS.md).
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  IMAGE: ghcr.io/sukramj/ha-airlock
+
+jobs:
+  # The tag names the version config.yaml carries, without -dev.
+  version:
+    name: version
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.read.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - id: read
+        run: |
+          git fetch -q origin main:refs/remotes/origin/main
+          git fetch -q origin release:refs/remotes/origin/release 2>/dev/null || true
+          version="$(sed -n 's/^version: "\(.*\)"$/\1/p' config.yaml)"
+          if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
+            echo "::error::tag ${GITHUB_REF_NAME} does not name config.yaml's version ${version}"
+            exit 1
+          fi
+          case "${version}" in
+            *-dev*) echo "::error::a release carries no -dev version: ${version}"; exit 1 ;;
+          esac
+          case "${version}" in
+            *-*) echo "::error::the release channel takes no pre-release: ${version}"; exit 1 ;;
+          esac
+          grep -q "^## \[${version}\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section [${version}]"; exit 1; }
+          # A release is a commit main holds: one that passed review.
+          git merge-base --is-ancestor "${GITHUB_SHA}" origin/main || { echo "::error::${GITHUB_REF_NAME} is not on main"; exit 1; }
+          # The channel only moves forward: the Supervisor offers any
+          # version that differs as an update (supervisor/apps/app.py:653-657
+          # @6ebc26e), and an older server stops on a newer audit format.
+          if current="$(git show origin/release:config.yaml 2>/dev/null | sed -n 's/^version: "\(.*\)"$/\1/p')" && [ -n "${current}" ]; then
+            if [ "$(printf '%s\n%s\n' "${current}" "${version}" | sort -V | tail -1)" != "${version}" ] || [ "${current}" = "${version}" ]; then
+              echo "::error::the channel holds ${current}; ${version} is not newer"; exit 1
+            fi
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+
+  gate:
+    name: gate
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  image:
+    name: image (${{ matrix.arch }})
+    needs: [version, gate]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      matrix:
+        include:
+          - arch: amd64
+            platform: linux/amd64
+          - arch: aarch64
+            platform: linux/arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: log in to ghcr.io
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: echo "${TOKEN}" | docker login ghcr.io -u "${GITHUB_ACTOR}" --password-stdin
+      # The labels are the ones the Supervisor gives an image it builds
+      # (supervisor/apps/build.py:230-247 @6ebc26e), so that a pulled image
+      # describes itself as a built one does.
+      - name: build and push
+        id: build
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          docker buildx create --use
+          docker buildx build --platform "${{ matrix.platform }}" --provenance=false \
+            --build-arg "BUILD_VERSION=${VERSION}" --build-arg "BUILD_ARCH=${{ matrix.arch }}" \
+            --label "io.hass.version=${VERSION}" --label "io.hass.arch=${{ matrix.arch }}" \
+            --label "io.hass.type=app" --label "io.hass.name=ha-airlock" \
+            --label "io.hass.url=https://github.com/SukramJ/ha-airlock" \
+            --label "org.opencontainers.image.source=https://github.com/SukramJ/ha-airlock" \
+            --label "org.opencontainers.image.version=${VERSION}" \
+            --label "org.opencontainers.image.revision=${GITHUB_SHA}" \
+            --tag "${IMAGE}-${{ matrix.arch }}:${VERSION}" \
+            --metadata-file metadata.json --push .
+          echo "digest=$(jq -r '."containerimage.digest"' metadata.json)" >> "$GITHUB_OUTPUT"
+      - name: attest
+        uses: actions/attest-build-provenance@a2bbfa25375fe432b6a289bc6b6cd05ecd0c4c32 # v4.2.2
+        with:
+          subject-name: ${{ env.IMAGE }}-${{ matrix.arch }}
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+  # The channel holds what the Supervisor reads of an App, and no
+  # Dockerfile: with `image:` it pulls and builds nothing.
+  channel:
+    name: channel
+    needs: [version, image]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+      - name: write the release branch
+        env:
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          set -eu
+          out="$(mktemp -d)"
+          cp apparmor.txt DOCS.md CHANGELOG.md README.md LICENSE SECURITY.md THIRD-PARTY-NOTICES.md "$out/"
+          cp -R translations "$out/"
+          sed "s|^version: \"${VERSION}\"$|version: \"${VERSION}\"\nimage: ${IMAGE}-{arch}|" config.yaml > "$out/config.yaml"
+          grep -q "^image: ${IMAGE}-{arch}$" "$out/config.yaml"
+          printf 'name: ha-airlock\nurl: https://github.com/SukramJ/ha-airlock\nmaintainer: SukramJ\n' > "$out/repository.yaml"
+          git fetch -q origin release:refs/remotes/origin/release 2>/dev/null || true
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git ls-remote --exit-code --heads origin release >/dev/null; then
+            git checkout -q -B release origin/release
+          else
+            git checkout -q --orphan release
+          fi
+          git rm -rq --ignore-unmatch . >/dev/null
+          cp -R "$out/." .
+          git add -A
+          git commit -q -m "release: ${GITHUB_REF_NAME}"
+          git push origin release

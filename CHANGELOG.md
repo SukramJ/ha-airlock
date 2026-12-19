@@ -8,6 +8,23 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- Releases are published (0.105.0-dev): a tag `v<version>` runs the
+  whole gate, builds one image per architecture
+  (`ghcr.io/sukramj/ha-airlock-amd64`, `-aarch64`) with GitHub's
+  provenance attestation (`actions/attest-build-provenance`, a new
+  workflow dependency, first-party, pinned by commit), and then writes
+  the release channel, the branch `release`, which installs the image
+  instead of building it. `main` stays the development channel, now
+  named "ha-airlock (development)". The Dockerfile pins both base images
+  by digest (Dependabot moves them) and cross-compiles on the build
+  host. `DOCS.md` is the App's documentation in the Supervisor, with how
+  to check an image's attestation; `translations/en.yaml` names the
+  App's option and port; `SECURITY.md` says which version is supported.
+  A release is refused unless its tag is on `main`, names a version
+  above the channel's and no pre-release. The image carries the licence
+  texts of Go and of every vendored module in `/app/LICENSES`, and the
+  gate builds the image for both architectures on every change.
+
 - The App's AppArmor profile is an allow-list (ADR 0038, 0.104.0-dev):
   in place of Docker's default, the server holds one capability, to
   read past a file's mode, reads only what it was measured to need,

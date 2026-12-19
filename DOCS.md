@@ -1,0 +1,88 @@
+# ha-airlock
+
+An MCP server for Home Assistant that treats the AI assistant as
+untrusted: every tool call is decided by your rules, a risky one waits
+for your approval in the sidebar, credentials are redacted, and every
+call is recorded in a hash-chained audit log. The full documentation is
+at <https://github.com/SukramJ/ha-airlock/tree/main/docs>.
+
+## Installing
+
+Add the repository with its release channel, the branch `release`:
+
+```
+https://github.com/SukramJ/ha-airlock#release
+```
+
+The address is part of the App's identity: an App added under another
+address is another App, with its own, empty data. The repository without
+`#release` is the development channel; it builds from source on your
+device and changes with every merge.
+
+After installing, open the sidebar page **ha-airlock**. It shows the
+rules in force, the applications that asked to connect, the calls that
+wait for you, and the audit log. On its first start the App creates its
+own Home Assistant user (`ha-airlock`), with no administrator rights.
+
+## Connecting a client
+
+ha-airlock speaks to MCP clients over HTTPS only, through a reverse
+proxy you control:
+
+1. In the App's **Network** settings, publish port `8443`.
+2. Point your proxy's hostname at that port, plain HTTP, with the `Host`
+   header passed on unchanged.
+3. In the App's **Configuration**, set `public_url` to the HTTPS origin,
+   for example `https://airlock.example.org`, and restart the App.
+
+The client connects to `public_url` followed by `/mcp`. Each client is
+admitted only after you approve it on the sidebar page, under a profile:
+`local`, or `remote`, which reaches far less
+([connecting a client](https://github.com/SukramJ/ha-airlock/blob/main/docs/connecting-a-client.md)).
+
+## What the App can reach
+
+- Core, as its own user, and the Supervisor with the default role.
+- Home Assistant's configuration folder, read-only. A floor in code and
+  the App's AppArmor profile keep `secrets.yaml` and `.storage/` out of
+  every result.
+- Its data folder, the only one it writes: the audit log, the rules, the
+  journal of changes and its Core credential.
+- The internet only to fetch an OAuth client's metadata document.
+
+The AppArmor profile is an allow-list. The page shows the label the
+kernel confines the server to and warns when it is not enforced. Leave
+the App's protection mode on.
+
+## Checking what you run
+
+Each release image is built by the repository's release workflow and
+carries GitHub's provenance attestation. To check the image your device
+runs, take its digest from `docker image inspect --format '{{index .RepoDigests 0}}'`
+on the host and run:
+
+```
+gh attestation verify oci://ghcr.io/sukramj/ha-airlock-amd64@sha256:<digest> \
+  --repo SukramJ/ha-airlock \
+  --signer-workflow SukramJ/ha-airlock/.github/workflows/release.yml
+```
+
+The last line holds the check to the release workflow, which publishes
+only a tag that `main` holds.
+
+(`ha-airlock-aarch64` on a 64-bit ARM device.) The Supervisor itself
+checks no signature, and the release channel names a version, not a
+digest.
+
+The audit log is `/data/audit.jsonl`. `ha-airlock audit verify` checks
+its chain; its format only grows from the first release on, so a later
+release reads every line an earlier one wrote
+([audit log](https://github.com/SukramJ/ha-airlock/blob/main/docs/audit-log.md)).
+
+## Updating and going back
+
+An update keeps the data folder. Going back to an older release works as
+long as the newer one has written no line of a newer audit format; if it
+has, the older server does not start and says so. Restore the backup
+the Supervisor took before the update, or move the log aside to start a
+new chain.
