@@ -482,6 +482,12 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		return nil, err
 	}
 	core := provision.NewCore(coreURL, cred)
+	// The user exists by now, created or restored with a backup: what told
+	// the owner of a leftover user is done (ADR 0041). Core ignores the
+	// dismissal of a notification that is not there
+	// (homeassistant/components/persistent_notification/helpers.py:92-93
+	// @4bd327bcfb7).
+	notice(core, logger, provision.UserExistsNotice, "")(ctx, false)
 	notice := approvalNotice(core, logger)
 	// Waiting requests are kept in memory only: after a restart none
 	// waits, and a notice left from before would point at nothing.

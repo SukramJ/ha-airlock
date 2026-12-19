@@ -9,9 +9,11 @@ creates that user itself.
 
 1. Through the Supervisor's proxy, the App asks Core for the list of users.
    If a user with the username `ha-airlock` exists, or a user named
-   `ha-airlock` without a login, it stops here and appends one
-   `provisioning` record with the reason to the audit log at
-   `/data/audit.jsonl`.
+   `ha-airlock` without a login, it stops here. It appends one
+   `provisioning` record with the reason and the user's id to the audit
+   log at `/data/audit.jsonl`, and leaves a notification in Home
+   Assistant that names the user and what to do
+   ([ADR 0041](adr/0041-a-leftover-user-is-named-not-replaced.md)).
 2. It announces the user in the audit log: a `provisioning` record with
    `"phase": "intent"` whose arguments are the parameters the user is
    created with (name, group, local only, username). If the audit log
@@ -41,13 +43,26 @@ announcement as `outcome_unknown` and uses the credential.
 ## What happens on every later start
 
 The App reads the credential and asks Core for an access token with it.
-It does not use the proxy and creates nothing.
+It does not use the proxy and creates nothing. As its user, it takes
+away the notification that named a leftover user, if one is there; so
+does the first start after the user was created.
 
 ## When the App stops instead
 
+A notification in Home Assistant, *ha-airlock cannot start*, names the
+user's id in the first two cases below. It is not recorded in the audit
+log; if Home Assistant does not take it, the App's log says so and the
+App stops all the same.
+
 - **A user `ha-airlock` exists and no credential is stored.** The App did
-  not create that user, or its data was removed. It never takes a user
-  over. Delete the user in Home Assistant, then start the App again.
+  not create that user, or its data was removed: uninstalling the App
+  removes its data, but not the user. It never takes a user over. Delete
+  the user in Home Assistant, then start the App again. If a backup of
+  the App holds its data, restoring that backup brings the credential
+  back instead, and the user stays in use. If the user is Home
+  Assistant's owner, Home Assistant does not delete it; give it another
+  username. A system user cannot be changed, and the App does not start
+  beside it.
 - **A user named `ha-airlock` without a login exists.** A start stopped
   after creating the user and before giving it a login; the audit log
   then holds an announcement closed as `outcome_unknown`. Delete the user

@@ -20,7 +20,8 @@
 // the first command that changes Home Assistant is sent, and the record
 // after it is its outcome. A refusal before that command — the proxy cannot
 // be reached, a user of its name exists — is one record, since nothing was
-// written. The notification that follows a creation is not announced.
+// written. The notification that follows a creation is not announced, nor
+// is the one that tells the owner which user stopped the start (ADR 0041).
 package provision
 
 import (
@@ -56,6 +57,11 @@ const (
 	// exists to decide it.
 	decisionBootstrap = "bootstrap"
 )
+
+// UserExistsNotice is the id of the notification that tells the owner which
+// user stops the start. A server that starts takes it away: its user exists
+// by then, created or restored with a backup.
+const UserExistsNotice = "ha_airlock_user_exists"
 
 // Appender is what provisioning needs of the audit log. *audit.Log is one.
 type Appender interface {
@@ -143,8 +149,20 @@ func provisionUser(ctx context.Context, cfg Config, core *coreAuth) (Credential,
 		return Credential{}, refused(ctx, cfg.Audit, fmt.Errorf("provision: %w", err))
 	}
 	defer func() { _ = proxy.Close() }()
-	if err := refuseExistingUser(ctx, proxy); err != nil {
+	leftover, err := findExistingUser(ctx, proxy)
+	if err != nil {
 		return Credential{}, refused(ctx, cfg.Audit, err)
+	}
+	if leftover != nil {
+		refusal := leftover.err()
+		// refused returns the refusal itself once the log took it, and
+		// joins the log's error to it otherwise: without the record, nothing
+		// more is sent to Home Assistant.
+		if err := refused(ctx, cfg.Audit, refusal); err != refusal { //nolint:errorlint // identity, not a match
+			return Credential{}, err
+		}
+		tellOwner(ctx, cfg, proxy, *leftover)
+		return Credential{}, refusal
 	}
 
 	user := newUser()
@@ -261,32 +279,118 @@ func finish(ctx context.Context, cfg Config, core *coreAuth, proxy *hacore.Conn,
 	return cred, nil
 }
 
-// refuseExistingUser stops at a user with ha-airlock's username, and at a
-// user with its name and no login. Core lists a user's username from its
+// existingUser is a user that stops the start: it holds ha-airlock's
+// username, or ha-airlock's name and no login.
+type existingUser struct {
+	ID string
+	// NoLogin is the second case: a start that stopped after creating the
+	// user and before giving it a login leaves one.
+	NoLogin bool
+	// Protected is a user Core does not delete: the owner or a system user
+	// (homeassistant/components/config/auth.py:61-77 @4bd327bcfb7).
+	Protected bool
+}
+
+func (u existingUser) err() error {
+	if u.NoLogin {
+		return fmt.Errorf("%w: the user %q has no login, as a start that stopped after creating it leaves one", ErrUserExists, u.ID)
+	}
+	return fmt.Errorf("%w: the user %q holds the login", ErrUserExists, u.ID)
+}
+
+// findExistingUser finds a user with ha-airlock's username, or a user with
+// its name and no login. Core lists a user's username from its
 // homeassistant credential and null without one
 // (homeassistant/components/config/auth.py:169-183 @7cabde12812), and that
 // credential is added by a second command after the user is created
 // (config/auth_provider_homeassistant.py:77-82): a start that stopped
 // between the two leaves a user of ha-airlock's name with a null username,
 // and creating another would leave a second administrator nobody uses.
-func refuseExistingUser(ctx context.Context, proxy *hacore.Conn) error {
+func findExistingUser(ctx context.Context, proxy *hacore.Conn) (*existingUser, error) {
 	var users []struct {
-		ID       string  `json:"id"`
-		Name     string  `json:"name"`
-		Username *string `json:"username"`
+		ID              string  `json:"id"`
+		Name            string  `json:"name"`
+		Username        *string `json:"username"`
+		IsOwner         bool    `json:"is_owner"`
+		SystemGenerated bool    `json:"system_generated"`
 	}
 	if err := proxy.Call(ctx, "config/auth/list", nil, &users); err != nil {
-		return fmt.Errorf("provision: list users: %w", err)
+		return nil, fmt.Errorf("provision: list users: %w", err)
 	}
 	for _, u := range users {
-		if u.Username != nil && *u.Username == Username {
-			return ErrUserExists
-		}
-		if u.Username == nil && u.Name == displayName {
-			return fmt.Errorf("%w: the user %s has no login, as a start that stopped after creating it leaves one", ErrUserExists, u.ID)
+		holdsLogin := u.Username != nil && *u.Username == Username
+		noLogin := u.Username == nil && u.Name == displayName
+		if holdsLogin || noLogin {
+			return &existingUser{ID: u.ID, NoLogin: noLogin, Protected: u.IsOwner || u.SystemGenerated}, nil
 		}
 	}
-	return nil
+	return nil, nil
+}
+
+// tellOwner leaves a notification in Home Assistant that names the user
+// that stopped the start and what the owner can do. The sidebar page is
+// not served at this point; without it the reason is only in the App's log.
+// It goes through the proxy, which acts as the Supervisor's user: the
+// second and last use of the proxy besides creating the user (ADR 0041).
+// It changes nothing that acts, so a failure is logged and the refusal
+// stays as it is. It is bounded in time and ends with the start.
+func tellOwner(ctx context.Context, cfg Config, proxy *hacore.Conn, u existingUser) {
+	ctx, cancel := context.WithTimeout(ctx, noticeTimeout)
+	defer cancel()
+	notification := serviceCall{Domain: "persistent_notification", Service: "create", ServiceData: map[string]string{
+		"title": "ha-airlock cannot start", "message": leftoverText(u), "notification_id": UserExistsNotice,
+	}}
+	if err := proxy.Call(ctx, "call_service", notification, nil); err != nil {
+		cfg.Logger.WarnContext(ctx, "the owner could not be told in home assistant which user stops the start", slog.Any("error", err))
+	}
+}
+
+// noticeTimeout bounds the notification of a leftover user.
+const noticeTimeout = 15 * time.Second
+
+// leftoverText is the notification's message. It is markdown in Home
+// Assistant's frontend, so the user's id enters it only in the form Core
+// gives ids (uuid4().hex, homeassistant/auth/models.py:63 @4bd327bcfb7).
+func leftoverText(u existingUser) string {
+	user := "A Home Assistant user"
+	if isCoreID(u.ID) {
+		user += " (id `" + u.ID + "`)"
+	}
+	var text string
+	if u.NoLogin {
+		text = user + " is named \"" + displayName + "\" and has no login: a start of ha-airlock stopped after creating it. "
+	} else {
+		text = user + " holds the login \"" + Username + "\", and ha-airlock has no credential for it: " +
+			"ha-airlock did not create it, or its data was removed, for example when the App was uninstalled. "
+	}
+	text += "ha-airlock does not take a user over, so it does not start.\n\n"
+	if u.Protected {
+		// Core deletes neither the owner nor a system user, changes no
+		// system user (homeassistant/components/config/auth.py:61-77,
+		// :136-143 @4bd327bcfb7), and lets only the owner change a username
+		// (config/auth_provider_homeassistant.py:223).
+		text += "Home Assistant does not delete this user, because it is the owner or a system user. "
+		if u.NoLogin {
+			return text + "If it is the owner, give it another name under Settings > People, then start the App again."
+		}
+		return text + "If it is the owner, give it another username, then start the App again."
+	}
+	return text + "Delete this user under Settings > People > Users, then start the App again. " +
+		"If a backup of the App holds its data, restoring that backup brings ha-airlock's credential back instead."
+}
+
+// isCoreID reports whether id has the form of Core's ids: 32 lowercase hex
+// digits.
+func isCoreID(id string) bool {
+	if len(id) != 32 {
+		return false
+	}
+	for _, c := range id {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
+			return false
+		}
+	}
+	return true
 }
 
 // userParams are the parameters of config/auth/create.

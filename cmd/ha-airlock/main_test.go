@@ -244,8 +244,12 @@ func TestProvisionCommandStopsAtAUserItDidNotCreate(t *testing.T) {
 	}
 	home.Mu.Lock()
 	defer home.Mu.Unlock()
-	if len(home.Created) != 0 {
-		t.Fatalf("users created: %v", home.Created)
+	if len(home.Created) != 0 || len(home.Deleted) != 0 {
+		t.Fatalf("users created %v, deleted %v", home.Created, home.Deleted)
+	}
+	// The owner is told in Home Assistant which user stops the start.
+	if len(home.ProxyServiceCalls) != 1 || !strings.Contains(string(home.ProxyServiceCalls[0]), provisiontest.ExistingID(provision.Username)) {
+		t.Fatalf("service calls through the proxy = %s, want one notification naming the user", home.ProxyServiceCalls)
 	}
 }
 
