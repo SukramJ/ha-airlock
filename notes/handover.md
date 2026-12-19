@@ -3,6 +3,37 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-19: ADR 0036 closed (PR 5: measurement, ADR)
+
+- **Done:** PRs 1-4 (#336-#339, 0.98.0-dev to 0.101.0-dev) and PR 5:
+  ADR 0036 with *Measured* (seven steps on the test instance, 0.97.0-dev
+  as the negative control), `docs/rules.md` (the stopped-App limit holds
+  for both profiles, and while not listening; the successor's first
+  seconds are cut), `CONCEPT.md` R0 row, ADR index, ADR 0023 *Open*
+  marked closed. Fable read the ADR; all 16 findings applied (amends
+  ADR 0007 step 5, not 0013; the 30 days run from the orphaned time).
+- **Measured:** the recorder keeps a removed entity's rows and a
+  successor's `sum` goes on from the predecessor's (0.97.0-dev); on
+  0.101.0-dev both profiles lose the predecessor's rows when the App
+  runs, when the integration was unloaded and when only the deletion
+  fell into a stop. Not seen: removal plus creation under the same
+  entry while stopped (both profiles read the predecessor). Causes per
+  item (decisions 4-5) not measured live.
+- **Open, in ADR 0036 *Open*:** Core's new `modified_at` on a restored
+  entry as the signal for the stopped case (a cut on it would also cut
+  every entry edited while stopped): a decision of its own. The start
+  state of a cut id (bounded look-back). Fable's aside: `lineage.go:10`
+  and `catalog/cut.go:15` cite `recorder/entity_registry.py:39-56` for
+  the rename fact; the rename handling is `:23-45` (comment fix, any
+  next code PR).
+- **CI flake** of #339 still open (see below, unchanged).
+- **Test instance left with:** App 0.101.0-dev, rules `454b1481…`, no
+  `m37_*` object. Clients need approving anew (tokens die with a
+  restart of the App).
+- **Next:** the release and hardening slice (R3, owner chose: first
+  tag, which freezes the audit format; AppArmor allow-list). Fresh
+  session, Fable plans it.
+
 ## 2026-12-19: ADR 0036 PRs 1-4 merged; PR 5 next (measurement, ADR)
 
 - **Done:** PR 1 #336 (`internal/lineage`: first observation, last

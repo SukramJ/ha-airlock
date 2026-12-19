@@ -8,6 +8,8 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | ADR 0036 PR 5 | The case a stopped App cannot see (a removal and a creation under the same registry entry) stays open in the ADR with its measured signal, Core's new `modified_at`; cutting on it is a decision of its own (it also cuts every entry edited while stopped) | by default (recommendation) | [removal-record-plan §5](./removal-record-plan.md) |
+| 2026-12-19 | ADR 0036 PR 5 | ADR 0023 *Open* is closed where it stands: each bullet marked closed by ADR 0036, its text kept | by default (recommendation) | [removal-record-plan §3](./removal-record-plan.md) |
 | 2026-12-19 | ADR 0036 PR 4 | `DecideItem` carries a floor's cause as the verdict's decision, which the page's cell already shows as its stop; the audit view's cause labels are a pure function in `labels.ts` with a web test | by default (recommendation) | [removal-record-plan §3](./removal-record-plan.md) |
 | 2026-12-19 | ADR 0036 PR 3 | `omitted_by` beside `omitted` (kept for the page and older readers), seven causes: the plan's four plus `unregistered`, `no_entity` and `own_app`, which the filter already told apart; the first cause found counts for an item | by default (recommendation) | [removal-record-plan §3](./removal-record-plan.md) |
 | 2026-12-19 | ADR 0036 PR 2 | Fable's review of PR 2: a rename carries the predecessor's rows (Core moves them); the new id takes the old one's cut, from the rename event (`Lineage.Renamed`, which also takes the entry) and from a read (a new id under an entry another id was last read under) | by default (recommendation) | [removal-record-plan §3](./removal-record-plan.md) |

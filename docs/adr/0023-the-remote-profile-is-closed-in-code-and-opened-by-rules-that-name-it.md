@@ -248,12 +248,15 @@ tests.
 
 ## Open
 
-- The sidebar page's in-force view shows the item floor as a deny
+- **Closed by [ADR 0036](0036-a-removed-predecessors-rows-stay-behind-and-a-left-out-item-says-why.md)** (decisions 4 and 5): the audit counts a list's
+  left-out items per cause, and the cell names the floor. Was: the
+  sidebar page's in-force view shows the item floor as a deny
   without its cause (`DecideItem` returns a bare deny). It shows what
   the audit records, and the audit records a list's left-out item as
   `filtered` without a cause per item; showing the cause needs that
   first.
-- D9: a registered id answers `history_read` and `statistics_read` with
+- **Closed by [ADR 0036](0036-a-removed-predecessors-rows-stay-behind-and-a-left-out-item-says-why.md)** (decisions 1 to 3, with the limits it states):
+  ha-airlock records removals itself and cuts at them. Was: D9: a registered id answers `history_read` and `statistics_read` with
   the rows of a removed predecessor of the same id. Cutting the period
   at the registry entry's `created_at` (`helpers/entity_registry.py:408`
   @7cabde12812) misses the case D9 names: a helper deleted and created
