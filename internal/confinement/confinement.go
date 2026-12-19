@@ -31,10 +31,12 @@ type State struct {
 	// Enforced says the label names the App's own profile in enforce
 	// mode: the one state in which its denials take effect. Another
 	// profile in enforce mode is not it: where the host refuses the App's
-	// profile, the Supervisor starts the App under Docker's default
-	// (supervisor/host/apparmor.py:111-125, apps/model.py:467-473,
-	// docker/app.py:331-344 @6ebc26e), "docker-default (enforce)", which
-	// holds none of its limits.
+	// profile at an update, the Supervisor drops it and starts the App
+	// again under Docker's default (supervisor/host/apparmor.py:111-125,
+	// apps/app.py:1401-1409, apps/model.py:467-473, docker/app.py:331-344
+	// @6ebc26e), "docker-default (enforce)", which holds none of its
+	// limits. At an install the same refusal fails the install
+	// (apps/app.py:1227-1236).
 	Enforced bool `json:"enforced"`
 }
 

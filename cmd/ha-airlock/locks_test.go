@@ -183,13 +183,13 @@ func TestACodeInTheArgumentsNeverReachesTheAuditLog(t *testing.T) {
 		tool string
 		args any // whatever encodes to the arguments
 	}{
-		{tool: "light_turn_on", args: map[string]any{"entity_id": "light.control_one", "code": "471100"}},
-		{tool: "lock_set_code", args: map[string]any{"entity_id": "lock.control_two", "options": map[string]any{"Default_Code": "471101", "pin": 471102}}},
+		{tool: "light_turn_on", args: map[string]any{"entity_id": "light.control_one", "code": "q471100"}},
+		{tool: "lock_set_code", args: map[string]any{"entity_id": "lock.control_two", "options": map[string]any{"Default_Code": "q471101", "pin": 471102}}},
 		// Arguments that are not an object, here an object encoded once
 		// more as a string, are kept as a fact only: their keys are not
 		// keys to the redaction.
-		{tool: "lock_unlock", args: `{"entity_id":"lock.control_three","code":"471103","alarm_code":"471104"}`},
-		{tool: "light_turn_on", args: map[string]any{"entity_id": "light.control_four", "user_code": "471105", "zip_code": "kept-10115"}},
+		{tool: "lock_unlock", args: `{"entity_id":"lock.control_three","code":"q471103","alarm_code":"q471104"}`},
+		{tool: "light_turn_on", args: map[string]any{"entity_id": "light.control_four", "user_code": "q471105", "zip_code": "kept-10115"}},
 	}
 	for _, c := range calls {
 		if _, isError := r.callToolWith(t, accessToken, c.tool, c.args); !isError {
@@ -197,7 +197,10 @@ func TestACodeInTheArgumentsNeverReachesTheAuditLog(t *testing.T) {
 		}
 	}
 	text := r.auditText(t)
-	for _, secret := range []string{"471100", "471101", "471102", "471103", "471104", "471105"} {
+	// Each code holds a letter no hex string has, so a hash of the log
+	// cannot hold it by chance; the one number is looked for as a JSON
+	// value, after its colon, which no hash holds either.
+	for _, secret := range []string{"q471100", "q471101", ":471102", "q471103", "q471104", "q471105"} {
 		if strings.Contains(text, secret) {
 			t.Errorf("the audit log holds the code %s", secret)
 		}
