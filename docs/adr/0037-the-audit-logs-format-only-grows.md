@@ -1,6 +1,8 @@
 # ADR 0037 — The audit log's format only grows
 
-Status: accepted, 2026-12-19. The release and hardening slice
+Status: accepted, 2026-12-19; decision 4 amended the same day, before
+any release, after Fable's read of #344 (a forged line could turn a
+change into "newer"). The release and hardening slice
 (`notes/release-hardening-plan.md`, decisions H1-H3). The owner chose
 H1 (freeze the format as it is, it only grows) and a 0.x version for the
 first tag (H4); H2 and H3 were decided by default as recommended. Lines
@@ -36,22 +38,29 @@ number does not carry this promise, so this ADR and
    its name, its JSON type and its meaning.
 2. **It only grows.** A later version may add optional fields, events,
    decisions and `omitted_by` keys. It never renames, removes or
-   retypes a field. The text of `result` after its first word is for a
-   person and is not frozen.
+   retypes a field. The text of `result` is for a person and is not
+   frozen.
 3. **A format marker that costs nothing.** `entry.v` is the line's
    format; a line without it is format 1, which every line written so
    far is, and this server writes none (`audit.Format`). A version is
    raised only for a line an older server could not check.
-4. **Newer is not broken.** A line of a higher `v` whose hash holds is
-   reported as `ErrNewer`, never wrapped around `ErrBroken`. The hash is
-   checked first: a changed line is broken whatever its `v` says.
-   `audit verify` exits with status 4; the server does not start and
-   says why, and leaves the log untouched. A negative `v` is broken.
-5. **`facts` stays opaque** (H3): it is documented as the text the
-   approval was bound to, read whole.
+4. **Newer is not broken, and a `v` proves nothing.** The chain, the
+   hash, `seq` and `prev`, is checked through every line whatever its
+   format: the hash has no key, so whoever can write the file can give a
+   changed line a matching hash and any `v`. Only what a newer line
+   holds, and the pairing from the first newer line on, are left to the
+   server that wrote it. A log whose chain holds to its end and that
+   holds a line of a higher `v` is `ErrNewer`; any break is `ErrBroken`,
+   before or after a newer line. `audit verify` exits with status 4; the
+   server does not start and says why, and leaves the log untouched. A
+   running server, the log's one writer, reads a newer line in its own
+   log as a break. A negative `v` is broken.
+5. **`facts` stays opaque** (H3): it is documented as what the approval
+   was bound to, as recorded after redaction, read whole.
 6. **The format is held by a golden file**, `internal/audit/testdata/
    format-1.jsonl`: one entry with every field, an announcement and its
-   outcome. It must verify, and this server must write it byte for byte
+   outcome, and one closed as `outcome_unknown` at a start; a test fails
+   when a field of `Entry` or `FileAccess` is set by none of them. It must verify, and this server must write it byte for byte
    (`TestTheReleasedFormatVerifiesAndEncodesAsItDid`). The file changes
    only when the format grows, and its diff is the change reviewed.
 
@@ -66,7 +75,10 @@ number does not carry this promise, so this ADR and
   as an object) adds a field beside the old one; the old one stays.
 - Guards: `TestTheReleasedFormatVerifiesAndEncodesAsItDid`,
   `TestALineOfANewerFormatIsRefusedNotCalledBroken`,
-  `TestALineOfFormatOneMayNameItsVersion` (`internal/audit`);
+  `TestALineOfFormatOneMayNameItsVersion`,
+  `TestAChangedLineThatNamesANewerFormatIsBroken`,
+  `TestANewerLineInAnOpenLogIsABreak`,
+  `TestTheReleasedFormatSetsEveryField` (`internal/audit`);
   `TestAuditVerifyCommandTellsANewerLogFromABrokenOne`,
   `TestServedServerDoesNotStartOnANewerLog` (`cmd/ha-airlock`). Bite
   proofs: the tag `omitted_by` renamed turns the first red; the
@@ -88,7 +100,7 @@ with a changed byte as broken.
   comparison read is not done).
 - **Than before:** a log of an older release stays readable by every
   later one by rule and by test, and a line of a newer release is told
-  apart from tampering.
+  apart from a broken chain without hiding a change in it.
 - **The split:** the marker costs no byte on any line written today and
   no migration; the rule sits in the package that writes the log, and
   the golden file holds it where a refactoring would break it.

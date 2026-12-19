@@ -68,9 +68,13 @@ var ErrBroken = errors.New("audit log is broken")
 // know, so that the older server says the log is newer instead of broken.
 const Format = 1
 
-// ErrNewer reports a log holding a line of a format above Format: it was
-// written by a newer ha-airlock. It is never wrapped around ErrBroken,
-// because the chain up to that line holds and the line's hash matches.
+// ErrNewer reports a log whose chain holds from its first line to its
+// last, and which holds a line of a format above Format: a newer
+// ha-airlock wrote it. The chain is the same in every format, so it is
+// checked through every line, a newer one included; only the content of
+// a newer line, and the pairing from it on, are left to the server that
+// wrote it. A change anywhere is therefore still a break, whatever a line
+// says its format is: the hash has no key, and a "v" proves nothing.
 // Open refuses such a log as it refuses a broken one: appending to it
 // would put lines of an older format after a newer one.
 var ErrNewer = errors.New("audit log was written by a newer ha-airlock")
@@ -462,8 +466,12 @@ func walk(r io.Reader, visit func(Record) error) (Summary, error) {
 	summary := Summary{Head: genesis}
 	pairs := pairing{open: map[uint64]Record{}}
 	reader := bufio.NewReader(r)
+	var newer error
 	for {
 		raw, err := readLine(reader)
+		if errors.Is(err, io.EOF) && newer != nil {
+			return summary, newer
+		}
 		if errors.Is(err, io.EOF) {
 			summary.Open = pairs.opened()
 			summary.Unknown = pairs.unknown
@@ -473,19 +481,24 @@ func walk(r io.Reader, visit func(Record) error) (Summary, error) {
 		if err != nil {
 			return summary, fmt.Errorf("%w: line %d: %w", ErrBroken, number, err)
 		}
-		record, err := checkLine(raw, number, summary.Head)
-		if errors.Is(err, ErrNewer) {
-			return summary, fmt.Errorf("line %d: %w", number, err)
-		}
+		record, format, err := checkLine(raw, number, summary.Head)
 		if err != nil {
 			return summary, fmt.Errorf("%w: line %d: %w", ErrBroken, number, err)
+		}
+		if format > Format && newer == nil {
+			newer = fmt.Errorf("line %d: %w: format %d, this server reads up to %d", number, ErrNewer, format, Format)
+		}
+		if newer != nil {
+			// From a newer line on, an outcome may close an intent this
+			// server cannot read: the pairing is the newer server's.
+			summary.Records, summary.Head = number, record.Hash
+			continue
 		}
 		if err := pairs.check(number, &record.Entry); err != nil {
 			return summary, fmt.Errorf("%w: line %d: %w", ErrBroken, number, err)
 		}
 		pairs.take(record)
-		summary.Records = number
-		summary.Head = record.Hash
+		summary.Records, summary.Head = number, record.Hash
 		if err := visit(record); err != nil {
 			return summary, err
 		}
@@ -889,6 +902,10 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 		// which this Log never counted; the failure, not that line, is the
 		// finding.
 		return page, fmt.Errorf("%w: %w", ErrBroken, failed)
+	case errors.Is(err, ErrNewer):
+		// This Log opened the file without such a line and is its one
+		// writer: a newer line in it was put there behind its back.
+		return page, fmt.Errorf("%w: a line this server did not write: %w", ErrBroken, err)
 	case err != nil:
 		return page, err
 	case summary.Records != seq || summary.Head != head:
@@ -928,6 +945,8 @@ func (l *Log) Last(ctx context.Context, event string) (Record, bool, error) {
 	switch {
 	case failed != nil:
 		return Record{}, false, fmt.Errorf("%w: %w", ErrBroken, failed)
+	case errors.Is(err, ErrNewer):
+		return Record{}, false, fmt.Errorf("%w: a line this server did not write: %w", ErrBroken, err)
 	case err != nil:
 		return Record{}, false, err
 	case summary.Records != seq || summary.Head != head:
@@ -962,35 +981,31 @@ func readLine(reader *bufio.Reader) ([]byte, error) {
 }
 
 // checkLine verifies one line against its position and the hash before it,
-// and returns the line.
-func checkLine(raw []byte, number uint64, prev string) (Record, error) {
+// and returns the line and its format. It checks what every format holds
+// alike, the envelope, the hash, seq and prev; whether this server can
+// read the rest is the caller's to decide by the format.
+func checkLine(raw []byte, number uint64, prev string) (Record, int, error) {
 	var l line
 	if err := json.Unmarshal(raw, &l); err != nil {
-		return Record{}, fmt.Errorf("not a JSON line: %w", err)
+		return Record{}, 0, fmt.Errorf("not a JSON line: %w", err)
 	}
 	if hashOf(l.Entry) != l.Hash {
-		return Record{}, errors.New("hash does not match the entry")
+		return Record{}, 0, errors.New("hash does not match the entry")
 	}
 	var s stored
 	if err := json.Unmarshal(l.Entry, &s); err != nil {
-		return Record{}, fmt.Errorf("entry is not valid: %w", err)
-	}
-	// The envelope and the hash are the same in every format, so the
-	// version is read only of a line whose hash holds: a changed line is
-	// broken whatever its "v" says.
-	switch {
-	case s.V > Format:
-		return Record{}, fmt.Errorf("%w: format %d, this server reads up to %d", ErrNewer, s.V, Format)
-	case s.V < 0:
-		return Record{}, fmt.Errorf("format %d is not a version", s.V)
+		return Record{}, 0, fmt.Errorf("entry is not valid: %w", err)
 	}
 	if s.Seq != number {
-		return Record{}, fmt.Errorf("sequence number is %d", s.Seq)
+		return Record{}, 0, fmt.Errorf("sequence number is %d", s.Seq)
 	}
 	if s.Prev != prev {
-		return Record{}, errors.New("previous hash does not match the line before")
+		return Record{}, 0, errors.New("previous hash does not match the line before")
 	}
-	return Record{Seq: s.Seq, Time: s.Time, Hash: l.Hash, Entry: s.Entry}, nil
+	if s.V < 0 {
+		return Record{}, 0, fmt.Errorf("format %d is not a version", s.V)
+	}
+	return Record{Seq: s.Seq, Time: s.Time, Hash: l.Hash, Entry: s.Entry}, max(s.V, 1), nil
 }
 
 func hashOf(b []byte) string {
