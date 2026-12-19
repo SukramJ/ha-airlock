@@ -40,7 +40,10 @@ func TestServedPasswordTextIsRefusedBeforeTheOwnerIsAsked(t *testing.T) {
 				rule("pin-local", `{"profile":"local"}`, pin, "control", "allow"),
 				rule("pin-remote", `{"profile":"remote"}`, pin, "control", "allow"))
 			remote, local := r.authorize(t, rules.ProfileRemote), r.authorize(t, rules.ProfileLocal)
-			args := map[string]any{"entity_id": "text.pin", "value": "1234"}
+			// The value tried is one no hash, time or number in the audit
+			// text can hold: a run of digits occurs there by chance.
+			const tried = "pin-Zq!x"
+			args := map[string]any{"entity_id": "text.pin", "value": tried}
 			guarded := mode == "password"
 
 			text, isError := r.callToolWith(t, remote, "text_set_value", args)
@@ -59,7 +62,7 @@ func TestServedPasswordTextIsRefusedBeforeTheOwnerIsAsked(t *testing.T) {
 			if facts := r.lastFacts(t, "text_set_value"); facts != `text_mode="`+mode+`"` {
 				t.Fatalf("the record holds the facts %q", facts)
 			}
-			if recorded := strings.Contains(r.auditText(t), "1234"); recorded == guarded {
+			if recorded := strings.Contains(r.auditText(t), tried); recorded == guarded {
 				t.Fatalf("the value tried is on record: %t, want %t", recorded, !guarded)
 			}
 		})

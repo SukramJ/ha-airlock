@@ -12,7 +12,7 @@ import (
 
 // The cutters of the two reads of the recorder (ADR 0036). Core keeps a
 // removed entity's rows under its id and answers with them for the entity
-// that holds the id next (components/recorder/entity_registry.py:39-56
+// that holds the id next (components/recorder/entity_registry.py:20-56
 // @4bd327bcfb7); the gate gives each id the time from which its rows are
 // the holder's own, and these functions keep only those.
 

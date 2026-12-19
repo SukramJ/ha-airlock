@@ -7,7 +7,7 @@
 //
 // Core's recorder keeps a removed entity's rows under its id and purges
 // nothing on the removal: its one listener on the entity registry acts on
-// renames only (components/recorder/entity_registry.py:39-56
+// renames only (components/recorder/entity_registry.py:20-56
 // @4bd327bcfb7). An entity created again under the id answers with them,
 // and its registry entry does not tell the two apart: a deleted entry is
 // given back to a creation under the same key with its old created_at,
