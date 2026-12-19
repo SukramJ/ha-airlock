@@ -120,7 +120,7 @@ no notification.
 
 - `docs/own-user.md`
 - ADR 0041, with a cross-reference in ADR 0003
-- the comment at `addon/config.yaml:27-29`
+- the comment at `addon/config.yaml:27-29`, in the release commit (CI refuses `addon/` outside one)
 - `CHANGELOG.md`
 - `notes/handover.md`
 

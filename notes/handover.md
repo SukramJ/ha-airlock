@@ -25,7 +25,10 @@ appended to; the history is in git.
   look at the notification and the user list; then delete the user,
   start, and see the notification gone. Negative control: reinstall with
   the user deleted first, which shows no notification.
-- **Next:** release, then measure ADR 0041; ADR 0036 *Open*
+- **Next:** release. The release commit also amends the comment at
+  `addon/config.yaml:27-29`: the proxy is used for creating the user and
+  the notification of ADR 0041. CI's `addon` job refuses `addon/` outside
+  a release commit, comments included. Then measure ADR 0041; ADR 0036 *Open*
   (`modified_at`); the gap of measuring an unreleased build (ADR 0039).
 - **Open, from before:** the owner's remote connector; ADR 0022 *Open*
   (`app_list` class).
