@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.106.0] - 2026-12-19
+
 ### Changed
 
 - **The repository is the App's channel** (ADR 0039), as in the owner's
