@@ -265,7 +265,8 @@ state the page warns of every write whose outcome is not known
 (`outcome_unknown`), with a link to those records, and notes the writes
 announced without an outcome yet; on a running server such a write may
 still be in flight. A list the rules
-filtered shows its count beside the decision: "filtered · 3 omitted";
+filtered shows its count beside the decision, and the count by cause:
+"filtered · 3 omitted (1 by the rules, 2 password)";
 the rules that set a decision are named below it. A record of a file
 tool names, under "Configuration files", each file it read with its
 size, the values redacted and the SHA-256, and each folder it listed

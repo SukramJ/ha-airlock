@@ -477,3 +477,55 @@ func TestServedViewsOfAClientOfTwoProfilesAreDecidedForTheNamedOne(t *testing.T)
 		t.Errorf("what-if naming no profile: status %d, want 409: %s", got.status, got.body)
 	}
 }
+
+// ADR 0036 (ADR 0023, Open): the in-force view shows an item a floor no
+// rule opens leaves out with its cause, as the audit record counts it,
+// not as a bare deny. Under rules that read everything, a text in password
+// mode is not read for any profile (secret_state), a device tracker is not
+// read for the remote profile (presence); the controls, a text in text
+// mode and the tracker for the local profile, are read.
+func TestServedInForceShowsWhyAFloorLeavesAnItemOut(t *testing.T) {
+	t.Parallel()
+	for profile, want := range map[string]map[string]string{
+		"local":  {"text.vault": "secret_state", "text.name": "", "device_tracker.phone": ""},
+		"remote": {"text.vault": "secret_state", "text.name": "", "device_tracker.phone": "presence"},
+	} {
+		t.Run(profile, func(t *testing.T) {
+			t.Parallel()
+			r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+			secretHome(t, r)
+			tracker := `{"entity_id":"device_tracker.phone","labels":[],"device_id":null,"area_id":null,"platform":"demo",` +
+				`"unique_id":"phone","name":null,"original_name":"Phone","icon":null,"device_class":null,` +
+				`"original_device_class":null,"entity_category":null}`
+			r.home.Mu.Lock()
+			r.home.CoreResults["config/entity_registry/list"] = strings.TrimSuffix(r.home.CoreResults["config/entity_registry/list"], "]") + "," + tracker + "]"
+			r.home.CoreResults["config/entity_registry/get_entries"] = strings.TrimSuffix(r.home.CoreResults["config/entity_registry/get_entries"], "}") +
+				`,"device_tracker.phone":` + tracker + "}"
+			r.home.CoreResults["get_states"] = strings.TrimSuffix(r.home.CoreResults["get_states"], "]") +
+				`,{"entity_id":"device_tracker.phone","state":"home","attributes":{}}]`
+			r.home.Mu.Unlock()
+			r.setRules(t, readEverything, readEverythingRemote)
+			r.authorize(t, profile)
+
+			status, shown, body := r.inForce(t, "&class=read")
+			if status != http.StatusOK {
+				t.Fatalf("in-force: status %d: %s", status, body)
+			}
+			seen := map[string]bool{}
+			for _, row := range shown.Rows {
+				stop, ok := want[row.EntityID]
+				if !ok {
+					continue
+				}
+				seen[row.EntityID] = true
+				cell := row.Classes["read"]
+				if cell.Stop != stop || (stop == "") != (cell.Effect == "allow") {
+					t.Errorf("%s: %+v, want stop %q", row.EntityID, cell, stop)
+				}
+			}
+			if len(seen) != len(want) {
+				t.Errorf("the view lists %v of %v: %s", seen, want, body)
+			}
+		})
+	}
+}

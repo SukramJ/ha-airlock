@@ -6,7 +6,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { getAudit, getClients, type AuditFile, type AuditList, type AuditOpen, type AuditRecord, type FacetValue, type ListAnswer } from "../api.js";
 import { alert, controls } from "../controls.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
-import { decisionLabel, eventLabel, pairState, recordLabel } from "../labels.js";
+import { decisionLabel, eventLabel, omittedBy, pairState, recordLabel } from "../labels.js";
 import { listStyles, type Facet } from "./airlock-list.js";
 
 // argumentsShown bounds the arguments shown for one record, in characters;
@@ -285,7 +285,7 @@ export class AirlockAudit extends LitElement {
       >
       <span>${r.tool ?? ""}</span>
       <span class=${r.decision === "deny" ? "deny" : ""}
-        >${r.decision ? decisionLabel(r.decision) : ""}${r.omitted ? ` · ${t("audit.omitted", { count: r.omitted })}` : ""}</span
+        >${r.decision ? decisionLabel(r.decision) : ""}${r.omitted ? ` · ${t("audit.omitted", { count: r.omitted })}${omittedBy(r)}` : ""}</span
       >
     </div>`;
   }
@@ -352,3 +352,4 @@ declare global {
     "airlock-audit": AirlockAudit;
   }
 }
+

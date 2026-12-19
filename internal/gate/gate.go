@@ -993,10 +993,17 @@ func DecideEntity(set []rules.Rule, caller rules.Caller, class rules.Class, app 
 // DecideItem decides one item of a filtered list about the target, as the
 // filter decides it. registered says the list was read from the entity
 // registry (catalog.Shape.Registered). A page that shows whether an entity
-// would be listed asks it, so that it shows what the filter does.
+// would be listed asks it, so that it shows what the filter does. An item
+// left out by a floor no rule opens carries its cause as the decision, as
+// the audit record counts it (ADR 0036): the page shows why, not a bare
+// deny.
 func DecideItem(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered, states bool) Verdict {
-	d, _ := itemDecision(set, caller, class, t, registered, states)
-	return judged(d, nil)
+	d, cause := itemDecision(set, caller, class, t, registered, states)
+	v := judged(d, nil)
+	if v.Effect == rules.Deny && cause != causeRules {
+		v.Decision = cause
+	}
+	return v
 }
 
 // itemDecision decides one item of a filtered list, and says why an item

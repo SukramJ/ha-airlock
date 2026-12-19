@@ -8,6 +8,11 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- The sidebar page says why an item is left out (ADR 0036, 0.101.0-dev):
+  the in-force view's `read` cell names a floor no rule opens,
+  `secret_state` or `presence`, instead of a bare deny, and the audit
+  view shows a list's left-out items by cause beside their count.
+
 - The audit record of a list counts what it left out by cause as well
   (ADR 0036, 0.100.0-dev): `omitted_by` beside `omitted`, with `rules`,
   `removed`, `secret_state`, `presence`, `unregistered`, `no_entity` or
