@@ -147,6 +147,12 @@ func launch(t *testing.T, spec launchSpec) *running {
 		"message":["cannot connect to mqtt://user:` + credentialInLog + `@broker:1883"],"count":2}]`}
 	}
 	r := &running{home: home, dataDir: cmpOr(spec.dataDir, t.TempDir()), configDir: t.TempDir(), haConfigDir: haConfigFolder(t), log: &safeBuffer{}}
+	// The server runs as the App does, under its profile in enforce mode;
+	// a test that says otherwise changes confinementFiles.
+	enforced := filepath.Join(t.TempDir(), "current")
+	if err := os.WriteFile(enforced, []byte("ha_airlock (enforce)\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	optionsJSON, change := spec.options, spec.change
 	if optionsJSON != "" {
 		if err := os.WriteFile(filepath.Join(r.dataDir, "options.json"), []byte(optionsJSON), 0o600); err != nil {
@@ -176,6 +182,8 @@ func launch(t *testing.T, spec launchSpec) *running {
 		sweepEvery:      sweepEvery,
 		tools:           catalog.All(),
 		watchPace:       testPace,
+
+		confinementFiles: []string{enforced},
 	}
 	if change != nil {
 		change(&env)

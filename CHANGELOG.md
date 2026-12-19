@@ -8,6 +8,15 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- The sidebar page shows the AppArmor label the server runs under, as
+  the kernel states it at start, and warns when the profile is not in
+  enforce mode or no label can be read (ADR 0038, 0.103.0-dev). The
+  server logs it too. `ha-airlock probe confinement` prints the label
+  and tries, one line each, what a confined server must not do: execute
+  a file it wrote, change a file's owner, write outside its data folder,
+  read a file of the image it does not need, open a raw socket, make a
+  device node.
+
 - The audit log's format only grows from the first release on (ADR 0037,
   0.102.0-dev): the envelope, the hash, the chain and every field are
   kept, and a later version only adds. A line may name its format in

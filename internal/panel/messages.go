@@ -118,6 +118,9 @@ const (
 const (
 	// KeyNoticePolicyFile takes the file's path as "path".
 	KeyNoticePolicyFile Key = "notice.policy_file"
+	// KeyNoticeNotConfined takes the kernel's label as "label", or
+	// "unknown" where none could be read (ADR 0038).
+	KeyNoticeNotConfined Key = "notice.not_confined"
 )
 
 // english is each key's English text. {name} is a parameter.
@@ -215,6 +218,9 @@ var english = map[Key]string{
 
 	KeyNoticePolicyFile: "The policy file {path} is no longer read: the rules on this page decide what an " +
 		"application may do. Remove the file once your rules are set.",
+	KeyNoticeNotConfined: "ha-airlock runs without its AppArmor profile in force (the kernel says: {label}). " +
+		"The profile is what keeps the server, should it be taken over, from writing outside its data folder " +
+		"and from executing programs. Check that AppArmor is enabled on the host and that the App's protection mode is on.",
 }
 
 // English is the key's English text with each {name} replaced by its

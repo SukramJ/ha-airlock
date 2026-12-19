@@ -4,6 +4,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"errors"
@@ -25,6 +26,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/build"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
+	"github.com/SukramJ/ha-airlock/internal/confinement"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/hafiles"
 	"github.com/SukramJ/ha-airlock/internal/halt"
@@ -197,6 +199,18 @@ func publicHost(publicURL string) (string, error) {
 		return "", errors.New("public_url must be a bare origin, without path, query or user")
 	}
 	return u.Host, nil
+}
+
+// readConfinement reads the process's AppArmor label, logs it, and returns
+// a notice when the profile is not in enforce mode or no label could be
+// read (ADR 0038).
+func readConfinement(ctx context.Context, env environment, logger *slog.Logger) (confinement.State, []panel.Notice) {
+	confined := confinement.Read(env.confinementFiles)
+	logger.InfoContext(ctx, "confinement read", slog.String("label", confined.Label), slog.Bool("enforced", confined.Enforced))
+	if confined.Enforced {
+		return confined, nil
+	}
+	return confined, []panel.Notice{{Key: panel.KeyNoticeNotConfined, Params: map[string]string{"label": cmp.Or(confined.Label, "unknown")}}}
 }
 
 // policyFiles returns a notice for each policy file an earlier version
@@ -447,6 +461,8 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	logger.InfoContext(ctx, "home assistant user is ready", slog.String("user_id", cred.UserID), slog.Bool("created", created))
 
 	notices := policyFiles(env.configDir, env.dataDir)
+	confined, unconfined := readConfinement(ctx, env, logger)
+	notices = append(notices, unconfined...)
 	for _, notice := range notices {
 		logger.WarnContext(ctx, notice.English())
 	}
@@ -493,7 +509,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		return nil, err
 	}
 	a.watch = watcher.Run
-	sidebar, err := newSidebar(st, pokingRules{ruleSet, watcher.Poke}, watcher, auditLog, approvals, changeLog{journal, g}, core, slug, g, g, tools, notices, logger)
+	sidebar, err := newSidebar(st, pokingRules{ruleSet, watcher.Poke}, watcher, auditLog, approvals, changeLog{journal, g}, core, slug, g, g, tools, notices, confined, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -544,7 +560,7 @@ func (a *app) publicHandler(ctx context.Context, env environment, store *oauth.S
 func newSidebar(
 	st state, ruleSet panel.Rules, watcher panel.Watcher, auditLog *audit.Log, approvals *approval.Store, made panel.Changes,
 	core resolve.Core, app string, forecaster panel.Forecaster, writer panel.Writer, tools []catalog.Tool, notices []panel.Notice,
-	logger *slog.Logger,
+	confined confinement.State, logger *slog.Logger,
 ) (*http.ServeMux, error) {
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
@@ -553,7 +569,7 @@ func newSidebar(
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: build.Version, Halt: st.halt, Rules: ruleSet, Audit: auditLog,
 		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools,
-		Writer: writer, Notices: notices, Prefs: st.prefs, Watcher: watcher, Logger: logger,
+		Writer: writer, Notices: notices, Prefs: st.prefs, Watcher: watcher, Confinement: confined, Logger: logger,
 	})
 	if err != nil {
 		return nil, err

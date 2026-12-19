@@ -583,6 +583,12 @@ export class AirlockApp extends LitElement {
           ? html`<dt>${t("app.label.rules_broken")}</dt>
               <dd class="halted">${s.rules_broken}</dd>`
           : nothing}
+        <dt>${t("app.label.confinement")}</dt>
+        <dd>
+          ${s.confinement?.enforced
+            ? html`<code>${s.confinement.label}</code>`
+            : html`<span class="halted">${s.confinement?.label || t("app.confinement.unknown")}</span>`}
+        </dd>
         <dt>${t("app.label.page")}</dt>
         <dd><code>${s.bundle_hash}</code></dd>
         <dt>${t("app.label.language")}</dt>

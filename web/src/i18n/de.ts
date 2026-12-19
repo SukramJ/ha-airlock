@@ -42,6 +42,8 @@ export const de: Record<keyof typeof en, string> = {
   "app.label.rules_broken": "Regeln defekt",
   "app.label.rules_checksum": "Prüfsumme der Regeln",
   "app.label.page": "Prüfsumme der Seite",
+  "app.label.confinement": "AppArmor",
+  "app.confinement.unknown": "unbekannt",
   "app.label.language": "Sprache",
   "app.language.browser": "Wie der Browser",
   "app.language.en": "English",
@@ -517,6 +519,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.what_if.shape": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",
   "error.what_if.tool_unnamed": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",
   "error.what_if.arguments_not_object": "Die Argumente müssen ein JSON-Objekt sein.",
+  "notice.not_confined": "ha-airlock läuft ohne sein AppArmor-Profil (der Kernel meldet: {label}). Das Profil hält den Server, sollte er übernommen werden, davon ab, außerhalb seines Datenordners zu schreiben und Programme auszuführen. Prüfe, ob AppArmor auf dem Host aktiv und der Schutzmodus der App eingeschaltet ist.",
   "notice.policy_file": "Die Richtliniendatei {path} wird nicht mehr gelesen: Die Regeln auf dieser Seite entscheiden, was eine Anwendung darf. Entferne die Datei, sobald deine Regeln stehen.",
 
   "stop.unauthenticated": "der Aufrufer ist nicht angemeldet",

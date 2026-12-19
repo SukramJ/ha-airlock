@@ -21,6 +21,9 @@ export interface Status {
   notices: Notice[];
   // watch is the watch over Home Assistant's registries, from memory.
   watch?: WatchState;
+  // confinement is the server's AppArmor label as the kernel stated it at
+  // start; an empty label is unknown.
+  confinement?: { label: string; enforced: boolean };
 }
 
 // A notice names one of the server's sentences by key, with its parameters.
