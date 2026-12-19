@@ -228,3 +228,40 @@ func TestARegistrationOfAnIDHeldWithoutAnEntryIsACut(t *testing.T) {
 		t.Errorf("an id first seen registered is cut: %+v", c)
 	}
 }
+
+// Fable's review of PR 2: Core moves every row of a renamed entity to its
+// new id, a removed predecessor's among them
+// (components/recorder/entity_registry.py:30-37 @4bd327bcfb7). The new id
+// takes the old one's cut: told by the event, and found by a read, which
+// sees the same registry entry under the new id.
+func TestARenamedIDTakesTheCutOfTheIDItLeft(t *testing.T) {
+	t.Parallel()
+	for name, heard := range map[string]bool{"event heard": true, "read only": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
+			observe(t, l, map[string]string{"sensor.a": "e-1"}, t0)
+			if err := l.Removed("sensor.a", t1); err != nil {
+				t.Fatal(err)
+			}
+			observe(t, l, map[string]string{"sensor.a": "e-2"}, t1)
+			if heard {
+				if err := l.Renamed("sensor.a", "sensor.b", t2); err != nil {
+					t.Fatal(err)
+				}
+				if c := l.Cut("sensor.b"); c.Removed.Before(t1) {
+					t.Errorf("before the read: %+v", c)
+				}
+			}
+			observe(t, l, map[string]string{"sensor.b": "e-2"}, t3)
+			if c := l.Cut("sensor.b"); c.Removed.Before(t1) {
+				t.Errorf("sensor.b: %+v, want the cut of sensor.a at least", c)
+			}
+			// The control: a new id under a new entry takes no cut.
+			observe(t, l, map[string]string{"sensor.b": "e-2", "sensor.c": "e-3"}, t3)
+			if c := l.Cut("sensor.c"); !c.Removed.IsZero() {
+				t.Errorf("sensor.c: %+v", c)
+			}
+		})
+	}
+}

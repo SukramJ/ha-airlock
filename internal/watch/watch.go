@@ -70,6 +70,8 @@ type Lineage interface {
 	// Removed records that an event named the removal of the entity that
 	// held id, at at.
 	Removed(id string, at time.Time) error
+	// Renamed records that an event named a rename of from to to, at at.
+	Renamed(from, to string, at time.Time) error
 	// Observe records a whole read of the registry: every id it found, and
 	// the id of its registry entry, empty for one with a state only.
 	Observe(present map[string]string, at time.Time) error
@@ -435,7 +437,8 @@ func recordsOf(ids []string, snap *resolve.Snapshot) (map[string]record, error) 
 }
 
 // removedBy records the removal an entity registry event names: the
-// entity's own, or, for a rename, the id it left. It is recorded at once,
+// entity's own, or, for a rename, the id it left, whose cut the new id
+// takes. It is recorded at once,
 // not at the pass the event triggers: an entity removed and created again
 // under its id before that pass reads the same as one never removed
 // (helpers/entity_registry.py:1689-1703 @4bd327bcfb7). A record that
@@ -444,17 +447,16 @@ func (w *Watcher) removedBy(ctx context.Context, e hacore.Event) {
 	if e.Type != "entity_registry_updated" {
 		return
 	}
-	var id string
-	switch e.Action {
-	case "remove":
-		id = e.EntityID
-	case "update":
-		id = e.OldEntityID
+	var err error
+	switch {
+	case e.Action == "remove" && e.EntityID != "":
+		err = w.cfg.Lineage.Removed(e.EntityID, w.cfg.Now())
+	case e.Action == "update" && e.OldEntityID != "":
+		// Core moves the rows with a rename, a predecessor's among them:
+		// the new id takes the old one's cut.
+		err = w.cfg.Lineage.Renamed(e.OldEntityID, e.EntityID, w.cfg.Now())
 	}
-	if id == "" {
-		return
-	}
-	if err := w.cfg.Lineage.Removed(id, w.cfg.Now()); err != nil {
+	if err != nil {
 		message, _ := redact.String(err.Error())
 		w.cfg.Logger.WarnContext(ctx, "a removal is not yet written down", slog.String("error", message))
 	}

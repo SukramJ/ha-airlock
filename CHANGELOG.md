@@ -6,6 +6,19 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- `history_read` and `statistics_read` no longer hand out a removed
+  entity's rows to the entity that holds its id next (ADR 0036,
+  0.99.0-dev). An entity is read from the last time ha-airlock saw the
+  entity holding its id change: no state before it and no state at the
+  start of the period; statistics only from the rows that start then,
+  without `sum` and without the first row's `change`. A client of the
+  remote profile reads every entity only from when ha-airlock first saw
+  it, and nothing of one it never saw. A renamed entity keeps the cut of
+  the id it left. The cut is made by the gate's connection on Home
+  Assistant's answer, before the tool sees it.
+
 ### Added
 
 - The record of entity ids (ADR 0036, 0.98.0-dev):

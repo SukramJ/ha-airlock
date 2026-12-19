@@ -526,6 +526,7 @@ export const en = {
   "stop.own_app": "the entity belongs to ha-airlock's own App",
   "stop.forwards": "the entity acts on other entities when it is controlled",
   "stop.hassio_entity": "the entity belongs to the hassio integration, which starts and stops Apps",
+  "stop.lineage_unknown": "no record of removed entities is kept, so a removed entity's history cannot be told apart from this one's",
   "stop.unregistered": "the entity has no entry in Home Assistant's entity registry, so what it acts on cannot be read",
   "stop.invalid_arguments": "the arguments are not valid",
   "stop.unresolved": "the subjects could not be read",

@@ -28,6 +28,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/hafiles"
+	"github.com/SukramJ/ha-airlock/internal/lineage"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -469,6 +470,13 @@ func newFixture(t *testing.T, set []rules.Rule, extra ...catalog.Tool) fixture {
 // wrap is not nil; the approvals append to the log itself.
 func newLoggedFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, set []rules.Rule, extra ...catalog.Tool) fixture {
 	t.Helper()
+	return newChangedFixture(t, wrap, nil, set, extra...)
+}
+
+// newChangedFixture is newLoggedFixture whose gate is built from the
+// configuration as change leaves it, where change is not nil.
+func newChangedFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, change func(*gate.Config), set []rules.Rule, extra ...catalog.Tool) fixture {
+	t.Helper()
 	path := filepath.Join(t.TempDir(), "audit.jsonl")
 	log, err := audit.Open(path)
 	if err != nil {
@@ -517,11 +525,25 @@ func newLoggedFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, set 
 	if wrap != nil {
 		appender = wrap(log)
 	}
-	f.gate = gate.New(gate.Config{
+	cfg := gate.Config{
 		Audit: appender, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Halted: f.halted.Load, Approvals: f.approvals,
-		Journal: f.journal, Rules: f.rules, App: testSlug, Files: configFolder(t),
-	})
+		Journal: f.journal, Rules: f.rules, App: testSlug, Files: configFolder(t), Lineage: emptyLineage(t),
+	}
+	if change != nil {
+		change(&cfg)
+	}
+	f.gate = gate.New(cfg)
 	return f
+}
+
+// emptyLineage is a record of entity ids that has seen no removal.
+func emptyLineage(t *testing.T) *lineage.Lineage {
+	t.Helper()
+	l, _, err := lineage.Open(filepath.Join(t.TempDir(), "entity-lineage.json"), time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	return l
 }
 
 // records returns the audit log's entries after checking its chain.

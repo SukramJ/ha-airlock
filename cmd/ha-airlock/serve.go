@@ -477,7 +477,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	g := gate.New(gate.Config{
 		Audit: auditLog, Core: core, Tools: tools,
 		Timeout: env.timeout(), Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
-		Rules: ruleSet, App: slug, Now: env.now, Files: folder,
+		Rules: ruleSet, App: slug, Now: env.now, Files: folder, Lineage: st.lineage,
 	})
 	watcher, err := watch.Open(watch.Config{
 		Path: filepath.Join(env.dataDir, "registry-baseline.json"), Core: core, Listen: core.Listen, App: slug,

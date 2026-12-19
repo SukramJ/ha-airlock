@@ -165,6 +165,39 @@ func (l *Lineage) Removed(id string, at time.Time) error {
 	return l.saveLocked()
 }
 
+// Renamed records that an event named a rename of the entity that held
+// from to to, at at. Core moves every row under from to to, a removed
+// predecessor's among them (components/recorder/entity_registry.py:30-37
+// @4bd327bcfb7): to takes from's cut and its registry entry, and from is
+// cut at at, as a removal.
+func (l *Lineage) Renamed(from, to string, at time.Time) error {
+	if from == "" || to == "" || from == to {
+		return nil
+	}
+	at = at.UTC()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	src, known := l.f.Entries[from]
+	if !known {
+		src.FirstObserved = at
+	}
+	dst, ok := l.f.Entries[to]
+	if !ok {
+		dst.FirstObserved = at
+	}
+	dst.Removed = later(dst.Removed, src.Removed)
+	// A rename keeps the registry entry: to is registered under from's, so
+	// the read that follows takes it for the same entity. An event that
+	// lies about it is corrected by that read, on the side of a cut.
+	if src.EntryID != "" {
+		dst.Registered, dst.EntryID = true, src.EntryID
+	}
+	src.Removed = later(src.Removed, at)
+	l.f.Entries[from], l.f.Entries[to] = src, dst
+	l.dirty = true
+	return l.saveLocked()
+}
+
 // Observe records a whole read of the registry made by at: present maps
 // every id the read found to the id of its registry entry, empty for one
 // with a state only. An id seen for the first time is first observed at
@@ -173,6 +206,8 @@ func (l *Lineage) Removed(id string, at time.Time) error {
 // entry (removed and created again under another unique id), or finds it
 // registered where the read before did not (an entity with a state only,
 // whose rows the gate never handed out, or one an event named removed).
+// An id new to the record under the entry another id was last read under
+// was renamed from it, and takes its cut: Core moved the rows with it.
 // A removal and a creation under the same entry between two reads, with
 // no event heard, is not seen: Core gives the entry back with its id
 // (helpers/entity_registry.py:1689-1703 @4bd327bcfb7).
@@ -185,12 +220,23 @@ func (l *Lineage) Observe(present map[string]string, at time.Time) error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	next := maps.Clone(l.f.Entries)
+	// The entry each id was last read under: an id new to the record under
+	// an entry another id held was renamed from it, and takes its cut.
+	held := make(map[string]Entry, len(l.f.Entries))
+	for _, e := range l.f.Entries {
+		if e.EntryID != "" {
+			held[e.EntryID] = e
+		}
+	}
 	for id, entryID := range present {
 		registered := entryID != ""
 		e, ok := next[id]
 		switch {
 		case !ok:
 			e.FirstObserved = at
+			if was, renamed := held[entryID]; registered && renamed {
+				e.Removed = was.Removed
+			}
 		case e.Registered != registered,
 			registered && e.EntryID != "" && e.EntryID != entryID:
 			e.Removed = later(e.Removed, at)
