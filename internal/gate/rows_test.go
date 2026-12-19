@@ -38,7 +38,7 @@ func TestAWholeListWithoutRowsIsRefusedToARemoteClientBeforeItRuns(t *testing.T)
 		ID: "read-everything", Enabled: true, Subject: rules.Selector{All: true},
 		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
 	}, {
-		ID: "read-everything-remote", Enabled: true, Clients: rules.Clients{Profile: rules.ProfileRemote},
+		ID: "read-everything-remote", Enabled: true, Clients: rules.Clients{Profile: rules.Names{rules.ProfileRemote}},
 		Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
 	}}
 	declared := &catalog.Rows{Subjects: []string{"entity_id"}, Keep: []string{"entity_id"}}

@@ -165,21 +165,38 @@ export function setAll(rule: JsonObject, part: SelectorPart, all: boolean): void
   }
 }
 
-// Whom a rule is for: every client, the clients of a profile, or one
-// client.
-export type Whom = { kind: "every" } | { kind: "profile"; profile: string } | { kind: "client"; client: string };
+// Whom a rule is for: every client, the clients of the profiles it
+// names, or the clients it names (ADR 0040).
+export type Whom = { kind: "every" } | { kind: "profile"; profiles: string[] } | { kind: "client"; clients: string[] };
+
+// names reads a name of "clients" as the server does: a string is one
+// name, "" none; a list is its strings.
+export function names(v: unknown): string[] {
+  if (typeof v === "string") {
+    return v === "" ? [] : [v];
+  }
+  return Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : [];
+}
 
 export function whom(rule: JsonObject): Whom {
   const c = rule["clients"];
   if (isObject(c)) {
-    if (typeof c["client"] === "string" && c["client"] !== "") {
-      return { kind: "client", client: c["client"] };
+    const clients = names(c["client"]);
+    if (clients.length > 0) {
+      return { kind: "client", clients };
     }
-    if (typeof c["profile"] === "string" && c["profile"] !== "") {
-      return { kind: "profile", profile: c["profile"] };
+    const profiles = names(c["profile"]);
+    if (profiles.length > 0) {
+      return { kind: "profile", profiles };
     }
   }
   return { kind: "every" };
+}
+
+// written is a list of names as the server stores it: one name as a
+// string, more as a list, so that an untouched rule reads back unchanged.
+function written(list: string[]): string | string[] {
+  return list.length === 1 ? (list[0] as string) : list;
 }
 
 // setWhom sets whom the rule is for, keeping any other key of "clients".
@@ -187,14 +204,19 @@ export function setWhom(rule: JsonObject, w: Whom): void {
   if ("clients" in rule && !isObject(rule["clients"])) {
     throw new RuleTextError("clients is not an object; edit the rule as text");
   }
+  // An empty list is never written: the server refuses it rather than
+  // read it as every client.
+  if ((w.kind === "client" && w.clients.length === 0) || (w.kind === "profile" && w.profiles.length === 0)) {
+    throw new RuleTextError("a rule names at least one client or profile");
+  }
   const old = rule["clients"];
   const c: JsonObject = isObject(old) ? old : {};
   delete c["client"];
   delete c["profile"];
   if (w.kind === "client") {
-    c["client"] = w.client;
+    c["client"] = written(w.clients);
   } else if (w.kind === "profile") {
-    c["profile"] = w.profile;
+    c["profile"] = written(w.profiles);
   }
   rule["clients"] = c;
 }

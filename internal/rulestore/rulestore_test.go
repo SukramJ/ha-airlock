@@ -556,3 +556,102 @@ func TestPresetsAreValid(t *testing.T) {
 		t.Fatalf("the presets together: %v", err)
 	}
 }
+
+// oldShape is a rule set as the server stored it before a rule could
+// name a list of clients (ADR 0040), byte for byte: one client and one
+// profile, each a string.
+const oldShape = `{
+  "version": 1,
+  "rules": [
+    {
+      "id": "a",
+      "name": "A",
+      "enabled": true,
+      "clients": {
+        "client": "client-a"
+      },
+      "subject": {
+        "all": true
+      },
+      "except": {},
+      "classes": [
+        "read"
+      ],
+      "effect": "allow"
+    },
+    {
+      "id": "b",
+      "name": "B",
+      "enabled": true,
+      "clients": {
+        "profile": "remote"
+      },
+      "subject": {
+        "all": true
+      },
+      "except": {},
+      "classes": [
+        "read"
+      ],
+      "effect": "allow"
+    }
+  ]
+}
+`
+
+// A set stored before lists were read is read, and decides as it did:
+// the client and the profile it names, and no other.
+func TestAStoredSetOfTheOldShapeOpensUnderItsRecordedHashAndDecidesAsBefore(t *testing.T) {
+	t.Parallel()
+	set, _, err := rulestore.Check([]byte(oldShape))
+	if err != nil {
+		t.Fatalf("the old shape: %v", err)
+	}
+	target := []rules.Target{{Kind: rules.TargetEntity, ID: "switch.x", InRegistry: true}}
+	for _, tc := range []struct {
+		caller rules.Caller
+		want   rules.Effect
+	}{
+		{rules.Caller{Profile: rules.ProfileLocal, Client: "client-a"}, rules.Allow},
+		{rules.Caller{Profile: rules.ProfileRemote, Client: "client-b"}, rules.Allow},
+		{rules.Caller{Profile: rules.ProfileLocal, Client: "client-b"}, rules.Deny},
+	} {
+		if got := rules.Decide(set, tc.caller, rules.Read, target); got.Effect != tc.want {
+			t.Errorf("%+v: %s, want %s", tc.caller, got.Effect, tc.want)
+		}
+	}
+}
+
+// A set that names one client or one profile per rule is stored in the
+// bytes it had before lists were read, so its hash does not change and an
+// older server still reads it.
+func TestASetOfSingleClientsIsStoredInTheBytesItHadBefore(t *testing.T) {
+	t.Parallel()
+	compact := `{"version":1,"rules":[` +
+		`{"id":"a","name":"A","enabled":true,"clients":{"client":["client-a"]},"subject":{"all":true},"classes":["read"],"effect":"allow"},` +
+		`{"id":"b","name":"B","enabled":true,"clients":{"profile":"remote"},"subject":{"all":true},"classes":["read"],"effect":"allow"}]}`
+	if _, hash, err := rulestore.Check([]byte(compact)); err != nil || hash != hashOf(oldShape) {
+		t.Fatalf("check: %v; hash %s, want the old bytes' %s", err, hash, hashOf(oldShape))
+	}
+	p := newPlace(t)
+	s := p.open(t)
+	if err := s.Apply(context.Background(), s.View().Hash, []byte(compact), "admin"); err != nil {
+		t.Fatal(err)
+	}
+	if got := p.file(t); got != oldShape {
+		t.Fatalf("stored:\n%s\nwant:\n%s", got, oldShape)
+	}
+}
+
+// An empty list names nobody; it is refused, never read as a rule for
+// every client, which a rule whose last name was deleted would become.
+func TestAnEmptyListOfClientsIsRefusedAndNotReadAsEveryClient(t *testing.T) {
+	t.Parallel()
+	for _, key := range []string{"client", "profile"} {
+		text := `{"version":1,"rules":[{"id":"a","name":"A","enabled":true,"clients":{"` + key + `":[]},` +
+			`"subject":{"all":true},"classes":["read"],"effect":"allow"}]}`
+		if _, _, err := rulestore.Check([]byte(text)); !errors.Is(err, rules.ErrInvalid) {
+			t.Errorf("an empty %s list: %v, want ErrInvalid", key, err)
+		}
+	}
+}

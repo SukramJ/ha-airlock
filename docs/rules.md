@@ -133,14 +133,21 @@ Every tool has an action class: `read`, `diagnose`, `files` (reading
 Home Assistant's configuration files, `docs/files.md`), `control`,
 `configure:<kind>` or, for a system action, `system:<kind>`
 (`system:backup`, `system:restart`; `docs/tools.md` lists the tools). A rule counts for a call
-when it is enabled, applies to the client (every local client, a profile,
-or one client), governs the tool's class, and its `subject` selects what
+when it is enabled, applies to the client (every local client, a list of
+profiles, or a list of clients), governs the tool's class, and its `subject` selects what
 the call is about while its `except` does not.
 
 ### Whom a rule applies to
 
 A rule's `clients` is empty, names a `profile` (`local` or `remote`), or
-names one `client`. An empty one opens to every client of the local
+names a `client` by its id; each takes one name as a string or several
+as a list (ADR 0040), as in `{"client": ["id-a", "id-b"]}`. A list
+counts for each caller it names and no other, whatever the rule's
+effect. An empty list, a name twice and a profile beside a client are
+refused. A client is named by its id, so a rule that names it counts for
+every profile it holds a grant in; the page labels an id with a remote
+grant. A set holding a list is not read by a version released before ADR 0040:
+remove the lists before going back. An empty one opens to every client of the local
 profile, and to no other: its `allow` and `ask` count for local clients
 only, its `deny` for every client. A client of the remote profile is
 opened to only by rules that name the profile `remote` or name the client

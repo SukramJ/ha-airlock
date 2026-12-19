@@ -1,4 +1,5 @@
 {"version":1,"rules":[
 {"id":"read-everything","name":"Read everything","enabled":true,"clients":{},"subject":{"all":true},"except":{},"classes":["read"],"effect":"allow"},
-{"id":"lights","name":"Lights","enabled":false,"clients":{"client":"https://client.test/metadata.json"},"subject":{"domains":["light"]},"except":{"labels":["kritisch"]},"classes":["read","control"],"effect":"deny"}
+{"id":"lights","name":"Lights","enabled":false,"clients":{"client":"https://client.test/metadata.json"},"subject":{"domains":["light"]},"except":{"labels":["kritisch"]},"classes":["read","control"],"effect":"deny"},
+{"id":"two-clients","name":"Two clients","enabled":true,"clients":{"client":["https://client.test/a/metadata.json","https://client.test/b/metadata.json"]},"subject":{"all":true},"except":{},"classes":["read"],"effect":"allow"}
 ]}

@@ -166,6 +166,10 @@ client ids.
   the form answers "edit as text" for more than one entry.
 - **PR 2:** the multi-select editor, i18n, the remote-grant label, the
   web tests.
+- **As built (by default, recommendation):** one PR. The editor was the
+  smaller part once the read side changed (`Whom` holds lists for both),
+  and an intermediate page that answers "edit as text" would have shipped
+  a step back.
 - Docs in PR 1: `docs/rules.md:137-152`; one sentence in ADR 0007's
   Clients paragraph pointing to 0040; `docs/adr/README.md`; CHANGELOG;
   `notes/decisions.md`.
@@ -183,3 +187,25 @@ meaning is hard to reverse.
 **Owner chose (2026-12-19): the recommendation.** A rule names a client
 by its id; the page labels every id that holds a remote grant, and
 `TestServedRuleNamingAClientCountsForEachProfileItHoldsAGrantIn` pins it.
+
+## Bite proofs
+
+Each guard observed red with its line changed, then green again
+(`go test -run '^Name$'` per guard; the line restored by the script):
+
+| Guard | Line changed | Red with |
+| --- | --- | --- |
+| `TestARuleForAListOfClientsAppliesToEachNamedAndToNoOther` | `slices.Contains(c.Client, to.Client)` → `c.Client[0] == to.Client` | "the second client named, remote: deny, want allow" |
+| `TestOpensCountsAListOnlyForTheCallersItNames` | the same line → `true` | "remote client-c: true, want false" |
+| `TestAnEmptyListOfClientsIsRefusedAndNotReadAsEveryClient` | the empty-list check in `validateClients` → `false` | "an empty client list: <nil>, want ErrInvalid" |
+| `TestAListNamingAClientTwiceOrAProfileBesideAClientIsRefused` | the empty-list check; the duplicate check | "an empty list of clients …"; "a client twice …", "a profile twice …" |
+| `TestAStoredSetOfTheOldShapeOpensUnderItsRecordedHashAndDecidesAsBefore` | the string branch of `Names.UnmarshalJSON` | "cannot unmarshal string into Go value of type []string" |
+| `TestASetOfSingleClientsIsStoredInTheBytesItHadBefore` | the one-name branch of `Names.MarshalJSON` | the hash differs from the old bytes' |
+| `TestServedRuleForAListOfClientsOpensToEachNamedRemoteClientAndToNoOther` | `Client: principal.Client` (`internal/gate/gate.go`) → `""` | "…/a/metadata.json: served false, want true" |
+| `TestServedListNamingOnlyALocalClientOpensNothingToARemoteClientOfAnotherId` | `!rules.Opens(set, caller)` (`internal/panel/clients.go`) → `set[:0]` | "the remote grant a list names is still marked" |
+| `TestServedRuleNamingAClientCountsForEachProfileItHoldsAGrantIn` | membership `&& to.Profile == ProfileLocal` | "want the named client served in both profiles" |
+| `TestServedListRuleCheckedByThePageIsAppliedUnderTheSameHashAndReadBackAsWritten` | `MarshalJSON` writes the first name for every list | the stored text |
+| web: whom reads a string and a list; setWhom writes … | `written` returns the list always | 2 tests fail |
+
+The old shape's bytes in `oldShape` were produced by `main` at ae88be9
+encoding the set, not written by hand.

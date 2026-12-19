@@ -60,7 +60,7 @@ subject, an optional `except`, the action classes it governs and one
 effect: `allow`, `ask` or `deny`.
 
 **Clients.** All clients, a profile (`local`, `remote`), or one approved
-client. The profiles of ADR 0004 stay as a value a rule names, not as a
+client; since ADR 0040 a list of profiles or a list of clients. The profiles of ADR 0004 stay as a value a rule names, not as a
 second rule set.
 
 **Subject.** A set of selectors. Within one selector a list is OR; the

@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | Rules, client list | Built in one PR instead of two: the editor takes lists in the same change as the read side, no intermediate "edit as text" page | by default (recommendation) | [client-list-plan](./client-list-plan.md) |
 | 2026-12-19 | Rules, client list | A rule names a client by its id, for every profile it holds a grant in (today's meaning, guarded); the page labels an id with a remote grant; naming one grant only is left for later | owner chose (the recommendation) | [client-list-plan](./client-list-plan.md) |
 | 2026-12-19 | Rules, client list | Shape: `clients.client` and `clients.profile` each take a string or a list (one entry stored as a string, so old sets keep their bytes and hash); a list is a union; an empty list, a duplicate and profile beside client are refused; a new ADR 0040; two PRs (rules, store, guards, page read side; then the editor) | by default (recommendation) | [client-list-plan](./client-list-plan.md) |
 | 2026-12-19 | Rules, clients | A rule's `clients` may name a list of clients (today: none, one profile, or one client); one rule for several named clients instead of copies that drift apart. Remote clients stay opened only by rules that name them or their profile (ADR 0023). To be planned and decided in an ADR | owner chose (the recommendation) | [handover](./handover.md) |

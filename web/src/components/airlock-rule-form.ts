@@ -211,7 +211,15 @@ export class AirlockRuleForm extends LitElement {
     // yet: a rule for the remote profile is the only way to open anything
     // to it (ADR 0023, D1).
     const profiles = ["local", "remote"];
+    // A client is named by its id, and the rule counts for each profile it
+    // holds a grant in (ADR 0040): an id with a remote grant says so.
     const ids = [...new Map(this.clients.map((c) => [c.id, c.name])).entries()];
+    const remote = new Set(this.clients.filter((c) => c.profile === "remote").map((c) => c.id));
+    const chosenProfiles = w.kind === "profile" ? w.profiles : [];
+    const chosenClients = w.kind === "client" ? w.clients : [];
+    // A list keeps one name at least: the last one cannot be unticked.
+    const toggle = (list: string[], name: string, on: boolean): string[] =>
+      on ? (list.includes(name) ? list : [...list, name]) : list.length > 1 ? list.filter((n) => n !== name) : list;
     return html`<fieldset>
       <legend>${t("rules.form.whom")}</legend>
       <div class="seg" role="group">
@@ -220,39 +228,59 @@ export class AirlockRuleForm extends LitElement {
         </button>
         <button
           aria-pressed=${w.kind === "profile"}
-          @click=${() => this.setWhom({ kind: "profile", profile: w.kind === "profile" ? w.profile : "local" })}
+          @click=${() => this.setWhom({ kind: "profile", profiles: w.kind === "profile" ? w.profiles : ["local"] })}
         >
           ${t("rules.form.whom.profile")}
         </button>
         <button
           aria-pressed=${w.kind === "client"}
-          @click=${() => this.setWhom({ kind: "client", client: w.kind === "client" ? w.client : (ids[0]?.[0] ?? "") })}
+          ?disabled=${w.kind !== "client" && ids.length === 0}
+          @click=${() => {
+            const first = ids[0]?.[0];
+            if (w.kind !== "client" && first !== undefined) {
+              this.setWhom({ kind: "client", clients: [first] });
+            }
+          }}
         >
           ${t("rules.form.whom.client")}
         </button>
       </div>
       ${w.kind === "profile"
-        ? html`<div>
-            <select
-              aria-label=${t("rules.form.whom.profile")}
-              @change=${(e: Event) => this.setWhom({ kind: "profile", profile: (e.target as HTMLSelectElement).value })}
-            >
-              ${[...new Set([w.profile, ...profiles])].map(
-                (p) => html`<option value=${p} ?selected=${p === w.profile}>${p}</option>`,
-              )}
-            </select>
+        ? html`<div role="group" aria-label=${t("rules.form.whom.profile")}>
+            ${[...new Set([...profiles, ...chosenProfiles])].map(
+              (p) =>
+                html`<label class="checks"
+                  ><input
+                    type="checkbox"
+                    .checked=${chosenProfiles.includes(p)}
+                    @change=${(e: Event) =>
+                      this.setWhom({
+                        kind: "profile",
+                        profiles: toggle(chosenProfiles, p, (e.target as HTMLInputElement).checked),
+                      })}
+                  />
+                  ${p}</label
+                >`,
+            )}
           </div>`
         : nothing}
       ${w.kind === "client"
-        ? html`<div>
-            <select
-              aria-label=${t("rules.form.whom.client")}
-              @change=${(e: Event) => this.setWhom({ kind: "client", client: (e.target as HTMLSelectElement).value })}
-            >
-              ${(ids.some(([id]) => id === w.client) ? ids : [[w.client, w.client] as [string, string], ...ids]).map(
-                ([id, name]) => html`<option value=${id} ?selected=${id === w.client}>${name || id}</option>`,
-              )}
-            </select>
+        ? html`<div role="group" aria-label=${t("rules.form.whom.client")}>
+            ${[...chosenClients.filter((id) => !ids.some(([known]) => known === id)).map((id) => [id, id] as [string, string]), ...ids].map(
+              ([id, name]) =>
+                html`<label class="checks"
+                  ><input
+                    type="checkbox"
+                    .checked=${chosenClients.includes(id)}
+                    @change=${(e: Event) =>
+                      this.setWhom({
+                        kind: "client",
+                        clients: toggle(chosenClients, id, (e.target as HTMLInputElement).checked),
+                      })}
+                  />
+                  ${name || id}${remote.has(id) ? html` <span class="note">${t("rules.form.whom.remote_grant")}</span>` : nothing}</label
+                >`,
+            )}
           </div>`
         : nothing}
     </fieldset>`;
@@ -353,7 +381,7 @@ export class AirlockRuleForm extends LitElement {
     const w = rt.whom(rule);
     return (
       w.kind === "profile" &&
-      w.profile === "remote" &&
+      w.profiles.includes("remote") &&
       chosen.some((c) => this.classes.find((o) => o.class === c)?.local_only ?? false)
     );
   }

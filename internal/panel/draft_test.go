@@ -42,7 +42,7 @@ func TestLoosensChange(t *testing.T) {
 		"allow to deny":        {rules.Allow, func(r *rules.Rule) { r.Effect = rules.Deny }, false},
 		"ask to deny":          {rules.Ask, func(r *rules.Rule) { r.Effect = rules.Deny }, false},
 		"deny excepted":        {rules.Deny, func(r *rules.Rule) { r.Except.Entities = []string{"light.desk"} }, true},
-		"deny for one client":  {rules.Deny, func(r *rules.Rule) { r.Clients.Client = "c" }, true},
+		"deny for one client":  {rules.Deny, func(r *rules.Rule) { r.Clients.Client = rules.Names{"c"} }, true},
 		"allow widened":        {rules.Allow, func(r *rules.Rule) { r.Subject.Domains = append(r.Subject.Domains, "switch") }, true},
 		"allow class added":    {rules.Allow, func(r *rules.Rule) { r.Classes = append(r.Classes, rules.Read) }, true},
 		"deny to allow":        {rules.Deny, func(r *rules.Rule) { r.Effect = rules.Allow }, true},

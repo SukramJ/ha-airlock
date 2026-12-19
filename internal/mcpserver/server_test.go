@@ -401,7 +401,7 @@ func TestCallWaitingForApprovalIsReportedAsNotRunAndRunsAfterTheApproval(t *test
 type soundRules struct{}
 
 func (soundRules) InForce() ([]rules.Rule, string, error) {
-	local := rules.Clients{Profile: rules.ProfileLocal}
+	local := rules.Clients{Profile: rules.Names{rules.ProfileLocal}}
 	return []rules.Rule{
 		{
 			ID: "read", Enabled: true, Clients: local, Subject: rules.Selector{All: true},

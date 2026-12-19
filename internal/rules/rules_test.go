@@ -421,12 +421,12 @@ func TestRulesApplyToTheirClientsAndOnlyWhenEnabled(t *testing.T) {
 		{"all clients, a local one", rules.Clients{}, true, local, rules.Allow},
 		{"all clients, a remote one", rules.Clients{}, true, remote, rules.Deny},
 		{"all clients, a caller without a profile", rules.Clients{}, true, rules.Caller{Client: "client-c"}, rules.Deny},
-		{"the remote profile", rules.Clients{Profile: rules.ProfileRemote}, true, remote, rules.Allow},
+		{"the remote profile", rules.Clients{Profile: rules.Names{rules.ProfileRemote}}, true, remote, rules.Allow},
 		{"disabled", rules.Clients{}, false, local, rules.Deny},
-		{"its profile", rules.Clients{Profile: rules.ProfileLocal}, true, local, rules.Allow},
-		{"another profile", rules.Clients{Profile: rules.ProfileLocal}, true, remote, rules.Deny},
-		{"its client", rules.Clients{Client: "client-b"}, true, remote, rules.Allow},
-		{"another client", rules.Clients{Client: "client-b"}, true, local, rules.Deny},
+		{"its profile", rules.Clients{Profile: rules.Names{rules.ProfileLocal}}, true, local, rules.Allow},
+		{"another profile", rules.Clients{Profile: rules.Names{rules.ProfileLocal}}, true, remote, rules.Deny},
+		{"its client", rules.Clients{Client: rules.Names{"client-b"}}, true, remote, rules.Allow},
+		{"another client", rules.Clients{Client: rules.Names{"client-b"}}, true, local, rules.Deny},
 	}
 	for _, tc := range cases {
 		got := rules.Decide(rule(tc.clients, tc.enabled), tc.caller, rules.Read, []rules.Target{entity("switch.x", "")})
@@ -447,7 +447,7 @@ func TestOpensCountsOnlyARuleNamingTheCallerThatOpensAClassItsProfileReaches(t *
 			Classes: classes, Effect: effect,
 		}}
 	}
-	named := rules.Clients{Profile: rules.ProfileRemote}
+	named := rules.Clients{Profile: rules.Names{rules.ProfileRemote}}
 	cases := []struct {
 		name   string
 		set    []rules.Rule
@@ -458,14 +458,14 @@ func TestOpensCountsOnlyARuleNamingTheCallerThatOpensAClassItsProfileReaches(t *
 		{"a rule for every client", rule(rules.Clients{}, true, rules.Allow, rules.Read), remote, false},
 		{"its profile allowed a read", rule(named, true, rules.Allow, rules.Read), remote, true},
 		{"its profile asked a control", rule(named, true, rules.Ask, rules.Control), remote, true},
-		{"its client allowed a read", rule(rules.Clients{Client: "client-b"}, true, rules.Allow, rules.Read), remote, true},
-		{"another client", rule(rules.Clients{Client: "client-a"}, true, rules.Allow, rules.Read), remote, false},
+		{"its client allowed a read", rule(rules.Clients{Client: rules.Names{"client-b"}}, true, rules.Allow, rules.Read), remote, true},
+		{"another client", rule(rules.Clients{Client: rules.Names{"client-a"}}, true, rules.Allow, rules.Read), remote, false},
 		{"its profile denied", rule(named, true, rules.Deny, rules.Read, rules.Control), remote, false},
 		{"its profile disabled", rule(named, false, rules.Allow, rules.Read), remote, false},
 		{"its profile asked a change of configuration", rule(named, true, rules.Ask, rules.Configure("helper")), remote, false},
 		{"its profile asked a system action", rule(named, true, rules.Ask, rules.SystemBackup), remote, false},
 		{"its profile allowed the files", rule(named, true, rules.Allow, rules.Files), remote, false},
-		{"the local profile asked a change of configuration", rule(rules.Clients{Profile: rules.ProfileLocal}, true, rules.Ask, rules.Configure("helper")), local, true},
+		{"the local profile asked a change of configuration", rule(rules.Clients{Profile: rules.Names{rules.ProfileLocal}}, true, rules.Ask, rules.Configure("helper")), local, true},
 	}
 	for _, tc := range cases {
 		if got := rules.Opens(tc.set, tc.caller); got != tc.want {
@@ -579,9 +579,11 @@ func TestValidateRefusesARuleTheEngineMustNotRun(t *testing.T) {
 		"an empty id":        func(r *rules.Rule) { r.Subject = rules.Selector{Areas: []string{""}} },
 		"except everything":  func(r *rules.Rule) { r.Except = rules.Selector{All: true} },
 		"except an empty id": func(r *rules.Rule) { r.Except = rules.Selector{Labels: []string{""}} },
-		"profile and client": func(r *rules.Rule) { r.Clients = rules.Clients{Profile: rules.ProfileLocal, Client: "c"} },
-		"unknown profile":    func(r *rules.Rule) { r.Clients = rules.Clients{Profile: "guest"} },
-		"configure allowed":  func(r *rules.Rule) { r.Classes = []rules.Class{rules.Configure("helper")} },
+		"profile and client": func(r *rules.Rule) {
+			r.Clients = rules.Clients{Profile: rules.Names{rules.ProfileLocal}, Client: rules.Names{"c"}}
+		},
+		"unknown profile":   func(r *rules.Rule) { r.Clients = rules.Clients{Profile: rules.Names{"guest"}} },
+		"configure allowed": func(r *rules.Rule) { r.Classes = []rules.Class{rules.Configure("helper")} },
 	}
 	for name, spoil := range cases {
 		r := good()
@@ -616,7 +618,7 @@ func TestAListThatCannotBeFilteredRunsOnlyWhereNothingIsLeftOut(t *testing.T) {
 	off := lamp
 	off.Enabled = false
 	remoteOnly := lamp
-	remoteOnly.Clients = rules.Clients{Profile: rules.ProfileRemote}
+	remoteOnly.Clients = rules.Clients{Profile: rules.Names{rules.ProfileRemote}}
 	diagnose := lamp
 	diagnose.Classes = []rules.Class{rules.Diagnose}
 
@@ -656,9 +658,9 @@ func TestReadableNeedsAnEnabledAllowForTheCallerAndClass(t *testing.T) {
 	off := all
 	off.Enabled = false
 	otherClient := all
-	otherClient.Clients = rules.Clients{Client: "client-b"}
+	otherClient.Clients = rules.Clients{Client: rules.Names{"client-b"}}
 	otherProfile := all
-	otherProfile.Clients = rules.Clients{Profile: rules.ProfileRemote}
+	otherProfile.Clients = rules.Clients{Profile: rules.Names{rules.ProfileRemote}}
 	diagnose := all
 	diagnose.Classes = []rules.Class{rules.Diagnose}
 	closed := rules.Rule{
@@ -704,7 +706,7 @@ func TestADenialWithoutClientsBindsARemoteClient(t *testing.T) {
 	remote := rules.Caller{Profile: rules.ProfileRemote, Client: "client-r"}
 	unknown := rules.Caller{Client: "client-u"}
 	set := []rules.Rule{{
-		ID: "remote-reads", Name: "r", Enabled: true, Clients: rules.Clients{Profile: rules.ProfileRemote},
+		ID: "remote-reads", Name: "r", Enabled: true, Clients: rules.Clients{Profile: rules.Names{rules.ProfileRemote}},
 		Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Read, rules.Control}, Effect: rules.Allow,
 	}, {
 		ID: "deny-heater", Name: "d", Enabled: true, Subject: rules.Selector{Entities: []string{"switch.heater"}},
@@ -729,5 +731,92 @@ func TestADenialWithoutClientsBindsARemoteClient(t *testing.T) {
 	}
 	if got := rules.Decide(set, unknown, rules.Read, []rules.Target{entity("switch.heater", "")}); got.Effect != rules.Deny || got.NoMatch {
 		t.Errorf("a caller without a profile = %+v, want deny by deny-heater", got)
+	}
+}
+
+// A list of clients is a union: the rule counts for each caller it names,
+// by id or by profile, and for no other, whatever its effect (ADR 0040).
+func TestARuleForAListOfClientsAppliesToEachNamedAndToNoOther(t *testing.T) {
+	t.Parallel()
+	rule := func(c rules.Clients, effect rules.Effect) []rules.Rule {
+		return []rules.Rule{{
+			ID: "r", Name: "r", Enabled: true, Clients: c, Subject: rules.Selector{All: true},
+			Classes: []rules.Class{rules.Read}, Effect: effect,
+		}}
+	}
+	clientsAB := rules.Clients{Client: rules.Names{"client-a", "client-b"}}
+	bothProfiles := rules.Clients{Profile: rules.Names{rules.ProfileLocal, rules.ProfileRemote}}
+	cases := []struct {
+		name    string
+		clients rules.Clients
+		effect  rules.Effect
+		caller  rules.Caller
+		want    rules.Effect
+	}{
+		{"the first client named", clientsAB, rules.Allow, rules.Caller{Profile: rules.ProfileLocal, Client: "client-a"}, rules.Allow},
+		{"the second client named, remote", clientsAB, rules.Allow, rules.Caller{Profile: rules.ProfileRemote, Client: "client-b"}, rules.Allow},
+		{"a client not named, local", clientsAB, rules.Allow, rules.Caller{Profile: rules.ProfileLocal, Client: "client-c"}, rules.Deny},
+		{"a client not named, remote", clientsAB, rules.Allow, rules.Caller{Profile: rules.ProfileRemote, Client: "client-c"}, rules.Deny},
+		{"both profiles, a local caller", bothProfiles, rules.Allow, local, rules.Allow},
+		{"both profiles, a remote caller", bothProfiles, rules.Allow, remote, rules.Allow},
+	}
+	for _, tc := range cases {
+		got := rules.Decide(rule(tc.clients, tc.effect), tc.caller, rules.Read, []rules.Target{entity("switch.x", "")})
+		if got.Effect != tc.want {
+			t.Errorf("%s: %s, want %s", tc.name, got.Effect, tc.want)
+		}
+	}
+	// A denial for a list binds the clients it names, not every client:
+	// the other one is left to the rule that allows it.
+	set := append(rule(rules.Clients{}, rules.Allow), rule(clientsAB, rules.Deny)...)
+	set[1].ID = "deny"
+	if got := rules.Decide(set, rules.Caller{Profile: rules.ProfileLocal, Client: "client-c"}, rules.Read, []rules.Target{entity("switch.x", "")}); got.Effect != rules.Allow {
+		t.Errorf("a client the denial does not name: %s, want allow", got.Effect)
+	}
+	if got := rules.Decide(set, rules.Caller{Profile: rules.ProfileLocal, Client: "client-a"}, rules.Read, []rules.Target{entity("switch.x", "")}); got.Effect != rules.Deny {
+		t.Errorf("a client the denial names: %s, want deny", got.Effect)
+	}
+}
+
+// Opens counts a list only for the callers in it: a remote client that a
+// list leaves out is still refused every call (ADR 0023, decision 7).
+func TestOpensCountsAListOnlyForTheCallersItNames(t *testing.T) {
+	t.Parallel()
+	set := []rules.Rule{{
+		ID: "r", Name: "r", Enabled: true, Clients: rules.Clients{Client: rules.Names{"client-a", "client-b"}},
+		Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	}}
+	for client, want := range map[string]bool{"client-a": true, "client-b": true, "client-c": false} {
+		if got := rules.Opens(set, rules.Caller{Profile: rules.ProfileRemote, Client: client}); got != want {
+			t.Errorf("remote %s: %t, want %t", client, got, want)
+		}
+	}
+	set[0].Clients = rules.Clients{Profile: rules.Names{rules.ProfileLocal, rules.ProfileRemote}}
+	if !rules.Opens(set, remote) {
+		t.Error("a list of profiles holding remote does not open to a remote client")
+	}
+}
+
+// A list that names nobody, names one twice, holds an empty name or an
+// unknown profile is refused, and so is a profile beside a client: the
+// meaning of both together is not decided (ADR 0040).
+func TestAListNamingAClientTwiceOrAProfileBesideAClientIsRefused(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]rules.Clients{
+		"an empty list of clients":  {Client: rules.Names{}},
+		"an empty list of profiles": {Profile: rules.Names{}},
+		"a client twice":            {Client: rules.Names{"c", "d", "c"}},
+		"a profile twice":           {Profile: rules.Names{rules.ProfileRemote, rules.ProfileRemote}},
+		"an empty client":           {Client: rules.Names{"c", ""}},
+		"an unknown profile":        {Profile: rules.Names{rules.ProfileLocal, "guest"}},
+		"profiles beside clients":   {Profile: rules.Names{rules.ProfileRemote}, Client: rules.Names{"c", "d"}},
+	} {
+		r := rules.Rule{
+			ID: "r", Name: "r", Enabled: true, Clients: c, Subject: rules.Selector{All: true},
+			Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+		}
+		if err := rules.Validate([]rules.Rule{r}); !errors.Is(err, rules.ErrInvalid) {
+			t.Errorf("%s: Validate = %v, want ErrInvalid", name, err)
+		}
 	}
 }
