@@ -9,7 +9,7 @@ as untrusted: every tool call passes one chain.
 Auth → Profile → Rules → (Approval) → Execution → Redaction → Audit
 ```
 
-> **Status: released, 0.106.0.** Add this repository,
+> **Status: released, 0.107.0.** Add this repository,
 > `https://github.com/SukramJ/ha-airlock`, to Home Assistant's App store
 > ([`addon/DOCS.md`](./addon/DOCS.md)). The server runs as a Home
 > Assistant App; its tools are listed in [`docs/tools.md`](./docs/tools.md).
