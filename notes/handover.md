@@ -3,6 +3,38 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-19: ADR 0039, the repository is the channel; 0.106.0 released
+
+- **Done:** #355 (ADR 0039: the App in `addon/`, `image:` and the newest
+  release's version, which changes only in a release commit; the
+  release job checks tag on `main`, newer than every tag, on the commit
+  that set the version, tags fetched; CI job `addon` refuses a change of
+  `addon/config.yaml`, `apparmor.txt` or `translations` at the released
+  version), #356 + tag `v0.106.0` (release workflow green, both images
+  attested and public). The branch `release` is deleted; the ruleset
+  29977605 holds tags `v*` (administrators only). `DOCS.md` fixed: the
+  App's user is in `system-admin`.
+- **Measured on the test instance:** an install from the repository
+  pulls 0.105.1 (no build, label enforced); the update to 0.106.0 pulls
+  and keeps user and data (`created=false`). Test instance left with
+  `816cd011_ha_airlock` 0.106.0, no `public_url`; `b6a929d5` repository
+  and App removed.
+- **Owner's instance** (read only by the session): the owner removed
+  the development App (0.101.0-dev, 11:01) and installed 0.106.0 from
+  the repository (11:40, pulled); its first start stopped on
+  `ErrUserExists` (the old user `ha-airlock` without a credential), the
+  old user was then deleted and the App runs (user `c2d17933…`, label
+  enforced). The session wrote nothing there.
+- **Open:** a fresh install beside a leftover user `ha-airlock` stops
+  with `ErrUserExists`; the owner hit it. Candidate: `DOCS.md` names the
+  recovery, or provisioning offers it on the page (a decision: it is the
+  security path of provisioning).
+- **Next:** a fresh session; candidates are the point above and ADR
+  0036 *Open* (`modified_at`).
+- **Lessons:** read a working caller in the owner's other repositories
+  before designing distribution (H5 was the wrong shape); a filter that
+  prints nothing is not "none found": print the count.
+
 ## 2026-12-19: the release and hardening slice closed; 0.105.1 released
 
 - **Done** (plan `notes/release-hardening-plan.md`, PRs 1-6):
