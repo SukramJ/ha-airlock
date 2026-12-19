@@ -96,7 +96,7 @@ ha-mcp acts as the Supervisor's user (`../ha-mcp/homeassistant-addon/start.py:58
 | `TestTheRefusalNamesTheUserInBothCases` | the error and the audit result carry the id | the wrap at `:283` |
 | `TestAFailedNoticeLeavesTheRefusalAsItIs` | `ErrUserExists`, one record | logging instead of returning |
 | `TestAnIdThatIsNotHexIsNotWrittenIntoTheNotice` | a non-hex id is left out | the validation |
-| `TestCreatingTheUserDismissesTheNotice` | the dismiss call after creation | the dismiss in `notify` |
+| `TestAStartedServerTakesAwayTheNoticeOfALeftoverUser` (`cmd/ha-airlock`) | the dismissal at every start | the dismissal in `serve.go` (moved there from `notify` after Fable's read) |
 
 Files:
 
@@ -123,3 +123,39 @@ no notification.
 - the comment at `addon/config.yaml:27-29`
 - `CHANGELOG.md`
 - `notes/handover.md`
+
+## Fable's read of the diff, and what changed
+
+- Medium: the notification had no deadline. Now it is bounded to 15 s
+  within the start's context.
+- Medium: a restored backup left the notification standing. Now every
+  start dismisses it, in `serve.go`, instead of `notify`.
+- Low: the protected text was wrong for a user without a login. Now it
+  is one text per case.
+- Low: the guards missed the system user, the order against the audit
+  record and the hex digits. Now each has a case.
+- Low: the dismissal depended on the logbook call. Moving it to the
+  start removed that.
+- Low: a notification was sent even when the audit log had refused the
+  record. Now it is sent only after the record.
+- Citations: `models.py:63` and `config/auth.py:61-77` corrected.
+
+## Bite proofs
+
+Each production line was mutated, the guard run, and the line restored;
+the guards were green again afterwards (`cmp` against the copy).
+
+| Line changed | Guard | Red with |
+|---|---|---|
+| `tellOwner(…)` removed | `TestAStopAtALeftoverUserTellsTheOwnerWhichUser` | `records … when the notification was sent = 0` |
+| `tellOwner(…)` before `refused` | the same | `service calls through the proxy = 2, want one notification` |
+| `err != refusal` made false | `TestALeftoverUserIsNotNamedInHomeAssistantWhenTheAuditLogRefusedTheRecord` | `ensure error = …, want ErrUserExists and the log's refusal` |
+| the id in `existingUser.err` | `TestTheRefusalNamesTheUserInBothCases` | `want ErrUserExists naming 7317…` |
+| the warning in `tellOwner` | `TestAFailedNoticeLeavesTheRefusalAsItIs` | `the failed notification is not logged` |
+| `len(id) != 32` made false | `TestAnIdThatIsNotHexIsNotWrittenIntoTheNotice` | `` (id `abc123`) `` |
+| the hex digit test (`c == 'Z'`) | the same | `` (id `…abcde_`) `` |
+| `if u.Protected` made false | `TestAStopAtTheOwnerSaysHomeAssistantDoesNotDeleteIt` | `… Delete this user …` |
+| `|| u.SystemGenerated` removed | the same | the system user's text |
+| `if u.NoLogin` in the protected text made false | the same | the system user's text |
+| `tellOwner(…)` removed, composition root | `TestProvisionCommandStopsAtAUserItDidNotCreate` | `service calls through the proxy = []` |
+| the dismissal in `serve.go` removed | `TestAStartedServerTakesAwayTheNoticeOfALeftoverUser` | `want the dismissal of ha_airlock_user_exists` |

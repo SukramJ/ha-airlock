@@ -207,8 +207,11 @@ func TestEnsureRefusesAUserItDidNotCreate(t *testing.T) {
 	}
 	h.Mu.Lock()
 	defer h.Mu.Unlock()
-	if got := strings.Join(h.ProxyCommands, ","); got != "config/auth/list" {
-		t.Fatalf("commands sent through the proxy = %q, want the list only", got)
+	if got := strings.Join(h.ProxyCommands, ","); got != "config/auth/list,call_service" {
+		t.Fatalf("commands sent through the proxy = %q, want the list and the notification only", got)
+	}
+	if len(h.Created) != 0 || len(h.Deleted) != 0 {
+		t.Fatalf("users created %v, deleted %v", h.Created, h.Deleted)
 	}
 	if _, err := os.Stat(s.cfg.CredentialPath); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("a credential file exists: %v", err)

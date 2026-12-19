@@ -32,7 +32,10 @@ the local network.
 ha-airlock acts in Core as a Home Assistant user of its own and connects to
 Core directly. The Supervisor proxy carries no tool call. It is used once,
 to provision that user (`CONCEPT.md` §3), and the App keeps the
-`homeassistant_api` permission for that purpose only.
+`homeassistant_api` permission for that purpose only. *Amended by
+[ADR 0041](0041-a-leftover-user-is-named-not-replaced.md):* the proxy also
+carries the one notification that names a user of ha-airlock's name it
+did not create, when that user stops the start.
 
 The user is an admin: the diagnostic commands of R0 and the event
 subscriptions require one.

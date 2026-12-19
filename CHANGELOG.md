@@ -6,6 +6,17 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **A leftover user `ha-airlock` is named** (ADR 0041): when a user of
+  ha-airlock's name exists and no credential is stored, for example after
+  the App was uninstalled and installed again, the App still does not
+  start. It now leaves a notification in Home Assistant that names the
+  user's id and says what to do: delete the user, or restore a backup of
+  the App. The error and the audit record name the id too. The App never
+  deletes or takes over that user. The next start that has its user
+  takes the notification away.
+
 ## [0.107.0] - 2026-12-19
 
 ### Added

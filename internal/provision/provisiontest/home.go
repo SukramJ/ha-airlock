@@ -6,6 +6,8 @@
 package provisiontest
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"io"
 	"maps"
@@ -29,6 +31,11 @@ import (
 // recorded in Services with the id after a space, so that it is told
 // apart from the approval's notification.
 const OpenedNotice = "ha_airlock_opened"
+
+// UserExistsNotice is the id of the notification that names a leftover
+// user of ha-airlock's name (provision.UserExistsNotice, which this
+// package cannot import); Services notes it like OpenedNotice.
+const UserExistsNotice = "ha_airlock_user_exists"
 
 // The values the stand-in accepts and issues.
 const (
@@ -55,8 +62,18 @@ type Home struct {
 	// no login: Core lists them with a null username
 	// (homeassistant/components/config/auth.py:169-183 @7cabde12812).
 	ExistingNames []string
-	Passwords     map[string]string
-	Created       []string
+	// ExistingIDs replaces the id ExistingID gives an existing user, by its
+	// username or name: a test sends an id Core would not have.
+	ExistingIDs map[string]string
+	// ExistingOwner lists every existing user as the owner, whom Core
+	// does not delete (homeassistant/components/config/auth.py:61-77
+	// @4bd327bcfb7).
+	ExistingOwner bool
+	// ExistingSystemGenerated lists every existing user as a system user,
+	// whom Core does not delete either.
+	ExistingSystemGenerated bool
+	Passwords               map[string]string
+	Created                 []string
 	// CreatedParams are the parameters of each config/auth/create, as they
 	// arrived, without the id and the type.
 	CreatedParams []json.RawMessage
@@ -65,6 +82,8 @@ type Home struct {
 	// ProxyFail answers each proxy command it names with that error code
 	// instead of a result.
 	ProxyFail map[string]string
+	// ProxyServiceCalls are the call_service messages the proxy received.
+	ProxyServiceCalls []json.RawMessage
 	// OnProxy, when set, is called with each proxy command before it is
 	// noted and answered: a test looks at the audit log at the moment a
 	// command arrives.
@@ -360,6 +379,21 @@ func (h *Home) SupervisorSocket(t *testing.T) string {
 	return path
 }
 
+// ExistingID is the id Core lists for an existing user of that username or
+// name: 32 hex digits, the form of Core's ids (uuid4().hex,
+// homeassistant/auth/models.py:63 @4bd327bcfb7).
+func ExistingID(name string) string {
+	sum := sha256.Sum256([]byte(name))
+	return hex.EncodeToString(sum[:16])
+}
+
+func (h *Home) existingID(name string) string {
+	if id, ok := h.ExistingIDs[name]; ok {
+		return id
+	}
+	return ExistingID(name)
+}
+
 func (h *Home) proxyCommand(commandType string, raw json.RawMessage) (result, errorCode string) {
 	h.Mu.Lock()
 	onProxy := h.OnProxy
@@ -385,10 +419,10 @@ func (h *Home) proxyCommand(commandType string, raw json.RawMessage) (result, er
 		users := make([]map[string]any, 0, 1+len(h.ExistingUsers)+len(h.ExistingNames))
 		users = append(users, map[string]any{"id": "someone-else-id", "name": "Someone", "username": "someone-else"})
 		for _, name := range h.ExistingUsers {
-			users = append(users, map[string]any{"id": name + "-id", "name": name, "username": name})
+			users = append(users, map[string]any{"id": h.existingID(name), "name": name, "username": name, "is_owner": h.ExistingOwner, "system_generated": h.ExistingSystemGenerated})
 		}
 		for _, name := range h.ExistingNames {
-			users = append(users, map[string]any{"id": name + "-id", "name": name, "username": nil})
+			users = append(users, map[string]any{"id": h.existingID(name), "name": name, "username": nil, "is_owner": h.ExistingOwner, "system_generated": h.ExistingSystemGenerated})
 		}
 		out, _ := json.Marshal(users)
 		return string(out), ""
@@ -406,6 +440,9 @@ func (h *Home) proxyCommand(commandType string, raw json.RawMessage) (result, er
 		return `null`, ""
 	case "config/auth/delete":
 		h.Deleted = append(h.Deleted, cmd.UserID)
+		return `null`, ""
+	case "call_service":
+		h.ProxyServiceCalls = append(h.ProxyServiceCalls, append(json.RawMessage(nil), raw...))
 		return `null`, ""
 	default:
 		return "", "unknown_command"
@@ -511,7 +548,7 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 	}
 	_ = json.Unmarshal(raw, &cmd)
 	called := cmd.Domain + "." + cmd.Service
-	if id := cmd.ServiceData.NotificationID; id == OpenedNotice {
+	if id := cmd.ServiceData.NotificationID; id == OpenedNotice || id == UserExistsNotice {
 		called += " " + id
 	}
 	h.Mu.Lock()

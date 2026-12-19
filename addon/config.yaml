@@ -23,7 +23,9 @@ arch:
 
 # hassio_api lets ha-airlock ask the Supervisor where Core listens and
 # what its own slug is (/addons/self/info); the default role covers both. homeassistant_api opens the Supervisor's proxy
-# to Core, which is used once, to create ha-airlock's own user.
+# to Core, which is used to create ha-airlock's own user and, when a user of
+# its name it did not create stops the start, to say so in a notification
+# (ADR 0041).
 hassio_api: true
 homeassistant_api: true
 

@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 	"sync"
 	"testing"
@@ -110,5 +111,18 @@ func TestStartAnnouncesItsOwnUserBeforeItCreatesIt(t *testing.T) {
 	summary, err := audit.VerifyFile(path)
 	if err != nil || len(summary.Open) != 0 {
 		t.Fatalf("audit log: %+v, %v; want no intent left open", summary, err)
+	}
+}
+
+// A server that starts has its user, created or restored with a backup, so
+// the notification that named a leftover user is taken away (ADR 0041).
+func TestAStartedServerTakesAwayTheNoticeOfALeftoverUser(t *testing.T) {
+	t.Parallel()
+	r := launch(t, launchSpec{})
+
+	r.home.Mu.Lock()
+	defer r.home.Mu.Unlock()
+	if !slices.Contains(r.home.Services, "persistent_notification.dismiss "+provision.UserExistsNotice) {
+		t.Fatalf("services as the server's user = %v, want the dismissal of %s", r.home.Services, provision.UserExistsNotice)
 	}
 }

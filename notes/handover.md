@@ -3,6 +3,35 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-19: ADR 0041, a leftover user is named, not replaced
+
+- **Done:** #365 (Fable's plan, `notes/err-user-exists-plan.md`). The
+  implementation PR (ADR 0041):
+  - At a user `ha-airlock` without a stored credential, the App still
+    stops.
+  - The error and the audit record now name the user's id.
+  - After the record, a notification `ha_airlock_user_exists` through the
+    proxy names the user's id, checked to be in Core's hex form, and the
+    remedy: delete the user or restore the App's backup; for the owner,
+    another username.
+  - Every start of the server dismisses it.
+  - Fable's read of the diff was taken: two mediums (no deadline; the
+    notice stayed after a backup restore) and four lows, all fixed. The
+    bite proofs are in the plan.
+- **Owner chose:** D1, no deletion or adoption (no `replace_user`); D2,
+  a second use of the proxy for the notification (amends ADR 0003).
+- **Not measured:** the notification on the test instance. It needs a
+  release (ADR 0039). How: uninstall and reinstall the App, start it, and
+  look at the notification and the user list; then delete the user,
+  start, and see the notification gone. Negative control: reinstall with
+  the user deleted first, which shows no notification.
+- **Next:** release, then measure ADR 0041; ADR 0036 *Open*
+  (`modified_at`); the gap of measuring an unreleased build (ADR 0039).
+- **Open, from before:** the owner's remote connector; ADR 0022 *Open*
+  (`app_list` class).
+- **Lesson:** `make lint`'s gofumpt check also reads the untracked
+  `.measure/`. Move it aside for the gate.
+
 ## 2026-12-19: ADR 0040 measured on the test instance
 
 - **Done:** the test instance's App updated 0.106.0 → 0.107.0 through
