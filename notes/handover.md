@@ -3,7 +3,7 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-19: ADR 0040, a rule names a list of clients (merged, not released)
+## 2026-12-19: ADR 0040, a rule names a list of clients; 0.107.0 released
 
 - **Done:** #359 (Fable's plan, `notes/client-list-plan.md`), #360
   (ADR 0040: `clients.client` / `clients.profile` take a string or a
@@ -30,8 +30,11 @@ appended to; the history is in git.
   DNS points at a private address; the public listener logs no request
   line); ADR 0022 *Open* (`app_list` class); ADR 0036 *Open*
   (`modified_at`).
-- **Next:** release 0.107.0 (the owner's call), measure ADR 0040 on the
-  test instance; then `ErrUserExists`.
+- **Released:** #362 + tag `v0.107.0` (release workflow green, both
+  images built and attested). The test instance still runs 0.106.0.
+- **Next:** update the test instance to 0.107.0 and measure ADR 0040
+  (three clients of different ids need metadata documents the App can
+  fetch); then `ErrUserExists`.
 - **Lessons:** a local `make ci` exhausts ports in `cmd/ha-airlock`
   even in chunks of 1/8; chunks of 15 tests at `-test.parallel 4` pass.
   Capture "the bytes main stores" from a worktree of `main`, never by
