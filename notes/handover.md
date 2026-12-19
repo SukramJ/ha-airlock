@@ -29,8 +29,27 @@ appended to; the history is in git.
   with `ErrUserExists`; the owner hit it. Candidate: `DOCS.md` names the
   recovery, or provisioning offers it on the page (a decision: it is the
   security path of provisioning).
-- **Next:** a fresh session; candidates are the point above and ADR
-  0036 *Open* (`modified_at`).
+- **Owner chose (2026-12-19): a rule's `clients` names a list of
+  clients.** Today it is empty (every local client), one `profile`, or
+  one `client` (`internal/rules/rules.go:219-250`, `docs/rules.md:142-149`);
+  no ADR gives a reason for "one". The owner wants one rule for e.g. the
+  local Claude Code and the remote Claude, instead of two copies. To
+  keep: a remote client is opened to only by a rule that names it or its
+  profile (ADR 0023); old rule sets (`client` as a string) are still read;
+  the rule-set hash and the page's editor follow. A security path: Fable
+  plans, the coordinating session implements, guards with bite proofs,
+  measured on the test instance.
+- **Owner's remote use:** the Claude desktop App's custom connector
+  failed ("Keine Antwort von dieser URL"): `airlock.toonlan.de` resolves,
+  in public DNS too (1.1.1.1), via `traefik-1.mm-jankowski.de` to the
+  private `172.18.4.25`; from the LAN every endpoint answers correctly
+  (discovery 200, `/mcp` 401 with `WWW-Authenticate`). Making it public
+  is the owner's network decision. The public listener logs no request
+  line (a request from here did not show): a diagnosis gap worth a look.
+- **Also open:** ADR 0022 *Open*, `app_list` is class `read` in code
+  (`internal/catalog/apps.go:178`), `diagnose` in ADR 0019 decision 12.
+- **Next:** a fresh session: the client list (above), then
+  `ErrUserExists`, then ADR 0036 *Open* (`modified_at`).
 - **Lessons:** read a working caller in the owner's other repositories
   before designing distribution (H5 was the wrong shape); a filter that
   prints nothing is not "none found": print the count.
