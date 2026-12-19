@@ -6,6 +6,14 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.105.1] - 2026-12-19
+
+### Fixed
+
+- The release workflow writes the release channel: for 0.105.0 it
+  published both images and then failed to write the branch `release`,
+  so 0.105.0 was never offered. 0.105.1 is the same App.
+
 ## [0.105.0] - 2026-12-19
 
 The first release. From it on the audit log's format only grows
