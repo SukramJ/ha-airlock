@@ -24,9 +24,9 @@ App the file is `/data/audit.jsonl`.
 - The other fields of `entry` describe the event: `event`, `client`,
   `tool`, `arguments`, `decision`, `rules` (the ids of the owner's rules
   that set the effect), `approver`, `diff`, `result`, `facts` (what the
-  server read of Home Assistant for the approval's sentence, the text the
-  approval was bound to; read it as a whole, its inner form is not part
-  of the format), `duration_ms`, `omitted`, `omitted_by`, `files`,
+  server read of Home Assistant for the approval's sentence and bound
+  the approval to, as recorded after redaction; read it as a whole, its
+  inner form is not part of the format), `duration_ms`, `omitted`, `omitted_by`, `files`,
   `rules_hash`, `phase`, `intent`.
   Empty ones are left out.
 - `arguments` are the call's arguments as the application sent them,
@@ -220,14 +220,16 @@ envelope `{"hash","entry"}`, the hash, `seq`, `prev`, `time`, the pairing
 of an announcement and its outcome, and every field's name and meaning.
 A later version may add fields that can be left out, events, decisions
 and `omitted_by` keys; it never renames, removes or retypes one. A
-reader that ignores fields it does not know reads every later line. What
-`result` says after its first word (`ok`, `error:`, `refused:`,
-`unknown:`) is text for a person and may change.
+reader that ignores fields it does not know reads every later line. The
+text of `result` is for a person and may change.
 
 A line may carry `entry.v`, its format. Without it a line is format 1,
 which is every line written so far. A version is raised only for a line
-an older server could not check; such a server stops at that line with
-"written by a newer ha-airlock" instead of calling the log broken.
+an older server could not read. The chain is the same in every format,
+so an older server checks it through every line, a newer one included,
+and leaves to the newer server only what such a line holds and the
+pairing from it on. A changed line stays a break whatever its `v` says:
+the hash has no key, so a `v` proves nothing about who wrote the line.
 
 ## Checking a log
 
@@ -244,8 +246,9 @@ records, head H; writes without a known outcome: closed as unknown …;
 still open …` with their sequence numbers and exits with status 3. On a
 running server an announcement may still be open because its write is
 under way. A log that holds a line of a newer format than this server
-reads prints which line and exits with status 4; the lines before it
-were checked, and the ha-airlock that wrote it checks the rest. A wrong
+reads, and whose chain holds to its end, prints which line is the first
+newer one and exits with status 4; the ha-airlock that wrote it checks
+what the newer lines hold. A wrong
 invocation exits with status 2.
 
 The server runs the same check when it opens the log and refuses to append

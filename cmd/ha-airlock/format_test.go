@@ -54,7 +54,7 @@ func TestAuditVerifyCommandTellsANewerLogFromABrokenOne(t *testing.T) {
 	if code != exitNewer {
 		t.Fatalf("exit code = %d, want %d; output:\n%s", code, exitNewer, out.String())
 	}
-	if !strings.Contains(out.String(), "audit log holds lines of a newer format") || !strings.Contains(out.String(), "records_checked=2") {
+	if !strings.Contains(out.String(), "it holds lines of a newer format") || !strings.Contains(out.String(), "records_checked=3") {
 		t.Fatalf("output does not name the newer format:\n%s", out.String())
 	}
 }

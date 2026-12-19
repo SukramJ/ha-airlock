@@ -198,7 +198,7 @@ func runAudit(ctx context.Context, args []string, stdout io.Writer, logger *slog
 	}
 	summary, err := audit.VerifyFile(args[1])
 	if errors.Is(err, audit.ErrNewer) {
-		logger.ErrorContext(ctx, "audit log holds lines of a newer format: verify it with the ha-airlock that wrote it",
+		logger.ErrorContext(ctx, "audit log's chain holds, and it holds lines of a newer format: their content is checked by the ha-airlock that wrote them",
 			slog.Uint64("records_checked", summary.Records), slog.Any("error", err))
 		return exitNewer
 	}
