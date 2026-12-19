@@ -138,6 +138,12 @@ leaves the house (section 6, redaction).
   public URL (ADR 0004).
 - **Kill switch** in the UI, and rate limits per client.
 - **Static tool catalogue.** No dynamic tools, no generic "call any API".
+- **The process is confined by an allow-list** (ADR 0038). The Supervisor
+  starts every App without seccomp and with Docker's default
+  capabilities; the App's AppArmor profile holds one read capability,
+  writes only `/data` and executes only the secrets helper, and the
+  sidebar page shows whether the kernel enforces it. The audit log's
+  format only grows from the first release on (ADR 0037).
 - **Reversibility.** A snapshot before every R2 write, with undo; a Home
   Assistant backup before an R3 update.
 

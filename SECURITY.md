@@ -28,8 +28,13 @@ of what is read ([`docs/files.md`](./docs/files.md), ADR 0020 and 0021).
 The App's AppArmor profile keeps the server's process itself out of
 every name containing "secret", out of `.storage/` and from writing the
 folder; one helper with no input may read files named `secrets.yaml`
-(`apparmor.txt`, ADR 0020 decision 4). Its network rules are not
-enforced by every kernel. A way past the floor — a path, a link, a name, an
+(`apparmor.txt`, ADR 0020 decision 4). The profile is an allow-list
+(ADR 0038): the process holds one capability, to read past a file's
+mode, writes only its data folder and executes only that helper; the
+sidebar page shows the label the kernel confines it to and warns when
+it is not enforced. Its network rules are not enforced by every kernel.
+A way past the profile — an execution, a write outside `/data`, a
+capability — is in scope. A way past the floor — a path, a link, a name, an
 `!include` that yields a secret or anything under `.storage/` — is in
 scope.
 

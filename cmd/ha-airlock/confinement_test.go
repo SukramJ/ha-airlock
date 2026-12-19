@@ -16,6 +16,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/confinement"
 	"github.com/SukramJ/ha-airlock/internal/panel"
+	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
 )
 
 // The server as main builds it reads its AppArmor label at start, and the
@@ -30,8 +31,9 @@ func TestServedStatusNamesTheConfinement(t *testing.T) {
 		enforced    bool
 		noticed     string
 	}{
-		{name: "enforce", label: "ha_airlock (enforce)", enforced: true},
-		{name: "complain", label: "ha_airlock (complain)", noticed: "ha_airlock (complain)"},
+		{name: "enforce", label: provisiontest.AppSlug + " (enforce)", enforced: true},
+		{name: "complain", label: provisiontest.AppSlug + " (complain)", noticed: provisiontest.AppSlug + " (complain)"},
+		{name: "docker's default", label: "docker-default (enforce)", noticed: "docker-default (enforce)"},
 		{name: "unconfined", label: "unconfined", noticed: "unconfined"},
 		{name: "unknown", noticed: "unknown"},
 	} {
@@ -77,7 +79,12 @@ func TestConfinementProbePrintsTheLabelAndEveryAttempt(t *testing.T) {
 		t.Fatal(err)
 	}
 	dir := t.TempDir()
+	status := filepath.Join(t.TempDir(), "status")
+	if err := os.WriteFile(status, []byte("Name:\tha-airlock\nCapInh:\t0000000000000000\nCapEff:\t00000000a80425fb\n"), 0o600); err != nil {
+		t.Fatal(err)
+	}
 	env := environment{
+		statusFile:       status,
 		confinementFiles: []string{label},
 		probePlaces:      confinement.Places{Data: dir, Root: dir, Temp: dir, Passwd: label},
 	}
@@ -88,8 +95,12 @@ func TestConfinementProbePrintsTheLabelAndEveryAttempt(t *testing.T) {
 	}
 	lines := bufio.NewScanner(&out)
 	var state confinement.State
-	if !lines.Scan() || json.Unmarshal(lines.Bytes(), &state) != nil || !state.Enforced {
-		t.Fatalf("the first line is not the label: %q", lines.Text())
+	if !lines.Scan() || json.Unmarshal(lines.Bytes(), &state) != nil || state.Label != "ha_airlock (enforce)" || state.Enforced {
+		t.Fatalf("the first line is not the label, unattributed without the Supervisor: %q", lines.Text())
+	}
+	var caps map[string]string
+	if !lines.Scan() || json.Unmarshal(lines.Bytes(), &caps) != nil || caps["capabilities_effective"] != "00000000a80425fb" {
+		t.Fatalf("the second line is not the effective capabilities: %q", lines.Text())
 	}
 	n := 0
 	for lines.Scan() {

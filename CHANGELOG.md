@@ -8,6 +8,18 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- The App's AppArmor profile is an allow-list (ADR 0038, 0.104.0-dev):
+  in place of Docker's default, the server holds one capability, to
+  read past a file's mode, reads only what it was measured to need,
+  writes only `/data` and executes only the helper that reads a
+  `secrets.yaml`. It can no longer execute a file it wrote, change a
+  file's owner, open a raw socket, make a device node or write in
+  `/tmp`. The server is the container's first process (`init: false`).
+  The page's AppArmor label counts as in force only when it is the App's
+  own profile: Docker's default, which the Supervisor falls back to when
+  the host refuses the profile, now warns too. `probe confinement` also
+  prints the effective capability set.
+
 - The sidebar page shows the AppArmor label the server runs under, as
   the kernel states it at start, and warns when the profile is not in
   enforce mode or no label can be read (ADR 0038, 0.103.0-dev). The

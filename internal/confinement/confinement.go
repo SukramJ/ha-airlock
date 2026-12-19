@@ -28,16 +28,24 @@ type State struct {
 	// Label is the kernel's text, such as "ha_airlock (enforce)" or
 	// "unconfined"; empty when no file could be read.
 	Label string `json:"label"`
-	// Enforced says the label names a profile in enforce mode: the one
-	// state in which the profile's denials take effect.
+	// Enforced says the label names the App's own profile in enforce
+	// mode: the one state in which its denials take effect. Another
+	// profile in enforce mode is not it: where the host refuses the App's
+	// profile, the Supervisor starts the App under Docker's default
+	// (supervisor/host/apparmor.py:111-125, apps/model.py:467-473,
+	// docker/app.py:331-344 @6ebc26e), "docker-default (enforce)", which
+	// holds none of its limits.
 	Enforced bool `json:"enforced"`
 }
 
-// Read returns the label of the first of files that can be read. A
-// process that can read none, as off Linux or without AppArmor, has an
-// empty label and is not enforced: the page then warns, which is the
-// side to err on.
-func Read(files []string) State {
+// Read returns the label of the first of files that can be read, and
+// whether it is profile, the App's own, in enforce mode. The Supervisor
+// names the App's profile after its slug (utils/apparmor.py:57-85
+// @6ebc26e; measured: label "<slug> (enforce)"). A process that can read
+// no label, as off Linux or without AppArmor, or that does not know its
+// profile's name, is not enforced: the page then warns, which is the side
+// to err on.
+func Read(files []string, profile string) State {
 	for _, name := range files {
 		data, err := os.ReadFile(name) //nolint:gosec // a fixed kernel interface, or a test's file
 		if err != nil {
@@ -47,7 +55,27 @@ func Read(files []string) State {
 		if label == "" {
 			continue
 		}
-		return State{Label: label, Enforced: strings.HasSuffix(label, " (enforce)")}
+		return State{Label: label, Enforced: profile != "" && label == profile+" (enforce)"}
 	}
 	return State{}
+}
+
+// StatusFile is where the kernel states a process's capabilities.
+const StatusFile = "/proc/self/status"
+
+// Effective returns the process's effective capability set as the kernel
+// states it, in hex ("CapEff"), or "" where it cannot be read. It tells a
+// denial the profile made from one the container's set made: a
+// capability missing here was never the profile's to deny.
+func Effective(statusFile string) string {
+	data, err := os.ReadFile(statusFile) //nolint:gosec // a fixed kernel interface, or a test's file
+	if err != nil {
+		return ""
+	}
+	for line := range strings.Lines(string(data)) {
+		if value, ok := strings.CutPrefix(line, "CapEff:"); ok {
+			return strings.TrimSpace(value)
+		}
+	}
+	return ""
 }

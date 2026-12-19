@@ -150,7 +150,7 @@ func launch(t *testing.T, spec launchSpec) *running {
 	// The server runs as the App does, under its profile in enforce mode;
 	// a test that says otherwise changes confinementFiles.
 	enforced := filepath.Join(t.TempDir(), "current")
-	if err := os.WriteFile(enforced, []byte("ha_airlock (enforce)\n"), 0o600); err != nil {
+	if err := os.WriteFile(enforced, []byte(provisiontest.AppSlug+" (enforce)\n"), 0o600); err != nil {
 		t.Fatal(err)
 	}
 	optionsJSON, change := spec.options, spec.change

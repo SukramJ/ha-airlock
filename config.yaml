@@ -7,7 +7,7 @@
 # apps/manager.py:386-387; measured 2026-12-08 for map). Raise the version
 # with every change, so that the owner's update brings it.
 name: ha-airlock
-version: "0.103.0-dev"
+version: "0.104.0-dev"
 # The oldest Home Assistant the App installs on (supervisor/apps/model.py:965-972
 # at c8f29b7). From 2026.8.0 a text helper states its mode in the entity
 # registry (core 1ba9b9c1a1a, "Migrate InputText entity to inherit
@@ -26,6 +26,12 @@ arch:
 # to Core, which is used once, to create ha-airlock's own user.
 hassio_api: true
 homeassistant_api: true
+
+# The server is the container's first process and handles SIGTERM itself:
+# Docker's init would be one more program for the AppArmor profile to
+# allow (ADR 0038; supervisor/apps/validate.py:488 @6ebc26e). Measured: a
+# stop in 0.28 s.
+init: false
 
 # The page in the sidebar on which an administrator approves, denies and
 # revokes MCP clients. The Supervisor serves it to administrators only.
