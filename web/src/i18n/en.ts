@@ -41,6 +41,8 @@ export const en = {
   "app.label.rules_broken": "Rules broken",
   "app.label.rules_checksum": "Checksum of the rules",
   "app.label.page": "Checksum of the page",
+  "app.label.confinement": "AppArmor",
+  "app.confinement.unknown": "unknown",
   "app.label.language": "Language",
   "app.language.browser": "As the browser",
   "app.language.en": "English",
@@ -514,6 +516,7 @@ export const en = {
   "error.what_if.shape": "The page sent an incomplete request. Reload it.",
   "error.what_if.tool_unnamed": "The page sent an incomplete request. Reload it.",
   "error.what_if.arguments_not_object": "The arguments must be a JSON object.",
+  "notice.not_confined": "ha-airlock runs without its AppArmor profile in force (the kernel says: {label}). The profile is what keeps the server, should it be taken over, from writing outside its data folder and from executing programs. Check that AppArmor is enabled on the host and that the App's protection mode is on.",
   "notice.policy_file": "The policy file {path} is no longer read: the rules on this page decide what an application may do. Remove the file once your rules are set.",
 
   // The gate's decisions where a call stops besides the rules: the audit

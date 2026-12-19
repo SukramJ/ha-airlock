@@ -16,6 +16,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/confinement"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
@@ -85,7 +86,11 @@ type Config struct {
 	// Watcher is the watch over the registries: what a change in Home
 	// Assistant opened.
 	Watcher Watcher
-	Logger  *slog.Logger
+	// Confinement is what the kernel confines the process to, read at
+	// start (ADR 0038); the status carries it. The zero value is an
+	// unknown confinement, which the page shows as such.
+	Confinement confinement.State
+	Logger      *slog.Logger
 }
 
 // API is the sidebar page's JSON interface under api/v1.
@@ -109,6 +114,7 @@ type API struct {
 	notices    []Notice
 	prefs      Preferences
 	watcher    Watcher
+	confined   confinement.State
 	// prefsMu orders the read, change and store of one administrator's
 	// choices, so that a language saved beside a filter loses neither.
 	prefsMu sync.Mutex
@@ -156,7 +162,7 @@ func New(cfg Config) (*API, error) {
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halt: cfg.Halt, rules: cfg.Rules, audit: cfg.Audit,
 		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools, writer: cfg.Writer,
-		notices: append([]Notice{}, cfg.Notices...), prefs: cfg.Prefs, watcher: cfg.Watcher, logger: cfg.Logger, bundle: b,
+		notices: append([]Notice{}, cfg.Notices...), prefs: cfg.Prefs, watcher: cfg.Watcher, confined: cfg.Confinement, logger: cfg.Logger, bundle: b,
 	}, nil
 }
 
@@ -251,7 +257,9 @@ func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 		// Watch is the watch over the registries, from memory: a poll of
 		// the status reads nothing of Home Assistant.
 		Watch watch.State `json:"watch"`
-	}{a.version, a.halt.Engaged(), view.Hash, view.Broken, a.bundle.hash, a.notices, a.watcher.State()})
+		// Confinement is the process's AppArmor label as read at start.
+		Confinement confinement.State `json:"confinement"`
+	}{a.version, a.halt.Engaged(), view.Hash, view.Broken, a.bundle.hash, a.notices, a.watcher.State(), a.confined})
 }
 
 func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {

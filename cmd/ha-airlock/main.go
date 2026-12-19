@@ -12,6 +12,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -21,6 +22,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"slices"
 	"strconv"
 	"strings"
 	"syscall"
@@ -29,6 +31,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/build"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/confinement"
 	"github.com/SukramJ/ha-airlock/internal/hafiles"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/probe"
@@ -90,6 +93,13 @@ type environment struct {
 	// and once more for those it cut; zero is the server's own,
 	// shutdownGrace. A test shortens it.
 	shutdownGrace time.Duration
+	// confinementFiles are where the kernel tells the process its AppArmor
+	// label: confinement.Files in every server main starts; none reads
+	// as unknown.
+	confinementFiles []string
+	// probePlaces are where "probe confinement" makes its attempts:
+	// confinement.AppPlaces in the binary main starts.
+	probePlaces confinement.Places
 	// listen opens a listener; nil is the network's own. A test wraps it
 	// to make a listener fail.
 	listen func(ctx context.Context, network, addr string) (net.Listener, error)
@@ -128,6 +138,9 @@ func main() {
 		sweepEvery:     sweepEvery,
 		watchPace:      watch.DefaultPace(),
 		tools:          catalog.All(),
+
+		confinementFiles: confinement.Files,
+		probePlaces:      confinement.AppPlaces,
 	}
 	code := run(ctx, os.Args[1:], env, os.Stdout)
 	stop()
@@ -155,6 +168,9 @@ func run(ctx context.Context, args []string, env environment, stdout io.Writer) 
 	logger := slog.New(slog.NewTextHandler(stdout, nil))
 	switch args[0] {
 	case "probe":
+		if slices.Equal(args, []string{"probe", "confinement"}) {
+			return runConfinementProbe(ctx, env, stdout)
+		}
 		return runProbe(ctx, env, logger)
 	case "serve":
 		return runServe(ctx, env, logger)
@@ -185,6 +201,27 @@ func runProbe(ctx context.Context, env environment, logger *slog.Logger) int {
 		return exitFailed
 	}
 	logger.InfoContext(ctx, "probe finished: every way is open")
+	return exitOK
+}
+
+// runConfinementProbe handles "probe confinement": it prints the
+// process's AppArmor label and makes each attempt a confined server must
+// not succeed in, one JSON object per line (ADR 0038). It changes nothing
+// it does not remove, and it exits 0 whatever the outcomes: they are the
+// measurement, not a failure of the command.
+func runConfinementProbe(ctx context.Context, env environment, stdout io.Writer) int {
+	if err := ctx.Err(); err != nil {
+		return exitFailed
+	}
+	encoder := json.NewEncoder(stdout)
+	if err := encoder.Encode(confinement.Read(env.confinementFiles)); err != nil {
+		return exitFailed
+	}
+	for _, a := range confinement.Try(env.probePlaces) {
+		if err := encoder.Encode(a); err != nil {
+			return exitFailed
+		}
+	}
 	return exitOK
 }
 
