@@ -8,6 +8,11 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- The audit record of a list counts what it left out by cause as well
+  (ADR 0036, 0.100.0-dev): `omitted_by` beside `omitted`, with `rules`,
+  `removed`, `secret_state`, `presence`, `unregistered`, `no_entity` or
+  `own_app`. It still names no item.
+
 - `history_read` and `statistics_read` no longer hand out a removed
   entity's rows to the entity that holds its id next (ADR 0036,
   0.99.0-dev). An entity is read from the last time ha-airlock saw the

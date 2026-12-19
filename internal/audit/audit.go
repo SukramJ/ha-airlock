@@ -122,6 +122,9 @@ type Entry struct {
 	// Omitted counts the items the owner's rules left out of a list. Which
 	// ones is not recorded.
 	Omitted int `json:"omitted,omitempty"`
+	// OmittedBy counts the same items by why each was left out: the
+	// owner's rules, or a floor no rule opens (ADR 0036). Never which.
+	OmittedBy map[string]int `json:"omitted_by,omitempty"`
 	// Files is what a tool of R4 listed and read of Home Assistant's
 	// configuration folder, in the order it happened: never the content
 	// (ADR 0020, decision 11).

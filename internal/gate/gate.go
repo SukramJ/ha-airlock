@@ -622,7 +622,7 @@ func (g *Gate) filterList(ctx context.Context, set []rules.Rule, caller rules.Ca
 	}
 	// The record counts what was left out, never which: the ids of denied
 	// subjects are not written down for anyone to read.
-	entry.Omitted = f.omitted
+	entry.Omitted, entry.OmittedBy = f.total(), f.omitted
 	// A whole list keeps the rules that allowed it before it ran.
 	if tool.Result.Whole {
 		return f.result, nil
@@ -632,7 +632,7 @@ func (g *Gate) filterList(ctx context.Context, set []rules.Rule, caller rules.Ca
 	} else {
 		entry.Rules = union(entry.Rules, f.deciding)
 	}
-	if f.omitted > 0 {
+	if f.total() > 0 {
 		entry.Decision = "filtered"
 	}
 	return f.result, nil
@@ -995,29 +995,31 @@ func DecideEntity(set []rules.Rule, caller rules.Caller, class rules.Class, app 
 // registry (catalog.Shape.Registered). A page that shows whether an entity
 // would be listed asks it, so that it shows what the filter does.
 func DecideItem(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered, states bool) Verdict {
-	return judged(itemDecision(set, caller, class, t, registered, states), nil)
+	d, _ := itemDecision(set, caller, class, t, registered, states)
+	return judged(d, nil)
 }
 
-// itemDecision decides one item of a filtered list. An item read from the
+// itemDecision decides one item of a filtered list, and says why an item
+// it leaves out is left out (an item cause). An item read from the
 // entity registry that has no entry now was removed in between: decided
 // without its entry, it would escape every rule over its labels, device
 // or area.
-func itemDecision(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered, states bool) rules.Decision {
+func itemDecision(set []rules.Rule, caller rules.Caller, class rules.Class, t rules.Target, registered, states bool) (d rules.Decision, cause string) {
 	if registered && t.Kind == rules.TargetEntity && !t.InRegistry {
-		return rules.Decision{Effect: rules.Deny}
+		return rules.Decision{Effect: rules.Deny}, causeRemoved
 	}
 	// An item that carries the state of a text in password mode is left
 	// out for every profile, whatever the rules say (ADR 0033): its state
 	// is the secret. A list that carries no state still names it.
 	if states && secretState(t) {
-		return rules.Decision{Effect: rules.Deny}
+		return rules.Decision{Effect: rules.Deny}, causeSecretState
 	}
 	// An item that tells where someone is is left out for a client of the
 	// remote profile, whatever the rules say (ADR 0023, decision 2).
 	if caller.Profile != rules.ProfileLocal && presence(t) {
-		return rules.Decision{Effect: rules.Deny}
+		return rules.Decision{Effect: rules.Deny}, causePresence
 	}
-	return rules.Decide(set, caller, class, []rules.Target{t})
+	return rules.Decide(set, caller, class, []rules.Target{t}), causeRules
 }
 
 // Registry is what deciding a named subject reads besides the rules:
