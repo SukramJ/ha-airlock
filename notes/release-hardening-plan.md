@@ -108,11 +108,11 @@ Fable's fact note and plan, read at ha-airlock `946e69d`, supervisor
 
 | # | Decision | Made |
 | --- | --- | --- |
-| H1 | **Audit format frozen as it is, with one rule: it only grows.** Frozen: the envelope, the hash, `seq`/`prev`/`time`, the pairing, every field's name and meaning. Free to grow: new optional fields, events, decisions, `omitted_by` keys. Never frozen: the text after a `result`'s prefix word. Alternative: rename or retype fields first (`facts` to an object, a typed `outcome`); both can be added later under the rule. | **ask the owner** (hard to reverse) |
+| H1 | **Audit format frozen as it is, with one rule: it only grows.** Frozen: the envelope, the hash, `seq`/`prev`/`time`, the pairing, every field's name and meaning. Free to grow: new optional fields, events, decisions, `omitted_by` keys. Never frozen: the text after a `result`'s prefix word. Alternative: rename or retype fields first (`facts` to an object, a typed `outcome`); both can be added later under the rule. | owner chose |
 | H2 | Format marker: no `v` means 1 and nothing is written today, so existing logs stay valid without migration. The reader refuses a line with `v` above what it knows as `ErrNewer` ("written by a newer ha-airlock"), never as broken. Alternatives: `"v":1` on every line (existing logs lack it anyway); a header record (lost by truncation). | by default (recommendation); shown with H1 |
 | H3 | `facts` stays the binding string, documented as opaque: it is the text the approval was bound to. | by default |
-| H4 | **Version of the first tag: `1.0.0`.** A frozen format is the promise 1.0 states. Alternative: `0.102.0` (SemVer promises nothing there, which contradicts H1). | **ask the owner** |
-| H5 | **Release channel: branch `release` of this repository**, written only by the release workflow after the image exists; users add `…/ha-airlock#release`. `main` stays the development channel (local build, `-dev`, the version rule unchanged), named "ha-airlock (development)". Alternatives: a second repository (plain URL, but a cross-repository credential); `main` as the channel (every merge reaches every user, and a window where the version is offered before its image). The address is permanent: another one is another App with empty `/data` (repository-id fact). | **ask the owner** (hard to reverse; options weigh close) |
+| H4 | **Version of the first tag: a 0.x version** (offered as `0.102.0`), against the recommendation `1.0.0` (a frozen format is the promise 1.0 states; under 0.x SemVer promises nothing, so the freeze of H1 is stated by ADR 0037 and `docs/audit-log.md`, not by the number). The tag is the version of the release commit with `-dev` dropped: `0.102.0` if PRs 2-5 bump only within `0.102.0-dev`, otherwise the last minor they reach. | owner chose (0.x); the exact number by default |
+| H5 | **Release channel: branch `release` of this repository**, written only by the release workflow after the image exists; users add `…/ha-airlock#release`. `main` stays the development channel (local build, `-dev`, the version rule unchanged), named "ha-airlock (development)". Alternatives: a second repository (plain URL, but a cross-repository credential); `main` as the channel (every merge reaches every user, and a window where the version is offered before its image). The address is permanent: another one is another App with empty `/data` (repository-id fact). | owner chose |
 | H6 | Prebuilt multi-arch image on `ghcr.io`, built by the tag with the runner's own `docker buildx`. The builder stage cross-compiles on `$BUILDPLATFORM`, so no QEMU; base images pinned by digest. Alternative: a local build on every user's device (minutes on a Pi, pulls a Go toolchain, nothing to attest). | by default |
 | H7 | Provenance by GitHub's artifact attestation (first-party action, pinned by SHA, keyless). No cosign and no SBOM tool: the Supervisor verifies nothing, and the binary carries its module list (`go version -m`) with `vendor/modules.txt` in the tag. Limit stated in `DOCS.md`: the store names a tag, not a digest. | by default |
 | H8 | **The allow-list ships before the tag.** With seccomp off and the full default capability set, the profile is the only kernel confinement below the namespaces. Breaking a start costs nothing while there are no users. This supersedes `decisions.md:191` ("after a release"). | by default; said in the status |
@@ -122,7 +122,7 @@ Fable's fact note and plan, read at ha-airlock `946e69d`, supervisor
 | H12 | The server reads its own confinement label (`/proc/self/attr/apparmor/current`) at start, logs it, and the page's status shows it, with a warning when unconfined or not enforced. | by default |
 | H13 | `probe confinement`: the attempts of M2, each reported allowed or denied. It is product code, since `probe` exists. | by default |
 | H14 | ADR 0036 *Open* stays out: both items add fields or behaviour under H1 and change no format. `claude/script-run-guard` stays (owner: kept); `git cherry main claude/script-run-guard` once, reported. | by default |
-| H15 | Installing 1.0.0 on the owner's instance (a write; also its architecture's only measurement). | **ask the owner**, at PR 6 |
+| H15 | Installing the first release on the owner's instance (a write; also its architecture's only measurement). | **ask the owner**, at PR 6 |
 
 ## 3. PRs
 
@@ -169,9 +169,9 @@ Fable's fact note and plan, read at ha-airlock `946e69d`, supervisor
    versions.
    - Guard `TestAReleasedVersionHasItsChangelogSection` (`repoguard`).
      Bite: remove the heading.
-6. **1.0.0.** The release commit (`config.yaml` 1.0.0, `[Unreleased]`
-   becomes `[1.0.0]`), tag `v1.0.0` (the session's call), then `main` to
-   1.1.0-dev. *Measured* into ADR 0037 and 0038, the `CONCEPT.md` §10
+6. **The first release (H4).** The release commit (`config.yaml` without
+   `-dev`, `[Unreleased]` becomes its section), tag `v0.<n>.0` (the
+   session's call), then `main` to the next minor `-dev`. *Measured* into ADR 0037 and 0038, the `CONCEPT.md` §10
    row, the ADR index, `CLAUDE.md` (release rule, the state paragraph),
    the hand-over. Fable reads both ADRs once.
 
@@ -197,7 +197,7 @@ Fable's fact note and plan, read at ha-airlock `946e69d`, supervisor
   `/data`); `config_file_read` (the helper's transition); a
   client-metadata fetch (resolver, CA roots); stop under the 10 s timeout
   with `init: false`; rating unchanged at 8.
-- **M4, release.** Tag `v1.0.0-rc.1`: the workflow publishes, and the
+- **M4, release.** Tag `v0.<n>.0-rc.1`: the workflow publishes, and the
   instance adds `#release`. Expected: a pull, not a build, in the
   Supervisor log; the label; the version. `gh attestation verify` passes
   for the digest and **fails for a locally built image** (control). A tag
