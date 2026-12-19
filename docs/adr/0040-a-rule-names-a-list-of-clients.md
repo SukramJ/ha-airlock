@@ -107,5 +107,42 @@ Each was observed red with its production line removed
 
 ## Measured
 
-On the test instance: *to be filled in by the measurement of this
-slice.*
+On the test instance (Home Assistant OS, amd64), 2026-12-19, with the
+released App 0.107.0 updated from 0.106.0 through the Supervisor (no
+build), its listener opened for the measurement and closed again after
+it. Three clients, approved through the page, each named by a public
+metadata document the App fetched: A
+`https://claude.ai/oauth/claude-code-client-metadata` (local), B
+`https://claude.ai/oauth/mcp-oauth-client-metadata` (remote), C
+`https://vscode.dev/oauth/client-metadata.json` (remote). Each called
+`states_get` on `input_boolean.ha_airlock_test`; the results below are
+the audit log's records (seq 9–19) and the page's client list.
+
+| Rule set in force (hash) | A | B | C | Page marks Unopened |
+| --- | --- | --- | --- | --- |
+| `read-everything`, `clients: {}` (`d7dde984…`) | allow, rule `read-everything` | deny, no rule allows it | deny, no rule allows it | B, C |
+| `listed`, `client: [A, B]`, `read` (`c8b6044d…`) | allow, rule `listed` | allow, rule `listed` | deny, no rule allows it | C |
+| control: `listed`, `client: [A]` (`730c2966…`) | allow, rule `listed` | deny, no rule allows it | deny, no rule allows it | B, C |
+
+- **A list opens to each remote client it names and to no other:** B is
+  allowed under `[A, B]` and refused under `[A]`, the same call in the
+  same run; C, named by neither, is refused under both. The control row
+  is the measurement's negative control: had the list not been read as a
+  union, or had a remote client been opened by a list that names a local
+  client only, B would not change between the second and the third row.
+- **One name is stored as a string:** the control set was sent as the
+  list `[A]`; the set read back holds `"client": "https://claude.ai/…"`,
+  a string.
+- **The new binary keeps the hash of an earlier data directory:** the
+  rule set recorded `created` with `d7dde984…` by the first install
+  (audit seq 3) was read by 0.107.0 under the same hash (seq 9), and the
+  same text applied again after the measurement gave the same hash. That
+  set names no client; a set of 0.106.0 holding `client` as a string was
+  not on the instance, so its hash across the update is pinned by the
+  tests above only.
+- **Not measured:** the page's check boxes in a browser (the rule sets
+  were sent to the page's interface, `/api/v1/rules/check` then
+  `/api/v1/rules`, as the page sends them).
+
+The instance was left as found: the rule set `read-everything`, no
+client, no `public_url`.

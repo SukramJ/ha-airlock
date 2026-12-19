@@ -3,6 +3,33 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-19: ADR 0040 measured on the test instance
+
+- **Done:** the test instance's App updated 0.106.0 → 0.107.0 through
+  the Supervisor (pulled, `created=false`); ADR 0040 *Measured* filled
+  in: clients A (Claude Code, local), B (Claude, remote), C (VS Code,
+  remote), each a public metadata document; `client: [A, B]` allows A
+  and B and refuses C; the control `[A]` refuses B and the page marks it
+  Unopened; `[A]` is stored as a string; the rule set of the first
+  install keeps its hash under 0.107.0.
+- **Not measured:** the page's check boxes in a browser; the hash of a
+  0.106.0 set holding `client` as a string across the update (no such
+  set was on the instance; pinned by tests).
+- **Test instance left as found:** rule set `read-everything`, no
+  client (the three grants revoked), no `public_url`, port 8443 closed.
+- **How to measure** (driver `.measure/m40`, untracked): set the App's
+  options `public_url: https://airlock-test.invalid` and network
+  `8443/tcp: 8443` through `supervisor/api`, restart; `auth` with
+  `CLIENT`, `REDIRECT`, `PROFILE`, `TOK` per client. A client whose
+  redirect is not a loopback (claude.ai's) works too: the driver reads
+  the code from the `Location` and never follows it.
+- **Next:** `ErrUserExists` beside a leftover user `ha-airlock` (a
+  security path of provisioning: Fable plans); then ADR 0036 *Open*
+  (`modified_at`); the gap of measuring an unreleased build (ADR 0039).
+- **Open, from before:** the owner's remote connector (public DNS points
+  at a private address; the public listener logs no request line);
+  ADR 0022 *Open* (`app_list` class).
+
 ## 2026-12-19: ADR 0040, a rule names a list of clients; 0.107.0 released
 
 - **Done:** #359 (Fable's plan, `notes/client-list-plan.md`), #360
@@ -39,54 +66,3 @@ appended to; the history is in git.
   even in chunks of 1/8; chunks of 15 tests at `-test.parallel 4` pass.
   Capture "the bytes main stores" from a worktree of `main`, never by
   hand.
-
-## 2026-12-19: ADR 0039, the repository is the channel; 0.106.0 released
-
-- **Done:** #355 (ADR 0039: the App in `addon/`, `image:` and the newest
-  release's version, which changes only in a release commit; the
-  release job checks tag on `main`, newer than every tag, on the commit
-  that set the version, tags fetched; CI job `addon` refuses a change of
-  `addon/config.yaml`, `apparmor.txt` or `translations` at the released
-  version), #356 + tag `v0.106.0` (release workflow green, both images
-  attested and public). The branch `release` is deleted; the ruleset
-  29977605 holds tags `v*` (administrators only). `DOCS.md` fixed: the
-  App's user is in `system-admin`.
-- **Measured on the test instance:** an install from the repository
-  pulls 0.105.1 (no build, label enforced); the update to 0.106.0 pulls
-  and keeps user and data (`created=false`). Test instance left with
-  `816cd011_ha_airlock` 0.106.0, no `public_url`; `b6a929d5` repository
-  and App removed.
-- **Owner's instance** (read only by the session): the owner removed
-  the development App (0.101.0-dev, 11:01) and installed 0.106.0 from
-  the repository (11:40, pulled); its first start stopped on
-  `ErrUserExists` (the old user `ha-airlock` without a credential), the
-  old user was then deleted and the App runs (user `c2d17933…`, label
-  enforced). The session wrote nothing there.
-- **Open:** a fresh install beside a leftover user `ha-airlock` stops
-  with `ErrUserExists`; the owner hit it. Candidate: `DOCS.md` names the
-  recovery, or provisioning offers it on the page (a decision: it is the
-  security path of provisioning).
-- **Owner chose (2026-12-19): a rule's `clients` names a list of
-  clients.** Today it is empty (every local client), one `profile`, or
-  one `client` (`internal/rules/rules.go:219-250`, `docs/rules.md:142-149`);
-  no ADR gives a reason for "one". The owner wants one rule for e.g. the
-  local Claude Code and the remote Claude, instead of two copies. To
-  keep: a remote client is opened to only by a rule that names it or its
-  profile (ADR 0023); old rule sets (`client` as a string) are still read;
-  the rule-set hash and the page's editor follow. A security path: Fable
-  plans, the coordinating session implements, guards with bite proofs,
-  measured on the test instance.
-- **Owner's remote use:** the Claude desktop App's custom connector
-  failed ("Keine Antwort von dieser URL"): `airlock.toonlan.de` resolves,
-  in public DNS too (1.1.1.1), via `traefik-1.mm-jankowski.de` to the
-  private `172.18.4.25`; from the LAN every endpoint answers correctly
-  (discovery 200, `/mcp` 401 with `WWW-Authenticate`). Making it public
-  is the owner's network decision. The public listener logs no request
-  line (a request from here did not show): a diagnosis gap worth a look.
-- **Also open:** ADR 0022 *Open*, `app_list` is class `read` in code
-  (`internal/catalog/apps.go:178`), `diagnose` in ADR 0019 decision 12.
-- **Next:** a fresh session: the client list (above), then
-  `ErrUserExists`, then ADR 0036 *Open* (`modified_at`).
-- **Lessons:** read a working caller in the owner's other repositories
-  before designing distribution (H5 was the wrong shape); a filter that
-  prints nothing is not "none found": print the count.
