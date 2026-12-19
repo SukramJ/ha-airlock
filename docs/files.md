@@ -9,7 +9,7 @@ sensor or an `!include` layout. It never writes a file
 ## How the App sees the folder
 
 The App maps Home Assistant's configuration folder read-only
-(`homeassistant_config:ro` in `config.yaml`); the Supervisor mounts it at
+(`homeassistant_config:ro` in `addon/config.yaml`); the Supervisor mounts it at
 `/homeassistant`. A write fails in the container itself, whatever the
 code does. Without the mount the server starts, logs "no file is read:
 Home Assistant's configuration folder is not mounted", and both file tools

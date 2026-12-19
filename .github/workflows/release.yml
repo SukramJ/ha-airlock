@@ -1,11 +1,10 @@
 name: release
 
-# A tag v<version> publishes the App: the whole gate on the tagged commit,
-# one image per architecture with GitHub's provenance attestation, and
-# then the release channel, the branch `release`, which users add as
-# https://github.com/SukramJ/ha-airlock#release (ADR 0038's plan, H5-H7).
-# The channel is written last, so it never names a version whose image is
-# not there. The Supervisor pulls `image:version` for the host's
+# A tag v<version> publishes the App: the whole gate on the tagged commit
+# and one image per architecture with GitHub's provenance attestation.
+# The channel is the repository itself (ADR 0039): addon/config.yaml on
+# main names the version, the release commit's, and the image that this
+# workflow pushes. The Supervisor pulls `image:version` for the host's
 # architecture (supervisor/apps/model.py:986-991, docker/app.py:839-845
 # @6ebc26e) and verifies no signature (apps/model.py:890-892): the
 # attestation is for the owner to check (DOCS.md).
@@ -25,7 +24,7 @@ env:
   IMAGE: ghcr.io/sukramj/ha-airlock
 
 jobs:
-  # The tag names the version config.yaml carries, without -dev.
+  # The tag names the version addon/config.yaml carries, a release one.
   version:
     name: version
     runs-on: ubuntu-latest
@@ -38,28 +37,35 @@ jobs:
       - id: read
         run: |
           git fetch -q origin main:refs/remotes/origin/main
-          git fetch -q origin release:refs/remotes/origin/release 2>/dev/null || true
-          version="$(sed -n 's/^version: "\(.*\)"$/\1/p' config.yaml)"
+          git fetch -q --tags origin
+          version="$(sed -n 's/^version: "\(.*\)"$/\1/p' addon/config.yaml)"
           if [ "v${version}" != "${GITHUB_REF_NAME}" ]; then
-            echo "::error::tag ${GITHUB_REF_NAME} does not name config.yaml's version ${version}"
+            echo "::error::tag ${GITHUB_REF_NAME} does not name addon/config.yaml's version ${version}"
             exit 1
           fi
-          case "${version}" in
-            *-dev*) echo "::error::a release carries no -dev version: ${version}"; exit 1 ;;
-          esac
-          case "${version}" in
-            *-*) echo "::error::the release channel takes no pre-release: ${version}"; exit 1 ;;
-          esac
+          if ! [[ "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::error::not a release version: ${version}"; exit 1
+          fi
           grep -q "^## \[${version}\]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no section [${version}]"; exit 1; }
+          grep -q "^## ${version}$" addon/CHANGELOG.md || { echo "::error::addon/CHANGELOG.md has no section ${version}"; exit 1; }
           # A release is a commit main holds: one that passed review.
           git merge-base --is-ancestor "${GITHUB_SHA}" origin/main || { echo "::error::${GITHUB_REF_NAME} is not on main"; exit 1; }
-          # The channel only moves forward: the Supervisor offers any
-          # version that differs as an update (supervisor/apps/app.py:653-657
+          # A release only moves forward: the Supervisor offers any version
+          # that differs as an update (supervisor/apps/app.py:653-657
           # @6ebc26e), and an older server stops on a newer audit format.
-          if current="$(git show origin/release:config.yaml 2>/dev/null | sed -n 's/^version: "\(.*\)"$/\1/p')" && [ -n "${current}" ]; then
-            if [ "$(printf '%s\n%s\n' "${current}" "${version}" | sort -V | tail -1)" != "${version}" ] || [ "${current}" = "${version}" ]; then
-              echo "::error::the channel holds ${current}; ${version} is not newer"; exit 1
-            fi
+          # The checkout must see the tags, this one first, or the order
+          # below is not read at all.
+          git rev-parse -q --verify "refs/tags/${GITHUB_REF_NAME}" >/dev/null || { echo "::error::the tags are not fetched"; exit 1; }
+          newest="$(git tag -l 'v*' --sort=-v:refname | grep -vx "v${version}" | head -1)"
+          if [ -n "${newest}" ] && [ "$(printf '%s\n%s\n' "${newest#v}" "${version}" | sort -V | tail -1)" != "${version}" ]; then
+            echo "::error::${newest} is released; ${version} is not newer"; exit 1
+          fi
+          # The tag is on the release commit, the one that set the version:
+          # every later commit of main carries it too, and a tag moved
+          # there would publish other code under the released version.
+          before="$(git show "${GITHUB_SHA}^:addon/config.yaml" 2>/dev/null | sed -n 's/^version: "\(.*\)"$/\1/p')"
+          if [ "${before}" = "${version}" ]; then
+            echo "::error::${GITHUB_SHA} did not set the version ${version}: its parent already names it"; exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
 
@@ -116,43 +122,3 @@ jobs:
           subject-name: ${{ env.IMAGE }}-${{ matrix.arch }}
           subject-digest: ${{ steps.build.outputs.digest }}
           push-to-registry: true
-
-  # The channel holds what the Supervisor reads of an App, and no
-  # Dockerfile: with `image:` it pulls and builds nothing.
-  channel:
-    name: channel
-    needs: [version, image]
-    runs-on: ubuntu-latest
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-      - name: write the release branch
-        env:
-          VERSION: ${{ needs.version.outputs.version }}
-        run: |
-          set -eu
-          out="$(mktemp -d)"
-          cp apparmor.txt DOCS.md CHANGELOG.md README.md LICENSE SECURITY.md THIRD-PARTY-NOTICES.md "$out/"
-          cp -R translations "$out/"
-          sed "s|^version: \"${VERSION}\"$|version: \"${VERSION}\"\nimage: ${IMAGE}-{arch}|" config.yaml > "$out/config.yaml"
-          grep -q "^image: ${IMAGE}-{arch}$" "$out/config.yaml"
-          printf 'name: ha-airlock\nurl: https://github.com/SukramJ/ha-airlock\nmaintainer: SukramJ\n' > "$out/repository.yaml"
-          git fetch -q origin release:refs/remotes/origin/release 2>/dev/null || true
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          if git ls-remote --exit-code --heads origin release >/dev/null; then
-            git checkout -q -B release origin/release
-          else
-            git checkout -q --orphan release
-          fi
-          # An orphan branch starts with main's files staged: -f removes them,
-          # and clean what the checkout left untracked.
-          git rm -rfq --ignore-unmatch . >/dev/null
-          git clean -fdxq
-          cp -R "$out/." .
-          git add -A
-          git commit -q -m "release: ${GITHUB_REF_NAME}"
-          git push origin release

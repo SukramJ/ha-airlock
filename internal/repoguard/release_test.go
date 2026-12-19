@@ -9,24 +9,31 @@ import (
 	"testing"
 )
 
-var appVersion = regexp.MustCompile(`(?m)^version: "([^"]+)"$`)
+var (
+	appVersion     = regexp.MustCompile(`(?m)^version: "([^"]+)"$`)
+	releaseVersion = regexp.MustCompile(`^\d+\.\d+\.\d+$`)
+)
 
-// TestAReleasedVersionHasItsChangelogSection holds a release commit to
-// its record: where config.yaml names a version without -dev, CHANGELOG.md
-// has its section, so the release channel never offers a version whose
-// changes are not written down. The release workflow refuses the tag on
+// TestAReleasedVersionHasItsChangelogSection holds main to what the
+// store offers: addon/config.yaml names the App's version, which is always
+// a release one (ADR 0039), and both changelogs have its section, so the
+// store never offers a version whose changes are not written down, nor a
+// version a tag could not publish. The release workflow refuses the tag on
 // the same ground, after the fact; this refuses the commit before it.
 func TestAReleasedVersionHasItsChangelogSection(t *testing.T) {
 	t.Parallel()
-	m := appVersion.FindStringSubmatch(readRepoFile(t, "config.yaml"))
+	m := appVersion.FindStringSubmatch(readRepoFile(t, "addon/config.yaml"))
 	if m == nil {
-		t.Fatal("config.yaml names no version")
+		t.Fatal("addon/config.yaml names no version")
 	}
-	if strings.Contains(m[1], "-dev") {
-		return
+	if !releaseVersion.MatchString(m[1]) {
+		t.Fatalf("addon/config.yaml names %s, not a release version: it changes only in a release commit", m[1])
 	}
 	if !strings.Contains(readRepoFile(t, "CHANGELOG.md"), "\n## ["+m[1]+"]") {
-		t.Errorf("config.yaml names the release %s, and CHANGELOG.md has no section ## [%s]", m[1], m[1])
+		t.Errorf("addon/config.yaml names the release %s, and CHANGELOG.md has no section ## [%s]", m[1], m[1])
+	}
+	if !strings.Contains(readRepoFile(t, "addon/CHANGELOG.md"), "\n## "+m[1]+"\n") {
+		t.Errorf("addon/config.yaml names the release %s, and addon/CHANGELOG.md has no section ## %s", m[1], m[1])
 	}
 }
 

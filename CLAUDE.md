@@ -261,7 +261,8 @@ under the rule above.
 ```
 ha-airlock/
 ├── CONCEPT.md  CLAUDE.md  CHANGELOG.md  Makefile
-├── config.yaml  Dockerfile  repository.yaml  — the Home Assistant App: Supervisor config, image, App repository
+├── repository.yaml  Dockerfile  — the App repository (this repository is the channel), the image
+├── addon/               — the Home Assistant App: config.yaml (the released version, image), apparmor.txt, DOCS.md, translations
 ├── cmd/ha-airlock/      — the server (composition root)
 ├── cmd/ha-airlock-secrets/ — the helper that alone may read a secrets.yaml (apparmor.txt): one word back
 ├── internal/
@@ -348,22 +349,22 @@ under `docs/` describes updates the page in the same pull request.
 - Every PR passes `make ci`; `make race` before a release.
 - Commits are signed off (`git commit -s`).
 - User-visible changes get a `CHANGELOG.md` entry under `[Unreleased]`.
-- **A PR that changes what the App runs bumps `version` in `config.yaml`**
-  (a new tool or behaviour: minor; a fix: patch; the `-dev` suffix stays
-  until a release). Observed on the owner's instance: with the version
-  unchanged, "Rebuild" built the old checkout until the App store was
-  reloaded; the Supervisor rebuilds from its store copy, which only a
-  reload refreshes (`supervisor/apps/app.py:1443-1444` at `0097bc7`;
-  measured 2026-12-08). Reviewed.
-- **A release** (ADR 0037, 0038; `notes/release-hardening-plan.md`) is
-  one commit on `main` that drops `-dev` from `config.yaml` and turns
-  `[Unreleased]` into the version's section, then the tag
-  `v<version>` on it, then a commit that raises `main` to the next
-  minor `-dev`. The tag runs `.github/workflows/release.yml`: the gate,
-  an attested image per architecture, and the branch `release`, the
-  channel users install from, which only that workflow writes. From the
-  first release on, the audit log's format only grows (ADR 0037).
-  Guards: `TestAReleasedVersionHasItsChangelogSection`,
+- **The repository is the App's channel** (ADR 0039, as in the owner's
+  other App projects): users add `https://github.com/SukramJ/ha-airlock`,
+  the Supervisor reads the App from `addon/` and pulls the released image
+  `addon/config.yaml` names; it builds nothing. So `version` in
+  `addon/config.yaml` is always a released one and **changes only in a
+  release commit**; a PR between releases leaves it alone.
+- **A release** (ADR 0037, 0038, 0039) is one commit on `main` that sets
+  `addon/config.yaml`'s version, turns `[Unreleased]` into the version's
+  section and adds the version's short section to `addon/CHANGELOG.md`;
+  then the tag `v<version>` on it, at once (until the images are pushed,
+  the store offers a version it cannot pull yet). The tag runs
+  `.github/workflows/release.yml`: the tag on `main`, newer than every
+  earlier tag, the gate, and an attested image per architecture. Tags
+  `v*` are protected by a ruleset (admins only). From the first release
+  on, the audit log's format only grows (ADR 0037). Guards:
+  `TestAReleasedVersionHasItsChangelogSection`,
   `TestTheReleasedFormatVerifiesAndEncodesAsItDid`.
 - Never push `--force` to `main`.
 - **Push, pull request and tag are the session's own calls.** An

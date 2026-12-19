@@ -89,7 +89,7 @@ var mapped = []string{"addon_config", "homeassistant_config"}
 // at /config (supervisor/docker/app.py:489-498).
 func TestTheAppMapsHomeAssistantsConfigurationReadOnly(t *testing.T) {
 	t.Parallel()
-	data, err := os.ReadFile(filepath.Join(moduleRoot(t), "config.yaml"))
+	data, err := os.ReadFile(filepath.Join(moduleRoot(t), "addon", "config.yaml"))
 	if err != nil {
 		t.Fatal(err)
 	}

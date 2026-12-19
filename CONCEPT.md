@@ -475,4 +475,5 @@ with its control is in the record named, the summary is in
    images but not its channel): the audit log's format
    frozen to grow only (ADR 0037), the process confined by an AppArmor
    allow-list it shows on its page (ADR 0038), an attested image per
-   architecture on the release channel.
+   architecture; from ADR 0039 on, the repository itself is the channel
+   (`addon/`, the image pulled, never built).

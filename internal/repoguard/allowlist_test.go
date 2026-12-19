@@ -47,7 +47,7 @@ func profileLines(t *testing.T) []rule {
 	t.Helper()
 	var out []rule
 	nested := ""
-	for line := range strings.Lines(readRepoFile(t, "apparmor.txt")) {
+	for line := range strings.Lines(readRepoFile(t, "addon/apparmor.txt")) {
 		text, _, _ := strings.Cut(line, "#")
 		text = strings.TrimSpace(text)
 		switch {
@@ -91,7 +91,7 @@ var pathRule = regexp.MustCompile(`^(?:owner )?([/@][^\s"]*) ([rwaklmixpcuPCU]+)
 // would drop them first.
 func TestAppArmorProfileHasNoBlanketRule(t *testing.T) {
 	t.Parallel()
-	for line := range strings.Lines(readRepoFile(t, "apparmor.txt")) {
+	for line := range strings.Lines(readRepoFile(t, "addon/apparmor.txt")) {
 		text, _, _ := strings.Cut(line, "#")
 		switch text = strings.TrimSpace(text); text {
 		case "file,", "capability,", "network,", "mount,", "umount,", "pivot_root,", "change_profile,":

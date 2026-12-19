@@ -6,6 +6,22 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The repository is the App's channel** (ADR 0039), as in the owner's
+  other App projects: add `https://github.com/SukramJ/ha-airlock`. The
+  App lives in `addon/` and names its released image, which the
+  Supervisor pulls; nothing is built on the device. The branch
+  `release` and the development channel end; an App installed from
+  `#release` is another App and is replaced by one from the repository.
+  A release refuses a tag that is not newer than every earlier one.
+
+### Fixed
+
+- `DOCS.md` said the App's own user has no administrator rights; it is
+  in Core's administrators' group, which its diagnostic commands and
+  event subscriptions require, and local only.
+
 ## [0.105.1] - 2026-12-19
 
 ### Fixed

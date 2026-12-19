@@ -37,7 +37,7 @@ var supervisorProfileLine = regexp.MustCompile(`^profile ([^ ]+).*$`)
 func TestAppArmorProfileHasOneTopLevelProfile(t *testing.T) {
 	t.Parallel()
 	var names []string
-	for line := range strings.Lines(readRepoFile(t, "apparmor.txt")) {
+	for line := range strings.Lines(readRepoFile(t, "addon/apparmor.txt")) {
 		if m := supervisorProfileLine.FindStringSubmatch(strings.TrimRight(line, "\n")); m != nil {
 			names = append(names, m[1])
 		}
@@ -70,7 +70,7 @@ var profileRules = []string{
 // under the server's profile and find no secrets.yaml it may read.
 func TestAppArmorProfileNamesTheHelperTheImageShips(t *testing.T) {
 	t.Parallel()
-	profile := readRepoFile(t, "apparmor.txt")
+	profile := readRepoFile(t, "addon/apparmor.txt")
 	lines := map[string]bool{}
 	for line := range strings.Lines(profile) {
 		lines[strings.TrimSpace(line)] = true

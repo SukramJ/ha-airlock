@@ -47,7 +47,7 @@ var topLevelKey = regexp.MustCompile(`^([a-z_]+):( |\n|$)`)
 // TestTheAppMapsHomeAssistantsConfigurationReadOnly.
 func TestTheAppAsksTheSupervisorForNoPrivilege(t *testing.T) {
 	t.Parallel()
-	for line := range strings.Lines(readRepoFile(t, "config.yaml")) {
+	for line := range strings.Lines(readRepoFile(t, "addon/config.yaml")) {
 		if line == "\n" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, " ") {
 			continue
 		}
