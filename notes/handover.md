@@ -3,6 +3,48 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-19: ADR 0036 PRs 1-4 merged; PR 5 next (measurement, ADR)
+
+- **Done:** PR 1 #336 (`internal/lineage`: first observation, last
+  removal, entry id per entity id; the watcher writes it from
+  `entity_registry_updated` and from each pass, a rename carries the
+  cut; audit `entity_lineage`; 0.98.0-dev), PR 2 #337 (the confined
+  connection cuts `history/history_during_period` and
+  `recorder/statistics_during_period` by the catalogue's cutter:
+  rows at or after max(removed, lost, start sent), remote also first
+  observed and never-seen ids at now; statistics: no row before the
+  cut, `sum` null always, the first `change` null, an old
+  `last_reset` null; a read without lineage or cutter refused,
+  `lineage_unknown`; 0.99.0-dev), PR 3 #338 (`omitted_by` per cause,
+  seven constants, never an id; 0.100.0-dev), PR 4 #339 (`DecideItem`
+  carries `secret_state`/`presence` as the in-force cell's stop; the
+  audit view shows the causes; 0.101.0-dev). Owner chose: the start
+  state of a cut id left out for now (bounded look-back later), never
+  `sum` for any client. All else by default, in `notes/decisions.md`.
+- **Fable reviews:** PR 1 four medium defects, PR 2 one (a rename
+  moves the rows), all fixed test-first with bite proofs; PR 3 none.
+  Limits kept in `notes/decisions.md`: clock skew between Core and the
+  App; a failed lineage write followed by a crash; a slow
+  integration's null row; the first 5-minute statistics row.
+- **Next, PR 5** (plan §3.5 and §5): install 0.101.0-dev on the test
+  instance; first, on 0.97.0-dev as the negative control, create
+  `input_boolean.m37_x`, switch it, delete and re-create it, read
+  `history_read`/`statistics_read` local and remote (the
+  predecessor's rows leave); then the same on 0.101.0-dev (they do
+  not; remote starts at first observed); repeat with the App stopped
+  during the deletion; also a removal with the integration unloaded
+  and an energy sensor's `sum` after re-creation (Fable's extra
+  points). Then ADR 0036 with *Measured* (better/before/split
+  section), `docs/rules.md`, `CONCEPT.md`, the ADR index, ADR 0023
+  *Open* closed where it is. Fable reads the ADR once.
+- **Open:** a CI flake on #339, unrelated to the diff:
+  `TestServedPasswordTextIsRefusedBeforeTheOwnerIsAsked/password`
+  failed once under race with "the value tried is on record"; green
+  on rerun; 90 local runs with a probe showed no "1234" in the audit
+  text. Unverified hypothesis: "1234" occurs by chance in a hex hash
+  of the log; a value no hex string can hold would fix it, test-first.
+- Local branch `claude/script-run-guard` still kept.
+
 ## 2026-12-18: ADR 0036 planned (remote-profile closure)
 
 - **Plan:** `notes/removal-record-plan.md` (Fable's fact note, PRs 1-5,
