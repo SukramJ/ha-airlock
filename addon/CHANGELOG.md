@@ -5,6 +5,15 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.106.0
+
+- Add the repository itself, `https://github.com/SukramJ/ha-airlock`:
+  the App now lives in `addon/` and pulls its released image. An App
+  installed from `#release` is another App; install this one in its
+  place.
+- The server is the same as 0.105.1's; `DOCS.md` now states that the
+  App's own user is in Core's administrators' group.
+
 ## 0.105.1
 
 - The release channel is written: 0.105.0 published its images but no
