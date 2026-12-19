@@ -16,6 +16,7 @@
 package rules
 
 import (
+	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -256,6 +257,12 @@ func (n Names) MarshalJSON() ([]byte, error) {
 // it, or a list of strings. An empty string is no name, as it
 // was before.
 func (n *Names) UnmarshalJSON(data []byte) error {
+	// null leaves the name as it is, as it left the string before: a
+	// duplicate key ending in null must not turn a named rule into one for
+	// every client.
+	if string(bytes.TrimSpace(data)) == "null" {
+		return nil
+	}
 	var one string
 	if err := json.Unmarshal(data, &one); err == nil {
 		if one == "" {

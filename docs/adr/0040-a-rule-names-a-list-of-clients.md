@@ -65,8 +65,9 @@
 
 - A set holding a list is refused by a server older than this ADR (an
   unknown shape where a string was expected): its store reads as broken
-  and refuses every call until the set is accepted or reset. Going back
-  to an older version means removing the lists first.
+  and refuses every call; accepting the file there fails as well, so
+  only a reset or editing the file helps. Going back to an older version
+  means removing the lists first.
 - Store, gate and panel decide through `rules.Caller` and are unchanged;
   the meaning sits in `Clients.applies` alone.
 
@@ -88,9 +89,11 @@
 - `internal/rules`: `TestARuleForAListOfClientsAppliesToEachNamedAndToNoOther`,
   `TestOpensCountsAListOnlyForTheCallersItNames`,
   `TestAListNamingAClientTwiceOrAProfileBesideAClientIsRefused`.
-- `internal/rulestore`: `TestAStoredSetOfTheOldShapeOpensUnderItsRecordedHashAndDecidesAsBefore`
+- `internal/rulestore`: `TestAStoredSetOfTheOldShapeIsReadAndDecidesAsBefore`
   (the bytes the server stored before), `TestASetOfSingleClientsIsStoredInTheBytesItHadBefore`,
-  `TestAnEmptyListOfClientsIsRefusedAndNotReadAsEveryClient`.
+  `TestAnEmptyListOfClientsIsRefusedAndNotReadAsEveryClient`,
+  `TestANullAfterANameKeepsTheName` (`null` leaves a name as it left the
+  string before).
 - `cmd/ha-airlock`: `TestServedRuleForAListOfClientsOpensToEachNamedRemoteClientAndToNoOther`,
   `TestServedListNamingOnlyALocalClientOpensNothingToARemoteClientOfAnotherId`
   (with the page's mark), `TestServedRuleNamingAClientCountsForEachProfileItHoldsAGrantIn`,

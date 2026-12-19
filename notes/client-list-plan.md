@@ -133,7 +133,7 @@ All *by default (recommendation)* unless marked.
 | `TestOpensCountsAListOnlyForTheCallersItNames` | `internal/rules` | the `named` condition (`rules.go:201`) |
 | `TestAnEmptyListOfClientsIsRefusedAndNotReadAsEveryClient` | `internal/rulestore` | the empty-list refusal in `Names.UnmarshalJSON` |
 | `TestAListNamingAClientTwiceOrAProfileBesideAClientIsRefused` | `internal/rules` | the duplicate check; `rules.go:743-744` |
-| `TestAStoredSetOfTheOldShapeOpensUnderItsRecordedHashAndDecidesAsBefore` (literal old bytes) | `internal/rulestore` | the string branch of `UnmarshalJSON` |
+| `TestAStoredSetOfTheOldShapeIsReadAndDecidesAsBefore` (literal old bytes) | `internal/rulestore` | the string branch of `UnmarshalJSON` |
 | `TestASetOfSingleClientsIsStoredInTheBytesItHadBefore` | `internal/rulestore` | the one-entry branch of `MarshalJSON` |
 | `TestServedRuleForAListOfClientsOpensToEachNamedRemoteClientAndToNoOther` (a third remote client: `deny`, no rule) | `cmd/ha-airlock` | `Client: principal.Client` (`gate.go:377`) |
 | `TestServedListNamingOnlyALocalClientOpensNothingToARemoteClientOfAnotherId` (refused, marked Unopened) | `cmd/ha-airlock` | the fall-through `to.Profile == ProfileLocal \|\| effect == Deny` reached for a non-empty list |
@@ -199,13 +199,24 @@ Each guard observed red with its line changed, then green again
 | `TestOpensCountsAListOnlyForTheCallersItNames` | the same line → `true` | "remote client-c: true, want false" |
 | `TestAnEmptyListOfClientsIsRefusedAndNotReadAsEveryClient` | the empty-list check in `validateClients` → `false` | "an empty client list: <nil>, want ErrInvalid" |
 | `TestAListNamingAClientTwiceOrAProfileBesideAClientIsRefused` | the empty-list check; the duplicate check | "an empty list of clients …"; "a client twice …", "a profile twice …" |
-| `TestAStoredSetOfTheOldShapeOpensUnderItsRecordedHashAndDecidesAsBefore` | the string branch of `Names.UnmarshalJSON` | "cannot unmarshal string into Go value of type []string" |
+| `TestAStoredSetOfTheOldShapeIsReadAndDecidesAsBefore` | the string branch of `Names.UnmarshalJSON` | "cannot unmarshal string into Go value of type []string" |
 | `TestASetOfSingleClientsIsStoredInTheBytesItHadBefore` | the one-name branch of `Names.MarshalJSON` | the hash differs from the old bytes' |
 | `TestServedRuleForAListOfClientsOpensToEachNamedRemoteClientAndToNoOther` | `Client: principal.Client` (`internal/gate/gate.go`) → `""` | "…/a/metadata.json: served false, want true" |
 | `TestServedListNamingOnlyALocalClientOpensNothingToARemoteClientOfAnotherId` | `!rules.Opens(set, caller)` (`internal/panel/clients.go`) → `set[:0]` | "the remote grant a list names is still marked" |
 | `TestServedRuleNamingAClientCountsForEachProfileItHoldsAGrantIn` | membership `&& to.Profile == ProfileLocal` | "want the named client served in both profiles" |
 | `TestServedListRuleCheckedByThePageIsAppliedUnderTheSameHashAndReadBackAsWritten` | `MarshalJSON` writes the first name for every list | the stored text |
+| `TestANullAfterANameKeepsTheName` (Fable's read) | the `null` no-op in `Names.UnmarshalJSON` | "another local client: allow, want deny" |
+| `TestAListNamingAClientTwiceOrAProfileBesideAClientIsRefused` | the empty-name check | "an empty client: Validate = <nil>, want ErrInvalid" |
 | web: whom reads a string and a list; setWhom writes … | `written` returns the list always | 2 tests fail |
 
 The old shape's bytes in `oldShape` were produced by `main` at ae88be9
 encoding the set, not written by hand.
+
+## Fable's read of the PR
+
+Taken: (medium) the editor's check boxes are bound `live` and the last
+one is disabled, so a box cannot show unticked a name the rule still
+holds (traced from Lit's source by Fable, not run in a browser);
+(low) `null` leaves a name as it left the string before; (low) ADR 0040
+said an older server's broken store could be accepted, it cannot; (low)
+the old-shape guard is renamed to what it does (`Check`, not `Open`).

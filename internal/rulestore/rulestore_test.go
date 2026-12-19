@@ -601,7 +601,7 @@ const oldShape = `{
 
 // A set stored before lists were read is read, and decides as it did:
 // the client and the profile it names, and no other.
-func TestAStoredSetOfTheOldShapeOpensUnderItsRecordedHashAndDecidesAsBefore(t *testing.T) {
+func TestAStoredSetOfTheOldShapeIsReadAndDecidesAsBefore(t *testing.T) {
 	t.Parallel()
 	set, _, err := rulestore.Check([]byte(oldShape))
 	if err != nil {
@@ -653,5 +653,24 @@ func TestAnEmptyListOfClientsIsRefusedAndNotReadAsEveryClient(t *testing.T) {
 		if _, _, err := rulestore.Check([]byte(text)); !errors.Is(err, rules.ErrInvalid) {
 			t.Errorf("an empty %s list: %v, want ErrInvalid", key, err)
 		}
+	}
+}
+
+// null leaves a name as it was, as it left the string before lists were
+// read: a duplicate key ending in null keeps the rule for its client.
+func TestANullAfterANameKeepsTheName(t *testing.T) {
+	t.Parallel()
+	text := `{"version":1,"rules":[{"id":"a","name":"A","enabled":true,"clients":{"client":"client-a","client":null},` +
+		`"subject":{"all":true},"classes":["read"],"effect":"allow"}]}`
+	set, _, err := rulestore.Check([]byte(text))
+	if err != nil {
+		t.Fatal(err)
+	}
+	other := rules.Caller{Profile: rules.ProfileLocal, Client: "client-b"}
+	if got := rules.Decide(set, other, rules.Read, []rules.Target{{Kind: rules.TargetEntity, ID: "switch.x", InRegistry: true}}); got.Effect != rules.Deny {
+		t.Fatalf("another local client: %s, want deny", got.Effect)
+	}
+	if _, _, err := rulestore.Check([]byte(strings.Replace(text, `"client":null`, `"profile":[null]`, 1))); !errors.Is(err, rules.ErrInvalid) {
+		t.Fatalf("a list holding null: %v, want ErrInvalid", err)
 	}
 }

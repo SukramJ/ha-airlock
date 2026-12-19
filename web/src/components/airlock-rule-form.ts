@@ -2,6 +2,7 @@
 // Copyright (C) 2026 SukramJ.
 
 import { LitElement, css, html, nothing } from "lit";
+import { live } from "lit/directives/live.js";
 import { repeat } from "lit/directives/repeat.js";
 
 import type { Client } from "../api.js";
@@ -217,9 +218,17 @@ export class AirlockRuleForm extends LitElement {
     const remote = new Set(this.clients.filter((c) => c.profile === "remote").map((c) => c.id));
     const chosenProfiles = w.kind === "profile" ? w.profiles : [];
     const chosenClients = w.kind === "client" ? w.clients : [];
-    // A list keeps one name at least: the last one cannot be unticked.
-    const toggle = (list: string[], name: string, on: boolean): string[] =>
-      on ? (list.includes(name) ? list : [...list, name]) : list.length > 1 ? list.filter((n) => n !== name) : list;
+    // A list keeps one name at least: the last one cannot be unticked, so
+    // its box is disabled, and the boxes are bound live, so that a box
+    // always shows what the rule names.
+    const toggle = (list: string[], name: string, on: boolean): string[] => {
+      if (on) {
+        return list.includes(name) ? list : [...list, name];
+      }
+      const rest = list.filter((n) => n !== name);
+      return rest.length > 0 ? rest : list;
+    };
+    const last = (list: string[], name: string): boolean => list.every((n) => n === name);
     return html`<fieldset>
       <legend>${t("rules.form.whom")}</legend>
       <div class="seg" role="group">
@@ -252,7 +261,8 @@ export class AirlockRuleForm extends LitElement {
                 html`<label class="checks"
                   ><input
                     type="checkbox"
-                    .checked=${chosenProfiles.includes(p)}
+                    .checked=${live(chosenProfiles.includes(p))}
+                    ?disabled=${last(chosenProfiles, p)}
                     @change=${(e: Event) =>
                       this.setWhom({
                         kind: "profile",
@@ -271,7 +281,8 @@ export class AirlockRuleForm extends LitElement {
                 html`<label class="checks"
                   ><input
                     type="checkbox"
-                    .checked=${chosenClients.includes(id)}
+                    .checked=${live(chosenClients.includes(id))}
+                    ?disabled=${last(chosenClients, id)}
                     @change=${(e: Event) =>
                       this.setWhom({
                         kind: "client",
