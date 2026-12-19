@@ -188,7 +188,8 @@ func TestServedScriptCallingAToolsServiceRunsByTheRulesAlone(t *testing.T) {
 // no approval and no audit record.
 func TestServedScriptThatUnlocksWaitsNamesTheLockAndIsRefusedRemote(t *testing.T) {
 	t.Parallel()
-	const secret = "90817"
+	// A letter no hex string has: a hash of the log cannot hold it.
+	const secret = "q90817"
 	for name, c := range map[string]struct {
 		step   map[string]any
 		entity string
@@ -253,7 +254,7 @@ func TestServedScriptThatUnlocksWaitsNamesTheLockAndIsRefusedRemote(t *testing.T
 // sent.
 func TestServedScriptThatUnlocksIsNeitherWrittenNorShown(t *testing.T) {
 	t.Parallel()
-	const secret = "90817"
+	const secret = "q90817"
 	unlock := step("lock.unlock", "lock.x", nil)
 	coded := step("lock.unlock", "lock.x", map[string]any{"code": secret})
 	for _, c := range []struct {
@@ -340,7 +341,7 @@ func TestServedScriptWriteMayCallAToolsService(t *testing.T) {
 // same object without the code, which waits for the owner.
 func TestServedUpdateOfAScriptOrAutomationHoldingACodeIsRefused(t *testing.T) {
 	t.Parallel()
-	const secret = "90817"
+	const secret = "q90817"
 	coded := step("lock.unlock", "lock.x", map[string]any{"code": secret})
 	plain := turnOn("light.allowed")
 	for _, c := range []struct {
@@ -398,7 +399,7 @@ func (r *running) updateRefusedOrWaits(t *testing.T, tool, secret, text string, 
 // without the code, whose undo writes its state before back.
 func TestServedPageShowsNoCodeAndUndoWritesNone(t *testing.T) {
 	t.Parallel()
-	const secret = "90817"
+	const secret = "q90817"
 	coded := step("lock.unlock", "lock.x", map[string]any{"code": secret})
 	plain := turnOn("light.allowed")
 	for _, c := range []struct {
@@ -468,7 +469,7 @@ func TestServedPageShowsNoCodeAndUndoWritesNone(t *testing.T) {
 // control is the same step without the key, which waits.
 func TestServedScriptOrAutomationWithACodeKeyIsNeitherWrittenNorDeleted(t *testing.T) {
 	t.Parallel()
-	const secret = "90817"
+	const secret = "q90817"
 	hidden := step("light.turn_on", "light.allowed", map[string]any{"effect": map[string]any{"pin": secret}})
 	plain := step("light.turn_on", "light.allowed", map[string]any{"effect": map[string]any{"name": secret}})
 	for _, c := range []struct {

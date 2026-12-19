@@ -35,8 +35,9 @@ var known = []string{
 	"options", "schema", "image",
 }
 
-// topLevelKey matches a key at the start of a line, quoted or not.
-var topLevelKey = regexp.MustCompile(`^["']?([^\s"':#]+)["']?\s*:`)
+// topLevelKey matches a plain key at the start of a line, the one
+// spelling config.yaml uses.
+var topLevelKey = regexp.MustCompile(`^([a-z_]+):( |\n|$)`)
 
 // TestTheAppAsksTheSupervisorForNoPrivilege holds config.yaml to what the
 // App needs: none of the keys that widen its container or its role
@@ -47,8 +48,15 @@ var topLevelKey = regexp.MustCompile(`^["']?([^\s"':#]+)["']?\s*:`)
 func TestTheAppAsksTheSupervisorForNoPrivilege(t *testing.T) {
 	t.Parallel()
 	for line := range strings.Lines(readRepoFile(t, "config.yaml")) {
+		if line == "\n" || strings.HasPrefix(line, "#") || strings.HasPrefix(line, " ") {
+			continue
+		}
 		m := topLevelKey.FindStringSubmatch(line)
 		if m == nil {
+			// An anchor, a tag, an explicit key or a quoted one: YAML spells
+			// a key in more ways than this guard reads, so it reads only the
+			// plain one.
+			t.Errorf("config.yaml holds a top-level line this guard does not read: %s", strings.TrimSpace(line))
 			continue
 		}
 		switch {

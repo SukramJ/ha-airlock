@@ -88,10 +88,28 @@ number does not carry this promise, so this ADR and
 
 ## Measured
 
-To be written with the first release (plan §4, M5): the test
-instance's log of 0.101.0-dev opens under this build; a copy with one
-line of `"v":2` and a valid hash is refused as newer, and the same copy
-with a changed byte as broken.
+Measured with the first release, 0.105.1, on 2026-12-19 (plan §4, M5):
+
+- **An earlier log opens.** On the test instance (HAOS, amd64) the App
+  of 0.101.0-dev, with its data directory of several days (audit log,
+  credential, record of entity ids), was updated to 0.105.1 on the
+  development channel: the server started on the same log, kept its
+  user (`created=false`) and listened. The negative control is
+  `TestServedServerDoesNotStartOnANewerLog`: on a log it cannot read,
+  the server does not start.
+- **Newer and broken are told apart by the released binary.** The
+  published image `ghcr.io/sukramj/ha-airlock-aarch64:0.105.1`
+  (`sha256:9b8b0f4c…`, attested) ran `audit verify` on three copies of
+  `internal/audit/testdata/format-1.jsonl`: the copy as it is exits 3
+  (the chain holds; the golden log holds one write closed as unknown,
+  ADR 0012); with one line of `"v":2` appended under a valid hash it
+  exits 4, "records_checked=6"; with one byte of that line changed it
+  exits 1, "line 6: hash does not match the entry". Each copy is the
+  others' control.
+- **Not measured:** the two refusals on the test instance's own log of
+  0.101.0-dev, which went with that App's data when the release App
+  replaced it (M4); the golden log is the format that build wrote
+  (`TestTheReleasedFormatVerifiesAndEncodesAsItDid`).
 
 ## Better than others, better than before, the right cut
 

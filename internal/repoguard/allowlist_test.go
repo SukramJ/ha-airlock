@@ -87,12 +87,15 @@ var pathRule = regexp.MustCompile(`^(?:owner )?([/@][^\s"]*) ([rwaklmixpcuPCU]+)
 // TestAppArmorProfileHasNoBlanketRule holds the profile to an allow-list
 // (ADR 0038): no rule grants every file, every capability, every network
 // family, or a mount, as Docker's default does.
+// It reads the file's lines itself, not profileLines, whose grammar
+// would drop them first.
 func TestAppArmorProfileHasNoBlanketRule(t *testing.T) {
 	t.Parallel()
-	for _, r := range profileLines(t) {
-		switch r.text {
+	for line := range strings.Lines(readRepoFile(t, "apparmor.txt")) {
+		text, _, _ := strings.Cut(line, "#")
+		switch text = strings.TrimSpace(text); text {
 		case "file,", "capability,", "network,", "mount,", "umount,", "pivot_root,", "change_profile,":
-			t.Errorf("apparmor.txt grants %q in %q: the profile is an allow-list", r.text, cmpProfile(r.profile))
+			t.Errorf("apparmor.txt grants %q: the profile is an allow-list", text)
 		}
 	}
 }
