@@ -22,7 +22,8 @@ App the file is `/data/audit.jsonl`.
   stand in the file.
 - The other fields of `entry` describe the event: `event`, `client`,
   `tool`, `arguments`, `decision`, `approver`, `diff`, `result`,
-  `duration_ms`, `omitted`, `files`, `rules_hash`, `phase`, `intent`.
+  `duration_ms`, `omitted`, `omitted_by`, `files`, `rules_hash`, `phase`,
+  `intent`.
   Empty ones are left out.
 - `arguments` are the call's arguments as the application sent them,
   with credentials replaced by `[redacted]`: the values of keys that
@@ -82,9 +83,21 @@ App the file is `/data/audit.jsonl`.
   still running when the stop closes the connections is ended, and is
   closed with its outcome before the server exits; only a write that
   does not end in time is left open (ADR 0015).
-- `omitted` counts the items the owner's rules left out of a list; the
-  `decision` of such a call is `filtered`. Which items were left out is
-  not recorded. A list for which no rule allows reading is not run: its
+- `omitted` counts the items left out of a list; the `decision` of such
+  a call is `filtered`. `omitted_by` counts the same items by why each
+  was left out (ADR 0036): `rules` (the owner's rules, also for an item
+  about no entity or about an App, which is shown only where no rule
+  could leave anything out), `removed` (read from the entity registry,
+  the entity had no entry when it was decided), `secret_state` (it
+  carries the state of a text in password mode, or was caused by one),
+  `presence` (it tells where someone is, for a client of the remote
+  profile), `unregistered` and `no_entity` (in a list that is decided
+  whole, such as the logbook: about an entity the registry does not
+  hold, or about none, for a client of the remote profile) and `own_app`
+  (ha-airlock's own App). An item is counted once, under the first
+  cause found: a floor before the rules. Without an item left out
+  neither field is written. Which items were left out is not
+  recorded. A list for which no rule allows reading is not run: its
   `decision` is `deny`, its `result` `refused: no rule allows it`, and it
   carries no `omitted`.
 - A call whose tool tried to send Home Assistant a command, a service or a REST

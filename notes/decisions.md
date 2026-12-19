@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | ADR 0036 PR 3 | `omitted_by` beside `omitted` (kept for the page and older readers), seven causes: the plan's four plus `unregistered`, `no_entity` and `own_app`, which the filter already told apart; the first cause found counts for an item | by default (recommendation) | [removal-record-plan §3](./removal-record-plan.md) |
 | 2026-12-19 | ADR 0036 PR 2 | Fable's review of PR 2: a rename carries the predecessor's rows (Core moves them); the new id takes the old one's cut, from the rename event (`Lineage.Renamed`, which also takes the entry) and from a read (a new id under an entry another id was last read under) | by default (recommendation) | [removal-record-plan §3](./removal-record-plan.md) |
 | 2026-12-19 | ADR 0036 PR 2 | Kept as limits for the ADR and the measurement: the cut is ha-airlock's clock (skew behind Core's leaks); an integration slow to remove its state can put the null removal row, and in a first 5-minute row the predecessor's last value, after the cut | by default (recommendation) | [removal-record-plan §5](./removal-record-plan.md) |
 | 2026-12-19 | ADR 0036 PR 2 | A cut id's history has no start state for now; a bounded look-back read that recovers it with its real time is a later PR | owner chose | [removal-record-plan §3](./removal-record-plan.md) |

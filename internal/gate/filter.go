@@ -20,10 +20,50 @@ import (
 // filtered is what the filter made of a listed read's result.
 type filtered struct {
 	result json.RawMessage
-	// omitted counts the items left out; deciding are the rules that
-	// decided the items, kept and omitted.
-	omitted  int
+	// omitted counts the items left out by why each was (an item cause);
+	// deciding are the rules that decided the items, kept and omitted.
+	omitted  map[string]int
 	deciding []string
+}
+
+// The causes an item of a list is left out for, as the audit record counts
+// them (ADR 0036): never which item, only why and how many.
+const (
+	// causeRules: the owner's rules do not allow it.
+	causeRules = "rules"
+	// causeRemoved: read from the entity registry, the entity has no entry
+	// now: removed in between.
+	causeRemoved = "removed"
+	// causeSecretState: it carries the state of a text in password mode
+	// (ADR 0033).
+	causeSecretState = "secret_state"
+	// causePresence: it tells where someone is, for a client of the remote
+	// profile (ADR 0023).
+	causePresence = "presence"
+	// causeUnregistered: an entity the registry does not hold, for a
+	// client of the remote profile.
+	causeUnregistered = "unregistered"
+	// causeNoEntity: about no entity, for a client of the remote profile.
+	causeNoEntity = "no_entity"
+	// causeOwnApp: ha-airlock's own App.
+	causeOwnApp = "own_app"
+)
+
+// omit counts an item left out for cause.
+func (f *filtered) omit(cause string) {
+	if f.omitted == nil {
+		f.omitted = map[string]int{}
+	}
+	f.omitted[cause]++
+}
+
+// total is the number of items left out.
+func (f *filtered) total() int {
+	n := 0
+	for _, c := range f.omitted {
+		n += c
+	}
+	return n
 }
 
 // errOwnApp says an item is ha-airlock's own App, which no list holds.
@@ -87,6 +127,7 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 	)
 	for i, item := range items {
 		var d rules.Decision
+		cause := causeRules
 		if ids[i] == "" {
 			// Check admits an empty id only where the shape allows one: a
 			// helper whose entity is not registered is about no entity a
@@ -101,7 +142,7 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 			target, err := subjects(ids[i])
 			switch {
 			case errors.Is(err, errOwnApp):
-				d = rules.Decision{Effect: rules.Deny}
+				d, cause = rules.Decision{Effect: rules.Deny}, causeOwnApp
 			case err != nil:
 				return filtered{}, unresolvedItems(err)
 			case target.Kind == rules.TargetApp:
@@ -112,7 +153,7 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 				// nothing could be left out.
 				d = rules.Unfiltered(set, caller, tool.Class)
 			default:
-				d = itemDecision(set, caller, tool.Class, target, shape.Registered, shape.States)
+				d, cause = itemDecision(set, caller, tool.Class, target, shape.Registered, shape.States)
 			}
 		}
 		for _, id := range d.Deciding {
@@ -121,7 +162,7 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 			}
 		}
 		if d.Effect != rules.Allow {
-			out.omitted++
+			out.omit(cause)
 			if ids[i] != "" {
 				denied = append(denied, ids[i])
 			}
@@ -342,15 +383,15 @@ func (g *Gate) whole(ctx context.Context, shape catalog.Shape, caller rules.Call
 // a client of the remote profile it rebuilds every item from what Rows
 // keeps, and leaves out one without a subject, one that tells where
 // someone is and one of an entity the registry does not hold.
-func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string]json.RawMessage, remote bool) (kept []map[string]json.RawMessage, omitted int, err error) {
+func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string]json.RawMessage, remote bool) (kept []map[string]json.RawMessage, omitted map[string]int, err error) {
 	if shape.Rows == nil || len(shape.Rows.Subjects) == 0 {
 		if !remote {
-			return nil, 0, &refusal{
+			return nil, nil, &refusal{
 				decision: "undeclared_subjects", reason: "refused: the list does not declare whose state its items carry",
 				message: "the tool does not declare what it is about",
 			}
 		}
-		return nil, 0, &refusal{
+		return nil, nil, &refusal{
 			decision: "remote_profile", reason: "refused: the list does not declare what of an item a remote client is given",
 			message: "this list is open to a client of the local profile only",
 		}
@@ -364,7 +405,7 @@ func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string
 			id := ""
 			if raw, ok := item[key]; ok && string(raw) != "null" {
 				if err := json.Unmarshal(raw, &id); err != nil {
-					return nil, 0, withheld(fmt.Errorf("%s of an item is not an entity id: %w", key, err))
+					return nil, nil, withheld(fmt.Errorf("%s of an item is not an entity id: %w", key, err))
 				}
 			}
 			subjectsOf[i] = append(subjectsOf[i], id)
@@ -375,26 +416,39 @@ func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string
 	}
 	place, err := g.subjects(ctx, rules.TargetEntity, ids)
 	if err != nil {
-		return nil, 0, err
+		return nil, nil, err
 	}
 	kept = []map[string]json.RawMessage{}
+	omitted = map[string]int{}
 	for i, item := range items {
-		leaveOut := remote && subjectsOf[i][0] == ""
+		// cause is why the item is left out, the first found; empty for
+		// one that is kept.
+		cause := ""
+		if remote && subjectsOf[i][0] == "" {
+			cause = causeNoEntity
+		}
 		for _, id := range subjectsOf[i] {
-			if leaveOut || id == "" {
+			if cause != "" || id == "" {
 				continue
 			}
 			t, err := place(id)
 			if err != nil {
-				return nil, 0, unresolvedItems(err)
+				return nil, nil, unresolvedItems(err)
 			}
 			// An entity the registry does not hold has no platform to
 			// read: a proximity sensor whose entry was removed, which the
 			// recorder still serves, would not be told apart.
-			leaveOut = secretState(t) || remote && (presence(t) || !t.InRegistry)
+			switch {
+			case secretState(t):
+				cause = causeSecretState
+			case remote && presence(t):
+				cause = causePresence
+			case remote && !t.InRegistry:
+				cause = causeUnregistered
+			}
 		}
-		if leaveOut {
-			omitted++
+		if cause != "" {
+			omitted[cause]++
 			continue
 		}
 		if !remote {
