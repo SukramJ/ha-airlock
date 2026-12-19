@@ -8,6 +8,9 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-19 | Provisioning, leftover user | D1: at a leftover user `ha-airlock` the App keeps stopping and makes the stop legible; it never deletes or adopts the user (no `replace_user`) | owner chose (the recommendation) | [err-user-exists-plan](./err-user-exists-plan.md) |
+| 2026-12-19 | Provisioning, leftover user | D2: a second use of the Supervisor proxy, for one notification naming the user (amends ADR 0003 "used once") | owner chose (the recommendation) | [err-user-exists-plan](./err-user-exists-plan.md) |
+| 2026-12-19 | Provisioning, leftover user | D3–D5: replacement by shape and adoption rejected; the notification unannounced; recorded as ADR 0041 | by default (recommendation) | [err-user-exists-plan](./err-user-exists-plan.md) |
 | 2026-12-19 | Rules, client list | Built in one PR instead of two: the editor takes lists in the same change as the read side, no intermediate "edit as text" page | by default (recommendation) | [client-list-plan](./client-list-plan.md) |
 | 2026-12-19 | Rules, client list | A rule names a client by its id, for every profile it holds a grant in (today's meaning, guarded); the page labels an id with a remote grant; naming one grant only is left for later | owner chose (the recommendation) | [client-list-plan](./client-list-plan.md) |
 | 2026-12-19 | Rules, client list | Shape: `clients.client` and `clients.profile` each take a string or a list (one entry stored as a string, so old sets keep their bytes and hash); a list is a union; an empty list, a duplicate and profile beside client are refused; a new ADR 0040; two PRs (rules, store, guards, page read side; then the editor) | by default (recommendation) | [client-list-plan](./client-list-plan.md) |
