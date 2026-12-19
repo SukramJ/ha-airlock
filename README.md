@@ -9,7 +9,9 @@ as untrusted: every tool call passes one chain.
 Auth → Profile → Rules → (Approval) → Execution → Redaction → Audit
 ```
 
-> **Status: in development, not released.** The server runs as a Home
+> **Status: first release, 0.105.0.** Install it from the release
+> channel, `https://github.com/SukramJ/ha-airlock#release`
+> ([`DOCS.md`](./DOCS.md)). The server runs as a Home
 > Assistant App; its tools are listed in [`docs/tools.md`](./docs/tools.md).
 > The design is in [`CONCEPT.md`](./CONCEPT.md), the decisions in
 > [`docs/adr/`](./docs/adr/).
