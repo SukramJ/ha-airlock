@@ -47,12 +47,21 @@ const (
 	credentialInLog = "hunter2pass"
 )
 
-// oneClient is the metadata source of the test: it knows one client and
-// never touches the network.
+// oneClient is the metadata source of the test: it knows the test's
+// client, and the other clients of otherClientID, and never touches the
+// network.
 type oneClient struct{}
 
+// otherClientID is the id of another client the test's metadata source
+// knows, for a test that needs more than one client.
+func otherClientID(name string) string {
+	return "https://client.test/" + name + "/metadata.json"
+}
+
 func (oneClient) Fetch(_ context.Context, id string) (oauth.ClientMetadata, error) {
-	if id != testClientID {
+	rest, below := strings.CutPrefix(id, "https://client.test/")
+	name, other := strings.CutSuffix(rest, "/metadata.json")
+	if id != testClientID && (!below || !other || name == "" || strings.Contains(name, "/")) {
 		return oauth.ClientMetadata{}, oauth.ErrInvalidClient
 	}
 	return oauth.ClientMetadata{ClientID: id, ClientName: "Wiring Test Client", RedirectURIs: []string{testRedirect}}, nil
@@ -376,7 +385,13 @@ var userCodeRE = regexp.MustCompile(`[A-Z2-9]{4}-[A-Z2-9]{4}`)
 // the only place a client is decided.
 func (r *running) authorize(t *testing.T, profile string) string {
 	t.Helper()
-	browser, waitURL, userCode := r.startAuthorization(t)
+	return r.authorizeAs(t, testClientID, profile)
+}
+
+// authorizeAs is authorize for the client of the id.
+func (r *running) authorizeAs(t *testing.T, clientID, profile string) string {
+	t.Helper()
+	browser, waitURL, userCode := r.startAuthorizationAs(t, clientID)
 	if decided := r.decideClient(t, userCode, true, profile); decided.status != http.StatusOK {
 		t.Fatalf("decide: status %d\n%s", decided.status, decided.body)
 	}
@@ -387,7 +402,7 @@ func (r *running) authorize(t *testing.T, profile string) string {
 		t.Fatalf("after approval: status %d, location %q", finished.status, finished.location)
 	}
 	form := url.Values{
-		"grant_type": {"authorization_code"}, "code": {target.Query().Get("code")}, "client_id": {testClientID},
+		"grant_type": {"authorization_code"}, "code": {target.Query().Get("code")}, "client_id": {clientID},
 		"code_verifier": {testVerifier}, "resource": {publicURL + oauth.PathMCP},
 	}
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, publicURL+oauth.PathToken, strings.NewReader(form.Encode()))
@@ -410,10 +425,16 @@ func (r *running) authorize(t *testing.T, profile string) string {
 // page shows.
 func (r *running) startAuthorization(t *testing.T) (browser *http.Client, waitURL, userCode string) {
 	t.Helper()
+	return r.startAuthorizationAs(t, testClientID)
+}
+
+// startAuthorizationAs is startAuthorization for the client of the id.
+func (r *running) startAuthorizationAs(t *testing.T, clientID string) (browser *http.Client, waitURL, userCode string) {
+	t.Helper()
 	browser = r.browser()
 	sum := sha256.Sum256([]byte(testVerifier))
 	q := url.Values{
-		"response_type": {"code"}, "client_id": {testClientID}, "redirect_uri": {testRedirect}, "state": {"s1"},
+		"response_type": {"code"}, "client_id": {clientID}, "redirect_uri": {testRedirect}, "state": {"s1"},
 		"code_challenge": {base64.RawURLEncoding.EncodeToString(sum[:])}, "code_challenge_method": {"S256"},
 		"resource": {publicURL + oauth.PathMCP},
 	}

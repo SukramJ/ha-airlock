@@ -28,7 +28,7 @@ test("editing through the form keeps every field it does not edit", () => {
   const rule = rs.rules[1];
   assert.ok(rule);
   rt.setValues(rule, "subject", "areas", ["kitchen", "cellar"]);
-  rt.setWhom(rule, { kind: "profile", profile: "local" });
+  rt.setWhom(rule, { kind: "profile", profiles: ["local"] });
   rt.setClasses(rule, ["control"]);
   rule["effect"] = "ask";
   const back = rt.parse(rt.write(rs)).rules[1];
@@ -75,4 +75,21 @@ test("reading a malformed selector changes nothing, and the rule is not offered 
   assert.ok(back);
   assert.deepEqual(back["except"], ["kritisch"]);
   assert.equal("subject" in back, false);
+});
+
+test("whom reads a string and a list; setWhom writes one as a string, several as a list", () => {
+  const rs = rt.parse(fixture("form-in.json"));
+  const [, one, two] = rs.rules;
+  assert.ok(one && two);
+  assert.deepEqual(rt.whom(one), { kind: "client", clients: ["https://client.test/metadata.json"] });
+  assert.deepEqual(rt.whom(two), {
+    kind: "client",
+    clients: ["https://client.test/a/metadata.json", "https://client.test/b/metadata.json"],
+  });
+  rt.setWhom(one, { kind: "client", clients: ["x", "y"] });
+  assert.deepEqual(one["clients"], { client: ["x", "y"] });
+  rt.setWhom(two, { kind: "profile", profiles: ["remote"] });
+  assert.deepEqual(two["clients"], { profile: "remote" });
+  assert.throws(() => rt.setWhom(two, { kind: "client", clients: [] }), rt.RuleTextError);
+  assert.deepEqual(two["clients"], { profile: "remote" });
 });

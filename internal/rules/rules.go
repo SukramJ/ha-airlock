@@ -16,6 +16,8 @@
 package rules
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"regexp"
@@ -198,7 +200,7 @@ func (c Class) LocalOnly() bool {
 func Opens(set []Rule, c Caller) bool {
 	for i := range set {
 		r := &set[i]
-		named := r.Clients.Client != "" || r.Clients.Profile != ""
+		named := len(r.Clients.Client) > 0 || len(r.Clients.Profile) > 0
 		if !r.Enabled || !named || !r.Clients.applies(c, Deny) {
 			continue
 		}
@@ -217,16 +219,66 @@ const (
 	ProfileRemote = "remote"
 )
 
-// Clients is whom a rule applies to: the clients of one profile, one
-// approved client, or, when both fields are empty, every client — but a
-// rule for every client opens only to the local profile. A client of the
-// remote profile is opened to only by a rule that names it, or names its
-// profile (ADR 0023, decision 7): a rule written for every client never
-// opens anything to a client used away from home, and the first start's
-// rule set opens nothing to it; its denial binds every client.
+// Clients is whom a rule applies to: the clients of the profiles it
+// names, the clients it names by id, or, when both lists are empty, every
+// client — but a rule for every client opens only to the local profile.
+// A list is a union: the rule counts for each caller one entry names
+// (ADR 0040). A client of the remote profile is opened to only by a rule
+// that names it, or names its profile (ADR 0023, decision 7): a rule
+// written for every client never opens anything to a client used away
+// from home, and the first start's rule set opens nothing to it; its
+// denial binds every client. A client is named by its id, so a rule that
+// names it counts for every profile it holds a grant in.
 type Clients struct {
-	Profile string `json:"profile,omitempty"`
-	Client  string `json:"client,omitempty"`
+	Profile Names `json:"profile,omitempty"`
+	Client  Names `json:"client,omitempty"`
+}
+
+// Names is a list of profiles or client ids. In the file one name is a
+// string and more are a list (ADR 0040): a rule set without a list is
+// stored in the bytes, and so under the hash, it had before lists were
+// read, and an older server still reads it.
+type Names []string
+
+// errNamesNobody refuses an empty list: read as absent, it would turn a
+// rule whose last name was deleted into a rule for every local client,
+// wider by a deletion.
+var errNamesNobody = errors.New("clients hold an empty list; leave the key out for every client")
+
+// MarshalJSON writes one name as a string and more as a list.
+func (n Names) MarshalJSON() ([]byte, error) {
+	if len(n) == 1 {
+		return json.Marshal(n[0])
+	}
+	return json.Marshal([]string(n))
+}
+
+// UnmarshalJSON reads a string, as every rule set before ADR 0040 holds
+// it, or a list of strings. An empty string is no name, as it
+// was before.
+func (n *Names) UnmarshalJSON(data []byte) error {
+	// null leaves the name as it is, as it left the string before: a
+	// duplicate key ending in null must not turn a named rule into one for
+	// every client.
+	if string(bytes.TrimSpace(data)) == "null" {
+		return nil
+	}
+	var one string
+	if err := json.Unmarshal(data, &one); err == nil {
+		if one == "" {
+			*n = nil
+		} else {
+			*n = Names{one}
+		}
+		return nil
+	}
+	var many []string
+	if err := json.Unmarshal(data, &many); err != nil {
+		return fmt.Errorf("clients: a name is a string or a list of strings: %w", err)
+	}
+	// An empty list is kept as one, not as no name: Validate refuses it.
+	*n = Names(many)
+	return nil
 }
 
 // Caller is the client a call comes from.
@@ -241,10 +293,10 @@ type Caller struct {
 // another profile than local.
 func (c Clients) applies(to Caller, effect Effect) bool {
 	switch {
-	case c.Client != "":
-		return c.Client == to.Client
-	case c.Profile != "":
-		return c.Profile == to.Profile
+	case len(c.Client) > 0:
+		return slices.Contains(c.Client, to.Client)
+	case len(c.Profile) > 0:
+		return slices.Contains(c.Profile, to.Profile)
 	}
 	return to.Profile == ProfileLocal || effect == Deny
 }
@@ -739,11 +791,27 @@ func validateRule(r *Rule) error {
 }
 
 func validateClients(c Clients) error {
-	switch {
-	case c.Profile != "" && c.Client != "":
+	if len(c.Profile) > 0 && len(c.Client) > 0 {
 		return errors.New("clients name both a profile and a client")
-	case c.Profile != "" && c.Profile != ProfileLocal && c.Profile != ProfileRemote:
-		return fmt.Errorf("unknown profile %q", c.Profile)
+	}
+	for _, l := range []struct {
+		name  string
+		names Names
+	}{{"profile", c.Profile}, {"client", c.Client}} {
+		if l.names != nil && len(l.names) == 0 {
+			return errNamesNobody
+		}
+		for i, name := range l.names {
+			if name == "" {
+				return fmt.Errorf("clients: %s holds an empty name", l.name)
+			}
+			if slices.Contains(l.names[:i], name) {
+				return fmt.Errorf("clients: %s names %q twice", l.name, name)
+			}
+			if l.name == "profile" && name != ProfileLocal && name != ProfileRemote {
+				return fmt.Errorf("unknown profile %q", name)
+			}
+		}
 	}
 	return nil
 }

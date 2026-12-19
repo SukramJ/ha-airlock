@@ -6,6 +6,18 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A rule names a list of clients** (ADR 0040): `clients.client` and
+  `clients.profile` each take one name or a list, so one rule serves,
+  say, the local Claude Code and the remote Claude. A list counts for
+  each client it names and no other; a remote client is still opened to
+  only by a rule that names it or its profile. The page's editor offers
+  the clients and the profiles as check boxes and marks a client that
+  also holds a remote grant. A rule set without lists is stored as
+  before, under the same hash; one holding a list is not read by an
+  older version.
+
 ## [0.106.0] - 2026-12-19
 
 ### Changed

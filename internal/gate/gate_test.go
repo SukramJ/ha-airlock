@@ -573,7 +573,7 @@ func (f fixture) records(t *testing.T) []map[string]any {
 }
 
 // localOnly is whom the rules of the tests apply to.
-var localOnly = rules.Clients{Profile: rules.ProfileLocal}
+var localOnly = rules.Clients{Profile: rules.Names{rules.ProfileLocal}}
 
 // defaultRules is what the tests start from: the local profile reads and
 // diagnoses everything, and controls what carries the label airlock after

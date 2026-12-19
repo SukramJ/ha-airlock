@@ -318,9 +318,9 @@ func TestListIsRefusedWhenNoAllowApplies(t *testing.T) {
 		Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
 	}
 	otherClient := allow
-	otherClient.Clients = rules.Clients{Client: "client-b"}
+	otherClient.Clients = rules.Clients{Client: rules.Names{"client-b"}}
 	otherProfile := allow
-	otherProfile.Clients = rules.Clients{Profile: rules.ProfileRemote}
+	otherProfile.Clients = rules.Clients{Profile: rules.Names{rules.ProfileRemote}}
 	off := allow
 	off.Enabled = false
 	closed := allow

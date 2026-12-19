@@ -39,11 +39,14 @@ function message(err: unknown): string {
 // summary is one rule in a line: what it is called, whom it is for, and its
 // effect. The rule itself is shown as text beside it.
 function summary(r: Rule): string {
-  const whom = r.clients.client
-    ? t("rules.whom.client", { client: r.clients.client })
-    : r.clients.profile
-      ? t("rules.whom.profile", { profile: r.clients.profile })
-      : t("rules.whom.every");
+  const clients = rt.names(r.clients.client);
+  const profiles = rt.names(r.clients.profile);
+  const whom =
+    clients.length > 0
+      ? t(clients.length > 1 ? "rules.whom.clients" : "rules.whom.client", { client: clients.join(", ") })
+      : profiles.length > 0
+        ? t(profiles.length > 1 ? "rules.whom.profiles" : "rules.whom.profile", { profile: profiles.join(", ") })
+        : t("rules.whom.every");
   const line = t("rules.summary", {
     name: r.name || r.id,
     effect: effectLabel(r.effect),
@@ -709,9 +712,11 @@ export class AirlockRules extends LitElement {
     const w = rt.whom(r);
     const whom =
       w.kind === "client"
-        ? t("rules.whom.client", { client: this.clients.find((c) => c.id === w.client)?.name || w.client })
+        ? t(w.clients.length > 1 ? "rules.whom.clients" : "rules.whom.client", {
+            client: w.clients.map((id) => this.clients.find((c) => c.id === id)?.name || id).join(", "),
+          })
         : w.kind === "profile"
-          ? t("rules.whom.profile", { profile: w.profile })
+          ? t(w.profiles.length > 1 ? "rules.whom.profiles" : "rules.whom.profile", { profile: w.profiles.join(", ") })
           : t("rules.whom.every");
     const selects = (part: rt.SelectorPart) => {
       const parts = rt.selectsAll(r, part) ? [t("rules.form.all")] : [];

@@ -29,8 +29,8 @@ func TestFormFixturesCheckToTheSameRuleSet(t *testing.T) {
 	base := r.ruleSet(t).Hash
 
 	in, out := r.checkRules(t, base, read("form-in.json")), r.checkRules(t, base, read("form-out.json"))
-	if !in.Valid || !out.Valid || in.Hash == "" || in.Hash != out.Hash || in.Count != 2 {
-		t.Errorf("read %v %q, written %v %q, %d rules; want both valid with one hash over 2 rules", in.Valid, in.Hash, out.Valid, out.Hash, in.Count)
+	if !in.Valid || !out.Valid || in.Hash == "" || in.Hash != out.Hash || in.Count != 3 {
+		t.Errorf("read %v %q, written %v %q, %d rules; want both valid with one hash over 3 rules", in.Valid, in.Hash, out.Valid, out.Hash, in.Count)
 	}
 	if unknown := r.checkRules(t, base, read("form-unknown.json")); unknown.Valid {
 		t.Errorf("a key the engine does not know was accepted: %+v", unknown)

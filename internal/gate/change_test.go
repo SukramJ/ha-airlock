@@ -323,7 +323,7 @@ func TestKindNoRuleOpensIsRefusedBeforeHomeAssistantIsRead(t *testing.T) {
 		"no rule for the kind":  defaultRules(),
 		"kind denied":           denied,
 		"another kind open":     with(defaultRules(), rules.Ask, rules.Configure(string(catalog.KindScene))),
-		"for the other profile": {{ID: "remote", Enabled: true, Clients: rules.Clients{Profile: rules.ProfileRemote}, Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Configure(string(catalog.KindHelper))}, Effect: rules.Ask}},
+		"for the other profile": {{ID: "remote", Enabled: true, Clients: rules.Clients{Profile: rules.Names{rules.ProfileRemote}}, Subject: rules.Selector{All: true}, Classes: []rules.Class{rules.Configure(string(catalog.KindHelper))}, Effect: rules.Ask}},
 	} {
 		f, h := changing(t, set)
 		out := f.call(t, localClient, "helper_set", setGuest)

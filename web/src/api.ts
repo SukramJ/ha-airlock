@@ -711,7 +711,8 @@ export interface Rule {
   id: string;
   name: string;
   enabled: boolean;
-  clients: { profile?: string; client?: string };
+  // One name is a string, more are a list (ADR 0040).
+  clients: { profile?: string | string[]; client?: string | string[] };
   subject: Record<string, unknown>;
   except: Record<string, unknown>;
   classes: string[];

@@ -37,6 +37,25 @@
         "control"
       ],
       "effect": "deny"
+    },
+    {
+      "id": "two-clients",
+      "name": "Two clients",
+      "enabled": true,
+      "clients": {
+        "client": [
+          "https://client.test/a/metadata.json",
+          "https://client.test/b/metadata.json"
+        ]
+      },
+      "subject": {
+        "all": true
+      },
+      "except": {},
+      "classes": [
+        "read"
+      ],
+      "effect": "allow"
     }
   ]
 }
