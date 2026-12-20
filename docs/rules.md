@@ -430,12 +430,18 @@ under [What no rule opens](#what-no-rule-opens).
   in the first row. A client of the remote profile reads every entity
   only from when ha-airlock first saw it, and nothing of one it never
   saw, so it never receives a `sum`. A renamed entity keeps the cut of
-  the id it left: Home Assistant moves the rows with it. Not held: a
-  removal and a creation under the same registry entry while ha-airlock
-  was stopped, or not connected to Home Assistant's events, is not
-  seen: a client of either profile then reads the
-  predecessor's rows, a remote one those after ha-airlock first saw the
-  id. The states the successor had until ha-airlock next read the
+  the id it left: Home Assistant moves the rows with it. A removal and
+  a creation under the same registry entry while ha-airlock was stopped,
+  or not connected to Home Assistant's events, leave one trace: the
+  entry given back has a new `modified_at`. The first read of the
+  registry after every start and every reconnection cuts each entity
+  whose entry carries another `modified_at` than ha-airlock last read,
+  from that read on, for every profile (ADR 0042). An entry edited,
+  repaired or described anew by its integration while ha-airlock was
+  not listening looks the same and is cut too; the audit log records how
+  many were cut (`entity_lineage`), never which. Not held: such a
+  restore during the stop for the update to the first version that
+  keeps `modified_at`. The states the successor had until ha-airlock next read the
   registry, a few seconds after its creation, are cut with the
   predecessor's. The cut is ha-airlock's clock when it heard or read the change,
   so a clock behind Home Assistant's, or an integration that is slow to

@@ -27,11 +27,28 @@ func open(t *testing.T, path string, now time.Time) (l *Lineage, reason string) 
 	return l, reason
 }
 
+// observe records a read while every event was heard, of entries
+// without a modified_at.
 func observe(t *testing.T, l *Lineage, present map[string]string, at time.Time) {
 	t.Helper()
-	if err := l.Observe(present, at); err != nil {
+	seen := make(map[string]Seen, len(present))
+	for id, entry := range present {
+		seen[id] = Seen{EntryID: entry}
+	}
+	if _, err := l.Observe(seen, at, false); err != nil {
 		t.Fatalf("observe: %v", err)
 	}
+}
+
+// read records a read of entries with their modified_at, the first after
+// a gap or not, and returns how many ids it cut unheard.
+func read(t *testing.T, l *Lineage, present map[string]Seen, at time.Time, afterGap bool) int {
+	t.Helper()
+	n, err := l.Observe(present, at, afterGap)
+	if err != nil {
+		t.Fatalf("observe: %v", err)
+	}
+	return n
 }
 
 // A read that no longer finds a registered id, absent or with a state
@@ -118,7 +135,7 @@ func TestAnUnreadableRecordIsSetAsideAndTheNewOneIsLost(t *testing.T) {
 	t.Parallel()
 	for name, content := range map[string]string{
 		"not JSON":       "{",
-		"other version":  `{"version":2,"since":"2026-12-18T10:00:00Z","entries":{}}`,
+		"other version":  `{"version":3,"since":"2026-12-18T10:00:00Z","entries":{}}`,
 		"without a time": `{"version":1,"entries":{}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -263,5 +280,113 @@ func TestARenamedIDTakesTheCutOfTheIDItLeft(t *testing.T) {
 				t.Errorf("sensor.c: %+v", c)
 			}
 		})
+	}
+}
+
+// A first read after a gap that finds an id under the same entry with
+// another modified_at cuts it at the read: the entry may have been
+// removed and given back unheard (helpers/entity_registry.py:290,
+// 1778-1810 @357c709e39a). The control, an entry whose modified_at is the
+// same, is not cut.
+func TestAnEntryChangedWhileNotListeningIsCut(t *testing.T) {
+	t.Parallel()
+	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
+	read(t, l, map[string]Seen{"light.a": {"e-a", "100.5"}, "light.b": {"e-b", "100.5"}}, t1, true)
+	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "200.25"}, "light.b": {"e-b", "100.5"}}, t2, true); n != 1 {
+		t.Errorf("cut %d ids, want 1", n)
+	}
+	if c := l.Cut("light.a"); !c.Unheard.Equal(t2) || !c.Removed.IsZero() || c.EntryModified != "200.25" {
+		t.Errorf("light.a: %+v, want unheard at %v", c, t2)
+	}
+	if c := l.Cut("light.b"); !c.Unheard.IsZero() {
+		t.Errorf("the control: %+v", c)
+	}
+	// The cut outlives the process, and is never moved back.
+	again, _ := open(t, l.path, t3)
+	read(t, again, map[string]Seen{"light.a": {"e-a", "300"}}, t1, true)
+	if c := again.Cut("light.a"); !c.Unheard.Equal(t2) {
+		t.Errorf("after a reopen and an earlier read: %+v", c)
+	}
+}
+
+// A read while every event was heard stores the new modified_at and cuts
+// nothing: the event said what changed. The next gap compares with it.
+func TestAnEntryChangedWhileListeningIsNotCut(t *testing.T) {
+	t.Parallel()
+	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
+	read(t, l, map[string]Seen{"light.a": {"e-a", "100"}}, t1, true)
+	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "200"}}, t2, false); n != 0 {
+		t.Errorf("cut %d ids, want none", n)
+	}
+	if c := l.Cut("light.a"); !c.Unheard.IsZero() || c.EntryModified != "200" {
+		t.Errorf("light.a: %+v, want no cut and 200 kept", c)
+	}
+	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "200"}}, t3, true); n != 0 {
+		t.Errorf("a gap with the value heard last cut %d ids", n)
+	}
+}
+
+// An entry migrated from a store before 1.15 carries modified_at at the
+// epoch (helpers/entity_registry.py:970-975 @357c709e39a): "0" is a value,
+// and a change from it after a gap is a cut.
+func TestAModifiedAtOfZeroIsAValue(t *testing.T) {
+	t.Parallel()
+	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
+	read(t, l, map[string]Seen{"light.a": {"e-a", "0"}}, t1, true)
+	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "1797776710.782521"}}, t2, true); n != 1 {
+		t.Errorf("cut %d ids, want 1", n)
+	}
+}
+
+// A record of version 1 holds no modified_at: it is read, its first gap
+// compares nothing and cuts nothing, and a later gap with a change does.
+// It is written back as version 2.
+func TestARecordOfVersion1IsTakenOverWithoutACut(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "lineage.json")
+	v1 := `{"version":1,"since":"2026-12-18T10:00:00Z","entries":{"light.a":{"first_observed":"2026-12-18T10:00:00Z","registered":true,"entry_id":"e-a"}}}`
+	if err := os.WriteFile(path, []byte(v1), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, reason := open(t, path, t1)
+	if reason != "" {
+		t.Fatalf("a record of version 1 was not read: %q", reason)
+	}
+	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "100"}}, t1, true); n != 0 {
+		t.Errorf("the first gap cut %d ids, want none", n)
+	}
+	if c := l.Cut("light.a"); !c.FirstObserved.Equal(t0) || !c.Unheard.IsZero() || !c.Lost.IsZero() {
+		t.Errorf("light.a: %+v, want it taken over", c)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil || !strings.Contains(string(data), `"version":2`) || !strings.Contains(string(data), `"entry_modified":"100"`) {
+		t.Errorf("written back: %s, %v", data, err)
+	}
+	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "200"}}, t2, true); n != 1 {
+		t.Errorf("a later gap with a change cut %d ids, want 1", n)
+	}
+}
+
+// A rename an event named carries the old id's modified_at to the new
+// id: the read after the next gap compares with it, and an entry changed
+// since is cut. The new id takes the old id's unheard cut too.
+func TestARenamedIDIsCutAtTheNextGapPass(t *testing.T) {
+	t.Parallel()
+	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
+	read(t, l, map[string]Seen{"light.a": {"e-a", "100"}}, t1, true)
+	if err := l.Renamed("light.a", "light.b", t2); err != nil {
+		t.Fatal(err)
+	}
+	if n := read(t, l, map[string]Seen{"light.b": {"e-a", "150"}}, t3, true); n != 1 {
+		t.Errorf("cut %d ids, want 1", n)
+	}
+	if c := l.Cut("light.b"); !c.Unheard.Equal(t3) {
+		t.Errorf("light.b: %+v, want unheard at %v", c, t3)
+	}
+	if err := l.Renamed("light.b", "light.c", t3.Add(time.Minute)); err != nil {
+		t.Fatal(err)
+	}
+	if c := l.Cut("light.c"); !c.Unheard.Equal(t3) {
+		t.Errorf("light.c: %+v, want the cut carried", c)
 	}
 }

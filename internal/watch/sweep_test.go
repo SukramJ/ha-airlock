@@ -14,6 +14,7 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
+	"github.com/SukramJ/ha-airlock/internal/lineage"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -69,5 +70,5 @@ type noLineage struct{}
 
 func (noLineage) Renamed(string, string, time.Time) error { return nil }
 
-func (noLineage) Removed(string, time.Time) error            { return nil }
-func (noLineage) Observe(map[string]string, time.Time) error { return nil }
+func (noLineage) Removed(string, time.Time) error                               { return nil }
+func (noLineage) Observe(map[string]lineage.Seen, time.Time, bool) (int, error) { return 0, nil }
