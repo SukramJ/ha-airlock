@@ -59,7 +59,10 @@ App stops all the same.
   removes its data, but not the user. It never takes a user over. Delete
   the user in Home Assistant, then start the App again. If a backup of
   the App holds its data, restoring that backup brings the credential
-  back instead, and the user stays in use. If the user is Home
+  back instead, and the user stays in use. After a restore, the sidebar
+  page can answer "503: Service Unavailable" for up to about 15 minutes,
+  until the Supervisor reloads its Ingress tokens; the App itself is
+  running. If the user is Home
   Assistant's owner, Home Assistant does not delete it; give it another
   username. A system user cannot be changed, and the App does not start
   beside it.
@@ -90,3 +93,9 @@ On Home Assistant OS 18.4 with Supervisor 2026.11.0 and Core 2026.11.1:
 the first start created the user, the logbook entry and the notification;
 the second start reused the credential; and with a user of the same name
 already present the App stopped without creating anything.
+
+With 0.108.0 on the test instance, a reinstall beside the old user
+stopped with the notification naming that user's id; deleting the user,
+or restoring the App's backup, let the next start through, and that start
+took the notification away
+([ADR 0041, *Measured*](adr/0041-a-leftover-user-is-named-not-replaced.md#measured)).

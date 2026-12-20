@@ -3,6 +3,33 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-20: 0.108.0 released, ADR 0041 measured
+
+- **Released:** #367 + tag `v0.108.0`. The release workflow is green,
+  both images are attested, and the release commit carries the comment
+  at `addon/config.yaml:27-29`.
+- **Measured** (ADR 0041 *Measured*): a reinstall beside the old user
+  stops; the notification, the App's log and the new audit log's first
+  record name its id; the user list is unchanged. Deleting the user
+  lets the next start through (`created=true`), and the notification is
+  gone. Negative control: a reinstall with the user deleted first shows
+  no notification in 292 polls. Restoring the App's backup is a remedy
+  too (`created=false`, the same user, the notification gone).
+- **Found:** after a partial restore the Supervisor serves the App's
+  Ingress 503 for up to 930 s. It reloads the tokens only when
+  `ingress_panel` changed (`supervisor/apps/manager.py:459-462`
+  @6ebc26e). Measured at about 12 minutes; documented in
+  `docs/own-user.md`. This is the Supervisor's behaviour; an issue
+  upstream is the owner's call.
+- **Test instance left:** 0.108.0 running, a fresh data directory (from
+  the reinstall, restored). Rule set `read-everything`, no client, no
+  `public_url`. The user `ha-airlock` is `27a6ad1a…`. The measurement
+  backup is deleted. Driver: `.measure/m41`, untracked.
+- **Next:** ADR 0036 *Open* (`modified_at`); the gap of measuring an
+  unreleased build (ADR 0039).
+- **Open, from before:** the owner's remote connector; ADR 0022 *Open*
+  (`app_list` class).
+
 ## 2026-12-19: ADR 0041, a leftover user is named, not replaced
 
 - **Done:** #365 (Fable's plan, `notes/err-user-exists-plan.md`). The

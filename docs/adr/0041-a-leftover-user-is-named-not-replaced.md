@@ -126,14 +126,38 @@ Each was observed red with its production line removed
 
 ## Measured
 
-Not yet. An unreleased build cannot be put on the test instance
-(ADR 0039). After the release, on the test instance:
+On the test instance (Home Assistant OS, amd64), 2026-12-20. The
+released App 0.108.0 was installed from the store; the steps went through
+Core's `supervisor/api` with an administrator's token. The users came
+from `config/auth/list` and the notifications from
+`persistent_notification/get`. The driver was `.measure/m41`, untracked.
 
-1. Uninstall the App, install it again and start it. Expected: the App
-   stops, the notification shows the user's id, and the user list is
-   unchanged.
-2. Delete the user and start the App. Expected: the user is created and
-   the notification is gone.
+| Step | App | User `ha-airlock` | `ha_airlock_user_exists` |
+| --- | --- | --- | --- |
+| Before: 0.107.0 running | started | `089d9402…` | absent |
+| 1. Uninstall, install 0.108.0, start | `error` | `089d9402…`, unchanged; 5 users before and after | present, naming `089d940296f2438185c66ade821cc40d` and "holds the login" |
+| 2. Delete `089d9402…`, start | started | `b15862fa…`, `created=true` | absent |
+| Control: uninstall, delete `b15862fa…` first, install, start | started | `27a6ad1a…`, `created=true` | absent in 292 polls over 60 s, 200 ms apart |
+| Backup: back up the App, uninstall, install, start | `error` | `27a6ad1a…`, unchanged | present, naming `27a6ad1a…` |
+| … restore the backup, start | started | `27a6ad1a…`, `created=false` | absent |
 
-Negative control: the same reinstall with the user deleted first shows
-no notification.
+- **The stop names its user in all three places.** The App's log reads
+  `cannot start … the user "089d940296f2438185c66ade821cc40d" holds the
+  login`. The new audit log's first record (seq 1) is the refusal with
+  that id; seq 2 and 3 are the intent and the outcome of the creation in
+  step 2. The page reports the chain verified, 6 of 6.
+- **Nothing is deleted or adopted.** In both stops the user list keeps
+  the user's id and its count.
+- **The negative control:** without a leftover user, the start shows no
+  notification. Had the notification come from anything but a leftover
+  user, the control would have seen it.
+- **Restoring the App's backup is a remedy.** The credential comes back,
+  the same user stays in use, and the start takes the notification away.
+- **After the restore the sidebar page answered 503 for about 12
+  minutes:** from 10:06:52 to 10:16:54, polled once a minute; it was
+  served again at 10:17:54. The cause is the Supervisor, not the App.
+  The Supervisor logged `Ingress for <token> not available`. A restore
+  reloads the Ingress tokens only when the App's `ingress_panel` changed
+  (`supervisor/apps/manager.py:459-462` @6ebc26e); otherwise they are
+  reloaded by its task every 930 seconds (`supervisor/misc/tasks.py:43`,
+  `:84`). `docs/own-user.md` says so.
