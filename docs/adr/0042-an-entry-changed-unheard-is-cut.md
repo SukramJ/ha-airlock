@@ -35,7 +35,7 @@ repaired (`:2625-2647`). An update sets it only where a value differs
 (`:2128-2130`, `:2176-2179`), and the values compared include what an
 integration describes at every setup (`:2100-2126`). Every creation and
 every update fires `entity_registry_updated` naming the entity
-(`:1815-1820`, `:2249-2262`).
+(`:1815-1820`, `:2247-2262`).
 
 Nothing tells a restored entry from an edited one: both have the old id
 and `created_at` and a new `modified_at`, and the deleted entries are in
@@ -96,8 +96,12 @@ no WebSocket answer.
   subscription; while the connection to Core's events is down it is
   until the first pass after it is back. A removal there was open the
   same way under ADR 0036.
-- Not covered: a restore during the stop for the update to the first
-  version with this ADR (decision 5); Home Assistant restored from a
+- Not covered: an id an event named, whose connection then died
+  unnoticed and which was restored before the loss was noticed (up to
+  two pings): the read in that window takes the event for the change
+  and does not cut. The set holds ids, not the change each event named.
+  A restore during the stop for the update to the first version with
+  this ADR (decision 5); Home Assistant restored from a
   backup whose registry and recorder are of different times (not
   analysed).
 - `docs/rules.md` states the cut, its price and its limit; `CONCEPT.md`'s

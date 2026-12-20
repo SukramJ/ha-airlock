@@ -253,7 +253,7 @@ func (l *Lineage) Renamed(from, to string, at time.Time) error {
 // same entry whose modified_at differs from the one the record held is
 // cut at at, as Unheard, unless heard says an event named it since the
 // read before: Core fires one for every creation and update
-// (:1815-1820, :2249-2262), and the event said what changed. An id the record held no
+// (:1815-1820, :2247-2262), and the event said what changed. An id the record held no
 // modified_at for, new or of a record of version 1, is taken over
 // without a cut. unheard is the number of ids so cut.
 //
