@@ -8,6 +8,10 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | ADR 0036 Open | D3: the cut on a changed `modified_at` after a gap applies to every profile, local included | owner chose (the recommendation) | [adr0036-open-plan](./adr0036-open-plan.md) |
+| 2026-12-20 | ADR 0036 Open | D4: `entity-lineage.json` goes to version 2; version 1 is read and taken over | owner chose (the recommendation) | [adr0036-open-plan](./adr0036-open-plan.md) |
+| 2026-12-20 | ADR 0036 Open | D1, D2, D5–D9: cut on a changed `modified_at` at the first pass of every subscription (in memory, equality only), own field `unheard`, a v1 record taken over without a cut, ha-airlock's clock, one count-only `entity_lineage` record, the recorder's null row not used | by default (recommendation) | [adr0036-open-plan](./adr0036-open-plan.md) |
+| 2026-12-20 | ADR 0036 Open | D10–D13: `history_read` reads a cut id's start state back (24 h, then 7 d, the caller's filters); recorded as ADR 0042 | by default (recommendation) | [adr0036-open-plan](./adr0036-open-plan.md) |
 | 2026-12-19 | Provisioning, leftover user | D1: at a leftover user `ha-airlock` the App keeps stopping and makes the stop legible; it never deletes or adopts the user (no `replace_user`) | owner chose (the recommendation) | [err-user-exists-plan](./err-user-exists-plan.md) |
 | 2026-12-19 | Provisioning, leftover user | D2: a second use of the Supervisor proxy, for one notification naming the user (amends ADR 0003 "used once") | owner chose (the recommendation) | [err-user-exists-plan](./err-user-exists-plan.md) |
 | 2026-12-19 | Provisioning, leftover user | D3–D5: replacement by shape and adoption rejected; the notification unannounced; recorded as ADR 0041 | by default (recommendation) | [err-user-exists-plan](./err-user-exists-plan.md) |
