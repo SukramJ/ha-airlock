@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.108.0] - 2026-12-20
+
 ### Changed
 
 - **A leftover user `ha-airlock` is named** (ADR 0041): when a user of

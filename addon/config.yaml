@@ -6,7 +6,7 @@
 # docker/app.py:842-845 @6ebc26e) and builds nothing. It changes only in a
 # release commit, which the tag v<version> on it publishes.
 name: ha-airlock
-version: "0.107.0"
+version: "0.108.0"
 image: ghcr.io/sukramj/ha-airlock-{arch}
 # The oldest Home Assistant the App installs on (supervisor/apps/model.py:965-972
 # at c8f29b7). From 2026.8.0 a text helper states its mode in the entity
@@ -23,7 +23,9 @@ arch:
 
 # hassio_api lets ha-airlock ask the Supervisor where Core listens and
 # what its own slug is (/addons/self/info); the default role covers both. homeassistant_api opens the Supervisor's proxy
-# to Core, which is used once, to create ha-airlock's own user.
+# to Core, which is used to create ha-airlock's own user and, when a user of
+# its name it did not create stops the start, to say so in a notification
+# (ADR 0041).
 hassio_api: true
 homeassistant_api: true
 
