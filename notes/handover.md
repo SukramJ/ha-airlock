@@ -3,6 +3,41 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-20: ADR 0042 built, 0.109.0 released and measured
+
+- **Done:** #369 (plan, `notes/adr0036-open-plan.md`), #370 (point 1:
+  an entry whose `modified_at` changed with no event naming it is cut,
+  for every profile; lineage file at version 2), #371 (point 2:
+  `history_read` looks back up to 7 days for the state at the start),
+  #372 + tag `v0.109.0` (release workflow green, both images). ADR 0036
+  *Open* is closed by ADR 0042.
+- **Owner chose:** D3 (every profile), D4 (version 2). Everything else
+  was decided by default (`notes/decisions.md`, 2026-12-20).
+- **Measured** (ADR 0042 *Measured*, after the release): the leak on
+  0.108.0 and the cut on 0.109.0 (one record, count 1); no false cut
+  after a stop/start or a Core restart; a name edited while stopped is
+  cut (the price); the start state comes back with its real time.
+- **Not measured:** statistics in the restore case (a template sensor
+  gets a new entry); a Core *update* (the false-cut rate is unknown);
+  the owner's instance.
+- **Seen, not analysed:** the first watcher pass after a Core restart
+  compared 2632 entities, the next 2663. Is a pass during Core's start
+  reading a partial registry, and does ADR 0036's "a read finds it
+  gone" then cut the missing ones? Read `internal/watch` and Core's
+  start order first. **Next candidate.**
+- **Test instance left:** 0.109.0 running, `public_url`
+  `https://airlock-test.invalid` with port 8443 published, rule set
+  `read-everything` (hash `d7dde98…`), the clients' tokens lost at the
+  last start. `m42_x` deleted. Drivers: `.measure/m42` (M0) and
+  `.measure/m42b` (page, OAuth, MCP, Supervisor), both untracked.
+- **Lessons:** in zsh, `set -- $var` does not split words; run chunked
+  test loops in `bash -c` and count the passes, or a chunk that matched
+  nothing reads as green. `make race` fails on `cmd/ha-airlock` from
+  port exhaustion; run that package chunked with `-race`.
+- **Open, from before:** the gap of measuring an unreleased build
+  (ADR 0039); the owner's remote connector; ADR 0022 *Open*
+  (`app_list` class).
+
 ## 2026-12-20: 0.108.0 released, ADR 0041 measured
 
 - **Released:** #367 + tag `v0.108.0`. The release workflow is green,
