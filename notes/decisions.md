@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-20 | ADR 0036 Open | D2 replaced after Fable's read: a change no event named since the read before is cut at every read, the set of ids heard emptied at every subscription (in place of "the first read after a subscription") | by default (recommendation) | [adr0036-open-plan](./adr0036-open-plan.md) |
 | 2026-12-20 | ADR 0036 Open | D3: the cut on a changed `modified_at` after a gap applies to every profile, local included | owner chose (the recommendation) | [adr0036-open-plan](./adr0036-open-plan.md) |
 | 2026-12-20 | ADR 0036 Open | D4: `entity-lineage.json` goes to version 2; version 1 is read and taken over | owner chose (the recommendation) | [adr0036-open-plan](./adr0036-open-plan.md) |
 | 2026-12-20 | ADR 0036 Open | D1, D2, D5–D9: cut on a changed `modified_at` at the first pass of every subscription (in memory, equality only), own field `unheard`, a v1 record taken over without a cut, ha-airlock's clock, one count-only `entity_lineage` record, the recorder's null row not used | by default (recommendation) | [adr0036-open-plan](./adr0036-open-plan.md) |

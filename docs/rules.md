@@ -433,10 +433,12 @@ under [What no rule opens](#what-no-rule-opens).
   the id it left: Home Assistant moves the rows with it. A removal and
   a creation under the same registry entry while ha-airlock was stopped,
   or not connected to Home Assistant's events, leave one trace: the
-  entry given back has a new `modified_at`. The first read of the
-  registry after every start and every reconnection cuts each entity
-  whose entry carries another `modified_at` than ha-airlock last read,
-  from that read on, for every profile (ADR 0042). An entry edited,
+  entry given back has a new `modified_at`. A read of the registry cuts
+  each entity whose entry carries another `modified_at` than ha-airlock
+  last read, and that no event of Home Assistant named since, from that
+  read on, for every profile (ADR 0042). Until that read, a few seconds
+  after a start or after the connection to the events is back, the
+  rows are read as they were. An entry edited,
   repaired or described anew by its integration while ha-airlock was
   not listening looks the same and is cut too; the audit log records how
   many were cut (`entity_lineage`), never which. Not held: such a

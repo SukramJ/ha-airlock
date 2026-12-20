@@ -10,9 +10,9 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 - **An entity removed and created again while ha-airlock did not listen
   is cut** (ADR 0042). Home Assistant gives such an entity its registry
-  entry back with a new `modified_at`. The first read of the registry
-  after every start and every reconnection now cuts each entity whose
-  entry changed unheard, for every profile, so neither reads its
+  entry back with a new `modified_at`. A read of the registry now cuts
+  each entity whose entry changed with no event naming it, also after a
+  start or a reconnection, for every profile, so neither reads its
   predecessor's history or statistics. An entry edited while
   ha-airlock was stopped is cut too; the audit log counts them
   (`entity_lineage`). `entity-lineage.json` is now of version 2: a

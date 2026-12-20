@@ -355,3 +355,30 @@ deleted afterwards.
 - A look-back over 7 days of a frequently updating entity can be a large
   answer; whether `hacore` bounds an answer's size was not read.
 - A silently dropped event (no disconnect) is not covered, as today.
+
+## Fable's read of the PR 2 diff, and what changed
+
+- **Medium, taken:** a read with no gap stored a changed `modified_at`
+  without a cut on the assumption that every event was heard; a socket
+  that died unnoticed hears nothing for up to two pings
+  (`internal/hacore/listen.go:80-88`). D2 is replaced (by default): the
+  watcher keeps the ids the registry events named under the
+  subscription that holds, emptied at every subscription; every read
+  cuts a change no event named. Guard
+  `TestServedChangeNoEventNamedIsCutThoughTheServerListens`.
+- **Medium, documented:** until the read that cuts, the gate answers
+  from the record as it was (a start's first pass, the time the
+  connection is down). Stated under *Not held* in ADR 0042 and
+  `docs/rules.md`; the same window was open for a removal under
+  ADR 0036.
+- **Low, taken:** citations `:2128-2130`, `:2100-2126`; the count of an
+  audit record kept in memory only, stated; tests for a rename a read
+  finds, a `modified_at` read as absent, and the statistics loop that
+  passed on no statistics.
+- **Bite proofs** (each mutation red, the file restored): the
+  comparison; the heard check; heard per id; `"0"` a value; the v1
+  take-over; the carry in `Renamed`; the rename a read finds; `Unheard`
+  in `cutsOf`; the heard set used by the read; an event recorded as
+  heard; the set emptied after a read; the equality; the audit append.
+  Without a guard of their own, reviewed: the set emptied at every
+  subscription, and an event heard during a read kept for the next.

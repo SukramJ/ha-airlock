@@ -75,10 +75,10 @@ type Lineage interface {
 	Renamed(from, to string, at time.Time) error
 	// Observe records a whole read of the registry: every id it found,
 	// with the id of its registry entry, empty for one with a state only,
-	// and the entry's modified_at. afterGap says the read is the first
-	// since a subscription began; it returns how many ids it cut for a
-	// change no event was heard of.
-	Observe(present map[string]lineage.Seen, at time.Time, afterGap bool) (unheard int, err error)
+	// and the entry's modified_at. heard holds the ids an event named since
+	// the read before, under the subscription that holds now; it returns
+	// how many ids it cut for a change no event was heard of.
+	Observe(present map[string]lineage.Seen, at time.Time, heard map[string]bool) (unheard int, err error)
 }
 
 // Rules is the rule set in force, as the gate decides by it.
@@ -195,11 +195,15 @@ type Watcher struct {
 	live     bool
 	passed   bool
 	lostAt   time.Time
-	// unheard is set from each subscription until a read of the registry
-	// has been recorded in the lineage: what changed before it was not
-	// heard. untold counts the ids it cut that the audit log does not yet
-	// hold.
-	unheard bool
+	// heard is each id an entity registry event named, under the
+	// subscription that holds, with when it arrived: emptied at every
+	// subscription, since what changed before it fired no event this
+	// server heard, and of the ids a read recorded in the lineage those
+	// heard before the read began. A change of an entry whose id is not in
+	// it was not heard of, whatever the connection seemed to do: a socket
+	// that died unnoticed hears nothing (internal/hacore/listen.go:80-88).
+	// untold counts the ids cut that the audit log does not yet hold.
+	heard   map[string]time.Time
 	untold  int
 	lastErr string
 	poke    chan struct{}
@@ -347,7 +351,7 @@ func (w *Watcher) listen(ctx context.Context) (bool, error) {
 	w.mu.Lock()
 	// Every subscription, the first of a start and each after a lost
 	// connection: what changed before it fired no event this server heard.
-	w.live, w.unheard = true, true
+	w.live, w.heard = true, map[string]time.Time{}
 	w.mu.Unlock()
 	// Subscribed first, then read: a change after the read fires an event
 	// that is already heard.
@@ -417,6 +421,8 @@ func (w *Watcher) pass(ctx context.Context) {
 // without the App's slug, which nothing of the lineage needs. Its time is
 // taken after the read returned (lineage.Lineage.Observe).
 func (w *Watcher) read(ctx context.Context) ([]string, *resolve.Snapshot, error) {
+	// Monotonic, as the times heard: an order, never shown.
+	began := time.Now()
 	ids, err := resolve.Entities(ctx, w.cfg.Core)
 	if err != nil {
 		return nil, nil, err
@@ -430,13 +436,21 @@ func (w *Watcher) read(ctx context.Context) ([]string, *resolve.Snapshot, error)
 		entries[id] = lineage.Seen{EntryID: snap.EntryID(id), Modified: snap.Modified(id)}
 	}
 	w.mu.Lock()
-	afterGap := w.unheard
+	heard := make(map[string]bool, len(w.heard))
+	for id := range w.heard {
+		heard[id] = true
+	}
 	w.mu.Unlock()
-	n, err := w.cfg.Lineage.Observe(entries, w.cfg.Now(), afterGap)
+	n, err := w.cfg.Lineage.Observe(entries, w.cfg.Now(), heard)
 	// Observe holds what it found in memory whether or not the write
-	// succeeded: the gap is closed by the call, the cut kept.
+	// succeeded. An event heard while the read ran may name a change the
+	// read did not see yet: it stays for the next read.
 	w.mu.Lock()
-	w.unheard = false
+	for id, at := range w.heard {
+		if at.Before(began) {
+			delete(w.heard, id)
+		}
+	}
 	w.untold += n
 	untold := w.untold
 	w.mu.Unlock()
@@ -490,6 +504,19 @@ func (w *Watcher) removedBy(ctx context.Context, e hacore.Event) {
 	if e.Type != "entity_registry_updated" {
 		return
 	}
+	// Every action names the entity (helpers/entity_registry.py:1866-1871
+	// @357c709e39a for a removal): heard, a change of its entry is not cut
+	// as unheard. A rename names the id it left as well.
+	w.mu.Lock()
+	if w.heard != nil {
+		now := time.Now()
+		for _, id := range []string{e.EntityID, e.OldEntityID} {
+			if id != "" {
+				w.heard[id] = now
+			}
+		}
+	}
+	w.mu.Unlock()
 	var err error
 	switch {
 	case e.Action == "remove" && e.EntityID != "":

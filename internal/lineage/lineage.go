@@ -23,8 +23,8 @@
 // leave one trace: the entry given back is built anew, so its modified_at
 // is the time of the creation (helpers/entity_registry.py:290,1778-1810
 // @357c709e39a). The record keeps the modified_at Core last sent for each
-// entry, and the first read after every subscription cuts an id whose
-// entry carries another (ADR 0042). An edit while nothing was heard looks
+// entry, and a read cuts an id whose entry carries another where no event
+// named the id since the read before (ADR 0042). An edit while nothing was heard looks
 // the same (:2130-2179) and is cut too: the safe side.
 package lineage
 
@@ -84,9 +84,10 @@ type Entry struct {
 	// none or the id has no entry; "0" is a value (an entry migrated from
 	// a store before 1.15, helpers/entity_registry.py:970-975 @357c709e39a).
 	EntryModified string `json:"entry_modified,omitempty"`
-	// Unheard is when a first read after a subscription found the entry
-	// with another modified_at than the record held: it may have been
-	// removed and given back while no event was heard. Zero when none was.
+	// Unheard is when a read found the entry with another modified_at
+	// than the record held, and no event had named the id since the read
+	// before: it may have been removed and given back unheard. Zero when
+	// none was.
 	Unheard time.Time `json:"unheard,omitzero"`
 }
 
@@ -248,18 +249,18 @@ func (l *Lineage) Renamed(from, to string, at time.Time) error {
 // was renamed from it, and takes its cut: Core moved the rows with it.
 // A removal and a creation under the same entry between two reads gives
 // the entry back with its id (helpers/entity_registry.py:1689-1703
-// @357c709e39a) and a new modified_at (:290,1778-1810). Where afterGap
-// says the read is the first since a subscription began, an id under the
+// @357c709e39a) and a new modified_at (:290,1778-1810). An id under the
 // same entry whose modified_at differs from the one the record held is
-// cut at at, as Unheard; a read while every event was heard cuts nothing
-// for it, the event having said what changed. An id the record held no
+// cut at at, as Unheard, unless heard says an event named it since the
+// read before: Core fires one for every creation and update
+// (:1815-1820, :2249-2262), and the event said what changed. An id the record held no
 // modified_at for, new or of a record of version 1, is taken over
 // without a cut. unheard is the number of ids so cut.
 //
 // at must be taken after the read returned: a removal the read missed
 // happened before it, so the cut at at loses none of the predecessor's
 // rows; it may cut a few of the successor's, which is the safe side.
-func (l *Lineage) Observe(present map[string]Seen, at time.Time, afterGap bool) (unheard int, err error) {
+func (l *Lineage) Observe(present map[string]Seen, at time.Time, heard map[string]bool) (unheard int, err error) {
 	at = at.UTC()
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -282,7 +283,7 @@ func (l *Lineage) Observe(present map[string]Seen, at time.Time, afterGap bool) 
 			if was, renamed := held[entryID]; registered && renamed {
 				e.Removed, e.Unheard = was.Removed, was.Unheard
 				e.EntryModified = was.EntryModified
-				if afterGap && changedUnheard(e.EntryModified, seen.Modified) {
+				if !heard[id] && changedUnheard(e.EntryModified, seen.Modified) {
 					e.Unheard = later(e.Unheard, at)
 					unheard++
 				}
@@ -290,7 +291,7 @@ func (l *Lineage) Observe(present map[string]Seen, at time.Time, afterGap bool) 
 		case e.Registered != registered,
 			registered && e.EntryID != "" && e.EntryID != entryID:
 			e.Removed = later(e.Removed, at)
-		case registered && afterGap && changedUnheard(e.EntryModified, seen.Modified):
+		case registered && !heard[id] && changedUnheard(e.EntryModified, seen.Modified):
 			e.Unheard = later(e.Unheard, at)
 			unheard++
 		}

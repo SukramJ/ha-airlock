@@ -100,7 +100,7 @@ left-out items as one number without a cause.
     either profile then reads the predecessor's rows, a remote one
     those after ha-airlock first saw the id. *Amended by ADR 0042:* the
     entry's new `modified_at` cuts it at the first read after the
-    gap.
+    gap, since no event named it.
   - The cut is ha-airlock's clock. A clock behind Core's, or an
     integration slow to take its entity's state away, can leave the
     removal's own null row, and in the first 5-minute row of statistics
@@ -217,8 +217,8 @@ composition root.
 ## Open
 
 - *Closed by [ADR 0042](0042-an-entry-changed-unheard-is-cut.md):*
-  the first read after every subscription cuts an id whose entry
-  carries another `modified_at`, for every profile. The point as it stood:
+  a read cuts an id whose entry carries another `modified_at` and that
+  no event named, for every profile. The point as it stood:
   Step 6's case has a signal in Core: an entry given back gets a new
   `modified_at` (the entry is built without one at
   `helpers/entity_registry.py:1778-1796`, so the field's default,

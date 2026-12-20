@@ -70,5 +70,7 @@ type noLineage struct{}
 
 func (noLineage) Renamed(string, string, time.Time) error { return nil }
 
-func (noLineage) Removed(string, time.Time) error                               { return nil }
-func (noLineage) Observe(map[string]lineage.Seen, time.Time, bool) (int, error) { return 0, nil }
+func (noLineage) Removed(string, time.Time) error { return nil }
+func (noLineage) Observe(map[string]lineage.Seen, time.Time, map[string]bool) (int, error) {
+	return 0, nil
+}

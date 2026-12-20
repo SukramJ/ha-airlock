@@ -32,8 +32,10 @@ for `config/entity_registry/get_entries`
 the stored value (`helpers/entity_registry.py:482`, `:2536`); it is
 rewritten at load only for an entry whose derived `disabled_by` is
 repaired (`:2625-2647`). An update sets it only where a value differs
-(`:2130-2132`, `:2176-2179`), and the values compared include what an
-integration describes at every setup (`:2100-2128`).
+(`:2128-2130`, `:2176-2179`), and the values compared include what an
+integration describes at every setup (`:2100-2126`). Every creation and
+every update fires `entity_registry_updated` naming the entity
+(`:1815-1820`, `:2249-2262`).
 
 Nothing tells a restored entry from an edited one: both have the old id
 and `created_at` and a new `modified_at`, and the deleted entries are in
@@ -46,15 +48,20 @@ no WebSocket answer.
    as a time: no clock and no rounding enters. `"0"` is a value (an entry
    migrated from a store before 1.15 has it at the epoch,
    `helpers/entity_registry.py:970-975`).
-2. **The first read after every subscription is the comparison.** A
-   start is a subscription, and so is every reconnection after a lost
-   connection. Until a read after the subscription has been recorded,
-   what changed fired no event this server heard. That read cuts every
-   id under the same entry whose `modified_at` differs from the one the
-   record held, at the read's time on ha-airlock's clock (as ADR 0036,
-   decision 1). A read while every event was heard stores the new value
-   and cuts nothing for it: the event said what changed. Nothing about
-   the gap is persisted.
+2. **A change no event named is cut.** The watcher keeps, in memory,
+   the ids the registry events named under the subscription that holds;
+   the set is emptied at every subscription (a start, and every
+   reconnection after a lost connection), since what changed before it
+   fired no event this server heard. Every read cuts each id under the
+   same entry whose `modified_at` differs from the one the record held
+   and that no event named since the read before, at the read's time on
+   ha-airlock's clock (as ADR 0036, decision 1). A change an event named
+   stores the new value and is not cut: the event said what changed. An
+   event heard while a read runs is kept for the next read. The set does
+   not rest on the connection seeming alive: a socket that died
+   unnoticed hears nothing for up to two pings
+   (`internal/hacore/listen.go:80-88`), and a read in that time cuts
+   what it finds changed. Nothing about the gap is persisted.
 3. **For every profile** (the owner's choice). A local client no longer
    reads a predecessor that was restored unheard.
 4. **Its own field.** The cut is kept as `unheard` beside `removed`, so
@@ -68,7 +75,9 @@ no WebSocket answer.
    leave the gap unseen.
 6. **The owner is told how many, never which:** one `entity_lineage`
    record per read that cut, its count in the result. No new field in the
-   audit format. A record that failed is made by the next read.
+   audit format. A record whose append failed is made by the next read;
+   the count is kept in memory only, so a process killed before that
+   loses the record, never the cut.
 7. **Not used:** the recorder's null row of a removal. It misses the
    removal of an entity without a state, and the watcher would become a
    reader of the recorder.
@@ -80,9 +89,13 @@ no WebSocket answer.
   is cut like a restore, permanently, and loses its `sum`. A plain Core
   restart changed none of 2624 entries (*Measured*); a Core update was
   not measured.
-- An edit heard whose read did not run before the connection was lost,
-  and a change between the subscription and its read, are cut too: the
-  safe side.
+- An edit whose event arrived after the read that saw it, and a change
+  between the subscription and its read, are cut too: the safe side.
+- Not held: until the read that cuts, the gate answers from the record
+  as it was. At a start that is the first pass, seconds after the
+  subscription; while the connection to Core's events is down it is
+  until the first pass after it is back. A removal there was open the
+  same way under ADR 0036.
 - Not covered: a restore during the stop for the update to the first
   version with this ADR (decision 5); Home Assistant restored from a
   backup whose registry and recorder are of different times (not
@@ -94,12 +107,18 @@ no WebSocket answer.
   `TestAnEntryChangedWhileListeningIsNotCut`,
   `TestAModifiedAtOfZeroIsAValue`,
   `TestARecordOfVersion1IsTakenOverWithoutACut`,
-  `TestARenamedIDIsCutAtTheNextGapPass` (`internal/lineage`);
+  `TestARenamedIDIsCutAtTheNextGapPass`,
+  `TestOnlyAnIDAnEventNamedIsHeard`,
+  `TestARenameFoundByAReadComparesTheOldIDsModifiedAt` (`internal/lineage`);
   `TestServedRestoreUnderTheSameEntryWhileStoppedIsCut`,
   `TestServedRestoreWhileTheEventConnectionWasDownIsCut`,
+  `TestServedChangeNoEventNamedIsCutThoughTheServerListens`,
   `TestServedEntryEditedWhileListeningKeepsItsHistory`,
   `TestServedReconnectWithUnchangedEntriesCutsNothing`,
   `TestServedUnheardChangesAreCountedNeverNamed` (`cmd/ha-airlock`).
+  Reviewed, without a guard of its own: the set emptied at every
+  subscription, and an event heard during a read kept for the next
+  (each depends on an event arriving within a read's time).
 
 ## Better than others, better than before, the right cut
 
@@ -107,9 +126,9 @@ no WebSocket answer.
   registry at all (ADR 0036).
 - **Before.** The one case ADR 0036 had no input for gets one; a local
   client is no longer the exception.
-- **The cut.** The watcher already reads the entry and already knows
-  when a subscription begins; the gate reads one more time from the
-  same record. No clock is compared with Core's.
+- **The cut.** The watcher already reads the entry and already hears
+  the events; the gate reads one more time from the same record. No
+  clock is compared with Core's.
 - **Is it the best architecture?** Yes for detection: Core's own value
   against Core's own earlier value. Its weakness is Core's: nothing tells
   a restore from an edit, so the price is false cuts on the safe side.

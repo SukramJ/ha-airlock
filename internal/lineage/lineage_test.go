@@ -27,24 +27,39 @@ func open(t *testing.T, path string, now time.Time) (l *Lineage, reason string) 
 	return l, reason
 }
 
-// observe records a read while every event was heard, of entries
-// without a modified_at.
+// observe records a read of entries without a modified_at, every id
+// heard.
 func observe(t *testing.T, l *Lineage, present map[string]string, at time.Time) {
 	t.Helper()
 	seen := make(map[string]Seen, len(present))
 	for id, entry := range present {
 		seen[id] = Seen{EntryID: entry}
 	}
-	if _, err := l.Observe(seen, at, false); err != nil {
+	if _, err := l.Observe(seen, at, heardAll(present)); err != nil {
 		t.Fatalf("observe: %v", err)
 	}
 }
 
-// read records a read of entries with their modified_at, the first after
-// a gap or not, and returns how many ids it cut unheard.
+func heardAll(present map[string]string) map[string]bool {
+	out := make(map[string]bool, len(present))
+	for id := range present {
+		out[id] = true
+	}
+	return out
+}
+
+// read records a read of entries with their modified_at, after a gap
+// (no id heard) or with every id heard, and returns how many ids it cut
+// unheard.
 func read(t *testing.T, l *Lineage, present map[string]Seen, at time.Time, afterGap bool) int {
 	t.Helper()
-	n, err := l.Observe(present, at, afterGap)
+	heard := map[string]bool{}
+	if !afterGap {
+		for id := range present {
+			heard[id] = true
+		}
+	}
+	n, err := l.Observe(present, at, heard)
 	if err != nil {
 		t.Fatalf("observe: %v", err)
 	}
@@ -388,5 +403,36 @@ func TestARenamedIDIsCutAtTheNextGapPass(t *testing.T) {
 	}
 	if c := l.Cut("light.c"); !c.Unheard.Equal(t3) {
 		t.Errorf("light.c: %+v, want the cut carried", c)
+	}
+}
+
+// An event that named one id does not hear another: of the entries
+// changed, those no event named are cut. A read that finds no
+// modified_at where one was held is a change too.
+func TestOnlyAnIDAnEventNamedIsHeard(t *testing.T) {
+	t.Parallel()
+	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
+	read(t, l, map[string]Seen{"light.a": {"e-a", "100"}, "light.b": {"e-b", "100"}, "light.c": {"e-c", "100"}}, t1, true)
+	n, err := l.Observe(map[string]Seen{"light.a": {"e-a", "200"}, "light.b": {"e-b", "200"}, "light.c": {"e-c", ""}}, t2, map[string]bool{"light.a": true})
+	if err != nil || n != 2 {
+		t.Fatalf("cut %d ids (%v), want 2", n, err)
+	}
+	if !l.Cut("light.a").Unheard.IsZero() || !l.Cut("light.b").Unheard.Equal(t2) || !l.Cut("light.c").Unheard.Equal(t2) {
+		t.Errorf("a %+v, b %+v, c %+v", l.Cut("light.a"), l.Cut("light.b"), l.Cut("light.c"))
+	}
+}
+
+// An id a read finds new under the entry another id was last read under
+// was renamed unheard: it takes the old id's modified_at, and a change of
+// it is cut.
+func TestARenameFoundByAReadComparesTheOldIDsModifiedAt(t *testing.T) {
+	t.Parallel()
+	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
+	read(t, l, map[string]Seen{"light.a": {"e-a", "100"}}, t1, true)
+	if n := read(t, l, map[string]Seen{"light.b": {"e-a", "200"}}, t2, true); n != 1 {
+		t.Errorf("cut %d ids, want 1", n)
+	}
+	if c := l.Cut("light.b"); !c.Unheard.Equal(t2) {
+		t.Errorf("light.b: %+v, want unheard at %v", c, t2)
 	}
 }

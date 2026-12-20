@@ -95,8 +95,8 @@ func (r *running) unheardRecords(t *testing.T) []string {
 // stopped gets its entry back with a new modified_at
 // (helpers/entity_registry.py:290,1689-1703,1778-1810 @357c709e39a). The
 // next server's first pass cuts it there, for both profiles (the owner's
-// decision D3): neither reads the predecessor's states, its start state or
-// its sums. The control, an entry whose modified_at stayed, is read whole.
+// decision D3): neither reads the predecessor's states, its statistics
+// rows or their sums. The control, an entry whose modified_at stayed, is read whole.
 func TestServedRestoreUnderTheSameEntryWhileStoppedIsCut(t *testing.T) {
 	t.Parallel()
 	first := modifiedRecorded(t, "sensor.a", "sensor.b")
@@ -134,7 +134,11 @@ func TestServedRestoreUnderTheSameEntryWhileStoppedIsCut(t *testing.T) {
 		if fmt.Sprint(got["sensor.b"]) != c.control {
 			t.Errorf("%s: the control %v, want %s", c.profile, got["sensor.b"], c.control)
 		}
-		for _, s := range r.statisticsRows(t, token, start, "sensor.a").Statistics {
+		stats := r.statisticsRows(t, token, start, "sensor.a").Statistics
+		if len(stats) != 1 {
+			t.Errorf("%s: statistics %+v, want sensor.a's", c.profile, stats)
+		}
+		for _, s := range stats {
 			if len(s.Rows) != 1 || *s.Rows[0].Mean != 2 || s.Rows[0].Sum != nil || s.Rows[0].Change != nil {
 				t.Errorf("%s: statistics %+v, want the row after the cut, no sum, no change", c.profile, s.Rows)
 			}
@@ -164,6 +168,22 @@ func TestServedRestoreWhileTheEventConnectionWasDownIsCut(t *testing.T) {
 	got := r.states(t, token, lost.Add(-time.Hour).Truncate(time.Second), "sensor.a", "sensor.b")
 	if fmt.Sprint(got["sensor.a"]) != "[after]" || fmt.Sprint(got["sensor.b"]) != "[lost after]" {
 		t.Errorf("after the reconnect: %v, want sensor.a cut and the control whole", got)
+	}
+}
+
+// A socket that died unnoticed hears nothing, and the server goes on
+// reading the registry (internal/hacore/listen.go:80-88): a pass that
+// runs for another id's event cuts an entry changed with no event naming
+// it, though the subscription seems to hold. The control, the id the
+// event named, is not cut.
+func TestServedChangeNoEventNamedIsCutThoughTheServerListens(t *testing.T) {
+	t.Parallel()
+	r := modifiedRecorded(t, "sensor.a", "sensor.b")
+	r.setModified(map[string]string{"sensor.a": "200.25", "sensor.b": "300"}, "sensor.a", "sensor.b")
+	r.fire(t, entityRegistryEv, `{"action":"update","entity_id":"sensor.b","changes":{"name":null}}`)
+	entries, _ := r.lineageOf(t)
+	if entries["sensor.a"].Unheard.IsZero() || !entries["sensor.b"].Unheard.IsZero() {
+		t.Fatalf("lineage: %+v, want sensor.a cut and sensor.b not", entries)
 	}
 }
 
