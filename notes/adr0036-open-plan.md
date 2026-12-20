@@ -382,3 +382,22 @@ deleted afterwards.
   heard; the set emptied after a read; the equality; the audit append.
   Without a guard of their own, reviewed: the set emptied at every
   subscription, and an event heard during a read kept for the next.
+
+## Fable's read of the PR 3 diff, and what changed
+
+- No path found by which a state from before a cut reaches the tool:
+  every look-back passes `cutCall` with the call's own cuts.
+- Medium, fixed: a `start_time` with a fraction of a second is sent
+  without it, so the start state never matched and every id was looked
+  back for. The tool now keeps the start as sent
+  (`TestAStartWithAFractionFindsTheStateAtTheStart`, bite proof red).
+- Citation narrowed: `:882-900` is the single-id start state; several ids
+  are `:733-828`, the zero time `:116`.
+- Stated in ADR 0042 *Consequences*: without the start state Core answers
+  `{}` where no named entity changed after the look-back's start
+  (`history/websocket_api.py:152-165`), so a row of attributes alone is
+  not found; the three reads share the call's time limit.
+- Low, kept: the guards use whole-second starts and the local profile
+  only; the filters are asserted at their defaults.
+- Unverified: what an answer over 64 MiB (`hacore/conn.go:27`) does to
+  the connection; the `:152-165` shortcut on a live Core.

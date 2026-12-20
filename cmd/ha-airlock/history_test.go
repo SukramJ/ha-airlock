@@ -81,7 +81,9 @@ func TestHistoryIsDecidedPerNamedEntity(t *testing.T) {
 			decision, _, _ := r.lastRecord(t, c.tool)
 			sent := r.sentCommand(c.command)
 			if c.decision == "allow" {
-				if isError || sent != 1 || decision != "allow" {
+				// A history read whose answer holds no state at the
+				// start looks back for it: more than one is sent.
+				if isError || sent == 0 || decision != "allow" {
 					t.Fatalf("isError %t, sent %d, decision %q, want it run: %s", isError, sent, decision, text)
 				}
 				return
@@ -141,7 +143,9 @@ func TestRemoteClientReadsNoPresenceHistory(t *testing.T) {
 			decision, _, result := r.lastRecord(t, "history_read")
 			sent := r.sentCommand("history/history_during_period")
 			if !c.refused {
-				if isError || sent != 1 || decision != "allow" {
+				// A history read whose answer holds no state at the
+				// start looks back for it: more than one is sent.
+				if isError || sent == 0 || decision != "allow" {
 					t.Fatalf("isError %t, sent %d, decision %q, want it run: %s", isError, sent, decision, text)
 				}
 				return

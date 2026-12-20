@@ -112,7 +112,8 @@ left-out items as one number without a cause.
     (*Measured* 4): the safe side.
   - A cut id's history has no state at the start of the period (owner's
     choice; a bounded look-back that recovers it with its real time is
-    a later change).
+    a later change). *Closed by [ADR 0042](0042-an-entry-changed-unheard-is-cut.md),
+    decision 8.*
   - A removal whose write failed is lost if the process dies before
     the next write and the id is created again before the restart.
   - The record grows with every id ever seen; one over 64 MiB is not
@@ -227,7 +228,10 @@ composition root.
   `modified_at` lies in a time ha-airlock was not listening would close
   the case on the safe side, at the cost of a cut for every entry
   edited while ha-airlock was stopped. Not decided here.
-- The start state of a cut id (*Consequences*).
+- *Closed by [ADR 0042](0042-an-entry-changed-unheard-is-cut.md),
+  decision 8:* `history_read` looks back up to 7 days for the state at
+  the start, cut as the first answer. The point as it stood: the start
+  state of a cut id (*Consequences*).
 
 ## Better than others, better than before, the right cut
 

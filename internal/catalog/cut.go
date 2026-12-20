@@ -23,7 +23,9 @@ import (
 // recorder/models/state.py:157-160 @4bd327bcfb7), so whether it is the
 // predecessor's cannot be told; a state of the period itself lies after
 // the start (recorder/history/__init__.py:207). A state without a time is
-// dropped as well.
+// dropped as well. The tool then reads the rows before the start, which
+// carry their own times, and this cut keeps of those, too, only what lies
+// after the cut (history.go, lookBack).
 func cutHistory(answer, sent json.RawMessage, cuts map[string]time.Time) (json.RawMessage, error) {
 	if len(cuts) == 0 {
 		return answer, nil

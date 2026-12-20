@@ -18,6 +18,11 @@ All notable changes to ha-airlock are recorded here. The format follows
   (`entity_lineage`). `entity-lineage.json` is now of version 2: a
   version 1 record is read and taken over; an older ha-airlock sets a
   version 2 record aside and reads every entity from then on.
+- **`history_read` looks back for the state at the start** (ADR 0042):
+  where Home Assistant's answer holds no state at the start of the
+  period, as for an entity ha-airlock cut, the tool reads the day before
+  the start, then the 7 days before it, and returns the last state found
+  first, with its own time. What lies before the cut stays out.
 
 ## [0.108.0] - 2026-12-20
 
