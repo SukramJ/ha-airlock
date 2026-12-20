@@ -20,11 +20,17 @@ appended to; the history is in git.
 - **Not measured:** statistics in the restore case (a template sensor
   gets a new entry); a Core *update* (the false-cut rate is unknown);
   the owner's instance.
-- **Seen, not analysed:** the first watcher pass after a Core restart
-  compared 2632 entities, the next 2663. Is a pass during Core's start
-  reading a partial registry, and does ADR 0036's "a read finds it
-  gone" then cut the missing ones? Read `internal/watch` and Core's
-  start order first. **Next candidate.**
+- **2632/2663 analysed (2026-12-20, `.measure/m43`, untracked):** a
+  Core restart polled once a second, 108 reads: `config/entity_registry/list`
+  held all 2623 entries from Core's first answer on, none missing; only
+  `get_states` grew (1 → 2427). The watcher's passes read 2630, then 2662
+  (App log 19:12:21/19:12:30). The difference is 39 ids with a state only
+  (demo, YAML, `conversation.*`, `device_tracker.*`), which the lineage
+  never cuts when absent (`internal/lineage/lineage.go:305-307`). Core
+  loads the entity registry before any integration
+  (`homeassistant/bootstrap.py:478-510` @357c709e39a, read by Opus, not
+  Fable). No false cut from a partial read. **Closed.** Not measured: a
+  Core update, the owner's instance.
 - **Test instance left:** 0.109.0 running, `public_url`
   `https://airlock-test.invalid` with port 8443 published, rule set
   `read-everything` (hash `d7dde98…`), the clients' tokens lost at the
