@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.109.0] - 2026-12-20
+
 ### Changed
 
 - **An entity removed and created again while ha-airlock did not listen
