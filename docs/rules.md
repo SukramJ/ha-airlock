@@ -424,8 +424,9 @@ under [What no rule opens](#what-no-rule-opens).
   registry entry gives no sign that tells the two apart: a helper deleted
   and created again under the same name gets, within 30 days, its old
   registry entry back, with the old time of creation. From that time a
-  history holds no state before it and no state at the start of the
-  period; statistics hold the rows that start at or after it, with no
+  history holds no state before it; where the period starts after it,
+  the first state is the last one after it and before the start, at its
+  own time, looked for up to 7 days back (ADR 0042); statistics hold the rows that start at or after it, with no
   `sum` (a sensor's sum goes on from its predecessor's) and no `change`
   in the first row. A client of the remote profile reads every entity
   only from when ha-airlock first saw it, and nothing of one it never

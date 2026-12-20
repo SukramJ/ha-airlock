@@ -27,7 +27,7 @@ func TestRecordedReadsSendTheirCommandWithEveryParameter(t *testing.T) {
 			"history/history_during_period",
 			`{"end_time":"2026-11-12T10:00:00+01:00","entity_ids":["sensor.a"],"include_start_time_state":true,"minimal_response":true,` +
 				`"no_attributes":true,"significant_changes_only":true,"start_time":"2026-11-12T08:00:00Z"}`,
-			`{}`,
+			`{"sensor.a":[{"s":"1","lu":1794470400}]}`,
 		},
 		{
 			"history_read", `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-19T08:00:00Z","entity_ids":["sensor.a","light.b"],` +
@@ -35,7 +35,7 @@ func TestRecordedReadsSendTheirCommandWithEveryParameter(t *testing.T) {
 			"history/history_during_period",
 			`{"end_time":"2026-11-19T08:00:00Z","entity_ids":["sensor.a","light.b"],"include_start_time_state":true,"minimal_response":false,` +
 				`"no_attributes":false,"significant_changes_only":false,"start_time":"2026-11-12T08:00:00Z"}`,
-			`{}`,
+			`{"sensor.a":[{"s":"1","lu":1794470400}],"light.b":[{"s":"on","lu":1794470400}]}`,
 		},
 		{"statistics_list", `{}`, "recorder/list_statistic_ids", `null`, `[]`},
 		{"statistics_list", `{"statistic_type":"sum"}`, "recorder/list_statistic_ids", `{"statistic_type":"sum"}`, `[]`},

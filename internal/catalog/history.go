@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"slices"
 	"strings"
@@ -25,6 +26,13 @@ const (
 	recordedMaxItems = 2000
 	historyMaxWindow = 7 * 24 * time.Hour
 )
+
+// lookBacks are how far before the start a history read looks for an id's
+// state at the start where Core's answer holds none (ADR 0042): a day,
+// then, for the ids still without, the tool's own longest period. Each
+// look-back reads the whole span up to the start, so that no row falls
+// between two of them.
+var lookBacks = []time.Duration{24 * time.Hour, historyMaxWindow}
 
 // statisticsWindow bounds the window of a statistics read by its period,
 // so that one id holds about 2000 rows at most; a week and a month are
@@ -51,9 +59,11 @@ func historyRead() Tool {
 		Title: "Read entity history",
 		Description: "Returns the states up to 20 named entities had over a period of at most 7 days, oldest first, " +
 			"with the time of each change. At most 2000 states in all; where there are more, the oldest are left " +
-			"out and truncated is true. Where an earlier entity held the same id and was removed, only the states " +
-			"after ha-airlock saw it change are returned, without the state at the start of the period; a client " +
-			"of the remote profile reads only from when ha-airlock first saw the entity.",
+			"out and truncated is true. The first state is the one at the start of the period, with the start as its " +
+			"time; where Home Assistant holds none, it is the last state of the 7 days before the start that the " +
+			"filters keep, with its own time. Where an earlier entity held the same id and was removed, only the " +
+			"states after ha-airlock saw it change are returned; a client of the remote profile reads only from " +
+			"when ha-airlock first saw the entity.",
 		Tier:  R0,
 		Class: rules.Read,
 		Subjects: Subjects{
@@ -86,6 +96,7 @@ func historyRead() Tool {
 // history is a checked history_read call.
 type history struct {
 	ids        []string
+	start      time.Time
 	params     map[string]any // a JSON object of mixed values: what any is for here
 	attributes bool
 }
@@ -122,8 +133,10 @@ func parseHistory(args json.RawMessage, now time.Time) (history, error) {
 	}
 	// Every parameter is sent, so that a default of Core that changes
 	// cannot change what the tool reads.
+	// The start as it is sent: RFC 3339 without a fraction of a second,
+	// which is the time Core gives its state at the start (lookBack).
 	return history{
-		ids: in.EntityIDs,
+		ids: in.EntityIDs, start: start.Truncate(time.Second),
 		params: map[string]any{
 			"start_time":               start.Format(time.RFC3339),
 			"end_time":                 end.Format(time.RFC3339),
@@ -211,6 +224,13 @@ func runHistoryRead(ctx context.Context, core Core, args json.RawMessage) (json.
 		return nil, fmt.Errorf("history/history_during_period: %w", err)
 	}
 
+	if answer == nil {
+		answer = map[string][]recordedState{}
+	}
+	if err := lookBack(ctx, core, h, answer); err != nil {
+		return nil, err
+	}
+
 	// Only the ids asked for, in their order: a key of Core's answer that
 	// was not asked for is about an entity no rule decided.
 	asked := make([][]recordedState, len(h.ids))
@@ -248,6 +268,67 @@ func runHistoryRead(ctx context.Context, core Core, args json.RawMessage) (json.
 		return nil, fmt.Errorf("encode result: %w", err)
 	}
 	return out, nil
+}
+
+// lookBack gives each id whose answer holds no state at the start the last
+// state it had before, with its real times, looked for as lookBacks say.
+//
+// Core's state at the start is the last row before it, given the start
+// as its time (components/recorder/history/__init__.py:116, :733-828,
+// :882-900, models/state.py:157-158 @357c709e39a); the rows of a period lie strictly
+// after its start and before its end (history/__init__.py:207-210). An id
+// whose answer holds no state at the start either has no row before it
+// or was cut: the gate drops a cut id's start state, whose real time no
+// answer carries (cut.go). A read without the state at the start
+// returns the rows before the start with their own times
+// (history/__init__.py:215-216), and the gate cuts that answer as it cut
+// the first: what lies before the cut never reaches the tool. The
+// caller's filters are kept, so the state found is the last one the
+// caller asked for, where Core's state at the start is the last row of
+// any kind. Without the state at the start, Core answers nothing where no
+// named entity's state changed after the period's start
+// (components/history/websocket_api.py:152-165, helpers.py:10-23): a row
+// of attributes alone in the look-back is then not found.
+func lookBack(ctx context.Context, core Core, h history, answer map[string][]recordedState) error {
+	at := seconds(h.start)
+	var without []string
+	for _, id := range h.ids {
+		if !slices.ContainsFunc(answer[id], func(s recordedState) bool { return s.LastUpdated == at }) {
+			without = append(without, id)
+		}
+	}
+	for _, back := range lookBacks {
+		if len(without) == 0 {
+			return nil
+		}
+		params := maps.Clone(h.params)
+		params["start_time"] = h.start.Add(-back).Format(time.RFC3339)
+		params["end_time"] = h.start.Format(time.RFC3339)
+		params["entity_ids"] = without
+		params["include_start_time_state"] = false
+		var earlier map[string][]recordedState
+		if err := core.Call(ctx, "history/history_during_period", params, &earlier); err != nil {
+			return fmt.Errorf("history/history_during_period, the state at the start: %w", err)
+		}
+		var still []string
+		for _, id := range without {
+			last, found := recordedState{}, false
+			for _, s := range earlier[id] {
+				// The latest, whatever order Core answers in; a row at or
+				// after the start is not one before it.
+				if s.LastUpdated < at && (!found || s.LastUpdated > last.LastUpdated) {
+					last, found = s, true
+				}
+			}
+			if !found {
+				still = append(still, id)
+				continue
+			}
+			answer[id] = append([]recordedState{last}, answer[id]...)
+		}
+		without = still
+	}
+	return nil
 }
 
 // newest marks which of the items, given by their time per id, are kept:

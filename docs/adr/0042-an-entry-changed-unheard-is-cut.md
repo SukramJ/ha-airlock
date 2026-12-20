@@ -1,12 +1,14 @@
 # ADR 0042: An entry changed unheard is cut
 
-- **Status:** accepted, 2026-12-20 (the cut; the start state follows;
+- **Status:** accepted, 2026-12-20 (the cut, then the start state;
   [`notes/adr0036-open-plan.md`](../../notes/adr0036-open-plan.md))
 - **Decided by:** the owner (the cut applies to every profile; the
   record's file goes to version 2); the rest by default, as recommended
-- **Closes:** ADR 0036 *Open*, its first point (step 6's case)
-- **Amends:** ADR 0036, the limit "a removal and a creation under the
-  same registry entry while ha-airlock is stopped … are not seen"
+- **Closes:** ADR 0036 *Open*, both points (step 6's case; the start
+  state of a cut id)
+- **Amends:** ADR 0036, the limits "a removal and a creation under the
+  same registry entry while ha-airlock is stopped … are not seen" and "a
+  cut id's history has no state at the start of the period"
 
 The reference facts were read by Fable at core `357c709e39a`; every
 file ADR 0036 cites there is unchanged from `4bd327bcfb7`. Paths without
@@ -81,6 +83,23 @@ no WebSocket answer.
 7. **Not used:** the recorder's null row of a removal. It misses the
    removal of an entity without a state, and the watcher would become a
    reader of the recorder.
+8. **`history_read` looks back for the state at the start.** Core's
+   state at the start is the last row before it, given the start as its
+   time (`components/recorder/history/__init__.py:116`, `:733-828`,
+   `:882-900`, `models/state.py:157-158`), so the gate drops it for a cut id: whose
+   it was cannot be told. For each id whose answer holds no state at the
+   start, the tool sends the same command for the day before the start,
+   without the state at the start; for the ids still without, once more
+   for the 7 days before it (the tool's longest period). Such a read
+   returns the rows before the start with their own times (`:207-210`,
+   `:215-216`), the gate cuts it as it cut the first, and the latest
+   row left comes first in the id's states, with its own time. The
+   caller's filters are kept, so with the default
+   `significant_changes_only` it is the last change of the state, where
+   Core's state at the start is the last row of any kind; the tool's
+   description says so. Reading is the tool's, cutting stays the gate's:
+   the tool only ever holds what the cut left. An id with no state
+   before the start costs one or two empty reads.
 
 ## Consequences
 
@@ -104,6 +123,16 @@ no WebSocket answer.
   this ADR (decision 5); Home Assistant restored from a
   backup whose registry and recorder are of different times (not
   analysed).
+- A first state found by the look-back lies before `start_time`; one
+  older than 7 days before the start is not looked for, and the id then
+  starts with its first state of the period. Without the state at the
+  start, Core answers nothing where no named entity's state changed
+  after the look-back's start (`components/history/websocket_api.py:152-165`,
+  `helpers.py:10-23`), so a row of attributes alone is not found there.
+  The three reads of one call share its time limit; a look-back that
+  fails fails the call, and nothing is returned. A look-back of a day of a
+  chatty entity is one more answer of that size, within the bounds the
+  first read has (ADR 0022).
 - `docs/rules.md` states the cut, its price and its limit; `CONCEPT.md`'s
   R0 row names it.
 - **Guards** (each with its bite proof in the pull request):
@@ -119,7 +148,12 @@ no WebSocket answer.
   `TestServedChangeNoEventNamedIsCutThoughTheServerListens`,
   `TestServedEntryEditedWhileListeningKeepsItsHistory`,
   `TestServedReconnectWithUnchangedEntriesCutsNothing`,
-  `TestServedUnheardChangesAreCountedNeverNamed` (`cmd/ha-airlock`).
+  `TestServedUnheardChangesAreCountedNeverNamed`,
+  `TestServedCutIDsStartStateComesBackWithItsRealTime`,
+  `TestServedLookBackHandsOutNoPredecessorsState` (`cmd/ha-airlock`);
+  `TestALookBackNamesOnlyIDsWithoutAStartState`,
+  `TestALookBackEndsSevenDaysBeforeTheStart`,
+  `TestAStartWithAFractionFindsTheStateAtTheStart` (`internal/catalog`).
   Reviewed, without a guard of its own: the set emptied at every
   subscription, and an event heard during a read kept for the next
   (each depends on an event arriving within a read's time).
@@ -129,7 +163,8 @@ no WebSocket answer.
 - **Others.** ha-mcp and Core's own history command do not look at the
   registry at all (ADR 0036).
 - **Before.** The one case ADR 0036 had no input for gets one; a local
-  client is no longer the exception.
+  client is no longer the exception. A cut id's history starts with the
+  state it had, at its real time, instead of its first change.
 - **The cut.** The watcher already reads the entry and already hears
   the events; the gate reads one more time from the same record. No
   clock is compared with Core's.
@@ -158,4 +193,8 @@ ADR 0036 *Measured* 6 again on the release before (both profiles read
 the predecessor), then on this one (one `entity_lineage` record of 1,
 no state before the start); a stop and start with nothing changed and a
 Core restart with the App running (no record); a name edited while
-stopped (cut, count 1).
+stopped (cut, count 1); a cut id switched, read from a later start
+(the switch is the first state, at its own time; on the release before,
+no state), with the control of a look-back that holds only the
+predecessor's states (none returned; Core with the admin token returns
+them).
