@@ -188,13 +188,60 @@ The restart took place: `m42_x`'s state had `last_changed` 14:24:13.84,
 after its creation at 14:23:46. Had `modified_at` not survived a restart,
 every entry would have differed in the second row.
 
-**After the release:** not yet measured (ADR 0039). The plan's steps:
-ADR 0036 *Measured* 6 again on the release before (both profiles read
-the predecessor), then on this one (one `entity_lineage` record of 1,
-no state before the start); a stop and start with nothing changed and a
-Core restart with the App running (no record); a name edited while
-stopped (cut, count 1); a cut id switched, read from a later start
-(the switch is the first state, at its own time; on the release before,
-no state), with the control of a look-back that holds only the
-predecessor's states (none returned; Core with the admin token returns
-them).
+**After the release** (test instance, Home Assistant 2026.12.2,
+2026-12-20, times UTC; driver `.measure/m42b`, untracked). Rules: read
+and diagnose over everything, and for the measurement only `read` of
+the domain `input_boolean` for the profile `remote`. Clients `local` and
+`remote` were approved anew after each start of the App. "Read" means
+`history_read` of `input_boolean.m42_x` by both clients, and "Core"
+means Core's answer to the admin token, with the state at the start.
+The helper and the rule were removed afterwards.
+
+1. **Negative control, 0.108.0.** `m42_x` was switched at 16:55:40 and
+   16:55:42. The App was stopped at 16:55:44.7, the helper deleted at
+   16:55:44.90 and created again at 16:55:46.92, and switched at
+   16:55:48.9; the App was started at 16:55:49. Read from 16:50: both
+   profiles alike, the predecessor's `on` and `off`, the removal's
+   null at 16:55:44.92, and the successor's two states.
+2. **Negative control of the start state, 0.108.0.** `m42_x` was
+   deleted and created again with the App running (16:56:44 and
+   16:56:46, so it is cut) and switched at 16:57:01.7. Read from
+   16:57:16: both profiles, no state. Core returned the state at the
+   start, `off`.
+3. **Update to 0.109.0** (between 16:57:32 and 16:58:00). The audit holds no new
+   `entity_lineage` record, only the earlier "no record was kept" of
+   the reinstall. Read from 16:50, before and after: identical.
+4. **Restore while stopped, 0.109.0.** `m42_x` was switched at 16:58:20.
+   The App was stopped at 16:58:22.5, the helper deleted at 16:58:22.85
+   and created again at 16:58:25.04, and switched at 16:58:27.13; the
+   App was started at 16:58:27.5 and the helper switched at 16:58:52.59.
+   The audit holds one record at 16:58:27.838: "1 entity ids are cut
+   from now". Read from 16:50: both profiles, the `on` at 16:58:52.59
+   only. Core also returned the predecessor's `on` at 16:58:20.30 and
+   its removal's null at 16:58:23.04.
+   **Had the cut not worked, this read would show what step 1 shows.**
+   The successor's two states before the pass were cut too, the safe
+   side of ADR 0036.
+5. **Controls against a false cut.** The App was stopped and started
+   with nothing changed, then Core was restarted (16:59:29) with the
+   App running. The App's log shows passes after the reconnection, at
+   16:59:45 and 16:59:54. No new record; the read was unchanged. A
+   wrong comparison would have shown a count near 2663, the number of
+   entities the pass compared.
+6. **The price.** The App was stopped, `m42_x`'s name edited at
+   17:00:50.95, and the App started. One record at 17:00:52.21, a
+   count of 1: an edit while stopped is cut like a restore.
+7. **The state at the start, 0.109.0.** `m42_x`, cut in step 6, was
+   switched at 17:01:19.51. Read from 17:01:39: both profiles, first
+   state `off` with its own time, 17:01:19.508871. On 0.108.0 the same
+   read held no state (step 2). *Control:* read from 17:00:55, between
+   the cut and the switch. Its look-back holds only states from before
+   the cut. Both profiles: the switch only. Core returned the state at
+   the start, `on`, the state from before the cut.
+
+Not measured: statistics. Step 3 of the plan's template sensor was left
+out, because a template sensor created again gets a new registry entry
+(ADR 0036 *Measured* 1), not the same one. Also not measured: a Core
+update, so the rate of false cuts there is still unknown. Seen, not
+analysed: the first pass after Core's restart compared 2632 entities,
+the next 2663.
