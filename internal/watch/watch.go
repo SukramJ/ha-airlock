@@ -40,6 +40,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/datafile"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
+	"github.com/SukramJ/ha-airlock/internal/lineage"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -72,9 +73,12 @@ type Lineage interface {
 	Removed(id string, at time.Time) error
 	// Renamed records that an event named a rename of from to to, at at.
 	Renamed(from, to string, at time.Time) error
-	// Observe records a whole read of the registry: every id it found, and
-	// the id of its registry entry, empty for one with a state only.
-	Observe(present map[string]string, at time.Time) error
+	// Observe records a whole read of the registry: every id it found,
+	// with the id of its registry entry, empty for one with a state only,
+	// and the entry's modified_at. heard holds the ids an event named since
+	// the read before, under the subscription that holds now; it returns
+	// how many ids it cut for a change no event was heard of.
+	Observe(present map[string]lineage.Seen, at time.Time, heard map[string]bool) (unheard int, err error)
 }
 
 // Rules is the rule set in force, as the gate decides by it.
@@ -191,8 +195,18 @@ type Watcher struct {
 	live     bool
 	passed   bool
 	lostAt   time.Time
-	lastErr  string
-	poke     chan struct{}
+	// heard is each id an entity registry event named, under the
+	// subscription that holds, with when it arrived: emptied at every
+	// subscription, since what changed before it fired no event this
+	// server heard, and of the ids a read recorded in the lineage those
+	// heard before the read began. A change of an entry whose id is not in
+	// it was not heard of, whatever the connection seemed to do: a socket
+	// that died unnoticed hears nothing (internal/hacore/listen.go:80-88).
+	// untold counts the ids cut that the audit log does not yet hold.
+	heard   map[string]time.Time
+	untold  int
+	lastErr string
+	poke    chan struct{}
 }
 
 // Open reads the baseline. A missing or unreadable one is not an error:
@@ -335,7 +349,9 @@ func (w *Watcher) listen(ctx context.Context) (bool, error) {
 		return false, ctx.Err()
 	}
 	w.mu.Lock()
-	w.live = true
+	// Every subscription, the first of a start and each after a lost
+	// connection: what changed before it fired no event this server heard.
+	w.live, w.heard = true, map[string]time.Time{}
 	w.mu.Unlock()
 	// Subscribed first, then read: a change after the read fires an event
 	// that is already heard.
@@ -405,6 +421,8 @@ func (w *Watcher) pass(ctx context.Context) {
 // without the App's slug, which nothing of the lineage needs. Its time is
 // taken after the read returned (lineage.Lineage.Observe).
 func (w *Watcher) read(ctx context.Context) ([]string, *resolve.Snapshot, error) {
+	// Monotonic, as the times heard: an order, never shown.
+	began := time.Now()
 	ids, err := resolve.Entities(ctx, w.cfg.Core)
 	if err != nil {
 		return nil, nil, err
@@ -413,14 +431,53 @@ func (w *Watcher) read(ctx context.Context) ([]string, *resolve.Snapshot, error)
 	if err != nil {
 		return nil, nil, err
 	}
-	entries := make(map[string]string, len(ids))
+	entries := make(map[string]lineage.Seen, len(ids))
 	for _, id := range ids {
-		entries[id] = snap.EntryID(id)
+		entries[id] = lineage.Seen{EntryID: snap.EntryID(id), Modified: snap.Modified(id)}
 	}
-	if err := w.cfg.Lineage.Observe(entries, w.cfg.Now()); err != nil {
+	w.mu.Lock()
+	heard := make(map[string]bool, len(w.heard))
+	for id := range w.heard {
+		heard[id] = true
+	}
+	w.mu.Unlock()
+	n, err := w.cfg.Lineage.Observe(entries, w.cfg.Now(), heard)
+	// Observe holds what it found in memory whether or not the write
+	// succeeded. An event heard while the read ran may name a change the
+	// read did not see yet: it stays for the next read.
+	w.mu.Lock()
+	for id, at := range w.heard {
+		if at.Before(began) {
+			delete(w.heard, id)
+		}
+	}
+	w.untold += n
+	untold := w.untold
+	w.mu.Unlock()
+	if err != nil {
+		return nil, nil, err
+	}
+	if err := w.tellUnheard(ctx, untold); err != nil {
 		return nil, nil, err
 	}
 	return ids, snap, nil
+}
+
+// tellUnheard records in the audit log how many ids a read cut for a
+// change of their entry no event was heard of: a count, never an id
+// (ADR 0036, decision 4). A record that failed is made by the next pass.
+func (w *Watcher) tellUnheard(ctx context.Context, n int) error {
+	if n == 0 {
+		return nil
+	}
+	result := fmt.Sprintf("%d entity ids are cut from now: their registry entry changed while no event was heard, and may have been removed and given back", n)
+	if _, err := w.cfg.Audit.Append(ctx, audit.Entry{Event: "entity_lineage", Result: result}); err != nil {
+		return fmt.Errorf("record the ids cut for an unheard change: %w", err)
+	}
+	w.mu.Lock()
+	w.untold -= n
+	w.mu.Unlock()
+	return nil
 }
 
 // recordsOf is every entity of a read as the baseline holds it.
@@ -447,6 +504,19 @@ func (w *Watcher) removedBy(ctx context.Context, e hacore.Event) {
 	if e.Type != "entity_registry_updated" {
 		return
 	}
+	// Every action names the entity (helpers/entity_registry.py:1866-1871
+	// @357c709e39a for a removal): heard, a change of its entry is not cut
+	// as unheard. A rename names the id it left as well.
+	w.mu.Lock()
+	if w.heard != nil {
+		now := time.Now()
+		for _, id := range []string{e.EntityID, e.OldEntityID} {
+			if id != "" {
+				w.heard[id] = now
+			}
+		}
+	}
+	w.mu.Unlock()
 	var err error
 	switch {
 	case e.Action == "remove" && e.EntityID != "":

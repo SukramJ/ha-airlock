@@ -770,8 +770,10 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 
 // cutsOf is, for each id a read of the recorder names, the time from which
 // its rows are handed out (ADR 0036): the last time ha-airlock saw the
-// entity holding it change, and the time a record that could not be read
-// was begun anew. A client of any profile but local reads, besides, only
+// entity holding it change, the last time a read after a gap found its
+// registry entry changed unheard (ADR 0042, for every profile: the
+// owner's decision D3), and the time a record that could not be read was
+// begun anew. A client of any profile but local reads, besides, only
 // from when ha-airlock first saw the id, and nothing of an id it never saw:
 // a predecessor removed before that cannot be told apart (the owner's
 // decision R2). A local client reads an id never seen from the loss only.
@@ -780,7 +782,7 @@ func (g *Gate) cutsOf(caller rules.Caller, ids []string) map[string]time.Time {
 	cuts := make(map[string]time.Time, len(ids))
 	for _, id := range ids {
 		c := g.lineage.Cut(id)
-		at := latestOf(c.Removed, c.Lost)
+		at := latestOf(latestOf(c.Removed, c.Lost), c.Unheard)
 		if caller.Profile != rules.ProfileLocal {
 			if c.Known {
 				at = latestOf(at, c.FirstObserved)

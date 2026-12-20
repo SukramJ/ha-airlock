@@ -181,6 +181,12 @@ type entry struct {
 	// mode is read (components/text/entity.py:57-64); a value of another
 	// type is read as no mode, never as a failed decode.
 	Capabilities map[string]json.RawMessage `json:"capabilities"`
+	// ModifiedAt is when Core last changed the entry, seconds since the
+	// epoch, kept as the text Core sent: get_entries spreads
+	// as_partial_dict into the extended dict
+	// (helpers/entity_registry.py:417,428-440 @357c709e39a). Compared for
+	// equality only (internal/lineage), never read as a time.
+	ModifiedAt json.RawMessage `json:"modified_at"`
 }
 
 // password says whether capability attributes state the text mode

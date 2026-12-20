@@ -117,6 +117,20 @@ func (s *Snapshot) EntryID(id string) string {
 	return ""
 }
 
+// Modified returns the entry's modified_at as the text Core sent: empty
+// for one without an entry, one the snapshot was not read for, or one
+// Core sent none or null for. "0" is a value.
+func (s *Snapshot) Modified(id string) string {
+	e := s.entries[id]
+	if e == nil {
+		return ""
+	}
+	if v := strings.TrimSpace(string(e.ModifiedAt)); v != "null" {
+		return v
+	}
+	return ""
+}
+
 // Area resolves an area of the registry, as Registries.Area does: an id
 // the registry does not hold gives the id alone with a NotHeld error.
 func (s *Snapshot) Area(id string) (rules.Target, error) { return s.reg.Area(id) }

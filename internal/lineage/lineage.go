@@ -18,6 +18,14 @@
 // The watcher writes the record, from every full read of the registry and
 // from each removal an event names; the gate reads it. A removal recorded
 // here can only cut what leaves, never open anything.
+//
+// A removal and a creation under the same entry while no event was heard
+// leave one trace: the entry given back is built anew, so its modified_at
+// is the time of the creation (helpers/entity_registry.py:290,1778-1810
+// @357c709e39a). The record keeps the modified_at Core last sent for each
+// entry, and a read cuts an id whose entry carries another where no event
+// named the id since the read before (ADR 0042). An edit while nothing was heard looks
+// the same (:2130-2179) and is cut too: the safe side.
 package lineage
 
 import (
@@ -38,8 +46,15 @@ import (
 const maxFile = 64 << 20
 
 // fileVersion is the shape of the file. A file of another shape is
-// unreadable, never taken for an empty record.
-const fileVersion = 1
+// unreadable, never taken for an empty record. Version 2 added
+// entry_modified and unheard; a file of version 1 is read and taken over,
+// its entries without a modified_at, so its first comparison cuts nothing.
+// A binary that knows version 1 only sets a file of version 2 aside and
+// cuts every id (Lost), rather than drop what it cannot keep.
+const (
+	fileVersion = 2
+	version1    = 1
+)
 
 // tempPattern names the temp file a write goes through, and what Open
 // sweeps after a killed write.
@@ -63,6 +78,27 @@ type Entry struct {
 	// read before found it without an entry or not at all. Zero when
 	// none was.
 	Removed time.Time `json:"removed,omitzero"`
+	// EntryModified is the modified_at Core last sent for the entry, as
+	// the text of its number: compared for equality only, never as a
+	// time, so no clock and no rounding enters. Empty where Core sent
+	// none or the id has no entry; "0" is a value (an entry migrated from
+	// a store before 1.15, helpers/entity_registry.py:970-975 @357c709e39a).
+	EntryModified string `json:"entry_modified,omitempty"`
+	// Unheard is when a read found the entry with another modified_at
+	// than the record held, and no event had named the id since the read
+	// before: it may have been removed and given back unheard. Zero when
+	// none was.
+	Unheard time.Time `json:"unheard,omitzero"`
+}
+
+// Seen is what a whole read of the registry found of one id.
+type Seen struct {
+	// EntryID is the id of its registry entry, empty for one with a state
+	// only.
+	EntryID string
+	// Modified is the entry's modified_at as Core sent it, empty where it
+	// sent none.
+	Modified string
 }
 
 // Cut is what the record says of one id at the time it is asked.
@@ -114,6 +150,8 @@ func Open(path string, now time.Time) (l *Lineage, reason string, err error) {
 	switch {
 	case err == nil && f != nil:
 		l.f = *f
+		// Taken over: the next write is of this version.
+		l.f.Version = fileVersion
 		return l, "", nil
 	case err == nil:
 		reason = "no record was kept"
@@ -186,11 +224,12 @@ func (l *Lineage) Renamed(from, to string, at time.Time) error {
 		dst.FirstObserved = at
 	}
 	dst.Removed = later(dst.Removed, src.Removed)
+	dst.Unheard = later(dst.Unheard, src.Unheard)
 	// A rename keeps the registry entry: to is registered under from's, so
 	// the read that follows takes it for the same entity. An event that
 	// lies about it is corrected by that read, on the side of a cut.
 	if src.EntryID != "" {
-		dst.Registered, dst.EntryID = true, src.EntryID
+		dst.Registered, dst.EntryID, dst.EntryModified = true, src.EntryID, src.EntryModified
 	}
 	src.Removed = later(src.Removed, at)
 	l.f.Entries[from], l.f.Entries[to] = src, dst
@@ -199,7 +238,7 @@ func (l *Lineage) Renamed(from, to string, at time.Time) error {
 }
 
 // Observe records a whole read of the registry made by at: present maps
-// every id the read found to the id of its registry entry, empty for one
+// every id the read found to its registry entry, an empty EntryID for one
 // with a state only. An id seen for the first time is first observed at
 // at. An id is cut at at where the read before found it registered and
 // this one does not (absent or with a state only), finds it under another
@@ -208,14 +247,20 @@ func (l *Lineage) Renamed(from, to string, at time.Time) error {
 // whose rows the gate never handed out, or one an event named removed).
 // An id new to the record under the entry another id was last read under
 // was renamed from it, and takes its cut: Core moved the rows with it.
-// A removal and a creation under the same entry between two reads, with
-// no event heard, is not seen: Core gives the entry back with its id
-// (helpers/entity_registry.py:1689-1703 @4bd327bcfb7).
+// A removal and a creation under the same entry between two reads gives
+// the entry back with its id (helpers/entity_registry.py:1689-1703
+// @357c709e39a) and a new modified_at (:290,1778-1810). An id under the
+// same entry whose modified_at differs from the one the record held is
+// cut at at, as Unheard, unless heard says an event named it since the
+// read before: Core fires one for every creation and update
+// (:1815-1820, :2247-2262), and the event said what changed. An id the record held no
+// modified_at for, new or of a record of version 1, is taken over
+// without a cut. unheard is the number of ids so cut.
 //
 // at must be taken after the read returned: a removal the read missed
 // happened before it, so the cut at at loses none of the predecessor's
 // rows; it may cut a few of the successor's, which is the safe side.
-func (l *Lineage) Observe(present map[string]string, at time.Time) error {
+func (l *Lineage) Observe(present map[string]Seen, at time.Time, heard map[string]bool) (unheard int, err error) {
 	at = at.UTC()
 	l.mu.Lock()
 	defer l.mu.Unlock()
@@ -228,35 +273,56 @@ func (l *Lineage) Observe(present map[string]string, at time.Time) error {
 			held[e.EntryID] = e
 		}
 	}
-	for id, entryID := range present {
+	for id, seen := range present {
+		entryID := seen.EntryID
 		registered := entryID != ""
 		e, ok := next[id]
 		switch {
 		case !ok:
 			e.FirstObserved = at
 			if was, renamed := held[entryID]; registered && renamed {
-				e.Removed = was.Removed
+				e.Removed, e.Unheard = was.Removed, was.Unheard
+				e.EntryModified = was.EntryModified
+				if !heard[id] && changedUnheard(e.EntryModified, seen.Modified) {
+					e.Unheard = later(e.Unheard, at)
+					unheard++
+				}
 			}
 		case e.Registered != registered,
 			registered && e.EntryID != "" && e.EntryID != entryID:
 			e.Removed = later(e.Removed, at)
+		case registered && !heard[id] && changedUnheard(e.EntryModified, seen.Modified):
+			e.Unheard = later(e.Unheard, at)
+			unheard++
 		}
 		e.Registered, e.EntryID = registered, entryID
+		e.EntryModified = ""
+		if registered {
+			e.EntryModified = seen.Modified
+		}
 		next[id] = e
 	}
 	for id, e := range next {
 		if _, ok := present[id]; ok || !e.Registered {
 			continue
 		}
-		e.Registered, e.EntryID, e.Removed = false, "", later(e.Removed, at)
+		e.Registered, e.EntryID, e.EntryModified, e.Removed = false, "", "", later(e.Removed, at)
 		next[id] = e
 	}
 	if maps.Equal(next, l.f.Entries) && !l.dirty {
-		return nil
+		return 0, nil
 	}
 	l.f.Entries = next
 	l.dirty = true
-	return l.saveLocked()
+	return unheard, l.saveLocked()
+}
+
+// changedUnheard is whether a read's modified_at says the entry changed
+// since the record held one. A record that held none, a new id or one of
+// a record of version 1, takes the value over without a cut; a value read
+// as absent where one was held is a change.
+func changedUnheard(held, read string) bool {
+	return held != "" && held != read
 }
 
 // later is the later of two times: a removal recorded is never moved
@@ -309,7 +375,7 @@ func load(path string) (*file, error) {
 	if err := json.Unmarshal(data, &out); err != nil {
 		return nil, fmt.Errorf("decode the record: %w", err)
 	}
-	if out.Version != fileVersion {
+	if out.Version != fileVersion && out.Version != version1 {
 		return nil, fmt.Errorf("the record is of version %d, not %d", out.Version, fileVersion)
 	}
 	if out.Entries == nil || out.Since.IsZero() {
