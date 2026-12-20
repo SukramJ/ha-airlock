@@ -5,6 +5,14 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.108.0
+
+- When a user `ha-airlock` that the App has no credential for stops its
+  start, for example after the App was uninstalled and installed again,
+  a notification in Home Assistant now names that user and says what to
+  do: delete it, or restore the App's backup. The App still never
+  deletes or takes over that user.
+
 ## 0.107.0
 
 - A rule can name several clients or both profiles at once, so one
