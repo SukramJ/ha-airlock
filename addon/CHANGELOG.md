@@ -5,6 +5,17 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.109.0
+
+- An entity deleted and created again while the App was stopped, or not
+  connected to Home Assistant's events, no longer hands out its
+  predecessor's history or statistics, for every client. An entity
+  edited while the App was stopped is treated the same way; the audit
+  log counts how many, never which.
+- A history read whose start finds no state, as for such an entity,
+  now looks up to 7 days back and returns the last state before the
+  start, with its own time.
+
 ## 0.108.0
 
 - When a user `ha-airlock` that the App has no credential for stops its
