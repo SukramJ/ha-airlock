@@ -8,6 +8,13 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-21 | Measure unreleased | D7: the first cut refuses a build that changes `addon/config.yaml` or `apparmor.txt`; the overlay waits for a read of `supervisor/utils/apparmor.py` | by default (recommendation) | [measure-unreleased-plan](./measure-unreleased-plan.md) |
+| 2026-12-21 | Measure unreleased | D6: B0 is a partial backup with Home Assistant included; the way back from a fresh run restores Home Assistant too (that it brings the user back is measured, M4) | by default (recommendation) | [measure-unreleased-plan](./measure-unreleased-plan.md) |
+| 2026-12-21 | Measure unreleased | D5: the tool reads `.ha-test.cred` and has no flag for another instance | by default (recommendation) | [measure-unreleased-plan](./measure-unreleased-plan.md) |
+| 2026-12-21 | Measure unreleased | D4: tracked tool, pure `internal/measure` plus driver `tools/measure`, standard library and `internal/hacore` only | by default (recommendation) | [measure-unreleased-plan](./measure-unreleased-plan.md) |
+| 2026-12-21 | Measure unreleased | D3: the version is `0.0.0-m.<sha12>`; a dirty tree is refused | by default (recommendation) | [measure-unreleased-plan](./measure-unreleased-plan.md) |
+| 2026-12-21 | Measure unreleased | D2: the image is built locally from a clean tree and carried in the backup's `image.tar`, never pushed to a registry | by default (recommendation) | [measure-unreleased-plan](./measure-unreleased-plan.md) |
+| 2026-12-21 | Measure unreleased | D1: an unreleased build is measured by restoring a rewritten backup of the installed App (same slug, its `/data`; fresh by emptying it), replacing ADR 0039 decision 5 except for Apps that must coexist; ADR 0043 names it | by default (recommendation) | [measure-unreleased-plan](./measure-unreleased-plan.md) |
 | 2026-12-20 | ADR 0036 Open | D2 replaced after Fable's read: a change no event named since the read before is cut at every read, the set of ids heard emptied at every subscription (in place of "the first read after a subscription") | by default (recommendation) | [adr0036-open-plan](./adr0036-open-plan.md) |
 | 2026-12-20 | ADR 0036 Open | D3: the cut on a changed `modified_at` after a gap applies to every profile, local included | owner chose (the recommendation) | [adr0036-open-plan](./adr0036-open-plan.md) |
 | 2026-12-20 | ADR 0036 Open | D4: `entity-lineage.json` goes to version 2; version 1 is read and taken over | owner chose (the recommendation) | [adr0036-open-plan](./adr0036-open-plan.md) |
