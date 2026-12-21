@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/hacore"
@@ -323,6 +324,30 @@ func TestAnEntityThatActsOnOthersIsToldApart(t *testing.T) {
 		}
 		if got := r.Forwards(target); got != want {
 			t.Errorf("%s forwards %t, want %t", id, got, want)
+		}
+	}
+}
+
+// The id of an external statistic has Core's shape (VALID_STATISTIC_ID,
+// components/recorder/statistics.py:481 @357c709e39a), and its source is
+// the part before the colon.
+func TestStatisticTakesCoresShapeOfAnExternalID(t *testing.T) {
+	t.Parallel()
+	for id, want := range map[string]bool{
+		"tibber:energy_home": true, "opower:pge_elec_123": true, "a1:b2": true,
+		"sensor.energy": false, "tibber:": false, ":home": false, "_tibber:home": false, "tibber_:home": false,
+		"tibber:_home": false, "tibber:home_": false, "tib__ber:home": false, "tibber:ho__me": false,
+		"tibber:a:b": false, "Tibber:home": false, "tibber:hö": false,
+		strings.Repeat("a", 32) + ":x": true, strings.Repeat("a", 33) + ":x": false,
+		"a:" + strings.Repeat("b", 253): true, "a:" + strings.Repeat("b", 254): false,
+	} {
+		target, err := resolve.Statistic(id)
+		if (err == nil) != want || resolve.ValidStatisticID(id) != want {
+			t.Errorf("%q: valid %t (%v), want %t", id, err == nil, err, want)
+			continue
+		}
+		if want && (target.Kind != rules.TargetStatistic || target.ID != id || target.Integration != strings.Split(id, ":")[0]) {
+			t.Errorf("%q resolves to %+v", id, target)
 		}
 	}
 }

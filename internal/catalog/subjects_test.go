@@ -81,6 +81,11 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 		if tool.Class == rules.Read && s.Recorded {
 			sources = []catalog.Source{catalog.SourceNamed}
 		}
+		// A read of external statistics names them: the gate decides each
+		// by its id (ADR 0044).
+		if tool.Class == rules.Read && s.Of == rules.TargetStatistic && tool.Result.Items == "" {
+			sources = []catalog.Source{catalog.SourceNamed}
+		}
 		if s.Recorded && (s.Source != catalog.SourceNamed || s.Of != rules.TargetEntity || tool.Tier != catalog.R0 || tool.Result.Items != "") {
 			t.Errorf("tool %q is a read of the recorder, which is exactly a named read of entities at R0 without a listed result", tool.Name)
 		}
@@ -98,6 +103,7 @@ func TestEveryToolDeclaresItsClassAndSubjects(t *testing.T) {
 			of := map[string]rules.TargetKind{
 				"area_list": rules.TargetArea, "floor_list": rules.TargetFloor, "label_list": rules.TargetLabel,
 				"dashboard_list": rules.TargetDashboard, "app_list": rules.TargetApp,
+				"external_statistics_list": rules.TargetStatistic,
 			}[tool.Name]
 			if of == rules.TargetNone {
 				of = rules.TargetEntity
@@ -203,6 +209,10 @@ func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
 		return `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","period":"hour","statistic_ids":["sensor.a"]}`,
 			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","period":"hour","statistic_ids":["sensor:a"]}`, []string{"sensor.a"}
 	}
+	if tool.Name == "external_statistics_read" {
+		return `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","period":"hour","statistic_ids":["tibber:energy_home","opower:elec"]}`,
+			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","period":"hour","statistic_ids":["sensor.a"]}`, []string{"tibber:energy_home", "opower:elec"}
+	}
 	if tool.Name == "update_install" {
 		return `{"entity_id":"` + sambaUpdate + `"}`, `{"entity_id":"switch.samba"}`, []string{sambaUpdate}
 	}
@@ -278,9 +288,9 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 	// script_update, automation_get, automation_update, and the deletions
 	// of a scene, a script and an automation, and dashboard_get,
 	// dashboard_update, dashboard_save and dashboard_delete, the three
-	// App actions and update_install, history_read and statistics_read, and
-	// app_log_read.
-	if named != 141 {
-		t.Errorf("%d tools name their subjects, want 141", named)
+	// App actions and update_install, history_read, statistics_read and
+	// external_statistics_read, and app_log_read.
+	if named != 142 {
+		t.Errorf("%d tools name their subjects, want 142", named)
 	}
 }

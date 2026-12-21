@@ -1243,6 +1243,8 @@ func target(ctx context.Context, reg *resolve.Registries, of rules.TargetKind, i
 		return resolve.Dashboard(id), nil
 	case rules.TargetApp:
 		return reg.App(id)
+	case rules.TargetStatistic:
+		return resolve.Statistic(id)
 	default:
 		return rules.Target{}, fmt.Errorf("subjects of kind %d cannot be named", of)
 	}

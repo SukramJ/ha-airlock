@@ -556,6 +556,41 @@ func TestSelectorsMatchRegistryObjectsOnlyByWhatTheyCarry(t *testing.T) {
 	}
 }
 
+// An external statistic is matched by all and by the integration that is
+// its source, never by a selector of entities, even one whose id equals the
+// statistic's id, its source or its name (ADR 0044): Core records nothing
+// beside it that such a selector could read.
+func TestAnEntitySelectorNeverMatchesAStatistic(t *testing.T) {
+	t.Parallel()
+	statistic := rules.Target{Kind: rules.TargetStatistic, ID: "tibber:home", Integration: "tibber"}
+	cases := map[string]struct {
+		selector rules.Selector
+		want     bool
+	}{
+		"all":                         {rules.Selector{All: true}, true},
+		"its source":                  {rules.Selector{Integrations: []string{"tibber"}}, true},
+		"another source":              {rules.Selector{Integrations: []string{"opower"}}, false},
+		"its source and a domain":     {rules.Selector{Integrations: []string{"tibber"}, Domains: []string{"tibber"}}, false},
+		"entities, its id":            {rules.Selector{Entities: []string{"tibber:home"}}, false},
+		"domains, its source":         {rules.Selector{Domains: []string{"tibber"}}, false},
+		"device classes, its name":    {rules.Selector{DeviceClasses: []string{"home"}}, false},
+		"devices, its source":         {rules.Selector{Devices: []string{"tibber"}}, false},
+		"areas, its name":             {rules.Selector{Areas: []string{"home"}}, false},
+		"floors, its name":            {rules.Selector{Floors: []string{"home"}}, false},
+		"labels, its source":          {rules.Selector{Labels: []string{"tibber"}}, false},
+		"entity categories, its name": {rules.Selector{EntityCategories: []string{"home"}}, false},
+	}
+	for name, tc := range cases {
+		set := []rules.Rule{{
+			ID: "r", Name: "r", Enabled: true, Subject: tc.selector,
+			Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+		}}
+		if got := len(rules.Explain(set, local, rules.Read, statistic)) == 1; got != tc.want {
+			t.Errorf("%s: matches the statistic = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
 func TestValidateRefusesARuleTheEngineMustNotRun(t *testing.T) {
 	t.Parallel()
 	good := func() rules.Rule {

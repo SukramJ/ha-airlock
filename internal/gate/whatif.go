@@ -131,6 +131,11 @@ func readsOnly(command string) bool {
 		// @7cabde12812).
 		command == "history/history_during_period" || command == "recorder/statistics_during_period" ||
 		command == "recorder/list_statistic_ids" ||
+		// The metadata of named statistics: answered from the recorder's
+		// cache, else read in its executor in a read-only session
+		// (components/recorder/websocket_api.py:455-469, statistics.py:1100-1124,
+		// :1177-1230 @357c709e39a).
+		command == "recorder/get_statistics_metadata" ||
 		// The backups and the manager's state: lists what each backup
 		// location holds and answers (components/backup/websocket.py:66-100,
 		// manager.py:729-791 @7cabde12812).
