@@ -99,11 +99,10 @@ need not agree.
   comes when the Supervisor reaches the App. Whether the answer is
   recorded before the stop was not measured; if the stop comes first,
   the call is closed as `outcome_unknown` at the next start (ADR 0016).
-- The key comes with the App's configuration from the repository (ADR
-  0039). When an installed App takes it, at the update to the release
-  that holds it or earlier, was not read.
-- `tools/measure` refuses a build whose `addon/config.yaml` differs
-  from the installed release's (ADR 0043) until a release holds the key.
+- The key comes with the App's configuration from the repository, which
+  changes only in a release commit (ADR 0039): it is released with
+  0.111.0. Whether an installed App takes it at the update to that
+  release was not read; it is measured there.
 
 ## Better than others, better than before, the right cut
 
@@ -161,7 +160,7 @@ On the test instance (Supervisor 2026.12.4, Home Assistant OS
   aiodocker's docstring says so.
 - A race between the Supervisor's watchdog restart and a manual one
   beyond the group lock (`apps/app.py:2147`, `:2206-2207`).
-- When an installed App takes `backup` from the repository's
-  configuration (see *Consequences*); measured after the release.
+- That an installed App takes `backup` at the update to 0.111.0 (see
+  *Consequences*); measured after the release.
 - A cut line in a hot backup in practice: inferred from the copy's
   lines, not observed.

@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.111.0] - 2026-12-21
+
 ### Changed
 
 - **The App is stopped while a backup is made** (ADR 0046). A backup of
