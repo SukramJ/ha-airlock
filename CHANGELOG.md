@@ -6,6 +6,14 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A read refused before an entity id's cut names its command once**
+  (ADR 0036, ADR 0045): the refusal of a history, statistics or summary
+  read that reached back before an id was re-created read
+  `recorder/statistic_during_period: recorder/statistic_during_period: …`;
+  the gate no longer adds the command's name the tool already gives.
+
 ## [0.110.0] - 2026-12-21
 
 ### Added
