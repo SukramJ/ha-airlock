@@ -3,6 +3,41 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: ADR 0044 *Left open* closed, ADR 0045 built and measured
+
+- **Done:** #383 (the rule editor offers the sources of external
+  statistics under `integrations`, counted apart as `series`; ADR 0044
+  decision 9, no watcher, stands and is recorded), #384 (ADR 0045:
+  `statistics_summary`, `external_statistics_summary`, `statistics_validate`;
+  the cutter `cutSummary`; no metadata tool). Plan:
+  `notes/adr0044-open-plan.md`.
+- **Owner chose:** D7, the single-statistic read is built. Everything
+  else by default (`notes/decisions.md`, 2026-12-21).
+- **Reviews:** Opus (one medium: the integrations picker failed without
+  the recorder; `unknown_command` now tolerated) and Fable (units: Core
+  converts to the entity's current unit; the cut's limit names max,
+  mean and min; citations), all fixed in #384.
+- **Measured** (ADR 0045 *Measured*): build `0.0.0-m.c562750b5f8b` by
+  `tools/measure`, control on 0.109.0. Not measured: the served refusal
+  before a cut on a real instance, a converted unit, a Home Assistant
+  without the recorder.
+- **Test instance left:** 0.109.0, rule set `read-everything`
+  (`d7dde984…`), no measurement backup, no `m45` series, no template
+  sensor `m45 probe`. Driver `.measure/m06` (build with
+  `go build -o <scratch>/m06 ./.measure/m06`; `TOK`/`TOK2` name the token
+  files; `auth2` leaves the local token in force, call the remote one with
+  `TOK=<tok-remote>`).
+- **Lessons:** a selector's lists are joined by *and*
+  (`internal/rules/rules.go:457-465`): one deny over an entity and an
+  integration matches neither; write one rule per list.
+  `TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare` needs arguments
+  for every new named tool (`cmd/ha-airlock/confine_test.go`).
+- **Release:** `[Unreleased]` holds ADR 0044 and ADR 0045; not released.
+  Next is a release (0.110.0) and its measurement after the tag.
+- **Open:** the owner's remote connector; a Core update's false-cut rate
+  (ADR 0042, at the next Core release); ADR 0013/0014's lock and start
+  measurements and ADR 0017's YAML-mode answers on the test instance.
+
 ## 2026-12-21: ADR 0006/0008 measured, ADR 0044 built and measured
 
 - **Done:** #379 (ADR 0006 *On a running system*, ADR 0008 pointers:
