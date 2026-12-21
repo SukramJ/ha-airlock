@@ -193,7 +193,7 @@ func Entities(ctx context.Context, core Core) ([]string, error) {
 	if err := core.Call(ctx, "get_states", nil, &states); err != nil {
 		return nil, fmt.Errorf("read the states: %w", err)
 	}
-	out := make([]string, 0, len(entries)+len(states))
+	out := make([]string, 0, len(entries))
 	for _, list := range [][]map[string]json.RawMessage{entries, states} {
 		for _, item := range list {
 			var id string
