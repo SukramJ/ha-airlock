@@ -85,6 +85,42 @@ func TestAStatisticsCutDropsRowsBeforeTheCutEverySumAndTheFirstChange(t *testing
 	}
 }
 
+// A summary of a cut id is refused where its period starts before the
+// cut, naming the time to start from; one that starts at or after it runs
+// without change, which Core takes against the sum before the start. An
+// id without a cut is answered as Core answers it (ADR 0045).
+func TestASummaryThatStartsBeforeTheCutIsRefused(t *testing.T) {
+	t.Parallel()
+	cut := time.Date(2026, 11, 12, 9, 29, 59, 400_000_000, time.UTC)
+	cuts := map[string]time.Time{"sensor.energy": cut, "sensor.other": {}}
+	answer := json.RawMessage(`{"max":4,"mean":2.5,"min":1,"change":3}`)
+	sent := func(id, start string) json.RawMessage {
+		return json.RawMessage(`{"statistic_id":"` + id + `","fixed_period":{"start_time":"` + start +
+			`","end_time":"2026-11-12T12:00:00Z"},"types":["change","max","mean","min"]}`)
+	}
+
+	_, err := cutSummary(answer, sent("sensor.energy", "2026-11-12T09:00:00Z"), cuts)
+	if err == nil || err.Error() != "the statistic of sensor.energy is its entity's own only from 2026-11-12T09:30:00Z on; start_time must be that time or later" {
+		t.Errorf("a period before the cut: %v", err)
+	}
+	// The time the refusal names is let through.
+	for _, start := range []string{"2026-11-12T09:30:00Z", "2026-11-12T10:00:00Z", "2026-11-12T10:30:00+01:00"} {
+		got, err := cutSummary(answer, sent("sensor.energy", start), cuts)
+		if err != nil || string(got) != `{"change":null,"max":4,"mean":2.5,"min":1}` {
+			t.Errorf("from %s: %s (%v), want it without change", start, got, err)
+		}
+	}
+	for _, id := range []string{"sensor.other", "sensor.uncut"} {
+		got, err := cutSummary(answer, sent(id, "2026-11-12T09:00:00Z"), cuts)
+		if err != nil || string(got) != string(answer) {
+			t.Errorf("%s: %s (%v), want Core's answer", id, got, err)
+		}
+	}
+	if _, err := cutSummary(answer, json.RawMessage(`{"statistic_id":"sensor.energy"}`), cuts); err == nil {
+		t.Error("a request without a start time was answered")
+	}
+}
+
 // Every read of the recorder declares its every command with a cutter:
 // the gate's connection refuses one without, and a tool that read the
 // recorder around it would hand a predecessor's rows out.
@@ -102,7 +138,7 @@ func TestEveryRecordedCommandIsCut(t *testing.T) {
 			}
 		}
 	}
-	if n != 2 {
-		t.Errorf("%d tools read the recorder, want history_read and statistics_read", n)
+	if n != 3 {
+		t.Errorf("%d tools read the recorder, want history_read, statistics_read and statistics_summary", n)
 	}
 }
