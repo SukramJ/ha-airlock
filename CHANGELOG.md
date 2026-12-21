@@ -6,6 +6,16 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **The App is stopped while a backup is made** (ADR 0046). A backup of
+  ha-airlock, an automatic one and one `backup_create` starts included,
+  stops the App for the seconds its data folder takes to copy and starts
+  it again; calls in flight end and an approval waiting is gone. Before,
+  the folder was copied while the server wrote it, and the copy could
+  hold a line of the audit log cut in the middle, on which the restored
+  App does not start.
+
 ### Fixed
 
 - **A read refused before an entity id's cut names its command once**

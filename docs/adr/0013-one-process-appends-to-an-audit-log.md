@@ -178,10 +178,10 @@ lock.
   flock(2) says NFS emulates it with byte-range locks; neither NFS nor
   SMB was tested.
 - `flock` on linux/arm64: compiled, not run.
-- That the Supervisor's restart waits until the old container has ended
-  before it starts the new one: `supervisor/apps/app.py:1682-1690` at
-  `0097bc7` read, the `stop()` beneath it not. A start refused with
-  `ErrInUse` after a restart would show an overlap.
+- ~~That the Supervisor's restart waits until the old container has ended
+  before it starts the new one.~~ Read and measured in ADR 0046: the stop
+  removes the container before the start; three restarts in 1.6 s on
+  the test instance, none refused with `ErrInUse`.
 - The other stores in the data directory (grants, kill switch, journal,
   rule set, preferences): whether a second process would damage them was
   not read. That is what a lock on the data directory would be about.
@@ -191,10 +191,9 @@ lock.
   tmpfs only (`notes/audit-lock-plan.md`, section 0.3): a second lock is
   refused in the same process and in another; it is taken after the
   holder closed its file and after the holder was killed with `SIGKILL`.
-- A backup or restore of `/data` while the server runs: the lock is
-  advisory and does not stop a reader; what a restore does to the file
-  under a running server (a new inode, point 7) was not read in the
-  Supervisor.
+- ~~A backup or restore of `/data` while the server runs.~~ Read and
+  measured in ADR 0046: a restore stops the App first and writes a new
+  `/data`; a backup was hot and could take a cut line, and is now cold.
 - An incomplete last line seen by `audit verify` beside a writer
   (`audit.go:866-867`): existing behaviour, unchanged here; whether it
   can be observed in practice was not measured.

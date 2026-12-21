@@ -35,6 +35,13 @@ homeassistant_api: true
 # stop in 0.28 s.
 init: false
 
+# The App is stopped while a backup copies its data folder and started
+# after it (ADR 0046; supervisor/apps/app.py:1790-1792, :1810-1812
+# @f5fedf8). A hot backup copies the folder file by file while the server
+# writes it, and can take a line of the audit log cut in the middle,
+# which the restored App refuses to start on.
+backup: cold
+
 # The page in the sidebar on which an administrator approves, denies and
 # revokes MCP clients. The Supervisor serves it to administrators only.
 ingress: true

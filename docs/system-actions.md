@@ -9,7 +9,7 @@ call waits for your approval on the page, whatever your rules say.
 
 | Tool | Class | What it does |
 | --- | --- | --- |
-| `backup_create` | `system:backup` | Starts a backup with the settings stored in Home Assistant's backup settings: locations, contents, name and encryption. It takes no arguments. |
+| `backup_create` | `system:backup` | Starts a backup with the settings stored in Home Assistant's backup settings: locations, contents, name and encryption. It takes no arguments. A backup that includes ha-airlock stops it for the seconds its data folder takes to copy (ADR 0046). |
 | `core_restart` | `system:restart` | Restarts Home Assistant Core. It takes no arguments. |
 | `app_start`, `app_stop`, `app_restart` | `system:app` | Starts, stops or restarts one App, named by its slug as `app_list` gives it (ADR 0019). |
 | `update_install` | `system:update` | Installs the latest version of one App or of Home Assistant Core, named by its update entity as `update_list` gives it, with a backup first (ADR 0019). |
