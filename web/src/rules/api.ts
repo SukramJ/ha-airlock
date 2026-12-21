@@ -11,6 +11,9 @@ export interface NameItem {
   id: string;
   name?: string;
   count: number;
+  // series counts the external statistics an integration is the source
+  // of (ADR 0044); absent where there are none.
+  series?: number;
   known: boolean;
 }
 

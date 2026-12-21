@@ -385,6 +385,8 @@ export const de: Record<keyof typeof en, string> = {
   "rules.form.search": "Nach Name oder ID suchen; Enter übernimmt eine ID wie getippt",
   "rules.form.count.one": "{count} Entität",
   "rules.form.count.other": "{count} Entitäten",
+  "rules.form.series.one": "{count} Statistik",
+  "rules.form.series.other": "{count} Statistiken",
   "rules.form.unknown": "Home Assistant unbekannt",
   "rules.form.remove": "{id} entfernen",
   "rules.form.list.entities": "Entitäten",

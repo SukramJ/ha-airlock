@@ -5,6 +5,7 @@ package resolve_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"maps"
 	"slices"
@@ -92,5 +93,51 @@ func TestNamesOfStatisticsAreTheExternalOnes(t *testing.T) {
 	}
 	if h.calls["config/entity_registry/list"] != 0 {
 		t.Errorf("the entities were read for the names of statistics: %v", h.calls)
+	}
+}
+
+// An integration's count is its entities; the external statistics it is
+// the source of are counted apart, so a source that imports series only is
+// offered with no entity. A series whose stored source is not its prefix
+// adds nothing (ADR 0044, decisions 2 and 4).
+func TestNamesOfIntegrationsHoldTheSourcesOfExternalStatistics(t *testing.T) {
+	t.Parallel()
+	h := namedHouse()
+	h.lists["recorder/list_statistic_ids"] = `[
+  {"statistic_id":"sensor.energy","name":null,"source":"recorder"},
+  {"statistic_id":"zha:energy","name":null,"source":"zha"},
+  {"statistic_id":"elvia:hourly","name":"Hourly","source":"elvia"},
+  {"statistic_id":"elvia:daily","name":null,"source":"elvia"},
+  {"statistic_id":"opower:elec","name":null,"source":"tibber"}
+]`
+	got, err := resolve.ReadNames(context.Background(), h, "816cd011_ha_airlock", resolve.NameIntegrations)
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]string{}
+	for _, n := range got {
+		counts[n.ID] = fmt.Sprintf("%d/%d", n.Count, n.Series)
+	}
+	if counts["zha"] == "" || !strings.HasSuffix(counts["zha"], "/1") || strings.HasPrefix(counts["zha"], "0/") {
+		t.Errorf("zha holds its entities and one series: %v", counts)
+	}
+	if counts["elvia"] != "0/2" {
+		t.Errorf("a source of series only is offered with its series: %v", counts)
+	}
+	for _, id := range []string{"opower", "tibber", "recorder", "sensor"} {
+		if _, ok := counts[id]; ok {
+			t.Errorf("%s is offered: %v", id, counts)
+		}
+	}
+}
+
+// A recorder that cannot be read fails the kind: an empty list would mark
+// a source the rules match as unknown.
+func TestNamesOfIntegrationsFailWhenTheStatisticsCannotBeRead(t *testing.T) {
+	t.Parallel()
+	h := namedHouse()
+	h.fail = map[string]error{"recorder/list_statistic_ids": errors.New("down")}
+	if _, err := resolve.ReadNames(context.Background(), h, "816cd011_ha_airlock", resolve.NameIntegrations); err == nil {
+		t.Fatal("the integrations were read without the statistics")
 	}
 }

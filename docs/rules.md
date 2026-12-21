@@ -37,7 +37,9 @@ one application), what it applies to and what it leaves out, its classes and
 its effect. Areas, floors, labels, devices, entities, domains,
 integrations, device classes, categories and external statistics are
 picked by what Home Assistant calls them, each but a statistic with the
-number of entities it would match;
+number of entities it would match, and an integration also with the
+number of external statistics it is the source of; an integration that
+imports series only is offered too;
 the rule stores their ids. A value Home Assistant does not know is
 marked, and one can be typed as an id. An effect a chosen class does not
 take is marked, and the check refuses it. **New rule** adds a rule that
@@ -586,7 +588,10 @@ list of a selector (`entities`, `domains`, `devices`, `areas`, `floors`,
 `statistics`); each value comes with its name and the number of entities
 a selector holding only that value would match, counted as a decision
 resolves an entity. An external statistic is no entity: each counts
-none, and the form shows no count for them.
+none, and the form shows no count for them. An integration also carries
+`series`, the number of external statistics whose source it is (absent
+where there are none), so a source that imports series and no entity is
+offered and known.
 `q` keeps the values whose id or name contains it; `ids` returns exactly
 those values, each marked `known` or not, so a rule that names something
 Home Assistant no longer has shows it. Floors and labels are read from
