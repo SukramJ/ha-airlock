@@ -34,6 +34,7 @@ import (
 	"os"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
@@ -102,7 +103,8 @@ type Pace struct {
 	// Ping is the listening connection's ping interval.
 	Ping time.Duration
 	// RetryMin and RetryMax bound the wait before a lost connection is
-	// opened again; it doubles from one to the other.
+	// opened again; it doubles from one to the other, except after a
+	// refused connection, which waits RetryMin.
 	RetryMin, RetryMax time.Duration
 }
 
@@ -296,14 +298,27 @@ func (w *Watcher) Poke() {
 // pass after each burst of events and every Pace.Every. A lost connection
 // is opened again after a growing wait, and a full pass follows: that pass
 // sees what changed while it was lost.
+//
+// A refused connection is the exception: it is tried again at the
+// shortest wait, and the same failure is logged once. Core's address
+// refuses while Core starts, and what Core rewrites in the registry at its
+// start before the subscription is back is cut as changed unheard (ADR
+// 0042). Measured on a Core update, Core took connections nine seconds
+// before its first rewrite, and a doubling wait reached it fifteen
+// seconds late (ADR 0042, Measured).
 func (w *Watcher) Run(ctx context.Context) {
 	retry := w.cfg.Pace.RetryMin
+	logged := ""
 	for {
 		held, err := w.listen(ctx)
 		if ctx.Err() != nil {
 			return
 		}
 		if held {
+			retry, logged = w.cfg.Pace.RetryMin, ""
+		}
+		refused := errors.Is(err, syscall.ECONNREFUSED)
+		if refused {
 			retry = w.cfg.Pace.RetryMin
 		}
 		message, _ := redact.String(err.Error())
@@ -313,13 +328,18 @@ func (w *Watcher) Run(ctx context.Context) {
 		}
 		w.live, w.lastErr = false, message
 		w.mu.Unlock()
-		w.cfg.Logger.WarnContext(ctx, "the registries are not watched until the connection is back", slog.String("error", message))
+		if message != logged {
+			w.cfg.Logger.WarnContext(ctx, "the registries are not watched until the connection is back", slog.String("error", message))
+			logged = message
+		}
 		select {
 		case <-ctx.Done():
 			return
 		case <-time.After(retry):
 		}
-		retry = min(2*retry, w.cfg.Pace.RetryMax)
+		if !refused {
+			retry = min(2*retry, w.cfg.Pace.RetryMax)
+		}
 	}
 }
 

@@ -3,6 +3,33 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: ADR 0042 measured across a Core update; reconnect fixed
+
+- **Measured** (ADR 0042 *Measured*, a Core update): a patch update
+  (2026.12.3 ↔ 2026.12.2) rewrites no entry; a month (2026.12.3 ↔
+  2026.11.3) rewrites 27 (capabilities gain units, covers a device
+  class) and 0.112.0 cut 10–26 of them: the watcher's doubling wait
+  reached Core ~15 s after Core took connections, Core rewrites ~9 s
+  after. Control: a Core restart, 0.
+- **Fixed** (branch `fix/watch-reconnect-refused`): a refused connection
+  is tried again at `RetryMin`, the same failure logged once
+  (`internal/watch/watch.go`, `Run`); guards
+  `TestARefusedConnectionIsTriedAgainAtTheShortestWait` (bite: 7 tries)
+  and `TestListenToACoreThatRefusesSaysRefused` (`internal/provision`,
+  bite: `%v` in `coreauth.do`). Measured with `tools/measure put`: 0 cut
+  both ways; control, an edit while stopped, 1.
+- **Test instance left:** 0.112.0 (by `back`), Core 2026.12.3,
+  `read-everything`, no measurement backup; restoring B0 cut 28 ids (the
+  restore case). One Core backup `dc25ffc6` (`core_2026.12.3`, from
+  `core/update backup:true` before the first downgrade) is on the
+  instance. Helper `.measure/poll`
+  (WebSocket up/state every 250 ms); `cycle.sh` was in the scratchpad.
+- **Next:** release with the fix (patch), then the remaining open points.
+- **Open (unchanged otherwise):** the owner's remote connector; ADR
+  0017's YAML-mode answers; ADR 0045: a converted unit, a Home Assistant
+  without the recorder; the hook's confinement (host access); ADR 0042:
+  an update with the App stopped (cut like a restore by design).
+
 ## 2026-12-21: 0.112.0 released (ADR 0047, hot backup) and measured
 
 - **Released:** #394 + tag `v0.112.0` (release workflow green, both

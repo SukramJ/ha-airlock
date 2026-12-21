@@ -6,6 +6,17 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A Core update no longer cuts the entries Core rewrites at its start**
+  (ADR 0042, *Measured*): while Core starts, its address refuses the
+  connection, and the registry watcher now tries again every second
+  instead of waiting longer each time, logging the same failure once.
+  Measured on an update from 2026.11.3 to 2026.12.3 and back: before, 10
+  to 26 of the 27 entries Core described anew were cut from history as
+  changed unheard, because the next try came up to 15 seconds after Core
+  answered; now none.
+
 ## [0.112.0] - 2026-12-21
 
 ### Added

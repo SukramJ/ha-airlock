@@ -106,8 +106,10 @@ no WebSocket answer.
 - The price is false cuts: an entry edited, repaired at load or
   described anew by its integration while ha-airlock was not listening
   is cut like a restore, permanently, and loses its `sum`. A plain Core
-  restart changed none of 2624 entries (*Measured*); a Core update was
-  not measured.
+  restart changed none of 2624 entries (*Measured*). A Core update across
+  a month rewrote 27 entries at its start; before a refused connection
+  was tried again at the shortest wait, 10 to 26 of them were cut, after
+  it none (*Measured*, a Core update).
 - An edit whose event arrived after the read that saw it, and a change
   between the subscription and its read, are cut too: the safe side.
 - Not held: until the read that cuts, the gate answers from the record
@@ -241,7 +243,62 @@ The helper and the rule were removed afterwards.
 
 Not measured: statistics. Step 3 of the plan's template sensor was left
 out, because a template sensor created again gets a new registry entry
-(ADR 0036 *Measured* 1), not the same one. Also not measured: a Core
-update, so the rate of false cuts there is still unknown. Seen, not
-analysed: the first pass after Core's restart compared 2632 entities,
-the next 2663.
+(ADR 0036 *Measured* 1), not the same one. A Core update was measured
+later (below). Seen, not analysed: the first pass after Core's restart
+compared 2632 entities, the next 2663.
+
+**A Core update** (test instance, 2026-12-21, the App running
+throughout, rule set `read-everything`). Each step updated Core through
+the Supervisor (`POST /core/update` with a `version`), then compared
+`config/entity_registry/list` before and after with the admin token and
+read the `entity_lineage` records on the page. A poller dialled Core's
+WebSocket every 250 ms and noted when it authenticated and what
+`get_config` named as Core's state. Of 2623 entries:
+
+| Release | Step | Entries with a new `modified_at` | Ids cut |
+| --- | --- | --- | --- |
+| 0.112.0 | Core restart (the control) | 0 | 0 |
+| 0.112.0 | 2026.12.3 → 2026.12.2 | 0 | 0 |
+| 0.112.0 | 2026.12.2 → 2026.12.3 | 0 | 0 |
+| 0.112.0 | 2026.12.3 → 2026.11.3 | 27 | 26 |
+| 0.112.0 | 2026.11.3 → 2026.12.3 | 27 | 10 |
+| 0.112.0 | 2026.12.3 → 2026.11.3 | 27 | 26 |
+| 0.112.0 | 2026.11.3 → 2026.12.3 | 27 | 13 |
+| build `0.0.0-m.5fc0b11c9da4` | 2026.12.3 → 2026.11.3 | 27 | 0 |
+| build `0.0.0-m.5fc0b11c9da4` | 2026.11.3 → 2026.12.3 | 27 | 0 |
+
+The 27 are 17 `mqtt` climate entities and 10 `demo` entities (climate,
+cover, water heater, weather). `config/entity_registry/get_entries`
+before and after the update to 2026.12.3 shows what changed:
+`capabilities` for 24 (a `temperature_unit`; a weather entity's units
+where it had none), `original_device_class` for one cover, both for two.
+Inferred, not read from Core's source: these are entries described anew
+by their integration at load, the price this ADR names, not restores.
+
+Which were cut is a matter of time, read from the App's log, the
+poller and the entries' `modified_at`. The App's wait before a new
+connection doubled from one second (`internal/watch/watch.go`,
+`DefaultPace`): its logged tries followed waits of 1, 2, 4 and 8
+seconds, and the next one a wait of 16. Core took connections, in the state
+`NOT_RUNNING`, 9.0 and 8.9 seconds before its first rewrite (16:16:31.18
+and 16:16:40.17; 16:19:48.94 and 16:19:57.82). The App's last refused
+try came 0.8 and 1.6 seconds before Core took connections, so its next,
+reckoned from the 16-second wait, came 15.2 and 14.4 seconds after. Every rewrite before that next try was cut;
+those after it were heard. In the second step, the 10 demo rewrites at
+16:12:44.4 were cut, and the 17 mqtt rewrites from 16:12:50.9 on, after
+the subscription, were not.
+
+The build tries a refused connection again at the shortest wait. In
+both steps it was subscribed within 1.6 seconds of Core's first
+connection (16:25:42.71, first pass ended 16:25:44.22; 16:28:43.72 and
+16:28:45.05), 9 seconds before the first rewrite, and no id was cut.
+*Control:* the same build, stopped, a demo entry's name edited, started:
+one record, a count of 1, so the build still cuts a change it did not
+hear. Restoring the App's data from before the build's steps (`tools/
+measure back`) then cut 28: the 27 rewritten twice since, and the edited
+entry, the restore this ADR is for.
+
+Not measured: an update that takes longer than these (about 16 seconds
+refused), a Core whose integrations rewrite entries before its WebSocket
+answers, and an update with the App stopped, which is cut like a restore
+whatever the wait.

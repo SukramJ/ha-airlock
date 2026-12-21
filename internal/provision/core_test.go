@@ -6,10 +6,13 @@ package provision_test
 import (
 	"context"
 	"errors"
+	"net"
 	"net/http"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
@@ -85,5 +88,25 @@ func TestCoreTextReadsTheQueryToTheTextLimit(t *testing.T) {
 			t.Errorf("requests %v", h.CoreRequests)
 		}
 		h.Mu.Unlock()
+	}
+}
+
+// While Core starts, its address refuses the connection. Listen hands the
+// refusal on so that it can be told from any other failure: the watcher
+// tries a refused connection again at once (internal/watch, Run).
+func TestListenToACoreThatRefusesSaysRefused(t *testing.T) {
+	t.Parallel()
+	l, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	url := "http://" + l.Addr().String()
+	if err := l.Close(); err != nil {
+		t.Fatal(err)
+	}
+	core := provision.NewCore(url, provision.Credential{RefreshToken: refreshToken, ClientID: url + "/"})
+	err = core.Listen(context.Background(), []string{"entity_registry_updated"}, time.Second, func() {}, func(hacore.Event) {})
+	if !errors.Is(err, syscall.ECONNREFUSED) {
+		t.Fatalf("err = %v, want a refused connection", err)
 	}
 }
