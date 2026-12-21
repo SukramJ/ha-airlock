@@ -68,7 +68,7 @@ func TestTheDashboardsModesAreReplacedOnlyAfterACoreStart(t *testing.T) {
 		yamlListed   = `[{"url_path":"yaml-dash","mode":"yaml"},{"url_path":"airlock-energy","mode":"storage"}]`
 		storedListed = `[{"url_path":"yaml-dash","mode":"storage"},{"url_path":"airlock-energy","mode":"storage"}]`
 	)
-	core := &listingCore{list: yamlListed, read: make(chan struct{})}
+	core := &listingCore{read: make(chan struct{})}
 	refused := fmt.Errorf("dial: %w", refusedDial(t))
 	lost := errors.New("websocket: close 1000 (normal)")
 	// step is what each listen does after the reading: lost, then refused
@@ -96,13 +96,18 @@ func TestTheDashboardsModesAreReplacedOnlyAfterACoreStart(t *testing.T) {
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	go w.Run(ctx)
-	learned := func(end error) []string {
+	// learned runs one subscription in which Core lists list, and returns
+	// the record once its first reading was tried. The list changes only
+	// when the subscription begins, so the one before it has ended: a
+	// retry of a failed reading there may still be fresh.
+	learned := func(list string) []string {
 		t.Helper()
 		done := make(chan struct{})
 		steps <- func(subscribed func()) error {
+			core.set(list)
 			subscribed()
 			<-done
-			return end
+			return lost
 		}
 		<-core.read
 		set, read := modes.YAML()
@@ -118,25 +123,22 @@ func TestTheDashboardsModesAreReplacedOnlyAfterACoreStart(t *testing.T) {
 			}
 		})
 	}
-	if got := learned(lost); !slices.Equal(got, []string{"yaml-dash"}) {
+	if got := learned(yamlListed); !slices.Equal(got, []string{"yaml-dash"}) {
 		t.Fatalf("first reading: %v", got)
 	}
-	core.set(storedListed)
-	if got := learned(lost); !slices.Equal(got, []string{"yaml-dash"}) {
+	if got := learned(storedListed); !slices.Equal(got, []string{"yaml-dash"}) {
 		t.Errorf("a reading after a connection lost without a refusal unlearned the YAML dashboard: %v", got)
 	}
 	// A refusal whose subscription read no list is spent with it: a later
 	// reading, after a connection lost without a refusal, only adds.
 	steps <- func(func()) error { return refused }
-	core.set("not a list")
-	learned(lost)
-	core.set(storedListed)
-	if got := learned(lost); !slices.Equal(got, []string{"yaml-dash"}) {
+	learned("not a list")
+	if got := learned(storedListed); !slices.Equal(got, []string{"yaml-dash"}) {
 		t.Errorf("a reading two subscriptions after the refusal unlearned the YAML dashboard: %v", got)
 	}
 	steps <- func(func()) error { return refused }
 	// The control: after a refusal, the reading replaces the record.
-	if got := learned(lost); len(got) != 0 {
+	if got := learned(storedListed); len(got) != 0 {
 		t.Errorf("the reading after Core's start kept %v", got)
 	}
 }
