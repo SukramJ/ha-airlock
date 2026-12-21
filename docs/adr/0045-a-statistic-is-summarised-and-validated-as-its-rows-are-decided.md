@@ -210,5 +210,25 @@ the confined connection names the command before the cut's error
 (`internal/catalog/statistics_summary.go:203`). The entry and the
 statistic were deleted afterwards.
 
-Not measured: a summary converted to another unit; a Home Assistant
-without the recorder.
+A summary converted to another unit (test instance, Core 2026.12.3, App
+0.112.1, 2026-12-21; the local client, rule set `read-everything`). Two
+demo sensors, period 17:00–18:45Z, Core's own answer read with the
+administrator's token beside each call:
+
+| When | Subject | Core's answer | `statistics_summary` | `statistics_list` |
+| --- | --- | --- | --- | --- |
+| before (the control) | `sensor.outside_temperature`, state `15.6 °C` | `max = mean = min = 15.6`, `change: null` | the same | `display_unit_of_measurement: °C` |
+| before (the control) | `sensor.total_energy_kwh`, state `2495.0 kWh` | `change: 10.5` | the same | `kWh` |
+| the entity registry's sensor option `unit_of_measurement` set to `°F` / `Wh` | `sensor.outside_temperature`, state `60.08 °F` | `max = mean = min = 60.08` | the same | `°F` (`statistics_unit_of_measurement` still `°C`) |
+| the same | `sensor.total_energy_kwh`, state `2495000.0 Wh` | `change: 10500.0` | `change: 10500` | `Wh` (still `kWh` stored) |
+
+So the summary is in the unit the entity states now and that
+`statistics_list` names (decision 1), the change by Core's own
+conversion of a change (`components/recorder/statistics.py:2017`
+@357c709e39a). The answer itself names no unit; a unit changed between a
+`statistics_list` and a summary is not seen in the summary. The options
+were set back and both answers read in `°C` and `kWh` again. A first try
+from 06:00Z was refused: the temperature's statistic is its entity's own
+only from 16:31:19Z on (ADR 0036).
+
+Not measured: a Home Assistant without the recorder.

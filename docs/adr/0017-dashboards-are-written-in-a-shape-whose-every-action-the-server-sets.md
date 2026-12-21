@@ -264,6 +264,15 @@ section 4, names the bite line of each.
 
 ## Known weakness
 
+- **Decision 8 trusts a mode a third party can overwrite.** Measured
+  above: after an administrator sends `lovelace/dashboards/update` on a
+  stored dashboard that a YAML dashboard of the same url_path hides,
+  Core lists the YAML dashboard as `storage` until it restarts, and
+  `dashboard_get` returns what the YAML file resolves, a `!secret`
+  included. No command of Core's interface tells that dashboard from a
+  stored one; the frontend's list does not show the hidden id either.
+  Open: the fix is the owner's decision.
+
 - **One round trip of overwriting.** Between `Apply`'s read and Core's
   store (`dashboard.py:156`) lies one round trip. A save from the
   owner's editor in that window is overwritten, the journal's state
@@ -328,6 +337,73 @@ On the test instance (Core 2026.12.0, its frontend), as a user in
   @7cabde12812); so the instance's frontend is, inferred, not the pin.
   Either call acts on the decided entity only.
 
+On the test instance (Core 2026.12.0, App 0.55.0-dev, 2026-12-06), with
+the administrator's token (`notes/adr0017-dashboards-plan.md` §9):
+
+- **A YAML dashboard by its id (M2, M3).** `lovelace/dashboards/update`
+  and `…/delete` with `airlock_yaml` and with `airlock-yaml` answer
+  `not_found: Unable to find dashboard_id`; `lovelace/config/save`
+  answers `error: Not supported`; the list holds it with `mode: yaml`.
+  Control: `update` of a storage dashboard by its id succeeds.
+
+On the test instance (Core 2026.12.3, App 0.112.1, 2026-12-21), with the
+administrator's token; `configuration.yaml` put back afterwards:
+
+- **The legacy key no longer makes the default a YAML dashboard.** With `lovelace: mode: yaml`
+  and a `ui-lovelace.yaml` holding a canary title, after a restart:
+  `check_config` answers `valid`; the log holds, at the restart, "The
+  'mode' option near /config/configuration.yaml:18 has been removed,
+  please remove it from your configuration" (level `ERROR`); the list
+  holds no entry for the default; `lovelace/config` without `url_path`
+  answers `config_not_found`, as before the change; `lovelace/info`
+  answers `resource_mode: storage`. Control: a YAML dashboard
+  `airlock-m48` declared on the same file in the same restart returns
+  the canary. Core drops the key in its schema
+  (`components/lovelace/__init__.py:89`) and sets the default up as a
+  storage dashboard (`:128`) @357c709e39a, since `b7f46b8c927` (#191958,
+  first in 2026.12.0). A YAML dashboard declared under `dashboards:` at
+  the url_path `lovelace` still replaces the default (`:243-245`), and
+  `lovelace/config` without `url_path` resolves to it
+  (`websocket.py:46-52`): read, not measured. It is listed as any YAML
+  dashboard and refused by decision 8; the default without a url_path is
+  never addressed (decision 9).
+- **A reload does not add or remove a YAML dashboard.** With
+  `airlock-m48` renamed to `airlock-m48b` in `configuration.yaml` and
+  Core running, `homeassistant.reload_all` succeeded and
+  `lovelace.reload_resources` answered `service_validation_error`
+  ("Dashboard resources can only be reloaded when they are configured in
+  YAML"); the list still held `airlock-m48`, `lovelace/config` read it,
+  and `airlock-m48b` answered `config_not_found: Unknown config
+  specified`. Control: after a restart the list held `airlock-m48b` and
+  no `airlock-m48`. Core reads the YAML dashboards only in its setup
+  (`components/lovelace/__init__.py:172`, `:227-230`) and registers no
+  service but `reload_resources` (`services.py:55-61`) @357c709e39a.
+- **A third party's command changes the mode the list shows (found).**
+  A storage dashboard `airlock-m48s` created first (id `airlock_m48s`),
+  then a YAML dashboard on the same url_path declared, reading a file
+  with `!secret m11_canary`; after a restart Core logs "Cannot register
+  panel at airlock-m48s, it is already defined in <…LovelaceYAML…>" and
+  lists it once, `mode: yaml`: `dashboard_get` is refused (decision 8;
+  the control). Core keeps the stored item in its collection, unlisted
+  (`components/lovelace/__init__.py:201-210`, the list is built from the
+  dashboards it set up, `dashboard.py:328-342` @357c709e39a). With the
+  administrator's token, `lovelace/dashboards/update` on the hidden id
+  succeeded; Core set the stored item as the YAML dashboard's listed
+  config (`__init__.py:217-222`): the list showed `airlock_m48s`,
+  `mode: storage`, and `lovelace/config` still read the YAML file,
+  the secret resolved. `dashboard_get` through ha-airlock then sent
+  `lovelace/config`; with the file in the shape ha-airlock writes
+  (a masonry view, a heading `!secret m11_canary`, tap `none`) its
+  result held `heading: canary-secret-4b7e`. With the file's view
+  without `type` the config was withheld (`config.views[0].type: one of
+  sections, masonry`), the canary in no result and not in the audit
+  log. `lovelace/dashboards/delete` on the hidden id answered `error:
+  Not supported` and the YAML dashboard was gone from the list
+  (`__init__.py:193-195`). ha-airlock never sends either
+  command for it: every id it sends is read from the list
+  (`internal/catalog/dashboards.go:209-227`), which does not hold the
+  hidden one. *Known weakness* below.
+
 ## Unverified
 
 - Core's permission check on a card's service call: M6 reads the user
@@ -336,11 +412,9 @@ On the test instance (Core 2026.12.0, its frontend), as a user in
   `HassServiceTarget`: neither is reachable, no template and no target is
   accepted.
 - The resource import of decision 7 as behaviour (read, not run).
-- What `lovelace/dashboards/update` and `…/delete` answer for a YAML
-  dashboard's id.
-- Whether the default in YAML mode is listed as `lovelace`; if it is
-  not, it is not addressable.
-- That a dashboard cannot change its mode without a restart.
+- How a Core before 2026.12.0 lists the default in YAML mode; from
+  2026.12.0 on the legacy key is dropped (*Measured*).
+- A YAML dashboard at the url_path `lovelace` (read, not measured).
 - The card entries on a later frontend: measured on the instance's
   only (above). That Core registers `toggle` for `light` and `switch`
   is not read here.

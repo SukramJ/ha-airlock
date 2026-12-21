@@ -3,6 +3,41 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: ADR 0017's YAML-mode answers and ADR 0045's converted unit measured
+
+- **Measured** (test instance, Core 2026.12.3, App 0.112.1), written into
+  the ADRs' *Measured* sections, no code changed:
+  ADR 0017: the default cannot be a YAML dashboard from Core 2026.12.0
+  on (`lovelace: mode: yaml` logged as removed, the default stays
+  storage; control: a YAML dashboard on the same file returns the
+  canary); a YAML dashboard does not come or go without a restart
+  (`homeassistant.reload_all` leaves the list; control: the restart
+  changes it); M2/M3 of 2026-12-06 moved from *Unverified* into
+  *Measured*. ADR 0045: a summary after a unit change (°C → °F,
+  kWh → Wh by the entity registry's sensor option) equals Core's
+  converted answer, `statistics_list` names the new display unit;
+  control: before the change, °C and kWh.
+- **Test instance left:** `configuration.yaml` as before (only
+  `airlock-yaml`), no `ui-lovelace.yaml`; the two demo sensors' options
+  set back; SSH App holds a fourth key `ha-airlock-measure` (private half
+  in this session's scratchpad, `k`); a new approved local client (token
+  in the scratchpad, `tok-local`).
+- **Found (Fable's read, then measured):** decision 8 of ADR 0017 trusts
+  a mode a third party can overwrite. A stored dashboard hidden by a
+  YAML dashboard of the same url_path, renamed by an administrator's
+  `lovelace/dashboards/update` on its id, makes Core list the YAML one
+  as `storage`; `dashboard_get` then returned the resolved `!secret`
+  (`canary-secret-4b7e`). ADR 0017 *Measured* and *Known weakness*. The
+  fix is the owner's decision (asked 2026-12-21).
+- **Lesson:** the SSH App's options are posted as `{"options": {...}}`;
+  as user `hassio` the config folder needs `sudo`.
+- **Open:** the owner's remote connector; ADR 0045: a Home Assistant
+  without the recorder (needs `default_config` replaced on the test
+  instance); the hook's confinement (host access, ADR 0047 step 6);
+  ADR 0042: an update with the App stopped (cut like a restore by
+  design); ADR 0017: how a Core before 2026.12.0 lists the default in
+  YAML mode (no such Core in use).
+
 ## 2026-12-21: 0.112.1 released (ADR 0042, a Core update); reconnect fixed
 
 - **Released:** #396 (fix, ADR 0042 *Measured*), #397 + tag `v0.112.1`
