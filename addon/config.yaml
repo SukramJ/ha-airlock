@@ -6,7 +6,7 @@
 # docker/app.py:842-845 @6ebc26e) and builds nothing. It changes only in a
 # release commit, which the tag v<version> on it publishes.
 name: ha-airlock
-version: "0.110.0"
+version: "0.111.0"
 image: ghcr.io/sukramj/ha-airlock-{arch}
 # The oldest Home Assistant the App installs on (supervisor/apps/model.py:965-972
 # at c8f29b7). From 2026.8.0 a text helper states its mode in the entity
@@ -34,6 +34,13 @@ homeassistant_api: true
 # allow (ADR 0038; supervisor/apps/validate.py:488 @6ebc26e). Measured: a
 # stop in 0.28 s.
 init: false
+
+# The App is stopped while a backup copies its data folder and started
+# after it (ADR 0046; supervisor/apps/app.py:1790-1792, :1810-1812
+# @f5fedf8). A hot backup copies the folder file by file while the server
+# writes it, and can take a line of the audit log cut in the middle,
+# which the restored App refuses to start on.
+backup: cold
 
 # The page in the sidebar on which an administrator approves, denies and
 # revokes MCP clients. The Supervisor serves it to administrators only.

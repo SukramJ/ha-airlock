@@ -5,6 +5,16 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.111.0
+
+- The App is stopped while a backup copies its data and started again
+  after it, for the seconds the copy takes. Calls in flight end and an
+  approval waiting on the page is gone. A backup taken while the App
+  wrote could otherwise hold half a line of the audit log, and an App
+  restored from it would not start.
+- A read refused before an entity's history begins names its command
+  once.
+
 ## 0.110.0
 
 - Statistics that an integration imports without an entity, such as a

@@ -82,6 +82,17 @@ its chain; its format only grows from the first release on, so a later
 release reads every line an earlier one wrote
 ([audit log](https://github.com/SukramJ/ha-airlock/blob/main/docs/audit-log.md)).
 
+## Backups
+
+The App is stopped while a backup copies its data folder and started
+again after it, for the seconds the copy takes: an automatic backup, one
+you start and one an assistant starts with `backup_create` alike. A tool
+call in flight ends, and an approval waiting on the page is gone; ask
+again after the backup. A copy of the folder taken while the server
+wrote it could hold half a line of the audit log, and a server restored
+from it would not start
+([ADR 0046](https://github.com/SukramJ/ha-airlock/blob/main/docs/adr/0046-the-app-is-backed-up-stopped.md)).
+
 ## Updating and going back
 
 An update keeps the data folder. Going back to an older release works as

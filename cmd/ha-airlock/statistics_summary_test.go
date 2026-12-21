@@ -44,6 +44,9 @@ func TestServedSummaryOfACutIdStartsAtTheCut(t *testing.T) {
 	if !isError || !strings.Contains(text, "start_time must be that time or later") || strings.Contains(text, "2.5") {
 		t.Errorf("a period before the cut: isError %t: %s; want refused, no value", isError, text)
 	}
+	if n := strings.Count(text, "recorder/statistic_during_period"); n != 1 {
+		t.Errorf("a period before the cut names the command %d times: %s; want once", n, text)
+	}
 	text, isError = r.summaryOf(t, local, "sensor.a", cut.Truncate(time.Second).Add(time.Second))
 	if isError || !strings.Contains(text, `"change":null`) || !strings.Contains(text, `"mean":2.5`) {
 		t.Errorf("a period after the cut: isError %t: %s; want it without change", isError, text)

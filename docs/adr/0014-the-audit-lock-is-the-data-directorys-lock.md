@@ -236,4 +236,5 @@ server, and there only if the lock file survived the replacement.
 - A crash between the two writes of the registry baseline leaves no
   baseline, and the next start takes the present as the baseline; no
   decision covers it, and it gains only the directory sync.
-- Whether the Supervisor restores `/data` under a running App: not read.
+- ~~Whether the Supervisor restores `/data` under a running App.~~ It
+  does not: it stops the App first (ADR 0046).

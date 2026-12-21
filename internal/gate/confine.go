@@ -201,9 +201,11 @@ func (c *confined) cutCall(ctx context.Context, command string, sent json.RawMes
 	if err != nil {
 		return err
 	}
+	// A cut's refusal comes back as Core's own errors do: the tool that
+	// sent the command names it, so the gate does not name it a second time.
 	kept, err := cut(answer, sent, c.cuts)
 	if err != nil {
-		return fmt.Errorf("%s: %w", command, err)
+		return err
 	}
 	if err := json.Unmarshal(kept, out); err != nil {
 		return fmt.Errorf("decode %s: %w", command, err)

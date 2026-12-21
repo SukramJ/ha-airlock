@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-21 | ADR 0046 | `backup: cold`; no `backup_pre`/`backup_post` (a hold in the server with a timeout), no `backup_exclude`, no repair of a torn tail at start | by default (recommendation) | [ADR 0046](../docs/adr/0046-the-app-is-backed-up-stopped.md) |
 | 2026-12-21 | ADR 0044 open | D7: the single-statistic read is built, `statistics_summary` and `external_statistics_summary` | owner chose (the recommendation) | [adr0044-open-plan](./adr0044-open-plan.md) D7 |
 | 2026-12-21 | ADR 0044 open | D1–D3: the editor's integrations hold the sources of external statistics, counted apart as `series`, a failed recorder read fails the kind; D4: no watcher for statistics, ADR 0044 decision 9 stands; D5: no metadata tool; D6: `statistics_validate` (R0, read, rebuilt, entities only); D8: a summary starting before the cut is refused, `change` nulled under a cut, ADR 0045 | by default (recommendation) | [adr0044-open-plan](./adr0044-open-plan.md) |
 | 2026-12-21 | External statistics | D3: a client of the remote profile reads an external statistic where a rule naming it selects one, by all or by its source, as for an entity's statistics | owner chose (the recommendation) | [external-statistics-plan](./external-statistics-plan.md) D3 |
