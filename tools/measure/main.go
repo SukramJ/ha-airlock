@@ -529,6 +529,8 @@ func appInfo(ctx context.Context) (appState, error) {
 	return info, err
 }
 
+var ingressPath = regexp.MustCompile(`^/api/hassio_ingress/[A-Za-z0-9_-]+/$`)
+
 type pageState struct {
 	Version   string `json:"version"`
 	RulesHash string `json:"rules_hash"`
@@ -548,6 +550,11 @@ func pageStatus(ctx context.Context) (pageState, error) {
 	}
 	if err := supervisor(ctx, http.MethodPost, "/ingress/session", nil, &sess); err != nil {
 		return ps, err
+	}
+	// The Ingress path comes from the Supervisor; only its own form is
+	// sent, to the test instance (supervisor/apps/app.py:856-861 @f5fedf8).
+	if !ingressPath.MatchString(info.IngressURL) {
+		return ps, fmt.Errorf("the Supervisor names the Ingress path %q, not of the form /api/hassio_ingress/<token>/", info.IngressURL)
 	}
 	base := instance + strings.TrimSuffix(info.IngressURL, "/")
 	get := func(path, token string) ([]byte, error) {
