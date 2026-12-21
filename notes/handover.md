@@ -7,8 +7,11 @@ appended to; the history is in git.
 
 - **Released:** #396 (fix, ADR 0042 *Measured*), #397 + tag `v0.112.1`
   (release workflow green, both images). `make race` green before, with
-  `cmd/ha-airlock` in chunks. The test instance still runs 0.112.0: the
-  store's update to 0.112.1 there is not yet measured.
+  `cmd/ha-airlock` in chunks. Installed on the test instance from the
+  store (`POST /store/reload`, then `/store/addons/<slug>/update`): the
+  data, the rule set (hash `d7dde98…`) and the Core user kept
+  (`created=false`), no cut at start. Control on the release, a Core restart: subscribed within about
+  a second of Core taking connections, the refusal logged once, no cut.
 - **Measured** (ADR 0042 *Measured*, a Core update): a patch update
   (2026.12.3 ↔ 2026.12.2) rewrites no entry; a month (2026.12.3 ↔
   2026.11.3) rewrites 27 (capabilities gain units, covers a device
@@ -22,7 +25,7 @@ appended to; the history is in git.
   and `TestListenToACoreThatRefusesSaysRefused` (`internal/provision`,
   bite: `%v` in `coreauth.do`). Measured with `tools/measure put`: 0 cut
   both ways; control, an edit while stopped, 1.
-- **Test instance left:** 0.112.0 (by `back`), Core 2026.12.3,
+- **Test instance left:** 0.112.1 (from the store), Core 2026.12.3,
   `read-everything`, no measurement backup; restoring B0 cut 28 ids (the
   restore case). One Core backup `dc25ffc6` (`core_2026.12.3`, from
   `core/update backup:true` before the first downgrade) is on the
