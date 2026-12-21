@@ -3,6 +3,37 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: 0.111.0 released (ADR 0046, cold backup) and measured
+
+- **Released:** #388 + tag `v0.111.0` (release workflow green, both
+  images). It is the release commit itself: the CI guard `addon` (ADR
+  0039) lets `addon/config.yaml` change only with the version, so a key
+  like `backup:` ships in a release, never in a PR between releases.
+- **ADR 0046:** `backup: cold`. Found: a hot backup copies `/data` file
+  by file (securetar, `tarfile.add` copies the length at `lstat`) while
+  the server writes; a cut last audit line refuses the restored App's
+  start (measured: `line 908: last line is incomplete`). Measured on
+  0.110.0 by a hand-rewritten backup (`system.backup` in `addon.json`)
+  and on the release after the update: the App restarts for each backup.
+  Closes ADR 0013/0014's restart and restore points (three restarts in
+  1.6 s, no `ErrInUse`).
+- **Fixed:** a cut's refusal named its command twice (gate wrap removed,
+  `internal/gate/confine.go`).
+- **Decided by default:** cold, not `backup_pre`/`post`, not
+  `backup_exclude`, no tail repair at start (`notes/decisions.md`).
+- **Test instance left:** 0.111.0, rule set `read-everything`, no
+  measurement backup. The rewrite script was `rw.py` in the session's
+  scratchpad (Python `tarfile`, uncompressed backups, new 8-hex slug in
+  `backup.json`); upload `POST /api/hassio/backups/new/upload`, restore
+  `/backups/<slug>/restore/partial {"addons":[slug]}`.
+- **Lesson:** `TestTheWrittenCardWaitsOnceForHomeAssistant`
+  (`internal/gate`) fails on timing when all packages run beside each
+  other locally; green alone.
+- **Open:** whether `backup_create`'s answer is recorded before the
+  cold stop (ADR 0046 *Consequences*); the owner's remote connector; a
+  Core update's false-cut rate (ADR 0042); ADR 0017's YAML-mode answers;
+  ADR 0045: a converted unit, a Home Assistant without the recorder.
+
 ## 2026-12-21: 0.110.0 released and measured
 
 - **Released:** #386 + tag `v0.110.0` (release workflow green, both
