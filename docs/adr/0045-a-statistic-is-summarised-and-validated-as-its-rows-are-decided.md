@@ -186,7 +186,29 @@ through the page and the MCP endpoint:
 `read-everything`; the two statistics were cleared and the template
 sensor's entry deleted.
 
-Not measured: the refusal of a summary before an id's cut, which needs
-an entity removed and created again with statistics of both (unit and
-served tests only); a summary converted to another unit; a Home
-Assistant without the recorder.
+**On the release 0.110.0** (installed from the store over 0.109.0's
+data, rule set `read-everything`, 2026-12-21), the refusal before an
+id's cut: a template sensor `sensor.m110_probe` (state `5`) created
+through the config flow, three hourly rows of the recorder's source
+imported for it (04:00–06:00 UTC, max 6, mean 5, min 4, sums 1, 2.5 and
+4), its config entry deleted at 08:44:30 and a new one of the same name
+created at 08:44:40, which took the same id. Through the MCP endpoint,
+the local client:
+
+| When | Call | Answer |
+| --- | --- | --- |
+| before the removal (the control) | `statistics_summary` 04:00–07:00 | `change: 4, max: 6, mean: 5, min: 4`, as Core's own answer to the token |
+| after the new entry | the same call | refused: "the statistic of sensor.m110_probe is its entity's own only from 2026-12-21T08:44:43Z on; start_time must be that time or later"; Core still answers `change: 4, max: 6, mean: 5, min: 4` |
+| after the new entry | start 08:44:42Z | refused, the same time named |
+| after the new entry | start 08:44:43Z | answered, `change: null` (Core's own answer holds no row there either, so this row does not tell the cut's `null` from Core's) |
+
+The audit log records both refusals as errors with that text and the
+answers as `ok`. The text carries the command's name twice
+(`recorder/statistic_during_period: recorder/statistic_during_period:`):
+the confined connection names the command before the cut's error
+(`internal/gate/confine.go:206`) and the tool names it again
+(`internal/catalog/statistics_summary.go:203`). The entry and the
+statistic were deleted afterwards.
+
+Not measured: a summary converted to another unit; a Home Assistant
+without the recorder.

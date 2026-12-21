@@ -3,6 +3,30 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: 0.110.0 released and measured
+
+- **Released:** #386 + tag `v0.110.0` (release workflow green, both
+  images). Holds ADR 0044 and ADR 0045. Local gate: `cmd/ha-airlock`
+  chunked (port exhaustion), the rest of `make ci` whole.
+- **Measured** (ADR 0045 *Measured*, on the release): the refusal of a
+  summary before an id's cut, with a template sensor removed and created
+  again under the same id; the control before the removal answers as
+  Core does; the boundary second is named and let through.
+- **Found:** a cut's refusal carries the command's name twice
+  (`internal/gate/confine.go:206` and the tool's own wrap,
+  `internal/catalog/statistics_summary.go:203`; the other cut reads,
+  `history.go:608`, wrap the same way). Cosmetic, not fixed.
+- **Test instance left:** 0.110.0, rule set `read-everything`
+  (`d7dde984…`), no `m110` sensor or statistic. Driver `.measure/m06`;
+  the template flow is `tpl.sh` in the session's scratchpad (POST
+  `/api/config/config_entries/flow` with `handler: template`, step
+  `sensor`, then `name` and `state`).
+- **Open:** the doubled prefix; the owner's remote connector; a Core
+  update's false-cut rate (ADR 0042, at the next Core release); ADR
+  0013/0014's lock and start measurements and ADR 0017's YAML-mode
+  answers on the test instance; ADR 0045: a converted unit, a Home
+  Assistant without the recorder.
+
 ## 2026-12-21: ADR 0044 *Left open* closed, ADR 0045 built and measured
 
 - **Done:** #383 (the rule editor offers the sources of external
