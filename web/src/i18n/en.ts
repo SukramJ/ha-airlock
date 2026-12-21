@@ -643,6 +643,7 @@ export const en = {
   "label.event.change_undo_failed": "Undo failed",
   "label.event.provisioning": "Creation of own user",
   "label.event.outcome_unknown": "Outcome not known",
+  "label.event.data_restored": "Restored from a backup",
   "label.announced.tool_call": "Tool call announced",
   "label.announced.change_undone": "Undo announced",
   "label.announced.change_forgotten": "Forgetting announced",

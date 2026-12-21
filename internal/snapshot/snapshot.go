@@ -1,0 +1,464 @@
+// SPDX-License-Identifier: Apache-2.0
+// Copyright (C) 2026 SukramJ.
+
+// Package snapshot gives a backup of the running App one instant of its
+// data directory (ADR 0047). The Supervisor archives the directory file by
+// file while the server writes it; the hook it runs before the copy
+// writes, beside the live files, a copy of every store and the boundary of
+// the audit log at one instant, and the server, when it opens a directory
+// that came from a restore, puts that instant back.
+//
+// A directory the server opened holds the marker file, which the App's
+// backup_exclude leaves out of every archive: a directory without it came
+// from a restore, or was never opened. The live files themselves stay in
+// the archive, so a backup of a stopped App, which runs no hook
+// (supervisor/apps/app.py:1786-1787 @e56442f), holds them at rest.
+//
+// Take runs in a second process beside the server and takes no lock: it
+// only reads the live files and writes below Dir, which nothing else
+// writes while the server runs. Restore runs in the server, under the
+// audit log's lock, before the log is verified.
+package snapshot
+
+import (
+	"bytes"
+	"crypto/sha256"
+	"encoding/hex"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"maps"
+	"os"
+	"path/filepath"
+	"slices"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/datafile"
+)
+
+const (
+	// Dir is the snapshot's directory in the data directory.
+	Dir = "backup-snapshot"
+	// Marker is the file the server writes once it has opened the data
+	// directory; the App's backup_exclude names it, and only it.
+	Marker = "not-in-a-backup"
+	// LogName is the audit log's file in the data directory.
+	LogName = "audit.jsonl"
+	// options is the Supervisor's file, which it writes at every start
+	// (supervisor/apps/app.py:1653 @e56442f): the snapshot leaves it alone.
+	options      = "options.json"
+	manifestName = "manifest.json"
+	// asidePrefix names the directory a restore sets aside what was
+	// written after the snapshot's instant in, followed by the boundary's
+	// record count.
+	asidePrefix = "set-aside-after-"
+	tempPattern = ".snapshot-*"
+	// format is the manifest's format.
+	format = 1
+	// attempts bounds the reads of one instant: a store replaced between
+	// the first read and the second starts it again.
+	attempts = 5
+)
+
+// ErrNotOpened is Take on a data directory without the marker: the server
+// has not opened it since it was restored, so its files are not an
+// instant the server stands behind.
+var ErrNotOpened = errors.New("the server has not opened the data directory since it was restored")
+
+// ErrBusy is Take when every attempt saw a store replaced between its
+// reads.
+var ErrBusy = errors.New("the stores changed during every attempt")
+
+// ErrMismatch is Restore on a snapshot that does not belong to the data
+// directory: a file that is not what the manifest says, or an audit log
+// that does not hold the boundary. The start is refused; nothing is
+// changed.
+var ErrMismatch = errors.New("the backup's snapshot does not match the data directory")
+
+// Boundary is the audit log at the snapshot's instant: its length up to
+// the last whole line, the records in it and the hash of the last one.
+type Boundary struct {
+	Bytes   int64  `json:"bytes"`
+	Records uint64 `json:"records"`
+	Head    string `json:"head"`
+}
+
+// File is one store in the snapshot.
+type File struct {
+	Name   string `json:"name"`
+	Size   int64  `json:"size"`
+	SHA256 string `json:"sha256"`
+}
+
+// Manifest is the snapshot's description, written last: a snapshot
+// without one is not one.
+type Manifest struct {
+	Format int       `json:"format"`
+	Taken  time.Time `json:"taken"`
+	Log    Boundary  `json:"log"`
+	Files  []File    `json:"files"`
+}
+
+// Restored is what Restore did.
+type Restored struct {
+	// Adopted is true when the directory came from a restore with a
+	// snapshot and the snapshot's instant was put back.
+	Adopted bool
+	// Log is the boundary the audit log was cut back to.
+	Log Boundary
+	// Aside is the directory, relative to the data directory, that holds
+	// what was written after the instant; empty when nothing was.
+	Aside string
+	// TailBytes is how many bytes of the audit log were set aside.
+	TailBytes int64
+	// Moved are the stores written after the instant, set aside.
+	Moved []string
+}
+
+// stores reads every file of the data directory the snapshot holds: each
+// regular file at its top that is not the audit log, the marker, the
+// Supervisor's options or a temp file. Directories, the snapshot's own
+// and the set-aside ones, are not entered.
+func stores(dataDir string) (map[string][]byte, error) {
+	entries, err := os.ReadDir(dataDir)
+	if err != nil {
+		return nil, fmt.Errorf("list the data directory: %w", err)
+	}
+	out := map[string][]byte{}
+	for _, e := range entries {
+		if !held(e) {
+			continue
+		}
+		data, err := os.ReadFile(filepath.Join(dataDir, e.Name())) //nolint:gosec // a name the data directory listed
+		if errors.Is(err, os.ErrNotExist) {
+			// Removed since the listing; the second read sees it gone.
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("read %s: %w", e.Name(), err)
+		}
+		out[e.Name()] = data
+	}
+	return out, nil
+}
+
+// held says whether the snapshot holds a directory entry.
+func held(e os.DirEntry) bool {
+	name := e.Name()
+	return e.Type().IsRegular() && !strings.HasPrefix(name, ".") &&
+		name != LogName && name != Marker && name != options
+}
+
+// boundary reads the audit log up to its last whole line and verifies
+// that prefix. A line in flight, written in part, is left out: the
+// instant is before its append.
+func boundary(dataDir string) (Boundary, error) {
+	data, err := os.ReadFile(filepath.Join(dataDir, LogName)) //nolint:gosec // the data directory's own log
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
+		return Boundary{}, fmt.Errorf("read the audit log: %w", err)
+	}
+	prefix := data[:bytes.LastIndexByte(data, '\n')+1]
+	summary, err := audit.Verify(bytes.NewReader(prefix))
+	if err != nil {
+		return Boundary{}, fmt.Errorf("verify the audit log: %w", err)
+	}
+	return Boundary{Bytes: int64(len(prefix)), Records: summary.Records, Head: summary.Head}, nil
+}
+
+// Take writes the snapshot of the data directory at one instant: the
+// stores are read, then the audit log's boundary, then the stores again,
+// and only two reads that agree are written; the instant is the
+// boundary's. The manifest is removed first and written last, so a Take
+// cut short leaves no snapshot. It refuses a directory without the
+// marker (ErrNotOpened).
+func Take(dataDir string, now func() time.Time) (Manifest, error) {
+	return take(dataDir, now, func() {})
+}
+
+// take is Take with between run after the boundary is read and before the
+// stores are read again: a test replaces a store there.
+func take(dataDir string, now func() time.Time, between func()) (Manifest, error) {
+	if _, err := os.Stat(filepath.Join(dataDir, Marker)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Manifest{}, ErrNotOpened
+		}
+		return Manifest{}, fmt.Errorf("read the marker: %w", err)
+	}
+	for range attempts {
+		before, err := stores(dataDir)
+		if err != nil {
+			return Manifest{}, err
+		}
+		log, err := boundary(dataDir)
+		if err != nil {
+			return Manifest{}, err
+		}
+		between()
+		after, err := stores(dataDir)
+		if err != nil {
+			return Manifest{}, err
+		}
+		if !maps.EqualFunc(before, after, bytes.Equal) {
+			continue
+		}
+		return write(dataDir, Manifest{Format: format, Taken: now().UTC(), Log: log}, before)
+	}
+	return Manifest{}, ErrBusy
+}
+
+// write puts the stores and then the manifest into the snapshot's
+// directory, and removes what an earlier snapshot left there.
+func write(dataDir string, m Manifest, files map[string][]byte) (Manifest, error) {
+	dir := filepath.Join(dataDir, Dir)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return Manifest{}, fmt.Errorf("make the snapshot's directory: %w", err)
+	}
+	manifestPath := filepath.Join(dir, manifestName)
+	if err := datafile.Remove(manifestPath); err != nil {
+		return Manifest{}, fmt.Errorf("remove the earlier manifest: %w", err)
+	}
+	if err := datafile.Sweep(manifestPath, tempPattern); err != nil {
+		return Manifest{}, fmt.Errorf("sweep the snapshot's directory: %w", err)
+	}
+	old, err := os.ReadDir(dir)
+	if err != nil {
+		return Manifest{}, fmt.Errorf("list the snapshot's directory: %w", err)
+	}
+	for _, e := range old {
+		if _, kept := files[e.Name()]; !kept {
+			if err := os.RemoveAll(filepath.Join(dir, e.Name())); err != nil {
+				return Manifest{}, fmt.Errorf("remove %s from the earlier snapshot: %w", e.Name(), err)
+			}
+		}
+	}
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		data := files[name]
+		if err := datafile.Write(filepath.Join(dir, name), tempPattern, data); err != nil {
+			return Manifest{}, fmt.Errorf("write %s: %w", name, err)
+		}
+		m.Files = append(m.Files, File{Name: name, Size: int64(len(data)), SHA256: hashOf(data)})
+	}
+	body, err := json.Marshal(m)
+	if err != nil {
+		return Manifest{}, fmt.Errorf("encode the manifest: %w", err)
+	}
+	if err := datafile.Write(manifestPath, tempPattern, body); err != nil {
+		return Manifest{}, fmt.Errorf("write the manifest: %w", err)
+	}
+	return m, nil
+}
+
+// Remove removes the snapshot, its manifest first, so that a removal cut
+// short leaves no snapshot. An absent snapshot is no error.
+func Remove(dataDir string) error {
+	dir := filepath.Join(dataDir, Dir)
+	if err := datafile.Remove(filepath.Join(dir, manifestName)); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil
+		}
+		return fmt.Errorf("remove the manifest: %w", err)
+	}
+	if err := os.RemoveAll(dir); err != nil {
+		return fmt.Errorf("remove the snapshot: %w", err)
+	}
+	return nil
+}
+
+// Mark writes the marker: the server has opened the data directory.
+func Mark(dataDir string) error {
+	path := filepath.Join(dataDir, Marker)
+	if _, err := os.Stat(path); err == nil {
+		return nil
+	}
+	if err := datafile.Write(path, ".marker-*", []byte("written by ha-airlock; left out of every backup (ADR 0047)\n")); err != nil {
+		return fmt.Errorf("write the marker: %w", err)
+	}
+	return nil
+}
+
+// manifest reads the snapshot's manifest; found is false without one.
+func manifest(dataDir string) (Manifest, bool, error) {
+	body, err := os.ReadFile(filepath.Join(dataDir, Dir, manifestName)) //nolint:gosec // the data directory's own snapshot
+	if errors.Is(err, os.ErrNotExist) {
+		return Manifest{}, false, nil
+	}
+	if err != nil {
+		return Manifest{}, false, fmt.Errorf("read the manifest: %w", err)
+	}
+	var m Manifest
+	if err := json.Unmarshal(body, &m); err != nil {
+		return Manifest{}, false, fmt.Errorf("%w: the manifest does not decode: %w", ErrMismatch, err)
+	}
+	if m.Format != format {
+		return Manifest{}, false, fmt.Errorf("%w: the manifest's format is %d, this server reads %d", ErrMismatch, m.Format, format)
+	}
+	return m, true, nil
+}
+
+// Restore puts the snapshot's instant back when the data directory came
+// from a restore: the marker is absent and a manifest is present. log is
+// the audit log, opened and locked by the caller, read from its start.
+// Everything after the instant is set aside, never removed: the audit
+// log's bytes past the boundary, and every store the snapshot does not
+// hold; the snapshot's stores replace the live ones. With the marker
+// present, or without a manifest, nothing is changed.
+//
+// Every step can run again: a start cut short in the middle of Restore
+// finds the marker still absent and the manifest still present, and ends
+// what it began. The caller appends the record of the restore and then
+// writes the marker, and removes the snapshot after it.
+func Restore(dataDir string, log *os.File) (Restored, error) {
+	if _, err := os.Stat(filepath.Join(dataDir, Marker)); err == nil {
+		return Restored{}, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return Restored{}, fmt.Errorf("read the marker: %w", err)
+	}
+	m, found, err := manifest(dataDir)
+	if err != nil || !found {
+		return Restored{}, err
+	}
+	files, err := snapshotFiles(dataDir, m)
+	if err != nil {
+		return Restored{}, err
+	}
+	content, err := io.ReadAll(log)
+	if err != nil {
+		return Restored{}, fmt.Errorf("read the audit log: %w", err)
+	}
+	if err := holds(content, m.Log); err != nil {
+		return Restored{}, err
+	}
+	r := Restored{Adopted: true, Log: m.Log}
+	aside := asidePrefix + strconv.FormatUint(m.Log.Records, 10)
+	asideDir := filepath.Join(dataDir, aside)
+	tail := content[m.Log.Bytes:]
+	live, err := stores(dataDir)
+	if err != nil {
+		return Restored{}, err
+	}
+	var moved []string
+	for _, name := range slices.Sorted(maps.Keys(live)) {
+		if _, kept := files[name]; !kept {
+			moved = append(moved, name)
+		}
+	}
+	if len(tail) > 0 || len(moved) > 0 {
+		if err := os.MkdirAll(asideDir, 0o700); err != nil {
+			return Restored{}, fmt.Errorf("make %s: %w", aside, err)
+		}
+		r.Aside = aside
+	}
+	// A tail written by an earlier attempt that was then cut back is not
+	// overwritten by the empty one this attempt finds.
+	if len(tail) > 0 {
+		if err := datafile.Write(filepath.Join(asideDir, LogName), tempPattern, tail); err != nil {
+			return Restored{}, fmt.Errorf("set the audit log's tail aside: %w", err)
+		}
+		r.TailBytes = int64(len(tail))
+	}
+	for _, name := range moved {
+		if err := os.Rename(filepath.Join(dataDir, name), filepath.Join(asideDir, name)); err != nil {
+			return Restored{}, fmt.Errorf("set %s aside: %w", name, err)
+		}
+	}
+	if len(moved) > 0 {
+		if err := datafile.SyncDir(asideDir); err != nil {
+			return Restored{}, fmt.Errorf("sync %s: %w", aside, err)
+		}
+		if err := datafile.SyncDir(dataDir); err != nil {
+			return Restored{}, fmt.Errorf("sync the data directory: %w", err)
+		}
+	}
+	r.Moved = moved
+	for _, name := range slices.Sorted(maps.Keys(files)) {
+		if err := datafile.Write(filepath.Join(dataDir, name), tempPattern, files[name]); err != nil {
+			return Restored{}, fmt.Errorf("put %s back: %w", name, err)
+		}
+	}
+	if err := log.Truncate(m.Log.Bytes); err != nil {
+		return Restored{}, fmt.Errorf("cut the audit log back to the snapshot: %w", err)
+	}
+	if err := log.Sync(); err != nil {
+		return Restored{}, fmt.Errorf("sync the audit log: %w", err)
+	}
+	if _, err := log.Seek(0, io.SeekStart); err != nil {
+		return Restored{}, fmt.Errorf("rewind the audit log: %w", err)
+	}
+	return r, nil
+}
+
+// snapshotFiles reads the snapshot's stores and checks each against the
+// manifest; a file missing, added or changed refuses the restore.
+func snapshotFiles(dataDir string, m Manifest) (map[string][]byte, error) {
+	dir := filepath.Join(dataDir, Dir)
+	files := make(map[string][]byte, len(m.Files))
+	for _, f := range m.Files {
+		if f.Name != filepath.Base(f.Name) || strings.HasPrefix(f.Name, ".") || f.Name == LogName || f.Name == Marker || f.Name == options {
+			return nil, fmt.Errorf("%w: the manifest names %q", ErrMismatch, f.Name)
+		}
+		data, err := os.ReadFile(filepath.Join(dir, f.Name)) //nolint:gosec // a name checked to be a plain one
+		if err != nil {
+			return nil, fmt.Errorf("%w: read %s: %w", ErrMismatch, f.Name, err)
+		}
+		if int64(len(data)) != f.Size || hashOf(data) != f.SHA256 {
+			return nil, fmt.Errorf("%w: %s is not the file the manifest names", ErrMismatch, f.Name)
+		}
+		files[f.Name] = data
+	}
+	return files, nil
+}
+
+// holds checks that the audit log's content begins with the boundary: as
+// long, its lines up to there verify, as many as the manifest says, the
+// last with the manifest's hash.
+func holds(content []byte, b Boundary) error {
+	if b.Bytes < 0 || int64(len(content)) < b.Bytes {
+		return fmt.Errorf("%w: the audit log holds %d bytes, the snapshot's boundary is at %d", ErrMismatch, len(content), b.Bytes)
+	}
+	summary, err := audit.Verify(bytes.NewReader(content[:b.Bytes]))
+	if err != nil {
+		return fmt.Errorf("%w: the audit log up to the boundary: %w", ErrMismatch, err)
+	}
+	if summary.Records != b.Records || summary.Head != b.Head {
+		return fmt.Errorf("%w: the audit log up to the boundary holds %d records with head %s, the snapshot names %d with head %s",
+			ErrMismatch, summary.Records, summary.Head, b.Records, b.Head)
+	}
+	return nil
+}
+
+func hashOf(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// Event is the audit record's event of a restore whose snapshot was put
+// back.
+const Event = "data_restored"
+
+// Result says what a restore did, for its audit record: the boundary and
+// what was set aside, never a file's content.
+func (r Restored) Result() string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "restored from a backup: the data directory is put back to its snapshot at record %d", r.Log.Records)
+	if r.Aside == "" {
+		b.WriteString("; nothing was written after it")
+		return b.String()
+	}
+	fmt.Fprintf(&b, "; set aside in %s: ", r.Aside)
+	var parts []string
+	if r.TailBytes > 0 {
+		parts = append(parts, fmt.Sprintf("%d bytes of the audit log written after it", r.TailBytes))
+	}
+	if len(r.Moved) > 0 {
+		parts = append(parts, "the files written after it ("+strings.Join(r.Moved, ", ")+")")
+	}
+	if len(parts) == 0 {
+		parts = append(parts, "what an earlier start set aside")
+	}
+	b.WriteString(strings.Join(parts, " and "))
+	return b.String()
+}

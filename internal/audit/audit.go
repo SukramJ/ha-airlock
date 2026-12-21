@@ -243,6 +243,9 @@ type Log struct {
 	// found them; CloseLeftOpen closes them. That process has ended: it
 	// held the lock Open took.
 	left []Record
+	// restore, if set, is handed the file once it is locked and before it
+	// is verified (WithRestore).
+	restore func(*os.File) error
 }
 
 // appendFile is what a Log needs of its file. It is *os.File; tests put a
@@ -263,6 +266,15 @@ func WithLogger(logger *slog.Logger) Option {
 	return func(l *Log) { l.logger = logger }
 }
 
+// WithRestore has Open hand the file, locked and read from its start, to
+// restore before it verifies it: the data directory's restore from a
+// backup's snapshot, which may cut the log back to the snapshot's
+// boundary (ADR 0047). It runs under the lock, so no second process
+// reads or writes the directory meanwhile; an error refuses the open.
+func WithRestore(restore func(file *os.File) error) Option {
+	return func(l *Log) { l.restore = restore }
+}
+
 // Open opens the log at path for appending, creating it if it does not
 // exist, takes the exclusive lock on it and verifies it. A log another
 // process holds is not opened (ErrInUse), nor is one that cannot be locked:
@@ -277,6 +289,16 @@ func Open(path string, options ...Option) (*Log, error) {
 	file, err := l.openLocked()
 	if err != nil {
 		return nil, err
+	}
+	if l.restore != nil {
+		if err := l.restore(file); err != nil {
+			_ = file.Close()
+			return nil, fmt.Errorf("restore the data directory: %w", err)
+		}
+		if _, err := file.Seek(0, io.SeekStart); err != nil {
+			_ = file.Close()
+			return nil, fmt.Errorf("rewind audit log: %w", err)
+		}
 	}
 	// The file verified is the file locked is the file written: one
 	// descriptor, read from the start, appended at the end.

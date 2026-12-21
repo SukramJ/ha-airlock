@@ -6,6 +6,20 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **A backup snapshot of the data folder** (ADR 0047): the command
+  `ha-airlock backup snapshot [--remove]`, which the App runs as its
+  backup hooks from the release that sets them, writes the stores and the
+  audit log's boundary at one instant into `backup-snapshot/`. A server
+  that opens a data folder restored from such a backup puts that instant
+  back: what was written after it, a line the copy cut in the middle
+  among it, is set aside in `set-aside-after-<n>/`, never deleted, and
+  recorded as `data_restored`. The server writes the file
+  `not-in-a-backup` into its data folder, and removes a snapshot left
+  behind when it stops. Until the release that sets the hooks, backups
+  stay cold (ADR 0046).
+
 ## [0.111.0] - 2026-12-21
 
 ### Changed
