@@ -150,3 +150,43 @@ period cannot be taken apart after Core built it.
   the recorder; the catalogue's `TestMain` and
   `TestServedToolsSendHomeAssistantOnlyWhatTheyDeclare` hold the new
   commands to their declarations.
+
+## Measured
+
+On the test instance (Core 2026.12.3), 2026-12-21, with the
+administrator's token: an external series `m45a:energy` (source `m45a`,
+three hourly rows, sums 1, 2.5 and 4) imported through
+`recorder/import_statistics`, and a template sensor `sensor.m45_probe`
+(state `5`, no state class) created through the config flow, with one
+hourly row of the recorder's own source imported for it, so that Core's
+validation reports `state_class_removed` for it. Core's validation also
+reports `no_state` for 25 statistics, none of them in the entity
+registry.
+
+**Before, on 0.109.0** (the control): `names?kind=integrations&ids=m45a`
+answers `known: false`; `statistics_validate` and
+`external_statistics_summary` are "no such tool".
+
+**On the build `0.0.0-m.c562750b5f8b`** (by `tools/measure put` on the
+installed App's data, ADR 0043; the rule set's hash `d7dde984…` kept),
+through the page and the MCP endpoint:
+
+| Rules in force | Client | Call | Answer |
+| --- | --- | --- | --- |
+| `read-everything` | page | `names?kind=integrations&ids=m45a` | `count: 0, series: 1, known: true` |
+| `read-everything` | local | `statistics_validate` | `sensor.m45_probe` with `state_class_removed`, none of the 25 unregistered |
+| `read-everything` | local | `external_statistics_summary` 02:00–05:00 | `change: 4`, the rest null, as Core's own answer to the token |
+| `read-everything` | local | `statistics_summary` of `sensor.m45_probe` | `max`, `mean`, `min` 5, `change` null, as Core's own answer |
+| `read-everything` | local | `external_statistics_summary` of `m45a:gone` | refused: "Home Assistant holds no external statistic m45a:gone" |
+| `read-everything` | local | `statistics_summary` of `m45a:energy` | refused, naming `external_statistics_summary` |
+| and a deny over `sensor.m45_probe`, one over `integrations: [m45a]` (`df080d17…`) | local | the validation, both summaries | an empty list; both refused by the rules |
+| `read-everything` | remote | the validation, both summaries | refused by the rules |
+
+`back` and `clean` returned the instance to 0.109.0 with
+`read-everything`; the two statistics were cleared and the template
+sensor's entry deleted.
+
+Not measured: the refusal of a summary before an id's cut, which needs
+an entity removed and created again with statistics of both (unit and
+served tests only); a summary converted to another unit; a Home
+Assistant without the recorder.
