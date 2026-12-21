@@ -203,7 +203,10 @@ with its bite proof.
   Apps. So the owner opens the App list and the App logs apart, by the
   class (`notes/decisions.md`, 2026-12-10; `notes/r0-diagnose-plan.md`
   §5c).
-- External statistics (`domain:name`) are not read (decision 5); how a
+- *Closed by [ADR 0044](0044-an-external-statistic-is-decided-by-its-source.md):*
+  a rule selects an external statistic by *everything* or by
+  `integrations` over its source, and two tools read them. Was:
+  external statistics (`domain:name`) are not read (decision 5); how a
   rule could select one is left open.
 
 ## Unverified

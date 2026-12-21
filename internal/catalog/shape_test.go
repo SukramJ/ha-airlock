@@ -64,7 +64,7 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 			}[tool.Subjects.Of]
 			// The recorder names an entity's statistics by its entity id,
 			// under its own key.
-			if tool.Name == "statistics_list" {
+			if tool.Name == "statistics_list" || tool.Subjects.Of == rules.TargetStatistic {
 				id = "statistic_id"
 			}
 			if r.ID != id {
@@ -108,9 +108,9 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 	// entities_list, states_get, eight helper lists, the area, label and
 	// floor lists, the logbook, scene_list, scene_get, script_list and
 	// automation_list, dashboard_list, and app_list, update_list and
-	// update_release_notes, and statistics_list.
-	if listed != 23 {
-		t.Errorf("%d tools declare a result shape, want 23", listed)
+	// update_release_notes, statistics_list and external_statistics_list.
+	if listed != 24 {
+		t.Errorf("%d tools declare a result shape, want 24", listed)
 	}
 }
 
@@ -166,7 +166,10 @@ func (h listedHome) Call(_ context.Context, command string, _, out any) error {
 			{"url_path": "yaml-b", "mode": "yaml", "title": "B", "show_in_sidebar": true, "require_admin": false},
 		}
 	case "recorder/list_statistic_ids":
-		answer = []map[string]any{{"statistic_id": "sensor.energy", "has_mean": false, "has_sum": true, "mean_type": 0, "source": "recorder"}}
+		answer = []map[string]any{
+			{"statistic_id": "sensor.energy", "has_mean": false, "has_sum": true, "mean_type": 0, "source": "recorder"},
+			{"statistic_id": "tibber:energy_home", "has_mean": false, "has_sum": true, "mean_type": 0, "source": "tibber"},
+		}
 	case "config/floor_registry/list":
 		answer = []map[string]any{{"floor_id": "ground", "name": "Ground", "aliases": []string{}}}
 	default:

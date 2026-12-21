@@ -278,8 +278,22 @@ under [What no rule opens](#what-no-rule-opens).
   none. A change of a dashboard is decided by `configure:dashboard` over
   *everything*, and every entity the dashboard shows or toggles by your
   rules (`docs/changing-configuration.md`, *Dashboards*).
+- An external statistic, a series an integration imported that belongs
+  to no entity (an id such as `tibber:energy_consumption_home`), is
+  selected by a rule over *everything* or over `integrations` naming its
+  source, the part of the id before the colon (ADR 0044). No other list
+  reaches it: Home Assistant records no entity, device, area or label for
+  it. So a rule over an integration decides its entities and the series
+  it imported alike, and a `deny` over the integration closes both. Its
+  source is what the integration declares, unchecked by Home Assistant;
+  only an administrator or code inside Home Assistant can write one. An
+  id can hold what the integration put in it, for example an account or
+  meter number (`opower`, `elvia`, `suez_water`): a rule that opens the
+  series to a client opens its id too. `external_statistics_list` and
+  `external_statistics_read` serve them; a client of the remote profile
+  reads one where a rule naming it selects it, as it reads an entity's.
 - A list (`entities_list`, `states_get`, the helper lists, `area_list`,
-  `floor_list`, `label_list`, `statistics_list`) is refused when no enabled rule that
+  `floor_list`, `label_list`, `statistics_list`, `external_statistics_list`) is refused when no enabled rule that
   applies to the client allows `read`, whatever its subject; with such a
   rule it runs. A refused list therefore means "no rule allows reading",
   and an empty list means "everything is denied, or nothing is there". It
@@ -415,7 +429,8 @@ under [What no rule opens](#what-no-rule-opens).
   removed, and with its entry gone no rule over its labels, device or
   area would still match it. Where the rules refuse anyway, the refusal
   is theirs. `statistics_list` leaves such statistics out, and external
-  statistics (an id such as `domain:name`), which no rule can select.
+  statistics (an id such as `domain:name`), which
+  `external_statistics_list` lists.
   An entity that is registered now is read from the last time
   ha-airlock saw the entity holding its id change (ADR 0036): removed
   (as Home Assistant's event says, or as a read of the registry finds

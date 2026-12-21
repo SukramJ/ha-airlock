@@ -6,6 +6,28 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **External statistics are read where a rule selects them** (ADR 0044).
+  The series an integration imports into Home Assistant without an
+  entity (an id such as `tibber:energy_consumption_home`, a utility's
+  consumption or an energy price) are served by two new tools,
+  `external_statistics_list` and `external_statistics_read`. A rule
+  selects one by *everything* or by `integrations` naming its source,
+  the part of the id before the colon; no other selector reaches it. A
+  series whose stored source is not its id's prefix is left out, and an
+  id Home Assistant holds nothing of is refused. A client of the remote
+  profile reads one where a rule naming it selects it.
+
+### Changed
+
+- **A rule over an integration now also decides the external statistics
+  it imported** (ADR 0044): a rule that allows reading `integrations:
+  [tibber]` opens Tibber's imported series too, and a `deny` over it
+  closes them. A rule over *everything* opens every external statistic;
+  so does a rule over *everything* that names a client of the remote
+  profile.
+
 ## [0.109.0] - 2026-12-20
 
 ### Changed

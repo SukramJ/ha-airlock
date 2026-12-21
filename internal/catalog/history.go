@@ -14,6 +14,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -497,6 +498,15 @@ type statistics struct {
 }
 
 func parseStatistics(args json.RawMessage, now time.Time) (statistics, error) {
+	return parseStatisticsOf(args, now, false)
+}
+
+// parseStatisticsOf checks a read of entities' statistics, or of external
+// statistics where external is set: their ids are <source>:<name>, and
+// rows of 5 minutes are not asked for, since Core imports an external
+// statistic by the hour (components/recorder/statistics.py:2849-2853
+// @357c709e39a).
+func parseStatisticsOf(args json.RawMessage, now time.Time, external bool) (statistics, error) {
 	in := struct {
 		StatisticIDs []string `json:"statistic_ids"`
 		Period       string   `json:"period"`
@@ -507,6 +517,12 @@ func parseStatistics(args json.RawMessage, now time.Time) (statistics, error) {
 		return statistics{}, err
 	}
 	if err := recordedIDs("statistic_ids", in.StatisticIDs, func(id string) error {
+		if external {
+			if !resolve.ValidStatisticID(id) {
+				return errors.New("statistic_ids must be ids of external statistics such as tibber:energy_consumption_home")
+			}
+			return nil
+		}
 		if strings.Contains(id, ":") {
 			return fmt.Errorf("statistic_ids: %s is an external statistic, which is not read", id)
 		}
@@ -518,6 +534,9 @@ func parseStatistics(args json.RawMessage, now time.Time) (statistics, error) {
 		return statistics{}, err
 	}
 	window, text, ok := statisticsWindow(in.Period)
+	if external && (in.Period == "5minute" || !ok) {
+		return statistics{}, errors.New("period must be hour, day, week or month: an external statistic is kept by the hour")
+	}
 	if !ok {
 		return statistics{}, errors.New("period must be 5minute, hour, day, week or month")
 	}
@@ -579,6 +598,12 @@ func runStatisticsRead(ctx context.Context, core Core, args json.RawMessage) (js
 	if err != nil {
 		return nil, err
 	}
+	return readStatistics(ctx, core, s)
+}
+
+// readStatistics reads the rows of a checked call and returns them, the
+// newest kept where there are more than the bound.
+func readStatistics(ctx context.Context, core Core, s statistics) (json.RawMessage, error) {
 	var answer map[string][]statisticsRow
 	if err := core.Call(ctx, "recorder/statistics_during_period", s.params, &answer); err != nil {
 		return nil, fmt.Errorf("recorder/statistics_during_period: %w", err)

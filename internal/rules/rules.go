@@ -372,6 +372,12 @@ const (
 	// TargetApp is an App of the Supervisor, by its slug. No selector list
 	// reaches it: only a rule over all matches (ADR 0019, decision 5).
 	TargetApp
+	// TargetStatistic is an external statistic of the recorder, by its id
+	// <source>:<name> (ADR 0044). Core records nothing beside it that a
+	// selector reads, no entity, device, area or label
+	// (components/recorder/db_schema.py:758-775 @357c709e39a): a rule over
+	// all matches it, and a rule over the integration that is its source.
+	TargetStatistic
 )
 
 // Target is one subject of a call, resolved from the registries. The
@@ -380,7 +386,7 @@ const (
 type Target struct {
 	Kind TargetKind
 	// ID is the entity id, the id of the area, floor or label, or a
-	// dashboard's url_path, or an App's slug.
+	// dashboard's url_path, an App's slug, or an external statistic's id.
 	// Empty for TargetNone.
 	ID string
 	// InRegistry says whether an entity has an entry in the entity
@@ -405,7 +411,8 @@ type Target struct {
 	// DeviceClass is the entity's device class, else its original device
 	// class; for an entity without a registry entry, its state attribute.
 	DeviceClass string
-	// Integration is the entity's platform.
+	// Integration is the entity's platform; for TargetStatistic, the
+	// statistic's source.
 	Integration string
 	// EntityCategory is the entity's category, empty for none.
 	EntityCategory string
@@ -476,6 +483,10 @@ func listMatches(name string, ids []string, t Target) bool {
 		// No list reaches a dashboard or an App; only a rule over all
 		// does.
 		return false
+	case TargetStatistic:
+		// The source is the one thing Core records of where the series
+		// came from; an integration's rule decides what it brought in.
+		return name == "integrations" && t.Integration != "" && slices.Contains(ids, t.Integration)
 	}
 	return false
 }
