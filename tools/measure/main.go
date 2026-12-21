@@ -272,19 +272,30 @@ func put(ctx context.Context, v string, fresh, withImage bool) error {
 		return fmt.Errorf("restore: %w", restoreErr)
 	}
 	if fresh {
-		// A fresh run beside the installed user stops by ADR 0041; that is
-		// a result, read from the App's log, not a failure of the tool.
-		info, err := settled(ctx)
-		if err != nil {
-			return err
-		}
-		fmt.Printf("supervisor: version %s, state %s\n", info.Version, info.State)
-		if info.State == "started" {
-			return expect(ctx, v)
-		}
-		return nil
+		return expectFresh(ctx, v)
 	}
 	return expect(ctx, v)
+}
+
+// expectFresh reads a fresh run. Beside the installed user it stops by
+// ADR 0041: that is a result, read from the App's log, not a failure of
+// the tool.
+func expectFresh(ctx context.Context, v string) error {
+	info, page, err := read(ctx)
+	if err != nil {
+		return err
+	}
+	if info.Version != v {
+		return fmt.Errorf("want %s, the Supervisor holds %s", v, info.Version)
+	}
+	if page.Version == "" {
+		fmt.Println("the binary does not answer: read the App's log (beside the installed user, ADR 0041 stops it)")
+		return nil
+	}
+	if page.Version != v {
+		return fmt.Errorf("want %s, the binary reports %s", v, page.Version)
+	}
+	return nil
 }
 
 // sameAppFolder refuses a build whose addon/config.yaml or apparmor.txt

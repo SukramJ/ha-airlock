@@ -418,3 +418,21 @@ The results are in ADR 0043 *Measured*. What differed from the design:
   - an uploaded backup with a new slug restores;
   - Core's part of B0 brings the user `ha-airlock` back.
 
+## Fable's read of the tool's PR, and what changed
+
+- **Citations:** all in the ADR hold. In the code, `release.yml:100-108`
+  becomes `:108-115`.
+- **High:** a failed restore was printed, and `status` returned nil. Now
+  `put` and `back` fail unless the Supervisor and the binary read the
+  expected version, and `control` fails if the App started.
+- **Medium:**
+  - `backup` overwrote B0. It now refuses while a B0 is recorded, or while
+    a measured build is installed.
+  - `back -core` started the App once Core answered. It now also waits
+    for the Supervisor's backup jobs (`supervisor/backups/manager.py:751-779`).
+- **Low:** the ADR's unbacked statements are removed or cited ("sorts
+  below every release" dropped; the images left on the host "not read";
+  the store's update is `version_latest`, measured; the profile is the
+  backup's, `apps/app.py:2072-2078`).
+- **Measured again:** see ADR 0043 *Measured*.
+

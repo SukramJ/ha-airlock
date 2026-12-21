@@ -132,6 +132,14 @@ Core 2026.12.3), 2026-12-21, installed 0.109.0, build
   the Supervisor starts at the same time stops because it finds no Core.
   `back -core` therefore waits for Core and starts the App again, which
   then starts with B0's credential (`created=false`).
+- **Again, after Fable's read** (build `0.0.0-m.eff247a54383`): the tool
+  now fails unless both versions read back as expected, and it does:
+  - `put` exits 0;
+  - `control` exits 0 because the control holds;
+  - a second `backup` is refused while B0 is recorded;
+  - `back -core` waits for Core and for the restore job, starts the App,
+    and ends on `0.109.0` with the user `27a6ad1a…` (`created=false`) in
+    one step.
 - **Not measured:**
   - whether the measured image is removed from the host after `back`
     (no way to list the host's images was read);
