@@ -101,8 +101,8 @@ need not agree.
   the call is closed as `outcome_unknown` at the next start (ADR 0016).
 - The key comes with the App's configuration from the repository, which
   changes only in a release commit (ADR 0039): it is released with
-  0.111.0. Whether an installed App takes it at the update to that
-  release was not read; it is measured there.
+  0.111.0. An installed App takes it at the update to that release
+  (measured, *On the release*; the Supervisor's lines not read).
 
 ## Better than others, better than before, the right cut
 
@@ -154,13 +154,20 @@ On the test instance (Supervisor 2026.12.4, Home Assistant OS
   next start logged at 09:16:42.330 UTC. Restored as taken again, a
   backup left the App running.
 
+### On the release
+
+ha-airlock 0.111.0, installed on the test instance by the Supervisor's
+update from 0.110.0 after a store reload, on 2026-12-21: a partial
+backup of the App asked at 09:55:58.446 UTC, the App's next start logged
+at 09:55:58.935 UTC; the archive's log read whole by `ha-airlock audit
+verify` (`ok: 908 records`). The update installs the key; before it,
+on 0.110.0, a backup left the App running (above).
+
 ## Unverified
 
 - That Docker kills the container when the stop's timeout elapses: only
   aiodocker's docstring says so.
 - A race between the Supervisor's watchdog restart and a manual one
   beyond the group lock (`apps/app.py:2147`, `:2206-2207`).
-- That an installed App takes `backup` at the update to 0.111.0 (see
-  *Consequences*); measured after the release.
 - A cut line in a hot backup in practice: inferred from the copy's
   lines, not observed.
