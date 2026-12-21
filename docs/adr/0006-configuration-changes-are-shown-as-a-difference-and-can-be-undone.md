@@ -527,6 +527,66 @@ Read beside ha-airlock through ha-mcp with an administrator's token:
 the registry entry, the area registry and the label registry after each
 step, and the App's log after each undo.
 
+### On a running system, through the tools and the page
+
+On the test instance (Core 2026.12.3), 2026-12-21, through the released
+ha-airlock 0.109.0: the MCP calls by a local client, every approval and
+undo through the page's API (`/api/v1/approvals/decide`,
+`/api/v1/changes/undo`), as the sidebar page sends them. Read beside it
+with the instance's administrator token: `config/entity_registry/get`,
+`input_boolean/list` and the states. The rule set asked for every
+`configure:*` class over `all`; the objects were named `m06 …` and are
+deleted again. Several points of *Unverified* below are answered here;
+the bullets there are left as they were written.
+
+- **Undo of a deletion, helper:** `input_boolean.m06_a`, given an area,
+  an icon and a name by `entity_update`, then deleted by
+  `input_boolean_delete`. Before the undo Core answered `not_found`. The
+  undo answered `undone: true`, and the entry was back with the same
+  entity id, registry id (`fb66f0de…`), `created_at`, area, icon and
+  name. The change `entity_update` of the same entity, offered as
+  `gone` while it was deleted, was offered again as `as_left`.
+- **Undo of a deletion, script and scene:** each given an area and an
+  icon, deleted by its tool and undone: the same registry id
+  (`9a3e88bb…`, `4f56b506…`), unique id, area and icon.
+- **Undo of a deletion, automation:** switched off, deleted while off and
+  undone: it came back `off`, with the description it had.
+- **Undo of a helper's update:** `input_boolean_update` set a name and an
+  icon; the undo gave back the name and removed the icon
+  (`input_boolean/list` before and after).
+- **An undo refused because the object was altered in between:** the
+  entity's icon changed with the administrator's token after
+  `entity_update`. The page offered the change as `changed_since`; the
+  undo answered 409 `error.changes.changed_since`, and the entry kept
+  what it held (the area and the icon set from outside). The control is
+  the undo of the deletion above, accepted while the check read
+  `as_left`.
+- **A change against an object altered after the call was parked:**
+  `input_boolean_update` parked, the helper renamed with the
+  administrator's token, the approval granted, the call repeated. It did
+  not run: it parked again, and the new approval showed the name set
+  from outside as the state before. The approval is bound to the state
+  the owner was shown (`approval.KeyBoundTo`,
+  `internal/approval/approval.go:217-223`; the gate's binding,
+  `internal/gate/gate.go:1418`).
+- **The identifier of a helper created again after a deletion:**
+  `m06 b` created, deleted and created again under the same name: the
+  same entity id, registry id and `created_at`, and the creation was
+  kept, since the entry Core gave back held nothing a rule selects on.
+  `m06 c`, given an area before its deletion, was taken back on the
+  second creation ("the creation was taken back"), and Core then had no
+  entry. That is ADR 0007's "A creation lands fresh" on a running
+  system, both ways.
+- **A registry tool refused by a rule:** with a `deny` for
+  `configure:entity` over the domain `light`, `entity_update` of
+  `light.bed_light` was refused ("the owner's rules do not allow this
+  call") and nothing was parked. The same call for an `input_boolean`
+  was parked. Without the rule, the light's call was parked too.
+
+Not measured here: the journal file itself (it is in the App's private
+data), a failed write, an entity of a device, an area on a floor, the
+page as drawn in a browser.
+
 ## Unverified
 
 Not measured:

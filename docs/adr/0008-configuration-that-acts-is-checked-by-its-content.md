@@ -516,6 +516,9 @@ before the next begins.
 - **That labels, area and entity id come back after a delete and a new
   creation.** Measured on the owner's instance on 2026-12-02 by hand
   (decision 8); through the tools of step 7 still to be measured.
+  *Measured through the tools on the test instance, 2026-12-21, for a
+  helper, a script and a scene: ADR 0006, "On a running system, through
+  the tools and the page".*
 - **The 30 days and the 7 days.** Read (`helpers/entity_registry.py:97`,
   `helpers/restore_state.py:33`); not performable on the instance, which
   would need the clock moved.
@@ -533,6 +536,11 @@ before the next begins.
   the removal (`helpers/restore_state.py:445-459`,
   `components/automation/entity.py:420-421`); the store between was not
   read. To be measured on the owner's instance.
+  *Measured on the test instance (Core 2026.12.3), 2026-12-21: an
+  automation switched off and rewritten by `automation_update` stayed
+  `off`, the new description read back by `automation_get`; deleted
+  while off and undone, it came back `off` (ADR 0006, "On a running
+  system"). The owner's instance is not measured.*
 - **That the inner scene schema refuses keys beyond the five.** Measured
   on `probatio` 0.13.0, Core's pin, in a copy outside Core's tree: an
   inner `Schema` under an outer `ALLOW_EXTRA` refuses an unknown key
