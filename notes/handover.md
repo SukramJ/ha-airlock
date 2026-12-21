@@ -3,6 +3,46 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: ADR 0047 built (hot backup through a snapshot), unreleased
+
+- **Decided (owner chose):** the App is backed up running, its hooks
+  write a snapshot of the data folder (ADR 0047, replaces ADR 0046
+  decisions 1–2); only a marker `not-in-a-backup` is excluded, the live
+  files stay in the archive beside the snapshot, because the Supervisor
+  applies `backup_exclude` also to a stopped App but runs the hooks only
+  for a running one (`supervisor/apps/app.py:1787-1788`, `:1822-1832`
+  @e56442f). D2–D8 by default (`notes/decisions.md`,
+  `notes/hot-backup-plan.md`).
+- **Merged:** #391 (ADR 0047, notes, `tools/measure put -hot-backup`),
+  #392 (`internal/snapshot`, `ha-airlock backup snapshot [--remove]`,
+  the restore at server start and `provision` through
+  `audit.WithRestore`, event `data_restored`). Review fixes: a start
+  that dies between the record and the marker no longer replaces the
+  set-aside tail (free names `.2`…); a store rewritten after the
+  snapshot is set aside, not lost; a failed start leaves the snapshot.
+- **Still cold:** `addon/config.yaml` keeps `backup: cold` until the
+  release commit (ADR 0039 guard `addon`).
+- **Next step — the release commit:** in `addon/config.yaml` the four
+  keys `backup: hot`, `backup_pre: /app/ha-airlock backup snapshot`,
+  `backup_post: /app/ha-airlock backup snapshot --remove`,
+  `backup_exclude: [not-in-a-backup]` and the version; repoguard
+  `TestTheAppIsBackedUpRunningThroughItsSnapshot` in place of
+  `TestTheAppIsBackedUpStopped`, the three keys known in
+  `privilege_test.go`; apply `notes/hot-backup-release.patch`
+  (`addon/DOCS.md`, `docs/system-actions.md`); `backup_create`'s
+  description (`internal/catalog/system.go:145`) and `docs/tools.md`
+  regenerated; `CHANGELOG.md` and `addon/CHANGELOG.md`; `make race`;
+  tag. A pre-release measurement is possible with
+  `go run ./tools/measure put -hot-backup`.
+- **Then measure** on the test instance per `notes/hot-backup-plan.md`
+  (six steps, negative control "last line is incomplete"), and write
+  ADR 0047 *Measured*.
+- **Lesson:** two PRs with auto-merge each need `gh pr update-branch`
+  after the other lands (branch protection requires up to date).
+- **Open (unchanged):** the owner's remote connector; a Core update's
+  false-cut rate (ADR 0042); ADR 0017's YAML-mode answers; ADR 0045: a
+  converted unit, a Home Assistant without the recorder.
+
 ## 2026-12-21: 0.111.0 released (ADR 0046, cold backup) and measured
 
 - **Released:** #388 + tag `v0.111.0` (release workflow green, both
