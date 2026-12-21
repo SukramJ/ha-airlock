@@ -27,6 +27,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/confinement"
+	"github.com/SukramJ/ha-airlock/internal/dashmodes"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/hafiles"
 	"github.com/SukramJ/ha-airlock/internal/halt"
@@ -338,6 +339,7 @@ type state struct {
 	rules   *rulestore.Store
 	prefs   *prefs.Store
 	lineage *lineage.Lineage
+	modes   *dashmodes.Modes
 }
 
 // openState opens the grants, the kill switch, the journal of changes, the
@@ -364,7 +366,30 @@ func openState(ctx context.Context, env environment, auditLog *audit.Log, logger
 	if st.lineage, err = openLineage(ctx, env, auditLog, logger); err != nil {
 		return state{}, err
 	}
+	if st.modes, err = openModes(ctx, env, auditLog, logger); err != nil {
+		return state{}, err
+	}
 	return st, nil
+}
+
+// openModes opens the record of the url_paths Core lists in YAML (ADR
+// 0048). A record begun anew is recorded in the audit log with the
+// reason: until the watcher has read Core's list, the dashboard tools
+// refuse.
+func openModes(ctx context.Context, env environment, auditLog *audit.Log, logger *slog.Logger) (*dashmodes.Modes, error) {
+	m, reason, err := dashmodes.Open(filepath.Join(env.dataDir, "dashboard-modes.json"))
+	if err != nil {
+		return nil, err
+	}
+	if reason == "" {
+		return m, nil
+	}
+	message, _ := redact.String(reason)
+	logger.InfoContext(ctx, "the record of the dashboards' modes is begun", slog.String("reason", message))
+	if _, err := auditLog.Append(ctx, audit.Entry{Event: "dashboard_modes", Result: message}); err != nil {
+		return nil, fmt.Errorf("record the begun modes: %w", err)
+	}
+	return m, nil
 }
 
 // openLineage opens the record of when each entity id was first observed
@@ -521,10 +546,11 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		Audit: auditLog, Core: core, Tools: tools,
 		Timeout: env.timeout(), Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
 		Rules: ruleSet, App: slug, Now: env.now, Files: folder, Lineage: st.lineage,
+		Modes: st.modes,
 	})
 	watcher, err := watch.Open(watch.Config{
 		Path: filepath.Join(env.dataDir, "registry-baseline.json"), Core: core, Listen: core.Listen, App: slug,
-		Rules: ruleSet, Lineage: st.lineage, Callers: callersOf(store), Audit: auditLog, Notify: openedNotice(core, logger),
+		Rules: ruleSet, Lineage: st.lineage, Modes: st.modes, Callers: callersOf(store), Audit: auditLog, Notify: openedNotice(core, logger),
 		Logger: logger, Now: env.now, Pace: env.watchPace,
 	})
 	if err != nil {

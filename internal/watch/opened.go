@@ -186,7 +186,8 @@ type readOnly struct{ core Core }
 func (r readOnly) Call(ctx context.Context, command string, params, out any) error { //nolint:revive // command-specific JSON: any is the encoding/json contract
 	switch command {
 	case "get_states", "config/entity_registry/list", "config/entity_registry/get_entries",
-		"config/device_registry/list", "config/device_registry/list_composite_splits", "config/area_registry/list":
+		"config/device_registry/list", "config/device_registry/list_composite_splits", "config/area_registry/list",
+		"lovelace/dashboards/list":
 		return r.core.Call(ctx, command, params, out)
 	}
 	return fmt.Errorf("%w: %s", errNotRead, command)

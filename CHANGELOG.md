@@ -6,6 +6,22 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A YAML dashboard stays closed when Core lists it as stored** (ADR
+  0048, amends ADR 0017 decision 8). After an administrator's update of
+  a stored dashboard that a YAML dashboard of the same URL path hides,
+  Core lists the YAML dashboard as `storage` until it restarts, and
+  `dashboard_get` returned what its file resolves, a `!secret` included.
+  The registry watcher now reads the dashboard list at every connection
+  and keeps the URL paths listed in YAML in `dashboard-modes.json`; only
+  the reading after Core's start replaces that record. Every dashboard
+  tool sees such a path as `yaml` and refuses it, also after a restart
+  of ha-airlock in the same Core run, and `dashboard_create` refuses its
+  URL path after the hidden dashboard is deleted. Until the watcher has
+  read the list once, the dashboard tools refuse. New audit event
+  `dashboard_modes`.
+
 ## [0.112.1] - 2026-12-21
 
 ### Fixed

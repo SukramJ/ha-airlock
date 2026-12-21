@@ -52,6 +52,7 @@ func tries(t *testing.T, err error, window time.Duration) int64 {
 		},
 		Rules:   noRules{},
 		Lineage: noLineage{},
+		Modes:   noModes{},
 		Callers: func() []rules.Caller { return nil },
 		Audit:   noAudit{},
 		Notify:  func(context.Context, bool) {},
