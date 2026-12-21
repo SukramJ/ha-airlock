@@ -222,3 +222,100 @@ func TestARestoreCutShortRunsAgain(t *testing.T) {
 		t.Fatalf("the tail set aside: %q, %v", kept, err)
 	}
 }
+
+// A start cut short after it recorded the restore and before it wrote the
+// marker runs the restore again: the record past the boundary is set aside
+// beside the first attempt's tail, which stays as it was.
+func TestARestoreCutShortAfterItsRecordKeepsTheTail(t *testing.T) {
+	t.Parallel()
+	dir := opened(t, 2)
+	if _, err := Take(dir, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(dir, LogName)
+	f, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // the test's own directory
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.WriteString("cut"); err != nil {
+		t.Fatal(err)
+	}
+	_ = f.Close()
+	if err := os.Remove(filepath.Join(dir, Marker)); err != nil {
+		t.Fatal(err)
+	}
+	first, err := restoreOpen(t, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	log, err := audit.Open(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := log.Append(context.Background(), audit.Entry{Event: Event}); err != nil {
+		t.Fatal(err)
+	}
+	_ = log.Close()
+	second, err := restoreOpen(t, dir)
+	if err != nil || second.Aside != first.Aside || second.TailBytes == 0 {
+		t.Fatalf("second restore: %+v, %v", second, err)
+	}
+	kept, err := os.ReadFile(filepath.Join(dir, first.Aside, LogName)) //nolint:gosec // the test's own directory
+	if err != nil || string(kept) != "cut" {
+		t.Fatalf("the first attempt's tail: %q, %v", kept, err)
+	}
+	record, err := os.ReadFile(filepath.Join(dir, first.Aside, LogName+".2")) //nolint:gosec // the test's own directory
+	if err != nil || !bytes.Contains(record, []byte(Event)) {
+		t.Fatalf("the first attempt's record set aside: %q, %v", record, err)
+	}
+}
+
+// A store the snapshot holds, written again after it, is set aside before
+// the snapshot's copy takes its place.
+func TestAStoreChangedAfterTheSnapshotIsSetAside(t *testing.T) {
+	t.Parallel()
+	dir := opened(t, 1)
+	if _, err := Take(dir, time.Now); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "rules.json"), []byte(`{"v":2}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(dir, Marker)); err != nil {
+		t.Fatal(err)
+	}
+	r, err := restoreOpen(t, dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	live, _ := os.ReadFile(filepath.Join(dir, "rules.json"))           //nolint:gosec // the test's own directory
+	aside, _ := os.ReadFile(filepath.Join(dir, r.Aside, "rules.json")) //nolint:gosec // the test's own directory
+	if string(live) != `{"v":1}` || string(aside) != `{"v":2}` {
+		t.Fatalf("live %q, set aside %q (in %q); want the snapshot's and the later one", live, aside, r.Aside)
+	}
+}
+
+// A store replaced by a rename between the reads, even with the bytes it
+// had, starts the instant again: another write may have come between.
+func TestASnapshotCutByAStoreRewrittenToItsBytesIsTakenAgain(t *testing.T) {
+	t.Parallel()
+	dir := opened(t, 1)
+	calls := 0
+	if _, err := take(dir, time.Now, func() {
+		calls++
+		if calls == 1 {
+			tmp := filepath.Join(dir, ".rules-tmp")
+			if err := os.WriteFile(tmp, []byte(`{"v":1}`), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.Rename(tmp, filepath.Join(dir, "rules.json")); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 2 {
+		t.Fatalf("%d attempts, want the instant taken again after the rename", calls)
+	}
+}

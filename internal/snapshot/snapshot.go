@@ -12,7 +12,7 @@
 // backup_exclude leaves out of every archive: a directory without it came
 // from a restore, or was never opened. The live files themselves stay in
 // the archive, so a backup of a stopped App, which runs no hook
-// (supervisor/apps/app.py:1786-1787 @e56442f), holds them at rest.
+// (supervisor/apps/app.py:1787-1788 @e56442f), holds them at rest.
 //
 // Take runs in a second process beside the server and takes no lock: it
 // only reads the live files and writes below Dir, which nothing else
@@ -55,8 +55,9 @@ const (
 	// asidePrefix names the directory a restore sets aside what was
 	// written after the snapshot's instant in, followed by the boundary's
 	// record count.
-	asidePrefix = "set-aside-after-"
-	tempPattern = ".snapshot-*"
+	asidePrefix   = "set-aside-after-"
+	tempPattern   = ".snapshot-*"
+	markerPattern = ".marker-*"
 	// format is the manifest's format.
 	format = 1
 	// attempts bounds the reads of one instant: a store replaced between
@@ -111,7 +112,8 @@ type Restored struct {
 	// Log is the boundary the audit log was cut back to.
 	Log Boundary
 	// Aside is the directory, relative to the data directory, that holds
-	// what was written after the instant; empty when nothing was.
+	// what was written after the instant, also by an earlier attempt of the
+	// same restore; empty when there is none.
 	Aside string
 	// TailBytes is how many bytes of the audit log were set aside.
 	TailBytes int64
@@ -124,26 +126,63 @@ type Restored struct {
 // Supervisor's options or a temp file. Directories, the snapshot's own
 // and the set-aside ones, are not entered.
 func stores(dataDir string) (map[string][]byte, error) {
+	data, _, err := read(dataDir)
+	return data, err
+}
+
+// read reads the stores as stores does, and the file each was read from:
+// a store replaced by a rename is another file, even with the same bytes.
+func read(dataDir string) (map[string][]byte, map[string]os.FileInfo, error) {
 	entries, err := os.ReadDir(dataDir)
 	if err != nil {
-		return nil, fmt.Errorf("list the data directory: %w", err)
+		return nil, nil, fmt.Errorf("list the data directory: %w", err)
 	}
-	out := map[string][]byte{}
+	data := map[string][]byte{}
+	infos := map[string]os.FileInfo{}
 	for _, e := range entries {
 		if !held(e) {
 			continue
 		}
-		data, err := os.ReadFile(filepath.Join(dataDir, e.Name())) //nolint:gosec // a name the data directory listed
+		body, info, err := readFile(filepath.Join(dataDir, e.Name()))
 		if errors.Is(err, os.ErrNotExist) {
 			// Removed since the listing; the second read sees it gone.
 			continue
 		}
 		if err != nil {
-			return nil, fmt.Errorf("read %s: %w", e.Name(), err)
+			return nil, nil, fmt.Errorf("read %s: %w", e.Name(), err)
 		}
-		out[e.Name()] = data
+		data[e.Name()], infos[e.Name()] = body, info
 	}
-	return out, nil
+	return data, infos, nil
+}
+
+func readFile(path string) ([]byte, os.FileInfo, error) {
+	f, err := os.Open(path) //nolint:gosec // a name the data directory listed
+	if err != nil {
+		return nil, nil, err
+	}
+	defer func() { _ = f.Close() }()
+	info, err := f.Stat()
+	if err != nil {
+		return nil, nil, err
+	}
+	body, err := io.ReadAll(f)
+	return body, info, err
+}
+
+// same says whether two reads of the stores saw the same files with the
+// same bytes: no store was written in between, also not to its old bytes.
+func same(dataA, dataB map[string][]byte, infoA, infoB map[string]os.FileInfo) bool {
+	if !maps.EqualFunc(dataA, dataB, bytes.Equal) {
+		return false
+	}
+	for name, a := range infoA {
+		b := infoB[name]
+		if !os.SameFile(a, b) || !a.ModTime().Equal(b.ModTime()) || a.Size() != b.Size() {
+			return false
+		}
+	}
+	return true
 }
 
 // held says whether the snapshot holds a directory entry.
@@ -189,7 +228,7 @@ func take(dataDir string, now func() time.Time, between func()) (Manifest, error
 		return Manifest{}, fmt.Errorf("read the marker: %w", err)
 	}
 	for range attempts {
-		before, err := stores(dataDir)
+		before, beforeInfo, err := read(dataDir)
 		if err != nil {
 			return Manifest{}, err
 		}
@@ -198,11 +237,11 @@ func take(dataDir string, now func() time.Time, between func()) (Manifest, error
 			return Manifest{}, err
 		}
 		between()
-		after, err := stores(dataDir)
+		after, afterInfo, err := read(dataDir)
 		if err != nil {
 			return Manifest{}, err
 		}
-		if !maps.EqualFunc(before, after, bytes.Equal) {
+		if !same(before, after, beforeInfo, afterInfo) {
 			continue
 		}
 		return write(dataDir, Manifest{Format: format, Taken: now().UTC(), Log: log}, before)
@@ -274,7 +313,7 @@ func Mark(dataDir string) error {
 	if _, err := os.Stat(path); err == nil {
 		return nil
 	}
-	if err := datafile.Write(path, ".marker-*", []byte("written by ha-airlock; left out of every backup (ADR 0047)\n")); err != nil {
+	if err := datafile.Write(path, markerPattern, []byte("written by ha-airlock; left out of every backup (ADR 0047)\n")); err != nil {
 		return fmt.Errorf("write the marker: %w", err)
 	}
 	return nil
@@ -302,9 +341,10 @@ func manifest(dataDir string) (Manifest, bool, error) {
 // Restore puts the snapshot's instant back when the data directory came
 // from a restore: the marker is absent and a manifest is present. log is
 // the audit log, opened and locked by the caller, read from its start.
-// Everything after the instant is set aside, never removed: the audit
-// log's bytes past the boundary, and every store the snapshot does not
-// hold; the snapshot's stores replace the live ones. With the marker
+// Everything after the instant is set aside, never removed or replaced:
+// the audit log's bytes past the boundary, and every live store the
+// snapshot does not hold as it is; then the snapshot's stores take their
+// places. With the marker
 // present, or without a manifest, nothing is changed.
 //
 // Every step can run again: a start cut short in the middle of Restore
@@ -312,6 +352,14 @@ func manifest(dataDir string) (Manifest, bool, error) {
 // what it began. The caller appends the record of the restore and then
 // writes the marker, and removes the snapshot after it.
 func Restore(dataDir string, log *os.File) (Restored, error) {
+	// What a restore or a marker killed in the middle of its write left at
+	// the top of the data directory: the lock is held, so no write of
+	// another process is in flight there.
+	for _, pattern := range []string{tempPattern, markerPattern} {
+		if err := datafile.Sweep(filepath.Join(dataDir, Marker), pattern); err != nil {
+			return Restored{}, fmt.Errorf("sweep the data directory: %w", err)
+		}
+	}
 	if _, err := os.Stat(filepath.Join(dataDir, Marker)); err == nil {
 		return Restored{}, nil
 	} else if !errors.Is(err, os.ErrNotExist) {
@@ -340,9 +388,12 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 	if err != nil {
 		return Restored{}, err
 	}
+	// Every live store the snapshot does not hold as it is, absent from it
+	// or another content, was written after the instant: it is set aside
+	// before the snapshot's copy takes its place, never overwritten.
 	var moved []string
 	for _, name := range slices.Sorted(maps.Keys(live)) {
-		if _, kept := files[name]; !kept {
+		if held, kept := files[name]; !kept || !bytes.Equal(held, live[name]) {
 			moved = append(moved, name)
 		}
 	}
@@ -350,18 +401,27 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 		if err := os.MkdirAll(asideDir, 0o700); err != nil {
 			return Restored{}, fmt.Errorf("make %s: %w", aside, err)
 		}
-		r.Aside = aside
 	}
-	// A tail written by an earlier attempt that was then cut back is not
-	// overwritten by the empty one this attempt finds.
+	// Nothing set aside is ever replaced: an attempt after one cut short
+	// finds the log already cut, and what it finds past the boundary, the
+	// record of the first attempt's restore, goes under a free name beside
+	// the first attempt's tail.
 	if len(tail) > 0 {
-		if err := datafile.Write(filepath.Join(asideDir, LogName), tempPattern, tail); err != nil {
+		name, err := freeName(asideDir, LogName)
+		if err != nil {
+			return Restored{}, err
+		}
+		if err := datafile.Write(filepath.Join(asideDir, name), tempPattern, tail); err != nil {
 			return Restored{}, fmt.Errorf("set the audit log's tail aside: %w", err)
 		}
 		r.TailBytes = int64(len(tail))
 	}
 	for _, name := range moved {
-		if err := os.Rename(filepath.Join(dataDir, name), filepath.Join(asideDir, name)); err != nil {
+		to, err := freeName(asideDir, name)
+		if err != nil {
+			return Restored{}, err
+		}
+		if err := os.Rename(filepath.Join(dataDir, name), filepath.Join(asideDir, to)); err != nil {
 			return Restored{}, fmt.Errorf("set %s aside: %w", name, err)
 		}
 	}
@@ -374,6 +434,9 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 		}
 	}
 	r.Moved = moved
+	if _, err := os.Stat(asideDir); err == nil {
+		r.Aside = aside
+	}
 	for _, name := range slices.Sorted(maps.Keys(files)) {
 		if err := datafile.Write(filepath.Join(dataDir, name), tempPattern, files[name]); err != nil {
 			return Restored{}, fmt.Errorf("put %s back: %w", name, err)
@@ -392,7 +455,8 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 }
 
 // snapshotFiles reads the snapshot's stores and checks each against the
-// manifest; a file missing, added or changed refuses the restore.
+// manifest; a file missing or changed refuses the restore. A file in the
+// snapshot's folder the manifest does not name is not read.
 func snapshotFiles(dataDir string, m Manifest) (map[string][]byte, error) {
 	dir := filepath.Join(dataDir, Dir)
 	files := make(map[string][]byte, len(m.Files))
@@ -428,6 +492,24 @@ func holds(content []byte, b Boundary) error {
 			ErrMismatch, summary.Records, summary.Head, b.Records, b.Head)
 	}
 	return nil
+}
+
+// freeName is name, or name followed by ".2", ".3" and so on, the first
+// that dir does not hold: what is set aside is never replaced.
+func freeName(dir, name string) (string, error) {
+	for i := 1; ; i++ {
+		candidate := name
+		if i > 1 {
+			candidate = name + "." + strconv.Itoa(i)
+		}
+		_, err := os.Lstat(filepath.Join(dir, candidate))
+		if errors.Is(err, os.ErrNotExist) {
+			return candidate, nil
+		}
+		if err != nil {
+			return "", fmt.Errorf("look for a free name for %s: %w", name, err)
+		}
+	}
 }
 
 func hashOf(b []byte) string {

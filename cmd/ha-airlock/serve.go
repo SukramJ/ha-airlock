@@ -265,6 +265,10 @@ type app struct {
 	audit  *audit.Log
 	// dataDir is the data directory, whose backup snapshot a stop removes.
 	dataDir string
+	// started is set once the server is built: only a stop of a started
+	// server removes the snapshot. A start that fails leaves it, as a start
+	// does (ADR 0047, decision 6): a backup's hook may be writing it.
+	started bool
 	ingress http.Handler
 	// public is nil when no usable public URL is configured.
 	public http.Handler
@@ -288,8 +292,10 @@ type app struct {
 // and its restore would put back an instant older than the files.
 func (a *app) close() {
 	a.cut()
-	if err := snapshot.Remove(a.dataDir); err != nil {
-		a.logger.Error("the backup snapshot is not removed", slog.Any("error", err))
+	if a.started {
+		if err := snapshot.Remove(a.dataDir); err != nil {
+			a.logger.Error("the backup snapshot is not removed", slog.Any("error", err))
+		}
 	}
 	_ = a.audit.Close()
 	if a.files != nil {
@@ -542,6 +548,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		return nil, err
 	}
 	built = true
+	a.started = true
 	return a, nil
 }
 
