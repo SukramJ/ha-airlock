@@ -3,6 +3,37 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: 0.112.0 released (ADR 0047, hot backup) and measured
+
+- **Released:** #394 + tag `v0.112.0` (release workflow green, both
+  images). `addon/config.yaml`: `backup: hot`, `backup_pre`/`backup_post`
+  `/app/ha-airlock backup snapshot [--remove]`, `backup_exclude:
+  [not-in-a-backup]`; repoguard
+  `TestTheAppIsBackedUpRunningThroughItsSnapshot` (bite proved). Local
+  gate: `cmd/ha-airlock` in chunks, also with `-race` (port exhaustion);
+  everything else whole.
+- **Measured** (ADR 0047 *Measured*): steps 1–5 as planned, the
+  negative control "line 1061: last line is incomplete" without the
+  snapshot; step 6 (the hook's AppArmor label) not performable through
+  the API. `backup_create`'s outcome lies inside its own backup (record
+  1069 = the manifest's boundary), which answers ADR 0046's open point.
+  Not measured: a line torn by the copy itself (the log did not grow
+  during the copy; the tear was written by hand).
+- **Test instance left:** 0.112.0 running, rule set `read-everything`
+  (hash `d7dde98…`), the stored backup settings as before (no agent),
+  no measurement backup. The data folder holds `set-aside-after-1060/`
+  from step 2. Helpers: `.measure/sup` (Supervisor API by WebSocket),
+  `.measure/m42b` (OAuth, MCP, page; `TOK` to a token file); the
+  rewrite script was `rw.py` in the session's scratchpad.
+- **Lesson:** access tokens live in memory; after a restore a measuring
+  client is approved again (`m42b auth`). The App's log is read over
+  REST `/api/hassio/addons/<slug>/logs`, not the WebSocket proxy (text,
+  not JSON).
+- **Open (unchanged):** the owner's remote connector; a Core update's
+  false-cut rate (ADR 0042); ADR 0017's YAML-mode answers; ADR 0045: a
+  converted unit, a Home Assistant without the recorder; the hook's
+  confinement (host access).
+
 ## 2026-12-21: ADR 0047 built (hot backup through a snapshot), unreleased
 
 - **Decided (owner chose):** the App is backed up running, its hooks
