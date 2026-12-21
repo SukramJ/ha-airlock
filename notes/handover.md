@@ -27,9 +27,11 @@ appended to; the history is in git.
 - **Lesson:** under `read-everything` the dashboard writes are refused
   by the rules before the dashboard's mode is read; a measurement of
   them needs a rule for `configure:dashboard`.
-- **Next:** that timing test: its setup writes run under the tool
-  timeout of 400 ms, and under CI load the token refresh used it up
-  before the write (`not sent: … context deadline exceeded`).
+- **That timing test, fixed:** the 400 ms bounded its setup writes and
+  the parking of the waiting undos. Now a server with its own timeout
+  writes, and the first undo is held in its turn by the server's clock,
+  not by a timeout. Under load (140 busy loops, `nice 20`, one CPU,
+  `-race`) 9 of 15 runs red before, 0 of 30 after.
 - **Lesson:** CodeQL is no required check: auto-merge took #402 with it
   red. Read every check, and main's `ci`, before a release.
 - **Open:** the owner's remote connector; ADR 0045: a Home Assistant
