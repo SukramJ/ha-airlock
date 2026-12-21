@@ -265,6 +265,7 @@ ha-airlock/
 ├── addon/               — the Home Assistant App: config.yaml (the released version, image), apparmor.txt, DOCS.md, translations
 ├── cmd/ha-airlock/      — the server (composition root)
 ├── cmd/ha-airlock-secrets/ — the helper that alone may read a secrets.yaml (apparmor.txt): one word back
+├── tools/measure/       — puts an unreleased build on the test instance by a rewritten backup (ADR 0043); never in the image
 ├── internal/
 │   ├── approval/        — tool calls waiting for an administrator: bound to client, tool and arguments, single use
 │   ├── audit/           — the audit log: hash-chained JSON lines, verification, one writer by a lock on the file
@@ -276,6 +277,7 @@ ha-airlock/
 │   ├── gate/            — the one enforcement point: identity, rules, tool, redaction, audit
 │   ├── hafiles/         — the only opener of Home Assistant's configuration folder (read-only mount): the floor, the limits (ADR 0020, 0021)
 │   ├── halt/            — the kill switch: one persistent flag the gate obeys
+│   ├── measure/         — rewrites a backup of the installed App to restore an unreleased build (ADR 0043); pure, linked by tools/measure only
 │   ├── lineage/         — each entity id's first observation and last removal (ADR 0036): the watcher writes it, the gate cuts history by it
 │   ├── hacore/          — client for Core's WebSocket and REST API (hacoretest: its stand-in for tests)
 │   ├── mcpserver/       — the catalogue over MCP; every call goes to the gate
@@ -366,6 +368,10 @@ under `docs/` describes updates the page in the same pull request.
   on, the audit log's format only grows (ADR 0037). Guards:
   `TestAReleasedVersionHasItsChangelogSection`,
   `TestTheReleasedFormatVerifiesAndEncodesAsItDid`.
+- **An unreleased build is measured by a restore** (ADR 0043):
+  `go run ./tools/measure` puts the clean tree's build on the test
+  instance's installed App and takes it off again
+  (`notes/measuring-unreleased.md`); it pushes nothing.
 - Never push `--force` to `main`.
 - **Push, pull request and tag are the session's own calls.** An
   implementing agent works locally and reports; the owner's session reads

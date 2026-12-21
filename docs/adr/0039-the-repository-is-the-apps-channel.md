@@ -59,6 +59,9 @@
    layout is out and the test instance installs from the repository.
 5. **Measuring an unreleased build** stays a `measure/<x>` branch whose
    App folders copy the sources and build them (ADR 0038 *Measured*).
+   *Amended by ADR 0043:* a build is measured on the installed App by
+   restoring a rewritten backup. The branch is kept only for Apps that
+   must run side by side.
 
 ## Consequences
 

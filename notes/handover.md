@@ -3,6 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: ADR 0043, an unreleased build is measured by a restore
+
+- **Done:** #375 (Fable's plan, `notes/measure-unreleased-plan.md`) and
+  the PR of the tool (`internal/measure`, `tools/measure`, ADR 0043, the
+  runbook `notes/measuring-unreleased.md`). D1–D7 were decided by default
+  (`notes/decisions.md`, 2026-12-21). D1 amends ADR 0039 decision 5.
+- **Measured** (ADR 0043 *Measured*): `put` runs
+  `0.0.0-m.567b4b26fa93` on the installed App's data (the rule set's hash,
+  the audit head and the user are kept). The control without an image
+  does not start. A fresh run without the user stops with ADR 0041's
+  error. `back` and `back -core` return to 0.109.0, and the user comes
+  back.
+- **Not measured:** whether the measured images stay in the instance's
+  Docker; aarch64.
+- **Test instance left:** 0.109.0 running on B0's data, the user
+  `27a6ad1a…`, rule set `read-everything`. No measurement backup is left
+  (`clean`).
+- **Next:** ADR 0040 *Measured* can now be done before a release, and
+  so can every later slice: `notes/measuring-unreleased.md`.
+- **Open, from before:** the owner's remote connector; ADR 0022 *Open*
+  (`app_list` class); a Core update's false-cut rate (ADR 0042).
+
 ## 2026-12-20: ADR 0042 built, 0.109.0 released and measured
 
 - **Done:** #369 (plan, `notes/adr0036-open-plan.md`), #370 (point 1:

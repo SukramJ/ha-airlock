@@ -394,3 +394,45 @@ cited.
   a release. The Supervisor does what it documents (restore a backup);
   the only new thing is a pure function with tests, kept out of the
   image by where it lives and out of the server by a guard.
+
+## Measured, and what changed against the plan (2026-12-21)
+
+The results are in ADR 0043 *Measured*. What differed from the design:
+
+- **The image is saved with `docker save`, not buildx's `type=docker`
+  output.** Its archive (one `RepoTags` entry) was loaded by the restore.
+  The unverified point about buildx's tar is moot.
+- **The control uses a version whose image exists nowhere**
+  (`0.0.0-m.000000000000`). After the first `put` the build's own image is
+  on the host, so a control that drops `image.tar` from the same version's
+  backup would start and prove nothing.
+- **The rewritten backup holds the App alone.** `homeassistant` is null,
+  and the other members are dropped and named. The upload is the App's
+  size, not B0's.
+- **A fresh run has the default rule set,** `read-everything`
+  (`internal/rulestore/rulestore.go:115`), not "no rule set".
+- **`back -core` races Core's restart.** The App started at once found
+  no Core and stopped. The tool waits for Core and starts the App again.
+- **Verified that were unverified:**
+  - the inner tar is a plain gzip tar;
+  - an uploaded backup with a new slug restores;
+  - Core's part of B0 brings the user `ha-airlock` back.
+
+## Fable's read of the tool's PR, and what changed
+
+- **Citations:** all in the ADR hold. In the code, `release.yml:100-108`
+  becomes `:108-115`.
+- **High:** a failed restore was printed, and `status` returned nil. Now
+  `put` and `back` fail unless the Supervisor and the binary read the
+  expected version, and `control` fails if the App started.
+- **Medium:**
+  - `backup` overwrote B0. It now refuses while a B0 is recorded, or while
+    a measured build is installed.
+  - `back -core` started the App once Core answered. It now also waits
+    for the Supervisor's backup jobs (`supervisor/backups/manager.py:751-779`).
+- **Low:** the ADR's unbacked statements are removed or cited ("sorts
+  below every release" dropped; the images left on the host "not read";
+  the store's update is `version_latest`, measured; the profile is the
+  backup's, `apps/app.py:2072-2078`).
+- **Measured again:** see ADR 0043 *Measured*.
+

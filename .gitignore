@@ -28,3 +28,6 @@
 *.db-wal
 *.db-shm
 *.cred
+# Measurement drivers and their files: a downloaded backup holds the
+# App's credentials.
+/.measure/
