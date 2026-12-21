@@ -5,6 +5,13 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.112.1
+
+- A Home Assistant update no longer cuts the history of entities whose
+  description Home Assistant renews when it starts: the App connects
+  again within a second of Home Assistant answering, instead of up to
+  fifteen seconds later.
+
 ## 0.112.0
 
 - The App keeps running while a backup copies its data. Before the copy

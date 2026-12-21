@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.112.1] - 2026-12-21
+
 ### Fixed
 
 - **A Core update no longer cuts the entries Core rewrites at its start**
