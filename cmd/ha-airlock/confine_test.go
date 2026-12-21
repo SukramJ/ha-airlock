@@ -334,6 +334,10 @@ func argsFor(tool *catalog.Tool) map[string]any {
 			"start_time": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), "statistic_ids": []string{"tibber:energy_home"},
 			"period": "hour",
 		}
+	case tool.Name == "statistics_summary":
+		return map[string]any{"start_time": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), "statistic_id": "input_boolean.guests"}
+	case tool.Name == "external_statistics_summary":
+		return map[string]any{"start_time": time.Now().Add(-time.Hour).UTC().Format(time.RFC3339), "statistic_id": "tibber:energy_home"}
 	case tool.Name == "config_file_read":
 		return map[string]any{"path": "configuration.yaml"}
 	case tool.Tier == catalog.R1:
