@@ -22,7 +22,8 @@ func statisticsValidate() Tool {
 		Title: "Validate long-term statistics",
 		Description: "Returns what Home Assistant finds wrong with the long-term statistics of sensors, per statistic " +
 			"id: a sensor no longer or not recorded, without a state, without a state class, whose unit changed, or " +
-			"whose mean type changed, with the units involved. Only sensors are checked; only issues are listed.",
+			"whose mean type changed, with the units involved. Only sensors are checked; only issues are listed. A statistic " +
+			"of an entity the registry no longer holds is left out, so a removed sensor's issue is not listed.",
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
 		Result: Shape{Items: "statistics", ID: "statistic_id", Registered: true},
@@ -47,11 +48,11 @@ var validationTypes = []string{
 	"state_class_removed", "units_changed", "mean_type_changed",
 }
 
-// validationIssue is one issue as it is passed on: its type and the
-// fields its type carries, each decoded to the type Core writes. The
-// entity's unit is its raw attribute and can be any JSON value
-// (components/sensor/recorder.py:945, :967-969 @357c709e39a); one that is
-// no string is passed on as null.
+// validationIssue is one issue as it is passed on: its type and the seven
+// fields Core's types carry, where the issue holds them, each decoded to
+// the type Core writes. The entity's unit is its raw attribute and can be
+// any JSON value (components/sensor/recorder.py:945, :967-969
+// @357c709e39a); one that is no string is left out.
 type validationIssue struct {
 	Type              string  `json:"type"`
 	StateUnit         *string `json:"state_unit,omitempty"`

@@ -26,7 +26,7 @@ func statisticsSummary() Tool {
 		Name:  "statistics_summary",
 		Title: "Summarise a long-term statistic",
 		Description: "Returns the maximum, mean, minimum and change of one entity's long-term statistic over a period, " +
-			"as Home Assistant computes them from its hourly and 5-minute rows. A value the statistic does not keep " +
+			"as Home Assistant computes them from its hourly and 5-minute rows, in the unit the entity states now. A value the statistic does not keep " +
 			"is null. Where an earlier entity held the same id and was removed, a period that starts before ha-airlock " +
 			"saw it change is refused, naming the time to start from, and change is null; a client of the remote " +
 			"profile reads only from when ha-airlock first saw the entity, the same way. statistics_read returns rows.",
@@ -129,8 +129,9 @@ func parseSummary(args json.RawMessage, now time.Time, external bool) (summary, 
 }
 
 // summaryRequest is the request sent: a fixed period with both times and
-// every type named, so that what Core answers is what the tool asked for;
-// no unit is converted.
+// every type named, so that what Core answers is what the tool asked for.
+// No units are sent: Core answers in the unit the entity states now
+// (components/recorder/statistics.py:2006-2019 @357c709e39a).
 type summaryRequest struct {
 	StatisticID string        `json:"statistic_id"`
 	FixedPeriod summaryPeriod `json:"fixed_period"`

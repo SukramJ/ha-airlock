@@ -140,7 +140,7 @@ func readsOnly(command string) bool {
 		// executor, it reads the states and the metadata and answers what
 		// it found; the repair issues are written by another command,
 		// recorder/update_statistics_issues (components/recorder/websocket_api.py:357-390,
-		// statistics.py:2768-2780, sensor/recorder.py:1070-1097 @357c709e39a).
+		// statistics.py:2768-2780, sensor/recorder.py:1070-1137 @357c709e39a).
 		command == "recorder/validate_statistics" ||
 		// One statistic's summary over a period: read in the recorder's
 		// executor in a read-only session and answered

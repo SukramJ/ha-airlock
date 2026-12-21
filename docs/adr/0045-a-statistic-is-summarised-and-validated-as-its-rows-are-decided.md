@@ -25,9 +25,9 @@ recorder answers each over its WebSocket API to any user
 - `recorder/statistic_during_period` (`:161-217`): one statistic's
   `max`, `mean`, `min` and `change` over a period, built by Core from
   its five-minute rows at the edges and its hourly rows between
-  (`components/recorder/statistics.py:1860-2010`). It takes one of
-  `fixed_period`, `calendar` and `rolling_window`
-  (`components/recorder/util.py:1037-1062`), every type where `types`
+  (`components/recorder/statistics.py:1860-2010`). It takes at most one
+  of `fixed_period`, `calendar` and `rolling_window`
+  (`components/recorder/util.py:1037-1065`), every type where `types`
   is left out (`statistics.py:1873-1874`), and answers `{}` for an id it
   holds nothing of (`:1877-1885`). `change` is the newest sum less the
   sum before the start (`:1972-2004`). The dashboard's statistic card
@@ -35,7 +35,7 @@ recorder answers each over its WebSocket API to any user
   `src/data/recorder.ts:258-294`).
 - `recorder/validate_statistics` (`:357-372`): no parameters; it asks
   every recorder platform and answers `{statistic_id: [{type, data}]}`
-  (`statistics.py:499-508`, `:2768-2780`). Only the sensor platform
+  (`statistics.py:500-509`, `:2768-2780`). Only the sensor platform
   validates (`components/sensor/recorder.py:1070`), over the metadata of
   the recorder's own statistics (`:1078`), so every key is a sensor's
   entity id. Its six types are `entity_no_longer_recorded`,
@@ -62,8 +62,11 @@ period cannot be taken apart after Core built it.
    `read`**, one per kind of subject (ADR 0044 decision 3). One id, a
    `start_time`, an optional `end_time` (now). Sent as `fixed_period`
    with both times and all four `types` named; no `calendar`, no
-   `rolling_window`, no unit converted. The answer is rebuilt: the id,
-   the period sent, and the four values, each a number or null.
+   `rolling_window`, no `units`, so Core answers in the unit the entity
+   states now, the one `statistics_list` names
+   `display_unit_of_measurement` (`statistics.py:2006-2019`, `:364-383`,
+   `:386-412`). The answer is rebuilt: the id, the period sent, and the
+   four values, each a number or null.
 2. **The entity's summary is named and recorded** as `statistics_read`
    is: decided per entity, an entity the registry does not hold refused
    as `unregistered` (ADR 0022 decision 3), and its one command declared
@@ -83,9 +86,9 @@ period cannot be taken apart after Core built it.
 5. **`statistics_validate`, R0, class `read`**: a list filtered item by
    item over entities, held to the entity registry, as
    `statistics_list`. Each item is the key Core answers under and its
-   issues, rebuilt: the type, only one of the six, and the fields its
-   type carries, the units as strings or left out, the mean types as
-   whole numbers. A statistic id an issue's data names is not passed on;
+   issues, rebuilt: the type, only one of the six, and the seven fields
+   Core's types carry where an issue holds them, the units as strings or
+   left out, the mean types as whole numbers. A statistic id an issue's data names is not passed on;
    the rules decided the key. No external variant: Core validates none.
 6. **`recorder/update_statistics_issues` is never declared**: it writes.
 7. **No metadata tool.** Its answer is field for field what the two
@@ -96,9 +99,12 @@ period cannot be taken apart after Core built it.
 - A `no_state` issue names a statistic whose sensor has no state, often
   one removed; with its registry entry gone it is left out, as its rows
   are refused.
-- A summary of an id cut within the period gives no `change`; the rows
-  of `statistics_read` give the change of each later row.
-- A summary's mean can carry the predecessor's last value where the
+- A summary of an id that holds any cut, however long before the
+  period, gives no `change`; for a client of the remote profile that is
+  every summary of an entity (`internal/gate/gate.go`, the cut at the
+  first sight). The rows of `statistics_read` give the change of each
+  row after the first.
+- A summary's max, mean and min can carry the predecessor's last value where the
   removal's own state lands in a later five-minute period than the cut,
   the limit ADR 0036 states for `statistics_read`'s first row.
 - A summary of an entity whose statistics Core does not keep answers

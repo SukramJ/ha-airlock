@@ -6,10 +6,12 @@ package resolve
 import (
 	"cmp"
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"strings"
 
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -111,6 +113,15 @@ func ReadNames(ctx context.Context, core Core, app string, kind NameKind) ([]Nam
 		// whose source it is (ADR 0044, decision 2), so a source that
 		// imports series only is offered too, and known.
 		stats, err := readExternalStatistics(ctx, core)
+		// A Home Assistant without the recorder knows no statistic:
+		// Core answers its command as unknown
+		// (components/websocket_api/connection.py:312 @357c709e39a). Its
+		// integrations are still offered; every other failure fails the
+		// kind, since an empty list would mark a source the rules match
+		// as unknown.
+		if ce := (*hacore.CommandError)(nil); errors.As(err, &ce) && ce.Code == "unknown_command" {
+			stats, err = nil, nil
+		}
 		if err != nil {
 			return nil, err
 		}

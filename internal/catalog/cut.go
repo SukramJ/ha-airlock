@@ -125,8 +125,10 @@ func cutStatistics(answer, _ json.RawMessage, cuts map[string]time.Time) (json.R
 // period starts at or after the cut, change is left out: Core takes it
 // against the sum before the start (statistics.py:1972-2004 @357c709e39a),
 // which can be the predecessor's, as the first row's change is in
-// cutStatistics. max, mean and min are the period's own, with the limit
-// cutStatistics states for a five-minute row's mean.
+// cutStatistics. max, mean and min are the period's own: Core reads every
+// part of the period from rows that start at or after its start
+// (statistics.py:1503-1505, :1910-1955), with the limit cutStatistics
+// states for a five-minute row's mean, min and max.
 func cutSummary(answer, sent json.RawMessage, cuts map[string]time.Time) (json.RawMessage, error) {
 	if len(cuts) == 0 {
 		return answer, nil

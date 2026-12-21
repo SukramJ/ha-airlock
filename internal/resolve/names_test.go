@@ -12,6 +12,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 )
 
@@ -132,12 +133,19 @@ func TestNamesOfIntegrationsHoldTheSourcesOfExternalStatistics(t *testing.T) {
 }
 
 // A recorder that cannot be read fails the kind: an empty list would mark
-// a source the rules match as unknown.
+// a source the rules match as unknown. A Home Assistant without the
+// recorder, which answers its command as unknown, holds no statistic: its
+// integrations are offered without series.
 func TestNamesOfIntegrationsFailWhenTheStatisticsCannotBeRead(t *testing.T) {
 	t.Parallel()
 	h := namedHouse()
 	h.fail = map[string]error{"recorder/list_statistic_ids": errors.New("down")}
 	if _, err := resolve.ReadNames(context.Background(), h, "816cd011_ha_airlock", resolve.NameIntegrations); err == nil {
 		t.Fatal("the integrations were read without the statistics")
+	}
+	h.fail = map[string]error{"recorder/list_statistic_ids": &hacore.CommandError{Code: "unknown_command", Message: "Unknown command."}}
+	got, err := resolve.ReadNames(context.Background(), h, "816cd011_ha_airlock", resolve.NameIntegrations)
+	if err != nil || !slices.ContainsFunc(got, func(n resolve.Name) bool { return n.ID == "zha" && n.Count > 0 && n.Series == 0 }) {
+		t.Errorf("without the recorder: %+v (%v), want the integrations without series", got, err)
 	}
 }
