@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.110.0] - 2026-12-21
+
 ### Added
 
 - **External statistics are read where a rule selects them** (ADR 0044).
