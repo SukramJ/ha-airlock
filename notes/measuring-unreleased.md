@@ -24,6 +24,15 @@ Notes:
   `addon/apparmor.txt` differs from the installed release's tag. The
   restore keeps the installed ones, so such a build is not performable
   this way (D7 of the plan).
+- **`put -hot-backup`** writes ADR 0047's four backup keys into the
+  App's system configuration in `addon.json`, as ADR 0046's hand
+  measurement wrote `backup: cold`: the hot backup is measured before the
+  release that sets them in `addon/config.yaml`. Read by Fable at
+  supervisor `e56442f`: a backup writes the App's data as its system
+  part (`apps/app.py:1905-1910`), the restore validates it and stores it
+  as the App's (`:1998`, `:2012-2014`, `apps/data.py:68`), `App.data` is
+  that entry (`apps/app.py:592-594`), and `apps/model.py:533-550` reads
+  `backup`, `backup_pre`, `backup_post` and `backup_exclude` from it.
 - **The way back is `back`, never the store's update.** A build that grew
   a format leaves data the release cannot read. `auto_update` is off in
   the rewritten backup.

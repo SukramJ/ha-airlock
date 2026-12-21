@@ -66,6 +66,11 @@ type Plan struct {
 	// Fresh drops everything under data/ and config/: the build starts on
 	// an empty data directory.
 	Fresh bool
+	// System are keys of the App's configuration set in the backup's
+	// system part, which the restore stores as the App's (ADR 0047: the
+	// backup keys of a release not yet tagged, measured before it). Nil
+	// keeps the installed release's.
+	System map[string]any
 }
 
 // Found is what the rewrite read from the source, for the driver to
@@ -297,6 +302,9 @@ func rewriteAppConfig(raw []byte, p Plan, installed string) ([]byte, error) {
 	user["version"] = p.Version
 	system["version"] = p.Version
 	user["auto_update"] = false
+	for k, v := range p.System {
+		system[k] = v
+	}
 	m["state"] = "started"
 	out, err := json.Marshal(m)
 	if err != nil {

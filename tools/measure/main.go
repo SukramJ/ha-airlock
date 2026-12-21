@@ -88,6 +88,7 @@ func run(ctx context.Context, cmd string, args []string) error {
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fresh := fs.Bool("fresh", false, "put: start the build on an empty data directory")
 	core := fs.Bool("core", false, "back: restore Home Assistant's part of B0 too (after a fresh run)")
+	hot := fs.Bool("hot-backup", false, "put: set ADR 0047's backup keys in the App's system configuration, before the release that ships them")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("flags: %w", err)
 	}
@@ -104,9 +105,9 @@ func run(ctx context.Context, cmd string, args []string) error {
 		if err != nil {
 			return err
 		}
-		return put(ctx, v, *fresh, true)
+		return put(ctx, v, *fresh, true, *hot)
 	case "control":
-		return put(ctx, controlVersion, false, false)
+		return put(ctx, controlVersion, false, false, false)
 	case "back":
 		return back(ctx, *core)
 	case "status":
@@ -208,7 +209,16 @@ func takeBackup(ctx context.Context) error {
 
 // put downloads B0, rewrites it to restore version v (with the image, or
 // without it for the control), uploads it and restores the App from it.
-func put(ctx context.Context, v string, fresh, withImage bool) error {
+// hotBackup are ADR 0047's backup keys as the release commit sets them in
+// addon/config.yaml.
+var hotBackup = map[string]any{
+	"backup":         "hot",
+	"backup_pre":     "/app/ha-airlock backup snapshot",
+	"backup_post":    "/app/ha-airlock backup snapshot --remove",
+	"backup_exclude": []any{"not-in-a-backup"},
+}
+
+func put(ctx context.Context, v string, fresh, withImage, hot bool) error {
 	st, err := loadState()
 	if err != nil {
 		return err
@@ -229,6 +239,9 @@ func put(ctx context.Context, v string, fresh, withImage bool) error {
 		return fmt.Errorf("backup slug: %w", err)
 	}
 	p := measure.Plan{AppSlug: appSlug, Version: v, BackupSlug: hex.EncodeToString(slugBytes), Fresh: fresh}
+	if hot {
+		p.System = hotBackup
+	}
 	if withImage {
 		img, err := os.Open(imagePath(v))
 		if err != nil {

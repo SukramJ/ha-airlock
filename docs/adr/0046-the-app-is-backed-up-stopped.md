@@ -1,6 +1,8 @@
 # ADR 0046: The App is backed up stopped
 
-- **Status:** accepted, 2026-12-21
+- **Status:** accepted, 2026-12-21; decisions 1 and 2 and the guard
+  superseded by ADR 0047 (the App is backed up running, through a
+  snapshot); the *Context*, *Measured* and decision 4 stand
 - **Decided by:** default, as recommended (`notes/decisions.md`,
   2026-12-21)
 - **Closes:** ADR 0013 *Unverified*, "a backup or restore of `/data`
