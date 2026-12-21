@@ -111,7 +111,9 @@ All on security paths: the coordinating session implements.
    `tools/measure` (D8).
 3. **Release commit** (with `notes/hot-backup-release.patch`, the pages a
    user reads in the store and in `docs/`, which describe the hot backup
-   only once it ships): `addon/config.yaml` gets `backup: hot`,
+   only once it ships; also `backup_create`'s description in
+   `internal/catalog/system.go`, which says a backup stops the App, and
+   `docs/tools.md` regenerated from it): `addon/config.yaml` gets `backup: hot`,
    `backup_pre: /app/ha-airlock backup snapshot`, `backup_post: …
    --remove`, `backup_exclude: [not-in-a-backup]`, with the repoguard
    change (ADR 0039: the keys ship with the binary). Then the measurement.
