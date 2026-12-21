@@ -394,6 +394,7 @@ export const en = {
   "rules.form.list.device_classes": "Device classes",
   "rules.form.list.integrations": "Integrations",
   "rules.form.list.entity_categories": "Entity categories",
+  "rules.form.list.statistics": "External statistics",
 
   "in_force.no_client": "No application is approved yet, so no rules apply to one.",
   "in_force.label.domain": "Domain",

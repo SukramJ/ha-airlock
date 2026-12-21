@@ -373,7 +373,7 @@ func normalSelector(s rules.Selector) rules.Selector {
 	s.Entities, s.Domains, s.Devices = nilIfEmpty(s.Entities), nilIfEmpty(s.Domains), nilIfEmpty(s.Devices)
 	s.Areas, s.Floors, s.Labels = nilIfEmpty(s.Areas), nilIfEmpty(s.Floors), nilIfEmpty(s.Labels)
 	s.DeviceClasses, s.Integrations = nilIfEmpty(s.DeviceClasses), nilIfEmpty(s.Integrations)
-	s.EntityCategories = nilIfEmpty(s.EntityCategories)
+	s.EntityCategories, s.Statistics = nilIfEmpty(s.EntityCategories), nilIfEmpty(s.Statistics)
 	return s
 }
 

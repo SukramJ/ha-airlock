@@ -342,7 +342,7 @@ func TestStatisticTakesCoresShapeOfAnExternalID(t *testing.T) {
 		"a:" + strings.Repeat("b", 253): true, "a:" + strings.Repeat("b", 254): false,
 	} {
 		target, err := resolve.Statistic(id)
-		if (err == nil) != want || resolve.ValidStatisticID(id) != want {
+		if (err == nil) != want || rules.ValidStatisticID(id) != want {
 			t.Errorf("%q: valid %t (%v), want %t", id, err == nil, err, want)
 			continue
 		}

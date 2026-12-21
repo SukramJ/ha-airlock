@@ -28,6 +28,7 @@ export const selectorLists = [
   "device_classes",
   "integrations",
   "entity_categories",
+  "statistics",
 ] as const;
 export type SelectorList = (typeof selectorLists)[number];
 

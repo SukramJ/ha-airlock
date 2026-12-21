@@ -27,12 +27,13 @@ const (
 	NameDeviceClasses    NameKind = "device_classes"
 	NameIntegrations     NameKind = "integrations"
 	NameEntityCategories NameKind = "entity_categories"
+	NameStatistics       NameKind = "statistics"
 )
 
 // NameKinds are every kind of name.
 var NameKinds = []NameKind{
 	NameEntities, NameDomains, NameDevices, NameAreas, NameFloors, NameLabels,
-	NameDeviceClasses, NameIntegrations, NameEntityCategories,
+	NameDeviceClasses, NameIntegrations, NameEntityCategories, NameStatistics,
 }
 
 // Name is a value a selector can hold, what Home Assistant calls it, and
@@ -54,6 +55,9 @@ type Name struct {
 func ReadNames(ctx context.Context, core Core, app string, kind NameKind) ([]Name, error) {
 	if !slices.Contains(NameKinds, kind) {
 		return nil, fmt.Errorf("no kind of name %q", kind)
+	}
+	if kind == NameStatistics {
+		return readStatisticNames(ctx, core)
 	}
 	ids, err := Entities(ctx, core)
 	if err != nil {
@@ -136,6 +140,9 @@ func valuesOf(kind NameKind, t rules.Target) []string {
 		return []string{t.Integration}
 	case NameEntityCategories:
 		return []string{t.EntityCategory}
+	case NameStatistics:
+		// No entity is an external statistic (ReadNames reads them apart).
+		return nil
 	}
 	return nil
 }
@@ -166,4 +173,30 @@ func ReadRegistryNames(ctx context.Context, core Core, kind NameKind) (map[strin
 		}
 	}
 	return names, nil
+}
+
+// readStatisticNames reads the external statistics Home Assistant holds,
+// each with its name; a statistic is no entity, so each counts none. One
+// whose stored source is not its id's prefix is left out, as the tools
+// leave it out (ADR 0044, decision 4).
+func readStatisticNames(ctx context.Context, core Core) ([]Name, error) {
+	var items []struct {
+		StatisticID string  `json:"statistic_id"`
+		Name        *string `json:"name"`
+		Source      string  `json:"source"`
+	}
+	if err := core.Call(ctx, "recorder/list_statistic_ids", nil, &items); err != nil {
+		return nil, fmt.Errorf("read recorder/list_statistic_ids: %w", err)
+	}
+	out := []Name{}
+	for _, s := range items {
+		source, _, _ := strings.Cut(s.StatisticID, ":")
+		if rules.ValidStatisticID(s.StatisticID) && s.Source == source {
+			out = append(out, Name{ID: s.StatisticID, Name: deref(s.Name)})
+		}
+	}
+	slices.SortFunc(out, func(a, b Name) int {
+		return cmp.Or(cmp.Compare(strings.ToLower(cmp.Or(a.Name, a.ID)), strings.ToLower(cmp.Or(b.Name, b.ID))), cmp.Compare(a.ID, b.ID))
+	})
+	return out, nil
 }

@@ -567,18 +567,22 @@ func TestAnEntitySelectorNeverMatchesAStatistic(t *testing.T) {
 		selector rules.Selector
 		want     bool
 	}{
-		"all":                         {rules.Selector{All: true}, true},
-		"its source":                  {rules.Selector{Integrations: []string{"tibber"}}, true},
-		"another source":              {rules.Selector{Integrations: []string{"opower"}}, false},
-		"its source and a domain":     {rules.Selector{Integrations: []string{"tibber"}, Domains: []string{"tibber"}}, false},
-		"entities, its id":            {rules.Selector{Entities: []string{"tibber:home"}}, false},
-		"domains, its source":         {rules.Selector{Domains: []string{"tibber"}}, false},
-		"device classes, its name":    {rules.Selector{DeviceClasses: []string{"home"}}, false},
-		"devices, its source":         {rules.Selector{Devices: []string{"tibber"}}, false},
-		"areas, its name":             {rules.Selector{Areas: []string{"home"}}, false},
-		"floors, its name":            {rules.Selector{Floors: []string{"home"}}, false},
-		"labels, its source":          {rules.Selector{Labels: []string{"tibber"}}, false},
-		"entity categories, its name": {rules.Selector{EntityCategories: []string{"home"}}, false},
+		"all":                           {rules.Selector{All: true}, true},
+		"its source":                    {rules.Selector{Integrations: []string{"tibber"}}, true},
+		"another source":                {rules.Selector{Integrations: []string{"opower"}}, false},
+		"its source and a domain":       {rules.Selector{Integrations: []string{"tibber"}, Domains: []string{"tibber"}}, false},
+		"entities, its id":              {rules.Selector{Entities: []string{"tibber:home"}}, false},
+		"domains, its source":           {rules.Selector{Domains: []string{"tibber"}}, false},
+		"device classes, its name":      {rules.Selector{DeviceClasses: []string{"home"}}, false},
+		"devices, its source":           {rules.Selector{Devices: []string{"tibber"}}, false},
+		"areas, its name":               {rules.Selector{Areas: []string{"home"}}, false},
+		"floors, its name":              {rules.Selector{Floors: []string{"home"}}, false},
+		"labels, its source":            {rules.Selector{Labels: []string{"tibber"}}, false},
+		"entity categories, its name":   {rules.Selector{EntityCategories: []string{"home"}}, false},
+		"statistics, its id":            {rules.Selector{Statistics: []string{"tibber:home"}}, true},
+		"statistics, another id":        {rules.Selector{Statistics: []string{"tibber:away"}}, false},
+		"statistics and its source":     {rules.Selector{Statistics: []string{"tibber:home"}, Integrations: []string{"tibber"}}, true},
+		"statistics and another source": {rules.Selector{Statistics: []string{"tibber:home"}, Integrations: []string{"opower"}}, false},
 	}
 	for name, tc := range cases {
 		set := []rules.Rule{{
@@ -587,6 +591,30 @@ func TestAnEntitySelectorNeverMatchesAStatistic(t *testing.T) {
 		}}
 		if got := len(rules.Explain(set, local, rules.Read, statistic)) == 1; got != tc.want {
 			t.Errorf("%s: matches the statistic = %v, want %v", name, got, tc.want)
+		}
+	}
+}
+
+// The list statistics reaches an external statistic only: an entity, an
+// area, a floor, a label, a dashboard, an App and a call about nothing are
+// missed, even where their id is the one the list names.
+func TestTheStatisticsListReachesNothingButAStatistic(t *testing.T) {
+	t.Parallel()
+	for name, target := range map[string]rules.Target{
+		"entity":    {Kind: rules.TargetEntity, ID: "tibber:home", InRegistry: true, Integration: "tibber"},
+		"area":      {Kind: rules.TargetArea, ID: "tibber:home"},
+		"floor":     {Kind: rules.TargetFloor, ID: "tibber:home"},
+		"label":     {Kind: rules.TargetLabel, ID: "tibber:home"},
+		"dashboard": {Kind: rules.TargetDashboard, ID: "tibber:home"},
+		"app":       {Kind: rules.TargetApp, ID: "tibber:home"},
+		"nothing":   {Kind: rules.TargetNone, Creates: "tibber:home"},
+	} {
+		set := []rules.Rule{{
+			ID: "r", Name: "r", Enabled: true, Subject: rules.Selector{Statistics: []string{"tibber:home"}},
+			Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+		}}
+		if len(rules.Explain(set, local, rules.Read, target)) != 0 {
+			t.Errorf("the list statistics matches a target of kind %s", name)
 		}
 	}
 }
@@ -603,17 +631,19 @@ func TestValidateRefusesARuleTheEngineMustNotRun(t *testing.T) {
 		t.Fatalf("a good rule: %v", err)
 	}
 	cases := map[string]func(*rules.Rule){
-		"no id":              func(r *rules.Rule) { r.ID = "" },
-		"id of another form": func(r *rules.Rule) { r.ID = "R 1" },
-		"no name":            func(r *rules.Rule) { r.Name = " " },
-		"no class":           func(r *rules.Rule) { r.Classes = nil },
-		"unknown class":      func(r *rules.Rule) { r.Classes = []rules.Class{"write"} },
-		"unknown effect":     func(r *rules.Rule) { r.Effect = "maybe" },
-		"empty subject":      func(r *rules.Rule) { r.Subject = rules.Selector{} },
-		"all with a list":    func(r *rules.Rule) { r.Subject.Domains = []string{"light"} },
-		"an empty id":        func(r *rules.Rule) { r.Subject = rules.Selector{Areas: []string{""}} },
-		"except everything":  func(r *rules.Rule) { r.Except = rules.Selector{All: true} },
-		"except an empty id": func(r *rules.Rule) { r.Except = rules.Selector{Labels: []string{""}} },
+		"a statistic of another shape": func(r *rules.Rule) { r.Subject = rules.Selector{Statistics: []string{"sensor.energy"}} },
+		"statistics beside all":        func(r *rules.Rule) { r.Subject = rules.Selector{All: true, Statistics: []string{"tibber:home"}} },
+		"no id":                        func(r *rules.Rule) { r.ID = "" },
+		"id of another form":           func(r *rules.Rule) { r.ID = "R 1" },
+		"no name":                      func(r *rules.Rule) { r.Name = " " },
+		"no class":                     func(r *rules.Rule) { r.Classes = nil },
+		"unknown class":                func(r *rules.Rule) { r.Classes = []rules.Class{"write"} },
+		"unknown effect":               func(r *rules.Rule) { r.Effect = "maybe" },
+		"empty subject":                func(r *rules.Rule) { r.Subject = rules.Selector{} },
+		"all with a list":              func(r *rules.Rule) { r.Subject.Domains = []string{"light"} },
+		"an empty id":                  func(r *rules.Rule) { r.Subject = rules.Selector{Areas: []string{""}} },
+		"except everything":            func(r *rules.Rule) { r.Except = rules.Selector{All: true} },
+		"except an empty id":           func(r *rules.Rule) { r.Except = rules.Selector{Labels: []string{""}} },
 		"profile and client": func(r *rules.Rule) {
 			r.Clients = rules.Clients{Profile: rules.Names{rules.ProfileLocal}, Client: rules.Names{"c"}}
 		},

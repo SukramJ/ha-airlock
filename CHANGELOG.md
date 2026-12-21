@@ -18,6 +18,13 @@ All notable changes to ha-airlock are recorded here. The format follows
   series whose stored source is not its id's prefix is left out, and an
   id Home Assistant holds nothing of is refused. A client of the remote
   profile reads one where a rule naming it selects it.
+- **A rule names an external statistic by its id** (ADR 0044): the
+  selector list `statistics`, for example `["tibber:energy_home"]`, in
+  the rule text and in the page's form, which offers the series Home
+  Assistant holds by name. A rule set that uses it is not read by an
+  earlier ha-airlock: that one refuses every call, cannot accept the set,
+  and gets going only by resetting it to the preset, which replaces every
+  rule. Take the list out before going back to an earlier version.
 
 ### Changed
 
