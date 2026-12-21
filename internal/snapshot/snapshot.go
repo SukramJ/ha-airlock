@@ -132,13 +132,13 @@ func stores(dataDir string) (map[string][]byte, error) {
 
 // read reads the stores as stores does, and the file each was read from:
 // a store replaced by a rename is another file, even with the same bytes.
-func read(dataDir string) (map[string][]byte, map[string]os.FileInfo, error) {
+func read(dataDir string) (data map[string][]byte, infos map[string]os.FileInfo, err error) {
 	entries, err := os.ReadDir(dataDir)
 	if err != nil {
 		return nil, nil, fmt.Errorf("list the data directory: %w", err)
 	}
-	data := map[string][]byte{}
-	infos := map[string]os.FileInfo{}
+	data = map[string][]byte{}
+	infos = map[string]os.FileInfo{}
 	for _, e := range entries {
 		if !held(e) {
 			continue
@@ -156,17 +156,16 @@ func read(dataDir string) (map[string][]byte, map[string]os.FileInfo, error) {
 	return data, infos, nil
 }
 
-func readFile(path string) ([]byte, os.FileInfo, error) {
+func readFile(path string) (body []byte, info os.FileInfo, err error) {
 	f, err := os.Open(path) //nolint:gosec // a name the data directory listed
 	if err != nil {
 		return nil, nil, err
 	}
 	defer func() { _ = f.Close() }()
-	info, err := f.Stat()
-	if err != nil {
+	if info, err = f.Stat(); err != nil {
 		return nil, nil, err
 	}
-	body, err := io.ReadAll(f)
+	body, err = io.ReadAll(f)
 	return body, info, err
 }
 
@@ -397,42 +396,10 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 			moved = append(moved, name)
 		}
 	}
-	if len(tail) > 0 || len(moved) > 0 {
-		if err := os.MkdirAll(asideDir, 0o700); err != nil {
-			return Restored{}, fmt.Errorf("make %s: %w", aside, err)
-		}
+	if err := setAside(dataDir, aside, tail, moved); err != nil {
+		return Restored{}, err
 	}
-	// Nothing set aside is ever replaced: an attempt after one cut short
-	// finds the log already cut, and what it finds past the boundary, the
-	// record of the first attempt's restore, goes under a free name beside
-	// the first attempt's tail.
-	if len(tail) > 0 {
-		name, err := freeName(asideDir, LogName)
-		if err != nil {
-			return Restored{}, err
-		}
-		if err := datafile.Write(filepath.Join(asideDir, name), tempPattern, tail); err != nil {
-			return Restored{}, fmt.Errorf("set the audit log's tail aside: %w", err)
-		}
-		r.TailBytes = int64(len(tail))
-	}
-	for _, name := range moved {
-		to, err := freeName(asideDir, name)
-		if err != nil {
-			return Restored{}, err
-		}
-		if err := os.Rename(filepath.Join(dataDir, name), filepath.Join(asideDir, to)); err != nil {
-			return Restored{}, fmt.Errorf("set %s aside: %w", name, err)
-		}
-	}
-	if len(moved) > 0 {
-		if err := datafile.SyncDir(asideDir); err != nil {
-			return Restored{}, fmt.Errorf("sync %s: %w", aside, err)
-		}
-		if err := datafile.SyncDir(dataDir); err != nil {
-			return Restored{}, fmt.Errorf("sync the data directory: %w", err)
-		}
-	}
+	r.TailBytes = int64(len(tail))
 	r.Moved = moved
 	if _, err := os.Stat(asideDir); err == nil {
 		r.Aside = aside
@@ -452,6 +419,48 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 		return Restored{}, fmt.Errorf("rewind the audit log: %w", err)
 	}
 	return r, nil
+}
+
+// setAside puts what was written after the snapshot's instant into the
+// folder aside: the audit log's tail and the live stores in moved.
+func setAside(dataDir, aside string, tail []byte, moved []string) error {
+	asideDir := filepath.Join(dataDir, aside)
+	if len(tail) > 0 || len(moved) > 0 {
+		if err := os.MkdirAll(asideDir, 0o700); err != nil {
+			return fmt.Errorf("make %s: %w", aside, err)
+		}
+	}
+	// Nothing set aside is ever replaced: an attempt after one cut short
+	// finds the log already cut, and what it finds past the boundary, the
+	// record of the first attempt's restore, goes under a free name beside
+	// the first attempt's tail.
+	if len(tail) > 0 {
+		name, err := freeName(asideDir, LogName)
+		if err != nil {
+			return err
+		}
+		if err := datafile.Write(filepath.Join(asideDir, name), tempPattern, tail); err != nil {
+			return fmt.Errorf("set the audit log's tail aside: %w", err)
+		}
+	}
+	for _, name := range moved {
+		to, err := freeName(asideDir, name)
+		if err != nil {
+			return err
+		}
+		if err := os.Rename(filepath.Join(dataDir, name), filepath.Join(asideDir, to)); err != nil {
+			return fmt.Errorf("set %s aside: %w", name, err)
+		}
+	}
+	if len(moved) > 0 {
+		if err := datafile.SyncDir(asideDir); err != nil {
+			return fmt.Errorf("sync %s: %w", aside, err)
+		}
+		if err := datafile.SyncDir(dataDir); err != nil {
+			return fmt.Errorf("sync the data directory: %w", err)
+		}
+	}
+	return nil
 }
 
 // snapshotFiles reads the snapshot's stores and checks each against the

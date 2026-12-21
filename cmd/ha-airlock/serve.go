@@ -453,9 +453,8 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	// rather than cancelling them.
 	requests, cut := context.WithCancel(context.WithoutCancel(ctx))
 	a := &app{logger: logger, audit: auditLog, dataDir: env.dataDir, requests: requests, cut: cut}
-	built := false
 	defer func() {
-		if !built {
+		if !a.started {
 			a.close()
 		}
 	}()
@@ -547,7 +546,6 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if a.public, err = a.publicHandler(ctx, env, store, g, tools); err != nil {
 		return nil, err
 	}
-	built = true
 	a.started = true
 	return a, nil
 }
