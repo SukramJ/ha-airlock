@@ -1,6 +1,6 @@
 # ADR 0048: A dashboard's mode is learned per Core run
 
-- **Status:** accepted, 2026-12-21; built and measured, unreleased
+- **Status:** accepted, 2026-12-21; released in 0.112.2 and measured
 - **Decided by:** the owner (the pattern, `notes/decisions.md`,
   2026-12-21, ADR 0017 *Known weakness*), as recommended; the rest by
   default (`notes/decisions.md`, 2026-12-21)

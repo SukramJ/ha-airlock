@@ -5,6 +5,14 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.112.2
+
+- A dashboard defined in YAML stays closed to clients when Home Assistant
+  lists it as an ordinary one. That happened after an administrator
+  changed a stored dashboard hidden behind a YAML dashboard of the same
+  URL path, and a client could then read what the YAML file holds, a
+  value from `secrets.yaml` included.
+
 ## 0.112.1
 
 - A Home Assistant update no longer cuts the history of entities whose

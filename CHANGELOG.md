@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.112.2] - 2026-12-21
+
 ### Fixed
 
 - **A YAML dashboard stays closed when Core lists it as stored** (ADR
