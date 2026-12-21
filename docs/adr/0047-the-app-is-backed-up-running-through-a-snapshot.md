@@ -1,6 +1,6 @@
 # ADR 0047: The App is backed up running, through a snapshot
 
-- **Status:** accepted, 2026-12-21
+- **Status:** accepted, 2026-12-21; released in 0.112.0 and measured
 - **Decided by:** the owner (the pattern, and decision 1), as
   recommended; the rest by default (`notes/decisions.md`, 2026-12-21;
   `notes/hot-backup-plan.md`)
@@ -189,8 +189,11 @@ written at every start (`apps/app.py:1653`).
   snapshot that is not its manifest, and a log without the boundary, are
   refused with the log unchanged; a restore cut short runs again and
   keeps the tail it set aside.
-- The release commit replaces `TestTheAppIsBackedUpStopped`
-  (`internal/repoguard`) with a guard on the four keys.
+- `TestTheAppIsBackedUpRunningThroughItsSnapshot` (`internal/repoguard`)
+  replaced `TestTheAppIsBackedUpStopped` in the release commit of
+  0.112.0: the four keys, the hooks' binary equal to the Dockerfile's
+  `ENTRYPOINT`, the exclude only `snapshot.Marker`. Bite: an added
+  `audit.jsonl` exclude, and a `backup_post` without `--remove`, each red.
 
 ## Unverified
 
@@ -204,7 +207,52 @@ written at every start (`apps/app.py:1653`).
 
 ## Measured
 
-Not yet: after the release, on the test instance
-(`notes/hot-backup-plan.md`, *Measurement*), with the negative control
-of ADR 0046, the same archive without `backup-snapshot/`: "last line is
-incomplete".
+On the test instance (Supervisor 2026.12.4, Core 2026.12.3), ha-airlock
+0.112.0, installed by the Supervisor's update from 0.111.0 after a store
+reload, on 2026-12-21. Times UTC; the App logs local time (UTC+1).
+
+1. **A backup leaves the App running.** A partial backup of the App
+   (15:25:55.8) during a client's 150 calls of `area_list` (63 answered,
+   87 refused as too many calls): the App's last start in its log is the
+   update's (15:25:38.7), none after. The archive holds
+   `data/backup-snapshot/` with `manifest.json` and a copy of every store,
+   beside the live files, and no `not-in-a-backup`. The manifest's
+   boundary, 1060 records and 467 244 bytes, equals the archive's log,
+   which `ha-airlock audit verify` reads whole with the manifest's head
+   (`ok: 1060 records`): no line was written during the copy.
+2. **A torn tail is put back.** That archive with half of its last line
+   appended after the boundary (186 bytes, no line end), restored: the
+   App starts and logs `restored from a backup: the data directory is
+   put back to its snapshot at record 1060; set aside in
+   set-aside-after-1060: 186 bytes of the audit log written after it`.
+   A hot backup taken after it: `ok: 1061 records`, record 1061 is
+   `data_restored` with the manifest's head as its `prev`, and
+   `set-aside-after-1060/audit.jsonl` holds the 186 bytes.
+3. **Negative control.** The same archive without `backup-snapshot/`,
+   restored: `cannot start … audit log is broken: line 1061: last line
+   is incomplete`, the App in state `error`, as ADR 0046 measured.
+4. **A stopped App's backup holds every record.** The App stopped, a
+   partial backup, the App still stopped after it: the archive holds the
+   live files, no `backup-snapshot/` (the clean stop removed the one the
+   restore of step 2's backup had brought), no marker, and
+   `ok: 1062 records`. Restored and started: no `data_restored`; a hot
+   backup after it holds that log byte for byte as its prefix, followed
+   only by the client's approval and its call (1064 records). Under
+   decision 1 (a) the archive would have held no log.
+5. **`backup_create` through the gate.** With the stored settings set to
+   the local agent and the App, a rule `system:backup` `ask`, the call
+   approved on the page and repeated (15:29:30.67): Core's backup holds
+   the App, its manifest's boundary is record 1069, which is the call's
+   outcome (`tool_call backup_create ok`, 15:29:30.958) after its intent
+   (1068, 15:29:30.946); the App was not restarted. The outcome is
+   recorded before the snapshot, so a restore of this backup keeps it.
+6. **The hook's confinement:** not performable through the Supervisor's
+   API; it needs the host's `docker exec` and the hook's
+   `/proc/<pid>/attr/current`. That the hook ran is shown by the
+   snapshot; under which profile, unverified.
+
+Not measured: a line cut by the copy itself; in step 1 the log did not
+grow during the copy, so the tear of step 2 was written by hand.
+Access tokens are kept in memory (`internal/oauth/store.go:464`): after
+a restore the measuring client, which does not refresh, was approved
+again.
