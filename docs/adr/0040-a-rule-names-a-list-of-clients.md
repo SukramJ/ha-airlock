@@ -146,3 +146,53 @@ the audit log's records (seq 9–19) and the page's client list.
 
 The instance was left as found: the rule set `read-everything`, no
 client, no `public_url`.
+
+### On an unreleased build, on the installed App's data (ADR 0043)
+
+On the test instance, 2026-12-21, with `tools/measure` (ADR 0043): the
+build `0.0.0-m.d0e69f603054` (the server of 0.109.0 unchanged, the tool
+added) put by `put` on the data of the installed 0.109.0, and `back` to
+0.109.0. Client A as above, the only client the instance holds, with a
+local and a remote grant; every decision below is the page's
+`/api/v1/explain` for A on `input_boolean.ha_airlock_test`, class `read`.
+
+The set S, applied on 0.109.0 before the backup B0 was taken, holds both
+shapes: rule `one` with `client` as a string (A, `read`), rule `listed`
+with `profile` as the list `[local, remote]` (`diagnose`).
+
+| Binary, set in force (hash) | A local | A remote |
+| --- | --- | --- |
+| 0.109.0, `read-everything` (`d7dde984…`) | allow, `read-everything` | deny, no rule |
+| 0.109.0, S (`4f3b8613…`) | allow, `one` | allow, `one` |
+| build, S read from B0's data (`4f3b8613…`) | allow, `one` | allow, `one` |
+| build, S with `one`'s client sent as the list `[A]` (`4f3b8613…`) | allow, `one` | allow, `one` |
+| build, control: `one` for `profile: [local]` (`4a277000…`) | allow, `one` | deny, no rule |
+| 0.109.0 after `back`, B0's S (`4f3b8613…`) | — | allow, `one` |
+
+- **A new binary reads a set holding a string and a list under the hash
+  it was stored with:** the Supervisor and the binary both report the
+  build, the page's status and rule set carry `4f3b8613…`, and the rule
+  set's answer is byte for byte the one 0.109.0 gave. Had the build
+  re-encoded or rejected the stored file, the hash or the text would
+  differ, or the store would read as broken.
+- **A list of one name is stored in the bytes of the string:** sending
+  `one`'s client as `[A]` gives back `4f3b8613…`, the hash of the set
+  that held it as a string.
+- **The control:** the same rule for `profile: [local]` changes the hash
+  and refuses A remote; the one-entry list is stored as the string
+  `"profile": "local"`. So `explain` and the hash react to the set, and
+  the equal rows above are not an answer that ignores it.
+- **Not performable with this tool:** a set stored by a server older than
+  ADR 0040 (0.106.0) read by a newer one, and a list refused by an older
+  server (*Consequences*). `put` takes only a build whose
+  `addon/config.yaml` equals the installed release's tag, which a
+  release's `version` line never does, and the rewrite takes only a
+  version `0.0.0-m.<sha12>`; an earlier release cannot be put on the
+  data. Those two stay pinned by
+  `TestAStoredSetOfTheOldShapeIsReadAndDecidesAsBefore` only.
+- **Not measured:** what 0.109.0 reads of data the build wrote (`back`
+  restores B0, whose S is the set 0.109.0 itself stored); the page's
+  check boxes in a browser.
+
+The instance was left as found: 0.109.0, the rule set `read-everything`
+(`d7dde984…`), the measurement's backups deleted (`clean`).

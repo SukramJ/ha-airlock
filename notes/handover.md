@@ -3,6 +3,24 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: ADR 0040 measured on an unreleased build
+
+- **Done:** ADR 0040 *Measured*, its new subsection: the build
+  `0.0.0-m.d0e69f603054` put on 0.109.0's data holding a set with
+  `client` as a string and `profile` as a list reads it under the same
+  hash (`4f3b8613…`), byte for byte, with the same decisions; a list of
+  one is stored as the string; the control (`profile: [local]`) changes
+  the hash and refuses A remote. First use of `tools/measure` for a
+  slice; every step ran as the runbook says.
+- **Not performable:** a 0.106.0 set read by a newer server; `put`
+  refuses a tree whose `addon/config.yaml` differs from the installed
+  tag, and the rewrite takes only `0.0.0-m.*`. Not measured: the page's
+  check boxes in a browser.
+- **Test instance left:** 0.109.0, rule set `read-everything`
+  (`d7dde984…`), no measurement backup. The driver is `.measure/m40`
+  (untracked; build it from the root, it reads `.ha-test.cred` there).
+- **Next / open:** as below.
+
 ## 2026-12-21: ADR 0043, an unreleased build is measured by a restore
 
 - **Done:** #375 (Fable's plan, `notes/measure-unreleased-plan.md`) and
