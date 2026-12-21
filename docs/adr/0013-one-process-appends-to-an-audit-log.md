@@ -194,6 +194,9 @@ lock.
 - ~~A backup or restore of `/data` while the server runs.~~ Read and
   measured in ADR 0046: a restore stops the App first and writes a new
   `/data`; a backup was hot and could take a cut line, and is now cold.
+  ADR 0047 makes it hot again with a snapshot: a restore without the
+  server's marker cuts the log back to the snapshot's boundary, under
+  the lock and before the log is verified, and sets the rest aside.
 - An incomplete last line seen by `audit verify` beside a writer
   (`audit.go:866-867`): existing behaviour, unchanged here; whether it
   can be observed in practice was not measured.

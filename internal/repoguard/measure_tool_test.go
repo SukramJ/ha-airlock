@@ -67,7 +67,7 @@ func TestTheServerDoesNotLinkTheMeasurementTool(t *testing.T) {
 // measureFlags are the only flags the measurement tool defines; an
 // address, a token or an instance is not among them (ADR 0043: the test
 // instance only).
-var measureFlags = []string{"core", "fresh"}
+var measureFlags = []string{"core", "fresh", "hot-backup"}
 
 // TestTheMeasurementToolPushesNothingAndNamesNoInstance reads
 // tools/measure's source: no string literal asks Docker or git to push,

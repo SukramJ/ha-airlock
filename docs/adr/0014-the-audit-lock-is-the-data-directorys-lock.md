@@ -1,6 +1,8 @@
 # ADR 0014 — The audit log's lock is the data directory's lock; every store is written durably
 
-Status: accepted, 2026-12-06; amended by ADR 0015. Amends ADR 0013: its open point on the
+Status: accepted, 2026-12-06; amended by ADR 0015 and ADR 0047 (the
+backup hook writes below the data directory without the lock, in its own
+folder `backup-snapshot/` only). Amends ADR 0013: its open point on the
 other stores in the data directory is answered here, and the lock it
 introduced is declared the lock of the whole directory. The owner
 decided the four points on 2026-12-05, all as recommended, and the form
