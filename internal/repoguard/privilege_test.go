@@ -27,15 +27,18 @@ var granting = []string{
 
 // known are the keys config.yaml may set: each is read and judged here,
 // as none of granting is among them. A key beside them, quoted or not,
-// fails until it is added with a reason (ADR 0038). backup grants
-// nothing: it says only whether the Supervisor stops the App while it
-// copies the data folder (supervisor/apps/validate.py:551-554 @f5fedf8;
-// ADR 0046, held by TestTheAppIsBackedUpStopped).
+// fails until it is added with a reason (ADR 0038). The backup keys grant
+// nothing: backup says whether the Supervisor stops the App while it
+// copies the data folder, backup_pre and backup_post name a command it
+// runs in the App's own container, backup_exclude names files it leaves
+// out (supervisor/apps/validate.py:551-554 @e56442f; ADR 0047, held by
+// TestTheAppIsBackedUpRunningThroughItsSnapshot).
 var known = []string{
 	"name", "version", "homeassistant", "slug", "description", "url", "arch",
 	"hassio_api", "homeassistant_api", "init", "ingress", "ingress_port",
 	"panel_title", "panel_icon", "map", "ports", "ports_description",
-	"options", "schema", "image", "backup",
+	"options", "schema", "image", "backup", "backup_pre", "backup_post",
+	"backup_exclude",
 }
 
 // topLevelKey matches a plain key at the start of a line, the one

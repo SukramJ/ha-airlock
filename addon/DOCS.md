@@ -84,14 +84,16 @@ release reads every line an earlier one wrote
 
 ## Backups
 
-The App is stopped while a backup copies its data folder and started
-again after it, for the seconds the copy takes: an automatic backup, one
-you start and one an assistant starts with `backup_create` alike. A tool
-call in flight ends, and an approval waiting on the page is gone; ask
-again after the backup. A copy of the folder taken while the server
-wrote it could hold half a line of the audit log, and a server restored
-from it would not start
-([ADR 0046](https://github.com/SukramJ/ha-airlock/blob/main/docs/adr/0046-the-app-is-backed-up-stopped.md)).
+The App keeps running while a backup copies its data folder: an
+automatic backup, one you start and one an assistant starts with
+`backup_create` alike. Before the copy, the App writes a snapshot of its
+stores and of where its audit log stands, at one instant. When a backup
+is restored, the App starts from that instant: what it wrote during the
+copy is set aside in a folder `set-aside-after-<n>` of its data folder,
+never deleted, and the audit log records the restore as
+`data_restored`. A backup taken while the App is stopped holds its files
+as they are
+([ADR 0047](https://github.com/SukramJ/ha-airlock/blob/main/docs/adr/0047-the-app-is-backed-up-running-through-a-snapshot.md)).
 
 ## Updating and going back
 

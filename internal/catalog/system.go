@@ -142,8 +142,8 @@ func backupCreate() Tool {
 			"has started, with its job id; backup_list shows when it is done. Under the stored retention a new " +
 			"automatic backup may remove older automatic backups. Home Assistant refuses it while another backup " +
 			"is being made and when no backup location is set; after an error, backup_list shows whether a backup " +
-			"is being made. Where the stored contents include ha-airlock, it is stopped while its part is copied " +
-			"and started after it: this connection drops for those seconds. Every call waits for an administrator's approval " +
+			"is being made. Where the stored contents include ha-airlock, it keeps running: it writes a snapshot of " +
+			"its data folder first, from which a restore starts. Every call waits for an administrator's approval " +
 			"and cannot be undone.",
 		Tier:  R3,
 		Class: rules.SystemBackup, Subjects: Subjects{Source: SourceNone},
