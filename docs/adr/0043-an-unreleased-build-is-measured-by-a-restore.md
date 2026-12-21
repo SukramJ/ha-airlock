@@ -52,8 +52,7 @@
    the data unless the run is fresh.
 2. **The version is `0.0.0-m.<sha12>`,** the commit of a clean tree. It is
    never of the form `x.y.z` that `release.yml` and
-   `TestAReleasedVersionHasItsChangelogSection` take for a release, and it
-   sorts below every release.
+   `TestAReleasedVersionHasItsChangelogSection` take for a release.
 3. **The image is built locally and never pushed.** It is built with
    `release.yml`'s build arguments and labels, saved with `docker save`
    and carried in the backup. No workflow, branch, tag or registry tag
@@ -70,8 +69,10 @@
      flag for another instance: on the owner's instance a restore is a
      write the owner names.
    - `put` refuses a build whose `addon/config.yaml` or
-     `addon/apparmor.txt` differs from the installed release's tag, because
-     the restore keeps the installed ones. That measurement is not
+     `addon/apparmor.txt` differs from the installed release's tag. The
+     restore writes the backup's system configuration
+     (`apps/app.py:2011-2014`) and loads the backup's `apparmor.txt`
+     (`:2072-2078`), so the installed ones stay. That measurement is not
      performable this way.
 5. **ADR 0039 decision 5 stays for one case:** Apps that must run side by
    side under slugs of their own (ADR 0038's two profiles).
@@ -133,7 +134,7 @@ Core 2026.12.3), 2026-12-21, installed 0.109.0, build
   then starts with B0's credential (`created=false`).
 - **Not measured:**
   - whether the measured image is removed from the host after `back`
-    (the Supervisor's API lists no images);
+    (no way to list the host's images was read);
   - aarch64;
   - a protected backup;
   - a build that changes `config.yaml` or the profile (refused).
@@ -146,9 +147,9 @@ Core 2026.12.3), 2026-12-21, installed 0.109.0, build
 - The backup's layout is the Supervisor's, not a contract. A Supervisor
   that changes it makes the rewrite refuse, and the measurement is not
   performable until the tool follows.
-- While a build runs, the store shows the release as an update. Taking
-  it is safe only for a build that changed no format; the way back is
-  `back`.
+- While a build runs, the store's `version_latest` names the release
+  (measured), so the App can be updated to it. That is safe only for a
+  build that changed no format; the way back is `back`.
 
 ## Better than others, better than before, the right cut
 

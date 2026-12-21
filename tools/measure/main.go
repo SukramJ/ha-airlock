@@ -137,7 +137,7 @@ func headVersion(ctx context.Context) (string, error) {
 func imagePath(v string) string { return filepath.Join(workDir, "image-"+v+".tar") }
 
 // build builds the image as release.yml does for amd64 (its build
-// arguments and labels, .github/workflows/release.yml:100-108) into the
+// arguments and labels, .github/workflows/release.yml:108-115) into the
 // local Docker and saves it; nothing is pushed.
 func build(ctx context.Context) error {
 	v, err := headVersion(ctx)
@@ -170,6 +170,14 @@ func build(ctx context.Context) error {
 // takeBackup takes B0, a partial backup of the App and Home Assistant,
 // unprotected, and records what the installed App reads.
 func takeBackup(ctx context.Context) error {
+	if st, err := loadState(); err == nil {
+		return fmt.Errorf("B0 %s is recorded already: run back and clean first, or B0 would be lost", st.B0)
+	}
+	if info, err := appInfo(ctx); err != nil {
+		return err
+	} else if strings.HasPrefix(info.Version, "0.0.0-") {
+		return fmt.Errorf("the installed App runs %s, a measured build: B0 must be a release", info.Version)
+	}
 	var created struct {
 		Slug string `json:"slug"`
 	}
@@ -245,11 +253,38 @@ func put(ctx context.Context, v string, fresh, withImage bool) error {
 		return err
 	}
 	fmt.Println("uploaded", uploaded, "for", v, map[bool]string{true: "(fresh)", false: ""}[fresh])
-	if err := supervisor(ctx, http.MethodPost, "/backups/"+uploaded+"/restore/partial",
-		map[string]any{"addons": []string{appSlug}}, nil); err != nil {
-		fmt.Println("restore:", err)
+	restoreErr := supervisor(ctx, http.MethodPost, "/backups/"+uploaded+"/restore/partial",
+		map[string]any{"addons": []string{appSlug}}, nil)
+	if !withImage {
+		// The control: the restore must fail and the App must not run.
+		info, err := settled(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("supervisor: version %s, state %s (restore: %v)\n", info.Version, info.State, restoreErr)
+		if restoreErr == nil || info.State == "started" {
+			return errors.New("the control started: the measurement cannot tell a carried image from another")
+		}
+		fmt.Println("control holds: no image, no start")
+		return nil
 	}
-	return status(ctx)
+	if restoreErr != nil {
+		return fmt.Errorf("restore: %w", restoreErr)
+	}
+	if fresh {
+		// A fresh run beside the installed user stops by ADR 0041; that is
+		// a result, read from the App's log, not a failure of the tool.
+		info, err := settled(ctx)
+		if err != nil {
+			return err
+		}
+		fmt.Printf("supervisor: version %s, state %s\n", info.Version, info.State)
+		if info.State == "started" {
+			return expect(ctx, v)
+		}
+		return nil
+	}
+	return expect(ctx, v)
 }
 
 // sameAppFolder refuses a build whose addon/config.yaml or apparmor.txt
@@ -299,17 +334,28 @@ func back(ctx context.Context, withCore bool) error {
 	if withCore {
 		body["homeassistant"] = true
 	}
-	if err := supervisor(ctx, http.MethodPost, "/backups/"+st.B0+"/restore/partial", body, nil); err != nil {
-		fmt.Println("restore:", err)
+	restoreErr := supervisor(ctx, http.MethodPost, "/backups/"+st.B0+"/restore/partial", body, nil)
+	if !withCore && restoreErr != nil {
+		return fmt.Errorf("restore: %w", restoreErr)
 	}
 	if withCore {
-		// Core restarts with its part of B0 while the Supervisor starts
-		// the App, which then finds no Core and stops (measured
-		// 2026-12-21): wait for Core, then start the App once more.
+		// Core restarts with its part of B0, which closes the call above,
+		// while the Supervisor restores and starts the App, which then
+		// finds no Core and stops (measured 2026-12-21; the order is
+		// supervisor/backups/manager.py:751-779 @f5fedf8). Wait for Core,
+		// then for the restore job, then start the App once more.
+		fmt.Println("restore (Core restarts):", restoreErr)
 		if err := waitForCore(ctx); err != nil {
 			return err
 		}
-		if info, err := appInfo(ctx); err == nil && info.State != "started" {
+		if err := waitForRestore(ctx); err != nil {
+			return err
+		}
+		info, err := settled(ctx)
+		if err != nil {
+			return err
+		}
+		if info.State != "started" {
 			if err := supervisor(ctx, http.MethodPost, "/addons/"+appSlug+"/start", nil, nil); err != nil {
 				return err
 			}
@@ -332,29 +378,38 @@ func back(ctx context.Context, withCore bool) error {
 			fmt.Println("dismissed missing_image", i.UUID)
 		}
 	}
-	return status(ctx)
+	return expect(ctx, st.Installed)
 }
 
-// status waits for the App to settle and prints the version the
-// Supervisor holds and the one the running binary reports.
-func status(ctx context.Context) error {
+// settled waits for the App to leave its start-up and returns what the
+// Supervisor holds.
+func settled(ctx context.Context) (appState, error) {
 	var info appState
 	for range 60 {
 		var err error
 		if info, err = appInfo(ctx); err != nil {
-			return err
+			return info, err
 		}
 		if info.State != "startup" {
 			break
 		}
 		time.Sleep(2 * time.Second)
 	}
+	return info, nil
+}
+
+// read prints the version the Supervisor holds and the one the running
+// binary reports; the binary's is empty when the App does not run.
+func read(ctx context.Context) (appState, pageState, error) {
+	var page pageState
+	info, err := settled(ctx)
+	if err != nil {
+		return info, page, err
+	}
 	fmt.Printf("supervisor: version %s, state %s, latest %s\n", info.Version, info.State, info.VersionLatest)
 	if info.State != "started" {
-		return nil
+		return info, page, nil
 	}
-	var page pageState
-	var err error
 	for range 15 {
 		if page, err = pageStatus(ctx); err == nil {
 			break
@@ -363,10 +418,59 @@ func status(ctx context.Context) error {
 	}
 	if err != nil {
 		fmt.Println("binary: not read:", err)
-		return nil
+		return info, page, nil
 	}
 	fmt.Printf("binary: version %s, rule set %s\n", page.Version, page.RulesHash)
+	return info, page, nil
+}
+
+func status(ctx context.Context) error {
+	_, _, err := read(ctx)
+	return err
+}
+
+// expect fails unless the App runs and both the Supervisor and the binary
+// read want.
+func expect(ctx context.Context, want string) error {
+	info, page, err := read(ctx)
+	if err != nil {
+		return err
+	}
+	if info.State != "started" || info.Version != want || page.Version != want {
+		return fmt.Errorf("want %s running, read supervisor %s (%s) and binary %q", want, info.Version, info.State, page.Version)
+	}
 	return nil
+}
+
+// waitForRestore waits up to ten minutes until the Supervisor runs no
+// backup job.
+func waitForRestore(ctx context.Context) error {
+	deadline := time.Now().Add(10 * time.Minute)
+	for {
+		var jobs struct {
+			Jobs []struct {
+				Name string `json:"name"`
+				Done bool   `json:"done"`
+			} `json:"jobs"`
+		}
+		err := supervisor(ctx, http.MethodGet, "/jobs/info", nil, &jobs)
+		running := err != nil
+		for _, j := range jobs.Jobs {
+			if strings.HasPrefix(j.Name, "backup_manager") && !j.Done {
+				running = true
+			}
+		}
+		if !running {
+			return nil
+		}
+		if time.Now().After(deadline) {
+			if err != nil {
+				return fmt.Errorf("the restore did not finish: %w", err)
+			}
+			return errors.New("the restore did not finish")
+		}
+		time.Sleep(5 * time.Second)
+	}
 }
 
 // clean removes the backups this tool uploaded and B0 from the instance.
