@@ -5,6 +5,20 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.110.0
+
+- Statistics that an integration imports without an entity, such as a
+  utility's consumption or an energy price, can be read where a rule
+  selects them: by everything, by the integration that imported them,
+  or by naming the statistic's id in the rule's new list `statistics`.
+  A rule over an integration now decides its imported statistics too.
+  A rule set that uses `statistics` is not read by an earlier version;
+  take the list out before going back.
+- A statistic can be summarised over a period (maximum, mean, minimum,
+  change), and the sensors' statistics checked for what Home Assistant
+  finds wrong with them.
+- The rule editor offers the integrations that import statistics.
+
 ## 0.109.0
 
 - An entity deleted and created again while the App was stopped, or not
