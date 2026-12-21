@@ -3,6 +3,45 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: ADR 0006/0008 measured, ADR 0044 built and measured
+
+- **Done:** #379 (ADR 0006 *On a running system*, ADR 0008 pointers:
+  undo of a deletion for a helper, script, scene and automation, an undo
+  refused as `changed_since`, an approval bound to the state shown, a
+  re-creation kept or taken back, a registry tool refused by a rule).
+  #380 (ADR 0044: `rules.TargetStatistic`, matched by all and by
+  `integrations` over the source; `external_statistics_list` and
+  `external_statistics_read`). #381 (the selector list `statistics`, the
+  page's form and picker). ADR 0022 *Open* is closed.
+- **Owner chose:** D3, a remote client reads an external statistic where
+  a rule naming it selects one. Everything else by default
+  (`notes/decisions.md`, 2026-12-21).
+- **Measured** (ADR 0044 *Measured*): on builds of main after #380 and
+  #381 with two series imported through `recorder/import_statistics`
+  (`m44a:energy`, `m44b:price`, cleared afterwards); the release as the
+  control.
+- **Not measured:** a series of a real importing integration
+  (`kitchen_sink` needs YAML and a restart on the test instance); the
+  form in a browser; a set with `statistics` read by an older binary
+  (read: it is broken there and only a reset helps, ADR 0044
+  *Consequences*).
+- **Test instance left:** 0.109.0, rule set `read-everything`
+  (`d7dde984…`), no measurement backup, no `m44` series, no `m06`
+  object. Driver `.measure/m06` (untracked; `schema:`, `FULL=1` for
+  long `ws:` answers).
+- **Release:** `[Unreleased]` holds ADR 0044's Added and Changed
+  entries; not released yet.
+- **Lessons:** the access token of a measurement client lapses within
+  the hour (re-run `auth`); `TestServedUndoDoesNotWaitBehindAnotherBeyondOneTimeout`
+  failed once under `-race` in CI on a docs-only PR (rerun green).
+- **Open:** the owner's remote connector; a Core update's false-cut rate
+  (ADR 0042); ADR 0044 *Open*: the watcher does not report a newly
+  imported statistic, the editor offers no source that imports series
+  only. The ADR inventory of this session (173 items, 41 measurable on
+  the test instance) is not kept in the repo; ADR 0013/0014's lock and
+  start measurements and ADR 0017's YAML-mode answers are the next
+  test-instance candidates.
+
 ## 2026-12-21: ADR 0022 *Open* `app_list` closed
 
 - **Done:** the `app_list` point of ADR 0022 *Open* marked decided
