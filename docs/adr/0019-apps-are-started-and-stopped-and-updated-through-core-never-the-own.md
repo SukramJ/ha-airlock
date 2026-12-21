@@ -115,7 +115,8 @@ stopped at R1, by a remote client if a rule allows.
 11. **hassio entities are not controlled at R1.** `gate.Decide` stops the
     class Control on an entity of the integration `hassio`: an App is
     started and stopped at R3 only. This tightens existing behaviour.
-12. **Reads.** `app_list` (class `diagnose`): slug, name, version,
+12. **Reads.** `app_list` (class `diagnose`; *corrected by ADR 0022,
+    Open:* class `read`, as declared): slug, name, version,
     repository, update entity, and whether it runs only where the owner
     enabled the running sensor, else "not known". `update_list`: the
     hassio update entities with installed and latest version and

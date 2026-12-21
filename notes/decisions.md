@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-21 | ADR 0022 Open | The `app_list` point is closed in the ADR as decided on 2026-12-10 (class `read`); ADR 0019 decision 12 carries an inline correction note pointing there, as ADR 0039 carries ADR 0043's, its text otherwise unchanged | by default (recommendation) | [ADR 0022](../docs/adr/0022-log-text-and-time-series-leave-rebuilt-and-bounded.md), Open |
 | 2026-12-21 | Measure unreleased | D7: the first cut refuses a build that changes `addon/config.yaml` or `apparmor.txt`; the overlay waits for a read of `supervisor/utils/apparmor.py` | by default (recommendation) | [measure-unreleased-plan](./measure-unreleased-plan.md) |
 | 2026-12-21 | Measure unreleased | D6: B0 is a partial backup with Home Assistant included; the way back from a fresh run restores Home Assistant too (that it brings the user back is measured, M4) | by default (recommendation) | [measure-unreleased-plan](./measure-unreleased-plan.md) |
 | 2026-12-21 | Measure unreleased | D5: the tool reads `.ha-test.cred` and has no flag for another instance | by default (recommendation) | [measure-unreleased-plan](./measure-unreleased-plan.md) |

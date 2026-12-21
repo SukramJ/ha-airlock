@@ -3,6 +3,19 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: ADR 0022 *Open* `app_list` closed
+
+- **Done:** the `app_list` point of ADR 0022 *Open* marked decided
+  (class `read`, decided 2026-12-10, `notes/decisions.md`); ADR 0019
+  decision 12 carries a correction note. Docs only, no code.
+- **Not performable today:** a Core update's false-cut rate (ADR 0042):
+  the test instance's Core is 2026.12.3 and no newer one is offered
+  (`update.home_assistant_core_update`, 2026-12-21). Measure at the next
+  Core release.
+- **Open:** the owner's remote connector (the owner's network); a Core
+  update's false-cut rate (ADR 0042); ADR 0022 *Open*: how a rule could
+  select an external statistic (`domain:name`).
+
 ## 2026-12-21: ADR 0040 measured on an unreleased build
 
 - **Done:** ADR 0040 *Measured*, its new subsection: the build

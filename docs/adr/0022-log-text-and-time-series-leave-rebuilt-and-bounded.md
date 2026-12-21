@@ -128,7 +128,7 @@ Paths under `components/` are below `homeassistant/` of Core.
    own App only for a service call (`internal/gate/confine.go:145-148`,
    `:355-372`) and gains the check for the log path (decision 11).
    An App is matched only by a rule over everything (ADR 0019); a rule
-   `diagnose` over all opens both log tools, and, as long as `app_list`
+   `diagnose` over all opens both log tools, and, since `app_list`
    is declared `read` (see Open), the owner opens App logs apart from
    App reads by the class. Plugin logs
    (`dns`, `audio`, `cli`, `multicast`, `observer`) are not built.
@@ -196,13 +196,13 @@ with its bite proof.
 
 ## Open
 
-- ADR 0019 decision 12 names `app_list` class `diagnose`; the code
-  declares `read` (`internal/catalog/apps.go:178` @`bc6dc8e`). The two
-  classes are decided alike (`internal/rules/rules.go:146-151`); only
-  the word in the rule differs, but `app_list`'s items need a rule that
-  `rules.Unfiltered` accepts (`internal/gate/filter.go:106-112`) while a
-  named App tool is decided by `rules.Decide`. This ADR does not move
-  `app_list`; which of the two is corrected is decided with PR 5.
+- *Decided 2026-12-10, with PR 5:* `app_list` stays class `read`, as
+  the code declares (`internal/catalog/apps.go:178` @`bc6dc8e`), and
+  ADR 0019 decision 12's `diagnose` is the word corrected. `diagnose` is
+  free text about no listed subject; `app_list` is a filtered list of
+  Apps. So the owner opens the App list and the App logs apart, by the
+  class (`notes/decisions.md`, 2026-12-10; `notes/r0-diagnose-plan.md`
+  §5c).
 - External statistics (`domain:name`) are not read (decision 5); how a
   rule could select one is left open.
 
