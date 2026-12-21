@@ -5,6 +5,14 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.112.0
+
+- The App keeps running while a backup copies its data. Before the copy
+  it writes a snapshot of its data at one instant; an App restored from
+  the backup starts from that instant and keeps what it wrote during the
+  copy in a folder `set-aside-after-<n>`. Calls in flight and approvals
+  waiting on the page are no longer lost to a backup.
+
 ## 0.111.0
 
 - The App is stopped while a backup copies its data and started again

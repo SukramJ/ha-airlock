@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.112.0] - 2026-12-21
+
 ### Added
 
 - **A backup snapshot of the data folder** (ADR 0047): the command
@@ -17,8 +19,18 @@ All notable changes to ha-airlock are recorded here. The format follows
   among it, is set aside in `set-aside-after-<n>/`, never deleted, and
   recorded as `data_restored`. The server writes the file
   `not-in-a-backup` into its data folder, and removes a snapshot left
-  behind when it stops. Until the release that sets the hooks, backups
-  stay cold (ADR 0046).
+  behind when it stops.
+
+### Changed
+
+- **The App keeps running while a backup is made** (ADR 0047, replaces
+  ADR 0046's cold backup). The App sets `backup: hot` and the hooks
+  `backup_pre: /app/ha-airlock backup snapshot` and
+  `backup_post: /app/ha-airlock backup snapshot --remove`, and excludes
+  only the marker `not-in-a-backup`. A backup, an automatic one and one
+  `backup_create` starts included, no longer stops the App: calls in
+  flight go on and an approval waiting stays. A backup taken while the
+  App is stopped holds its files as they are.
 
 ## [0.111.0] - 2026-12-21
 
