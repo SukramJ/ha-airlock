@@ -26,7 +26,10 @@ type nameItem struct {
 	ID    string `json:"id"`
 	Name  string `json:"name,omitempty"`
 	Count int    `json:"count"`
-	Known bool   `json:"known"`
+	// Series counts the external statistics an integration is the source
+	// of (ADR 0044, decision 2); no other kind has any.
+	Series int  `json:"series,omitempty"`
+	Known  bool `json:"known"`
 }
 
 // names answers the values of one selector kind for the rule editor's
@@ -60,7 +63,7 @@ func (a *API) names(w http.ResponseWriter, r *http.Request, _ string) {
 		for _, id := range ids {
 			item := nameItem{ID: id}
 			if i := slices.IndexFunc(all, func(n resolve.Name) bool { return n.ID == id }); i >= 0 {
-				item = nameItem{ID: id, Name: all[i].Name, Count: all[i].Count, Known: true}
+				item = nameItem{ID: id, Name: all[i].Name, Count: all[i].Count, Series: all[i].Series, Known: true}
 			}
 			out.Items = append(out.Items, item)
 		}
@@ -75,7 +78,7 @@ func (a *API) names(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		out.Total++
 		if len(out.Items) < limit {
-			out.Items = append(out.Items, nameItem{ID: n.ID, Name: n.Name, Count: n.Count, Known: true})
+			out.Items = append(out.Items, nameItem{ID: n.ID, Name: n.Name, Count: n.Count, Series: n.Series, Known: true})
 		}
 	}
 	writeJSON(w, out)

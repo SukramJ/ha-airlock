@@ -36,14 +36,17 @@ var NameKinds = []NameKind{
 	NameDeviceClasses, NameIntegrations, NameEntityCategories, NameStatistics,
 }
 
-// Name is a value a selector can hold, what Home Assistant calls it, and
-// the number of entities a selector holding only that value would match.
-// Name is Home Assistant's text: untrusted, shown, never decided on; empty
-// where the value has no name of its own (a domain, a device class).
+// Name is a value a selector can hold, what Home Assistant calls it, the
+// number of entities a selector holding only that value would match, and,
+// for an integration, the number of external statistics it matches as
+// their source (ADR 0044, decision 2). Name is Home Assistant's text:
+// untrusted, shown, never decided on; empty where the value has no name of
+// its own (a domain, a device class).
 type Name struct {
-	ID    string
-	Name  string
-	Count int
+	ID     string
+	Name   string
+	Count  int
+	Series int
 }
 
 // ReadNames reads the values of one kind that Home Assistant knows, sorted
@@ -102,19 +105,38 @@ func ReadNames(ctx context.Context, core Core, app string, kind NameKind) ([]Nam
 			}
 		}
 	}
-	for v := range counts {
-		if _, ok := names[v]; !ok {
-			names[v] = ""
+	series := map[string]int{}
+	if kind == NameIntegrations {
+		// A rule over an integration also matches the external statistics
+		// whose source it is (ADR 0044, decision 2), so a source that
+		// imports series only is offered too, and known.
+		stats, err := readExternalStatistics(ctx, core)
+		if err != nil {
+			return nil, err
+		}
+		for _, s := range stats {
+			series[s.source]++
+		}
+	}
+	for _, values := range []map[string]int{counts, series} {
+		for v := range values {
+			if _, ok := names[v]; !ok {
+				names[v] = ""
+			}
 		}
 	}
 	out := make([]Name, 0, len(names))
 	for id, name := range names {
-		out = append(out, Name{ID: id, Name: name, Count: counts[id]})
+		out = append(out, Name{ID: id, Name: name, Count: counts[id], Series: series[id]})
 	}
+	sortNames(out)
+	return out, nil
+}
+
+func sortNames(out []Name) {
 	slices.SortFunc(out, func(a, b Name) int {
 		return cmp.Or(cmp.Compare(strings.ToLower(cmp.Or(a.Name, a.ID)), strings.ToLower(cmp.Or(b.Name, b.ID))), cmp.Compare(a.ID, b.ID))
 	})
-	return out, nil
 }
 
 // valuesOf returns the values of the kind an entity carries, as a selector
@@ -175,11 +197,16 @@ func ReadRegistryNames(ctx context.Context, core Core, kind NameKind) (map[strin
 	return names, nil
 }
 
-// readStatisticNames reads the external statistics Home Assistant holds,
-// each with its name; a statistic is no entity, so each counts none. One
-// whose stored source is not its id's prefix is left out, as the tools
-// leave it out (ADR 0044, decision 4).
-func readStatisticNames(ctx context.Context, core Core) ([]Name, error) {
+// externalStatistic is an external statistic as the tools see it: its
+// id, its name, and its source, which is its id's prefix.
+type externalStatistic struct {
+	id, name, source string
+}
+
+// readExternalStatistics reads the external statistics Home Assistant
+// holds. One whose stored source is not its id's prefix is left out, as
+// the tools leave it out (ADR 0044, decision 4).
+func readExternalStatistics(ctx context.Context, core Core) ([]externalStatistic, error) {
 	var items []struct {
 		StatisticID string  `json:"statistic_id"`
 		Name        *string `json:"name"`
@@ -188,15 +215,27 @@ func readStatisticNames(ctx context.Context, core Core) ([]Name, error) {
 	if err := core.Call(ctx, "recorder/list_statistic_ids", nil, &items); err != nil {
 		return nil, fmt.Errorf("read recorder/list_statistic_ids: %w", err)
 	}
-	out := []Name{}
+	out := []externalStatistic{}
 	for _, s := range items {
 		source, _, _ := strings.Cut(s.StatisticID, ":")
 		if rules.ValidStatisticID(s.StatisticID) && s.Source == source {
-			out = append(out, Name{ID: s.StatisticID, Name: deref(s.Name)})
+			out = append(out, externalStatistic{id: s.StatisticID, name: deref(s.Name), source: source})
 		}
 	}
-	slices.SortFunc(out, func(a, b Name) int {
-		return cmp.Or(cmp.Compare(strings.ToLower(cmp.Or(a.Name, a.ID)), strings.ToLower(cmp.Or(b.Name, b.ID))), cmp.Compare(a.ID, b.ID))
-	})
+	return out, nil
+}
+
+// readStatisticNames reads the external statistics Home Assistant holds,
+// each with its name; a statistic is no entity, so each counts none.
+func readStatisticNames(ctx context.Context, core Core) ([]Name, error) {
+	stats, err := readExternalStatistics(ctx, core)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]Name, 0, len(stats))
+	for _, s := range stats {
+		out = append(out, Name{ID: s.id, Name: s.name})
+	}
+	sortNames(out)
 	return out, nil
 }

@@ -49,6 +49,9 @@ func TestServedNamesNeedTheGuardAndSendOnlyListCommands(t *testing.T) {
 		"entities": `{"id":"light.kitchen","name":"Kitchen light","count":1,"known":true}`,
 		// An external statistic is no entity: it counts none (ADR 0044).
 		"statistics": `{"id":"tibber:energy_home","name":"Home","count":0,"known":true}`,
+		// A source of external statistics is an integration a rule can name,
+		// its series counted apart from its entities (ADR 0044).
+		"integrations": `{"id":"tibber","count":0,"series":1,"known":true}`,
 	} {
 		got := r.apiRequest(t, http.MethodGet, "/api/v1/names?kind="+kind, "admin-user-id", "system-admin", r.pageToken(t))
 		if got.status != http.StatusOK || !strings.Contains(got.body, want) {
@@ -58,6 +61,10 @@ func TestServedNamesNeedTheGuardAndSendOnlyListCommands(t *testing.T) {
 	got := r.apiRequest(t, http.MethodGet, "/api/v1/names?kind=areas&ids=kitchen&ids=gone", "admin-user-id", "system-admin", r.pageToken(t))
 	if !strings.Contains(got.body, `{"id":"gone","count":0,"known":false}`) {
 		t.Errorf("a value Home Assistant does not know is marked: %s", got.body)
+	}
+	got = r.apiRequest(t, http.MethodGet, "/api/v1/names?kind=integrations&ids=tibber", "admin-user-id", "system-admin", r.pageToken(t))
+	if !strings.Contains(got.body, `{"id":"tibber","count":0,"series":1,"known":true}`) {
+		t.Errorf("a source of series only is known: %s", got.body)
 	}
 	for _, command := range sent()[before:] {
 		if !strings.HasSuffix(command, "/list") && !strings.HasSuffix(command, "/list_composite_splits") &&

@@ -235,6 +235,13 @@ export class AirlockNamePicker extends LitElement {
     return this.kind !== "statistics";
   }
 
+  // amount says what a selector holding only the value would match: its
+  // entities, and an integration's external statistics where it has any.
+  private amount(n: NameItem): string {
+    const entities = tn("rules.form.count", n.count);
+    return n.series ? `${entities} · ${tn("rules.form.series", n.series)}` : entities;
+  }
+
   override render() {
     return html`
       ${this.ids.length > 0
@@ -247,7 +254,7 @@ export class AirlockNamePicker extends LitElement {
                 ${unknown
                   ? html`<small>${t("rules.form.unknown")}</small>`
                   : n && this.counts()
-                    ? html`<small>${tn("rules.form.count", n.count)}</small>`
+                    ? html`<small>${this.amount(n)}</small>`
                     : nothing}
                 <button
                   aria-label=${t("rules.form.remove", { id })}
@@ -274,7 +281,7 @@ export class AirlockNamePicker extends LitElement {
                 html`<li>
                   <button @click=${() => this.add(item)}>
                     ${item.name || item.id} ${item.name ? html`<span class="id">${item.id}</span>` : nothing}
-                    ${this.counts() ? html`· ${tn("rules.form.count", item.count)}` : nothing}
+                    ${this.counts() ? html`· ${this.amount(item)}` : nothing}
                   </button>
                 </li>`,
             )}

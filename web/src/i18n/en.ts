@@ -383,6 +383,8 @@ export const en = {
   "rules.form.search": "Search by name or id; Enter takes an id as typed",
   "rules.form.count.one": "{count} entity",
   "rules.form.count.other": "{count} entities",
+  "rules.form.series.one": "{count} statistic",
+  "rules.form.series.other": "{count} statistics",
   "rules.form.unknown": "unknown to Home Assistant",
   "rules.form.remove": "Remove {id}",
   "rules.form.list.entities": "Entities",

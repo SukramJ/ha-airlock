@@ -136,7 +136,14 @@ What Core records of an external statistic:
   (decision 9); the integrations the rule editor offers are those of
   entities, so a source that imports series only is typed as an id and
   marked unknown; the single-statistic read, the metadata and validation
-  tools of ADR 0022 decision 5.
+  tools of ADR 0022 decision 5. *Closed 2026-12-21*
+  ([`notes/adr0044-open-plan.md`](../../notes/adr0044-open-plan.md)):
+  the editor offers the sources of external statistics, counted apart
+  as `series`; decision 9 stands, because a statistic is only ever new
+  and only ever read, and a new subject's read is no opening for the
+  watcher (`internal/gate/opened.go`), and Core fires no event on an
+  import (`components/recorder/statistics.py:849-851`, the compile run's
+  only events, @`357c709e39a`); the tools follow in ADR 0045.
 
 ## Better than others, better than before, the right cut
 

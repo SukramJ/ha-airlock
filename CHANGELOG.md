@@ -25,6 +25,11 @@ All notable changes to ha-airlock are recorded here. The format follows
   earlier ha-airlock: that one refuses every call, cannot accept the set,
   and gets going only by resetting it to the preset, which replaces every
   rule. Take the list out before going back to an earlier version.
+- **The rule editor offers the sources of external statistics**
+  (ADR 0044): an integration that imports series into Home Assistant is
+  offered under `integrations` with the number of its series beside the
+  number of its entities, also one that has no entity, and is no longer
+  marked unknown.
 
 ### Changed
 
