@@ -28,7 +28,17 @@ appended to; the history is in git.
   `lovelace/dashboards/update` on its id, makes Core list the YAML one
   as `storage`; `dashboard_get` then returned the resolved `!secret`
   (`canary-secret-4b7e`). ADR 0017 *Measured* and *Known weakness*. The
-  fix is the owner's decision (asked 2026-12-21).
+  owner chose (2026-12-21): **the mode learned per Core run**: the
+  watcher reads `lovelace/dashboards/list` after each Core start, keeps
+  the YAML url_paths in the data directory until the next start;
+  decision 8 refuses a url_path in that set even when listed `storage`.
+- **Next slice (a fresh session):** plan by Fable (where the set lives —
+  `internal/watch` writes, the catalog's `storedDashboard` reads through
+  a seam the composition root attaches, failing closed when absent; how
+  a Core start is recognised; the guard and its bite line), then build,
+  an ADR 0017 amendment (or a new ADR), and measure the case of #400
+  again on the test instance: refused after the hidden update; control,
+  a storage dashboard without a YAML twin reads.
 - **Lesson:** the SSH App's options are posted as `{"options": {...}}`;
   as user `hassio` the config folder needs `sudo`.
 - **Open:** the owner's remote connector; ADR 0045: a Home Assistant
