@@ -25,6 +25,7 @@ const listKey: Record<rt.SelectorList, Key> = {
   device_classes: "rules.form.list.device_classes",
   integrations: "rules.form.list.integrations",
   entity_categories: "rules.form.list.entity_categories",
+  statistics: "rules.form.list.statistics",
 };
 
 // One rule of the draft, as a form. The form edits the rule object in place

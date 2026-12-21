@@ -22,6 +22,7 @@ func TestServedNamesNeedTheGuardAndSendOnlyListCommands(t *testing.T) {
 		"config/entity_registry/get_entries": `{"light.kitchen":` + kitchen + `}`,
 		"config/area_registry/list":          `[` + kitchenArea + `]`,
 		"config/floor_registry/list":         `[{"floor_id":"ground","name":"Ground floor","level":0}]`,
+		"recorder/list_statistic_ids":        `[{"statistic_id":"tibber:energy_home","name":"Home","source":"tibber"}]`,
 	}, nil)
 	sent := func() []string {
 		r.home.Mu.Lock()
@@ -46,6 +47,8 @@ func TestServedNamesNeedTheGuardAndSendOnlyListCommands(t *testing.T) {
 		"areas":    `{"id":"kitchen","name":"Kitchen","count":1,"known":true}`,
 		"floors":   `{"id":"ground","name":"Ground floor","count":0,"known":true}`,
 		"entities": `{"id":"light.kitchen","name":"Kitchen light","count":1,"known":true}`,
+		// An external statistic is no entity: it counts none (ADR 0044).
+		"statistics": `{"id":"tibber:energy_home","name":"Home","count":0,"known":true}`,
 	} {
 		got := r.apiRequest(t, http.MethodGet, "/api/v1/names?kind="+kind, "admin-user-id", "system-admin", r.pageToken(t))
 		if got.status != http.StatusOK || !strings.Contains(got.body, want) {
@@ -58,7 +61,7 @@ func TestServedNamesNeedTheGuardAndSendOnlyListCommands(t *testing.T) {
 	}
 	for _, command := range sent()[before:] {
 		if !strings.HasSuffix(command, "/list") && !strings.HasSuffix(command, "/list_composite_splits") &&
-			command != "get_states" && command != "config/entity_registry/get_entries" {
+			command != "get_states" && command != "config/entity_registry/get_entries" && command != "recorder/list_statistic_ids" {
 			t.Errorf("the names sent %s, which is not a read", command)
 		}
 	}

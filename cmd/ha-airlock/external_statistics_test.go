@@ -24,6 +24,8 @@ const (
 		`"except":{},"classes":["read"],"effect":"allow"}`
 	denyTibber = `{"id":"deny-tibber","name":"No Tibber","enabled":true,"clients":{},"subject":{"integrations":["tibber"]},` +
 		`"except":{},"classes":["read"],"effect":"deny"}`
+	readTibberHome = `{"id":"read-tibber-home","name":"Tibber home","enabled":true,"clients":{},"subject":{"statistics":["tibber:energy_home"]},` +
+		`"except":{},"classes":["read"],"effect":"allow"}`
 	readTibberRemote = `{"id":"read-tibber-remote","name":"Tibber remote","enabled":true,"clients":{"profile":"remote"},` +
 		`"subject":{"integrations":["tibber"]},"except":{},"classes":["read"],"effect":"allow"}`
 )
@@ -42,6 +44,7 @@ func TestServedExternalStatisticsListHoldsOnlyWhatARuleSelects(t *testing.T) {
 		refused bool
 	}{
 		"a rule over the source": {set: []string{readTibber}, listed: []string{"tibber:energy_home"}},
+		"a rule over its id":     {set: []string{readTibberHome}, listed: []string{"tibber:energy_home"}},
 		"a rule over all":        {set: []string{readEverything}, listed: []string{"tibber:energy_home", "opower:elec"}},
 		"a deny over the source": {set: []string{readEverything, denyTibber}, listed: []string{"opower:elec"}},
 		"no rule":                {set: []string{denyPrivateReads}, refused: true},
@@ -91,6 +94,8 @@ func TestServedExternalStatisticIsReadOnlyByARuleOverItsSourceOrAll(t *testing.T
 		decision string
 	}{
 		"its source":                       {set: []string{readTibber}, ids: []string{"tibber:energy_home"}, decision: "allow"},
+		"its id":                           {set: []string{readTibberHome}, ids: []string{"tibber:energy_home"}, decision: "allow"},
+		"another id":                       {set: []string{readTibberHome}, ids: []string{"opower:elec"}, decision: "deny"},
 		"all":                              {set: []string{readEverything}, ids: []string{"tibber:energy_home", "opower:elec"}, decision: "allow"},
 		"another source":                   {set: []string{readTibber}, ids: []string{"tibber:energy_home", "opower:elec"}, decision: "deny"},
 		"a deny over the source beats all": {set: []string{readEverything, denyTibber}, ids: []string{"tibber:energy_home"}, decision: "deny"},

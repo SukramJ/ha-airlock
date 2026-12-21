@@ -14,7 +14,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -518,7 +517,7 @@ func parseStatisticsOf(args json.RawMessage, now time.Time, external bool) (stat
 	}
 	if err := recordedIDs("statistic_ids", in.StatisticIDs, func(id string) error {
 		if external {
-			if !resolve.ValidStatisticID(id) {
+			if !rules.ValidStatisticID(id) {
 				return errors.New("statistic_ids must be ids of external statistics such as tibber:energy_consumption_home")
 			}
 			return nil

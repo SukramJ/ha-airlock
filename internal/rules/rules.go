@@ -316,6 +316,9 @@ type Selector struct {
 	DeviceClasses    []string `json:"device_classes,omitempty"`
 	Integrations     []string `json:"integrations,omitempty"`
 	EntityCategories []string `json:"entity_categories,omitempty"`
+	// Statistics are external statistics by their exact ids, such as
+	// tibber:energy_home (ADR 0044). The list reaches nothing else.
+	Statistics []string `json:"statistics,omitempty"`
 }
 
 // lists returns every list with its name, in a fixed order.
@@ -330,6 +333,7 @@ func (s Selector) lists() []namedList {
 		{"device_classes", s.DeviceClasses},
 		{"integrations", s.Integrations},
 		{"entity_categories", s.EntityCategories},
+		{"statistics", s.Statistics},
 	}
 }
 
@@ -376,7 +380,8 @@ const (
 	// <source>:<name> (ADR 0044). Core records nothing beside it that a
 	// selector reads, no entity, device, area or label
 	// (components/recorder/db_schema.py:758-775 @357c709e39a): a rule over
-	// all matches it, and a rule over the integration that is its source.
+	// all matches it, a rule over the integration that is its source, and a
+	// rule that names its id in statistics.
 	TargetStatistic
 )
 
@@ -486,7 +491,14 @@ func listMatches(name string, ids []string, t Target) bool {
 	case TargetStatistic:
 		// The source is the one thing Core records of where the series
 		// came from; an integration's rule decides what it brought in.
-		return name == "integrations" && t.Integration != "" && slices.Contains(ids, t.Integration)
+		// A statistic is also named by its id, as Home Assistant's own
+		// selector names one (helpers/selector.py:2155-2186 @357c709e39a).
+		switch name {
+		case "integrations":
+			return t.Integration != "" && slices.Contains(ids, t.Integration)
+		case "statistics":
+			return slices.Contains(ids, t.ID)
+		}
 	}
 	return false
 }
@@ -836,7 +848,41 @@ func validateSelector(s Selector) error {
 			if id == "" {
 				return fmt.Errorf("%s holds an empty id", l.name)
 			}
+			// An id of another shape would name no statistic Core holds:
+			// the rule would read as opening one and open nothing.
+			if l.name == "statistics" && !ValidStatisticID(id) {
+				return fmt.Errorf("statistics: %q is not the id of an external statistic, such as tibber:energy_home", id)
+			}
 		}
 	}
 	return nil
+}
+
+// ValidStatisticID says whether id has the shape of an external
+// statistic's id as Core checks it: two slugs joined by a colon, neither
+// starting or ending with an underscore, and no two underscores in a row
+// (VALID_STATISTIC_ID, components/recorder/statistics.py:481
+// @357c709e39a), within the lengths Core stores: 32 for the source, 255
+// for the id (components/recorder/db_schema.py:764-767). Go's regexp has no
+// lookaround, so the parts are checked one by one. The check is narrower
+// than Core's pattern, which also takes Unicode digits and a trailing
+// newline: an id only Core takes is never listed or read, the safe side.
+func ValidStatisticID(id string) bool {
+	source, name, ok := strings.Cut(id, ":")
+	if !ok || len(source) > 32 || len(id) > 255 || strings.Contains(id, "__") {
+		return false
+	}
+	return slugPart(source) && slugPart(name)
+}
+
+func slugPart(s string) bool {
+	if s == "" || s[0] == '_' || s[len(s)-1] == '_' {
+		return false
+	}
+	for _, c := range s {
+		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
+			return false
+		}
+	}
+	return true
 }

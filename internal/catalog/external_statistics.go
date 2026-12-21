@@ -11,14 +11,13 @@ import (
 	"strings"
 	"time"
 
-	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // externalStatisticsList lists the external statistics: series an
 // integration writes into the recorder under <source>:<name>, about no
-// entity (ADR 0044). The rules decide each by all or by the integration
-// that is its source.
+// entity (ADR 0044). The rules decide each by all, by the integration
+// that is its source, or by its id.
 func externalStatisticsList() Tool {
 	return Tool{
 		Name:  "external_statistics_list",
@@ -26,7 +25,7 @@ func externalStatisticsList() Tool {
 		Description: "Returns the long-term statistics an integration imported into Home Assistant that belong to no " +
 			"entity, such as a utility's consumption or an energy price: the statistic id (source:name), its name, its " +
 			"units, its unit class and whether it has a mean or a sum. Optionally only those of one type. The owner's " +
-			"rules decide what this list holds, by the integration that is a statistic's source. statistics_list lists " +
+			"rules decide what this list holds, by the integration that is a statistic's source or by its id. statistics_list lists " +
 			"the statistics of entities.",
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetStatistic},
@@ -49,7 +48,7 @@ func externalStatisticsList() Tool {
 // @357c709e39a); one written around that check is not listed, since a
 // rule over its source would then decide another integration's series.
 func external(s statisticID) bool {
-	if !resolve.ValidStatisticID(s.StatisticID) {
+	if !rules.ValidStatisticID(s.StatisticID) {
 		return false
 	}
 	source, _, _ := strings.Cut(s.StatisticID, ":")

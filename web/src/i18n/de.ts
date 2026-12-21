@@ -396,6 +396,7 @@ export const de: Record<keyof typeof en, string> = {
   "rules.form.list.device_classes": "Geräteklassen",
   "rules.form.list.integrations": "Integrationen",
   "rules.form.list.entity_categories": "Entitätskategorien",
+  "rules.form.list.statistics": "Externe Statistiken",
 
   "in_force.no_client": "Noch ist keine Anwendung freigegeben, daher gelten für keine Regeln.",
   "in_force.label.domain": "Domäne",

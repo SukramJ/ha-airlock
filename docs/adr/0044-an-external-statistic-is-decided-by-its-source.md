@@ -74,7 +74,12 @@ What Core records of an external statistic:
    records of where the series came from. Reusing `integrations` fails to
    the safe side: a rule over an integration decides the entities it
    brought and the series it imported alike, and a `deny` over it closes
-   both.
+   both. A rule also names a statistic by its exact id, in a list of its
+   own, `statistics`, as Home Assistant's selector names one
+   (`helpers/selector.py:2155-2186`). That list reaches nothing else; an
+   id of another shape than Core's is refused when the set is checked, as
+   it would name nothing. The rule editor offers the statistics Home
+   Assistant holds, by name, without a count of entities.
 3. **Two tools of R0, class `read`:** `external_statistics_list`
    (`recorder/list_statistic_ids`, a list filtered item by item) and
    `external_statistics_read` (`recorder/get_statistics_metadata`, then
@@ -117,10 +122,21 @@ What Core records of an external statistic:
   one.
 - **What a series tells.** Hourly consumption tells when someone is at
   home, as an entity's statistics do today; it is the owner's rules'.
+- **A rule set that uses `statistics` is not read by an older binary.**
+  The store refuses a field it does not know
+  (`internal/rulestore/rulestore.go:398-410`), so a server before this
+  list finds the stored set unusable and refuses every tool call
+  (`:8-10`, `:211`). There its accept reads the set again and fails the
+  same way (`:350-353`); only its reset gets it going, which replaces
+  every rule of the owner, denies included, by the preset (`:363-376`).
+  The way back is this version again, or the list taken out before going
+  back. Read, not measured. A set that does not use the list keeps its
+  bytes and hash.
 - **Left open:** the watcher does not report a newly imported statistic
-  (decision 9); a selector of one statistic by its id; the
-  single-statistic read, the metadata and validation tools of ADR 0022
-  decision 5.
+  (decision 9); the integrations the rule editor offers are those of
+  entities, so a source that imports series only is typed as an id and
+  marked unknown; the single-statistic read, the metadata and validation
+  tools of ADR 0022 decision 5.
 
 ## Better than others, better than before, the right cut
 
@@ -146,7 +162,10 @@ What Core records of an external statistic:
 ## Guards
 
 - `TestAnEntitySelectorNeverMatchesAStatistic` (`internal/rules`): every
-  list but `integrations` misses, the source matches. Bite: the
+  list but `integrations` and `statistics` misses, the source and the id
+  match. `TestTheStatisticsListReachesNothingButAStatistic`: the list
+  `statistics` misses every other kind of target, also under the id it
+  names. Bite: the
   `integrations` case of `TargetStatistic` returning `true` and `false`.
 - `TestServedExternalStatisticsListHoldsOnlyWhatARuleSelects`,
   `TestServedExternalStatisticIsReadOnlyByARuleOverItsSourceOrAll`
@@ -164,5 +183,41 @@ What Core records of an external statistic:
 
 ## Measured
 
-Not yet: on the test instance with `kitchen_sink`'s series, on an
-unreleased build (ADR 0043).
+On the test instance (Core 2026.12.3), 2026-12-21. Two external series
+imported with the administrator's token through
+`recorder/import_statistics`, each with two hourly rows: `m44a:energy`
+(source `m44a`) and `m44b:price` (source `m44b`). The instance holds no
+integration that imports statistics, so both sources are named after no
+integration; the rules match the source as a string, which is what is
+measured here.
+
+**Before, on 0.109.0** (the control): `statistics_list` lists neither,
+`statistics_read` of `m44a:energy` is refused ("is an external
+statistic, which is not read"), and `external_statistics_list` is "no
+such tool".
+
+**On the build `0.0.0-m.7571f981b676`** (main after #380, by
+`tools/measure put` on the installed App's data, ADR 0043; the rule set's
+hash `d7dde984…` kept), through the MCP endpoint:
+
+| Rules in force | Client | `external_statistics_list` | read `m44a:energy` | read `m44b:price` |
+| --- | --- | --- | --- | --- |
+| `read-everything` (all, local) | local | both | its two rows | — |
+| a rule over `integrations: [m44a]` alone (`36bca76f…`) | local | `m44a:energy` | allowed | refused by the rules |
+| `read-everything` and a `deny` over `integrations: [m44a]` (`d170b504…`) | local | `m44b:price` | refused by the rules | allowed |
+| `read-everything` (`d7dde984…`) | remote | refused by the rules | refused | refused |
+| `read-everything` and a rule for the profile `remote` over `integrations: [m44a]` (`f31801a0…`) | remote | `m44a:energy` | allowed | refused |
+
+- The rows read back are the two imported, with their sums and states
+  (`2026-12-21T02:00:00Z` sum 1, `03:00:00Z` sum 2.5).
+- `m44a:gone`, under a rule that allows it, is refused: "Home Assistant
+  holds no external statistic m44a:gone".
+- `statistics_list` under `read-everything` lists no `m44` series on the
+  build either.
+- `back` returned the App to 0.109.0 and `read-everything`.
+
+Not measured: the list `statistics` (the build is main before it; every
+row above uses *everything* or `integrations`); a series of an
+integration that imports statistics (`kitchen_sink`, `tibber`); the
+page's form;
+a rule set holding `statistics` read by an older binary.

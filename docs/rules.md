@@ -35,8 +35,9 @@ Choosing a rule opens it in a form beside the table: its name, whether
 it is switched on, whom it is for (every local application, a profile or
 one application), what it applies to and what it leaves out, its classes and
 its effect. Areas, floors, labels, devices, entities, domains,
-integrations, device classes and categories are picked by what Home
-Assistant calls them, each with the number of entities it would match;
+integrations, device classes, categories and external statistics are
+picked by what Home Assistant calls them, each but a statistic with the
+number of entities it would match;
 the rule stores their ids. A value Home Assistant does not know is
 marked, and one can be typed as an id. An effect a chosen class does not
 take is marked, and the check refuses it. **New rule** adds a rule that
@@ -280,9 +281,10 @@ under [What no rule opens](#what-no-rule-opens).
   rules (`docs/changing-configuration.md`, *Dashboards*).
 - An external statistic, a series an integration imported that belongs
   to no entity (an id such as `tibber:energy_consumption_home`), is
-  selected by a rule over *everything* or over `integrations` naming its
-  source, the part of the id before the colon (ADR 0044). No other list
-  reaches it: Home Assistant records no entity, device, area or label for
+  selected by a rule over *everything*, over `integrations` naming its
+  source, the part of the id before the colon, or over `statistics`
+  naming its id (ADR 0044). No other list reaches it, and `statistics`
+  reaches nothing else: Home Assistant records no entity, device, area or label for
   it. So a rule over an integration decides its entities and the series
   it imported alike, and a `deny` over the integration closes both. Its
   source is what the integration declares, unchecked by Home Assistant;
@@ -580,9 +582,11 @@ cannot be placed, the answer is an error and no rows.
 The rule editor names the values of a selector by what Home Assistant
 calls them, read from `api/v1/names?kind=&q=&ids=&limit=`. `kind` is one
 list of a selector (`entities`, `domains`, `devices`, `areas`, `floors`,
-`labels`, `device_classes`, `integrations`, `entity_categories`); each
-value comes with its name and the number of entities a selector holding
-only that value would match, counted as a decision resolves an entity.
+`labels`, `device_classes`, `integrations`, `entity_categories`,
+`statistics`); each value comes with its name and the number of entities
+a selector holding only that value would match, counted as a decision
+resolves an entity. An external statistic is no entity: each counts
+none, and the form shows no count for them.
 `q` keeps the values whose id or name contains it; `ids` returns exactly
 those values, each marked `known` or not, so a rule that names something
 Home Assistant no longer has shows it. Floors and labels are read from

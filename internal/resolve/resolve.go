@@ -639,45 +639,17 @@ func Floor(id string) rules.Target { return rules.Target{Kind: rules.TargetFloor
 func Label(id string) rules.Target { return rules.Target{Kind: rules.TargetLabel, ID: id} }
 
 // Statistic resolves an external statistic by its id <source>:<name>,
-// from the id alone: a rule selects it by all or by the integration that
-// is its source, which Core keeps equal to the id's part before the colon
+// from the id alone: a rule selects it by all, by its id, or by the
+// integration that is its source, which Core keeps equal to the id's part
+// before the colon
 // (components/recorder/statistics.py:2908-2914 @357c709e39a). An id of
 // another shape is an error.
 func Statistic(id string) (rules.Target, error) {
-	if !ValidStatisticID(id) {
+	if !rules.ValidStatisticID(id) {
 		return rules.Target{}, fmt.Errorf("%q is not the id of an external statistic", id)
 	}
 	source, _, _ := strings.Cut(id, ":")
 	return rules.Target{Kind: rules.TargetStatistic, ID: id, Integration: source}, nil
-}
-
-// ValidStatisticID says whether id has the shape of an external
-// statistic's id as Core checks it: two slugs joined by a colon, neither
-// starting or ending with an underscore, and no two underscores in a row
-// (VALID_STATISTIC_ID, components/recorder/statistics.py:481
-// @357c709e39a), within the lengths Core stores: 32 for the source, 255
-// for the id (components/recorder/db_schema.py:764-767). Go's regexp has no
-// lookaround, so the parts are checked one by one. The check is narrower
-// than Core's pattern, which also takes Unicode digits and a trailing
-// newline: an id only Core takes is never listed or read, the safe side.
-func ValidStatisticID(id string) bool {
-	source, name, ok := strings.Cut(id, ":")
-	if !ok || len(source) > 32 || len(id) > 255 || strings.Contains(id, "__") {
-		return false
-	}
-	return slugPart(source) && slugPart(name)
-}
-
-func slugPart(s string) bool {
-	if s == "" || s[0] == '_' || s[len(s)-1] == '_' {
-		return false
-	}
-	for _, c := range s {
-		if (c < 'a' || c > 'z') && (c < '0' || c > '9') && c != '_' {
-			return false
-		}
-	}
-	return true
 }
 
 // Dashboard resolves a dashboard by its url_path; only a rule over all

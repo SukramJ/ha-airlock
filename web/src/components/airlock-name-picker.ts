@@ -229,6 +229,12 @@ export class AirlockNamePicker extends LitElement {
     }
   }
 
+  // counts says whether a value's number of entities means anything: an
+  // external statistic is no entity, so its list shows none.
+  private counts(): boolean {
+    return this.kind !== "statistics";
+  }
+
   override render() {
     return html`
       ${this.ids.length > 0
@@ -240,7 +246,7 @@ export class AirlockNamePicker extends LitElement {
                 ${n?.name ? html`${n.name} <span class="id">${id}</span>` : html`<span class="id">${id}</span>`}
                 ${unknown
                   ? html`<small>${t("rules.form.unknown")}</small>`
-                  : n
+                  : n && this.counts()
                     ? html`<small>${tn("rules.form.count", n.count)}</small>`
                     : nothing}
                 <button
@@ -268,7 +274,7 @@ export class AirlockNamePicker extends LitElement {
                 html`<li>
                   <button @click=${() => this.add(item)}>
                     ${item.name || item.id} ${item.name ? html`<span class="id">${item.id}</span>` : nothing}
-                    · ${tn("rules.form.count", item.count)}
+                    ${this.counts() ? html`· ${tn("rules.form.count", item.count)}` : nothing}
                   </button>
                 </li>`,
             )}

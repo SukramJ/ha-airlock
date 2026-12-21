@@ -72,3 +72,25 @@ func TestNamesOfAnUnknownKindAreRefused(t *testing.T) {
 		t.Fatal("an unknown kind was read")
 	}
 }
+
+// The external statistics are offered by their ids with their names, each
+// counting no entity; one whose stored source is not its prefix, and an
+// entity's statistic, are not offered (ADR 0044). Nothing else is read.
+func TestNamesOfStatisticsAreTheExternalOnes(t *testing.T) {
+	t.Parallel()
+	h := namedHouse()
+	h.lists["recorder/list_statistic_ids"] = `[
+  {"statistic_id":"sensor.energy","name":null,"source":"recorder"},
+  {"statistic_id":"tibber:energy_home","name":"Home","source":"tibber"},
+  {"statistic_id":"opower:elec","name":"Elec","source":"tibber"},
+  {"statistic_id":"m44:price","name":null,"source":"m44"}
+]`
+	got := names(t, h, resolve.NameStatistics)
+	want := map[string]string{"tibber:energy_home": "Home/0", "m44:price": "/0"}
+	if !maps.Equal(got, want) {
+		t.Errorf("statistics: %v, want %v", got, want)
+	}
+	if h.calls["config/entity_registry/list"] != 0 {
+		t.Errorf("the entities were read for the names of statistics: %v", h.calls)
+	}
+}
