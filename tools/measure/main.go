@@ -2,10 +2,9 @@
 // Copyright (C) 2026 SukramJ.
 
 // Command measure puts an unreleased build of ha-airlock on the test
-// instance's installed App and takes it off again (ADR 0043,
-// docs/measuring.md). It restores a rewritten backup of the App
+// instance's installed App and takes it off again (ADR 0043). It restores a rewritten backup of the App
 // (internal/measure): the same slug, the installed data or none, and the
-// untouched backup as the way back. It pushes nothing to a registry and
+// untouched backup as the way back (notes/measuring-unreleased.md). It pushes nothing to a registry and
 // writes nothing to addon/; it talks to the test instance only, whose
 // address is a constant and whose admin token is .ha-test.cred.
 //
@@ -303,6 +302,20 @@ func back(ctx context.Context, withCore bool) error {
 	if err := supervisor(ctx, http.MethodPost, "/backups/"+st.B0+"/restore/partial", body, nil); err != nil {
 		fmt.Println("restore:", err)
 	}
+	if withCore {
+		// Core restarts with its part of B0 while the Supervisor starts
+		// the App, which then finds no Core and stops (measured
+		// 2026-12-21): wait for Core, then start the App once more.
+		if err := waitForCore(ctx); err != nil {
+			return err
+		}
+		if info, err := appInfo(ctx); err == nil && info.State != "started" {
+			if err := supervisor(ctx, http.MethodPost, "/addons/"+appSlug+"/start", nil, nil); err != nil {
+				return err
+			}
+			fmt.Println("started the App again after Core's restart")
+		}
+	}
 	var res struct {
 		Issues []struct {
 			Type, Reference, UUID string
@@ -370,6 +383,22 @@ func clean(ctx context.Context) error {
 		fmt.Println("deleted", s)
 	}
 	return os.Remove(stateFile)
+}
+
+// waitForCore waits up to five minutes for Core to answer the WebSocket.
+func waitForCore(ctx context.Context) error {
+	deadline := time.Now().Add(5 * time.Minute)
+	for {
+		c, err := hacore.Dial(ctx, "ws"+strings.TrimPrefix(instance, "http")+"/api/websocket", token())
+		if err == nil {
+			_ = c.Close()
+			return nil
+		}
+		if time.Now().After(deadline) {
+			return fmt.Errorf("core did not come back: %w", err)
+		}
+		time.Sleep(5 * time.Second)
+	}
 }
 
 type appState struct {

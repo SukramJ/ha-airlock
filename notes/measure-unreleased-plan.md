@@ -394,3 +394,27 @@ cited.
   a release. The Supervisor does what it documents (restore a backup);
   the only new thing is a pure function with tests, kept out of the
   image by where it lives and out of the server by a guard.
+
+## Measured, and what changed against the plan (2026-12-21)
+
+The results are in ADR 0043 *Measured*. What differed from the design:
+
+- **The image is saved with `docker save`, not buildx's `type=docker`
+  output.** Its archive (one `RepoTags` entry) was loaded by the restore.
+  The unverified point about buildx's tar is moot.
+- **The control uses a version whose image exists nowhere**
+  (`0.0.0-m.000000000000`). After the first `put` the build's own image is
+  on the host, so a control that drops `image.tar` from the same version's
+  backup would start and prove nothing.
+- **The rewritten backup holds the App alone.** `homeassistant` is null,
+  and the other members are dropped and named. The upload is the App's
+  size, not B0's.
+- **A fresh run has the default rule set,** `read-everything`
+  (`internal/rulestore/rulestore.go:115`), not "no rule set".
+- **`back -core` races Core's restart.** The App started at once found
+  no Core and stopped. The tool waits for Core and starts the App again.
+- **Verified that were unverified:**
+  - the inner tar is a plain gzip tar;
+  - an uploaded backup with a new slug restores;
+  - Core's part of B0 brings the user `ha-airlock` back.
+
