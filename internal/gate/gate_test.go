@@ -956,6 +956,12 @@ func TestEveryCatalogueToolIsDecidedByTheRules(t *testing.T) {
 			if tool.Name == "external_statistics_read" {
 				args = `{"start_time":"` + start + `","statistic_ids":["tibber:energy_home"],"period":"hour"}`
 			}
+			if tool.Name == "statistics_summary" {
+				args = `{"start_time":"` + start + `","statistic_id":"light.kitchen"}`
+			}
+			if tool.Name == "external_statistics_summary" {
+				args = `{"start_time":"` + start + `","statistic_id":"tibber:energy_home"}`
+			}
 		}
 		if out := f.call(t, localClient, tool.Name, args); out.Message == "the tool does not declare what it is about" ||
 			strings.HasPrefix(out.Message, "the owner's rules") {

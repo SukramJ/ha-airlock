@@ -119,6 +119,51 @@ func cutStatistics(answer, _ json.RawMessage, cuts map[string]time.Time) (json.R
 	return json.Marshal(byID)
 }
 
+// cutSummary refuses a summary of a cut id whose period starts before the
+// cut, naming the time to start from: an aggregate cannot be cut after the
+// fact, and Core builds it from the rows of the whole period. Where the
+// period starts at or after the cut, change is left out: Core takes it
+// against the sum before the start (statistics.py:1972-2004 @357c709e39a),
+// which can be the predecessor's, as the first row's change is in
+// cutStatistics. max, mean and min are the period's own, with the limit
+// cutStatistics states for a five-minute row's mean.
+func cutSummary(answer, sent json.RawMessage, cuts map[string]time.Time) (json.RawMessage, error) {
+	if len(cuts) == 0 {
+		return answer, nil
+	}
+	var request summaryRequest
+	if err := json.Unmarshal(sent, &request); err != nil {
+		return nil, fmt.Errorf("cut the summary: read the request: %w", err)
+	}
+	cut, ok := cuts[request.StatisticID]
+	if !ok || cut.IsZero() {
+		return answer, nil
+	}
+	start, err := time.Parse(time.RFC3339, request.FixedPeriod.StartTime)
+	if err != nil {
+		return nil, errors.New("cut the summary: the request holds no start time")
+	}
+	if start.Before(cut) {
+		// The time named is the first whole second at or after the cut: a
+		// start of RFC 3339 without a fraction, as the tool takes it, that
+		// is named back is then let through.
+		from := cut.Truncate(time.Second)
+		if from.Before(cut) {
+			from = from.Add(time.Second)
+		}
+		return nil, fmt.Errorf("the statistic of %s is its entity's own only from %s on; start_time must be that time or later",
+			request.StatisticID, from.UTC().Format(time.RFC3339))
+	}
+	var values map[string]json.RawMessage
+	if err := json.Unmarshal(answer, &values); err != nil {
+		return nil, fmt.Errorf("cut the summary: %w", err)
+	}
+	if _, ok := values["change"]; ok {
+		values["change"] = json.RawMessage("null")
+	}
+	return json.Marshal(values)
+}
+
 // seconds is t as Core gives a time: seconds since the epoch.
 func seconds(t time.Time) float64 {
 	return float64(t.Unix()) + float64(t.Nanosecond())/1e9

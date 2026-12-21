@@ -136,6 +136,17 @@ func readsOnly(command string) bool {
 		// (components/recorder/websocket_api.py:455-469, statistics.py:1100-1124,
 		// :1177-1230 @357c709e39a).
 		command == "recorder/get_statistics_metadata" ||
+		// The validation of the sensors' statistics: run in the recorder's
+		// executor, it reads the states and the metadata and answers what
+		// it found; the repair issues are written by another command,
+		// recorder/update_statistics_issues (components/recorder/websocket_api.py:357-390,
+		// statistics.py:2768-2780, sensor/recorder.py:1070-1097 @357c709e39a).
+		command == "recorder/validate_statistics" ||
+		// One statistic's summary over a period: read in the recorder's
+		// executor in a read-only session and answered
+		// (components/recorder/websocket_api.py:161-217, statistics.py:1860-1880
+		// @357c709e39a).
+		command == "recorder/statistic_during_period" ||
 		// The backups and the manager's state: lists what each backup
 		// location holds and answers (components/backup/websocket.py:66-100,
 		// manager.py:729-791 @7cabde12812).

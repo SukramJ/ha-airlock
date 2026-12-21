@@ -208,6 +208,12 @@ with its bite proof.
   `integrations` over its source, and two tools read them. Was:
   external statistics (`domain:name`) are not read (decision 5); how a
   rule could select one is left open.
+- *Closed by [ADR 0045](0045-a-statistic-is-summarised-and-validated-as-its-rows-are-decided.md):*
+  the single-statistic read is `statistics_summary` and
+  `external_statistics_summary`, the validation `statistics_validate`;
+  no metadata tool, the two lists carry every field of Core's metadata.
+  Was: decision 5's "not built: the single-statistic read, metadata and
+  validation".
 
 ## Unverified
 

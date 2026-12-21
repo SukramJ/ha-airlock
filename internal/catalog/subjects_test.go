@@ -213,6 +213,14 @@ func namedCase(tool catalog.Tool) (valid, invalid string, want []string) {
 		return `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","period":"hour","statistic_ids":["tibber:energy_home","opower:elec"]}`,
 			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","period":"hour","statistic_ids":["sensor.a"]}`, []string{"tibber:energy_home", "opower:elec"}
 	}
+	if tool.Name == "statistics_summary" {
+		return `{"start_time":"2026-11-12T08:00:00Z","statistic_id":"sensor.a"}`,
+			`{"start_time":"2026-11-12T08:00:00Z","statistic_id":"sensor:a"}`, []string{"sensor.a"}
+	}
+	if tool.Name == "external_statistics_summary" {
+		return `{"start_time":"2026-11-12T08:00:00Z","statistic_id":"tibber:energy_home"}`,
+			`{"start_time":"2026-11-12T08:00:00Z","statistic_id":"sensor.a"}`, []string{"tibber:energy_home"}
+	}
 	if tool.Name == "update_install" {
 		return `{"entity_id":"` + sambaUpdate + `"}`, `{"entity_id":"switch.samba"}`, []string{sambaUpdate}
 	}
@@ -288,9 +296,9 @@ func TestNamedSubjectsAreWhatTheToolActsOn(t *testing.T) {
 	// script_update, automation_get, automation_update, and the deletions
 	// of a scene, a script and an automation, and dashboard_get,
 	// dashboard_update, dashboard_save and dashboard_delete, the three
-	// App actions and update_install, history_read, statistics_read and
-	// external_statistics_read, and app_log_read.
-	if named != 142 {
-		t.Errorf("%d tools name their subjects, want 142", named)
+	// App actions and update_install, history_read, statistics_read,
+	// external_statistics_read, the two summaries, and app_log_read.
+	if named != 144 {
+		t.Errorf("%d tools name their subjects, want 144", named)
 	}
 }

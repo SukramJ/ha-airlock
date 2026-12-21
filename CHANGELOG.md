@@ -25,6 +25,16 @@ All notable changes to ha-airlock are recorded here. The format follows
   earlier ha-airlock: that one refuses every call, cannot accept the set,
   and gets going only by resetting it to the preset, which replaces every
   rule. Take the list out before going back to an earlier version.
+- **A statistic is summarised and validated** (ADR 0045):
+  `statistics_summary` and `external_statistics_summary` return the
+  maximum, mean, minimum and change of one statistic over a period, as
+  Home Assistant computes them; `statistics_validate` lists what Home
+  Assistant finds wrong with the sensors' statistics (a sensor not
+  recorded, without a state or a state class, whose unit or mean type
+  changed). Each is decided as the statistic's rows are. Where an earlier
+  entity held the same id and was removed, a summary whose period starts
+  before ha-airlock saw it change is refused, naming the time to start
+  from, and one that starts after it has no change.
 - **The rule editor offers the sources of external statistics**
   (ADR 0044): an integration that imports series into Home Assistant is
   offered under `integrations` with the number of its series beside the

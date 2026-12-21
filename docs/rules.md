@@ -293,11 +293,12 @@ under [What no rule opens](#what-no-rule-opens).
   only an administrator or code inside Home Assistant can write one. An
   id can hold what the integration put in it, for example an account or
   meter number (`opower`, `elvia`, `suez_water`): a rule that opens the
-  series to a client opens its id too. `external_statistics_list` and
-  `external_statistics_read` serve them; a client of the remote profile
+  series to a client opens its id too. `external_statistics_list`,
+  `external_statistics_read` and `external_statistics_summary` serve
+  them; a client of the remote profile
   reads one where a rule naming it selects it, as it reads an entity's.
 - A list (`entities_list`, `states_get`, the helper lists, `area_list`,
-  `floor_list`, `label_list`, `statistics_list`, `external_statistics_list`) is refused when no enabled rule that
+  `floor_list`, `label_list`, `statistics_list`, `statistics_validate`, `external_statistics_list`) is refused when no enabled rule that
   applies to the client allows `read`, whatever its subject; with such a
   rule it runs. A refused list therefore means "no rule allows reading",
   and an empty list means "everything is denied, or nothing is there". It
@@ -428,11 +429,13 @@ under [What no rule opens](#what-no-rule-opens).
 - The log of ha-airlock's own App, by its slug in any case or as `self`,
   whatever a rule says (`own_app`): Home Assistant would serve it.
 - The history or statistics of an entity that Home Assistant's entity
-  registry does not hold (`history_read`, `statistics_read`), refused as
+  registry does not hold (`history_read`, `statistics_read`,
+  `statistics_summary`), refused as
   `unregistered`: the recorder keeps what an entity was after it is
   removed, and with its entry gone no rule over its labels, device or
   area would still match it. Where the rules refuse anyway, the refusal
-  is theirs. `statistics_list` leaves such statistics out, and external
+  is theirs. `statistics_list` and `statistics_validate` leave such
+  statistics out, and external
   statistics (an id such as `domain:name`), which
   `external_statistics_list` lists.
   An entity that is registered now is read from the last time
@@ -447,7 +450,9 @@ under [What no rule opens](#what-no-rule-opens).
   the first state is the last one after it and before the start, at its
   own time, looked for up to 7 days back (ADR 0042); statistics hold the rows that start at or after it, with no
   `sum` (a sensor's sum goes on from its predecessor's) and no `change`
-  in the first row. A client of the remote profile reads every entity
+  in the first row; a summary (`statistics_summary`) whose period starts
+  before that time is refused, naming the time to start from, and one
+  that starts after it has no `change` (ADR 0045). A client of the remote profile reads every entity
   only from when ha-airlock first saw it, and nothing of one it never
   saw, so it never receives a `sum`. A renamed entity keeps the cut of
   the id it left: Home Assistant moves the rows with it. A removal and

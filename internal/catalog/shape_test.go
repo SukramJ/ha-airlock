@@ -64,7 +64,7 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 			}[tool.Subjects.Of]
 			// The recorder names an entity's statistics by its entity id,
 			// under its own key.
-			if tool.Name == "statistics_list" || tool.Subjects.Of == rules.TargetStatistic {
+			if tool.Name == "statistics_list" || tool.Name == "statistics_validate" || tool.Subjects.Of == rules.TargetStatistic {
 				id = "statistic_id"
 			}
 			if r.ID != id {
@@ -73,9 +73,10 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 		}
 		// entities_list and the helper lists take their entities from the
 		// entity registry, and statistics_list is held to it; states_get
-		// from the states, where an entity need not be registered.
+		// from the states, where an entity need not be registered;
+		// statistics_validate is held to it as statistics_list is.
 		if r.Registered != (tool.Name == "entities_list" || r.Items == "helpers" || tool.Name == "scene_list" || tool.Name == "script_list" ||
-			tool.Name == "automation_list" || tool.Name == "update_list" || tool.Name == "statistics_list") {
+			tool.Name == "automation_list" || tool.Name == "update_list" || tool.Name == "statistics_list" || tool.Name == "statistics_validate") {
 			t.Errorf("tool %q declares its items registered: %v", tool.Name, r.Registered)
 		}
 		if r.NoID != strings.HasSuffix(tool.Result.Items, "helpers") {
@@ -108,9 +109,10 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 	// entities_list, states_get, eight helper lists, the area, label and
 	// floor lists, the logbook, scene_list, scene_get, script_list and
 	// automation_list, dashboard_list, and app_list, update_list and
-	// update_release_notes, statistics_list and external_statistics_list.
-	if listed != 24 {
-		t.Errorf("%d tools declare a result shape, want 24", listed)
+	// update_release_notes, statistics_list, statistics_validate and
+	// external_statistics_list.
+	if listed != 25 {
+		t.Errorf("%d tools declare a result shape, want 25", listed)
 	}
 }
 
@@ -172,6 +174,8 @@ func (h listedHome) Call(_ context.Context, command string, _, out any) error {
 		}
 	case "config/floor_registry/list":
 		answer = []map[string]any{{"floor_id": "ground", "name": "Ground", "aliases": []string{}}}
+	case "recorder/validate_statistics":
+		answer = map[string]any{"sensor.energy": []map[string]any{{"type": "no_state", "data": map[string]any{"statistic_id": "sensor.energy"}}}}
 	default:
 		if !strings.HasSuffix(command, "/list") {
 			return fmt.Errorf("unexpected command %s", command)

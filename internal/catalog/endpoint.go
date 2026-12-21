@@ -133,6 +133,7 @@ const (
 	cutNone cutKind = iota
 	cutHistoryKind
 	cutStatisticsKind
+	cutSummaryKind
 )
 
 // Cutter removes from Core's answer to a read of the recorder what lies
@@ -159,6 +160,8 @@ func (e Endpoint) Cut() Cutter {
 		return cutHistory
 	case cutStatisticsKind:
 		return cutStatistics
+	case cutSummaryKind:
+		return cutSummary
 	case cutNone:
 	}
 	return nil

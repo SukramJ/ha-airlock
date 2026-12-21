@@ -549,8 +549,11 @@ func All() []Tool {
 		historyRead(),
 		statisticsList(),
 		statisticsRead(),
+		statisticsValidate(),
+		statisticsSummary(),
 		externalStatisticsList(),
 		externalStatisticsRead(),
+		externalStatisticsSummary(),
 		entitiesList(),
 		statesGet(),
 	}
