@@ -3,7 +3,7 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-21: ADR 0048 built and measured, unreleased
+## 2026-12-21: 0.112.2 released (ADR 0048), built and measured
 
 - **Built:** a YAML dashboard Core lists as stored stays closed.
   `internal/dashmodes` keeps the YAML url_paths
@@ -16,13 +16,22 @@ appended to; the history is in git.
   dashboard tool after the hidden update, after an App restart and after
   the hidden delete; controls read or waited for approval; the path
   leaves the record after a Core restart without the declaration.
-- **Test instance left:** 0.112.1, rule set `read-everything` (hash
-  `d7dde98…`), `configuration.yaml` as before, nothing named m48; B0 and
-  the measurement backup deleted.
+- **Released:** #402 (fix), #403 (CodeQL's allocation sum; a race in
+  the new watcher test, 128 of 9000 runs red, now 0), #404 + tag
+  `v0.112.2`, both images. The release workflow's first run was red on
+  `TestServedUndoDoesNotWaitBehindAnotherBeyondOneTimeout`
+  (`cmd/ha-airlock/forget_test.go:334`), the rerun green.
+- **Test instance left:** 0.112.2 from the store, rule set
+  `read-everything` (hash `d7dde98…`), `configuration.yaml` as before,
+  nothing named m48; B0 and the measurement backup deleted.
 - **Lesson:** under `read-everything` the dashboard writes are refused
   by the rules before the dashboard's mode is read; a measurement of
   them needs a rule for `configure:dashboard`.
-- **Next:** a release (0.112.2) with this fix, on the owner's word.
+- **Next:** that timing test: its setup writes run under the tool
+  timeout of 400 ms, and under CI load the token refresh used it up
+  before the write (`not sent: … context deadline exceeded`).
+- **Lesson:** CodeQL is no required check: auto-merge took #402 with it
+  red. Read every check, and main's `ci`, before a release.
 - **Open:** the owner's remote connector; ADR 0045: a Home Assistant
   without the recorder (needs `default_config` replaced on the test
   instance); the hook's confinement (host access, ADR 0047 step 6);
