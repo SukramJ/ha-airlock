@@ -175,6 +175,13 @@ App the file is `/data/audit.jsonl`.
   or `the record could not be read: …`, in which case the old file is
   kept beside it as `entity-lineage.json.unreadable` and nothing removed
   before this entry is known.
+- An entry with `event` `dashboard_modes` records the url_paths of the
+  dashboards learned as defined in YAML (`dashboard-modes.json`, ADR
+  0048). With `result`, the record was begun anew, as for
+  `entity_lineage` (`dashboard-modes.json.unreadable` for one that could
+  not be read). With `arguments`, a reading changed it: `yaml` the
+  url_paths it now holds, `after_core_start` whether the reading came
+  after Core's start and replaced the record, or only added to it.
 - An entry with `event` `tool_call` carries the `rules_hash` of the rule
   set the call was decided under, the one a what-if of the same call on
   the sidebar page names. The set is read once, when the call begins: a

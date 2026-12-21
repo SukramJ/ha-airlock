@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"slices"
 	"strings"
@@ -202,6 +203,60 @@ func listDashboards(ctx context.Context, core Core) ([]dashboardItem, error) {
 		return nil, fmt.Errorf("lovelace/dashboards/list: %w", err)
 	}
 	return items, nil
+}
+
+// dashboardYAML is the mode Core lists a dashboard defined in YAML in
+// (components/lovelace/const.py:28 @357c709e39a).
+const dashboardYAML = "yaml"
+
+// LearnedModes returns Core's answer to lovelace/dashboards/list with the
+// url_paths ha-airlock learned as YAML set back to YAML: a listed one is
+// given the mode yaml, whatever Core lists, and one not listed is added
+// as a YAML dashboard with no other field (ADR 0048). Core lists a YAML
+// dashboard as stored after an update of a stored dashboard it hides
+// (components/lovelace/__init__.py:217-222 @357c709e39a), and a delete of
+// that stored dashboard removes the YAML one until Core restarts (:193-195),
+// after which it is back. So every tool refuses to read, write or create
+// either, by decision 8 of ADR 0017 as it stands (storedDashboard,
+// dashboardFree), and dashboard_list says what will be refused. The
+// other fields of an item are kept as Core sent them. An answer that is
+// not a list of objects is an error, never passed on.
+func LearnedModes(answer json.RawMessage, yaml map[string]bool) (json.RawMessage, error) {
+	// Wire-decoded JSON: each item's fields are kept as Core sent them.
+	var items []map[string]json.RawMessage
+	if err := json.Unmarshal(answer, &items); err != nil {
+		return nil, fmt.Errorf("lovelace/dashboards/list: not a list of dashboards: %w", err)
+	}
+	if len(yaml) == 0 {
+		return answer, nil
+	}
+	mode, _ := json.Marshal(dashboardYAML)
+	listed := make(map[string]bool, len(items))
+	for i, item := range items {
+		if item == nil {
+			return nil, fmt.Errorf("lovelace/dashboards/list: item %d is not a dashboard", i)
+		}
+		var path string
+		if err := json.Unmarshal(item["url_path"], &path); err != nil {
+			return nil, fmt.Errorf("lovelace/dashboards/list: item %d has no url_path", i)
+		}
+		listed[path] = true
+		if yaml[path] {
+			item["mode"] = mode
+		}
+	}
+	for _, path := range slices.Sorted(maps.Keys(yaml)) {
+		if listed[path] {
+			continue
+		}
+		p, _ := json.Marshal(path)
+		items = append(items, map[string]json.RawMessage{"url_path": p, "mode": mode})
+	}
+	out, err := json.Marshal(items)
+	if err != nil {
+		return nil, fmt.Errorf("lovelace/dashboards/list: encode: %w", err)
+	}
+	return out, nil
 }
 
 // storedDashboard returns the listed dashboard of the url_path, refused

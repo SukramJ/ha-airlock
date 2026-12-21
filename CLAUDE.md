@@ -271,6 +271,7 @@ ha-airlock/
 │   ├── audit/           — the audit log: hash-chained JSON lines, verification, one writer by a lock on the file
 │   ├── build/           — version
 │   ├── catalog/         — the static tool catalogue: every tool, its tier, its endpoints
+│   ├── dashmodes/       — the url_paths Core listed in YAML, learned per Core run by the watcher, applied by the gate to every dashboard list (ADR 0048)
 │   ├── content/         — reads configuration that acts (a scene) and names its entities, or refuses it (ADR 0008); pure, no I/O
 │   ├── changes/         — the journal of configuration changes: the state before and after, kept for undo (ADR 0006)
 │   ├── datafile/        — writes a data-directory file complete or not at all, synced with its directory; removes what a killed write left (ADR 0014)

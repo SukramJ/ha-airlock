@@ -132,6 +132,9 @@ type Config struct {
 	// Lineage is written from every full read and every removal an event
 	// names.
 	Lineage Lineage
+	// Modes learns the url_paths Core lists in YAML, read at every
+	// subscription (ADR 0048).
+	Modes Modes
 	// Callers are the approved clients, each with the profile of a grant.
 	Callers func() []rules.Caller
 	Audit   Appender
@@ -141,6 +144,14 @@ type Config struct {
 	Logger *slog.Logger
 	Now    func() time.Time
 	Pace   Pace
+}
+
+// Modes is the record of the dashboards' modes, as internal/dashmodes keeps
+// it.
+type Modes interface {
+	// Learn takes one reading of the url_paths Core lists in YAML; fresh
+	// says it was taken right after a Core start and replaces the record.
+	Learn(listed []string, fresh bool, at time.Time) (yaml []string, changed bool, err error)
 }
 
 // Phase is what the watcher is doing.
@@ -209,7 +220,21 @@ type Watcher struct {
 	untold  int
 	lastErr string
 	poke    chan struct{}
+	// refused says Core refused a connection since the last subscription:
+	// Core's address refuses while Core starts (ADR 0048). The next
+	// subscription takes it into freshUntil: until then a reading is the
+	// list of a Core run that began, which no update has touched yet. The
+	// first reading learned, the end of that subscription, or the time
+	// ends it; a reading after it only adds.
+	refused    bool
+	freshUntil time.Time
 }
+
+// freshWindow bounds how long after the subscription that follows a
+// refused connection a reading still counts as taken at Core's start: the
+// list command is answered once lovelace is set up, and a reading that
+// fails is tried again at the shortest wait meanwhile.
+const freshWindow = 10 * time.Second
 
 // Open reads the baseline. A missing or unreadable one is not an error:
 // the first pass takes the present as the baseline and records why in
@@ -226,6 +251,8 @@ func Open(cfg Config) (*Watcher, error) {
 		return nil, errors.New("watch: no rule set")
 	case cfg.Lineage == nil:
 		return nil, errors.New("watch: no lineage record")
+	case cfg.Modes == nil:
+		return nil, errors.New("watch: no record of the dashboards' modes")
 	case cfg.Callers == nil:
 		return nil, errors.New("watch: no clients")
 	case cfg.Audit == nil:
@@ -321,6 +348,12 @@ func (w *Watcher) Run(ctx context.Context) {
 		if refused {
 			retry = w.cfg.Pace.RetryMin
 		}
+		w.mu.Lock()
+		// A subscription that held took the refusal before it; a
+		// connection that never subscribed keeps it for the next one.
+		w.refused = w.refused || refused
+		w.freshUntil = time.Time{}
+		w.mu.Unlock()
 		message, _ := redact.String(err.Error())
 		w.mu.Lock()
 		if w.lostAt.IsZero() {
@@ -372,7 +405,18 @@ func (w *Watcher) listen(ctx context.Context) (bool, error) {
 	// Every subscription, the first of a start and each after a lost
 	// connection: what changed before it fired no event this server heard.
 	w.live, w.heard = true, map[string]time.Time{}
+	if w.refused {
+		w.freshUntil = w.cfg.Now().Add(freshWindow)
+	}
+	w.refused = false
 	w.mu.Unlock()
+	// The modes before the pass: the dashboard tools wait on them, and a
+	// reading that fails is tried again at the shortest wait.
+	// learn is nil while the modes of this subscription are learned.
+	var learn <-chan time.Time
+	if !w.learnModes(ctx) {
+		learn = time.After(w.cfg.Pace.RetryMin)
+	}
 	// Subscribed first, then read: a change after the read fires an event
 	// that is already heard.
 	w.pass(ctx)
@@ -399,6 +443,11 @@ func (w *Watcher) listen(ctx context.Context) (bool, error) {
 		case <-quiet.C:
 			first = time.Time{}
 			w.pass(ctx)
+		case <-learn:
+			learn = nil
+			if !w.learnModes(ctx) {
+				learn = time.After(w.cfg.Pace.RetryMin)
+			}
 		case <-w.poke:
 			w.recheck(ctx)
 		case <-every.C:

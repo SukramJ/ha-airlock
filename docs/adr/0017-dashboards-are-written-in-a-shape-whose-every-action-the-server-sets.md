@@ -162,7 +162,10 @@ target kinds, none a dashboard (`internal/rules/rules.go:216-227`).
    `delete`) reads the list first and refuses, before any other command,
    a `url_path` that is not listed with `mode: storage`;
    `dashboard_create` reads the list and refuses a listed `url_path`. Core never resolves a `!secret` for ha-airlock; its
-   own refusal of the save is the second floor.
+   own refusal of the save is the second floor. Amended by ADR 0048:
+   the list every tool reads holds the url_paths learned as YAML in
+   this Core run as `yaml`, whatever Core lists, since a third party can
+   make Core list a YAML dashboard as stored (*Known weakness*).
 9. **The default dashboard is not addressable** (D6). `url_path` is a
    required non-empty string in every schema and every command sent;
    the default is reached only as the listed dashboard `lovelace`, like
@@ -271,7 +274,9 @@ section 4, names the bite line of each.
   `dashboard_get` returns what the YAML file resolves, a `!secret`
   included. No command of Core's interface tells that dashboard from a
   stored one; the frontend's list does not show the hidden id either.
-  Open: the fix is the owner's decision.
+  Closed by ADR 0048: the mode is learned per Core run, and only a
+  reading after Core's start can unlearn it; its residuals are listed
+  there.
 
 - **One round trip of overwriting.** Between `Apply`'s read and Core's
   store (`dashboard.py:156`) lies one round trip. A save from the

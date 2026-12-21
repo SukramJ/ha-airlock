@@ -146,6 +146,10 @@ type Config struct {
 	// Lineage says from when each entity id's recorded rows are its
 	// holder's own (ADR 0036). Nil refuses every read of the recorder.
 	Lineage Lineage
+	// Modes are the url_paths learned as YAML (ADR 0048): every list of
+	// dashboards a tool reads is corrected by them. Nil refuses the list,
+	// and so every tool that names a dashboard.
+	Modes Modes
 }
 
 // Lineage is the record of each entity id's first observation and last
@@ -243,8 +247,12 @@ func New(cfg Config) *Gate {
 	if root, ok := files.(*hafiles.Root); ok && root == nil {
 		files = nil
 	}
+	core := cfg.Core
+	if core != nil {
+		core = learnedCore{Core: core, modes: cfg.Modes}
+	}
 	return &Gate{
-		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: cfg.Core, tools: byName, timeout: cfg.Timeout,
+		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: core, tools: byName, timeout: cfg.Timeout,
 		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, buckets: map[string]*bucket{},
 		admin: make(chan struct{}, 1),
 	}

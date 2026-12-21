@@ -506,6 +506,11 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 				return result, errorCode
 			}
 		}
+		if h.Dashboards == nil && commandType == "lovelace/dashboards/list" {
+			// Core always lists the dashboards: lovelace is set up with
+			// the frontend (components/frontend/manifest.json @357c709e39a).
+			return "[]", ""
+		}
 		if h.Dashboards != nil && strings.HasPrefix(commandType, "lovelace/") {
 			result, errorCode = h.lovelaceCommand(commandType, raw)
 			if then, ok := h.CoreFailThen[commandType]; ok && errorCode == "" {

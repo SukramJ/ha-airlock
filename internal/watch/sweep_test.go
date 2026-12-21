@@ -46,6 +46,7 @@ func TestALeftoverTempFileIsRemovedAtOpen(t *testing.T) {
 		Listen:  func(context.Context, []string, time.Duration, func(), func(hacore.Event)) error { return nil },
 		Rules:   noRules{},
 		Lineage: noLineage{},
+		Modes:   noModes{},
 		Callers: func() []rules.Caller { return nil },
 		Audit:   noAudit{},
 		Notify:  func(context.Context, bool) {},
@@ -63,6 +64,13 @@ func TestALeftoverTempFileIsRemovedAtOpen(t *testing.T) {
 	if _, err := os.Stat(kept); err != nil {
 		t.Errorf("the owner's file beside the store is gone: %v", err)
 	}
+}
+
+// noModes is a record of the dashboards' modes that keeps nothing.
+type noModes struct{}
+
+func (noModes) Learn([]string, bool, time.Time) (yaml []string, changed bool, err error) {
+	return nil, false, nil
 }
 
 // noLineage is a lineage record that keeps nothing.
