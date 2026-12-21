@@ -24,6 +24,13 @@ Notes:
   `addon/apparmor.txt` differs from the installed release's tag. The
   restore keeps the installed ones, so such a build is not performable
   this way (D7 of the plan).
+- **`put -hot-backup`** writes ADR 0047's four backup keys into the
+  App's system configuration in `addon.json`, as ADR 0046's hand
+  measurement wrote `backup: cold`: the hot backup is measured before the
+  release that sets them in `addon/config.yaml`. That the Supervisor
+  reads `backup_pre`, `backup_post` and `backup_exclude` under these
+  names from the stored system configuration is shown by the hook
+  running, not read.
 - **The way back is `back`, never the store's update.** A build that grew
   a format leaves data the release cannot read. `auto_update` is off in
   the rewritten backup.

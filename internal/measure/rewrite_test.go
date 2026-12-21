@@ -10,6 +10,7 @@ import (
 	"crypto/sha256"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"maps"
 	"path"
@@ -332,6 +333,21 @@ func TestRewriteTurnsAutoUpdateOff(t *testing.T) {
 	}
 	if cfg.User["auto_update"] != false {
 		t.Errorf("user.auto_update %v, want false: the store offers the release as an update of the measured build", cfg.User["auto_update"])
+	}
+}
+
+// Keys the plan names are set in the system part, the rest kept.
+func TestRewriteSetsTheSystemKeysThePlanNames(t *testing.T) {
+	t.Parallel()
+	p := plan(false)
+	p.System = map[string]any{"backup": "hot", "backup_exclude": []any{"not-in-a-backup"}}
+	got, _ := rewrite(t, backup(t, meta(nil), appConfig(nil)), p)
+	var cfg struct{ System map[string]any }
+	if err := json.Unmarshal(got["inner:addon.json"], &cfg); err != nil {
+		t.Fatal(err)
+	}
+	if cfg.System["backup"] != "hot" || fmt.Sprint(cfg.System["backup_exclude"]) != "[not-in-a-backup]" || cfg.System["image"] == nil {
+		t.Errorf("system part %v", cfg.System)
 	}
 }
 

@@ -1,0 +1,193 @@
+# ADR 0047: The App is backed up running, through a snapshot
+
+- **Status:** accepted, 2026-12-21
+- **Decided by:** the owner (the pattern, and decision 1), as
+  recommended; the rest by default (`notes/decisions.md`, 2026-12-21;
+  `notes/hot-backup-plan.md`)
+- **Supersedes:** ADR 0046, decisions 1 and 2 and its guard. ADR 0046's
+  *Context* and *Measured* stand, and so does its decision 4: a torn last
+  line without a snapshot still refuses the start.
+- **Amends:** ADR 0014 (a second writer below the data directory, in its
+  own folder) and ADR 0013 (a restore may cut the log back, under the
+  lock)
+
+The reference facts were read by Fable at supervisor `e56442f`;
+`git diff f5fedf8 e56442f` touches only `Dockerfile`,
+`.pre-commit-config.yaml` and `requirements_tests.txt`, so ADR 0046's
+lines stand. aiodocker 0.27.0 and securetar 2026.10.0 are the versions
+the Supervisor pins (`requirements.txt`). Paths without a prefix are
+relative to the Supervisor's `supervisor/`.
+
+## Context
+
+ADR 0046 stops the App for every backup, so that the Supervisor copies a
+data folder no process writes. That costs every backup, the nightly
+automatic one included, a stop of the server: calls in flight end, an
+approval waiting is gone, and `backup_create` stops the server that
+records its outcome. openccu-loom, the owner's other App, keeps its
+backup hot and has its `backup_pre` hook write a consistent copy of its
+database beside the live files (`packaging/ha-addon/openccu-loom/config.yaml:39-54`
+@0a386c9e). ADR 0046 decision 2 weighed only a hook that holds the
+server's writes; a hook that copies needs no hold.
+
+What the Supervisor does with the hooks and the exclusions:
+
+- **The hooks run only for a running App.** `begin_backup` returns before
+  any hook when the App is not running (`apps/app.py:1786-1787`);
+  otherwise it runs `backup_pre` (`:1793-1795`), then the folder is put
+  into the archive (`:1883-1890`), and `backup_post` runs in `finally`,
+  only if the App was running (`:1944-1946`, `:1814-1815`).
+- **A hook is a command in the App's container.** Docker exec of the
+  string (`docker/manager.py:1205-1216`), split by `shlex.split`, no
+  shell, `User ""`, `Env None` (aiodocker `containers.py:571-603`). A
+  hook that exits non-zero raises (`apps/app.py:1763-1770`): the backup
+  goes on without the App (`backups/backup.py:737-739`).
+- **`backup_exclude` applies always**, hook or no hook: each entry's path
+  under the App's data folder on the host is matched by `PurePath.match`
+  (`apps/app.py:1822-1832`, `:976-978`), directories included (securetar
+  `__init__.py:1845`, `:1877-1879`). A bare name matches at any depth.
+
+So the pattern as openccu-loom has it, the live files excluded and the
+copy archived in their place, archives a stopped, crashed or
+start-refused App with neither: an empty backup, without an error
+(openccu-loom writes its copy only in the hook, `cmd/openccu-loom/backup.go:118`,
+and adopts it at start, `main.go:144`, @0a386c9e).
+
+What ha-airlock writes in `/data`: the audit log, appended one line per
+`Write` and then synced (`internal/audit/audit.go:404`, `:410`), whose
+flock binds only flock callers (`internal/audit/lock_unix.go:16-21`); and
+the stores, each replaced by a rename (`internal/datafile/datafile.go:42-74`)
+with dot-prefixed temp names. `options.json` is the Supervisor's,
+written at every start (`apps/app.py:1653`).
+
+## Decision
+
+1. **Only the marker is excluded** (owner chose, as recommended).
+   `backup: hot`, `backup_pre: /app/ha-airlock backup snapshot`,
+   `backup_post: /app/ha-airlock backup snapshot --remove`,
+   `backup_exclude: [not-in-a-backup]`. The server writes the marker
+   `/data/not-in-a-backup` once it has opened the folder; no archive
+   holds it, so a folder without it came from a restore (or was never
+   opened). The live files stay in the archive and the snapshot lies
+   beside them: a stopped App is archived with its files at rest, never
+   empty.
+2. **The snapshot holds the stores and the log's boundary.** The hook
+   (`internal/snapshot`, `ha-airlock backup snapshot`) copies every
+   regular file at the top of `/data` but the audit log, the marker,
+   `options.json` and temp files into `/data/backup-snapshot/`, and
+   writes `manifest.json` last: each file's size and SHA-256, and the
+   audit log's boundary, its length up to the last whole line, the
+   records in it and the hash of the last one. The log itself is not
+   copied: the chain authenticates the prefix, and the log keeps its one
+   file and its lock (ADR 0013).
+3. **One instant.** The hook reads the stores, then the boundary, then
+   the stores again, and writes only two reads that agree, at most five
+   attempts; otherwise it exits non-zero, and so does a folder without
+   the marker. The snapshot equals the folder at the boundary's instant
+   with an append in flight not yet written: a state a crash leaves, from
+   which the start already recovers (ADR 0016 closes an open intent as
+   unknown; the rule store reports a record without its file).
+4. **The restore puts the instant back, and sets aside, never drops.** In
+   `audit.Open`, under the lock and before the log is verified
+   (`audit.WithRestore`): with the marker, nothing; without it and with a
+   manifest, every file is checked against the manifest and the log
+   against the boundary (refused as a mismatch otherwise, nothing
+   changed); the log's bytes after the boundary, a cut line among them,
+   go to `set-aside-after-<records>/audit.jsonl`, the stores the snapshot
+   does not hold to the same folder, the snapshot's stores replace the
+   live ones, and the log is cut back to the boundary. Every step can run
+   again after a start cut short.
+5. **The restore is recorded, then marked.** The start appends a
+   `data_restored` record naming the boundary and what was set aside,
+   then writes the marker, then removes the snapshot. A start cut short
+   between the record and the marker records it twice, never not at all.
+6. **A snapshot left is removed at a clean stop**, under the lock: a
+   backup of the stopped App runs no hook, and its restore would put back
+   an instant older than the files. A start leaves a snapshot in place
+   alone: a hook may run while the server starts.
+7. **The keys ship in a release commit** (ADR 0039): the hook must be in
+   the binary the store installs, so `addon/config.yaml` changes with the
+   version. Until then the code is inert: without the keys no hook runs,
+   and a folder with the marker is never restored.
+
+## Consequences
+
+- No backup stops the server; `backup_create` records its outcome as any
+  call does.
+- A restored App starts at the snapshot's instant. What the server wrote
+  after it, during the copy, is in the set-aside folder, readable by
+  `ha-airlock audit verify` where it is whole lines; the page shows the
+  `data_restored` record.
+- The hook writes below the data directory without the lock, in its own
+  folder only, which nothing else writes while the server runs and which
+  `datafile.Sweep` does not enter (`internal/datafile/datafile.go:93-106`).
+  The Supervisor's job group lock keeps a stop and a backup of the App
+  apart (ADR 0046, `apps/app.py:1618-1623`); a hook still writing when the
+  server is killed and started again is not excluded.
+- A store replaced by a shorter one between the archive's `lstat` and its
+  read fails the App's part of the backup (ADR 0046): loud, not silent.
+- A stale manifest is put back only if the post hook did not run, the
+  server then ended without a clean stop, a backup was taken while it was
+  down, and that backup is restored. The records after its boundary are
+  set aside, not lost.
+- The audit log's format does not change; `data_restored` is a new event,
+  which ADR 0037 allows.
+
+## Better than others, better than before, the right cut
+
+- **Better than others.** openccu-loom's cut archives a stopped App
+  empty; ADR 0046's `cold` stops the server for every backup; a hook that
+  holds the server's writes needs a release the Supervisor may never
+  send. Here the archive is never empty and the server never stops.
+- **Better than before.** No stop, no approval lost, and `backup_create`
+  no longer cuts its own record. A torn line in a hot copy no longer
+  refuses the restored start: it is set aside with its proof.
+- **The right cut.** The Supervisor copies; the hook states one instant
+  and changes nothing live; the server, the one writer, cuts only what a
+  restore brought, under its lock, and keeps it.
+
+## Guards
+
+- `TestAHotCopyWithATornTailRestoresToItsSnapshot` (`cmd/ha-airlock`):
+  hook beside the running server, a record after it, the folder copied
+  without the marker, half a line appended; the restored server starts,
+  its log verifies, the restore's record follows the boundary, the tail
+  and the store written after the snapshot are set aside. Bite: without
+  the restore in `openAudit`, "audit log is broken: line 6: last line is
+  incomplete".
+- `TestAStartInPlaceWithAStaleSnapshotKeepsEveryRecord`: a snapshot left
+  by a kill is not put back on a start with the marker. Bite: the marker
+  read under another name, the snapshot's stores replace the live ones.
+- `TestASnapshotBesideTheServerLeavesItTheLock`,
+  `TestThePostHookRemovesTheSnapshot`.
+- `TestTheSnapshotHoldsEveryFileTheServerWrites`: every file at the top
+  of the data folder is in the snapshot byte for byte, but the log, the
+  marker and `options.json`; the server keeps no store in a folder. Bite:
+  `halted` left out of the snapshot.
+- `TestAStopRemovesTheSnapshot`. Bite: the stop's removal on another
+  folder.
+- `TestASnapshotCutByAStoreWriteIsTakenAgain` (`internal/snapshot`). Bite:
+  without the comparison, the store before the change.
+- `internal/snapshot`: the boundary ends at the last whole line; a
+  snapshot that is not its manifest, and a log without the boundary, are
+  refused with the log unchanged; a restore cut short runs again and
+  keeps the tail it set aside.
+- The release commit replaces `TestTheAppIsBackedUpStopped`
+  (`internal/repoguard`) with a guard on the four keys.
+
+## Unverified
+
+- That Docker gives an exec the container's user, environment and
+  AppArmor profile: moby is not in the tree. The profile already allows
+  `/app/ha-airlock mr` and `/data/** rwk` (`addon/apparmor.txt`).
+- Whether aiodocker's client timeout of 900 s (`docker/manager.py:281`)
+  bounds a hook.
+- That a reader never sees part of a write in flight: the boundary is
+  verified line by line, so a part would end the prefix, not enter it.
+
+## Measured
+
+Not yet: after the release, on the test instance
+(`notes/hot-backup-plan.md`, *Measurement*), with the negative control
+of ADR 0046, the same archive without `backup-snapshot/`: "last line is
+incomplete".
