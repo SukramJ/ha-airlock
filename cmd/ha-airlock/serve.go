@@ -40,6 +40,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
+	"github.com/SukramJ/ha-airlock/internal/snapshot"
 	"github.com/SukramJ/ha-airlock/internal/supervisor"
 	"github.com/SukramJ/ha-airlock/internal/watch"
 )
@@ -260,8 +261,14 @@ func runServe(ctx context.Context, env environment, logger *slog.Logger) int {
 
 // app is everything the server is made of, built in one place.
 type app struct {
-	logger  *slog.Logger
-	audit   *audit.Log
+	logger *slog.Logger
+	audit  *audit.Log
+	// dataDir is the data directory, whose backup snapshot a stop removes.
+	dataDir string
+	// started is set once the server is built: only a stop of a started
+	// server removes the snapshot. A start that fails leaves it, as a start
+	// does (ADR 0047, decision 6): a backup's hook may be writing it.
+	started bool
 	ingress http.Handler
 	// public is nil when no usable public URL is configured.
 	public http.Handler
@@ -279,8 +286,17 @@ type app struct {
 	files *hafiles.Root
 }
 
+// close ends the server's hold on the data directory. A snapshot a
+// backup's post hook did not remove is removed first, under the lock
+// (ADR 0047): left, a backup taken while the App is stopped would hold it,
+// and its restore would put back an instant older than the files.
 func (a *app) close() {
 	a.cut()
+	if a.started {
+		if err := snapshot.Remove(a.dataDir); err != nil {
+			a.logger.Error("the backup snapshot is not removed", slog.Any("error", err))
+		}
+	}
 	_ = a.audit.Close()
 	if a.files != nil {
 		_ = a.files.Close()
@@ -429,17 +445,16 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if err != nil {
 		return nil, fmt.Errorf("learn where Core listens: %w", err)
 	}
-	auditLog, err := audit.Open(filepath.Join(env.dataDir, "audit.jsonl"), audit.WithLogger(logger))
+	auditLog, err := openAudit(ctx, env.dataDir, logger)
 	if err != nil {
 		return nil, fmt.Errorf("open the audit log: %w", err)
 	}
 	// Requests run on their own context, so that a stop lets them finish
 	// rather than cancelling them.
 	requests, cut := context.WithCancel(context.WithoutCancel(ctx))
-	a := &app{logger: logger, audit: auditLog, requests: requests, cut: cut}
-	built := false
+	a := &app{logger: logger, audit: auditLog, dataDir: env.dataDir, requests: requests, cut: cut}
 	defer func() {
-		if !built {
+		if !a.started {
 			a.close()
 		}
 	}()
@@ -531,7 +546,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if a.public, err = a.publicHandler(ctx, env, store, g, tools); err != nil {
 		return nil, err
 	}
-	built = true
+	a.started = true
 	return a, nil
 }
 

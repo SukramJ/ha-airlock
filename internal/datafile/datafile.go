@@ -9,7 +9,10 @@
 // The package takes no lock. Every caller writes below the data
 // directory's lock, the audit log's (ADR 0013, ADR 0014): Sweep run by a
 // second process would remove the first one's temp file between its
-// creation and its rename.
+// creation and its rename. The one exception is the backup hook, which
+// writes beside the server without the lock, in its own folder only,
+// which no store is in and Sweep of the data directory does not enter
+// (ADR 0047).
 package datafile
 
 import (
@@ -70,6 +73,11 @@ func Write(path, pattern string, data []byte) error {
 		return err
 	}
 	renamed = true
+	return syncDir(dir)
+}
+
+// SyncDir syncs dir, so that a rename or a removal in it is durable.
+func SyncDir(dir string) error {
 	return syncDir(dir)
 }
 

@@ -182,6 +182,8 @@ func run(ctx context.Context, args []string, env environment, stdout io.Writer) 
 		return runProvision(ctx, env, logger)
 	case "audit":
 		return runAudit(ctx, args[1:], stdout, logger)
+	case "backup":
+		return runBackup(ctx, args[1:], env, logger)
 	default:
 		logger.ErrorContext(ctx, "unknown command", slog.String("command", args[0]))
 		return exitUsage
@@ -301,7 +303,7 @@ func runProvision(ctx context.Context, env environment, logger *slog.Logger) int
 		logger.ErrorContext(ctx, "cannot learn where Core listens", slog.Any("error", err))
 		return exitFailed
 	}
-	auditLog, err := audit.Open(filepath.Join(env.dataDir, "audit.jsonl"))
+	auditLog, err := openAudit(ctx, env.dataDir, logger)
 	if errors.Is(err, audit.ErrInUse) {
 		logger.ErrorContext(ctx, "the audit log is in use: another ha-airlock process, as a rule the server, runs on this data directory. "+
 			"Provisioning is the server's own first step; stop the server to run it by hand.", slog.Any("error", err))

@@ -643,6 +643,7 @@ export const de: Record<keyof typeof en, string> = {
   "label.event.change_undo_failed": "Rückgängig machen fehlgeschlagen",
   "label.event.provisioning": "Anlegen des eigenen Benutzers",
   "label.event.outcome_unknown": "Ausgang unbekannt",
+  "label.event.data_restored": "Aus einer Sicherung wiederhergestellt",
   "label.announced.tool_call": "Tool-Aufruf angekündigt",
   "label.announced.change_undone": "Rückgängigmachen angekündigt",
   "label.announced.change_forgotten": "Vergessen angekündigt",
