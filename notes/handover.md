@@ -3,6 +3,34 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-21: ADR 0048 built and measured, unreleased
+
+- **Built:** a YAML dashboard Core lists as stored stays closed.
+  `internal/dashmodes` keeps the YAML url_paths
+  (`dashboard-modes.json`), the watcher learns them at every
+  subscription (`internal/watch/modes.go`), only the first reading in
+  the subscription after a refused connection replaces the record, the
+  gate applies it to every dashboard list (`internal/gate/modes.go`).
+  New audit event `dashboard_modes`.
+- **Measured** (ADR 0048 *Measured*): the case of #400 refused for every
+  dashboard tool after the hidden update, after an App restart and after
+  the hidden delete; controls read or waited for approval; the path
+  leaves the record after a Core restart without the declaration.
+- **Test instance left:** 0.112.1, rule set `read-everything` (hash
+  `d7dde98…`), `configuration.yaml` as before, nothing named m48; B0 and
+  the measurement backup deleted.
+- **Lesson:** under `read-everything` the dashboard writes are refused
+  by the rules before the dashboard's mode is read; a measurement of
+  them needs a rule for `configure:dashboard`.
+- **Next:** a release (0.112.2) with this fix, on the owner's word.
+- **Open:** the owner's remote connector; ADR 0045: a Home Assistant
+  without the recorder (needs `default_config` replaced on the test
+  instance); the hook's confinement (host access, ADR 0047 step 6);
+  ADR 0042: an update with the App stopped (cut like a restore by
+  design); ADR 0017: how a Core before 2026.12.0 lists the default in
+  YAML mode (no such Core in use); ADR 0048: whether a connection is
+  ever refused while Core runs.
+
 ## 2026-12-21: ADR 0017's YAML-mode answers and ADR 0045's converted unit measured
 
 - **Measured** (test instance, Core 2026.12.3, App 0.112.1), written into

@@ -1,6 +1,6 @@
 # ADR 0048: A dashboard's mode is learned per Core run
 
-- **Status:** accepted, 2026-12-21; built, unreleased
+- **Status:** accepted, 2026-12-21; built and measured, unreleased
 - **Decided by:** the owner (the pattern, `notes/decisions.md`,
   2026-12-21, ADR 0017 *Known weakness*), as recommended; the rest by
   default (`notes/decisions.md`, 2026-12-21)
@@ -179,8 +179,29 @@ started, the list is true whole.
 
 ## Measured
 
-Not yet: the case of ADR 0017 *Measured* again on the test instance
-with this build (refused after the hidden update, after a restart of the
-App, and the create after the hidden delete; control, a stored dashboard
-without a twin reads; and a Core restart without the YAML declaration
-takes the path out).
+2026-12-21, test instance, Core 2026.12.3, an unreleased build (ADR
+0043), rules read-everything plus every dashboard with approval. A
+stored dashboard `airlock-m48s`, then a YAML dashboard on the same
+url_path whose file holds `heading: !secret m11_canary`.
+
+- **Core's start is seen.** On each of two Core restarts the watcher
+  logged one refused connection, and the reading after it is in the
+  audit log as `after_core_start: true`; the first reading after the
+  App's own start, Core running, as `false`.
+- **After the administrator's `lovelace/dashboards/update` on the hidden
+  id** Core listed the path as `storage`, and `lovelace/config` with the
+  administrator's token returned the resolved secret (control: the
+  weakness is there). Through ha-airlock `dashboard_get`, `update`,
+  `save` and `delete` were refused as defined in YAML, `dashboard_create`
+  as existing, `dashboard_list` said `yaml`; the secret was in no result
+  and not in the audit log's page. Control: `dashboard_get` read the
+  stored `airlock-m10`, and `dashboard_update` on it waited for approval.
+- **After a restart of the App only**, Core still listing `storage`: the
+  same refusals.
+- **After `lovelace/dashboards/delete` on the hidden id** (`Not
+  supported`, the path gone from Core's list): the same refusals, the
+  create included. Control: a create on a free url_path waited for
+  approval.
+- **After the YAML declaration was removed and Core restarted** the path
+  left the record; a stored dashboard created there was read, while the
+  remaining YAML dashboard stayed refused.
