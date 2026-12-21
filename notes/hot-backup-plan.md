@@ -13,8 +13,8 @@ Supervisor @e56442f; `git diff f5fedf8 e56442f` touches only `Dockerfile`,
 lines stand. Paths relative to `supervisor/`.
 
 - **The hooks run only for a running App.** `begin_backup` returns before
-  any hook when the App is not running (`apps/app.py:1786-1787`, read by
-  the coordinator); otherwise `backup_pre` (`:1793-1795`). The tar of
+  any hook when the App is not running (`apps/app.py:1787-1788`, read by
+  the coordinator); otherwise `backup_pre` (`:1794-1795`). The tar of
   `/data` follows (`:1883-1890`); `backup_post` runs in `finally`, only if
   the App was running (`:1944-1946`, `:1814-1815`).
 - **`backup_exclude` applies always** (`:1827-1832`, read by the

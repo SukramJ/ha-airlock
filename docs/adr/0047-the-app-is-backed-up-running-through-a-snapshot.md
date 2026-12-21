@@ -33,8 +33,8 @@ server's writes; a hook that copies needs no hold.
 What the Supervisor does with the hooks and the exclusions:
 
 - **The hooks run only for a running App.** `begin_backup` returns before
-  any hook when the App is not running (`apps/app.py:1786-1787`);
-  otherwise it runs `backup_pre` (`:1793-1795`), then the folder is put
+  any hook when the App is not running (`apps/app.py:1787-1788`);
+  otherwise it runs `backup_pre` (`:1794-1795`), then the folder is put
   into the archive (`:1883-1890`), and `backup_post` runs in `finally`,
   only if the App was running (`:1944-1946`, `:1814-1815`).
 - **A hook is a command in the App's container.** Docker exec of the
@@ -54,10 +54,10 @@ start-refused App with neither: an empty backup, without an error
 and adopts it at start, `main.go:144`, @0a386c9e).
 
 What ha-airlock writes in `/data`: the audit log, appended one line per
-`Write` and then synced (`internal/audit/audit.go:404`, `:410`), whose
+`Write` and then synced (`internal/audit/audit.go`, `Append`), whose
 flock binds only flock callers (`internal/audit/lock_unix.go:16-21`); and
-the stores, each replaced by a rename (`internal/datafile/datafile.go:42-74`)
-with dot-prefixed temp names. `options.json` is the Supervisor's,
+the stores, each replaced by a rename (`internal/datafile/datafile.go`,
+`Write`) with dot-prefixed temp names. `options.json` is the Supervisor's,
 written at every start (`apps/app.py:1653`).
 
 ## Decision
@@ -81,8 +81,10 @@ written at every start (`apps/app.py:1653`).
    copied: the chain authenticates the prefix, and the log keeps its one
    file and its lock (ADR 0013).
 3. **One instant.** The hook reads the stores, then the boundary, then
-   the stores again, and writes only two reads that agree, at most five
-   attempts; otherwise it exits non-zero, and so does a folder without
+   the stores again, and writes only two reads that agree, in their bytes
+   and in the file each was read from (the same file, size and
+   modification time, so a store written again to its old bytes counts
+   as written), at most five attempts; otherwise it exits non-zero, and so does a folder without
    the marker. The snapshot equals the folder at the boundary's instant
    with an append in flight not yet written: a state a crash leaves, from
    which the start already recovers (ADR 0016 closes an open intent as
@@ -93,18 +95,24 @@ written at every start (`apps/app.py:1653`).
    manifest, every file is checked against the manifest and the log
    against the boundary (refused as a mismatch otherwise, nothing
    changed); the log's bytes after the boundary, a cut line among them,
-   go to `set-aside-after-<records>/audit.jsonl`, the stores the snapshot
-   does not hold to the same folder, the snapshot's stores replace the
-   live ones, and the log is cut back to the boundary. Every step can run
-   again after a start cut short.
+   go to `set-aside-after-<records>/audit.jsonl`, every live store the
+   snapshot does not hold as it is, absent from it or with other bytes,
+   to the same folder, the snapshot's stores take their places, and the
+   log is cut back to the boundary. Nothing set aside is replaced: a name
+   already taken gets `.2`, `.3` and so on, so an attempt after a start
+   cut short sets the first attempt's record aside beside its tail.
+   Every step can run again. The restore runs wherever the log is opened
+   to be written: the server's start and `provision`.
 5. **The restore is recorded, then marked.** The start appends a
    `data_restored` record naming the boundary and what was set aside,
    then writes the marker, then removes the snapshot. A start cut short
    between the record and the marker records it twice, never not at all.
-6. **A snapshot left is removed at a clean stop**, under the lock: a
-   backup of the stopped App runs no hook, and its restore would put back
-   an instant older than the files. A start leaves a snapshot in place
-   alone: a hook may run while the server starts.
+6. **A snapshot left is removed at a clean stop** of a started server,
+   under the lock: a backup of the stopped App runs no hook, and its
+   restore would put back an instant older than the files. A start, and
+   a start that fails, leave a snapshot in place alone: a hook may run
+   while the server starts. Leftover temp files at the top of `/data`
+   are swept at every open, under the lock.
 7. **The keys ship in a release commit** (ADR 0039): the hook must be in
    the binary the store installs, so `addon/config.yaml` changes with the
    version. Until then the code is inert: without the keys no hook runs,
@@ -115,21 +123,22 @@ written at every start (`apps/app.py:1653`).
 - No backup stops the server; `backup_create` records its outcome as any
   call does.
 - A restored App starts at the snapshot's instant. What the server wrote
-  after it, during the copy, is in the set-aside folder, readable by
-  `ha-airlock audit verify` where it is whole lines; the page shows the
-  `data_restored` record.
+  after it, during the copy, is in the set-aside folder; its lines
+  continue the chain from the boundary, so `ha-airlock audit verify`,
+  which reads a log from its first record, does not read them alone. The
+  page shows the `data_restored` record.
 - The hook writes below the data directory without the lock, in its own
   folder only, which nothing else writes while the server runs and which
-  `datafile.Sweep` does not enter (`internal/datafile/datafile.go:93-106`).
-  The Supervisor's job group lock keeps a stop and a backup of the App
-  apart (ADR 0046, `apps/app.py:1618-1623`); a hook still writing when the
+  `datafile.Sweep` does not enter (`internal/datafile/datafile.go`,
+  `Sweep`). The Supervisor's job group lock keeps a stop and a backup of
+  the App apart (`apps/app.py:1689-1694`, `:1836-1841`, ADR 0046); a hook still writing when the
   server is killed and started again is not excluded.
 - A store replaced by a shorter one between the archive's `lstat` and its
   read fails the App's part of the backup (ADR 0046): loud, not silent.
 - A stale manifest is put back only if the post hook did not run, the
   server then ended without a clean stop, a backup was taken while it was
-  down, and that backup is restored. The records after its boundary are
-  set aside, not lost.
+  down, and that backup is restored. The records after its boundary and
+  the stores written after it are set aside, not lost.
 - The audit log's format does not change; `data_restored` is a new event,
   which ADR 0037 allows.
 
@@ -168,6 +177,14 @@ written at every start (`apps/app.py:1653`).
   folder.
 - `TestASnapshotCutByAStoreWriteIsTakenAgain` (`internal/snapshot`). Bite:
   without the comparison, the store before the change.
+- `TestARestoreCutShortAfterItsRecordKeepsTheTail` (`internal/snapshot`):
+  a start killed between the restore's record and the marker; the second
+  attempt keeps the first tail and sets the record aside beside it. Bite:
+  a free name that is always taken, the tail is replaced by the record.
+- `TestAStoreChangedAfterTheSnapshotIsSetAside`. Bite: without the bytes'
+  comparison, the later store is overwritten.
+- `TestASnapshotCutByAStoreRewrittenToItsBytesIsTakenAgain`. Bite:
+  without the file comparison, one attempt.
 - `internal/snapshot`: the boundary ends at the last whole line; a
   snapshot that is not its manifest, and a log without the boundary, are
   refused with the log unchanged; a restore cut short runs again and
