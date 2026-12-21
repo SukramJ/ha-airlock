@@ -216,8 +216,16 @@ hash `d7dde984…` kept), through the MCP endpoint:
   build either.
 - `back` returned the App to 0.109.0 and `read-everything`.
 
-Not measured: the list `statistics` (the build is main before it; every
-row above uses *everything* or `integrations`); a series of an
-integration that imports statistics (`kitchen_sink`, `tibber`); the
-page's form;
+**The list `statistics`, on the build `0.0.0-m.8e4887f0c312`** (main
+after #381, the same way, the same two series): under a rule over
+`statistics: ["m44a:energy"]` alone (`7f5f8ffb…`) the list holds
+`m44a:energy` only, its read runs, and `m44b:price` is refused by the
+rules. The page's `names?kind=statistics` answers both series, each
+`count: 0`, `known: true`. A rule over `statistics: ["sensor.energy"]` is
+refused by the check ("is not the id of an external statistic"). `back`
+and `clean` returned the instance to 0.109.0 with `read-everything`, and
+the two series were cleared (`recorder/clear_statistics`).
+
+Not measured: a series of an integration that imports statistics
+(`kitchen_sink`, `tibber`); the page's form drawn in a browser;
 a rule set holding `statistics` read by an older binary.
