@@ -113,15 +113,6 @@ func ReadNames(ctx context.Context, core Core, app string, kind NameKind) ([]Nam
 		// whose source it is (ADR 0044, decision 2), so a source that
 		// imports series only is offered too, and known.
 		stats, err := readExternalStatistics(ctx, core)
-		// A Home Assistant without the recorder knows no statistic:
-		// Core answers its command as unknown
-		// (components/websocket_api/connection.py:312 @357c709e39a). Its
-		// integrations are still offered; every other failure fails the
-		// kind, since an empty list would mark a source the rules match
-		// as unknown.
-		if ce := (*hacore.CommandError)(nil); errors.As(err, &ce) && ce.Code == "unknown_command" {
-			stats, err = nil, nil
-		}
 		if err != nil {
 			return nil, err
 		}
@@ -216,14 +207,22 @@ type externalStatistic struct {
 
 // readExternalStatistics reads the external statistics Home Assistant
 // holds. One whose stored source is not its id's prefix is left out, as
-// the tools leave it out (ADR 0044, decision 4).
+// the tools leave it out (ADR 0044, decision 4). A Home Assistant without
+// the recorder holds none: Core answers its command as unknown
+// (components/websocket_api/connection.py:312 @357c709e39a). Every other
+// failure is returned, since an empty list would mark a statistic, or a
+// source, the rules match as unknown.
 func readExternalStatistics(ctx context.Context, core Core) ([]externalStatistic, error) {
 	var items []struct {
 		StatisticID string  `json:"statistic_id"`
 		Name        *string `json:"name"`
 		Source      string  `json:"source"`
 	}
-	if err := core.Call(ctx, "recorder/list_statistic_ids", nil, &items); err != nil {
+	err := core.Call(ctx, "recorder/list_statistic_ids", nil, &items)
+	if ce := (*hacore.CommandError)(nil); errors.As(err, &ce) && ce.Code == "unknown_command" {
+		return nil, nil
+	}
+	if err != nil {
 		return nil, fmt.Errorf("read recorder/list_statistic_ids: %w", err)
 	}
 	out := []externalStatistic{}

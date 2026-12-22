@@ -39,9 +39,14 @@ appended to; the history is in git.
   `auth` again.
 - **Lesson:** CodeQL is no required check: auto-merge took #402 with it
   red. Read every check, and main's `ci`, before a release.
-- **Open:** the owner's remote connector; without the recorder the
-  page's `names?kind=statistics` answers 502 where `kind=integrations`
-  answers without series (ADR 0045 *Measured*, 2026-12-22); the hook's confinement (host access, ADR 0047 step 6);
+- **Fixed 2026-12-22, unreleased:** without the recorder the page's
+  `names?kind=statistics` answered 502; `readExternalStatistics`
+  (`internal/resolve/names.go`) now reads Core's `unknown_command` as no
+  statistic for both kinds. Guards
+  `TestNamesOfStatisticsAreEmptyWithoutTheRecorder`,
+  `TestServedNamesOfStatisticsWithoutTheRecorder`, bites proved. Not
+  measured on the test instance.
+- **Open:** the owner's remote connector; the hook's confinement (host access, ADR 0047 step 6);
   ADR 0042: an update with the App stopped (cut like a restore by
   design); ADR 0017: how a Core before 2026.12.0 lists the default in
   YAML mode (no such Core in use); ADR 0048: whether a connection is
