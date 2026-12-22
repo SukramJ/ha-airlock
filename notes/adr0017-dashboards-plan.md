@@ -648,3 +648,17 @@ Removed afterwards: the viewer, `input_boolean.airlock_m5`, rule
 `ctrl-m5` (the rule set's hash is the one before), dashboards
 `airlock-m5`, `-m5n`, `-m14`, `-m14c`, `-m15`. Their journal entries
 stay on the instance's page.
+
+### Fable's read of PR 4 (2026-12-06)
+
+No finding on the security path (a text config never passes; the reason
+that now enters the record is the one the save path already records).
+Taken: `composeConfig` names a place-less refusal as `config: …` (was
+`config.the …`, guarded by `TestDashboardSaveNamesWhereItsConfigIsRefused`,
+bite shown); the gate and the changes list read `undo_empties` from the
+same state (`Held()`); the "what acts" card's drift view carries no
+`undo_empties`; a stale comment. The finding on an earlier
+`dashboard_update` whose undo was refused behind an emptying undo is
+closed by #216 (`undoneSince`, `internal/gate/undocheck.go`;
+measured as M14, section 10). The commit was left out of #213 and
+brought to `main` on 2026-12-22.

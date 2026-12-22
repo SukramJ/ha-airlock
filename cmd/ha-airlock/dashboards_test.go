@@ -846,6 +846,37 @@ func TestServedDashboardPageSaysWhereAnUndoLeavesNoViews(t *testing.T) {
 	}
 }
 
+// The card of what ha-airlock wrote lays the state as left beside the
+// present one. That difference is no change and has no undo, so it says
+// nothing of one, not even where a configuration came since: the undo of
+// the panel change named there would empty nothing.
+func TestServedWrittenDashboardsDriftOffersNoEmptyingUndo(t *testing.T) {
+	t.Parallel()
+	r, accessToken := startDashboardServer(t, "")
+	if text, isError := r.writeServed(t, accessToken, "dashboard_update", map[string]any{"url_path": "airlock-energy", "title": "Power"}); isError {
+		t.Fatalf("update: %s", text)
+	}
+	r.putConfig("airlock-energy", storedTile(t, "light.allowed", false))
+	got := r.apiRequest(t, http.MethodGet, "/api/v1/written", "admin-user-id", "system-admin", r.pageToken(t))
+	var written struct {
+		Items []struct {
+			ChangedSince bool `json:"changed_since"`
+			View         *struct {
+				UndoEmpties bool `json:"undo_empties"`
+			} `json:"view"`
+		} `json:"items"`
+	}
+	if err := json.Unmarshal([]byte(got.body), &written); err != nil || len(written.Items) != 1 {
+		t.Fatalf("api/v1/written: %d %s", got.status, got.body)
+	}
+	if it := written.Items[0]; !it.ChangedSince || it.View == nil {
+		t.Fatalf("the edit after the write is not shown: %s", got.body)
+	}
+	if written.Items[0].View.UndoEmpties {
+		t.Errorf("the drift says its undo leaves an empty configuration: %s", got.body)
+	}
+}
+
 // emptiedBehindAnUpdate makes, on a dashboard without a configuration, a
 // panel change and then a save, and takes the save back: Home Assistant
 // then holds an empty configuration where the panel change left none. It
