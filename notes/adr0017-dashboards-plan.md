@@ -661,4 +661,15 @@ same state (`Held()`); the "what acts" card's drift view carries no
 `dashboard_update` whose undo was refused behind an emptying undo is
 closed by #216 (`undoneSince`, `internal/gate/undocheck.go`;
 measured as M14, section 10). The commit was left out of #213 and
-brought to `main` on 2026-12-22.
+brought to `main` on 2026-12-22 (#409).
+
+Measured that day on the test instance (the build of `485cc8d`; the
+control on 0.112.2): `dashboard_save` with the config `[1]` answers
+"config: the dashboard is not a JSON object" (0.112.2: "config.the
+dashboard …"), a card of type `custom:x` answers
+"config.views[0].cards[0].type: …" on both. After a `dashboard_update`
+over a dashboard without a configuration and a configuration saved by
+the administrator, the comparison in `/api/v1/written` carries no
+`undo_empties` (0.112.2: `true`). Not measured: the gate's reading from
+what the change left, which needs a write whose result differs from what
+was sent; `TestWrittenReadsAnEmptyingUndoFromWhatTheChangeLeft` holds it.

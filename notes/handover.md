@@ -39,13 +39,16 @@ appended to; the history is in git.
   `auth` again.
 - **Lesson:** CodeQL is no required check: auto-merge took #402 with it
   red. Read every check, and main's `ci`, before a release.
-- **Fixed 2026-12-22, unreleased:** without the recorder the page's
-  `names?kind=statistics` answered 502; `readExternalStatistics`
-  (`internal/resolve/names.go`) now reads Core's `unknown_command` as no
-  statistic for both kinds. Guards
-  `TestNamesOfStatisticsAreEmptyWithoutTheRecorder`,
-  `TestServedNamesOfStatisticsWithoutTheRecorder`, bites proved. Not
-  measured on the test instance.
+- **Fixed 2026-12-22, on `main`, unreleased:** without the recorder the
+  page's `names?kind=statistics` answered 502 (#408); a dashboard
+  configuration refused as a whole reads `config: …`, and `undo_empties`
+  is read from what the change left (#409, a commit left out of #213).
+  Guards with bites proved, and both measured on the test instance
+  against 0.112.2 (ADR 0045 *Measured*; the ADR 0017 plan's end).
+- **Test instance left:** 0.112.2, rule set `read-everything` (hash
+  `d7dde98…`), `configuration.yaml` by its hash, nothing named m49, B0
+  and the rewritten backup deleted; further approved local clients.
+- **Next:** release 0.112.3 with #408 and #409.
 - **Open:** the owner's remote connector; the hook's confinement (host access, ADR 0047 step 6);
   ADR 0042: an update with the App stopped (cut like a restore by
   design); ADR 0017: how a Core before 2026.12.0 lists the default in
