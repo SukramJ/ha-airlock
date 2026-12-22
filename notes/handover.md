@@ -32,11 +32,16 @@ appended to; the history is in git.
   writes, and the first undo is held in its turn by the server's clock,
   not by a timeout. Under load (140 busy loops, `nice 20`, one CPU,
   `-race`) 9 of 15 runs red before, 0 of 30 after.
+- **Measured 2026-12-22:** ADR 0045 without the recorder: all nine reads
+  of recorder, history and logbook answer an error, none an empty list.
+  The test instance is as before (`configuration.yaml` by its hash, the
+  series cleared). An App restart ends the clients' access tokens:
+  `auth` again.
 - **Lesson:** CodeQL is no required check: auto-merge took #402 with it
   red. Read every check, and main's `ci`, before a release.
-- **Open:** the owner's remote connector; ADR 0045: a Home Assistant
-  without the recorder (needs `default_config` replaced on the test
-  instance); the hook's confinement (host access, ADR 0047 step 6);
+- **Open:** the owner's remote connector; without the recorder the
+  page's `names?kind=statistics` answers 502 where `kind=integrations`
+  answers without series (ADR 0045 *Measured*, 2026-12-22); the hook's confinement (host access, ADR 0047 step 6);
   ADR 0042: an update with the App stopped (cut like a restore by
   design); ADR 0017: how a Core before 2026.12.0 lists the default in
   YAML mode (no such Core in use); ADR 0048: whether a connection is
