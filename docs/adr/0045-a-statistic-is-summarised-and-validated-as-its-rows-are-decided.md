@@ -250,6 +250,11 @@ change and after its removal (the control) all answered:
 
 So no tool reads as an empty list what Core cannot answer, and the
 refused reads are in the audit log as errors. The App, restarted without
-the recorder, started and its watcher watched. The page treats the same
-answer of Core in two ways: the integrations are offered without series
-(`internal/resolve/names.go:122`), the list of external statistics fails.
+the recorder, started and its watcher watched. In 0.112.2 the page
+treated the same answer of Core in two ways: the integrations were
+offered without series, the list of external statistics failed. Since
+then both read it as no external statistic (`readExternalStatistics`,
+`internal/resolve/names.go`), so the list is empty and a statistic asked
+by id is `known: false`; every other failure still answers 502. That
+change is tested against the stand-in Home Assistant, not measured again
+on the test instance.

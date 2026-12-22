@@ -149,3 +149,25 @@ func TestNamesOfIntegrationsFailWhenTheStatisticsCannotBeRead(t *testing.T) {
 		t.Errorf("without the recorder: %+v (%v), want the integrations without series", got, err)
 	}
 }
+
+// The names of the external statistics fail as the integrations do when
+// the recorder cannot be read; a Home Assistant without the recorder holds
+// none, so the list is empty, not a failure.
+func TestNamesOfStatisticsAreEmptyWithoutTheRecorder(t *testing.T) {
+	t.Parallel()
+	h := namedHouse()
+	for name, down := range map[string]error{
+		"no answer":     errors.New("down"),
+		"another error": &hacore.CommandError{Code: "unknown_error", Message: "Unknown error"},
+	} {
+		h.fail = map[string]error{"recorder/list_statistic_ids": down}
+		if got, err := resolve.ReadNames(context.Background(), h, "816cd011_ha_airlock", resolve.NameStatistics); err == nil {
+			t.Errorf("%s: read as %+v, want the failure", name, got)
+		}
+	}
+	h.fail = map[string]error{"recorder/list_statistic_ids": &hacore.CommandError{Code: "unknown_command", Message: "Unknown command."}}
+	got, err := resolve.ReadNames(context.Background(), h, "816cd011_ha_airlock", resolve.NameStatistics)
+	if err != nil || len(got) != 0 {
+		t.Errorf("without the recorder: %+v (%v), want no statistic and no failure", got, err)
+	}
+}

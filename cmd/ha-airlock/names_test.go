@@ -81,3 +81,30 @@ func TestServedNamesNeedTheGuardAndSendOnlyListCommands(t *testing.T) {
 		t.Errorf("a failed read: status %d: %s; want 502 and no names", failed.status, failed.body)
 	}
 }
+
+// The server as main builds it answers the rule editor on a Home Assistant
+// without the recorder: no external statistic is offered, and one a rule
+// names is marked unknown. The control is a list Core answers in a form
+// the server cannot read, which is a failure and no empty list.
+func TestServedNamesOfStatisticsWithoutTheRecorder(t *testing.T) {
+	t.Parallel()
+	r := startRegistryServer(t, nil, nil, nil)
+	ask := func(query string) page {
+		return r.apiRequest(t, http.MethodGet, "/api/v1/names?kind=statistics"+query, "admin-user-id", "system-admin", r.pageToken(t))
+	}
+	r.home.Mu.Lock()
+	delete(r.home.CoreResults, "recorder/list_statistic_ids")
+	r.home.Mu.Unlock()
+	if got := ask(""); got.status != http.StatusOK || !strings.Contains(got.body, `"items":[]`) {
+		t.Errorf("without the recorder: status %d: %s; want 200 and no names", got.status, got.body)
+	}
+	if got := ask("&ids=m45b:energy"); got.status != http.StatusOK || !strings.Contains(got.body, `{"id":"m45b:energy","count":0,"known":false}`) {
+		t.Errorf("a statistic a rule names, without the recorder: status %d: %s; want it marked unknown", got.status, got.body)
+	}
+	r.home.Mu.Lock()
+	r.home.CoreResults["recorder/list_statistic_ids"] = `{"not":"a list"}`
+	r.home.Mu.Unlock()
+	if got := ask(""); got.status != http.StatusBadGateway || strings.Contains(got.body, `"items"`) {
+		t.Errorf("a failed read: status %d: %s; want 502 and no names", got.status, got.body)
+	}
+}

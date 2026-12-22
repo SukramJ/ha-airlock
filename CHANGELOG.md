@@ -6,6 +6,14 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **The rule editor's list of external statistics without the recorder**
+  (ADR 0045, *Measured*): on a Home Assistant that does not run the
+  recorder, the picker showed that Home Assistant could not be read. It
+  now offers no statistic and marks one a rule names as unknown, as the
+  list of integrations already did. Any other failure is still shown.
+
 ## [0.112.2] - 2026-12-21
 
 ### Fixed
