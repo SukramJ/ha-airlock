@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.112.3] - 2026-12-22
+
 ### Fixed
 
 - **The rule editor's list of external statistics without the recorder**
