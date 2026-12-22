@@ -231,4 +231,25 @@ were set back and both answers read in `°C` and `kWh` again. A first try
 from 06:00Z was refused: the temperature's statistic is its entity's own
 only from 16:31:19Z on (ADR 0036).
 
-Not measured: a Home Assistant without the recorder.
+**Without the recorder** (test instance, Core 2026.12.3, App 0.112.2,
+2026-12-22; the local client, rule set `read-everything`).
+`default_config:` in `configuration.yaml` was replaced by its
+dependencies without `energy`, `history`, `logbook` and
+`usage_prediction`, which name the recorder as theirs (line 5 of each
+one's `manifest.json` @357c709e39a), and Core restarted; none of the
+five and no `recorder` was then among Core's components. The external
+series `m45b:energy` had been imported before. The same calls before the
+change and after its removal (the control) all answered:
+
+| Call | With the recorder | Without |
+| --- | --- | --- |
+| `statistics_list`, `statistics_read`, `statistics_summary`, `statistics_validate`, `external_statistics_list`, `external_statistics_read`, `external_statistics_summary`, `history_read`, `logbook_events` | answered | an error each: Core's command, then "home assistant command failed: unknown_command: Unknown command." |
+| `states_get`, `config_check` | answered | answered |
+| page: `names?kind=integrations` | `m45b` with `series: 1` | answered without `m45b`; asked by id, `known: false` |
+| page: `names?kind=statistics`, also by id | `m45b:energy`, `known: true` | 502, `error.home_assistant_unread` with the same cause |
+
+So no tool reads as an empty list what Core cannot answer, and the
+refused reads are in the audit log as errors. The App, restarted without
+the recorder, started and its watcher watched. The page treats the same
+answer of Core in two ways: the integrations are offered without series
+(`internal/resolve/names.go:122`), the list of external statistics fails.
