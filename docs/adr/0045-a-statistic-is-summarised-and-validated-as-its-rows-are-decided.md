@@ -255,6 +255,14 @@ treated the same answer of Core in two ways: the integrations were
 offered without series, the list of external statistics failed. Since
 then both read it as no external statistic (`readExternalStatistics`,
 `internal/resolve/names.go`), so the list is empty and a statistic asked
-by id is `known: false`; every other failure still answers 502. That
-change is tested against the stand-in Home Assistant, not measured again
-on the test instance.
+by id is `known: false`; every other failure still answers 502.
+
+Measured on the test instance the same day (the build of `485cc8d`, put
+there as ADR 0043 describes; the same `configuration.yaml` without the
+recorder; the external series `m49:energy` imported before):
+
+| Call | Build, with the recorder | Build, without | 0.112.2, without (the control) |
+| --- | --- | --- | --- |
+| `names?kind=statistics` | `m49:energy`, `known: true` | 200, no items | 502 |
+| the same by id | `known: true` | `known: false` | 502 |
+| `names?kind=integrations`, by id | `m49`, `series: 1` | `known: false` | not asked |
