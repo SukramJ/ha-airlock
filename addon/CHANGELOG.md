@@ -5,6 +5,13 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.112.3
+
+- The rule editor's list of external statistics works on a Home Assistant
+  without the recorder: it offers none, instead of an error.
+- A dashboard configuration refused as a whole says so readably
+  (`config: …`).
+
 ## 0.112.2
 
 - A dashboard defined in YAML stays closed to clients when Home Assistant
