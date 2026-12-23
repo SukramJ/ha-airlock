@@ -15,6 +15,10 @@ All notable changes to ha-airlock are recorded here. The format follows
   approvals, is carried over. `ha-airlock audit verify` takes the data
   folder and checks all of them. A version before this one does not start
   on a log with a closed file, and says that a newer one wrote it.
+- **The page lists the audit log's files, and an administrator can remove
+  the oldest** (ADR 0054). The removal is recorded with who made it before a
+  file goes. A file that is broken or gone without a record is shown as a
+  warning. Counts and filters name the records they speak of.
 
 ### Fixed
 

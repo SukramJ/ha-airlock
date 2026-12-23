@@ -8,6 +8,10 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-23 | ADR 0054 | A segment's first line names every event before it, so an event declared later is known where a file is gone (Fable's read of PR 1) | by default (recommendation) | ADR 0054, decision 5 |
+| 2026-12-23 | ADR 0054 | `audit.jsonl` begun anew beside older segments refuses the start, instead of going on in the older log | by default (recommendation) | ADR 0054, decision 6 |
+| 2026-12-23 | ADR 0054 | The active segment is locked beside `audit.jsonl` | by default (recommendation) | ADR 0054, decision 10 |
+| 2026-12-23 | ADR 0054 | The unknown outcomes remembered are the last 10,000 (the plan: no lapse) | by default (recommendation) | ADR 0054, decision 13 |
 | 2026-12-23 | ADR 0054 | D1: `audit.jsonl` stays the first segment, later ones in `audit/` | owner chose | [audit-rotation-plan](./audit-rotation-plan.md) |
 | 2026-12-23 | ADR 0054 | D2: a closing line, an opening line and a `carried` line per record still in force, verbatim (format 2) | owner chose | [audit-rotation-plan](./audit-rotation-plan.md) |
 | 2026-12-23 | ADR 0054 | D8: an administrator removes the oldest closed segments, recorded first | owner chose | [audit-rotation-plan](./audit-rotation-plan.md) |

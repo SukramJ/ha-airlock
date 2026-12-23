@@ -77,8 +77,9 @@ only a tag that `main` holds.
 checks no signature, and `addon/config.yaml` names a version, not a
 digest.
 
-The audit log is `/data/audit.jsonl`. `ha-airlock audit verify` checks
-its chain; its format only grows from the first release on, so a later
+The audit log is `/data/audit.jsonl`, and from 16 MiB on further files in
+`/data/audit`. The page lists them, and there you can remove the oldest;
+what is still in force stays. `ha-airlock audit verify` checks the chain; its format only grows from the first release on, so a later
 release reads every line an earlier one wrote
 ([audit log](https://github.com/SukramJ/ha-airlock/blob/main/docs/audit-log.md)).
 
@@ -108,5 +109,5 @@ until you start it.
 An update keeps the data folder. Going back to an older release works as
 long as the newer one has written no line of a newer audit format; if it
 has, the older server does not start and says so. Restore the backup
-the Supervisor took before the update, or move the log aside to start a
-new chain.
+the Supervisor took before the update, or move the log aside, `audit.jsonl`
+and the folder `audit`, to start a new chain.
