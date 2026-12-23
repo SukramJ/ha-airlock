@@ -316,17 +316,38 @@ func (g *Gate) take(principal *Principal) allowance {
 const overrunReason = "ended: it kept calling after its allowance was spent"
 
 // overran ends a client that kept calling, every approval it has.
-func (g *Gate) overran(ctx context.Context, client string, entry *audit.Entry) Outcome {
+func (g *Gate) overran(ctx context.Context, client string, entry *audit.Entry) *Outcome {
 	entry.Decision, entry.Result = "rate_limited", "refused; the client is ended"
 	if g.end == nil {
 		entry.Result = "refused"
-		return Outcome{Message: "too many calls"}
+		return &Outcome{Message: "too many calls"}
 	}
 	if err := g.end(context.WithoutCancel(ctx), client, overrunReason); err != nil {
 		message, _ := redact.String(err.Error())
 		entry.Result = "refused; the client is ended, but: " + message
 	}
-	return Outcome{Message: "too many calls after the limit: ha-airlock ended this client's access, and an administrator has to approve it again"}
+	return &Outcome{Message: "too many calls after the limit: ha-airlock ended this client's access, and an administrator has to approve it again"}
+}
+
+// admit refuses a call beyond the client's allowance or while tool calls
+// are halted; nil lets it go on.
+func (g *Gate) admit(ctx context.Context, principal *Principal, entry *audit.Entry) *Outcome {
+	// Every call counts against the allowance, refused ones and those of a
+	// halted gate too, and each is on record. A client that calls on is
+	// ended, so that it cannot fill the disk with refusals (ADR 0052).
+	switch g.take(principal) {
+	case left:
+	case spent:
+		entry.Decision, entry.Result = "rate_limited", "refused"
+		return &Outcome{Message: "too many calls; wait a minute before the next one. A client that keeps calling is disconnected"}
+	default:
+		return g.overran(ctx, principal.Client, entry)
+	}
+	if g.halted() {
+		entry.Decision, entry.Result = "halted", "refused"
+		return &Outcome{Message: "ha-airlock is halted by its kill switch; no tool runs until an administrator releases it"}
+	}
+	return nil
 }
 
 // Call runs one tool call through the chain. It returns an error only when
@@ -403,20 +424,8 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	}
 	entry.Client = principal.Client
 
-	// Every call counts against the allowance, refused ones and those of a
-	// halted gate too, and each is on record. A client that calls on is
-	// ended, so that it cannot fill the disk with refusals (ADR 0052).
-	switch g.take(principal) {
-	case left:
-	case spent:
-		entry.Decision, entry.Result = "rate_limited", "refused"
-		return Outcome{Message: "too many calls; wait a minute before the next one. A client that keeps calling is disconnected"}
-	default:
-		return g.overran(ctx, principal.Client, entry)
-	}
-	if g.halted() {
-		entry.Decision, entry.Result = "halted", "refused"
-		return Outcome{Message: "ha-airlock is halted by its kill switch; no tool runs until an administrator releases it"}
+	if refused := g.admit(ctx, principal, entry); refused != nil {
+		return *refused
 	}
 	// A set that is not the one last recorded refuses every call: the
 	// reason stays on the sidebar page, the client learns only that it
