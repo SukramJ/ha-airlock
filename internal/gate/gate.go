@@ -449,7 +449,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	if withheld != nil {
 		return *withheld
 	}
-	outcome := finishCleaned(tool, result, withheldKeys(caller), entry)
+	outcome := finishCleaned(tool, result, withheldKeys(caller, tool), entry)
 	if note != "" {
 		entry.Result += "; " + note
 	}
@@ -1315,13 +1315,14 @@ func finishCleaned(tool *catalog.Tool, result json.RawMessage, keys []string, en
 
 // withheldKeys are the key names removed from a result for caller beyond
 // what every caller loses: for any profile but the local one, the keys
-// that tell where someone is (ADR 0023, decision 10). A caller without a
+// that tell where someone is (ADR 0023, decision 10), and those the tool
+// declares as the local client's (catalog.Tool.LocalKeys). A caller without a
 // profile loses them too.
-func withheldKeys(caller rules.Caller) []string {
+func withheldKeys(caller rules.Caller, tool *catalog.Tool) []string {
 	if caller.Profile == rules.ProfileLocal {
 		return nil
 	}
-	return redact.PresenceKeys()
+	return append(slices.Clone(redact.PresenceKeys()), tool.LocalKeys...)
 }
 
 // finish redacts a tool's result, wraps it for the client and notes it in

@@ -66,7 +66,7 @@ func TestDiagnosticToolsSendTheCommandTheyDeclare(t *testing.T) {
 	for _, tc := range cases {
 		result := `{"issues":[]}`
 		switch tc.tool {
-		case "logbook_events", "trace_list", "diagnostics_list":
+		case "logbook_events", "trace_list", "diagnostics_list", "config_entries_list":
 			result = `[]`
 		case "trace_get":
 			result = `{}`

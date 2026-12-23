@@ -400,6 +400,11 @@ under [What no rule opens](#what-no-rule-opens).
   it always waits for an approval, as a change of configuration does. A
   rule over it is about the whole system: its subject is `all`. See
   `docs/system-actions.md`.
+- The title of an integration's entry and the text of its failure
+  (`config_entries_list`), for a client of the remote profile: both are
+  free text of an integration. It is given the entry's domain, its state
+  and the key of the failure's reason. For every client a title that is a
+  position is replaced, and a reason's text loses what it quotes.
 - An entity that tells where someone is, for a client of the remote
   profile, whatever a rule says (ADR 0023): a device tracker, a person, a
   zone (its state counts the persons in it, its attributes name them),

@@ -202,6 +202,10 @@ type Tool struct {
 	// state it. A tool of R4 does not declare it: the gate counts what its
 	// Files redacted.
 	Cleans bool
+	// LocalKeys are the keys of the result whose value a client of any
+	// profile but local is not given, wherever they stand: free text in a
+	// result whose other keys are typed. The gate replaces them.
+	LocalKeys []string
 	// LocalOnly says the tool is refused to a client of any profile but
 	// local, whatever the rules say: its result is free text of Home
 	// Assistant's that can name where someone is, such as an

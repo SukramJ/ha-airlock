@@ -16,6 +16,12 @@ All notable changes to ha-airlock are recorded here. The format follows
   secret unless Home Assistant states that it is in text mode, and its
   recorded states are read only from when ha-airlock saw that.
 
+- **`config_entries_list` returns only the keys it knows**, not all Home
+  Assistant sends. A title that is a position and what a failure's text
+  quotes are replaced; a client of the remote profile is given neither the
+  title nor the text, but the key of the reason. The answer is an object
+  with `entries` and `redactions`, no longer a bare list.
+
 ### Changed
 
 - **The logbook is cut as the history is** (ADR 0049): an entry from
