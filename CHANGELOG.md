@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.113.0] - 2026-12-23
+
 ### Fixed
 
 - **What a text held in password mode no longer leaves through the
