@@ -33,6 +33,10 @@ const (
 
 	KeyAuditRecordNumber  Key = "error.audit.record_number"
 	KeyAuditUnread        Key = "error.audit.unread"
+	KeyAuditUnnamed       Key = "error.audit.remove_unnamed"
+	KeyAuditNotRemovable  Key = "error.audit.not_removable"
+	KeyAuditBackup        Key = "error.audit.backup"
+	KeyAuditNotRemoved    Key = "error.audit.not_removed"
 	KeyAuditAnnouncements Key = "error.audit.announcements"
 	KeyAuditFailed        Key = "error.audit.failed"
 	KeyPageLimit          Key = "error.page.limit"
@@ -139,6 +143,10 @@ var english = map[Key]string{
 
 	KeyAuditRecordNumber:  "That is not a record number.",
 	KeyAuditUnread:        "The audit log could not be read.",
+	KeyAuditUnnamed:       "The page sent an incomplete request. Reload it.",
+	KeyAuditNotRemovable:  "No closed file of the audit log ends with that record. Reload the page.",
+	KeyAuditBackup:        "Nothing was removed: a backup is under way. Try again when it has ended; if none is, restart the App.",
+	KeyAuditNotRemoved:    "The files could not all be removed. Check the App's log; the next start ends a removal that is on record.",
 	KeyAuditAnnouncements: "The list does not know that choice for the announced records.",
 	KeyAuditFailed:        "The audit log takes no more records after a failed write, so ha-airlock refuses every write until it is restarted. Restart ha-airlock; the cause that follows says what became of this one.",
 	KeyPageLimit:          "That is not a number of entries per page.",

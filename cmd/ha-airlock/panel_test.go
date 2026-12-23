@@ -38,6 +38,7 @@ var routeBody = map[string]string{
 	"/api/v1/clients/revoke":      `{"grant":"no-such-grant"}`,
 	"/api/v1/halt":                `{"engage":false}`,
 	"/api/v1/restore/acknowledge": `{"record":1}`,
+	"/api/v1/audit/remove":        `{"through":999}`,
 	"/api/v1/preferences":         `{"language":""}`,
 	"/api/v1/rules/check":         `{"base":"","rules":"{\"version\":1,\"rules\":[]}"}`,
 	"/api/v1/rules":               `{"base":"","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
@@ -61,6 +62,7 @@ var routeStatus = map[string]int{
 	"POST /api/v1/rules/reset":         http.StatusConflict,
 	"POST /api/v1/opened/acknowledge":  http.StatusConflict,
 	"POST /api/v1/restore/acknowledge": http.StatusConflict,
+	"POST /api/v1/audit/remove":        http.StatusConflict,
 }
 
 // shownChange is a change as api/v1/changes lists it, with what the

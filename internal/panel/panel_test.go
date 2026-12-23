@@ -26,6 +26,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/restored"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
+	"github.com/SukramJ/ha-airlock/internal/snapshot"
 )
 
 type fakeRules struct{ view rulestore.View }
@@ -88,6 +89,7 @@ var (
 		"/api/v1/clients/revoke":      `{"grant":"g1"}`,
 		"/api/v1/halt":                `{"engage":false}`,
 		"/api/v1/restore/acknowledge": `{"record":7}`,
+		"/api/v1/audit/remove":        `{"through":7}`,
 		"/api/v1/preferences":         `{"language":""}`,
 		"/api/v1/rules/check":         `{"base":"h","rules":"{\"version\":1,\"rules\":[]}"}`,
 		"/api/v1/rules":               `{"base":"h","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
@@ -137,6 +139,17 @@ type fakeAudit struct {
 	filter audit.Filter
 
 	segments []audit.SegmentInfo
+
+	removeErr error
+	removed   uint64
+	by        string
+}
+
+func (f *fakeAudit) RemoveSegments(_ context.Context, through uint64, by string) error {
+	if f.removeErr == nil {
+		f.removed, f.by = through, by
+	}
+	return f.removeErr
 }
 
 func (f *fakeAudit) Segments() ([]audit.SegmentInfo, error) { return f.segments, nil }
@@ -474,6 +487,30 @@ func TestAuditOfALogInSegmentsSaysWhatItRead(t *testing.T) {
 	f.audit.segments = f.audit.segments[:1]
 	if got := read(); got.Segments != nil {
 		t.Errorf("one file is listed as segments: %+v", got.Segments)
+	}
+}
+
+// The administrator removes the log's files up to the record they name; a
+// refusal says why, and removes nothing.
+func TestSegmentsAreRemovedForTheAdministratorWhoNamesTheirEnd(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	for err, want := range map[error]int{
+		audit.ErrNotRemovable: http.StatusConflict,
+		snapshot.ErrStanding:  http.StatusConflict,
+		errors.New("disk"):    http.StatusInternalServerError,
+	} {
+		f.audit.removeErr = fmt.Errorf("remove: %w", err)
+		if status, data := f.post(t, "/api/v1/audit/remove", `{"through":60}`); status != want {
+			t.Errorf("%v: status %d: %s", err, status, data)
+		}
+	}
+	f.audit.removeErr = nil
+	if status, _ := f.post(t, "/api/v1/audit/remove", `{}`); status != http.StatusBadRequest || f.audit.removed != 0 {
+		t.Errorf("no record named: status %d, removed %d", status, f.audit.removed)
+	}
+	if status, data := f.post(t, "/api/v1/audit/remove", `{"through":60}`); status != http.StatusOK || f.audit.removed != 60 || f.audit.by == "" {
+		t.Errorf("status %d: %s; removed %d by %q", status, data, f.audit.removed, f.audit.by)
 	}
 }
 

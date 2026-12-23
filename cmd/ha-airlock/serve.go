@@ -562,7 +562,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		return nil, err
 	}
 	a.watch = watcher.Run
-	sidebar, err := newSidebar(st, pokingRules{ruleSet, watcher.Poke}, watcher, auditLog, approvals, changeLog{journal, g}, core, slug, g, g, tools, notices, confined, logger)
+	sidebar, err := newSidebar(st, pokingRules{ruleSet, watcher.Poke}, watcher, auditLog, env.dataDir, approvals, changeLog{journal, g}, core, slug, g, g, tools, notices, confined, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -607,11 +607,24 @@ func (a *app) publicHandler(ctx context.Context, env environment, store *oauth.S
 	return onlyHost(host, publicMux), nil
 }
 
+// pageLog is the audit log as the page has it: removing its oldest segments
+// is refused while a backup of the data directory is under way.
+type pageLog struct {
+	*audit.Log
+	dataDir string
+}
+
+// RemoveSegments removes the segments up to the record through, for the
+// administrator by.
+func (l pageLog) RemoveSegments(ctx context.Context, through uint64, by string) error {
+	return l.Remove(ctx, through, by, func() error { return snapshot.Free(l.dataDir) })
+}
+
 // newSidebar builds the sidebar page: the application and its JSON
 // interface, behind one guard, so there is one administrator check and one
 // token.
 func newSidebar(
-	st state, ruleSet panel.Rules, watcher panel.Watcher, auditLog *audit.Log, approvals *approval.Store, made panel.Changes,
+	st state, ruleSet panel.Rules, watcher panel.Watcher, auditLog *audit.Log, dataDir string, approvals *approval.Store, made panel.Changes,
 	core resolve.Core, app string, forecaster panel.Forecaster, writer panel.Writer, tools []catalog.Tool, notices []panel.Notice,
 	confined confinement.State, logger *slog.Logger,
 ) (*http.ServeMux, error) {
@@ -620,7 +633,7 @@ func newSidebar(
 		return nil, err
 	}
 	api, err := panel.New(panel.Config{
-		Guard: guard, Version: build.Version, Halt: st.halt, Rules: ruleSet, Audit: auditLog,
+		Guard: guard, Version: build.Version, Halt: st.halt, Rules: ruleSet, Audit: pageLog{auditLog, dataDir},
 		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools,
 		Writer: writer, Notices: notices, Prefs: st.prefs, Watcher: watcher, Restores: st.restores, Confinement: confined, Logger: logger,
 	})

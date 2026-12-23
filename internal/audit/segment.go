@@ -52,6 +52,11 @@ const (
 	// EventCarried is one record still in force, repeated from the segments
 	// before.
 	EventCarried = "carried"
+	// EventMoved is the one line of the file that stands in the first
+	// segment's place once that is gone: the log goes on in SegmentsDir.
+	// It is no record of the log. Without it a server that knows one file
+	// only would find none there, and begin a new chain in silence.
+	EventMoved = "log_moved"
 )
 
 // formatSegments is the format of the three lines above. A server that
@@ -78,7 +83,7 @@ const (
 )
 
 // ownStanding are the Log's own standing events.
-var ownStanding = map[string]Kind{EventSegmentsMissing: KeepLast}
+var ownStanding = map[string]Kind{EventSegmentsMissing: KeepLast, EventSegmentsRemoved: KeepLast}
 
 // opening are the arguments of a segment_opened line.
 type opening struct {
@@ -107,12 +112,12 @@ type closing struct {
 }
 
 func segmentLine(event string) bool {
-	return event == EventSegmentClosed || event == EventSegmentOpened || event == EventCarried
+	return event == EventSegmentClosed || event == EventSegmentOpened || event == EventCarried || event == EventMoved
 }
 
 // reserved says whether only the Log itself writes the event.
 func reserved(event string) bool {
-	return segmentLine(event) || event == EventSegmentsMissing
+	return segmentLine(event) || event == EventSegmentsMissing || event == EventSegmentsRemoved
 }
 
 // segmentName is the file name of the later segment that begins at first.
@@ -340,6 +345,11 @@ func checkSegmentLine(v *visited, s *parsed, first bool, due int, o *opening, op
 		return fmt.Errorf("event %q carries a record", v.Event)
 	}
 	switch v.Event {
+	case EventMoved:
+		if !first {
+			return errors.New("the line that stands for a removed segment, inside another")
+		}
+		return nil
 	case EventSegmentOpened:
 		if !first {
 			return errors.New("a segment is opened inside another")

@@ -32,6 +32,8 @@ const maxSegments = 4
 // holds the records up to the break. Lines appended while Read runs are not
 // part of its page.
 func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter) (Page, error) {
+	l.keep.RLock()
+	defer l.keep.RUnlock()
 	at, err := l.instant()
 	if err != nil {
 		return Page{}, err
@@ -206,6 +208,8 @@ const (
 	SegmentBroken SegmentState = "broken"
 	// SegmentMissing is gone, and no record says who removed it.
 	SegmentMissing SegmentState = "missing"
+	// SegmentRemoved was removed by an administrator, on record.
+	SegmentRemoved SegmentState = "removed"
 )
 
 // SegmentInfo is a segment as the page lists it.
@@ -223,11 +227,17 @@ type SegmentInfo struct {
 	Bytes int64      `json:"bytes,omitempty"`
 	// Reason says why a broken segment does not hold.
 	Reason string `json:"reason,omitempty"`
+	// By is who removed a segment, and Record the record that says so; To
+	// is then when.
+	By     string `json:"by,omitempty"`
+	Record uint64 `json:"record,omitempty"`
 }
 
 // Segments lists the log's segments, the newest first, with those that are
 // gone in their place. It reads the ends of each closed file once.
 func (l *Log) Segments() ([]SegmentInfo, error) {
+	l.keep.RLock()
+	defer l.keep.RUnlock()
 	at, err := l.instant()
 	if err != nil {
 		return nil, err
@@ -243,8 +253,16 @@ func (l *Log) Segments() ([]SegmentInfo, error) {
 		now.From = &first.Time
 	}
 	out = append(out, now)
+	r, onRecord := l.removal()
+	if onRecord {
+		out = append(out, SegmentInfo{First: 1, Last: r.Through, State: SegmentRemoved, To: &r.At, By: r.By, Record: r.Record})
+	}
 	if l.checked != nil {
 		for _, gone := range l.checked.Missing {
+			if onRecord && gone.Last <= r.Through {
+				// Removed since the check ran, with what was left around it.
+				continue
+			}
 			out = append(out, SegmentInfo{First: gone.First, Last: gone.Last, State: SegmentMissing})
 		}
 	}
