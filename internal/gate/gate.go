@@ -785,16 +785,28 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 // from when ha-airlock first saw the id, and nothing of an id it never saw:
 // a predecessor removed before that cannot be told apart (the owner's
 // decision R2). A local client reads an id never seen from the loss only.
+//
+// A text's rows may be a password (ADR 0049): for every profile they are
+// handed out only from when ha-airlock first saw the id and last saw it
+// become readable, and none while the record holds it as a secret or does
+// not know it, though Home Assistant already shows it in text mode.
 func (g *Gate) cutsOf(caller rules.Caller, ids []string) map[string]time.Time {
 	now := g.now()
 	cuts := make(map[string]time.Time, len(ids))
 	for _, id := range ids {
 		c := g.lineage.Cut(id)
 		at := latestOf(latestOf(c.Removed, c.Lost), c.Unheard)
-		if caller.Profile != rules.ProfileLocal {
+		text := rules.IsText(id)
+		if text || caller.Profile != rules.ProfileLocal {
 			if c.Known {
 				at = latestOf(at, c.FirstObserved)
 			} else {
+				at = now
+			}
+		}
+		if text {
+			at = latestOf(at, c.Unveiled)
+			if c.Secret {
 				at = now
 			}
 		}
@@ -956,8 +968,8 @@ func secretState(t rules.Target) bool {
 
 // secretStop is the stop of a read of a secret state.
 func secretStop(id string) Verdict {
-	return stop("secret_state", id+" is a text in password mode: its state is a secret",
-		"the state of a text in password mode is read by no client")
+	return stop("secret_state", id+" is a text in password mode, or not known to be in text mode: its state is a secret",
+		"the state of a text in password mode, or of one whose mode is not known, is read by no client")
 }
 
 // presence says whether an entity tells where someone is: a device
@@ -1522,18 +1534,26 @@ func holdsTextState(state json.RawMessage) bool {
 		return true
 	}
 	for id, raw := range scene.Entities {
-		domain, _, _ := strings.Cut(strings.ToLower(id), ".")
-		if domain != "text" && domain != "input_text" {
-			continue
-		}
-		var entry struct {
-			Mode string `json:"mode"`
-		}
-		if json.Unmarshal(raw, &entry) != nil || entry.Mode != "text" {
+		if capturedSecret(id, raw) {
 			return true
 		}
 	}
 	return false
+}
+
+// capturedSecret says whether what is held of an entity's state beside
+// its attributes is a text's that does not itself state the mode text: it
+// was taken when the text may have been in password mode, whatever mode
+// the text is in now, or whether it is still there (ADR 0049). attributes
+// that cannot be read state none.
+func capturedSecret(id string, attributes json.RawMessage) bool {
+	if !rules.IsText(id) {
+		return false
+	}
+	var held struct {
+		Mode json.RawMessage `json:"mode"`
+	}
+	return json.Unmarshal(attributes, &held) != nil || string(held.Mode) != `"text"`
 }
 
 // holdsCode says whether a state holds a value under a key of
@@ -2217,7 +2237,7 @@ func appNames(ctx context.Context, core catalog.Core, slugs []string) []approval
 // keeps no more of its arguments than if the registry had said so.
 func recordFacts(entry *audit.Entry, facts catalog.Facts) {
 	entry.Facts, _ = redact.String(facts.Binding())
-	if facts.TextMode == "password" {
+	if facts.TextMode != "" && facts.TextMode != "text" {
 		entry.Arguments = secretArguments(entry.Arguments)
 	}
 }

@@ -6,6 +6,29 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **What a text held in password mode no longer leaves through the
+  logbook, the history or a scene** (ADR 0049). The logbook gave a local
+  client the recorded states of a password text that had been removed;
+  the history and the logbook gave those of one switched to text mode;
+  `scene_get` gave what a scene had captured of either. A text is now a
+  secret unless Home Assistant states that it is in text mode, and its
+  recorded states are read only from when ha-airlock saw that.
+
+### Changed
+
+- **The logbook is cut as the history is** (ADR 0049): an entry from
+  before the entity that holds its id now is left out for every client,
+  and the state of a cause only comes where that entity has no such time,
+  never for a text; a remote client is not given it. A text without a
+  registry entry gives no entry.
+- **A text's history starts anew with this version**: what mode a text
+  was in before is not on record. A read of a file hides what a scene
+  captured of every text.
+- `entity-lineage.json` is of version 3; an older ha-airlock sets it
+  aside and reads no history from before.
+
 ## [0.112.3] - 2026-12-22
 
 ### Fixed

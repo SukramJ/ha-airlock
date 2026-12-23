@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"slices"
 	"strings"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/redact"
@@ -34,17 +35,20 @@ const (
 	// causeRemoved: read from the entity registry, the entity has no entry
 	// now: removed in between.
 	causeRemoved = "removed"
-	// causeSecretState: it carries the state of a text in password mode
-	// (ADR 0033).
+	// causeSecretState: it carries the state of a text in password mode, or
+	// not known to be in text mode (ADR 0033, ADR 0049).
 	causeSecretState = "secret_state"
 	// causePresence: it tells where someone is, for a client of the remote
 	// profile (ADR 0023).
 	causePresence = "presence"
 	// causeUnregistered: an entity the registry does not hold, for a
-	// client of the remote profile.
+	// client of the remote profile; a text, for every client.
 	causeUnregistered = "unregistered"
 	// causeNoEntity: about no entity, for a client of the remote profile.
 	causeNoEntity = "no_entity"
+	// causeCut: a recorded item from before the id's cut, which may be a
+	// removed entity's or a text's former password (ADR 0036, ADR 0049).
+	causeCut = "cut"
 	// causeOwnApp: ha-airlock's own App.
 	causeOwnApp = "own_app"
 )
@@ -154,6 +158,12 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 				d = rules.Unfiltered(set, caller, tool.Class)
 			default:
 				d, cause = itemDecision(set, caller, tool.Class, target, shape.Registered, shape.States)
+				// The item's own mode, beside the entity's: a scene keeps
+				// what it captured when the text may have been in password
+				// mode, and a state may be read before its mode changed.
+				if d.Effect == rules.Allow && shape.States && itemSecret(ids[i], item) {
+					d, cause = rules.Decision{Effect: rules.Deny}, causeSecretState
+				}
 			}
 		}
 		for _, id := range d.Deciding {
@@ -175,6 +185,15 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 		return filtered{}, withheld(err)
 	}
 	return out, nil
+}
+
+// itemSecret says whether an item of a list that carries states holds a
+// text's state without the mode text beside it.
+func itemSecret(id string, item json.RawMessage) bool {
+	var held struct {
+		Attributes json.RawMessage `json:"attributes"`
+	}
+	return json.Unmarshal(item, &held) != nil || capturedSecret(id, held.Attributes)
 }
 
 // split takes apart a result Check has accepted: an object, its items
@@ -357,7 +376,7 @@ func (g *Gate) whole(ctx context.Context, shape catalog.Shape, caller rules.Call
 	}
 	out := filtered{}
 	var err error
-	if items, out.omitted, err = g.rows(ctx, shape, items, caller.Profile != rules.ProfileLocal); err != nil {
+	if items, out.omitted, err = g.rows(ctx, shape, items, caller); err != nil {
 		return filtered{}, err
 	}
 	if shape.Limit.Arg != "" {
@@ -385,7 +404,8 @@ func (g *Gate) whole(ctx context.Context, shape catalog.Shape, caller rules.Call
 // a client of the remote profile it rebuilds every item from what Rows
 // keeps, and leaves out one without a subject, one that tells where
 // someone is and one of an entity the registry does not hold.
-func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string]json.RawMessage, remote bool) (kept []map[string]json.RawMessage, omitted map[string]int, err error) {
+func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string]json.RawMessage, caller rules.Caller) (kept []map[string]json.RawMessage, omitted map[string]int, err error) {
+	remote := caller.Profile != rules.ProfileLocal
 	if shape.Rows == nil || len(shape.Rows.Subjects) == 0 {
 		if !remote {
 			return nil, nil, &refusal{
@@ -420,39 +440,33 @@ func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string
 	if err != nil {
 		return nil, nil, err
 	}
+	// The rows are the recorder's, as the history's are: what is before an
+	// id's cut may be another entity's or a text's former password.
+	var cuts map[string]time.Time
+	if shape.Rows.When != "" {
+		if g.lineage == nil {
+			return nil, nil, &refusal{
+				decision: "lineage_unknown", reason: "refused: no record of removed entities is kept, so a removed entity's entries cannot be told apart",
+				message: "ha-airlock cannot tell a removed entity's entries from those of the one there now, so it reads none",
+			}
+		}
+		cuts = g.cutsOf(caller, ids)
+	}
 	kept = []map[string]json.RawMessage{}
 	omitted = map[string]int{}
 	for i, item := range items {
-		// cause is why the item is left out, the first found; empty for
-		// one that is kept.
-		cause := ""
-		if remote && subjectsOf[i][0] == "" {
-			cause = causeNoEntity
+		cause, err := rowCause(place, subjectsOf[i], remote)
+		if err != nil {
+			return nil, nil, err
 		}
-		for _, id := range subjectsOf[i] {
-			if cause != "" || id == "" {
-				continue
-			}
-			t, err := place(id)
-			if err != nil {
-				return nil, nil, unresolvedItems(err)
-			}
-			// An entity the registry does not hold has no platform to
-			// read: a proximity sensor whose entry was removed, which the
-			// recorder still serves, would not be told apart.
-			switch {
-			case secretState(t):
-				cause = causeSecretState
-			case remote && presence(t):
-				cause = causePresence
-			case remote && !t.InRegistry:
-				cause = causeUnregistered
-			}
+		if cut, ok := cuts[subjectsOf[i][0]]; cause == "" && ok && !recordedAfter(item[shape.Rows.When], cut) {
+			cause = causeCut
 		}
 		if cause != "" {
 			omitted[cause]++
 			continue
 		}
+		dropUndated(item, shape.Rows.Undated, cuts)
 		if !remote {
 			kept = append(kept, item)
 			continue
@@ -466,4 +480,62 @@ func (g *Gate) rows(ctx context.Context, shape catalog.Shape, items []map[string
 		kept = append(kept, rebuilt)
 	}
 	return kept, omitted, nil
+}
+
+// rowCause is why an item of a Whole list about the subjects, the first
+// the one it is about, is left out: the first cause found, empty for one
+// that is kept.
+func rowCause(place func(string) (rules.Target, error), subjects []string, remote bool) (string, error) {
+	if remote && subjects[0] == "" {
+		return causeNoEntity, nil
+	}
+	for _, id := range subjects {
+		if id == "" {
+			continue
+		}
+		t, err := place(id)
+		if err != nil {
+			return "", unresolvedItems(err)
+		}
+		// An entity the registry does not hold has no platform to read: a
+		// proximity sensor whose entry was removed, which the recorder
+		// still serves, would not be told apart.
+		switch {
+		case secretState(t):
+			return causeSecretState, nil
+		case remote && presence(t):
+			return causePresence, nil
+		case !t.InRegistry && (remote || rules.IsText(id)):
+			// No event names a change of a text without an entry, so a
+			// password mode between two passes would go unseen; its
+			// history is refused for every profile as well (ADR 0049).
+			return causeUnregistered, nil
+		}
+	}
+	return "", nil
+}
+
+// dropUndated takes out of an item the state of the entity that caused it
+// where that entity has a cut: the state has no time of its own in the
+// answer and may lie before it. A cause that cannot be read loses it too.
+func dropUndated(item map[string]json.RawMessage, undated map[string]string, cuts map[string]time.Time) {
+	for key, subject := range undated {
+		var id string
+		if raw, ok := item[subject]; ok && json.Unmarshal(raw, &id) != nil {
+			id = ""
+		}
+		if _, ok := cuts[id]; ok || id == "" {
+			delete(item, key)
+		}
+	}
+}
+
+// recordedAfter says whether an item's time, seconds since the epoch, lies
+// after the cut. A time that cannot be read does not.
+func recordedAfter(raw json.RawMessage, cut time.Time) bool {
+	var at *float64
+	if len(raw) == 0 || json.Unmarshal(raw, &at) != nil || at == nil {
+		return false
+	}
+	return *at > float64(cut.Unix())+float64(cut.Nanosecond())/1e9
 }

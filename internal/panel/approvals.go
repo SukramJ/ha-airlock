@@ -12,13 +12,13 @@ import (
 	"net/http"
 	"regexp"
 	"slices"
-	"strings"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/redact"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // Approvals are the tool calls that wait for an administrator's decision,
@@ -183,11 +183,10 @@ func (a *API) statesOf(ctx context.Context, waiting []approval.Request) map[stri
 		if !slices.Contains(ids, all[i].EntityID) {
 			continue
 		}
-		// A text in password mode states its password: the page says
-		// no more than that it holds one (ADR 0033).
+		// A text not known to be in text mode may state its password: the
+		// page says no more than that it holds one (ADR 0033, ADR 0049).
 		state := all[i].State
-		if domain, _, _ := strings.Cut(all[i].EntityID, "."); (domain == "text" || domain == "input_text") &&
-			string(all[i].Attributes.Mode) == `"password"` {
+		if rules.IsText(all[i].EntityID) && string(all[i].Attributes.Mode) != `"text"` {
 			state = redact.Mark
 		}
 		out[all[i].EntityID] = state

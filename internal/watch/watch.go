@@ -502,7 +502,7 @@ func (w *Watcher) read(ctx context.Context) ([]string, *resolve.Snapshot, error)
 	}
 	entries := make(map[string]lineage.Seen, len(ids))
 	for _, id := range ids {
-		entries[id] = lineage.Seen{EntryID: snap.EntryID(id), Modified: snap.Modified(id)}
+		entries[id] = lineage.Seen{EntryID: snap.EntryID(id), Modified: snap.Modified(id), Secret: snap.Secret(id)}
 	}
 	w.mu.Lock()
 	heard := make(map[string]bool, len(w.heard))

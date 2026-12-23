@@ -63,3 +63,20 @@ func TestARecordedCommandWithoutACutterIsRefused(t *testing.T) {
 		t.Errorf("recorded %v", got)
 	}
 }
+
+// The logbook reads the recorder too (ADR 0049): without the record of
+// removed entities it is refused. The control: with it, it is read.
+func TestTheLogbookWithoutALineageIsRefused(t *testing.T) {
+	t.Parallel()
+	for _, kept := range []bool{true, false} {
+		f := newChangedFixture(t, nil, func(cfg *gate.Config) {
+			if !kept {
+				cfg.Lineage = nil
+			}
+		}, defaultRules())
+		out := f.call(t, localClient, "logbook_events", `{"start_time":"2026-12-01T00:00:00Z"}`)
+		if (out.Output != nil) != kept || strings.Contains(out.Message, "cannot tell a removed entity's entries") == kept {
+			t.Fatalf("lineage kept %t: %+v", kept, out)
+		}
+	}
+}

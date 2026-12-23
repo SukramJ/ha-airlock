@@ -346,16 +346,26 @@ under [What no rule opens](#what-no-rule-opens).
   they would act on are not decided, so none of them is controlled, whatever
   a rule says. Where the rules refuse anyway, the refusal is theirs.
 - The state of a text or a text helper in password mode, which is its
-  password (ADR 0033). No client of any profile reads it: `states_get`
+  password (ADR 0033), and of one not known to be in text mode: Home
+  Assistant no longer holds it, or states no mode for it (ADR 0049). No client of any profile reads it: `states_get`
   lists it as missing, a scene read leaves it out, its history is
   refused (`secret_state`), the logbook leaves out its entries and those
-  its change caused, a file read hides what a scene captured under its
-  id, and the page shows no state of it in a waiting call. A scene whose
+  its change caused, a file read hides what a scene captured under the
+  id of any text, a scene read leaves out a capture that does not itself
+  state the mode `text`, and the page shows no state of it in a waiting call. A scene whose
   stored state holds a text's state without the mode `text` is not
   updated or deleted through ha-airlock, as the change journal would
   keep it. A list that
   only names it, such as `entities_list`, still names it. Where the rules
-  refuse anyway, the refusal is theirs.
+  refuse anyway, the refusal is theirs. A text switched from password mode
+  to text mode keeps its old states in the recorder: its history and its
+  logbook entries are read only from when ha-airlock saw it in text mode,
+  and those of any text only from when it first saw the text.
+- A logbook entry from before the entity that holds its id now: one from
+  before a removal, another registry entry or a change ha-airlock did not
+  hear of is left out, as its history is (ADR 0036, ADR 0042, ADR 0049).
+  The state of the entity that caused an entry is taken out where that
+  entity has such a time; a remote client is never given it.
 - An entity without a registry entry, such as a template switch or a
   generic thermostat written in YAML without a `unique_id`. Home Assistant
   does not say who provides it, so whether it acts on further entities
@@ -397,7 +407,7 @@ under [What no rule opens](#what-no-rule-opens).
   refused (`remote_profile`), its history and statistics included; a
   list leaves it out, and `states_get` lists it as missing. The logbook
   gives a remote client each entry rebuilt to the time, the entity, its
-  state and what caused it — no message, no name, no trigger text —
+  state and what caused it, not the cause's state — no message, no name, no trigger text —
   and leaves out an entry about no entity and one whose entity or cause
   is such an entity. Coordinates leave no result in any case. Every
   other result loses, for a remote client, the values of the keys under
@@ -525,7 +535,13 @@ for a move of an entity without a registry entry); or in the plan of a change
 `rules` the ids of the rules that set the effect. A refusal by the rules
 does not tell a client what Home Assistant holds about what it named: a
 group, an entity of the App, one without a registry entry, one that does
-not exist and an area that does not exist are refused alike. A registry
+not exist and an area that does not exist are refused alike. The reverse does
+not hold: under a rule that allows *everything* beside one that denies a
+label, an area, a device or an integration, a call that names a denied
+entity is refused by the rules, and one that names an entity Home
+Assistant does not hold is told so. A deny keeps an entity out of lists,
+not from a client that guesses its id; to hide that it exists, allow by
+label or area instead of everything. A registry
 that cannot be read refuses the call as `unresolved` before the rules. Which rule set was in force is the last `rules` record before it.
 
 ## Seeing what is in force

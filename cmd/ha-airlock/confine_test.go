@@ -183,7 +183,7 @@ func TestSneakedRequestsReachAnUnconfinedCore(t *testing.T) {
 const (
 	controlEverything = `{"id":"control-everything","name":"Control everything","enabled":true,"clients":{"profile":"local"},` +
 		`"subject":{"all":true},"except":{},"classes":["control"],"effect":"allow"}`
-	guestHelper = `{"labels":["airlock"],"platform":"input_boolean","unique_id":"guest_mode","name":"Guests","original_name":null}`
+	guestHelper = `{"labels":["airlock"],"platform":"input_boolean","unique_id":"guest_mode","name":"Guests","original_name":null,"capabilities":{"mode":"text"}}`
 )
 
 // waitsForTheOwner says whether a call of the tool waits for an approval

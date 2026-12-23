@@ -150,7 +150,7 @@ func TestAnUnreadableRecordIsSetAsideAndTheNewOneIsLost(t *testing.T) {
 	t.Parallel()
 	for name, content := range map[string]string{
 		"not JSON":       "{",
-		"other version":  `{"version":3,"since":"2026-12-18T10:00:00Z","entries":{}}`,
+		"other version":  `{"version":4,"since":"2026-12-18T10:00:00Z","entries":{}}`,
 		"without a time": `{"version":1,"entries":{}}`,
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -306,8 +306,8 @@ func TestARenamedIDTakesTheCutOfTheIDItLeft(t *testing.T) {
 func TestAnEntryChangedWhileNotListeningIsCut(t *testing.T) {
 	t.Parallel()
 	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
-	read(t, l, map[string]Seen{"light.a": {"e-a", "100.5"}, "light.b": {"e-b", "100.5"}}, t1, true)
-	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "200.25"}, "light.b": {"e-b", "100.5"}}, t2, true); n != 1 {
+	read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "100.5"}, "light.b": {EntryID: "e-b", Modified: "100.5"}}, t1, true)
+	if n := read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "200.25"}, "light.b": {EntryID: "e-b", Modified: "100.5"}}, t2, true); n != 1 {
 		t.Errorf("cut %d ids, want 1", n)
 	}
 	if c := l.Cut("light.a"); !c.Unheard.Equal(t2) || !c.Removed.IsZero() || c.EntryModified != "200.25" {
@@ -318,7 +318,7 @@ func TestAnEntryChangedWhileNotListeningIsCut(t *testing.T) {
 	}
 	// The cut outlives the process, and is never moved back.
 	again, _ := open(t, l.path, t3)
-	read(t, again, map[string]Seen{"light.a": {"e-a", "300"}}, t1, true)
+	read(t, again, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "300"}}, t1, true)
 	if c := again.Cut("light.a"); !c.Unheard.Equal(t2) {
 		t.Errorf("after a reopen and an earlier read: %+v", c)
 	}
@@ -329,14 +329,14 @@ func TestAnEntryChangedWhileNotListeningIsCut(t *testing.T) {
 func TestAnEntryChangedWhileListeningIsNotCut(t *testing.T) {
 	t.Parallel()
 	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
-	read(t, l, map[string]Seen{"light.a": {"e-a", "100"}}, t1, true)
-	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "200"}}, t2, false); n != 0 {
+	read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "100"}}, t1, true)
+	if n := read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "200"}}, t2, false); n != 0 {
 		t.Errorf("cut %d ids, want none", n)
 	}
 	if c := l.Cut("light.a"); !c.Unheard.IsZero() || c.EntryModified != "200" {
 		t.Errorf("light.a: %+v, want no cut and 200 kept", c)
 	}
-	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "200"}}, t3, true); n != 0 {
+	if n := read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "200"}}, t3, true); n != 0 {
 		t.Errorf("a gap with the value heard last cut %d ids", n)
 	}
 }
@@ -347,8 +347,8 @@ func TestAnEntryChangedWhileListeningIsNotCut(t *testing.T) {
 func TestAModifiedAtOfZeroIsAValue(t *testing.T) {
 	t.Parallel()
 	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
-	read(t, l, map[string]Seen{"light.a": {"e-a", "0"}}, t1, true)
-	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "1797776710.782521"}}, t2, true); n != 1 {
+	read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "0"}}, t1, true)
+	if n := read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "1797776710.782521"}}, t2, true); n != 1 {
 		t.Errorf("cut %d ids, want 1", n)
 	}
 }
@@ -367,17 +367,17 @@ func TestARecordOfVersion1IsTakenOverWithoutACut(t *testing.T) {
 	if reason != "" {
 		t.Fatalf("a record of version 1 was not read: %q", reason)
 	}
-	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "100"}}, t1, true); n != 0 {
+	if n := read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "100"}}, t1, true); n != 0 {
 		t.Errorf("the first gap cut %d ids, want none", n)
 	}
 	if c := l.Cut("light.a"); !c.FirstObserved.Equal(t0) || !c.Unheard.IsZero() || !c.Lost.IsZero() {
 		t.Errorf("light.a: %+v, want it taken over", c)
 	}
 	data, err := os.ReadFile(path)
-	if err != nil || !strings.Contains(string(data), `"version":2`) || !strings.Contains(string(data), `"entry_modified":"100"`) {
+	if err != nil || !strings.Contains(string(data), `"version":3`) || !strings.Contains(string(data), `"entry_modified":"100"`) {
 		t.Errorf("written back: %s, %v", data, err)
 	}
-	if n := read(t, l, map[string]Seen{"light.a": {"e-a", "200"}}, t2, true); n != 1 {
+	if n := read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "200"}}, t2, true); n != 1 {
 		t.Errorf("a later gap with a change cut %d ids, want 1", n)
 	}
 }
@@ -388,11 +388,11 @@ func TestARecordOfVersion1IsTakenOverWithoutACut(t *testing.T) {
 func TestARenamedIDIsCutAtTheNextGapPass(t *testing.T) {
 	t.Parallel()
 	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
-	read(t, l, map[string]Seen{"light.a": {"e-a", "100"}}, t1, true)
+	read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "100"}}, t1, true)
 	if err := l.Renamed("light.a", "light.b", t2); err != nil {
 		t.Fatal(err)
 	}
-	if n := read(t, l, map[string]Seen{"light.b": {"e-a", "150"}}, t3, true); n != 1 {
+	if n := read(t, l, map[string]Seen{"light.b": {EntryID: "e-a", Modified: "150"}}, t3, true); n != 1 {
 		t.Errorf("cut %d ids, want 1", n)
 	}
 	if c := l.Cut("light.b"); !c.Unheard.Equal(t3) {
@@ -412,8 +412,8 @@ func TestARenamedIDIsCutAtTheNextGapPass(t *testing.T) {
 func TestOnlyAnIDAnEventNamedIsHeard(t *testing.T) {
 	t.Parallel()
 	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
-	read(t, l, map[string]Seen{"light.a": {"e-a", "100"}, "light.b": {"e-b", "100"}, "light.c": {"e-c", "100"}}, t1, true)
-	n, err := l.Observe(map[string]Seen{"light.a": {"e-a", "200"}, "light.b": {"e-b", "200"}, "light.c": {"e-c", ""}}, t2, map[string]bool{"light.a": true})
+	read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "100"}, "light.b": {EntryID: "e-b", Modified: "100"}, "light.c": {EntryID: "e-c", Modified: "100"}}, t1, true)
+	n, err := l.Observe(map[string]Seen{"light.a": {EntryID: "e-a", Modified: "200"}, "light.b": {EntryID: "e-b", Modified: "200"}, "light.c": {EntryID: "e-c", Modified: ""}}, t2, map[string]bool{"light.a": true})
 	if err != nil || n != 2 {
 		t.Fatalf("cut %d ids (%v), want 2", n, err)
 	}
@@ -428,11 +428,60 @@ func TestOnlyAnIDAnEventNamedIsHeard(t *testing.T) {
 func TestARenameFoundByAReadComparesTheOldIDsModifiedAt(t *testing.T) {
 	t.Parallel()
 	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
-	read(t, l, map[string]Seen{"light.a": {"e-a", "100"}}, t1, true)
-	if n := read(t, l, map[string]Seen{"light.b": {"e-a", "200"}}, t2, true); n != 1 {
+	read(t, l, map[string]Seen{"light.a": {EntryID: "e-a", Modified: "100"}}, t1, true)
+	if n := read(t, l, map[string]Seen{"light.b": {EntryID: "e-a", Modified: "200"}}, t2, true); n != 1 {
 		t.Errorf("cut %d ids, want 1", n)
 	}
 	if c := l.Cut("light.b"); !c.Unheard.Equal(t2) {
 		t.Errorf("light.b: %+v, want unheard at %v", c, t2)
+	}
+}
+
+// A record of version 2 did not say what mode a text was in: every text of
+// it is taken over as a secret and is Unveiled at the first read that
+// finds it in text mode; the light beside it is not. A version this binary
+// does not know is set aside (ADR 0049).
+func TestARecordOfVersion2TakesItsTextsOverAsSecret(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "lineage.json")
+	held := func(version string) string {
+		return `{"version":` + version + `,"since":"2026-01-01T00:00:00Z","entries":{` +
+			`"input_text.a":{"first_observed":"2026-01-01T00:00:00Z","registered":true,"entry_id":"e-a","entry_modified":"1"},` +
+			`"light.b":{"first_observed":"2026-01-01T00:00:00Z","registered":true,"entry_id":"e-b","entry_modified":"1"}}}`
+	}
+	if err := os.WriteFile(path, []byte(held("2")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	l, reason := open(t, path, t0)
+	if reason != "" || !l.Cut("input_text.a").Secret || l.Cut("light.b").Secret {
+		t.Fatalf("reason %q, text %+v, light %+v", reason, l.Cut("input_text.a"), l.Cut("light.b"))
+	}
+	read(t, l, map[string]Seen{"input_text.a": {EntryID: "e-a", Modified: "1"}, "light.b": {EntryID: "e-b", Modified: "1"}}, t1, true)
+	if c := l.Cut("input_text.a"); c.Secret || !c.Unveiled.Equal(t1) {
+		t.Errorf("text %+v, want unveiled at %v", c, t1)
+	}
+	if c := l.Cut("light.b"); !c.Unveiled.IsZero() {
+		t.Errorf("light %+v, want no cut", c)
+	}
+	if err := os.WriteFile(path, []byte(held("4")), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if l, reason = open(t, path, t2); reason == "" || l.Cut("input_text.a").Lost.IsZero() {
+		t.Errorf("a record of version 4: reason %q, %+v; want it set aside", reason, l.Cut("input_text.a"))
+	}
+}
+
+// A renamed text takes what may be a password with it: its rows move under
+// the new id, and so does the time from which they may be read (ADR 0049).
+func TestARenamedTextKeepsWhenItBecameReadable(t *testing.T) {
+	t.Parallel()
+	l, _ := open(t, filepath.Join(t.TempDir(), "lineage.json"), t0)
+	read(t, l, map[string]Seen{"text.a": {EntryID: "e-a", Modified: "1", Secret: true}, "text.b": {EntryID: "e-b", Modified: "1"}}, t0, true)
+	read(t, l, map[string]Seen{"text.a": {EntryID: "e-a", Modified: "2"}, "text.b": {EntryID: "e-b", Modified: "1"}}, t1, true)
+	if err := l.Renamed("text.a", "text.b", t2); err != nil {
+		t.Fatal(err)
+	}
+	if c := l.Cut("text.b"); !c.Unveiled.Equal(t1) {
+		t.Errorf("text.b %+v, want unveiled at %v", c, t1)
 	}
 }

@@ -342,6 +342,14 @@ type Rows struct {
 	// Keep are the keys the rebuilt item carries; every other key, free
 	// text among them, is left out. Every one of Subjects is among them.
 	Keep []string
+	// When is the key of the item's time, seconds since the epoch, for
+	// items read from the recorder: an item from before the cut of its
+	// first subject is left out for every profile (ADR 0049).
+	When string
+	// Undated maps a key that carries a state with no time of its own to
+	// the key of Subjects that names whose it is: it is taken out of an
+	// item where that entity has a cut.
+	Undated map[string]string
 }
 
 // Limit is an argument that bounds how many items a list holds.
@@ -591,7 +599,8 @@ const (
 	AbsentNote   = "An entity they do not allow is listed as missing, like one that does not exist."
 	WholeNote    = "It runs only where the owner's rules allow reading every entity, because its entries cannot be " +
 		"told apart by entity."
-	RowsNote = "An entry about a text in password mode, or caused by one, is left out for every client. " +
+	RowsNote = "An entry about a text in password mode or one not known to be in text mode, or caused by one, is left " +
+		"out for every client, and so is one from before the entity that holds the id now. " +
 		"For a client of the remote profile each entry is rebuilt to the time, the entity, its state and " +
 		"what caused it, without free text; an entry about no entity, or one that tells where someone is, " +
 		"is left out."

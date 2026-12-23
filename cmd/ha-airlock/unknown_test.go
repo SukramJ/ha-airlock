@@ -289,7 +289,7 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 		id := d + ".guests"
 		entries[id] = `{"entity_id":"` + id + `","labels":["airlock"],"device_id":null,"area_id":null,"platform":"` + d +
 			`","unique_id":"guest_mode","name":null,"original_name":"Guests","icon":null,"device_class":null,` +
-			`"original_device_class":null,"entity_category":null}`
+			`"original_device_class":null,"entity_category":null,"capabilities":` + capabilitiesOf(id) + `}`
 		helpers[d] = map[string]string{"guest_mode": `{"name":"Guests","mode":"text"}`}
 	}
 	listed, keyed := make([]string, 0, len(entries)), make([]string, 0, len(entries))

@@ -65,7 +65,8 @@ func guardedHouse() *home {
 // split of a composite the other's; not a cover whose owner chose another
 // class, and not a device beside. A button is resolved so whatever its
 // category (ADR 0034, O1). A text states its password mode from the registry's capabilities, or from
-// its state where it has no entry. Both ways of resolving answer alike
+// its state where it has no entry; one that states no mode, or one that is
+// no string, is not known to be readable (ADR 0049). Both ways of resolving answer alike
 // (ADR 0033).
 func TestASettingKnowsItsDeviceHoldsAGuardedEntity(t *testing.T) {
 	t.Parallel()
@@ -84,7 +85,7 @@ func TestASettingKnowsItsDeviceHoldsAGuardedEntity(t *testing.T) {
 		{"switch.split_setting", true, false},
 		{"text.pin", false, true},
 		{"text.name", false, false},
-		{"text.odd", false, false},
+		{"text.odd", false, true},
 		{"text.loose_pin", false, true},
 		{"text.loose_name", false, false},
 	}

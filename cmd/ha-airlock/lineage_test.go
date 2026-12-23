@@ -19,6 +19,7 @@ type lineageEntry struct {
 	Removed       time.Time `json:"removed"`
 	EntryModified string    `json:"entry_modified"`
 	Unheard       time.Time `json:"unheard"`
+	Unveiled      time.Time `json:"unveiled"`
 }
 
 // lineageOf reads the record of entity ids from the data directory.
