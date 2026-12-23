@@ -3,7 +3,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { getAudit, getClients, type AuditFile, type AuditList, type AuditOpen, type AuditRecord, type AuditSegment, type FacetValue, type ListAnswer } from "../api.js";
+import { getAudit, getClients, postRemoveSegments, type AuditFile, type AuditList, type AuditOpen, type AuditRecord, type AuditSegment, type FacetValue, type ListAnswer } from "../api.js";
 import { alert, controls } from "../controls.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
 import { decisionLabel, eventLabel, omittedBy, pairState, recordLabel } from "../labels.js";
@@ -69,6 +69,10 @@ export class AirlockAudit extends LitElement {
   static override properties = {
     chain: { state: true },
     names: { state: true },
+    confirm: { state: true },
+    busy: { state: true },
+    message: { state: true },
+    failure: { state: true },
   };
 
   // chain is the chain's state as the last answer gave it, with the writes
@@ -76,6 +80,12 @@ export class AirlockAudit extends LitElement {
   declare chain: Chain | undefined;
   // names are the approved clients' names by id.
   declare names: Map<string, string>;
+  // confirm is the last record of the files whose removal waits for its
+  // second press, zero without one.
+  declare confirm: number;
+  declare busy: boolean;
+  declare message: string;
+  declare failure: string;
 
   private readonly fetchList = (query: URLSearchParams): Promise<ListAnswer<unknown>> => getAudit(query);
 
@@ -83,6 +93,10 @@ export class AirlockAudit extends LitElement {
     super();
     this.chain = undefined;
     this.names = new Map();
+    this.confirm = 0;
+    this.busy = false;
+    this.message = "";
+    this.failure = "";
   }
 
   static override styles = [
@@ -132,10 +146,13 @@ export class AirlockAudit extends LitElement {
       }
       .segment {
         display: grid;
-        grid-template-columns: 10rem minmax(0, 2fr) 5rem minmax(0, 1fr);
+        grid-template-columns: 10rem minmax(0, 2fr) 5rem minmax(0, 1fr) max-content;
         gap: var(--ha-space-1) var(--ha-space-3);
         padding: var(--ha-space-1) 0;
         border-bottom: 1px solid var(--divider-color);
+      }
+      .segment .confirm {
+        grid-column: 1 / -1;
       }
       .pair {
         color: var(--secondary-text-color);
@@ -272,6 +289,48 @@ export class AirlockAudit extends LitElement {
       ${open > 0 ? html`<p class="note">${tn("audit.open", open, { records: chain.open.map((o) => o.seq).join(", ") })}</p>` : nothing}`;
   }
 
+  // removeFiles asks the server to remove the files up to the one that ends with
+  // the record through, on the second press: the first shows what goes.
+  private async removeFiles(through: number): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    if (this.confirm !== through) {
+      this.confirm = through;
+      return;
+    }
+    this.confirm = 0;
+    this.busy = true;
+    try {
+      await postRemoveSegments(through);
+      this.message = t("audit.remove.done", { last: through });
+      this.failure = "";
+    } catch (err) {
+      this.message = "";
+      this.failure = err instanceof Error ? err.message : String(err);
+    }
+    this.busy = false;
+    this.renderRoot.querySelector("airlock-list")?.reload();
+  }
+
+  // renderRemove offers the removal of a closed file, with those before it:
+  // the log keeps no gap.
+  private renderRemove(s: AuditSegment) {
+    if (!s.last || (s.state !== "unchecked" && s.state !== "verified" && s.state !== "broken")) {
+      return html`<span></span>`;
+    }
+    const through = s.last;
+    if (this.confirm !== through) {
+      return html`<button class="plain" ?disabled=${this.busy} @click=${() => void this.removeFiles(through)}>${t("audit.remove.button")}</button>`;
+    }
+    return html`<span></span>
+      <div class="confirm" role="alert">
+        <p>${t("audit.remove.confirm", { last: through })}</p>
+        <button class="danger" ?disabled=${this.busy} @click=${() => void this.removeFiles(through)}>${t("audit.remove.button_confirm")}</button>
+        <button class="plain" @click=${() => (this.confirm = 0)}>${t("common.cancel")}</button>
+      </div>`;
+  }
+
   // renderSegments warns of files that do not hold or are gone, and lists
   // every file of the log below a line that opens the list.
   private renderSegments(segments: AuditSegment[]) {
@@ -286,8 +345,10 @@ export class AirlockAudit extends LitElement {
             t("audit.segments.wrong"),
           )
         : nothing}
+      ${this.failure ? alert("error", this.failure) : nothing}
+      ${this.message ? html`<p class="ok" role="status">${this.message}</p>` : nothing}
       <details class="segments">
-        <summary>${tn("audit.segments", segments.length)}</summary>
+        <summary>${tn("audit.segments", segments.filter((s) => s.file).length)}</summary>
         <p class="note">${t("audit.segments.note")}</p>
         ${segments.map(
           (s) =>
@@ -295,7 +356,10 @@ export class AirlockAudit extends LitElement {
               <span>${segmentRecords(s)}</span>
               <span>${s.from ? html`${formatTime(s.from)}${s.to ? html` – ${formatTime(s.to)}` : nothing}` : nothing}</span>
               <span>${s.bytes ? t("audit.segments.size", { size: (s.bytes / (1 << 20)).toFixed(1) }) : ""}</span>
-              <span>${segmentState(s)}</span>
+              <span
+                >${segmentState(s)}${(s.missing ?? []).map((g) => html`<br />${t("audit.segments.gone_before", { first: g.first, last: g.last })}`)}</span
+              >
+              ${this.renderRemove(s)}
             </div>`,
         )}
       </details>`;
@@ -428,6 +492,8 @@ function segmentState(s: AuditSegment): string {
       return t("audit.segments.broken");
     case "missing":
       return t("audit.segments.missing");
+    case "removed":
+      return t("audit.segments.removed", { by: s.by ?? "", record: s.record ?? "" });
   }
 }
 

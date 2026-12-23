@@ -335,3 +335,81 @@ func TestAHotCopyAcrossARotationRestoresToItsSnapshot(t *testing.T) {
 		t.Errorf("the restore does not name the segments set aside: %s", result)
 	}
 }
+
+// An administrator removes the log's oldest files on the page: refused
+// while a backup's snapshot stands; then on record, with who did it; the
+// halt recorded in a removed file holds over a restart without its flag,
+// and the log verifies.
+func TestServedRemovalIsOnRecordAndChangesNothingInForce(t *testing.T) {
+	t.Parallel()
+	r := startRotating(t)
+	r.setHalt(t, true)
+	r.setRules(t, readEverything)
+	r.setRules(t, readEverything+" ")
+
+	segments := func(r *running) (listed []audit.SegmentInfo) {
+		t.Helper()
+		var page struct {
+			Segments []audit.SegmentInfo `json:"segments"`
+		}
+		r.listed(t, "/api/v1/audit", &page)
+		return page.Segments
+	}
+	listed := segments(r)
+	if len(listed) < 3 || listed[0].State != audit.SegmentActive {
+		t.Fatalf("segments %+v", listed)
+	}
+	through := listed[1].Last
+	remove := func() page {
+		t.Helper()
+		return r.apiSend(t, http.MethodPost, "/api/v1/audit/remove", fmt.Sprintf(`{"through":%d}`, through), "admin-user-id", "system-admin", r.pageToken(t))
+	}
+	path := filepath.Join(r.dataDir, snapshot.LogName)
+	first, err := os.ReadFile(path) //nolint:gosec // test file below t.TempDir
+	if err != nil {
+		t.Fatal(err)
+	}
+	standing := filepath.Join(r.dataDir, snapshot.Dir)
+	if err := os.Mkdir(standing, 0o700); err != nil {
+		t.Fatal(err)
+	}
+	if got := remove(); got.status != http.StatusConflict {
+		t.Errorf("beside a backup: status %d: %s", got.status, got.body)
+	}
+	if still, err := os.ReadFile(path); err != nil || !bytes.Equal(still, first) { //nolint:gosec // as above
+		t.Errorf("the refused removal changed the first file: %v", err)
+	}
+	if err := os.Remove(standing); err != nil {
+		t.Fatal(err)
+	}
+	if got := remove(); got.status != http.StatusOK {
+		t.Fatalf("remove: status %d: %s", got.status, got.body)
+	}
+	listed = segments(r)
+	oldest := listed[len(listed)-1]
+	if oldest.State != audit.SegmentRemoved || oldest.Last != through || oldest.By != "admin-user-id" || oldest.Record == 0 {
+		t.Errorf("the oldest is listed as %+v", oldest)
+	}
+	for _, s := range listed {
+		if s.State == audit.SegmentMissing {
+			t.Errorf("a removed segment is listed as missing: %+v", s)
+		}
+	}
+
+	r.stop()
+	if err := os.Remove(filepath.Join(r.dataDir, "halted")); err != nil {
+		t.Fatal(err)
+	}
+	whole, err := audit.VerifyLog(context.Background(), path)
+	if err != nil || whole.First != through+1 {
+		t.Errorf("verify: first %d, %v; want %d", whole.First, err, through+1)
+	}
+	next := r.launchedAgain(t)
+	var status struct {
+		Halted bool `json:"halted"`
+	}
+	next.listed(t, "/api/v1/status", &status)
+	if !status.Halted {
+		t.Error("the kill switch is released")
+	}
+}

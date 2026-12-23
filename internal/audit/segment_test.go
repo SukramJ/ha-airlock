@@ -615,11 +615,17 @@ func TestTheSecondFormatVerifiesAndEncodesAsItDid(t *testing.T) {
 	if len(files) != 1 {
 		t.Fatalf("%d later segments, want 1", len(files))
 	}
-	for _, file := range []string{path, files[0]} {
-		name, err := filepath.Rel(filepath.Dir(path), file)
-		if err != nil {
-			t.Fatal(err)
-		}
+	// The line that stands for a removed first segment is of format 2, too.
+	moved := filepath.Join(t.TempDir(), "audit.jsonl")
+	if err := os.CopyFS(filepath.Dir(moved), os.DirFS(filepath.Dir(path))); err != nil {
+		t.Fatal(err)
+	}
+	log = openTiny(t, moved, audit.WithClock(func() time.Time { return at }))
+	if err := log.Remove(context.Background(), 5, "owner", free); err != nil {
+		t.Fatal(err)
+	}
+	closeLog(t, log)
+	for file, name := range map[string]string{path: "audit.jsonl", files[0]: audit.SegmentFile(6), moved: "moved.jsonl"} {
 		written, err := os.ReadFile(file) //nolint:gosec // test file below t.TempDir
 		if err != nil {
 			t.Fatal(err)

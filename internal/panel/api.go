@@ -48,6 +48,7 @@ type Rules interface {
 type Journal interface {
 	Read(ctx context.Context, before uint64, limit int, filter audit.Filter) (audit.Page, error)
 	Segments() ([]audit.SegmentInfo, error)
+	RemoveSegments(ctx context.Context, through uint64, by string) error
 }
 
 // Config is what the API is built from. Every field is required but App,
@@ -220,6 +221,7 @@ func table() []route {
 		{Route{http.MethodPost, "/api/v1/approvals/decide"}, (*API).decide, 0},
 		{Route{http.MethodPost, "/api/v1/halt"}, (*API).setHalt, 0},
 		{Route{http.MethodPost, "/api/v1/restore/acknowledge"}, (*API).acknowledgeRestore, 0},
+		{Route{http.MethodPost, "/api/v1/audit/remove"}, (*API).removeSegments, 0},
 		{Route{http.MethodGet, "/api/v1/preferences"}, (*API).preferences, 0},
 		{Route{http.MethodPost, "/api/v1/preferences"}, (*API).setPreferences, 0},
 		{Route{http.MethodGet, "/api/v1/filters"}, (*API).savedFilters, 0},

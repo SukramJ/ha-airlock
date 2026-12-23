@@ -79,6 +79,23 @@ var ErrNotOpened = errors.New("the server has not opened the data directory sinc
 // reads.
 var ErrBusy = errors.New("the stores changed during every attempt")
 
+// ErrStanding is Free while a snapshot stands or is being written: a backup
+// is under way, or its post hook did not run.
+var ErrStanding = errors.New("a backup of the data directory is under way")
+
+// Free says whether no backup is under way: nothing it may still copy is
+// to be removed from the data directory while one is.
+func Free(dataDir string) error {
+	_, err := os.Stat(filepath.Join(dataDir, Dir))
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return nil
+	case err != nil:
+		return fmt.Errorf("look for a backup's snapshot: %w", err)
+	}
+	return ErrStanding
+}
+
 // ErrMismatch is Restore on a snapshot that does not belong to the data
 // directory: a file that is not what the manifest says, or an audit log
 // that does not hold the boundary. The start is refused; nothing is
@@ -228,6 +245,11 @@ func same(dataA, dataB map[string][]byte, infoA, infoB map[string]os.FileInfo) b
 	return true
 }
 
+// sameFile says whether a and b are the same file, or both none.
+func sameFile(a, b os.FileInfo) bool {
+	return a == nil && b == nil || a != nil && b != nil && os.SameFile(a, b)
+}
+
 // held says whether the snapshot holds a directory entry.
 func held(e os.DirEntry) bool {
 	name := e.Name()
@@ -235,14 +257,22 @@ func held(e os.DirEntry) bool {
 		name != LogName && name != Marker && name != options
 }
 
-// active is the number of the first record of the audit log's active
-// segment, zero for the first segment.
-func active(dataDir string) (uint64, error) {
-	later, err := audit.LaterSegments(filepath.Join(dataDir, LogName))
-	if err != nil || len(later) == 0 {
-		return 0, err
+// segments lists the audit log's later segments and says which is active:
+// the number of its first record, zero for the first segment.
+// first is the first segment's file, nil where there is none: a removal
+// puts another in its place.
+func segments(dataDir string) (active uint64, later []audit.Segment, first os.FileInfo, err error) {
+	path := filepath.Join(dataDir, LogName)
+	if later, err = audit.LaterSegments(path); err != nil {
+		return 0, nil, nil, err
 	}
-	return later[len(later)-1].First, nil
+	if first, err = os.Stat(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return 0, nil, nil, fmt.Errorf("read the audit log: %w", err)
+	}
+	if len(later) > 0 {
+		active = later[len(later)-1].First
+	}
+	return active, later, first, nil
 }
 
 // boundary reads the audit log's active segment up to its last whole line
@@ -296,29 +326,45 @@ func wholeLines(r io.ReaderAt, size int64) (int64, error) {
 // Take writes the snapshot of the data directory at one instant: the
 // stores are read, then the audit log's boundary, then the stores again,
 // and only two reads that agree are written; the instant is the
-// boundary's. An audit log that went on in a new segment meanwhile starts
-// it again, too: the boundary is in the active one. The manifest is removed first and written last, so a Take
-// cut short leaves no snapshot. It refuses a directory without the
-// marker (ErrNotOpened).
+// boundary's. An audit log that went on in a new segment meanwhile, or
+// whose oldest were removed, starts it again, too: the boundary is in the
+// active one, and what is archived holds every segment it goes on from.
+// The manifest is removed first and written last, so a Take cut short
+// leaves no snapshot. It refuses a directory without the marker
+// (ErrNotOpened).
 func Take(dataDir string, now func() time.Time) (Manifest, error) {
 	return take(dataDir, now, func() {})
 }
 
 // take is Take with between run after the boundary is read and before the
 // stores are read again: a test replaces a store there.
-func take(dataDir string, now func() time.Time, between func()) (Manifest, error) {
+func take(dataDir string, now func() time.Time, between func()) (_ Manifest, failed error) {
 	if _, err := os.Stat(filepath.Join(dataDir, Marker)); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return Manifest{}, ErrNotOpened
 		}
 		return Manifest{}, fmt.Errorf("read the marker: %w", err)
 	}
+	// It is there before the instant is read: a removal of the log's segments
+	// that does not see it has written its record by then (Free).
+	dir := filepath.Join(dataDir, Dir)
+	switch err := os.Mkdir(dir, 0o700); {
+	case err == nil:
+		defer func() {
+			if failed != nil {
+				// Only while it is empty: nothing else is ours to take away.
+				_ = os.Remove(dir)
+			}
+		}()
+	case !errors.Is(err, os.ErrExist):
+		return Manifest{}, fmt.Errorf("make the snapshot's directory: %w", err)
+	}
 	for range attempts {
 		before, beforeInfo, err := read(dataDir)
 		if err != nil {
 			return Manifest{}, err
 		}
-		segment, err := active(dataDir)
+		segment, later, first, err := segments(dataDir)
 		if err != nil {
 			return Manifest{}, err
 		}
@@ -331,11 +377,11 @@ func take(dataDir string, now func() time.Time, between func()) (Manifest, error
 		if err != nil {
 			return Manifest{}, err
 		}
-		still, err := active(dataDir)
+		_, still, stillFirst, err := segments(dataDir)
 		if err != nil {
 			return Manifest{}, err
 		}
-		if still != segment || !same(before, after, beforeInfo, afterInfo) {
+		if !slices.Equal(still, later) || !sameFile(first, stillFirst) || !same(before, after, beforeInfo, afterInfo) {
 			continue
 		}
 		f := format
@@ -469,17 +515,16 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 		return Restored{}, fmt.Errorf("read the marker: %w", err)
 	}
 	opened := err == nil
-	info, err := log.Stat()
-	if err != nil {
-		return Restored{}, fmt.Errorf("read the audit log: %w", err)
-	}
 	later, err := audit.LaterSegments(filepath.Join(dataDir, LogName))
 	if err != nil {
 		return Restored{}, err
 	}
 	// A log whose first segment is gone still holds what is in force: only
 	// one without any record is begun anew.
-	empty := info.Size() == 0 && len(later) == 0
+	empty, err := audit.Empty(filepath.Join(dataDir, LogName))
+	if err != nil {
+		return Restored{}, err
+	}
 	if opened {
 		return begun(dataDir, empty)
 	}

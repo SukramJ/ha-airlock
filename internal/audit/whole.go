@@ -47,8 +47,11 @@ type Whole struct {
 	// Broken names, by its first record, each segment that does not hold,
 	// and says why.
 	Broken []BrokenSegment
-	// Missing are the records whose segments are gone.
+	// Missing are the records whose segments are gone, and no record says
+	// that an administrator removed them.
 	Missing []Gap
+	// Removed is the last removal on record, nil without one.
+	Removed *Removal
 }
 
 // BrokenSegment is a segment whose chain does not hold, or that does not
@@ -97,16 +100,14 @@ func segmentsOf(path string) ([]Segment, error) {
 	if err != nil {
 		return nil, err
 	}
-	info, err := os.Stat(path)
-	switch {
-	case errors.Is(err, os.ErrNotExist):
-		return later, nil
-	case err != nil:
+	if len(later) > 0 {
+		// The file in the first segment's place may hold the lock and no
+		// record.
+		if holds, err := holdsRecords(path); err != nil || !holds {
+			return later, err
+		}
+	} else if _, err := os.Stat(path); err != nil {
 		return nil, fmt.Errorf("open audit log: %w", err)
-	case info.Size() == 0 && len(later) > 0:
-		// An empty file in the first segment's place holds the lock and no
-		// record: Open makes one where the segment is gone.
-		return later, nil
 	}
 	return append([]Segment{{First: 1, Path: path}}, later...), nil
 }
@@ -130,12 +131,18 @@ func verifySegments(ctx context.Context, segments []Segment, size int64) (Whole,
 		if err == nil && !summary.Closed && !last {
 			err = fmt.Errorf("%w: another segment follows, and this one is not closed", ErrBroken)
 		}
+		if err == nil && summary.Moved {
+			err = fmt.Errorf("%w: the file only says that the log goes on in %s, and nothing is there", ErrBroken, SegmentsDir)
+		}
 		c.whole.Records += summary.Records
 		if c.whole.First == 0 {
 			c.whole.First = summary.First
 		}
 		c.whole.Last, c.whole.Head, c.whole.Closed = summary.Last, summary.Head, summary.Closed
 		c.whole.Open, c.whole.Unknown = summary.Open, summary.Unknown
+		if i == 0 {
+			c.first, c.firstPrev = summary.First, summary.prev
+		}
 		c.next, c.prev, c.unknown, c.sure = summary.Last+1, summary.Head, summary.Unknown, err == nil
 		switch {
 		case errors.Is(err, ErrNewer):
@@ -145,6 +152,9 @@ func verifySegments(ctx context.Context, segments []Segment, size int64) (Whole,
 		case err != nil:
 			c.whole.Broken = append(c.whole.Broken, BrokenSegment{First: seg.First, Err: named(seg, err)})
 		}
+	}
+	if err := c.removed(); err != nil {
+		c.whole.Broken = append([]BrokenSegment{{First: segments[0].First, Err: named(segments[0], err)}}, c.whole.Broken...)
 	}
 	switch {
 	case len(c.whole.Broken) > 0:
@@ -228,6 +238,10 @@ type checker struct {
 	// sure says that the segment before was read to its end and holds;
 	// without it nothing is said of how the next one follows.
 	sure bool
+	// first and firstPrev are the first record there is and the hash it
+	// names as the one before it.
+	first     uint64
+	firstPrev string
 }
 
 // segment verifies one segment and how it follows the one before.
@@ -323,6 +337,8 @@ func sameCarried(expected, carried []kept) error {
 // lines, so nothing can bury it. Segments that are gone without a record
 // of their removal are recorded, once for the same ones.
 func (l *Log) Check(ctx context.Context) (Whole, error) {
+	l.keep.RLock()
+	defer l.keep.RUnlock()
 	l.mu.Lock()
 	info, err := l.file.Stat()
 	segments := append(slices.Clone(l.closed), l.active)

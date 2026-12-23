@@ -449,12 +449,24 @@ export interface AuditOpen {
 export interface AuditSegment {
   first: number;
   last?: number;
-  state: "active" | "unchecked" | "verified" | "broken" | "missing";
+  state: "active" | "unchecked" | "verified" | "broken" | "missing" | "removed";
   file?: string;
   from?: string;
   to?: string;
   bytes?: number;
   reason?: string;
+  // by, record and to say, of removed ones, who removed them, the record
+  // that says so and when.
+  by?: string;
+  record?: number;
+  // missing are those among removed records that were gone before.
+  missing?: { first: number; last: number }[];
+}
+
+// postRemoveSegments removes the audit log's files up to the one that ends
+// with the record through.
+export function postRemoveSegments(through: number): Promise<{ removed: number }> {
+  return postJSON<{ removed: number }>("api/v1/audit/remove", { through });
 }
 
 // A page of the audit log, newest first, in the list shape with the

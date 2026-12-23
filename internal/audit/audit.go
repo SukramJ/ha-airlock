@@ -224,6 +224,9 @@ type Summary struct {
 	// Closed says that the last line closes the segment: the log goes on in
 	// another, which begins at Last+1.
 	Closed bool
+	// Moved says that the file is no segment but stands in the first one's
+	// place: that was removed, and the log is in SegmentsDir.
+	Moved bool
 	// Head is the hash of the last line, or the genesis value for an empty
 	// log.
 	Head string
@@ -251,6 +254,9 @@ type Log struct {
 	// path is the first segment's: the name the log is opened by.
 	path string
 	mu   sync.Mutex
+	// keep is held shared by whoever reads closed segments, and alone while
+	// they are removed. It is taken before mu, never after.
+	keep sync.RWMutex
 	// first is the first segment's file. It holds the lock for as long as
 	// the Log is open, also when a later segment is the active one.
 	first *os.File
@@ -394,16 +400,16 @@ func (l *Log) load() error {
 	if err != nil {
 		return err
 	}
-	info, err := l.first.Stat()
+	holds, err := l.settleFirst(len(later) > 0)
 	if err != nil {
-		return fmt.Errorf("read audit log: %w", err)
+		return err
 	}
 	l.active, l.file = Segment{First: 1, Path: l.path}, l.first
 	// The file verified is the file written: one descriptor, read from the
 	// start, appended at the end.
 	reader := l.first
 	if len(later) > 0 {
-		if info.Size() > 0 {
+		if holds {
 			l.closed = append(l.closed, l.active)
 		}
 		l.closed = append(l.closed, later[:len(later)-1]...)
@@ -445,13 +451,16 @@ func (l *Log) load() error {
 	}
 	l.own = size.Size() - summary.head
 	if !summary.Closed {
-		return nil
+		return l.endRemoval(false)
 	}
 	if l.logger != nil {
 		l.logger.Warn("the audit log's last segment is closed and none follows: the server stopped in between, or the one that followed was taken away; the log goes on in a new one",
 			slog.Uint64("last_seq", l.seq))
 	}
-	return l.openNext(l.now().UTC(), true)
+	if err := l.openNext(l.now().UTC(), true); err != nil {
+		return err
+	}
+	return l.endRemoval(false)
 }
 
 // inSegment names the active segment in an error of a later one.
@@ -581,6 +590,20 @@ func (l *Log) openLocked() (*os.File, error) {
 			return nil, fmt.Errorf("%w: %s", ErrInUse, l.path)
 		}
 		return nil, fmt.Errorf("lock audit log: %w", err)
+	}
+	// The process that held the log may have put another file in this one's
+	// place since it was opened (putMoved): the lock is then on a file that
+	// is the log's no more.
+	held, err := file.Stat()
+	if err == nil {
+		var named os.FileInfo
+		if named, err = os.Stat(l.path); err == nil && !os.SameFile(held, named) {
+			err = fmt.Errorf("%w: %s", ErrInUse, l.path)
+		}
+	}
+	if err != nil {
+		_ = file.Close()
+		return nil, err
 	}
 	return file, nil
 }
@@ -860,7 +883,7 @@ func walk(r io.Reader, visit func(visited) error) (Summary, error) {
 		if err != nil {
 			return broken(err)
 		}
-		if summary.Closed {
+		if summary.Closed || summary.Moved {
 			return broken(errors.New("a line after the one that closes the segment"))
 		}
 		record, s, err := checkLine(raw, next, summary.Head)
@@ -888,6 +911,7 @@ func walk(r io.Reader, visit func(visited) error) (Summary, error) {
 			due--
 		}
 		summary.Closed = s.V == formatSegments && record.Event == EventSegmentClosed
+		summary.Moved = s.V == formatSegments && record.Event == EventMoved
 		if err := pairs.check(next, &record.Entry); err != nil {
 			return broken(err)
 		}

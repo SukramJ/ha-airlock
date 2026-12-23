@@ -319,7 +319,11 @@ func TestServedWhatIfRunsNothing(t *testing.T) {
 		t.Fatal("a what-if waits on the sidebar page")
 	}
 	r.home.Mu.Lock()
-	services := slices.Clone(r.home.Services[servicesBefore:])
+	// The watcher's first look at the registries takes its notice away, and
+	// can end only now.
+	services := slices.DeleteFunc(slices.Clone(r.home.Services[servicesBefore:]), func(s string) bool {
+		return s == "persistent_notification.dismiss "+provisiontest.OpenedNotice
+	})
 	var writes []string
 	for _, command := range r.home.CoreCommands[commandsBefore:] {
 		if command != "get_states" && !strings.HasSuffix(command, "/list") && !strings.HasSuffix(command, "/get") &&

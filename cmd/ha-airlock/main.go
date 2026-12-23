@@ -304,10 +304,23 @@ func verifyAudit(ctx context.Context, path string) (summary audit.Summary, where
 		if whole.Segments > 1 {
 			where = fmt.Sprintf("; %d segments", whole.Segments)
 		}
+		if r := whole.Removed; r != nil {
+			where += fmt.Sprintf("; the records up to %d were removed by %s on %s, as record %d says", r.Through, r.By, r.At.UTC().Format(time.RFC3339), r.Record)
+			if len(r.Missing) > 0 {
+				gone := make([]string, 0, len(r.Missing))
+				for _, g := range r.Missing {
+					gone = append(gone, fmt.Sprintf("%d to %d", g.First, g.Last))
+				}
+				where += "; missing before that were the records " + strings.Join(gone, ", ")
+			}
+		}
 		return whole.Summary, where, nil
 	}
 	if summary, err = audit.VerifyFile(path); err != nil {
 		return summary, "", err
+	}
+	if summary.Moved {
+		where += "; this file holds no record: it stands for segments that are gone, and the log is in " + audit.SegmentsDir + " beside it"
 	}
 	if summary.First > 1 {
 		where += fmt.Sprintf("; a segment that begins at record %d, anchored by its own first line only", summary.First)
