@@ -30,6 +30,14 @@ All notable changes to ha-airlock are recorded here. The format follows
   and one given its class there is guarded. A rule over a device class now
   matches the class Home Assistant shows, also for a registered entity.
 
+- A scene whose state names other entities than its configuration in the
+  scene editor waits for the approval, and is refused to a client of the
+  remote profile; until now only scenes that set certain domains were
+  compared.
+- A dashboard learned as YAML is unlearned only by a list read within ten
+  seconds of Home Assistant refusing a connection, counted from the
+  refusal, not from the connection that followed it, however late.
+
 ### Changed
 
 - **The logbook is cut as the history is** (ADR 0049): an entry from

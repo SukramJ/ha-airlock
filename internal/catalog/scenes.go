@@ -33,8 +33,9 @@ import (
 // DELETE removes it (components/config/view.py:147-165).
 const scenePath = "/api/config/scene/config/{key}"
 
-// ScenePath is scenePath for the gate, which reads a scene's stored file
-// where a member's entry decides the scene (ADR 0031, ADR 0032).
+// ScenePath is scenePath for the gate, which reads the stored file
+// of every scene with an id, for its names, and for its entries where one
+// decides the scene (ADR 0031, ADR 0032).
 const ScenePath = scenePath
 
 // scenePlatform is the platform of a scene that has a configuration.

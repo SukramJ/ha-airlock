@@ -12,6 +12,7 @@ import (
 	"path/filepath"
 	"slices"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -69,6 +70,7 @@ func TestTheDashboardsModesAreReplacedOnlyAfterACoreStart(t *testing.T) {
 		storedListed = `[{"url_path":"yaml-dash","mode":"storage"},{"url_path":"airlock-energy","mode":"storage"}]`
 	)
 	core := &listingCore{read: make(chan struct{})}
+	var clock atomic.Int64 // seconds added to the time
 	refused := fmt.Errorf("dial: %w", refusedDial(t))
 	lost := errors.New("websocket: close 1000 (normal)")
 	// step is what each listen does after the reading: lost, then refused
@@ -87,7 +89,7 @@ func TestTheDashboardsModesAreReplacedOnlyAfterACoreStart(t *testing.T) {
 		},
 		Rules: noRules{}, Lineage: noLineage{}, Modes: modes,
 		Callers: func() []rules.Caller { return nil }, Audit: noAudit{}, Notify: func(context.Context, bool) {},
-		Logger: slog.New(slog.DiscardHandler), Now: time.Now,
+		Logger: slog.New(slog.DiscardHandler), Now: func() time.Time { return time.Now().Add(time.Duration(clock.Load()) * time.Second) },
 		Pace: Pace{Quiet: time.Second, Late: time.Second, Every: time.Hour, Ping: time.Second, RetryMin: time.Millisecond, RetryMax: time.Millisecond},
 	})
 	if err != nil {
@@ -136,7 +138,16 @@ func TestTheDashboardsModesAreReplacedOnlyAfterACoreStart(t *testing.T) {
 	if got := learned(storedListed); !slices.Equal(got, []string{"yaml-dash"}) {
 		t.Errorf("a reading two subscriptions after the refusal unlearned the YAML dashboard: %v", got)
 	}
+	// A refusal followed by another failure, and a subscription only after
+	// the window: what Core lists by then can have been overwritten since
+	// its start.
 	steps <- func(func()) error { return refused }
+	steps <- func(func()) error { clock.Add(11); return lost }
+	if got := learned(storedListed); !slices.Equal(got, []string{"yaml-dash"}) {
+		t.Errorf("a reading long after the refusal unlearned the YAML dashboard: %v", got)
+	}
+	steps <- func(func()) error { return refused }
+	steps <- func(func()) error { return lost }
 	// The control: after a refusal, the reading replaces the record.
 	if got := learned(storedListed); len(got) != 0 {
 		t.Errorf("the reading after Core's start kept %v", got)

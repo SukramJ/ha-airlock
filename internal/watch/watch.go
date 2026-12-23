@@ -220,18 +220,21 @@ type Watcher struct {
 	untold  int
 	lastErr string
 	poke    chan struct{}
-	// refused says Core refused a connection since the last subscription:
-	// Core's address refuses while Core starts (ADR 0048). The next
+	// refusedAt is when Core last refused a connection since the last
+	// subscription, zero where it did not: Core's address refuses while
+	// Core starts (ADR 0048). The window counts from it, not from the
+	// subscription: other failures can lie between the two, for any time,
+	// and in that time a dashboard's mode can have been overwritten. The next
 	// subscription takes it into freshUntil: until then a reading is the
 	// list of a Core run that began, which no update has touched yet. The
 	// first reading learned, the end of that subscription, or the time
 	// ends it; a reading after it only adds.
-	refused    bool
+	refusedAt  time.Time
 	freshUntil time.Time
 }
 
-// freshWindow bounds how long after the subscription that follows a
-// refused connection a reading still counts as taken at Core's start: the
+// freshWindow bounds how long after a refused connection a reading in the
+// subscription that follows it still counts as taken at Core's start: the
 // list command is answered once lovelace is set up, and a reading that
 // fails is tried again at the shortest wait meanwhile.
 const freshWindow = 10 * time.Second
@@ -351,7 +354,9 @@ func (w *Watcher) Run(ctx context.Context) {
 		w.mu.Lock()
 		// A subscription that held took the refusal before it; a
 		// connection that never subscribed keeps it for the next one.
-		w.refused = w.refused || refused
+		if refused {
+			w.refusedAt = w.cfg.Now()
+		}
 		w.freshUntil = time.Time{}
 		w.mu.Unlock()
 		message, _ := redact.String(err.Error())
@@ -405,10 +410,10 @@ func (w *Watcher) listen(ctx context.Context) (bool, error) {
 	// Every subscription, the first of a start and each after a lost
 	// connection: what changed before it fired no event this server heard.
 	w.live, w.heard = true, map[string]time.Time{}
-	if w.refused {
-		w.freshUntil = w.cfg.Now().Add(freshWindow)
+	if !w.refusedAt.IsZero() {
+		w.freshUntil = w.refusedAt.Add(freshWindow)
 	}
-	w.refused = false
+	w.refusedAt = time.Time{}
 	w.mu.Unlock()
 	// The modes before the pass: the dashboard tools wait on them, and a
 	// reading that fails is tried again at the shortest wait.
