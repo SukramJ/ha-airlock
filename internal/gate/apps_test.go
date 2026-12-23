@@ -111,6 +111,7 @@ func TestAnAppCallWithTheSlugUnknownRunsNothing(t *testing.T) {
 	t.Parallel()
 	f := appFixture(t, with(nil, rules.Ask, rules.SystemApp), startApp)
 	f.gate = gate.New(gate.Config{
+		End:   endNone,
 		Audit: openLog(t, &f), Core: f.home, Timeout: 5 * time.Second, Rules: f.rules, Approvals: f.approvals,
 		Tools: []catalog.Tool{appProbe(startApp)},
 	})
@@ -188,7 +189,7 @@ func TestAppListHoldsNeitherTheOwnAppNorOneNoRuleOpens(t *testing.T) {
 	}
 
 	f = appFixture(t, with(nil, rules.Allow, rules.Read), startApp)
-	f.gate = gate.New(gate.Config{Audit: openLog(t, &f), Core: f.home, Timeout: 5 * time.Second, Rules: f.rules, Approvals: f.approvals, Tools: catalog.All()})
+	f.gate = gate.New(gate.Config{End: endNone, Audit: openLog(t, &f), Core: f.home, Timeout: 5 * time.Second, Rules: f.rules, Approvals: f.approvals, Tools: catalog.All()})
 	if out := f.call(t, localClient, "app_list", `{}`); out.Allowed && len(out.Output) != 0 {
 		t.Errorf("app_list without the own slug returned %s", out.Output)
 	}

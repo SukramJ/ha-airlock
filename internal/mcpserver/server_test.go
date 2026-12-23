@@ -115,6 +115,7 @@ func newFixtureWith(t *testing.T, wrap func(gate.Appender) gate.Appender) fixtur
 	core := &fakeCore{}
 	approvals := approval.New(log, nil, time.Now)
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: wrap(log), Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Approvals: approvals,
 		Rules: soundRules{}, App: "local_ha_airlock",
 	})
@@ -197,6 +198,7 @@ func TestMCPServerWithoutAStopContextIsNotBuilt(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = log.Close() })
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: log, Core: &fakeCore{}, Tools: catalog.All(), Timeout: 5 * time.Second,
 		Approvals: approval.New(log, nil, time.Now), Rules: soundRules{}, App: "local_ha_airlock",
 	})
@@ -452,3 +454,6 @@ func TestACallSaysWhenTheAuditLogRefuses(t *testing.T) {
 func (*fakeCore) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
 	return catalog.Text{}, errors.New("no text read here")
 }
+
+// endNone ends no client: these tests stay within the allowance.
+func endNone(context.Context, string, string) error { return nil }

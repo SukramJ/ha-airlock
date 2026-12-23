@@ -58,6 +58,7 @@ state before, and whether the cut is right.
 - [0049 — A text's recorded state is what it was](0049-a-texts-recorded-state-is-what-it-was.md) — a text is a secret unless the mode `text` is stated; its recorded rows leave from when ha-airlock first saw it readable, every profile; the logbook is cut as the history is; a capture is judged by its own mode; amends 0023, 0033, 0036, 0042
 - [0050 — The lock minimum follows the link the registry states](0050-the-lock-minimum-follows-the-link-the-registry-states.md) — the switch behind a `switch_as_x` lock or guarded cover is under the minimum; a class counts by the state or by the registry, whichever guards
 - [0051 — A folder without the marker was restored](0051-a-folder-without-the-marker-was-restored.md) — a restore ends every approval and shows on the page until acknowledged; a revocation stands by its audit record; an id first seen after a restore is read from it on
+- [0052 — A client that calls on after its allowance is ended](0052-a-client-that-calls-on-is-ended.md) — refusals have an allowance of their own, and calls of a halted server count; a client that spends both loses its approvals, on record
 - [0041 — A leftover user is named, not replaced](0041-a-leftover-user-is-named-not-replaced.md) — at a user `ha-airlock` without a stored credential the App still stops; it names the user's id in the error, the audit record and a notification through the proxy, which the new user takes away; it never deletes or adopts the user
 
 Decisions without an ADR yet are recorded in

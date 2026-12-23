@@ -93,6 +93,7 @@ func TestWrittenReadsOnlyAndFailsClosed(t *testing.T) {
 	f := newFixture(t, defaultRules())
 	core := &restHome{home: f.home}
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: noAudit{t}, Core: core, Tools: append(catalog.All(), sceneReader("scene_reads", false), sceneReader("scene_posts", true)),
 		Timeout: 5 * time.Second, Journal: f.journal, Rules: f.rules, App: testSlug,
 	})
@@ -164,6 +165,7 @@ func TestWrittenReadsAnEmptyingUndoFromWhatTheChangeLeft(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, defaultRules())
 			g := gate.New(gate.Config{
+				End:   endNone,
 				Audit: noAudit{t}, Core: &restHome{home: f.home}, Tools: catalog.All(),
 				Timeout: 5 * time.Second, Journal: f.journal, Rules: f.rules, App: testSlug,
 			})
@@ -205,6 +207,7 @@ func TestWrittenMeetsWhatARepeatedWriteMeetsBeforeTheContent(t *testing.T) {
 			t.Parallel()
 			f := newFixture(t, defaultRules())
 			g := gate.New(gate.Config{
+				End:   endNone,
 				Audit: noAudit{t}, Core: &restHome{home: f.home}, Tools: append(catalog.All(), sceneReading("scene_reads", false, c.present)),
 				Timeout: 5 * time.Second, Journal: f.journal, Rules: f.rules, App: c.app,
 			})
@@ -238,6 +241,7 @@ func TestWrittenUnderListsWhatADraftDecidesOtherwise(t *testing.T) {
 	f := newFixture(t, defaultRules())
 	core := &restHome{home: f.home}
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: noAudit{t}, Core: core, Tools: append(catalog.All(), sceneReader("scene_reads", false), sceneReader("scene_posts", true)),
 		Timeout: 5 * time.Second, Journal: f.journal, Rules: f.rules, App: testSlug,
 	})
@@ -339,6 +343,7 @@ func TestTheWrittenCardWaitsOnceForHomeAssistant(t *testing.T) {
 				deleteAutomation(t, journal, "first")
 			}
 			g := gate.New(gate.Config{
+				End:   endNone,
 				Audit: log, Core: c.core.(catalog.Core), Tools: catalog.All(), Timeout: timeout, Journal: journal,
 				Rules: &testRules{set: defaultRules()}, App: testSlug,
 			})

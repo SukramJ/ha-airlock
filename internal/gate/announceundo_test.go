@@ -135,6 +135,7 @@ func forgetting(t *testing.T, wrap func(gate.Appender) gate.Appender) (*gate.Gat
 	log, journal, ids := standingAutomations(t, "first")
 	h := &home{labels: map[string][]string{}, platform: map[string]string{}, unique: map[string]string{}}
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: wrap(log), Core: &editorGone{home: h, asked: map[string]int{}}, Tools: catalog.All(), Timeout: 5 * time.Second,
 		Journal: journal, Rules: &testRules{set: defaultRules()}, App: testSlug,
 	})
@@ -214,6 +215,7 @@ func TestForgetThatFailsAfterItsIntentClosesIt(t *testing.T) {
 	log, journal, ids := standingAutomations(t, "first")
 	h := &home{labels: map[string][]string{}, platform: map[string]string{}, unique: map[string]string{}}
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: log, Core: &editorGone{home: h, asked: map[string]int{}}, Tools: catalog.All(), Timeout: 5 * time.Second,
 		Journal: failingForget{journal}, Rules: &testRules{set: defaultRules()}, App: testSlug,
 	})

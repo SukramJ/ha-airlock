@@ -484,6 +484,7 @@ func TestNoConfigurationIsChangedWithoutAJournal(t *testing.T) {
 	t.Parallel()
 	f, h := changing(t, changeRules())
 	without := gate.New(gate.Config{
+		End:   endNone,
 		Audit: unrecorded{}, Core: f.home, Tools: h.tools(f),
 		Timeout: 5 * time.Second, Approvals: f.approvals, Rules: f.rules, App: testSlug,
 	})

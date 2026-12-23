@@ -54,6 +54,11 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- **An application that keeps calling after its limit loses its access**
+  (ADR 0052): after as many refusals as it has calls per minute its
+  approvals end, on record, because each refusal is a line in the audit log
+  and could fill the disk. Calls refused while tool calls are halted count
+  against the limit too.
 - **After a restore of the App's data every application is approved again**
   (ADR 0051), because one revoked after the backup would be back with it.
   The page says so, and that rules and the halt are the backup's, until an

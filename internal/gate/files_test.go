@@ -100,7 +100,7 @@ func TestAFileToolReadsOnlyWhatItDeclaresAndNothingWithoutTheFolder(t *testing.T
 			tools = append(tools, tool)
 		}
 	}
-	g := gate.New(gate.Config{Audit: log, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Rules: &testRules{set: filesForAll()}, App: testSlug})
+	g := gate.New(gate.Config{End: endNone, Audit: log, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Rules: &testRules{set: filesForAll()}, App: testSlug})
 	for _, tool := range tools {
 		args := `{}`
 		if tool.Name == "config_file_read" {

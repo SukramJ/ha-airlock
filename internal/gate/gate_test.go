@@ -526,6 +526,7 @@ func newChangedFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, cha
 		appender = wrap(log)
 	}
 	cfg := gate.Config{
+		End:   endNone,
 		Audit: appender, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Halted: f.halted.Load, Approvals: f.approvals,
 		Journal: f.journal, Rules: f.rules, App: testSlug, Files: configFolder(t), Lineage: emptyLineage(t),
 	}
@@ -893,6 +894,7 @@ func TestResultIsWithheldWhenTheCallCannotBeRecorded(t *testing.T) {
 	t.Parallel()
 	var runs atomic.Int32
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: failingLog{}, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second,
 		Rules: soundRules{},
 	})
@@ -1097,6 +1099,29 @@ func TestRefusalsForBrokenRulesCountAgainstTheCallLimit(t *testing.T) {
 	}
 }
 
+// endNone ends no client, for a gate whose clients stay within bounds.
+func endNone(context.Context, string, string) error { return nil }
+
+// A gate that cannot end a client refuses every call, as one without
+// rules does. The control is the same gate with it.
+func TestAGateWithoutAnEndRefusesEveryCall(t *testing.T) {
+	t.Parallel()
+	for _, wired := range []bool{false, true} {
+		f := newFixture(t, defaultRules())
+		cfg := gate.Config{
+			Audit: openLog(t, &f), Core: f.home, Tools: []catalog.Tool{probeTool(catalog.R0, &atomic.Int32{})},
+			Timeout: time.Second, Rules: f.rules,
+		}
+		if wired {
+			cfg.End = endNone
+		}
+		out, err := gate.New(cfg).Call(context.Background(), localClient, "probe_R0", nil)
+		if err != nil || out.Allowed != wired {
+			t.Errorf("wired %t: %+v, %v", wired, out, err)
+		}
+	}
+}
+
 func TestGateWithoutARuleSetRefusesEveryCall(t *testing.T) {
 	t.Parallel()
 	var runs atomic.Int32
@@ -1105,7 +1130,7 @@ func TestGateWithoutARuleSetRefusesEveryCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = log.Close() })
-	g := gate.New(gate.Config{Audit: log, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second})
+	g := gate.New(gate.Config{End: endNone, Audit: log, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second})
 
 	out, err := g.Call(context.Background(), localClient, "probe_R0", nil)
 
@@ -1472,6 +1497,7 @@ func TestCallThatNeedsApprovalIsRefusedWhereNoneCanBeGiven(t *testing.T) {
 	t.Cleanup(func() { _ = log.Close() })
 	var runs atomic.Int32
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: log, Core: f.home, Tools: []catalog.Tool{probeTool(catalog.R1, &runs)}, Timeout: time.Second,
 		Rules: f.rules, App: testSlug,
 	})

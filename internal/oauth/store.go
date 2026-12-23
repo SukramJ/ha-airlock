@@ -525,6 +525,20 @@ func (s *Store) Revoke(ctx context.Context, grantID, revokedBy string) error {
 	return s.revokeLocked(ctx, grantID, "revoked by "+revokedBy)
 }
 
+// RevokeClient ends every grant of the client, whatever its profile. A
+// client without one is no error: another call ended it first.
+func (s *Store) RevokeClient(ctx context.Context, clientID, reason string) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var errs []error
+	for _, id := range slices.Sorted(maps.Keys(s.grants)) {
+		if s.grants[id].ClientID == clientID {
+			errs = append(errs, s.revokeLocked(ctx, id, reason))
+		}
+	}
+	return errors.Join(errs...)
+}
+
 // revokeLocked removes a grant and everything issued under it. The record
 // names the grant: it stands against a file that still holds it (Open).
 func (s *Store) revokeLocked(ctx context.Context, grantID, reason string) error {

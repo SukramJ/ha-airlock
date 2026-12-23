@@ -164,7 +164,12 @@ user who pressed.
 
 Each approved application may make a number of tool calls per minute: 60
 with the `local` profile, 30 with `remote`. Calls that are refused count
-too. The numbers cannot be changed in this version.
+too, also while tool calls are halted. Beyond that number a call is refused
+(`rate_limited`), and an application that keeps calling, as many times
+again, loses its access: every approval it has ends, the audit log records
+`grant_revoked` with "kept calling after its allowance was spent", and you
+approve it again if you want it back (ADR 0052). The numbers cannot be
+changed in this version.
 
 ## Clients this was tried with
 
