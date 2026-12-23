@@ -459,6 +459,8 @@ export interface AuditSegment {
   // that says so and when.
   by?: string;
   record?: number;
+  // missing are those among removed records that were gone before.
+  missing?: { first: number; last: number }[];
 }
 
 // postRemoveSegments removes the audit log's files up to the one that ends

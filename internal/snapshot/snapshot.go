@@ -338,12 +338,26 @@ func Take(dataDir string, now func() time.Time) (Manifest, error) {
 
 // take is Take with between run after the boundary is read and before the
 // stores are read again: a test replaces a store there.
-func take(dataDir string, now func() time.Time, between func()) (Manifest, error) {
+func take(dataDir string, now func() time.Time, between func()) (_ Manifest, failed error) {
 	if _, err := os.Stat(filepath.Join(dataDir, Marker)); err != nil {
 		if errors.Is(err, os.ErrNotExist) {
 			return Manifest{}, ErrNotOpened
 		}
 		return Manifest{}, fmt.Errorf("read the marker: %w", err)
+	}
+	// It is there before the instant is read: a removal of the log's segments
+	// that does not see it has written its record by then (Free).
+	dir := filepath.Join(dataDir, Dir)
+	switch err := os.Mkdir(dir, 0o700); {
+	case err == nil:
+		defer func() {
+			if failed != nil {
+				// Only while it is empty: nothing else is ours to take away.
+				_ = os.Remove(dir)
+			}
+		}()
+	case !errors.Is(err, os.ErrExist):
+		return Manifest{}, fmt.Errorf("make the snapshot's directory: %w", err)
 	}
 	for range attempts {
 		before, beforeInfo, err := read(dataDir)

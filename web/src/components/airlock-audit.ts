@@ -356,7 +356,9 @@ export class AirlockAudit extends LitElement {
               <span>${segmentRecords(s)}</span>
               <span>${s.from ? html`${formatTime(s.from)}${s.to ? html` – ${formatTime(s.to)}` : nothing}` : nothing}</span>
               <span>${s.bytes ? t("audit.segments.size", { size: (s.bytes / (1 << 20)).toFixed(1) }) : ""}</span>
-              <span>${segmentState(s)}</span>
+              <span
+                >${segmentState(s)}${(s.missing ?? []).map((g) => html`<br />${t("audit.segments.gone_before", { first: g.first, last: g.last })}`)}</span
+              >
               ${this.renderRemove(s)}
             </div>`,
         )}

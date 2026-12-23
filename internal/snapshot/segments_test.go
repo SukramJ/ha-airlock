@@ -195,3 +195,31 @@ func TestAManifestOfASegmentThatIsNotThereIsRefused(t *testing.T) {
 		})
 	}
 }
+
+// A removal of segments that finds no backup under way has its record in
+// the log before the backup reads where the log stands: the directory is
+// there first. A snapshot that is not taken leaves none, or no segment
+// could be removed until the next start.
+func TestTheSnapshotsDirectoryIsThereBeforeTheInstantIsRead(t *testing.T) {
+	t.Parallel()
+	dir := opened(t, 2)
+	if err := Free(dir); err != nil {
+		t.Fatalf("before: %v", err)
+	}
+	n := 0
+	_, err := take(dir, time.Now, func() {
+		if err := Free(dir); !errors.Is(err, ErrStanding) {
+			t.Errorf("while the instant is read: %v, want standing", err)
+		}
+		n++
+		if err := os.WriteFile(filepath.Join(dir, "busy.json"), []byte{byte('0' + n%10), byte('0' + n/10)}, 0o600); err != nil {
+			t.Error(err)
+		}
+	})
+	if !errors.Is(err, ErrBusy) {
+		t.Fatalf("take: %v, want busy", err)
+	}
+	if err := Free(dir); err != nil {
+		t.Errorf("after a snapshot that was not taken: %v", err)
+	}
+}

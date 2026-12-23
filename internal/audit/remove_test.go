@@ -281,3 +281,108 @@ func TestTheFileInTheFirstSegmentsPlaceIsLocked(t *testing.T) {
 		t.Errorf("the lock taken last is not on the file at the log's path (%v)", err)
 	}
 }
+
+// A later version declares one more event, reads it from the oldest segment
+// and removes that: what is in force is carried first, and the next start
+// still knows it.
+func TestARemovalCarriesWhatOnlyTheOldSegmentsHeld(t *testing.T) {
+	t.Parallel()
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	log := openTiny(t, path)
+	put(t, log, audit.Entry{Event: "later", Decision: "on"})
+	put(t, log, act(1))
+	put(t, log, act(2))
+	closeLog(t, log)
+	open := func() *audit.Log {
+		t.Helper()
+		log, err := audit.Open(path, audit.WithStanding(map[string]audit.Kind{eventState: audit.KeepLast, eventAct: audit.KeepAll, "later": audit.KeepLast}))
+		if err != nil {
+			t.Fatalf("open: %v", err)
+		}
+		t.Cleanup(func() { _ = log.Close() })
+		return log
+	}
+	log = open()
+	intent := put(t, log, audit.Entry{Event: "tool_call", Phase: audit.PhaseIntent})
+	if err := log.Remove(context.Background(), ends(t, log)[0], "owner", free); err == nil {
+		t.Fatal("removed while a write is open, which no segment can be closed over")
+	}
+	put(t, log, audit.Entry{Event: "tool_call", Intent: intent.Seq})
+	remove(t, log, ends(t, log)[0])
+	closeLog(t, log)
+	if last, found, err := open().Last(context.Background(), "later"); err != nil || !found || last.Decision != "on" {
+		t.Errorf("after the removal: %+v, %t, %v", last, found, err)
+	}
+}
+
+// A backup that begins between the question and the record may state the
+// log without the record: the files stay until the next start.
+func TestARemovalABackupOvertakesLeavesTheFiles(t *testing.T) {
+	t.Parallel()
+	log, path := sevenSegments(t)
+	through, asked := ends(t, log)[1], 0
+	before := len(segmentFiles(t, path))
+	err := log.Remove(context.Background(), through, "owner", func() error {
+		asked++
+		if asked == 1 {
+			return nil
+		}
+		return errors.New("a backup")
+	})
+	if err == nil || !strings.Contains(err.Error(), "on record") {
+		t.Errorf("remove: %v", err)
+	}
+	if after := len(segmentFiles(t, path)); after < before || indexOf(readLines(t, path), audit.EventSegmentClosed) == 0 {
+		t.Errorf("%d later segments, want %d, and the first as it was", after, before)
+	}
+	closeLog(t, log)
+	openTiny(t, path)
+	if whole, err := verifyLog(path); err != nil || whole.First != through+1 {
+		t.Errorf("after a start: first %d, %v", whole.First, err)
+	}
+}
+
+// Records that were gone before a removal are not put down to it.
+func TestARemovalNamesWhatWasGoneBefore(t *testing.T) {
+	t.Parallel()
+	log, path := sevenSegments(t)
+	closed := ends(t, log)
+	closeLog(t, log)
+	if err := os.Remove(segmentFiles(t, path)[0]); err != nil {
+		t.Fatal(err)
+	}
+	log = openTiny(t, path)
+	remove(t, log, closed[2])
+	want := audit.Gap{First: closed[0] + 1, Last: closed[1]}
+	for _, through := range []uint64{closed[2], closed[3]} {
+		whole, err := verifyLog(path)
+		if err != nil || whole.Removed == nil || whole.Removed.Through != through || len(whole.Removed.Missing) != 1 || whole.Removed.Missing[0] != want {
+			t.Fatalf("removed %+v, %v; want %+v missing", whole.Removed, err, want)
+		}
+		if through == closed[2] {
+			remove(t, log, closed[3])
+		}
+	}
+}
+
+// A start does not replace an audit.jsonl it cannot read by the line that
+// stands for a removed one; an administrator's removal does.
+func TestAStartLeavesAFirstFileThatIsNotTheOneRemoved(t *testing.T) {
+	t.Parallel()
+	log, path := sevenSegments(t)
+	through := ends(t, log)[0]
+	remove(t, log, through)
+	closeLog(t, log)
+	const torn = `{"hash":"torn`
+	if err := os.WriteFile(path, []byte(torn), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	log = openTiny(t, path)
+	if data, err := os.ReadFile(path); err != nil || string(data) != torn {
+		t.Fatalf("the file is %q, %v", data, err)
+	}
+	remove(t, log, through)
+	if err := walkFormatOne(readLines(t, path)); !errors.Is(err, errOneNewer) {
+		t.Errorf("after the administrator's removal: %v, want newer", err)
+	}
+}

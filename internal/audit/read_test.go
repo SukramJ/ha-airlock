@@ -187,3 +187,49 @@ func TestSegmentsAreListedWithWhatTheCheckFound(t *testing.T) {
 		t.Errorf("after the check: %s, want %s", got, want)
 	}
 }
+
+// A page speaks of records that follow one another: at a gap it ends, and
+// the next one goes on behind it.
+func TestReadEndsAPageAtAGap(t *testing.T) {
+	t.Parallel()
+	log, path := sevenSegments(t)
+	closed := ends(t, log)
+	closeLog(t, log)
+	if err := os.Remove(segmentFiles(t, path)[4]); err != nil {
+		t.Fatal(err)
+	}
+	log = openTiny(t, path)
+	page := readPage(t, log, 0, 100, audit.Filter{})
+	if page.First != closed[5]+1 || page.Next != page.First || page.Verified != page.Last-page.First+1 {
+		t.Fatalf("first page: first %d, next %d, verified %d, last %d", page.First, page.Next, page.Verified, page.Last)
+	}
+	if page = readPage(t, log, page.Next, 100, audit.Filter{}); page.Last != closed[4] {
+		t.Errorf("the next page begins at %d, want %d", page.Last, closed[4])
+	}
+}
+
+// A closed segment that does not hold, or cannot be opened, is reported
+// and does not hide the ones before it.
+func TestReadGoesOnBehindABrokenSegment(t *testing.T) {
+	t.Parallel()
+	for name, change := range map[string]func(file string) error{
+		"broken":     func(file string) error { return os.WriteFile(file, []byte("{}\n"), 0o600) },
+		"unopenable": os.Remove,
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			log, path := sevenSegments(t)
+			closed := ends(t, log)
+			if err := change(segmentFiles(t, path)[4]); err != nil {
+				t.Fatal(err)
+			}
+			page, err := log.Read(context.Background(), 0, 100, audit.Filter{})
+			if !errors.Is(err, audit.ErrBroken) || page.Next != closed[4]+1 || !page.More {
+				t.Fatalf("read into it: next %d, more %t, %v", page.Next, page.More, err)
+			}
+			if page = readPage(t, log, page.Next, 100, audit.Filter{}); page.Last != closed[4] {
+				t.Errorf("behind it: last %d, want %d", page.Last, closed[4])
+			}
+		})
+	}
+}

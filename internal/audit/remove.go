@@ -9,6 +9,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"slices"
@@ -34,6 +35,9 @@ type removed struct {
 	// Segments and Bytes are what the removal frees.
 	Segments int   `json:"segments"`
 	Bytes    int64 `json:"bytes"`
+	// Missing are the records up to Through that were gone before, by this
+	// removal and the ones it follows: it does not answer for them.
+	Missing []Gap `json:"missing,omitempty"`
 }
 
 // Removal is a removal of the log's oldest segments, as it is on record.
@@ -44,6 +48,8 @@ type Removal struct {
 	At     time.Time
 	By     string
 	Record uint64
+	// Missing are the records up to Through no removal took.
+	Missing []Gap
 }
 
 // removalOf reads the removal from its record.
@@ -52,7 +58,7 @@ func removalOf(r *Record) (Removal, error) {
 	if err := json.Unmarshal(r.Arguments, &args); err != nil {
 		return Removal{}, fmt.Errorf("%w: arguments of the removal in record %d: %w", ErrBroken, r.Seq, err)
 	}
-	return Removal{Through: args.Through, Head: args.Head, At: r.Time, By: r.Approver, Record: r.Seq}, nil
+	return Removal{Through: args.Through, Head: args.Head, At: r.Time, By: r.Approver, Record: r.Seq, Missing: args.Missing}, nil
 }
 
 // removal is the last removal on record. The caller holds l.mu, or is Open.
@@ -71,9 +77,11 @@ func (l *Log) removal() (Removal, bool) {
 // is in force does not change: the segments left carry it. A removal cut
 // short is ended by the next start.
 //
-// free, asked last before the record is written, refuses the removal by an
-// error: while a backup is taken its archive would hold the log without
-// these segments and without the record.
+// free refuses the removal by an error: while a backup is taken its archive
+// would hold the log without these segments and without the record. It is
+// asked before the record is written and again behind it: a backup that
+// began in between may state the log without the record, so the files stay
+// until the next start. One that begins later states it with the record.
 func (l *Log) Remove(ctx context.Context, through uint64, by string, free func() error) error {
 	if by == "" {
 		return errors.New("audit log: a removal needs the user who made it")
@@ -87,6 +95,16 @@ func (l *Log) Remove(ctx context.Context, through uint64, by string, free func()
 	if l.failed != nil {
 		return l.failed
 	}
+	if len(l.early) > 0 {
+		// The active segment does not carry what this start read from the
+		// ones before: the next one does.
+		if len(l.pairs.open) > 0 {
+			return errors.New("audit log: a write is under way, and the segments before hold what is in force until it ends")
+		}
+		if err := l.rotate(ctx, l.now().UTC()); err != nil {
+			return err
+		}
+	}
 	segments := append(slices.Clone(l.closed), l.active)
 	at := slices.IndexFunc(segments, func(s Segment) bool { return s.First == through+1 })
 	if at < 1 {
@@ -98,7 +116,7 @@ func (l *Log) Remove(ctx context.Context, through uint64, by string, free func()
 	if err != nil {
 		return fmt.Errorf("read the segment after record %d: %w", through, err)
 	}
-	args := removed{Through: through, Head: head, Segments: at}
+	args := removed{Through: through, Head: head, Segments: at, Missing: l.missingBefore(segments[:at], through)}
 	for _, seg := range segments[:at] {
 		info, err := os.Stat(seg.Path)
 		if err != nil {
@@ -116,14 +134,45 @@ func (l *Log) Remove(ctx context.Context, through uint64, by string, free func()
 	if _, err := l.append(ctx, Entry{Event: EventSegmentsRemoved, Arguments: encoded, Approver: by}); err != nil {
 		return fmt.Errorf("record the removal: %w", err)
 	}
-	return l.endRemoval()
+	if err := free(); err != nil {
+		return fmt.Errorf("the removal is on record, and the next start ends it: %v", err) //nolint:errorlint // not the refusal that leaves no record
+	}
+	return l.endRemoval(true)
+}
+
+// missingBefore are the records up to through that neither segments nor a
+// removal before account for.
+func (l *Log) missingBefore(segments []Segment, through uint64) []Gap {
+	next := uint64(1)
+	var gaps []Gap
+	if r, ok := l.removal(); ok {
+		next, gaps = r.Through+1, slices.Clone(r.Missing)
+	}
+	for i, seg := range segments {
+		if seg.First > next {
+			gaps = append(gaps, Gap{First: next, Last: seg.First - 1})
+		}
+		if e, err := readEnds(seg.Path); err == nil {
+			next = e.last.Seq + 1
+		} else if i+1 < len(segments) {
+			// Where it ends is not known, nor whether something is missing.
+			next = segments[i+1].First
+		} else {
+			next = through + 1
+		}
+	}
+	if next <= through {
+		gaps = append(gaps, Gap{First: next, Last: through})
+	}
+	return gaps
 }
 
 // endRemoval removes the segments the last removal on record names and
 // that are still there, the oldest first: a file that is left always
 // follows the ones that are gone. The caller holds l.keep and l.mu, or is
-// Open.
-func (l *Log) endRemoval() error {
+// Open. asked says that an administrator asks now: a start does not take a
+// first file away that is not whole and the one the record speaks of.
+func (l *Log) endRemoval(asked bool) error {
 	r, ok := l.removal()
 	if !ok {
 		return nil
@@ -138,6 +187,15 @@ func (l *Log) endRemoval() error {
 		if next > r.Through+1 {
 			break
 		}
+		if !asked && seg.Path == l.path {
+			if e, err := readEnds(l.path); err != nil || !e.closed || e.last.Seq > r.Through {
+				if l.logger != nil {
+					l.logger.Warn("a removal of the audit log's first files is on record, and audit.jsonl is not the file it speaks of or is not whole; it stays, look at it and remove it on the page",
+						slog.Uint64("record", r.Record), slog.Any("error", err))
+				}
+				break
+			}
+		}
 		if seg.Path == l.path {
 			if err := l.putMoved(); err != nil {
 				return err
@@ -151,6 +209,9 @@ func (l *Log) endRemoval() error {
 	}
 	if !gone {
 		return nil
+	}
+	if !asked && l.logger != nil {
+		l.logger.Warn("ended a removal of the audit log's oldest files that was cut short", slog.Uint64("record", r.Record), slog.Uint64("through", r.Through))
 	}
 	if err := datafile.SyncDir(filepath.Join(filepath.Dir(l.path), SegmentsDir)); err != nil {
 		return fmt.Errorf("sync the segments' directory: %w", err)

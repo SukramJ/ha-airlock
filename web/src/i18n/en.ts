@@ -152,6 +152,7 @@ export const en = {
   "audit.segments.broken": "not intact",
   "audit.segments.missing": "gone, and no record says who removed it",
   "audit.segments.removed": "removed by {by}, see record {record}",
+  "audit.segments.gone_before": "Records {first} to {last} were missing before",
   "audit.remove.button": "Remove up to here",
   "audit.remove.confirm":
     "All files up to record {last} are deleted for good, with every record in them. What is still in force stays, and the removal is recorded with your user ID. Copy the files first if you may need them: they can still be checked on their own.",
@@ -472,7 +473,7 @@ export const en = {
   "error.audit.remove_unnamed": "The page sent an incomplete request. Reload it.",
   "error.audit.not_removable": "No closed file of the audit log ends with that record. Reload the page.",
   "error.audit.backup": "Nothing was removed: a backup is under way. Try again when it has ended; if none is, restart the App.",
-  "error.audit.not_removed": "The files could not all be removed. Check the App's log; the next start ends a removal that is on record.",
+  "error.audit.not_removed": "The files were not removed, or not all of them. Check the App's log; if the audit log has a record of the removal, the next start ends it.",
   "error.audit.failed":
     "The audit log takes no more records after a failed write, so ha-airlock refuses every write until it is restarted. Restart ha-airlock; the cause that follows says what became of this one.",
   "error.audit.announcements": "The list does not know that choice for the announced records.",

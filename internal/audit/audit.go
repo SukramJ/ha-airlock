@@ -451,7 +451,7 @@ func (l *Log) load() error {
 	}
 	l.own = size.Size() - summary.head
 	if !summary.Closed {
-		return l.endRemoval()
+		return l.endRemoval(false)
 	}
 	if l.logger != nil {
 		l.logger.Warn("the audit log's last segment is closed and none follows: the server stopped in between, or the one that followed was taken away; the log goes on in a new one",
@@ -460,7 +460,7 @@ func (l *Log) load() error {
 	if err := l.openNext(l.now().UTC(), true); err != nil {
 		return err
 	}
-	return l.endRemoval()
+	return l.endRemoval(false)
 }
 
 // inSegment names the active segment in an error of a later one.

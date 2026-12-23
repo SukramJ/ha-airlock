@@ -153,6 +153,7 @@ export const de: Record<keyof typeof en, string> = {
   "audit.segments.broken": "nicht intakt",
   "audit.segments.missing": "fehlt, und kein Eintrag sagt, wer sie entfernt hat",
   "audit.segments.removed": "entfernt von {by}, siehe Eintrag {record}",
+  "audit.segments.gone_before": "Einträge {first} bis {last} fehlten schon vorher",
   "audit.remove.button": "Bis hierher entfernen",
   "audit.remove.confirm":
     "Alle Dateien bis Eintrag {last} werden mit allen Einträgen darin endgültig gelöscht. Was noch gilt, bleibt, und die Entfernung wird mit deiner Benutzerkennung aufgezeichnet. Kopiere die Dateien vorher, falls du sie noch brauchst: Sie lassen sich auch einzeln prüfen.",
@@ -473,7 +474,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.audit.remove_unnamed": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",
   "error.audit.not_removable": "Mit diesem Eintrag endet keine geschlossene Datei des Audit-Logs. Lade die Seite neu.",
   "error.audit.backup": "Es wurde nichts entfernt: Gerade läuft ein Backup. Versuche es danach erneut; läuft keines, starte die App neu.",
-  "error.audit.not_removed": "Es konnten nicht alle Dateien entfernt werden. Sieh im Protokoll der App nach; der nächste Start beendet eine aufgezeichnete Entfernung.",
+  "error.audit.not_removed": "Die Dateien wurden nicht oder nicht alle entfernt. Sieh im Protokoll der App nach; steht die Entfernung im Audit-Log, beendet sie der nächste Start.",
   "error.audit.failed":
     "Das Audit-Protokoll nimmt nach einem fehlgeschlagenen Schreiben keine Einträge mehr an, daher lehnt ha-airlock jeden Schreibvorgang ab, bis es neu gestartet wird. Starte ha-airlock neu; die folgende Ursache sagt, was aus diesem wurde.",
   "error.audit.announcements": "Diese Auswahl für die angekündigten Einträge kennt die Liste nicht.",
