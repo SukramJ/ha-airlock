@@ -89,7 +89,8 @@ type failing struct {
 }
 
 func (l *failing) Append(ctx context.Context, e audit.Entry) (audit.Receipt, error) {
-	if l.calls++; l.calls >= l.from {
+	l.calls++
+	if l.calls >= l.from {
 		return audit.Receipt{}, errors.New("no space left on device")
 	}
 	return l.Log.Append(ctx, e)
