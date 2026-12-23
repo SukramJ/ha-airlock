@@ -27,6 +27,14 @@ Notes:
   `addon/apparmor.txt` differs from the installed release's tag. The
   restore keeps the installed ones, so such a build is not performable
   this way (D7 of the plan).
+- **`put -grow N`** makes the backup's audit log longer by N MiB before the
+  restore, in the one file it is, as a release without segments would have
+  left it. The records are appended through `internal/audit`, so the
+  chain holds, and the backup's snapshot is taken anew behind them, so
+  the restore sets nothing aside (`backup-snapshot/`, ADR 0047).
+- **`put -of 0.0.0-m.<sha12>`** puts another build whose image is in
+  `.measure/unreleased/`: a release built from its tag is the control for
+  a grown log.
 - **`put -hot-backup`** writes ADR 0047's four backup keys into the
   App's system configuration in `addon.json`, as ADR 0046's hand
   measurement wrote `backup: cold`: the hot backup is measured before the

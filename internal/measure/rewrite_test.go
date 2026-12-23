@@ -351,6 +351,29 @@ func TestRewriteSetsTheSystemKeysThePlanNames(t *testing.T) {
 	}
 }
 
+// The data directory is restored as Data returns it: a file changed, one
+// added, one left out; nothing beside it moves.
+func TestRewriteChangesTheDataAsThePlanSays(t *testing.T) {
+	src := backup(t, meta(nil), appConfig(nil))
+	p := plan(false)
+	p.Data = func(files map[string][]byte) (map[string][]byte, error) {
+		if len(files) != 2 {
+			t.Errorf("%d files given", len(files))
+		}
+		return map[string][]byte{"audit.jsonl": append(files["audit.jsonl"], "more\n"...), "audit/2.jsonl": []byte("new")}, nil
+	}
+	got, _ := rewrite(t, src, p)
+	if string(got["inner:data/audit.jsonl"]) != `{"seq":1}`+"\nmore\n" || string(got["inner:data/audit/2.jsonl"]) != "new" {
+		t.Errorf("log %q, added %q", got["inner:data/audit.jsonl"], got["inner:data/audit/2.jsonl"])
+	}
+	if _, ok := got["inner:data/rules.json"]; ok {
+		t.Error("a file left out is restored")
+	}
+	if _, ok := got["inner:apparmor.txt"]; !ok || !bytes.Equal(got["inner:image.tar"], image) {
+		t.Error("a member beside the data directory is gone")
+	}
+}
+
 func TestTheNegativeControlCarriesNoImage(t *testing.T) {
 	t.Parallel()
 	p := plan(false)
