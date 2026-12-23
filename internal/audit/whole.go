@@ -258,6 +258,9 @@ func (c *checker) segment(ctx context.Context, seg Segment, size int64) (Summary
 			if follows && !slices.Equal(v.opening.Unknown, c.unknown) {
 				return fmt.Errorf("%w: line %d: the writes of unknown outcome are not the ones the segments before hold", ErrBroken, v.Seq)
 			}
+			if follows && !slices.Equal(v.opening.Events, c.fold.events()) {
+				return fmt.Errorf("%w: line %d: the events it names are not the ones the segments before hold", ErrBroken, v.Seq)
+			}
 			c.fold.open(v.opening, follows)
 		}
 		if v.Carried != nil && known[v.Carried.Event] {

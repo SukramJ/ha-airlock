@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -86,8 +87,12 @@ type opening struct {
 	Standing map[string]Kind `json:"standing"`
 	// Carried is the number of carried lines that follow.
 	Carried int `json:"carried"`
-	// Unknown are the intents closed as outcome_unknown in the segments
-	// before, in the order they were closed.
+	// Events are the names of all events the segments before hold, sorted.
+	// By it an event declared later is known to have no record there, also
+	// when they are gone.
+	Events []string `json:"events"`
+	// Unknown are the last maxUnknown intents closed as outcome_unknown in
+	// the segments before, in the order they were closed.
 	Unknown []uint64 `json:"unknown,omitempty"`
 	// AfterStop says that a start opened the segment, having found the one
 	// before closed and none after it: the server stopped in between, or
@@ -182,10 +187,13 @@ type standing struct {
 	// whole says of an event that held is all there is to know of it since
 	// the log began.
 	whole map[string]bool
+	// seen are the events of every line since the log began, declared or
+	// not, the segments' own lines left out.
+	seen map[string]bool
 }
 
 func newStanding(kinds map[string]Kind) *standing {
-	s := &standing{kinds: kinds, held: map[string][]kept{}, whole: map[string]bool{}}
+	s := &standing{kinds: kinds, held: map[string][]kept{}, whole: map[string]bool{}, seen: map[string]bool{}}
 	for event := range kinds {
 		s.whole[event] = true
 	}
@@ -198,17 +206,26 @@ func covers(have, want Kind) bool {
 }
 
 // open starts a later segment: what it carries replaces what was held of
-// the events it declares. Of any other event the segments before are the
-// only source; follows says that nothing between them and this one is
+// the events it declares, and one that no segment before holds has no
+// record. Of any other event the segments before are the only source; follows says that nothing between them and this one is
 // missing.
 func (s *standing) open(o *opening, follows bool) {
 	for event, kind := range s.kinds {
-		if covers(o.Standing[event], kind) {
+		if covers(o.Standing[event], kind) || !slices.Contains(o.Events, event) {
 			s.held[event], s.whole[event] = nil, true
 		} else if !follows {
 			s.whole[event] = false
 		}
 	}
+	clear(s.seen)
+	for _, event := range o.Events {
+		s.seen[event] = true
+	}
+}
+
+// events are the names of all events the log holds, sorted.
+func (s *standing) events() []string {
+	return slices.Sorted(maps.Keys(s.seen))
 }
 
 // forget drops everything: segments are missing, and what they held of any
@@ -223,6 +240,9 @@ func (s *standing) forget() {
 // take adds a line, the carried ones included.
 func (s *standing) take(v visited) {
 	event := v.kept.record.Event
+	if !segmentLine(event) {
+		s.seen[event] = true
+	}
 	kind, declared := s.kinds[event]
 	if !declared {
 		return
@@ -465,8 +485,8 @@ func lastLine(r io.ReaderAt, size int64) ([]byte, error) {
 
 // nextSegment builds the segment that follows a closed one: its first
 // line and the carried ones.
-func nextSegment(seq uint64, prev string, at time.Time, kinds map[string]Kind, carry []kept, unknown []uint64, afterStop bool) (data []byte, last uint64, head string, err error) {
-	args, err := json.Marshal(opening{Standing: kinds, Carried: len(carry), Unknown: unknown, AfterStop: afterStop})
+func nextSegment(seq uint64, prev string, at time.Time, kinds map[string]Kind, carry []kept, events []string, unknown []uint64, afterStop bool) (data []byte, last uint64, head string, err error) {
+	args, err := json.Marshal(opening{Standing: kinds, Carried: len(carry), Events: events, Unknown: unknown, AfterStop: afterStop})
 	if err != nil {
 		return nil, 0, "", fmt.Errorf("encode the segment's first line: %w", err)
 	}

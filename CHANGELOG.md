@@ -6,6 +6,16 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- **The audit log is kept in files of 16 MiB** (ADR 0054). It had one
+  file that grew for ever, and every start and every view of the page read
+  all of it. A file that has grown is closed and the log goes on in the
+  next; what is still in force, such as the rules, a halt and ended
+  approvals, is carried over. `ha-airlock audit verify` takes the data
+  folder and checks all of them. A version before this one does not start
+  on a log with a closed file, and says that a newer one wrote it.
+
 ### Fixed
 
 - **An audit log moved aside or removed no longer goes unnoticed** (ADR

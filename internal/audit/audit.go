@@ -385,9 +385,6 @@ func Open(path string, options ...Option) (*Log, error) {
 // whose last segment is closed goes on in a new one: the server stopped
 // between the closing line and the next file.
 func (l *Log) load() error {
-	if err := datafile.Sweep(filepath.Join(filepath.Dir(l.path), SegmentsDir, "-"), segmentTemp); err != nil {
-		return fmt.Errorf("sweep the audit log's segments: %w", err)
-	}
 	later, err := LaterSegments(l.path)
 	if err != nil {
 		return err
@@ -406,10 +403,15 @@ func (l *Log) load() error {
 		}
 		l.closed = append(l.closed, later[:len(later)-1]...)
 		l.active = later[len(later)-1]
-		if reader, err = openSegment(l.active.Path); err != nil {
+		if reader, err = l.openSegment(l.active.Path); err != nil {
 			return err
 		}
 		l.file = reader
+	}
+	// Only behind the locks: another process that still writes the log would
+	// lose the segment it is about to put in place.
+	if err := datafile.Sweep(filepath.Join(filepath.Dir(l.path), SegmentsDir, "-"), segmentTemp); err != nil {
+		return fmt.Errorf("sweep the audit log's segments: %w", err)
 	}
 	summary, err := walk(reader, func(v visited) error {
 		if v.opening != nil {
@@ -455,12 +457,18 @@ func (l *Log) inSegment(err error) error {
 	return fmt.Errorf("segment %s: %w", filepath.Base(l.active.Path), err)
 }
 
-// openSegment opens a later segment for appending. It is there: only a
-// rotation creates one, whole.
-func openSegment(path string) (*os.File, error) {
+// openSegment opens a later segment for appending, and locks it: the lock
+// on the first segment's file is of no use against a process that finds
+// another file under that name. It is there: only a rotation creates one,
+// whole.
+func (l *Log) openSegment(path string) (*os.File, error) {
 	file, err := os.OpenFile(path, os.O_APPEND|os.O_RDWR, 0o600) //nolint:gosec // a file of the operator's log
 	if err != nil {
 		return nil, fmt.Errorf("open the audit log's segment: %w", err)
+	}
+	if err := l.lock(file); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("lock the audit log's segment %s: %w", path, err)
 	}
 	return file, nil
 }
@@ -468,7 +476,10 @@ func openSegment(path string) (*os.File, error) {
 // anchored checks that the active segment is the one its name says, and
 // that it goes on from the segment before where that one names it as the
 // next. A segment before that cannot be read, or that names another, is
-// Check's finding: no line is appended to it.
+// Check's finding: no line is appended to it. A first segment that reads
+// well and is not closed is refused: a rotation closes it before there is
+// a later one, so it is the file of another log, which a release that
+// knows one file only began, and what is in force stands there.
 func (l *Log) anchored(summary *Summary) error {
 	if summary.Records == 0 && l.active.First == 1 {
 		return nil
@@ -478,6 +489,12 @@ func (l *Log) anchored(summary *Summary) error {
 	}
 	if len(l.closed) == 0 {
 		return nil
+	}
+	if l.closed[0].Path == l.path {
+		if first, err := readEnds(l.path); err == nil && !first.closed {
+			return fmt.Errorf("%w: %s goes on by itself at record %d and is not the start of this segment: two logs lie side by side; move the older one aside, which is the folder %s if an earlier version ran since",
+				ErrBroken, filepath.Base(l.path), first.last.Seq, SegmentsDir)
+		}
 	}
 	before, err := readEnds(l.closed[len(l.closed)-1].Path)
 	if err != nil {
@@ -490,7 +507,9 @@ func (l *Log) anchored(summary *Summary) error {
 }
 
 // foldEarlier reads, from the closed segments, the standing events the
-// active one was opened without: a later version may declare one more. It
+// active one was opened without: a later version may declare one more. One
+// that no segment before holds, by the active one's first line, is known
+// without them. It
 // fails where a segment that may hold such a record is gone: what the
 // event stands for is then not known, and the start would guess it.
 func (l *Log) foldEarlier() error {
@@ -521,7 +540,7 @@ func (l *Log) foldEarlier() error {
 		next, head = summary.Last+1, summary.Head
 	}
 	if next != l.active.First {
-		s.open(&opening{}, false)
+		s.forget()
 	}
 	if missing := s.unsure(); len(missing) > 0 {
 		return fmt.Errorf("%w: what the audit log holds of %s is not known: a segment before the active one is gone, and the active one does not carry it",
@@ -701,23 +720,24 @@ func (l *Log) rotate(ctx context.Context, at time.Time) error {
 // appends to it from now on. The file appears whole, with every record it
 // carries over, or not at all.
 func (l *Log) openNext(at time.Time, afterStop bool) error {
-	data, last, head, err := nextSegment(l.seq+1, l.head, at, l.standing.kinds, l.standing.carry(l.standing.kinds), l.pairs.unknown, afterStop)
+	data, last, head, err := nextSegment(l.seq+1, l.head, at, l.standing.kinds, l.standing.carry(l.standing.kinds), l.standing.events(), l.pairs.unknown, afterStop)
 	if err != nil {
 		return err
 	}
 	dir := filepath.Join(filepath.Dir(l.path), SegmentsDir)
-	if err := os.Mkdir(dir, 0o700); err == nil {
-		if err := datafile.SyncDir(filepath.Dir(l.path)); err != nil {
-			return fmt.Errorf("sync the audit log's directory: %w", err)
-		}
-	} else if !errors.Is(err, os.ErrExist) {
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
 		return fmt.Errorf("make the segments' directory: %w", err)
+	}
+	// Also where it was there: the run that made it may have ended before
+	// this.
+	if err := datafile.SyncDir(filepath.Dir(l.path)); err != nil {
+		return fmt.Errorf("sync the audit log's directory: %w", err)
 	}
 	next := Segment{First: l.seq + 1, Path: filepath.Join(dir, segmentName(l.seq+1))}
 	if err := datafile.Write(next.Path, segmentTemp, data); err != nil {
 		return fmt.Errorf("write the next segment: %w", err)
 	}
-	file, err := openSegment(next.Path)
+	file, err := l.openSegment(next.Path)
 	if err != nil {
 		return err
 	}
@@ -884,9 +904,15 @@ func walk(r io.Reader, visit func(visited) error) (Summary, error) {
 // same as one naming a record that was never an intent.
 type pairing struct {
 	open map[uint64]Record
-	// unknown are the intents closed as outcome_unknown, in log order.
+	// unknown are the last maxUnknown intents closed as outcome_unknown, in
+	// log order.
 	unknown []uint64
 }
+
+// maxUnknown bounds the writes of unknown outcome the log remembers over
+// its segments: each segment's first line names them, and a line has a
+// limit.
+const maxUnknown = 10_000
 
 // check reports whether the entry, as the record numbered seq, keeps the
 // pairing. It changes nothing.
@@ -920,6 +946,7 @@ func (p *pairing) take(r Record) {
 		delete(p.open, r.Intent)
 		if r.Event == EventOutcomeUnknown {
 			p.unknown = append(p.unknown, r.Intent)
+			p.unknown = p.unknown[max(0, len(p.unknown)-maxUnknown):]
 		}
 	}
 }

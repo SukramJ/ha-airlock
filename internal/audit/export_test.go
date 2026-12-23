@@ -71,3 +71,17 @@ func WithLock(lock func(*os.File) error) Option {
 func WithClock(now func() time.Time) Option {
 	return func(l *Log) { l.now = now }
 }
+
+// MaxUnknown is maxUnknown.
+const MaxUnknown = maxUnknown
+
+// UnknownAfter returns what is remembered after n writes, the records 1,
+// 3, 5 and on, were each closed as unknown.
+func UnknownAfter(n uint64) []uint64 {
+	p := pairing{open: map[uint64]Record{}}
+	for i := range n {
+		p.take(Record{Seq: 2*i + 1, Entry: Entry{Phase: PhaseIntent}})
+		p.take(Record{Seq: 2*i + 2, Entry: Entry{Event: EventOutcomeUnknown, Intent: 2*i + 1}})
+	}
+	return p.unknown
+}
