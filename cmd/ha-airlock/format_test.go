@@ -17,7 +17,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/audit"
 )
 
-// appendNewerLine appends to the log at path a line of format 2 whose
+// appendNewerLine appends to the log at path a line of format 3 whose
 // chain and hash hold: a line a newer ha-airlock wrote.
 func appendNewerLine(t *testing.T, path string) {
 	t.Helper()
@@ -25,7 +25,7 @@ func appendNewerLine(t *testing.T, path string) {
 	if err != nil {
 		t.Fatalf("verify before: %v", err)
 	}
-	entry := `{"v":2,"seq":` + strconv.FormatUint(summary.Records+1, 10) + `,"prev":"` + summary.Head +
+	entry := `{"v":3,"seq":` + strconv.FormatUint(summary.Records+1, 10) + `,"prev":"` + summary.Head +
 		`","time":"2026-12-19T18:00:09Z","event":"tool_call"}`
 	sum := sha256.Sum256([]byte(entry))
 	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // test file below t.TempDir
@@ -61,7 +61,7 @@ func TestAuditVerifyCommandTellsANewerLogFromABrokenOne(t *testing.T) {
 
 // The server as main builds it does not start on a log a newer ha-airlock
 // wrote, says so, and leaves the log as it found it: appending would put
-// lines of format 1 after a line of format 2 (ADR 0037).
+// older lines after a line of format 3 (ADR 0037).
 func TestServedServerDoesNotStartOnANewerLog(t *testing.T) {
 	t.Parallel()
 	var code int

@@ -421,15 +421,22 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 	if err != nil {
 		return Restored{}, fmt.Errorf("read the audit log: %w", err)
 	}
+	later, err := audit.LaterSegments(filepath.Join(dataDir, LogName))
+	if err != nil {
+		return Restored{}, err
+	}
+	// A log whose first segment is gone still holds what is in force: only
+	// one without any record is begun anew.
+	empty := info.Size() == 0 && len(later) == 0
 	if opened {
-		return begun(dataDir, info.Size())
+		return begun(dataDir, empty)
 	}
 	m, found, err := manifest(dataDir)
 	if err != nil {
 		return Restored{}, err
 	}
 	if !found {
-		return unmarked(dataDir, info.Size())
+		return unmarked(dataDir, empty)
 	}
 	files, err := snapshotFiles(dataDir, m)
 	if err != nil {
@@ -489,9 +496,9 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 }
 
 // unmarked tells what a directory with neither marker nor snapshot is, by
-// its audit log's size and its stores.
-func unmarked(dataDir string, logSize int64) (Restored, error) {
-	if logSize > 0 {
+// whether its audit log is empty and its stores.
+func unmarked(dataDir string, empty bool) (Restored, error) {
+	if !empty {
 		return Restored{Origin: AtRest}, nil
 	}
 	live, err := stores(dataDir)
@@ -511,8 +518,8 @@ func unmarked(dataDir string, logSize int64) (Restored, error) {
 // this finds the directory unmarked and does it again; a snapshot left
 // beside the marker goes first, because without the marker the next start
 // would hold the empty log against it.
-func begun(dataDir string, logSize int64) (Restored, error) {
-	if logSize > 0 {
+func begun(dataDir string, empty bool) (Restored, error) {
+	if !empty {
 		return Restored{}, nil
 	}
 	live, err := stores(dataDir)

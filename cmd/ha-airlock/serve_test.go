@@ -503,14 +503,22 @@ func (r *running) dismissals() int {
 func (r *running) auditText(t *testing.T) string {
 	t.Helper()
 	path := filepath.Join(r.dataDir, "audit.jsonl")
-	if _, err := audit.VerifyFile(path); err != nil {
+	if _, err := audit.VerifyLog(context.Background(), path); err != nil {
 		t.Fatalf("audit log does not verify: %v", err)
 	}
-	data, err := os.ReadFile(path) //nolint:gosec // test file below t.TempDir
+	later, err := audit.LaterSegments(path)
 	if err != nil {
 		t.Fatal(err)
 	}
-	return string(data)
+	var text strings.Builder
+	for _, seg := range append([]audit.Segment{{First: 1, Path: path}}, later...) {
+		data, err := os.ReadFile(seg.Path) //nolint:gosec // test file below t.TempDir
+		if err != nil {
+			t.Fatal(err)
+		}
+		text.Write(data)
+	}
+	return text.String()
 }
 
 // The server as main builds it: a client that an administrator approved for

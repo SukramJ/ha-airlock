@@ -19,7 +19,7 @@ func open(t *testing.T) (sw *halt.Switch, path, auditPath string, log *audit.Log
 	t.Helper()
 	dir := t.TempDir()
 	auditPath = filepath.Join(dir, "audit.jsonl")
-	log, err := audit.Open(auditPath)
+	log, err := audit.Open(auditPath, audit.WithStanding(map[string]audit.Kind{halt.Event: audit.KeepLast}))
 	if err != nil {
 		t.Fatalf("open audit log: %v", err)
 	}

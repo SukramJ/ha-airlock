@@ -34,7 +34,7 @@ func newPlace(t *testing.T) *place {
 
 func openAudit(t *testing.T, dir string) *audit.Log {
 	t.Helper()
-	log, err := audit.Open(filepath.Join(dir, "audit.jsonl"))
+	log, err := audit.Open(filepath.Join(dir, "audit.jsonl"), audit.WithStanding(map[string]audit.Kind{rulestore.Event: audit.KeepLast}))
 	if err != nil {
 		t.Fatalf("open audit log: %v", err)
 	}

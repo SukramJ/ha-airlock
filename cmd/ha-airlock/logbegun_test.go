@@ -125,7 +125,7 @@ func TestASettlingOfALogBegunAnewCutShortRunsAgain(t *testing.T) {
 					panic(p)
 				}
 			}()
-			_, _ = openAuditBetween(context.Background(), dir, slog.New(slog.DiscardHandler), func() {
+			_, _ = openAuditBetween(context.Background(), environment{dataDir: dir}, slog.New(slog.DiscardHandler), func() {
 				at++
 				if at == step {
 					panic(cut{})
@@ -153,7 +153,7 @@ func TestASettlingOfALogBegunAnewCutShortRunsAgain(t *testing.T) {
 // record number of the old log in the journal.
 func settledAsLogBegun(t *testing.T, name, dir string) {
 	t.Helper()
-	log, err := openAudit(context.Background(), dir, slog.New(slog.DiscardHandler))
+	log, err := openAudit(context.Background(), environment{dataDir: dir}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatalf("%s: the start: %v", name, err)
 	}
@@ -236,7 +236,7 @@ func TestARestoreAfterALogBegunAnewWasSettledIsAnOrdinaryOne(t *testing.T) {
 	first.stop()
 	logAside(t, first.dataDir)
 	settledAsLogBegun(t, "begun anew", first.dataDir)
-	log, err := openAudit(context.Background(), first.dataDir, slog.New(slog.DiscardHandler))
+	log, err := openAudit(context.Background(), environment{dataDir: first.dataDir}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -247,7 +247,7 @@ func TestARestoreAfterALogBegunAnewWasSettledIsAnOrdinaryOne(t *testing.T) {
 	if err := os.Remove(filepath.Join(first.dataDir, snapshot.Marker)); err != nil {
 		t.Fatal(err)
 	}
-	log, err = openAudit(context.Background(), first.dataDir, slog.New(slog.DiscardHandler))
+	log, err = openAudit(context.Background(), environment{dataDir: first.dataDir}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}

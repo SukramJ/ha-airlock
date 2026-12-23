@@ -167,12 +167,12 @@ func appendLine(t *testing.T, path, raw string) {
 		t.Fatalf("verify before: %v", err)
 	}
 	entry := strings.NewReplacer("SEQ", jsonNumber(summary.Records+1), "PREV", summary.Head).Replace(raw)
-	sum := sha256.Sum256([]byte(entry))
+	hash := sha256.Sum256([]byte(entry))
 	file, err := os.OpenFile(path, os.O_APPEND|os.O_WRONLY, 0o600) //nolint:gosec // test file below t.TempDir
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
-	if _, err := file.WriteString(`{"hash":"` + hex.EncodeToString(sum[:]) + `","entry":` + entry + "}\n"); err != nil {
+	if _, err := file.WriteString(`{"hash":"` + hex.EncodeToString(hash[:]) + `","entry":` + entry + "}\n"); err != nil {
 		t.Fatalf("write: %v", err)
 	}
 	if err := file.Close(); err != nil {
@@ -197,8 +197,8 @@ func TestALineOfANewerFormatIsRefusedNotCalledBroken(t *testing.T) {
 		newer, broken bool
 		changed       bool
 	}{
-		{name: "newer", version: "2", newer: true},
-		{name: "newer and changed", version: "2", broken: true, changed: true},
+		{name: "newer", version: "3", newer: true},
+		{name: "newer and changed", version: "3", broken: true, changed: true},
 		{name: "format 1 with a phase it does not know", version: "1", broken: true},
 		{name: "not a version", version: "-1", broken: true},
 	} {
@@ -224,7 +224,7 @@ func TestALineOfANewerFormatIsRefusedNotCalledBroken(t *testing.T) {
 			if want := map[bool]uint64{true: 3, false: 2}[c.newer]; summary.Records != want {
 				t.Fatalf("verify checked the chain of %d records, want %d", summary.Records, want)
 			}
-			if c.newer && !strings.Contains(err.Error(), "line 3: audit log was written by a newer ha-airlock: format 2") {
+			if c.newer && !strings.Contains(err.Error(), "line 3: audit log was written by a newer ha-airlock: format 3") {
 				t.Fatalf("verify names %q", err)
 			}
 			log, err := audit.Open(path)
@@ -256,8 +256,8 @@ func TestALineOfFormatOneMayNameItsVersion(t *testing.T) {
 func replaceLine(t *testing.T, path string, n int, raw string) {
 	t.Helper()
 	lines := readLines(t, path)
-	sum := sha256.Sum256([]byte(raw))
-	lines[n-1] = `{"hash":"` + hex.EncodeToString(sum[:]) + `","entry":` + raw + `}`
+	hash := sha256.Sum256([]byte(raw))
+	lines[n-1] = `{"hash":"` + hex.EncodeToString(hash[:]) + `","entry":` + raw + `}`
 	writeLines(t, path, lines)
 }
 
@@ -268,9 +268,9 @@ func replaceLine(t *testing.T, path string, n int, raw string) {
 func TestAChangedLineThatNamesANewerFormatIsBroken(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct{ name, entry string }{
-		{"no chain at all", `{"v":2}`},
+		{"no chain at all", `{"v":3}`},
 		{"a key of another case", `{"V":7,"seq":2,"prev":"x"}`},
-		{"the wrong prev", `{"v":2,"seq":2,"prev":"` + strings.Repeat("0", 64) + `","time":"2026-12-19T18:00:09Z","event":"x"}`},
+		{"the wrong prev", `{"v":3,"seq":2,"prev":"` + strings.Repeat("0", 64) + `","time":"2026-12-19T18:00:09Z","event":"x"}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
@@ -284,7 +284,7 @@ func TestAChangedLineThatNamesANewerFormatIsBroken(t *testing.T) {
 	t.Run("a line after a newer one", func(t *testing.T) {
 		t.Parallel()
 		path := writeLog(t, 2)
-		appendLine(t, path, `{"v":2,"seq":SEQ,"prev":"PREV","time":"2026-12-19T18:00:09Z","event":"tool_call"}`)
+		appendLine(t, path, `{"v":3,"seq":SEQ,"prev":"PREV","time":"2026-12-19T18:00:09Z","event":"tool_call"}`)
 		appendLine(t, path, `{"seq":SEQ,"prev":"PREV","time":"2026-12-19T18:00:10Z","event":"tool_call"}`)
 		if summary, err := audit.VerifyFile(path); !errors.Is(err, audit.ErrNewer) || summary.Records != 4 {
 			t.Fatalf("an intact chain past a newer line: %d records, %v; want 4, newer", summary.Records, err)
@@ -304,7 +304,7 @@ func TestAChangedLineThatNamesANewerFormatIsBroken(t *testing.T) {
 func TestANewerLineInAnOpenLogIsABreak(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "audit.jsonl")
-	log, err := audit.Open(path)
+	log, err := audit.Open(path, standing("tool_call"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
@@ -312,7 +312,7 @@ func TestANewerLineInAnOpenLogIsABreak(t *testing.T) {
 	if _, err := log.Append(context.Background(), audit.Entry{Event: "tool_call"}); err != nil {
 		t.Fatalf("append: %v", err)
 	}
-	appendLine(t, path, `{"v":2,"seq":SEQ,"prev":"PREV","time":"2026-12-19T18:00:09Z","event":"tool_call"}`)
+	appendLine(t, path, `{"v":3,"seq":SEQ,"prev":"PREV","time":"2026-12-19T18:00:09Z","event":"tool_call"}`)
 
 	if _, err := log.Read(context.Background(), 0, 10, audit.Filter{}); !errors.Is(err, audit.ErrBroken) {
 		t.Errorf("read: %v, want broken", err)

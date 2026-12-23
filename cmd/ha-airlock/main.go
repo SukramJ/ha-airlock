@@ -4,7 +4,7 @@
 // Command ha-airlock is the MCP server and the composition root of the
 // module. So far it reports its version, measures as "ha-airlock probe" from
 // inside the App container which ways to Home Assistant Core are open, and
-// checks an audit log as "ha-airlock audit verify FILE", gives itself a Home
+// checks an audit log as "ha-airlock audit verify PATH", gives itself a Home
 // Assistant user as "ha-airlock provision", and as "ha-airlock serve" is the
 // server: the sidebar page for the Supervisor, and the authorization server
 // and MCP endpoint behind the owner's reverse proxy.
@@ -36,6 +36,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/probe"
 	"github.com/SukramJ/ha-airlock/internal/provision"
+	"github.com/SukramJ/ha-airlock/internal/snapshot"
 	"github.com/SukramJ/ha-airlock/internal/supervisor"
 	"github.com/SukramJ/ha-airlock/internal/watch"
 )
@@ -103,6 +104,12 @@ type environment struct {
 	// probePlaces are where "probe confinement" makes its attempts:
 	// confinement.AppPlaces in the binary main starts.
 	probePlaces confinement.Places
+	// segmentBytes is how much a segment of the audit log holds before it
+	// is closed; zero is the log's own. A test makes it small.
+	segmentBytes int64
+	// standing are the audit log's standing events; nil is standingEvents().
+	// A test takes one away to show that the start does not go on without.
+	standing map[string]audit.Kind
 	// listen opens a listener; nil is the network's own. A test wraps it
 	// to make a listener fail.
 	listen func(ctx context.Context, network, addr string) (net.Listener, error)
@@ -240,15 +247,18 @@ func runConfinementProbe(ctx context.Context, env environment, stdout io.Writer)
 	return exitOK
 }
 
-// runAudit handles "audit verify FILE": it checks the hash chain of an audit
+// runAudit handles "audit verify PATH": it checks the hash chain of an audit
 // log and prints how many records it holds and the hash of the last one,
-// and the writes whose outcome the log does not know.
+// and the writes whose outcome the log does not know. A file is one segment
+// of a log, which may be all of it; a directory is the data directory, and
+// every segment of its log is checked with how each follows the one before
+// (ADR 0054).
 func runAudit(ctx context.Context, args []string, stdout io.Writer, logger *slog.Logger) int {
 	if len(args) != 2 || args[0] != "verify" {
-		logger.ErrorContext(ctx, "usage: ha-airlock audit verify FILE")
+		logger.ErrorContext(ctx, "usage: ha-airlock audit verify PATH")
 		return exitUsage
 	}
-	summary, err := audit.VerifyFile(args[1])
+	summary, where, err := verifyAudit(ctx, args[1])
 	if errors.Is(err, audit.ErrNewer) {
 		logger.ErrorContext(ctx, "audit log's chain holds, and it holds lines of a newer format: their content is checked by the ha-airlock that wrote them",
 			slog.Uint64("records_checked", summary.Records), slog.Any("error", err))
@@ -259,7 +269,7 @@ func runAudit(ctx context.Context, args []string, stdout io.Writer, logger *slog
 		return exitFailed
 	}
 	if len(summary.Open)+len(summary.Unknown) == 0 {
-		if _, err := fmt.Fprintf(stdout, "ok: %d records, head %s\n", summary.Records, summary.Head); err != nil {
+		if _, err := fmt.Fprintf(stdout, "ok: %d records, head %s%s\n", summary.Records, summary.Head, where); err != nil {
 			return exitFailed
 		}
 		return exitOK
@@ -268,11 +278,44 @@ func runAudit(ctx context.Context, args []string, stdout io.Writer, logger *slog
 	for i := range summary.Open {
 		open = append(open, summary.Open[i].Seq)
 	}
-	if _, err := fmt.Fprintf(stdout, "chain holds: %d records, head %s; writes without a known outcome: closed as unknown %s; still open %s\n",
-		summary.Records, summary.Head, seqList(summary.Unknown), seqList(open)); err != nil {
+	if _, err := fmt.Fprintf(stdout, "chain holds: %d records, head %s; writes without a known outcome: closed as unknown %s; still open %s%s\n",
+		summary.Records, summary.Head, seqList(summary.Unknown), seqList(open), where); err != nil {
 		return exitFailed
 	}
 	return exitUnfinished
+}
+
+// verifyAudit checks the log at path, a file or the data directory, and
+// says where in the whole log what it checked stands.
+func verifyAudit(ctx context.Context, path string) (summary audit.Summary, where string, err error) {
+	info, err := os.Stat(path) //nolint:gosec // the path is the operator's own argument
+	if err != nil {
+		return audit.Summary{}, "", fmt.Errorf("open audit log: %w", err)
+	}
+	if info.IsDir() {
+		whole, err := audit.VerifyLog(ctx, filepath.Join(path, snapshot.LogName))
+		if err != nil {
+			return whole.Summary, "", err
+		}
+		if whole.Closed {
+			return whole.Summary, "", fmt.Errorf("%w: the last segment is closed, and the one that begins at record %d is not there; "+
+				"it was taken away, or the server stopped before it wrote it and does so when it starts", audit.ErrMissing, whole.Last+1)
+		}
+		if whole.Segments > 1 {
+			where = fmt.Sprintf("; %d segments", whole.Segments)
+		}
+		return whole.Summary, where, nil
+	}
+	if summary, err = audit.VerifyFile(path); err != nil {
+		return summary, "", err
+	}
+	if summary.First > 1 {
+		where += fmt.Sprintf("; a segment that begins at record %d, anchored by its own first line only", summary.First)
+	}
+	if summary.Closed {
+		where += fmt.Sprintf("; closed, the log goes on at record %d in %s", summary.Last+1, audit.SegmentFile(summary.Last+1))
+	}
+	return summary, where, nil
 }
 
 // seqList writes sequence numbers for a person: comma-separated, or "none".
@@ -303,7 +346,7 @@ func runProvision(ctx context.Context, env environment, logger *slog.Logger) int
 		logger.ErrorContext(ctx, "cannot learn where Core listens", slog.Any("error", err))
 		return exitFailed
 	}
-	auditLog, err := openAudit(ctx, env.dataDir, logger)
+	auditLog, err := openAudit(ctx, env, logger)
 	if errors.Is(err, audit.ErrInUse) {
 		logger.ErrorContext(ctx, "the audit log is in use: another ha-airlock process, as a rule the server, runs on this data directory. "+
 			"Provisioning is the server's own first step; stop the server to run it by hand.", slog.Any("error", err))
