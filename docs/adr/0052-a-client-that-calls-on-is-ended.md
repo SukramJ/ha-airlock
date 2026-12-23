@@ -21,13 +21,27 @@ written refuses every call of every client.
    the profile has calls.
 3. **A client that spends both is ended**: every approval of its client id,
    each with a `grant_revoked` record that says why. Its token is refused by
-   the transport from then on, as a stranger's is, without a record.
-4. **A gate that cannot end a client refuses every call**, as one without
+   the transport from then on, as a stranger's is, without a record. What
+   an administrator approved and the client has not collected yet ends too.
+4. **A call's own record holds at most 16 KiB of its arguments**, then their
+   size and hash (`omitted_bytes`, `sha256`), and none beyond the allowance.
+   A write's arguments stand whole on its intent, which an administrator
+   approved or a rule allowed.
+5. **A gate that cannot end a client refuses every call**, as one without
    rules does.
 
 The refusal says to wait a minute and that a client which keeps calling is
 disconnected; the last one says that an administrator has to approve it
-again.
+again. That holds for every device that uses the same client id.
+
+## Limits
+
+- The log still grows with use: per client and minute at most as many
+  records as the allowance and the refusals have together, refilled both,
+  each of a bounded size, and a second one for a write. The owner removes
+  what is old; nothing rotates it.
+- Calls whose token was checked before the client was ended are still
+  recorded, a short line each.
 
 ## Alternatives
 
@@ -41,8 +55,9 @@ again.
 
 - **Better than the comparison targets?** ha-mcp was not read for this:
   unverified.
-- **Better than before?** The log grows by at most twice the allowance per
-  minute and client.
+- **Better than before?** A client could add 4 MiB with every refusal, and
+  as many refusals as it could send. Now a refusal is short and a client that
+  goes on is ended.
 - **The right cut?** The gate counts, `internal/oauth` ends; neither knows
   the other but through one function the composition root attaches.
 

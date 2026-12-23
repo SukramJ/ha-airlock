@@ -1179,6 +1179,33 @@ func TestClientIsLimitedToItsCallsPerMinuteAndRecovers(t *testing.T) {
 	}
 }
 
+// A record keeps a refused call's arguments up to a bound, then their size
+// and hash, and none beyond the allowance: a client cannot fill the disk
+// with what it sends. The control is a call with few.
+func TestARefusedCallRecordsNoMoreThanABoundOfItsArguments(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, defaultRules())
+	f.gate.SetLimit(rules.ProfileLocal, 2)
+	now := time.Unix(1_800_000_000, 0)
+	f.gate.SetClock(func() time.Time { return now })
+	long := `{"text":"` + strings.Repeat("x", 64<<10) + `"}`
+	for _, args := range []string{`{"text":"few"}`, long, long} {
+		if _, err := f.gate.Call(context.Background(), localClient, "no_such_tool", json.RawMessage(args)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	records := f.records(t)
+	if got := fmt.Sprint(records[0]["arguments"]); got != "map[text:few]" {
+		t.Errorf("few arguments are recorded as %s", got)
+	}
+	if kept, ok := records[1]["arguments"].(map[string]any); !ok || kept["omitted_bytes"] != float64(len(long)) || len(kept) != 2 {
+		t.Errorf("long arguments are recorded as %.200v", records[1]["arguments"])
+	}
+	if records[2]["decision"] != "rate_limited" || records[2]["arguments"] != nil {
+		t.Errorf("beyond the allowance: %.200v", records[2])
+	}
+}
+
 // Refused calls count too, so a client cannot fill the audit log faster
 // than its limit allows.
 func TestRefusedCallsCountAgainstTheLimit(t *testing.T) {

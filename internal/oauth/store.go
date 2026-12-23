@@ -525,11 +525,17 @@ func (s *Store) Revoke(ctx context.Context, grantID, revokedBy string) error {
 	return s.revokeLocked(ctx, grantID, "revoked by "+revokedBy)
 }
 
-// RevokeClient ends every grant of the client, whatever its profile. A
-// client without one is no error: another call ended it first.
+// RevokeClient ends every grant of the client, whatever its profile, and
+// what an administrator already approved but it has not collected: a code,
+// or a request that would become one. A client without any is no error:
+// another call ended it first.
 func (s *Store) RevokeClient(ctx context.Context, clientID, reason string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	maps.DeleteFunc(s.codes, func(_ string, c *code) bool { return c.request.ClientID == clientID })
+	maps.DeleteFunc(s.pending, func(_ string, p *Pending) bool {
+		return p.Request.ClientID == clientID && p.Status == StatusApproved
+	})
 	var errs []error
 	for _, id := range slices.Sorted(maps.Keys(s.grants)) {
 		if s.grants[id].ClientID == clientID {

@@ -317,6 +317,7 @@ const overrunReason = "ended: it kept calling after its allowance was spent"
 
 // overran ends a client that kept calling, every approval it has.
 func (g *Gate) overran(ctx context.Context, client string, entry *audit.Entry) *Outcome {
+	entry.Arguments = nil
 	entry.Decision, entry.Result = "rate_limited", "refused; the client is ended"
 	if g.end == nil {
 		entry.Result = "refused"
@@ -334,10 +335,11 @@ func (g *Gate) overran(ctx context.Context, client string, entry *audit.Entry) *
 func (g *Gate) admit(ctx context.Context, principal *Principal, entry *audit.Entry) *Outcome {
 	// Every call counts against the allowance, refused ones and those of a
 	// halted gate too, and each is on record. A client that calls on is
-	// ended, so that it cannot fill the disk with refusals (ADR 0052).
+	// ended: its refusals would go on filling the disk (ADR 0052).
 	switch g.take(principal) {
 	case left:
 	case spent:
+		entry.Arguments = nil
 		entry.Decision, entry.Result = "rate_limited", "refused"
 		return &Outcome{Message: "too many calls; wait a minute before the next one. A client that keeps calling is disconnected"}
 	default:
@@ -363,6 +365,7 @@ func (g *Gate) Call(ctx context.Context, principal *Principal, toolName string, 
 
 	entry.DurationMS = g.now().Sub(start).Milliseconds()
 	entry.Result = bounded(entry.Result)
+	entry.Arguments = shortened(entry.Arguments)
 	// The record is written even when the caller has gone away: what was
 	// done must be on record regardless of who is still listening. For a
 	// write it is the outcome of the intent announced before it.
@@ -403,6 +406,32 @@ func (g *Gate) announce(ctx context.Context, entry *audit.Entry) error {
 // larger than a line of the log: an outcome that could not be appended
 // would leave its intent open.
 const maxResult = 64 << 10
+
+// maxArguments bounds the arguments on a call's own record. A write's
+// stand whole on its intent, and an administrator approved them; what is
+// left are reads, which need less, and refusals, with which a client could
+// otherwise fill the disk within its allowance (ADR 0052).
+const maxArguments = 16 << 10
+
+// omitted stands for arguments past maxArguments: their size and their
+// SHA-256, after what is secret in them was taken out.
+type omitted struct {
+	Bytes  int    `json:"omitted_bytes"`
+	SHA256 string `json:"sha256"`
+}
+
+// shortened replaces arguments past maxArguments by omitted.
+func shortened(args json.RawMessage) json.RawMessage {
+	if len(args) <= maxArguments {
+		return args
+	}
+	sum := sha256.Sum256(args)
+	short, err := json.Marshal(omitted{Bytes: len(args), SHA256: hex.EncodeToString(sum[:])})
+	if err != nil {
+		return nil
+	}
+	return short
+}
 
 // bounded cuts a result to maxResult bytes, at a character, and says so.
 func bounded(result string) string {
