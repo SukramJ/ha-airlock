@@ -38,6 +38,13 @@ All notable changes to ha-airlock are recorded here. The format follows
   seconds of Home Assistant refusing a connection, counted from the
   refusal, not from the connection that followed it, however late.
 
+- A revoked application stays revoked where the list of approvals could
+  not be written, or is an older one: the start reads the revocations from
+  the audit log, whose record now names the approval that ended. The page
+  says so where a revocation could not be recorded.
+- A start that was killed after it set an unreadable record of entity ids
+  aside no longer begins the next as if nothing had been lost.
+
 ### Changed
 
 - **The logbook is cut as the history is** (ADR 0049): an entry from

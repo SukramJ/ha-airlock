@@ -216,6 +216,9 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if errors.Is(err, ErrInvalidGrant) {
+		if err != ErrInvalidGrant { //nolint:errorlint // the bare refusal is not logged, one that carries more is
+			s.logger.ErrorContext(r.Context(), "a grant ended by its client is not recorded or not stored", slog.Any("error", err))
+		}
 		tokenError(w, "invalid_grant")
 		return
 	}

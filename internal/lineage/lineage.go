@@ -144,10 +144,14 @@ type Lineage struct {
 	dirty bool
 }
 
+// unreadable ends the name of a record set aside.
+const unreadable = ".unreadable"
+
 // Open reads the record at path. A missing file begins an empty record at
 // now. A file that cannot be read is moved aside, kept for a reader, and
 // a new record is begun whose Lost is now: what it held is not taken for
-// nothing removed. reason says why a record was begun, empty when one was
+// nothing removed. So is one begun where only the file set aside is there:
+// the start that moved it did not get to write the next. reason says why a record was begun, empty when one was
 // read.
 func Open(path string, now time.Time) (l *Lineage, reason string, err error) {
 	if path == "" {
@@ -178,9 +182,16 @@ func Open(path string, now time.Time) (l *Lineage, reason string, err error) {
 	case err == nil:
 		reason = "no record was kept"
 		l.f = file{Version: fileVersion, Since: now.UTC(), Entries: map[string]Entry{}}
+		switch _, serr := os.Lstat(path + unreadable); {
+		case serr == nil:
+			reason = "the record could not be read at an earlier start, which wrote no other"
+			l.f.Lost = now.UTC()
+		case !errors.Is(serr, os.ErrNotExist):
+			return nil, "", fmt.Errorf("lineage: look for a record set aside: %w", serr)
+		}
 	default:
 		reason = "the record could not be read: " + err.Error()
-		if rerr := os.Rename(path, path+".unreadable"); rerr != nil {
+		if rerr := os.Rename(path, path+unreadable); rerr != nil {
 			return nil, "", fmt.Errorf("lineage: set the unreadable record aside: %w", rerr)
 		}
 		l.f = file{Version: fileVersion, Since: now.UTC(), Lost: now.UTC(), Entries: map[string]Entry{}}

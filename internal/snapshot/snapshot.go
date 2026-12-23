@@ -195,16 +195,46 @@ func held(e os.DirEntry) bool {
 // that prefix. A line in flight, written in part, is left out: the
 // instant is before its append.
 func boundary(dataDir string) (Boundary, error) {
-	data, err := os.ReadFile(filepath.Join(dataDir, LogName)) //nolint:gosec // the data directory's own log
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	log, err := os.Open(filepath.Join(dataDir, LogName)) //nolint:gosec // the data directory's own log
+	if errors.Is(err, os.ErrNotExist) {
+		summary, err := audit.Verify(strings.NewReader(""))
+		return Boundary{Records: summary.Records, Head: summary.Head}, err
+	}
+	if err != nil {
 		return Boundary{}, fmt.Errorf("read the audit log: %w", err)
 	}
-	prefix := data[:bytes.LastIndexByte(data, '\n')+1]
-	summary, err := audit.Verify(bytes.NewReader(prefix))
+	defer func() { _ = log.Close() }()
+	info, err := log.Stat()
+	if err != nil {
+		return Boundary{}, fmt.Errorf("read the audit log: %w", err)
+	}
+	end, err := wholeLines(log, info.Size())
+	if err != nil {
+		return Boundary{}, fmt.Errorf("read the audit log: %w", err)
+	}
+	summary, err := audit.Verify(io.NewSectionReader(log, 0, end))
 	if err != nil {
 		return Boundary{}, fmt.Errorf("verify the audit log: %w", err)
 	}
-	return Boundary{Bytes: int64(len(prefix)), Records: summary.Records, Head: summary.Head}, nil
+	return Boundary{Bytes: end, Records: summary.Records, Head: summary.Head}, nil
+}
+
+// wholeLines is the offset behind the last newline in the first size bytes
+// of r, zero without one. The log grows for good, so it is read from its
+// end in pieces and never held whole.
+func wholeLines(r io.ReaderAt, size int64) (int64, error) {
+	piece := make([]byte, 64<<10)
+	for size > 0 {
+		n := min(size, int64(len(piece)))
+		if _, err := r.ReadAt(piece[:n], size-n); err != nil && !errors.Is(err, io.EOF) {
+			return 0, fmt.Errorf("find its last whole line: %w", err)
+		}
+		if i := bytes.LastIndexByte(piece[:n], '\n'); i >= 0 {
+			return size - n + int64(i) + 1, nil
+		}
+		size -= n
+	}
+	return 0, nil
 }
 
 // Take writes the snapshot of the data directory at one instant: the
@@ -372,17 +402,20 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 	if err != nil {
 		return Restored{}, err
 	}
-	content, err := io.ReadAll(log)
+	info, err := log.Stat()
 	if err != nil {
 		return Restored{}, fmt.Errorf("read the audit log: %w", err)
 	}
-	if err := holds(content, m.Log); err != nil {
+	if err := holds(log, info.Size(), m.Log); err != nil {
 		return Restored{}, err
+	}
+	tail, err := io.ReadAll(io.NewSectionReader(log, m.Log.Bytes, info.Size()-m.Log.Bytes))
+	if err != nil {
+		return Restored{}, fmt.Errorf("read the audit log past the snapshot: %w", err)
 	}
 	r := Restored{Adopted: true, Log: m.Log}
 	aside := asidePrefix + strconv.FormatUint(m.Log.Records, 10)
 	asideDir := filepath.Join(dataDir, aside)
-	tail := content[m.Log.Bytes:]
 	live, err := stores(dataDir)
 	if err != nil {
 		return Restored{}, err
@@ -488,11 +521,11 @@ func snapshotFiles(dataDir string, m Manifest) (map[string][]byte, error) {
 // holds checks that the audit log's content begins with the boundary: as
 // long, its lines up to there verify, as many as the manifest says, the
 // last with the manifest's hash.
-func holds(content []byte, b Boundary) error {
-	if b.Bytes < 0 || int64(len(content)) < b.Bytes {
-		return fmt.Errorf("%w: the audit log holds %d bytes, the snapshot's boundary is at %d", ErrMismatch, len(content), b.Bytes)
+func holds(log io.ReaderAt, size int64, b Boundary) error {
+	if b.Bytes < 0 || size < b.Bytes {
+		return fmt.Errorf("%w: the audit log holds %d bytes, the snapshot's boundary is at %d", ErrMismatch, size, b.Bytes)
 	}
-	summary, err := audit.Verify(bytes.NewReader(content[:b.Bytes]))
+	summary, err := audit.Verify(io.NewSectionReader(log, 0, b.Bytes))
 	if err != nil {
 		return fmt.Errorf("%w: the audit log up to the boundary: %w", ErrMismatch, err)
 	}

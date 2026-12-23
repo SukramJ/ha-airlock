@@ -89,6 +89,9 @@ func Open(path string) (m *Modes, reason string, err error) {
 		return m, "", nil
 	case err == nil:
 		reason = "no record was kept"
+		if _, serr := os.Lstat(path + ".unreadable"); serr == nil {
+			reason = "the record could not be read at an earlier start, which wrote no other"
+		}
 	default:
 		reason = "the record could not be read: " + err.Error()
 		if rerr := os.Rename(path, path+".unreadable"); rerr != nil {

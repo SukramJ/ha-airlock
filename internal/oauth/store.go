@@ -66,6 +66,21 @@ type Appender interface {
 	Append(ctx context.Context, entry audit.Entry) (audit.Receipt, error)
 }
 
+// Log is the audit log as Open uses it.
+type Log interface {
+	Appender
+	Each(ctx context.Context, event string, visit func(audit.Record)) error
+}
+
+// eventRevoked is the event of a grant that ended.
+const eventRevoked = "grant_revoked"
+
+// revoked are the arguments of a grant_revoked record: which grant ended.
+// A record written before it named one ends nothing at Open.
+type revoked struct {
+	Grant string `json:"grant"`
+}
+
 // Request is an authorization request as validated by the endpoint.
 type Request struct {
 	ClientID    string
@@ -168,7 +183,11 @@ const grantsTemp = ".grants-*"
 // not exist. Parked requests, codes and access tokens are not stored: they
 // are short-lived, and a client whose access token is gone uses its refresh
 // token.
-func Open(path string, log Appender) (*Store, error) {
+//
+// A grant the audit log says was revoked is not loaded, whatever the file
+// holds: the write that took it out may have failed, or the file may be an
+// older one. The log is the record, as it is for the kill switch.
+func Open(ctx context.Context, path string, log Log) (*Store, error) {
 	s := &Store{
 		path: path, audit: log, now: time.Now,
 		grants: map[string]*Grant{}, pending: map[string]*Pending{},
@@ -194,7 +213,39 @@ func Open(path string, log Appender) (*Store, error) {
 	for _, g := range grants {
 		s.grants[g.ID] = g
 	}
+	if err := s.dropRevoked(ctx, log); err != nil {
+		return nil, err
+	}
 	return s, nil
+}
+
+// dropRevoked takes out the loaded grants a record says were revoked, and
+// stores what is left. A file that cannot be brought to the record fails
+// the start, as the kill switch's flag does.
+func (s *Store) dropRevoked(ctx context.Context, log Log) error {
+	if len(s.grants) == 0 {
+		return nil
+	}
+	loaded := len(s.grants)
+	var unreadable error
+	err := log.Each(ctx, eventRevoked, func(r audit.Record) {
+		if len(r.Arguments) == 0 {
+			return
+		}
+		var ended revoked
+		if err := json.Unmarshal(r.Arguments, &ended); err != nil {
+			unreadable = fmt.Errorf("record %d: %w", r.Seq, err)
+			return
+		}
+		delete(s.grants, ended.Grant)
+	})
+	if err := errors.Join(err, unreadable); err != nil {
+		return fmt.Errorf("oauth: read the revoked grants: %w", err)
+	}
+	if len(s.grants) == loaded {
+		return nil
+	}
+	return s.saveLocked()
 }
 
 // Park stores a validated authorization request until an administrator
@@ -321,7 +372,9 @@ func (s *Store) Exchange(ctx context.Context, authorizationCode, clientID, redir
 		// A code presented twice was intercepted or replayed: what it
 		// produced is withdrawn.
 		if c.grantedID != "" {
-			s.revokeLocked(ctx, c.grantedID, "authorization code presented twice")
+			if err := s.revokeLocked(ctx, c.grantedID, "authorization code presented twice"); err != nil {
+				return Tokens{}, fmt.Errorf("%w: %w", ErrInvalidGrant, err)
+			}
 		}
 		return Tokens{}, ErrInvalidGrant
 	}
@@ -365,7 +418,9 @@ func (s *Store) Refresh(ctx context.Context, refreshToken, clientID string) (Tok
 	h := hash(refreshToken)
 	for _, g := range s.grants {
 		if g.PreviousHash != "" && g.PreviousHash == h {
-			s.revokeLocked(ctx, g.ID, "replaced refresh token presented again")
+			if err := s.revokeLocked(ctx, g.ID, "replaced refresh token presented again"); err != nil {
+				return Tokens{}, fmt.Errorf("%w: %w", ErrInvalidGrant, err)
+			}
 			return Tokens{}, ErrInvalidGrant
 		}
 		if g.RefreshHash != h {
@@ -420,22 +475,27 @@ func (s *Store) Grants() []Grant {
 	return out
 }
 
-// Revoke ends a grant: its access and refresh tokens stop working at once.
+// Revoke ends a grant: its access and refresh tokens stop working at once,
+// also where an error says that this was not recorded or not stored.
 func (s *Store) Revoke(ctx context.Context, grantID, revokedBy string) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if _, ok := s.grants[grantID]; !ok {
 		return ErrUnknownGrant
 	}
-	s.revokeLocked(ctx, grantID, "revoked by "+revokedBy)
-	return s.saveLocked()
+	return s.revokeLocked(ctx, grantID, "revoked by "+revokedBy)
 }
 
-// revokeLocked removes a grant and everything issued under it.
-func (s *Store) revokeLocked(ctx context.Context, grantID, reason string) {
+// revokeLocked removes a grant and everything issued under it. The record
+// names the grant: it stands against a file that still holds it (Open).
+func (s *Store) revokeLocked(ctx context.Context, grantID, reason string) error {
 	g, ok := s.grants[grantID]
 	if !ok {
-		return
+		return nil
+	}
+	args, err := json.Marshal(revoked{grantID})
+	if err != nil {
+		return fmt.Errorf("oauth: encode the revocation: %w", err)
 	}
 	delete(s.grants, grantID)
 	for h, a := range s.access {
@@ -445,10 +505,13 @@ func (s *Store) revokeLocked(ctx context.Context, grantID, reason string) {
 	}
 	// The grant is gone whether or not this can be written; a failure to
 	// record must not keep a compromised grant alive.
-	_, _ = s.audit.Append(context.WithoutCancel(ctx), audit.Entry{
-		Event: "grant_revoked", Client: g.ClientID, Result: reason,
+	_, err = s.audit.Append(context.WithoutCancel(ctx), audit.Entry{
+		Event: eventRevoked, Client: g.ClientID, Result: reason, Arguments: args,
 	})
-	_ = s.saveLocked()
+	if err != nil {
+		err = fmt.Errorf("oauth: record the revocation: %w", err)
+	}
+	return errors.Join(err, s.saveLocked())
 }
 
 // issueLocked gives a grant a new access token and a new refresh token.

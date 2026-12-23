@@ -348,7 +348,7 @@ type state struct {
 func openState(ctx context.Context, env environment, auditLog *audit.Log, logger *slog.Logger) (state, error) {
 	var st state
 	var err error
-	if st.grants, err = oauth.Open(filepath.Join(env.dataDir, "grants.json"), auditLog); err != nil {
+	if st.grants, err = oauth.Open(ctx, filepath.Join(env.dataDir, "grants.json"), auditLog); err != nil {
 		return state{}, err
 	}
 	if st.halt, err = halt.Open(ctx, filepath.Join(env.dataDir, "halted"), auditLog); err != nil {
