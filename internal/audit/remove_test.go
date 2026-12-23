@@ -316,7 +316,7 @@ func TestARemovalCarriesWhatOnlyTheOldSegmentsHeld(t *testing.T) {
 }
 
 // A backup that begins between the question and the record may state the
-// log without the record: the files stay until the next start.
+// log without the record: the files stay until a start it has ended before.
 func TestARemovalABackupOvertakesLeavesTheFiles(t *testing.T) {
 	t.Parallel()
 	log, path := sevenSegments(t)
@@ -336,9 +336,55 @@ func TestARemovalABackupOvertakesLeavesTheFiles(t *testing.T) {
 		t.Errorf("%d later segments, want %d, and the first as it was", after, before)
 	}
 	closeLog(t, log)
-	openTiny(t, path)
+	log = openTiny(t, path, audit.WithFree(func() error { return errors.New("a backup") }))
+	if after := len(segmentFiles(t, path)); after < before || indexOf(readLines(t, path), audit.EventSegmentClosed) == 0 {
+		t.Errorf("a start beside the backup: %d later segments, want %d, and the first as it was", after, before)
+	}
+	put(t, log, act(1))
+	if whole, err := verifyLog(path); err != nil {
+		t.Errorf("after a start beside the backup: %+v, %v", whole, err)
+	}
+	closeLog(t, log)
+	openTiny(t, path, audit.WithFree(free))
 	if whole, err := verifyLog(path); err != nil || whole.First != through+1 {
 		t.Errorf("after a start: first %d, %v", whole.First, err)
+	}
+}
+
+// While a removal is put off, a shorter one is refused, because a start ends
+// the last on record only; a longer one goes on from it, and names what was
+// gone before the first once.
+func TestARemovalBehindOnePutOff(t *testing.T) {
+	t.Parallel()
+	log, path := sevenSegments(t)
+	closed := ends(t, log)
+	closeLog(t, log)
+	if err := os.Remove(segmentFiles(t, path)[0]); err != nil {
+		t.Fatal(err)
+	}
+	log = openTiny(t, path)
+	asked := 0
+	if err := log.Remove(context.Background(), closed[3], "owner", func() error {
+		asked++
+		if asked == 1 {
+			return nil
+		}
+		return errors.New("a backup")
+	}); err == nil {
+		t.Fatal("the removal was not put off")
+	}
+	last := log.LastSeq()
+	if err := log.Remove(context.Background(), closed[2], "owner", free); !errors.Is(err, audit.ErrRemovalPending) {
+		t.Errorf("a shorter removal: %v, want refused", err)
+	}
+	if log.LastSeq() != last {
+		t.Error("the refused removal is on record")
+	}
+	remove(t, log, closed[4])
+	want := audit.Gap{First: closed[0] + 1, Last: closed[1]}
+	whole, err := verifyLog(path)
+	if err != nil || whole.First != closed[4]+1 || whole.Removed == nil || len(whole.Removed.Missing) != 1 || whole.Removed.Missing[0] != want {
+		t.Errorf("after the longer removal: first %d, %+v, %v; want %+v missing once", whole.First, whole.Removed, err, want)
 	}
 }
 

@@ -7,6 +7,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"log/slog"
 	"maps"
 	"net/http"
 	"os"
@@ -411,5 +412,89 @@ func TestServedRemovalIsOnRecordAndChangesNothingInForce(t *testing.T) {
 	next.listed(t, "/api/v1/status", &status)
 	if !status.Halted {
 		t.Error("the kill switch is released")
+	}
+}
+
+// A removal a backup overtook is not ended by a start while that backup's
+// snapshot stands, and is by the next one without it. In a directory that
+// came from the backup the snapshot is no sign of one under way.
+func TestAStartEndsARemovalOnlyWithNoBackupUnderWay(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, restored := range map[string]bool{"beside the backup": false, "from the backup": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			env := environment{dataDir: t.TempDir(), segmentBytes: 1}
+			open := func() *audit.Log {
+				t.Helper()
+				log, err := openAudit(ctx, env, slog.New(slog.DiscardHandler))
+				if err != nil {
+					t.Fatal(err)
+				}
+				t.Cleanup(func() { _ = log.Close() })
+				return log
+			}
+			log := open()
+			for range 3 {
+				if _, err := log.Append(ctx, audit.Entry{Event: halt.Event, Decision: "engaged"}); err != nil {
+					t.Fatal(err)
+				}
+			}
+			path := filepath.Join(env.dataDir, snapshot.LogName)
+			later, err := audit.LaterSegments(path)
+			if err != nil || len(later) < 2 {
+				t.Fatalf("%d later segments, %v", len(later), err)
+			}
+			through, asked := later[1].First-1, 0
+			err = log.Remove(ctx, through, "owner", func() error {
+				asked++
+				if asked == 1 {
+					return nil
+				}
+				return snapshot.ErrStanding
+			})
+			if err == nil {
+				t.Fatal("the removal was not put off")
+			}
+			if code, out := backupHook(t, env.dataDir, "snapshot"); code != exitOK {
+				t.Fatalf("backup_pre: exit %d; log:\n%s", code, out)
+			}
+			if err := log.Close(); err != nil {
+				t.Fatal(err)
+			}
+			first := func() uint64 {
+				t.Helper()
+				whole, err := audit.VerifyLog(ctx, path)
+				if err != nil {
+					t.Fatal(err)
+				}
+				return whole.First
+			}
+
+			if restored {
+				if err := os.Remove(filepath.Join(env.dataDir, snapshot.Marker)); err != nil {
+					t.Fatal(err)
+				}
+				open()
+				if got := first(); got != through+1 {
+					t.Errorf("restored: the log begins at record %d, want %d", got, through+1)
+				}
+				return
+			}
+			log = open()
+			if got := first(); got != 1 {
+				t.Errorf("beside the backup: the log begins at record %d, want 1", got)
+			}
+			if err := log.Close(); err != nil {
+				t.Fatal(err)
+			}
+			if code, out := backupHook(t, env.dataDir, "snapshot", "--remove"); code != exitOK {
+				t.Fatalf("backup_post: exit %d; log:\n%s", code, out)
+			}
+			open()
+			if got := first(); got != through+1 {
+				t.Errorf("after the backup: the log begins at record %d, want %d", got, through+1)
+			}
+		})
 	}
 }

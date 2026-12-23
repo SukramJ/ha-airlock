@@ -133,3 +133,87 @@ func TestTheUnknownOutcomesTheLogRemembersAreBounded(t *testing.T) {
 		t.Errorf("%d remembered, %d to %d", len(unknown), unknown[0], unknown[len(unknown)-1])
 	}
 }
+
+// The first segment's file is moved away, and the running log goes on in a
+// new segment after a second process has listed the segments and before it
+// locks the last of them, which the first has let go of by then. The second
+// is refused and leaves the segment the first writes as it is.
+func TestASecondOpenThatARotationOvertakesIsRefused(t *testing.T) {
+	t.Parallel()
+	path := rotated(t)
+	log := openTiny(t, path)
+	put(t, log, audit.Entry{Event: "tool_call"})
+	if err := os.Rename(path, path+".old"); err != nil {
+		t.Fatal(err)
+	}
+	locks, before := 0, len(segmentFiles(t, path))
+	second, err := audit.Open(path, standingBoth(), audit.WithLock(func(f *os.File) error {
+		// The first file's, the one put in its place, the segment's.
+		locks++
+		if locks == 3 {
+			put(t, log, audit.Entry{Event: "tool_call"})
+		}
+		return audit.LockFile(f)
+	}))
+	if !errors.Is(err, audit.ErrInUse) {
+		if second != nil {
+			_ = second.Close()
+		}
+		t.Errorf("second open: %v, want in use", err)
+	}
+	if locks != 3 || len(segmentFiles(t, path)) != before+1 {
+		t.Fatalf("%d locks, %d segments, want 3 and %d: the rotation did not fall between", locks, len(segmentFiles(t, path)), before+1)
+	}
+	r := put(t, log, audit.Entry{Event: "tool_call"})
+	closeLog(t, log)
+	files := segmentFiles(t, path)
+	if s, err := audit.VerifyFile(files[len(files)-1]); err != nil || s.Last != r.Seq {
+		t.Errorf("the first's segment: last record %d, %v; want %d", s.Last, err, r.Seq)
+	}
+}
+
+// The next segment is locked before it has its name: a second process that
+// lists it cannot take the lock first.
+func TestTheNextSegmentIsLockedBeforeItHasItsName(t *testing.T) {
+	t.Parallel()
+	path := rotated(t)
+	watched := false
+	var held os.FileInfo
+	log := openTiny(t, path, audit.WithLock(func(f *os.File) (err error) {
+		if watched {
+			held, err = f.Stat()
+			for _, file := range segmentFiles(t, path) {
+				if named, statErr := os.Stat(file); statErr == nil && os.SameFile(held, named) {
+					t.Errorf("%s has its name before its lock", file)
+				}
+			}
+		}
+		return errors.Join(err, audit.LockFile(f))
+	}))
+	watched = true
+	put(t, log, audit.Entry{Event: "tool_call"})
+	files := segmentFiles(t, path)
+	if now, err := os.Stat(files[len(files)-1]); err != nil || held == nil || !os.SameFile(held, now) {
+		t.Errorf("the lock is not on the new segment (%v)", err)
+	}
+}
+
+// A rotation replaces no file that has the next segment's name: the log
+// takes no more entries, and the file stays as it was.
+func TestARotationLeavesAFileInTheNextSegmentsPlace(t *testing.T) {
+	t.Parallel()
+	path := rotated(t)
+	log := openTiny(t, path)
+	// The closing line has the next number, the next segment the one after.
+	next := filepath.Join(filepath.Dir(path), audit.SegmentFile(log.LastSeq()+2))
+	const other = "another's"
+	if err := os.WriteFile(next, []byte(other), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := log.Append(context.Background(), audit.Entry{Event: "tool_call"}); !errors.Is(err, audit.ErrFailed) {
+		t.Errorf("append: %v, want failed", err)
+	}
+	if data, err := os.ReadFile(next); err != nil || string(data) != other {
+		t.Errorf("the file is now %q, %v", data, err)
+	}
+}

@@ -473,7 +473,8 @@ export const en = {
   "error.audit.remove_unnamed": "The page sent an incomplete request. Reload it.",
   "error.audit.not_removable": "No closed file of the audit log ends with that record. Reload the page.",
   "error.audit.backup": "Nothing was removed: a backup is under way. Try again when it has ended; if none is, restart the App.",
-  "error.audit.not_removed": "The files were not removed, or not all of them. Check the App's log; if the audit log has a record of the removal, the next start ends it.",
+  "error.audit.removal_pending": "Nothing was removed: a removal of more files is on record and not ended. Remove up to that record or further, or restart the App when no backup is under way.",
+  "error.audit.not_removed": "The files were not removed, or not all of them. Check the App's log; if the audit log has a record of the removal, the next start with no backup under way ends it.",
   "error.audit.failed":
     "The audit log takes no more records after a failed write, so ha-airlock refuses every write until it is restarted. Restart ha-airlock; the cause that follows says what became of this one.",
   "error.audit.announcements": "The list does not know that choice for the announced records.",

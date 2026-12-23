@@ -26,6 +26,10 @@ const EventSegmentsRemoved = "segments_removed"
 // segment.
 var ErrNotRemovable = errors.New("no closed segment of the audit log ends there")
 
+// ErrRemovalPending reports a removal shorter than the one on record, whose
+// files are still there.
+var ErrRemovalPending = errors.New("a longer removal is on record and not ended")
+
 // removed are the arguments of a segments_removed record.
 type removed struct {
 	// Through is the number of the last record removed, Head its hash: the
@@ -75,13 +79,13 @@ func (l *Log) removal() (Removal, bool) {
 // through, for the administrator by. The removal is on record first, with
 // the hash the log goes on from; then the files go, the oldest first. What
 // is in force does not change: the segments left carry it. A removal cut
-// short is ended by the next start.
+// short is ended by the next start that no backup stands beside (WithFree).
 //
 // free refuses the removal by an error: while a backup is taken its archive
 // would hold the log without these segments and without the record. It is
 // asked before the record is written and again behind it: a backup that
 // began in between may state the log without the record, so the files stay
-// until the next start. One that begins later states it with the record.
+// until such a start. One that begins later states it with the record.
 func (l *Log) Remove(ctx context.Context, through uint64, by string, free func() error) error {
 	if by == "" {
 		return errors.New("audit log: a removal needs the user who made it")
@@ -110,6 +114,11 @@ func (l *Log) Remove(ctx context.Context, through uint64, by string, free func()
 	if at < 1 {
 		return fmt.Errorf("%w: record %d", ErrNotRemovable, through)
 	}
+	// The last removal on record is the one a start ends: a shorter one
+	// behind it would leave files the first says are gone.
+	if r, ok := l.removal(); ok && through < r.Through {
+		return fmt.Errorf("%w: up to record %d, by record %d; one up to record %d would undo it", ErrRemovalPending, r.Through, r.Record, through)
+	}
 	// The hash is the one the next segment goes on from, so that the
 	// record holds also where the last segment removed is broken.
 	head, err := prevOf(segments[at].Path)
@@ -135,7 +144,7 @@ func (l *Log) Remove(ctx context.Context, through uint64, by string, free func()
 		return fmt.Errorf("record the removal: %w", err)
 	}
 	if err := free(); err != nil {
-		return fmt.Errorf("the removal is on record, and the next start ends it: %v", err) //nolint:errorlint // not the refusal that leaves no record
+		return fmt.Errorf("the removal is on record, and the next start without a backup under way ends it: %v", err) //nolint:errorlint // not the refusal that leaves no record
 	}
 	return l.endRemoval(true)
 }
@@ -153,10 +162,11 @@ func (l *Log) missingBefore(segments []Segment, through uint64) []Gap {
 			gaps = append(gaps, Gap{First: next, Last: seg.First - 1})
 		}
 		if e, err := readEnds(seg.Path); err == nil {
-			next = e.last.Seq + 1
+			// A removal not ended yet accounts for more than its files say.
+			next = max(next, e.last.Seq+1)
 		} else if i+1 < len(segments) {
 			// Where it ends is not known, nor whether something is missing.
-			next = segments[i+1].First
+			next = max(next, segments[i+1].First)
 		} else {
 			next = through + 1
 		}
@@ -171,7 +181,8 @@ func (l *Log) missingBefore(segments []Segment, through uint64) []Gap {
 // that are still there, the oldest first: a file that is left always
 // follows the ones that are gone. The caller holds l.keep and l.mu, or is
 // Open. asked says that an administrator asks now: a start does not take a
-// first file away that is not whole and the one the record speaks of.
+// first file away that is not whole and the one the record speaks of, and
+// none while a backup may still copy it (WithFree).
 func (l *Log) endRemoval(asked bool) error {
 	r, ok := l.removal()
 	if !ok {
@@ -194,6 +205,15 @@ func (l *Log) endRemoval(asked bool) error {
 						slog.Uint64("record", r.Record), slog.Any("error", err))
 				}
 				break
+			}
+		}
+		if !asked && !gone && l.free != nil {
+			if err := l.free(); err != nil {
+				if l.logger != nil {
+					l.logger.Warn("a removal of the audit log's oldest files is on record and not ended; the files stay until a start with no backup under way",
+						slog.Uint64("record", r.Record), slog.Uint64("through", r.Through), slog.Any("error", err))
+				}
+				return nil
 			}
 		}
 		if seg.Path == l.path {
@@ -270,7 +290,7 @@ func (l *Log) putMoved() error {
 	if err != nil {
 		return fmt.Errorf("replace the first segment: %w", err)
 	}
-	if err := l.takePlace(file, out.Bytes()); err != nil {
+	if err := l.takePlace(file, l.path, out.Bytes()); err != nil {
 		_ = file.Close()
 		_ = os.Remove(file.Name())
 		return fmt.Errorf("replace the first segment: %w", err)
@@ -283,8 +303,8 @@ func (l *Log) putMoved() error {
 	return nil
 }
 
-// takePlace writes data to file, locks it and gives it the log's name.
-func (l *Log) takePlace(file *os.File, data []byte) error {
+// takePlace writes data to file, locks it and gives it the name path.
+func (l *Log) takePlace(file *os.File, path string, data []byte) error {
 	if err := file.Chmod(0o600); err != nil {
 		return err
 	}
@@ -297,7 +317,7 @@ func (l *Log) takePlace(file *os.File, data []byte) error {
 	if err := l.lock(file); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), l.path)
+	return os.Rename(file.Name(), path)
 }
 
 // holdsRecords says whether the file at path, the first segment's, holds

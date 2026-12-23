@@ -35,6 +35,8 @@ func (a *API) removeSegments(w http.ResponseWriter, r *http.Request, userID stri
 		return
 	case errors.Is(err, audit.ErrNotRemovable):
 		writeError(w, http.StatusConflict, KeyAuditNotRemovable)
+	case errors.Is(err, audit.ErrRemovalPending):
+		writeError(w, http.StatusConflict, KeyAuditPending)
 	case errors.Is(err, snapshot.ErrStanding):
 		writeError(w, http.StatusConflict, KeyAuditBackup)
 	default:

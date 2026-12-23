@@ -496,9 +496,10 @@ func TestSegmentsAreRemovedForTheAdministratorWhoNamesTheirEnd(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, rulestore.View{}, false)
 	for err, want := range map[error]int{
-		audit.ErrNotRemovable: http.StatusConflict,
-		snapshot.ErrStanding:  http.StatusConflict,
-		errors.New("disk"):    http.StatusInternalServerError,
+		audit.ErrNotRemovable:   http.StatusConflict,
+		audit.ErrRemovalPending: http.StatusConflict,
+		snapshot.ErrStanding:    http.StatusConflict,
+		errors.New("disk"):      http.StatusInternalServerError,
 	} {
 		f.audit.removeErr = fmt.Errorf("remove: %w", err)
 		if status, data := f.post(t, "/api/v1/audit/remove", `{"through":60}`); status != want {

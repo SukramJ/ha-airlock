@@ -85,3 +85,6 @@ func UnknownAfter(n uint64) []uint64 {
 	}
 	return p.unknown
 }
+
+// LockFile is the platform's lock.
+var LockFile = lockFile
