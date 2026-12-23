@@ -246,7 +246,7 @@ func runServe(ctx context.Context, env environment, logger *slog.Logger) int {
 	}
 	if errors.Is(err, audit.ErrNewer) {
 		logger.ErrorContext(ctx, "cannot start: the audit log was written by a newer ha-airlock; install that version again, "+
-			"or move the log aside to start a new one", slog.Any("error", err))
+			"or move the log aside, audit.jsonl and the folder audit, to start a new one", slog.Any("error", err))
 		return exitFailed
 	}
 	if err != nil {
@@ -475,7 +475,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if err != nil {
 		return nil, fmt.Errorf("learn where Core listens: %w", err)
 	}
-	auditLog, err := openAudit(ctx, env.dataDir, logger)
+	auditLog, err := openAudit(ctx, env, logger)
 	if err != nil {
 		return nil, fmt.Errorf("open the audit log: %w", err)
 	}
@@ -701,6 +701,9 @@ func (a *app) serve(ctx context.Context, env environment) error {
 	if env.onListening != nil {
 		env.onListening(addrs)
 	}
+	// The check of the audit log's closed segments, which the start left
+	// aside, ends with ctx or when it is through.
+	wg.Go(func() { a.checkLog(ctx) })
 	// The watch over the registries ends with ctx.
 	wg.Go(func() { a.watch(ctx) })
 	// The sweeper ends with ctx.
@@ -727,6 +730,22 @@ func (a *app) serve(ctx context.Context, env environment) error {
 	a.shutdown(context.WithoutCancel(ctx), servers, &flight, env.grace())
 	wg.Wait()
 	return failure
+}
+
+// checkLog verifies the whole audit log once, beside the running server
+// (ADR 0054, decision 6). What it finds stops nothing: a break in a closed
+// segment cannot be buried, because no line is appended to it.
+func (a *app) checkLog(ctx context.Context) {
+	whole, err := a.audit.Check(ctx)
+	switch {
+	case ctx.Err() != nil:
+	case errors.Is(err, audit.ErrMissing):
+		a.logger.WarnContext(ctx, "the audit log is not whole", slog.Any("error", err))
+	case err != nil:
+		a.logger.ErrorContext(ctx, "the audit log does not verify; the server runs on, and appends to the active segment, which does", slog.Any("error", err))
+	default:
+		a.logger.InfoContext(ctx, "the audit log verifies", slog.Uint64("records", whole.Records), slog.Int("segments", whole.Segments))
+	}
 }
 
 // shutdown stops the servers: gracefully for one grace, then by closing

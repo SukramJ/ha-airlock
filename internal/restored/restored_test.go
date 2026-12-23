@@ -23,7 +23,9 @@ func TestARestoreThatEndedNoApprovalIsNotShown(t *testing.T) {
 		args  json.RawMessage
 		shown bool
 	}{"before ADR 0051": {}, "since": {json.RawMessage(`{"ends_grants":true}`), true}} {
-		log, err := audit.Open(filepath.Join(t.TempDir(), "audit.jsonl"))
+		log, err := audit.Open(filepath.Join(t.TempDir(), "audit.jsonl"), audit.WithStanding(map[string]audit.Kind{
+			snapshot.Event: audit.KeepAll, restored.EventAcknowledged: audit.KeepLast,
+		}))
 		if err != nil {
 			t.Fatal(err)
 		}

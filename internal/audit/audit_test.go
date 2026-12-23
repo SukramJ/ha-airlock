@@ -328,12 +328,21 @@ func TestAppendRejectsAnEntryTooLargeToReadBack(t *testing.T) {
 func openLog(t *testing.T, n int) (log *audit.Log, path string) {
 	t.Helper()
 	path = writeLog(t, n)
-	log, err := audit.Open(path)
+	log, err := audit.Open(path, standing("rules"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	t.Cleanup(func() { _ = log.Close() })
 	return log, path
+}
+
+// standing declares the events a test reads back by name.
+func standing(events ...string) audit.Option {
+	kinds := map[string]audit.Kind{}
+	for _, event := range events {
+		kinds[event] = audit.KeepAll
+	}
+	return audit.WithStanding(kinds)
 }
 
 func seqs(records []audit.Record) []uint64 {

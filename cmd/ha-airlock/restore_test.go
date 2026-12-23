@@ -108,7 +108,7 @@ func TestAFirstStartIsNotARestore(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		log, err := openAudit(context.Background(), dir, slog.New(slog.DiscardHandler))
+		log, err := openAudit(context.Background(), environment{dataDir: dir}, slog.New(slog.DiscardHandler))
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -131,7 +131,7 @@ func TestProvisionOnARestoredFolderEndsEveryGrant(t *testing.T) {
 	first.authorize(t, rules.ProfileLocal)
 	first.stop()
 	spec := first.unmarked(t)
-	log, err := openAudit(context.Background(), spec.dataDir, slog.New(slog.DiscardHandler))
+	log, err := openAudit(context.Background(), environment{dataDir: spec.dataDir}, slog.New(slog.DiscardHandler))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -153,7 +153,7 @@ func TestABackupDuringTheStartAfterARestoreIsRefused(t *testing.T) {
 	}
 	dir := first.unmarked(t).dataDir
 	steps := 0
-	log, err := openAuditBetween(context.Background(), dir, slog.New(slog.DiscardHandler), func() {
+	log, err := openAuditBetween(context.Background(), environment{dataDir: dir}, slog.New(slog.DiscardHandler), func() {
 		steps++
 		if _, err := snapshot.Take(dir, time.Now); !errors.Is(err, snapshot.ErrNotOpened) {
 			t.Errorf("a snapshot before step %d: %v, want ErrNotOpened", steps, err)

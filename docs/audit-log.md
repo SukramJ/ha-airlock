@@ -7,7 +7,8 @@ when the file is checked.
 The server writes it: every tool call, refused ones included, every
 approval, denial and revocation of an application, every use of the kill
 switch, and the creation of ha-airlock's own Home Assistant user. In the
-App the file is `/data/audit.jsonl`.
+App the file is `/data/audit.jsonl`, and once that has grown, further
+files beside it ([segments](#segments)).
 
 ## Format
 
@@ -210,12 +211,44 @@ starts engaged: either one saying engaged is enough, so a lost flag does
 not release the switch
 ([ADR 0014](adr/0014-the-audit-lock-is-the-data-directorys-lock.md)).
 
+## Segments
+
+A file of the log that has reached 16 MiB is closed, and the log goes on
+in a new one (ADR 0054). `audit.jsonl` stays the first file, the later
+ones are `audit/<number>.jsonl`, named after their first record's number
+in 20 digits. Numbers and hashes run on: the first line of a file names
+the hash of the last line of the file before. A file is closed only while
+no announced write is open, so a write and its outcome stand in one file.
+
+Three events are the log's own, and their lines have `"v": 2`:
+
+- `segment_closed` is a file's last line; `next` names the number the
+  next file begins with. Nothing is appended behind it.
+- `segment_opened` is a later file's first line. `standing` names the
+  events carried over and whether the `last` record or `all` are,
+  `carried` how many follow, `events` the events all files before hold,
+  `unknown` the last 10,000 writes closed as `outcome_unknown`, and
+  `after_stop` that a start opened the file, not a call.
+- `carried` repeats, byte for byte, a record of an earlier file that is
+  still in force: the kill switch, the rules, every ended approval, every
+  restore and its acknowledgment. So what is in force does not depend on
+  an old file still being there.
+
+A start checks the newest file in full and that it goes on from the one
+before; the others are checked once in the background. A finding there is
+logged and does not stop the server, which appends to the newest file
+only. Files that are gone are recorded as `segments_missing`. If
+`audit.jsonl` holds a log of its own beside the files of another in
+`audit/`, as after an update from an older version that was started on a
+log moved aside, the server does not start and says so: move the older of
+the two aside.
+
 ## One writer
 
 One ha-airlock process appends to a log
 ([ADR 0013](adr/0013-one-process-appends-to-an-audit-log.md)). Opening
-the log takes an exclusive lock on the file, held until the process
-ends. A second server, or `ha-airlock provision`, on the same data
+the log takes an exclusive lock on `audit.jsonl` and on the file it
+appends to, held until the process ends. A second server, or `ha-airlock provision`, on the same data
 directory is refused before it writes, logs `the audit log is in use`
 and exits with status 1. `audit verify` and the sidebar page read
 without the lock and work beside a running server. The lock is held by
@@ -238,7 +271,7 @@ reader that ignores fields it does not know reads every later line. The
 text of `result` is for a person and may change.
 
 A line may carry `entry.v`, its format. Without it a line is format 1,
-which is every line written so far. A version is raised only for a line
+which is every line but the three of [segments](#segments). A version is raised only for a line
 an older server could not read. The chain is the same in every format,
 so an older server checks it through every line, a newer one included,
 and leaves to the newer server only what such a line holds and the
@@ -248,10 +281,15 @@ the hash has no key, so a `v` proves nothing about who wrote the line.
 ## Checking a log
 
 ```sh
-ha-airlock audit verify /path/to/audit.jsonl
+ha-airlock audit verify /path/to/data
+ha-airlock audit verify /path/to/data/audit.jsonl
 ```
 
-prints `ok: N records, head H` and exits with status 0, or names the first
+checks the whole log in a folder, or one file of it. For a folder it also
+checks that each file goes on from the one before, that what a file
+carries over is what the earlier ones hold, and that none is missing,
+which exits with status 1. A single later file is checked from its own
+first line on, and the output says so. The check prints `ok: N records, head H` and exits with status 0, or names the first
 line that does not fit and exits with status 1. A log whose chain holds
 but that records writes without a known outcome — closed as
 `outcome_unknown`, because no answer came or at a start, or still
@@ -284,7 +322,7 @@ lines off its own log, so that tearing a line cannot remove one. Restore
 the log from a copy or cut the incomplete last line by hand, then start
 the server.
 
-Moving `audit.jsonl` aside begins a new chain, and costs what only the old
+Moving the whole log aside, `audit.jsonl` and the folder `audit`, begins a new chain, and costs what only the old
 one knew (ADR 0053). The start records `data_restored` with `"log_begun":
 true`, ends the access of every application, and shows it on the page. The
 recorded history of entities from before that start is not given out any
@@ -379,8 +417,9 @@ last line was written incompletely, and that an outcome names a record
 that is not an open announcement: one that is no announcement, a later
 one, or one already closed.
 
-It does not show that whole lines were cut off the end: the shorter log is
-still a valid chain. And whoever can write the file can rewrite all of it
+It does not show that whole lines were cut off the end of the newest
+file, or that this file was removed: the shorter log is still a valid
+chain. And whoever can write the file can rewrite all of it
 with fresh hashes. To notice either, compare the `head` the check prints
 with a value noted earlier somewhere the writer of the file cannot reach.
 

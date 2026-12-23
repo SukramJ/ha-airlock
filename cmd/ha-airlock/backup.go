@@ -16,9 +16,27 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/changes"
+	"github.com/SukramJ/ha-airlock/internal/halt"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
+	"github.com/SukramJ/ha-airlock/internal/restored"
+	"github.com/SukramJ/ha-airlock/internal/rulestore"
 	"github.com/SukramJ/ha-airlock/internal/snapshot"
 )
+
+// standingEvents are the audit log's records a start reads back, declared
+// to the log so that every new segment carries them over (ADR 0054): the
+// state each stands for does not end with the segment it was recorded in.
+// A reader of an event missing here is refused, so a start fails rather
+// than read a state from one segment only.
+func standingEvents() map[string]audit.Kind {
+	return map[string]audit.Kind{
+		halt.Event:                 audit.KeepLast,
+		rulestore.Event:            audit.KeepLast,
+		restored.EventAcknowledged: audit.KeepLast,
+		snapshot.Event:             audit.KeepAll,
+		oauth.EventRevoked:         audit.KeepAll,
+	}
+}
 
 // openAudit opens the data directory's audit log, the directory's lock
 // (ADR 0014), and settles where the directory came from (ADR 0051): under
@@ -33,15 +51,20 @@ import (
 // the marker before a log begun anew took it away can still be writing
 // one: Restore knows one without a record, begunUnsettled one with the
 // records of this settling.
-func openAudit(ctx context.Context, dataDir string, logger *slog.Logger) (*audit.Log, error) {
-	return openAuditBetween(ctx, dataDir, logger, func() {})
+func openAudit(ctx context.Context, env environment, logger *slog.Logger) (*audit.Log, error) {
+	return openAuditBetween(ctx, env, logger, func() {})
 }
 
 // openAuditBetween is openAudit with between run before each step after
 // the log is opened: a test asks for a snapshot there.
-func openAuditBetween(ctx context.Context, dataDir string, logger *slog.Logger, between func()) (*audit.Log, error) {
+func openAuditBetween(ctx context.Context, env environment, logger *slog.Logger, between func()) (*audit.Log, error) {
+	dataDir, standing := env.dataDir, env.standing
+	if standing == nil {
+		standing = standingEvents()
+	}
 	var from snapshot.Restored
 	log, err := audit.Open(filepath.Join(dataDir, snapshot.LogName), audit.WithLogger(logger),
+		audit.WithStanding(standing), audit.WithSegmentBytes(env.segmentBytes),
 		audit.WithRestore(func(file *os.File) error {
 			var err error
 			from, err = snapshot.Restore(dataDir, file)
@@ -51,7 +74,7 @@ func openAuditBetween(ctx context.Context, dataDir string, logger *slog.Logger, 
 		return nil, err
 	}
 	if from.Origin == snapshot.AtRest || from.Origin == snapshot.Snapshot {
-		unsettled, err := begunUnsettled(ctx, filepath.Join(dataDir, snapshot.LogName), log)
+		unsettled, err := begunUnsettled(ctx, log)
 		if err != nil {
 			_ = log.Close()
 			return nil, err
@@ -80,7 +103,7 @@ func openAuditBetween(ctx context.Context, dataDir string, logger *slog.Logger, 
 // the same thing again, not a backup. Any other record was written by a
 // server that had settled it. A backup of a folder in which nothing was
 // recorded since is settled so too: its journal holds no number to lose.
-func begunUnsettled(ctx context.Context, path string, log *audit.Log) (bool, error) {
+func begunUnsettled(ctx context.Context, log *audit.Log) (bool, error) {
 	last, found, err := log.Last(ctx, snapshot.Event)
 	if err != nil {
 		return false, fmt.Errorf("read the last restore: %w", err)
@@ -99,11 +122,7 @@ func begunUnsettled(ctx context.Context, path string, log *audit.Log) (bool, err
 	}); err != nil {
 		return false, fmt.Errorf("read the ended grants: %w", err)
 	}
-	summary, err := audit.VerifyFile(path)
-	if err != nil {
-		return false, err
-	}
-	return summary.Records == last.Seq+ended, nil
+	return log.LastSeq() == last.Seq+ended, nil
 }
 
 // settle records that the data directory came from a backup, or that its

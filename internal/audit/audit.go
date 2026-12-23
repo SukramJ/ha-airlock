@@ -12,6 +12,9 @@
 // The chain does not show that lines were cut off its end, and it does not
 // stop someone who can write the file from rewriting all of it. Both need an
 // anchor outside the file.
+//
+// A log that has grown goes on in a further file, a segment of the same
+// chain (segment.go, ADR 0054).
 package audit
 
 import (
@@ -26,11 +29,15 @@ import (
 	"fmt"
 	"io"
 	"log/slog"
+	"maps"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
 	"time"
+
+	"github.com/SukramJ/ha-airlock/internal/datafile"
 )
 
 // genesis is the previous-hash of the first line.
@@ -62,11 +69,13 @@ var ErrBroken = errors.New("audit log is broken")
 // (ADR 0037). The format only grows: a later version adds optional
 // fields, events, decisions and omitted_by keys, and never renames,
 // removes or retypes a field, nor changes the envelope, the hash or the
-// chain. A line without "v" is format 1, which is every line written so
-// far; this server writes none. A version is raised only for a line an
-// older server could not check, such as a phase its pairing does not
-// know, so that the older server says the log is newer instead of broken.
-const Format = 1
+// chain. A line without "v" is format 1; a version is raised only for a
+// line an older server could not check, such as a phase its pairing does
+// not know, so that the older server says the log is newer instead of
+// broken. Format 2 is the lines at a segment's ends and the records it
+// carries over (ADR 0054); every other line stays format 1, so that a log
+// that was never closed into segments is one an older server still opens.
+const Format = formatSegments
 
 // ErrNewer reports a log whose chain holds from its first line to its
 // last, and which holds a line of a format above Format: a newer
@@ -186,6 +195,9 @@ type stored struct {
 	Prev string    `json:"prev"`
 	Time time.Time `json:"time"`
 	Entry
+	// Carried is, on a line that repeats a record of a segment before, that
+	// record's line.
+	Carried *line `json:"carried,omitempty"`
 }
 
 // line is one line of the file. Entry keeps the exact bytes that were
@@ -205,6 +217,13 @@ type Receipt struct {
 type Summary struct {
 	// Records is the number of lines.
 	Records uint64
+	// First and Last are the numbers of the first and the last line, zero
+	// for an empty log. First is above 1 only for a later segment, which is
+	// anchored by its own first line.
+	First, Last uint64
+	// Closed says that the last line closes the segment: the log goes on in
+	// another, which begins at Last+1.
+	Closed bool
 	// Head is the hash of the last line, or the genesis value for an empty
 	// log.
 	Head string
@@ -212,8 +231,16 @@ type Summary struct {
 	// their arguments.
 	Open []Record
 	// Unknown are the sequence numbers of the intents closed as
-	// outcome_unknown, in the order they were closed.
+	// outcome_unknown, in the order they were closed. A later segment also
+	// names those closed in the segments before it.
 	Unknown []uint64
+
+	// opening is what a later segment's first line says, nil for the first
+	// segment; prev is the hash that line names as the one before it.
+	opening *opening
+	prev    string
+	// head is how many bytes the first line and the carried ones take.
+	head int64
 }
 
 // Log appends to one audit file. It is safe for concurrent use. It is the
@@ -221,9 +248,26 @@ type Summary struct {
 // Close or the end of the process, because the number and the hash of the
 // last line live in memory and are never read back before an append.
 type Log struct {
+	// path is the first segment's: the name the log is opened by.
 	path string
 	mu   sync.Mutex
+	// first is the first segment's file. It holds the lock for as long as
+	// the Log is open, also when a later segment is the active one.
+	first *os.File
+	// file is the active segment's.
 	file appendFile
+	// active is the segment lines are appended to, closed those before it.
+	active Segment
+	closed []Segment
+	// own is how many bytes the active segment holds beside what it carries
+	// over; limit is where it is closed.
+	own, limit int64
+	// standing is the fold of the records still in force, which the next
+	// segment carries.
+	standing *standing
+	// early are the records of standing events that the active segment does
+	// not carry, because they were declared after it was opened.
+	early map[string][]kept
 	// lock takes the exclusive lock on the file Open opened; it reports
 	// ErrInUse when another process holds it.
 	lock func(*os.File) error
@@ -275,14 +319,43 @@ func WithRestore(restore func(file *os.File) error) Option {
 	return func(l *Log) { l.restore = restore }
 }
 
+// WithStanding names the events whose records stay in force after they are
+// written, and which of them: what a start reads from the log. They are
+// carried over into every new segment, and Each and Last answer for them
+// and for no other event.
+func WithStanding(events map[string]Kind) Option {
+	return func(l *Log) {
+		for event, kind := range events {
+			l.standing.kinds[event] = kind
+		}
+	}
+}
+
+// WithSegmentBytes sets how much a segment holds before it is closed; a
+// value that is not positive leaves the log's own.
+func WithSegmentBytes(n int64) Option {
+	return func(l *Log) {
+		if n > 0 {
+			l.limit = n
+		}
+	}
+}
+
 // Open opens the log at path for appending, creating it if it does not
 // exist, takes the exclusive lock on it and verifies it. A log another
 // process holds is not opened (ErrInUse), nor is one that cannot be locked:
 // a second writer would break the chain. A log whose chain does not hold is
 // not opened either: appending to it would bury the break under valid
 // lines.
+//
+// Of a log in segments it verifies the active one, and that it goes on from
+// the one before. The closed ones take no more lines, so a break in them
+// cannot be buried; Check reads them.
 func Open(path string, options ...Option) (*Log, error) {
-	l := &Log{path: path, lock: lockFile, now: time.Now}
+	l := &Log{
+		path: path, lock: lockFile, now: time.Now, limit: segmentBytes,
+		standing: newStanding(maps.Clone(ownStanding)),
+	}
 	for _, option := range options {
 		option(l)
 	}
@@ -300,20 +373,193 @@ func Open(path string, options ...Option) (*Log, error) {
 			return nil, fmt.Errorf("rewind audit log: %w", err)
 		}
 	}
-	// The file verified is the file locked is the file written: one
-	// descriptor, read from the start, appended at the end.
-	summary, err := Verify(file)
-	if err != nil {
-		_ = file.Close()
+	l.first = file
+	if err := l.load(); err != nil {
+		_ = l.closeFiles()
 		return nil, err
 	}
-	pairs := pairing{open: make(map[uint64]Record, len(summary.Open)), unknown: slices.Clone(summary.Unknown)}
-	for i := range summary.Open {
-		pairs.open[summary.Open[i].Seq] = summary.Open[i]
-	}
-	l.file, l.seq, l.head = file, summary.Records, summary.Head
-	l.pairs, l.left = pairs, slices.Clone(summary.Open)
 	return l, nil
+}
+
+// load finds the active segment, verifies it and takes its state. A log
+// whose last segment is closed goes on in a new one: the server stopped
+// between the closing line and the next file.
+func (l *Log) load() error {
+	later, err := LaterSegments(l.path)
+	if err != nil {
+		return err
+	}
+	info, err := l.first.Stat()
+	if err != nil {
+		return fmt.Errorf("read audit log: %w", err)
+	}
+	l.active, l.file = Segment{First: 1, Path: l.path}, l.first
+	// The file verified is the file written: one descriptor, read from the
+	// start, appended at the end.
+	reader := l.first
+	if len(later) > 0 {
+		if info.Size() > 0 {
+			l.closed = append(l.closed, l.active)
+		}
+		l.closed = append(l.closed, later[:len(later)-1]...)
+		l.active = later[len(later)-1]
+		if reader, err = l.openSegment(l.active.Path); err != nil {
+			return err
+		}
+		l.file = reader
+	}
+	// Only behind the locks: another process that still writes the log would
+	// lose the segment it is about to put in place.
+	if err := datafile.Sweep(filepath.Join(filepath.Dir(l.path), SegmentsDir, "-"), segmentTemp); err != nil {
+		return fmt.Errorf("sweep the audit log's segments: %w", err)
+	}
+	summary, err := walk(reader, func(v visited) error {
+		if v.opening != nil {
+			l.standing.open(v.opening, false)
+		}
+		l.standing.take(v)
+		return nil
+	})
+	if err != nil {
+		return l.inSegment(err)
+	}
+	if err := l.anchored(&summary); err != nil {
+		return l.inSegment(err)
+	}
+	if err := l.foldEarlier(); err != nil {
+		return err
+	}
+	l.pairs = pairing{open: make(map[uint64]Record, len(summary.Open)), unknown: slices.Clone(summary.Unknown)}
+	for i := range summary.Open {
+		l.pairs.open[summary.Open[i].Seq] = summary.Open[i]
+	}
+	l.seq, l.head, l.left = summary.Last, summary.Head, slices.Clone(summary.Open)
+	size, err := l.file.Stat()
+	if err != nil {
+		return fmt.Errorf("read audit log: %w", err)
+	}
+	l.own = size.Size() - summary.head
+	if !summary.Closed {
+		return nil
+	}
+	if l.logger != nil {
+		l.logger.Warn("the audit log's last segment is closed and none follows: the server stopped in between, or the one that followed was taken away; the log goes on in a new one",
+			slog.Uint64("last_seq", l.seq))
+	}
+	return l.openNext(l.now().UTC(), true)
+}
+
+// inSegment names the active segment in an error of a later one.
+func (l *Log) inSegment(err error) error {
+	if l.active.Path == l.path {
+		return err
+	}
+	return fmt.Errorf("segment %s: %w", filepath.Base(l.active.Path), err)
+}
+
+// openSegment opens a later segment for appending, and locks it: the lock
+// on the first segment's file is of no use against a process that finds
+// another file under that name. It is there: only a rotation creates one,
+// whole.
+func (l *Log) openSegment(path string) (*os.File, error) {
+	file, err := os.OpenFile(path, os.O_APPEND|os.O_RDWR, 0o600) //nolint:gosec // a file of the operator's log
+	if err != nil {
+		return nil, fmt.Errorf("open the audit log's segment: %w", err)
+	}
+	if err := l.lock(file); err != nil {
+		_ = file.Close()
+		return nil, fmt.Errorf("lock the audit log's segment %s: %w", path, err)
+	}
+	return file, nil
+}
+
+// anchored checks that the active segment is the one its name says, and
+// that it goes on from the segment before where that one names it as the
+// next. A segment before that cannot be read, or that names another, is
+// Check's finding: no line is appended to it. A first segment that reads
+// well and is not closed is refused: a rotation closes it before there is
+// a later one, so it is the file of another log, which a release that
+// knows one file only began, and what is in force stands there.
+func (l *Log) anchored(summary *Summary) error {
+	if summary.Records == 0 && l.active.First == 1 {
+		return nil
+	}
+	if summary.First != l.active.First {
+		return fmt.Errorf("%w: it begins at record %d, not at %d", ErrBroken, summary.First, l.active.First)
+	}
+	if len(l.closed) == 0 {
+		return nil
+	}
+	if l.closed[0].Path == l.path {
+		if first, err := readEnds(l.path); err == nil && !first.closed {
+			return fmt.Errorf("%w: %s goes on by itself at record %d and is not the start of this segment: two logs lie side by side; move the older one aside, which is the folder %s if an earlier version ran since",
+				ErrBroken, filepath.Base(l.path), first.last.Seq, SegmentsDir)
+		}
+	}
+	before, err := readEnds(l.closed[len(l.closed)-1].Path)
+	if err != nil {
+		return nil //nolint:nilerr // see above
+	}
+	if before.closed && before.last.Seq+1 == summary.First && before.last.Hash != summary.prev {
+		return fmt.Errorf("%w: it does not go on from the segment before it", ErrBroken)
+	}
+	return nil
+}
+
+// foldEarlier reads, from the closed segments, the standing events the
+// active one was opened without: a later version may declare one more. One
+// that no segment before holds, by the active one's first line, is known
+// without them. It
+// fails where a segment that may hold such a record is gone: what the
+// event stands for is then not known, and the start would guess it.
+func (l *Log) foldEarlier() error {
+	events := l.standing.unsure()
+	if len(events) == 0 {
+		return nil
+	}
+	kinds := map[string]Kind{}
+	for _, event := range events {
+		kinds[event] = l.standing.kinds[event]
+	}
+	s := newStanding(kinds)
+	next, head := uint64(1), genesis
+	for _, seg := range l.closed {
+		summary, err := walkSegment(seg, func(v visited) error {
+			if v.opening != nil {
+				s.open(v.opening, seg.First == next)
+			}
+			s.take(v)
+			return nil
+		})
+		if err == nil && seg.First == next && summary.prev != head {
+			err = fmt.Errorf("%w: it does not go on from the segment before it", ErrBroken)
+		}
+		if err != nil {
+			return fmt.Errorf("read %s from the segments before: %s: %w", strings.Join(events, ", "), filepath.Base(seg.Path), err)
+		}
+		next, head = summary.Last+1, summary.Head
+	}
+	if next != l.active.First {
+		s.forget()
+	}
+	if missing := s.unsure(); len(missing) > 0 {
+		return fmt.Errorf("%w: what the audit log holds of %s is not known: a segment before the active one is gone, and the active one does not carry it",
+			ErrBroken, strings.Join(missing, ", "))
+	}
+	l.early = map[string][]kept{}
+	for _, event := range events {
+		early := slices.Clone(s.held[event])
+		l.early[event] = early
+		held := slices.Clone(early)
+		for i := range l.standing.held[event] {
+			k := &l.standing.held[event][i]
+			if len(early) == 0 || k.record.Seq > early[len(early)-1].record.Seq {
+				held = append(held, *k)
+			}
+		}
+		l.standing.held[event], l.standing.whole[event] = held, true
+	}
+	return nil
 }
 
 // openLocked is the only place that opens the log for appending, and it
@@ -390,6 +636,14 @@ func (l *Log) Append(ctx context.Context, entry Entry) (Receipt, error) {
 	if l.failed != nil {
 		return Receipt{}, l.failed
 	}
+	if reserved(entry.Event) {
+		return Receipt{}, fmt.Errorf("%w: %s", ErrReserved, entry.Event)
+	}
+	return l.append(ctx, entry)
+}
+
+// append is Append with l.mu held, for the Log's own events too.
+func (l *Log) append(ctx context.Context, entry Entry) (Receipt, error) {
 	if err := l.pairs.check(l.seq+1, &entry); err != nil {
 		return Receipt{}, fmt.Errorf("%w: %w", ErrNotOpen, err)
 	}
@@ -405,27 +659,30 @@ func (l *Log) Append(ctx context.Context, entry Entry) (Receipt, error) {
 		}
 	}
 	at := l.now().UTC()
-	body, err := json.Marshal(stored{
-		Seq:   l.seq + 1,
-		Prev:  l.head,
-		Time:  at,
-		Entry: entry,
-	})
+	// An announced write and its outcome stand in one segment: a segment is
+	// closed only while none is open, so it can grow past its limit.
+	if l.own >= l.limit && len(l.pairs.open) == 0 {
+		if err := l.rotate(ctx, at); err != nil {
+			return Receipt{}, err
+		}
+	}
+	return l.write(ctx, &stored{Time: at, Entry: entry})
+}
+
+// write appends one line, whose number and previous hash it sets, and
+// returns once it is on stable storage. The caller holds l.mu.
+func (l *Log) write(ctx context.Context, s *stored) (Receipt, error) {
+	s.Seq, s.Prev = l.seq+1, l.head
+	body, hash, err := encode(s)
 	if err != nil {
-		return Receipt{}, fmt.Errorf("encode audit entry: %w", err)
+		return Receipt{}, err
 	}
 	if len(body) > maxEntry {
 		return Receipt{}, fmt.Errorf("%w: %d bytes encoded", ErrTooLarge, len(body))
 	}
-	hash := hashOf(body)
-	// The line is assembled by hand so that the entry's bytes reach the file
-	// exactly as they were hashed.
 	var out bytes.Buffer
-	out.WriteString(`{"hash":"`)
-	out.WriteString(hash)
-	out.WriteString(`","entry":`)
-	out.Write(body)
-	out.WriteString("}\n")
+	writeLine(&out, body, hash)
+	out.WriteByte('\n')
 	if _, err := l.file.Write(out.Bytes()); err != nil {
 		return Receipt{}, l.fail(ctx, fmt.Errorf("%w: write audit line: %w", ErrFailed, err))
 	}
@@ -434,8 +691,63 @@ func (l *Log) Append(ctx context.Context, entry Entry) (Receipt, error) {
 	}
 	l.seq++
 	l.head = hash
-	l.pairs.take(Record{Seq: l.seq, Time: at, Hash: hash, Entry: entry})
+	l.own += int64(out.Len())
+	r := Record{Seq: l.seq, Time: s.Time, Hash: hash, Entry: s.Entry}
+	l.pairs.take(r)
+	l.standing.take(visited{Record: r, kept: kept{record: r, entry: body}})
 	return Receipt{Seq: l.seq, Hash: hash}, nil
+}
+
+// rotate closes the active segment and goes on in the next. The caller
+// holds l.mu, and no announced write is open. A failure at either step
+// leaves the Log without a segment to append to, so it takes no more
+// entries (ErrFailed); the next start ends what was begun.
+func (l *Log) rotate(ctx context.Context, at time.Time) error {
+	args, err := json.Marshal(closing{Next: l.seq + 2})
+	if err != nil {
+		return fmt.Errorf("encode the segment's last line: %w", err)
+	}
+	if _, err := l.write(ctx, &stored{V: formatSegments, Time: at, Entry: Entry{Event: EventSegmentClosed, Arguments: args}}); err != nil {
+		return err
+	}
+	if err := l.openNext(at, false); err != nil {
+		return l.fail(ctx, fmt.Errorf("%w: %w", ErrFailed, err))
+	}
+	return nil
+}
+
+// openNext makes the segment that follows the closed active one and
+// appends to it from now on. The file appears whole, with every record it
+// carries over, or not at all.
+func (l *Log) openNext(at time.Time, afterStop bool) error {
+	data, last, head, err := nextSegment(l.seq+1, l.head, at, l.standing.kinds, l.standing.carry(l.standing.kinds), l.standing.events(), l.pairs.unknown, afterStop)
+	if err != nil {
+		return err
+	}
+	dir := filepath.Join(filepath.Dir(l.path), SegmentsDir)
+	if err := os.Mkdir(dir, 0o700); err != nil && !errors.Is(err, os.ErrExist) {
+		return fmt.Errorf("make the segments' directory: %w", err)
+	}
+	// Also where it was there: the run that made it may have ended before
+	// this.
+	if err := datafile.SyncDir(filepath.Dir(l.path)); err != nil {
+		return fmt.Errorf("sync the audit log's directory: %w", err)
+	}
+	next := Segment{First: l.seq + 1, Path: filepath.Join(dir, segmentName(l.seq+1))}
+	if err := datafile.Write(next.Path, segmentTemp, data); err != nil {
+		return fmt.Errorf("write the next segment: %w", err)
+	}
+	file, err := l.openSegment(next.Path)
+	if err != nil {
+		return err
+	}
+	if l.active.Path != l.path {
+		_ = l.file.Close()
+	}
+	l.closed = append(slices.Clone(l.closed), l.active)
+	l.active, l.file, l.own, l.early = next, file, 0, nil
+	l.seq, l.head = last, head
+	return nil
 }
 
 // fail sets the Log to take no more entries and reports it. The caller
@@ -449,17 +761,35 @@ func (l *Log) fail(ctx context.Context, err error) error {
 	return err
 }
 
-// Close closes the file, which releases the lock Open took.
+// Close closes the files, which releases the lock Open took.
 func (l *Log) Close() error {
 	l.mu.Lock()
 	defer l.mu.Unlock()
-	if err := l.file.Close(); err != nil {
+	if err := l.closeFiles(); err != nil {
 		return fmt.Errorf("close audit log: %w", err)
 	}
 	return nil
 }
 
-// VerifyFile verifies the log at path.
+// closeFiles closes the active segment and then the first one, whose lock
+// is the log's.
+func (l *Log) closeFiles() error {
+	var err error
+	if l.active.Path != l.path && l.file != nil {
+		err = l.file.Close()
+	}
+	return errors.Join(err, l.first.Close())
+}
+
+// LastSeq is the number of the last line written.
+func (l *Log) LastSeq() uint64 {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	return l.seq
+}
+
+// VerifyFile verifies the file at path: a log that is one file, or one
+// segment of a log.
 func VerifyFile(path string) (Summary, error) {
 	file, err := os.Open(path) //nolint:gosec // the path is the operator's configuration, not client input
 	if err != nil {
@@ -469,10 +799,22 @@ func VerifyFile(path string) (Summary, error) {
 	return Verify(file)
 }
 
-// Verify reads a log and checks every line against the chain. It returns
-// the first break it finds, wrapped around ErrBroken.
+// Verify reads a log, or one segment of it, and checks every line against
+// the chain. It returns the first break it finds, wrapped around ErrBroken.
+// A later segment is anchored by its own first line: that it goes on from
+// the one before is for VerifyLog to say.
 func Verify(r io.Reader) (Summary, error) {
-	return walk(r, func(Record) error { return nil })
+	return walk(r, func(visited) error { return nil })
+}
+
+// walkSegment is walk over a segment's file.
+func walkSegment(seg Segment, visit func(visited) error) (Summary, error) {
+	file, err := os.Open(seg.Path)
+	if err != nil {
+		return Summary{}, fmt.Errorf("open audit log: %w", err)
+	}
+	defer func() { _ = file.Close() }()
+	return walk(file, visit)
 }
 
 // walk reads a log, checks every line against the chain and hands each line
@@ -484,44 +826,73 @@ func Verify(r io.Reader) (Summary, error) {
 // outcome naming a record that is not an open intent is a break. A record
 // with neither a phase nor an intent, as every record written before the
 // pairing was, passes.
-func walk(r io.Reader, visit func(Record) error) (Summary, error) {
+func walk(r io.Reader, visit func(visited) error) (Summary, error) {
 	summary := Summary{Head: genesis}
 	pairs := pairing{open: map[uint64]Record{}}
-	reader := bufio.NewReader(r)
+	reader := newReader(r)
+	next, due := uint64(1), 0
 	var newer error
 	for {
 		raw, err := readLine(reader)
-		if errors.Is(err, io.EOF) && newer != nil {
-			return summary, newer
-		}
 		if errors.Is(err, io.EOF) {
-			summary.Open = pairs.opened()
-			summary.Unknown = pairs.unknown
+			if newer != nil {
+				return summary, newer
+			}
+			if due > 0 {
+				return summary, fmt.Errorf("%w: line %d: %d carried records are missing", ErrBroken, next, due)
+			}
+			summary.Open, summary.Unknown = pairs.opened(), pairs.unknown
 			return summary, nil
 		}
-		number := summary.Records + 1
-		if err != nil {
-			return summary, fmt.Errorf("%w: line %d: %w", ErrBroken, number, err)
+		first := summary.Records == 0
+		if first && err == nil {
+			next, summary.Head = anchorOf(raw)
+			summary.First, summary.prev = next, summary.Head
 		}
-		record, format, err := checkLine(raw, number, summary.Head)
-		if err != nil {
-			return summary, fmt.Errorf("%w: line %d: %w", ErrBroken, number, err)
+		broken := func(err error) (Summary, error) {
+			return summary, fmt.Errorf("%w: line %d: %w", ErrBroken, next, err)
 		}
-		if format > Format && newer == nil {
-			newer = fmt.Errorf("line %d: %w: format %d, this server reads up to %d", number, ErrNewer, format, Format)
+		if err != nil {
+			return broken(err)
+		}
+		if summary.Closed {
+			return broken(errors.New("a line after the one that closes the segment"))
+		}
+		record, s, err := checkLine(raw, next, summary.Head)
+		if err != nil {
+			return broken(err)
+		}
+		if s.V > Format && newer == nil {
+			newer = fmt.Errorf("line %d: %w: format %d, this server reads up to %d", next, ErrNewer, s.V, Format)
 		}
 		if newer != nil {
 			// From a newer line on, an outcome may close an intent this
 			// server cannot read: the pairing is the newer server's.
-			summary.Records, summary.Head = number, record.Hash
+			summary.Records, summary.Last, summary.Head = summary.Records+1, next, record.Hash
+			next++
 			continue
 		}
-		if err := pairs.check(number, &record.Entry); err != nil {
-			return summary, fmt.Errorf("%w: line %d: %w", ErrBroken, number, err)
+		v := visited{Record: record, kept: kept{record: record, entry: s.body}}
+		if err := checkSegmentLine(&v, s, first, due, summary.opening, len(pairs.open)); err != nil {
+			return broken(err)
+		}
+		switch {
+		case v.opening != nil:
+			summary.opening, due, pairs.unknown = v.opening, v.opening.Carried, slices.Clone(v.opening.Unknown)
+		case v.Carried != nil:
+			due--
+		}
+		summary.Closed = s.V == formatSegments && record.Event == EventSegmentClosed
+		if err := pairs.check(next, &record.Entry); err != nil {
+			return broken(err)
 		}
 		pairs.take(record)
-		summary.Records, summary.Head = number, record.Hash
-		if err := visit(record); err != nil {
+		if v.opening != nil || v.Carried != nil {
+			summary.head += int64(len(raw)) + 1
+		}
+		summary.Records, summary.Last, summary.Head = summary.Records+1, next, record.Hash
+		next++
+		if err := visit(v); err != nil {
 			return summary, err
 		}
 	}
@@ -533,9 +904,15 @@ func walk(r io.Reader, visit func(Record) error) (Summary, error) {
 // same as one naming a record that was never an intent.
 type pairing struct {
 	open map[uint64]Record
-	// unknown are the intents closed as outcome_unknown, in log order.
+	// unknown are the last maxUnknown intents closed as outcome_unknown, in
+	// log order.
 	unknown []uint64
 }
+
+// maxUnknown bounds the writes of unknown outcome the log remembers over
+// its segments: each segment's first line names them, and a line has a
+// limit.
+const maxUnknown = 10_000
 
 // check reports whether the entry, as the record numbered seq, keeps the
 // pairing. It changes nothing.
@@ -569,6 +946,7 @@ func (p *pairing) take(r Record) {
 		delete(p.open, r.Intent)
 		if r.Event == EventOutcomeUnknown {
 			p.unknown = append(p.unknown, r.Intent)
+			p.unknown = p.unknown[max(0, len(p.unknown)-maxUnknown):]
 		}
 	}
 }
@@ -589,6 +967,9 @@ type Record struct {
 	Time time.Time
 	Hash string
 	Entry
+	// Carried is, on a line that repeats a record of a segment before, that
+	// record, with its own number, time and hash.
+	Carried *Record
 }
 
 // Page is a part of the log read back.
@@ -829,20 +1210,10 @@ func (f *Filter) count(e *Entry, query string, facets map[Facet]map[string]int) 
 // while Read runs are not part of its page.
 func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter) (Page, error) {
 	limit = min(max(limit, 1), maxPage)
-	// What this Log has written is the anchor: reading stops there, so a
-	// line being written right now is never seen half.
-	l.mu.Lock()
-	seq, head, failed := l.seq, l.head, l.failed
-	info, err := l.file.Stat()
-	l.mu.Unlock()
+	at, err := l.instant()
 	if err != nil {
-		return Page{}, fmt.Errorf("read audit log: %w", err)
+		return Page{}, err
 	}
-	file, err := os.Open(l.path)
-	if err != nil {
-		return Page{}, fmt.Errorf("read audit log: %w", err)
-	}
-	defer func() { _ = file.Close() }()
 
 	// ring holds the last limit records seen, oldest at next.
 	ring := make([]Record, 0, limit)
@@ -859,10 +1230,8 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 	held := map[uint64]Counterpart{}
 	inRing := map[uint64]bool{}
 	pairs := map[uint64]Counterpart{}
-	summary, err := walk(io.LimitReader(file, info.Size()), func(r Record) error {
-		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("read audit log: %w", err)
-		}
+	summary, err := at.walk(ctx, func(v visited) error {
+		r := v.Record
 		// Pairing runs before the filter and the page's cut: a pair split by
 		// either still names its other half.
 		var intent Counterpart
@@ -911,29 +1280,69 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 		return nil
 	})
 	page := Page{
-		Verified: summary.Records, Total: total, More: older > len(ring), Facets: facets,
+		Verified: summary.Last, Total: total, More: older > len(ring), Facets: facets,
 		Records: make([]Record, 0, len(ring)), Open: summary.Open, Unknown: summary.Unknown,
 		Pairs: pairs,
 	}
 	for i := range ring {
 		page.Records = append(page.Records, ring[(next+len(ring)-1-i)%len(ring)])
 	}
+	return page, err
+}
+
+// instant is the active segment as this Log has written it. That is the
+// anchor of every read: reading stops there, so a line being written right
+// now is never seen half, and a segment closed meanwhile is read up to
+// where it stood.
+type instant struct {
+	active Segment
+	size   int64
+	seq    uint64
+	head   string
+	failed error
+	early  map[string][]kept
+}
+
+func (l *Log) instant() (instant, error) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	info, err := l.file.Stat()
+	if err != nil {
+		return instant{}, fmt.Errorf("read audit log: %w", err)
+	}
+	return instant{active: l.active, size: info.Size(), seq: l.seq, head: l.head, failed: l.failed, early: l.early}, nil
+}
+
+// walk verifies the active segment up to the instant, compares its end
+// with the last line written and hands every line to visit.
+func (at *instant) walk(ctx context.Context, visit func(visited) error) (Summary, error) {
+	file, err := os.Open(at.active.Path)
+	if err != nil {
+		return Summary{}, fmt.Errorf("read audit log: %w", err)
+	}
+	defer func() { _ = file.Close() }()
+	summary, err := walk(io.LimitReader(file, at.size), func(v visited) error {
+		if err := ctx.Err(); err != nil {
+			return fmt.Errorf("read audit log: %w", err)
+		}
+		return visit(v)
+	})
 	switch {
-	case failed != nil:
+	case at.failed != nil:
 		// The file may hold the line of the failed append, whole or torn,
 		// which this Log never counted; the failure, not that line, is the
 		// finding.
-		return page, fmt.Errorf("%w: %w", ErrBroken, failed)
+		return summary, fmt.Errorf("%w: %w", ErrBroken, at.failed)
 	case errors.Is(err, ErrNewer):
 		// This Log opened the file without such a line and is its one
 		// writer: a newer line in it was put there behind its back.
-		return page, fmt.Errorf("%w: a line this server did not write: %w", ErrBroken, err)
+		return summary, fmt.Errorf("%w: a line this server did not write: %w", ErrBroken, err)
 	case err != nil:
-		return page, err
-	case summary.Records != seq || summary.Head != head:
-		return page, fmt.Errorf("%w: the file holds %d lines, this server wrote %d and its last line is not the file's", ErrBroken, summary.Records, seq)
+		return summary, err
+	case summary.Last != at.seq || summary.Head != at.head:
+		return summary, fmt.Errorf("%w: the file ends at line %d, this server wrote %d and its last line is not the file's", ErrBroken, summary.Last, at.seq)
 	}
-	return page, nil
+	return summary, nil
 }
 
 // Last returns the newest record of the event, and false if the log holds
@@ -947,44 +1356,36 @@ func (l *Log) Last(ctx context.Context, event string) (Record, bool, error) {
 	return last, found, nil
 }
 
-// Each hands every record of the event to visit, oldest first. Like Read,
-// it verifies the whole chain up to the last line this Log wrote, and
-// reports a file changed behind it with an error wrapped around ErrBroken;
-// what visit was given before an error is not to be used.
+// Each hands every record of a standing event to visit, oldest first, the
+// records carried over from the segments before as they were written there.
+// Of an event declared KeepLast only the newest is sure to be among them.
+// An event that was not declared is refused (ErrNotStanding).
+//
+// Like Read, it verifies the active segment up to the last line this Log
+// wrote, and reports a file changed behind it with an error wrapped around
+// ErrBroken; what visit was given before an error is not to be used.
 func (l *Log) Each(ctx context.Context, event string, visit func(Record)) error {
-	l.mu.Lock()
-	seq, head, failed := l.seq, l.head, l.failed
-	info, err := l.file.Stat()
-	l.mu.Unlock()
-	if err != nil {
-		return fmt.Errorf("read audit log: %w", err)
+	if _, declared := l.standing.kinds[event]; !declared {
+		return fmt.Errorf("read audit log: %w: %s", ErrNotStanding, event)
 	}
-	file, err := os.Open(l.path)
+	at, err := l.instant()
 	if err != nil {
-		return fmt.Errorf("read audit log: %w", err)
+		return err
 	}
-	defer func() { _ = file.Close() }()
-	summary, err := walk(io.LimitReader(file, info.Size()), func(r Record) error {
-		if err := ctx.Err(); err != nil {
-			return fmt.Errorf("read audit log: %w", err)
-		}
-		if r.Event == event {
+	early := at.early[event]
+	for i := range early {
+		visit(early[i].record)
+	}
+	_, err = at.walk(ctx, func(v visited) error {
+		if r := v.kept.record; r.Event == event && (len(early) == 0 || r.Seq > early[len(early)-1].record.Seq) {
 			visit(r)
 		}
 		return nil
 	})
-	switch {
-	case failed != nil:
-		return fmt.Errorf("%w: %w", ErrBroken, failed)
-	case errors.Is(err, ErrNewer):
-		return fmt.Errorf("%w: a line this server did not write: %w", ErrBroken, err)
-	case err != nil:
-		return err
-	case summary.Records != seq || summary.Head != head:
-		return fmt.Errorf("%w: the file holds %d lines, this server wrote %d and its last line is not the file's", ErrBroken, summary.Records, seq)
-	}
-	return nil
+	return err
 }
+
+func newReader(r io.Reader) *bufio.Reader { return bufio.NewReader(r) }
 
 // readLine returns the next line without its newline. A last line that does
 // not end in a newline was not written completely and is an error.
@@ -1011,32 +1412,49 @@ func readLine(reader *bufio.Reader) ([]byte, error) {
 	}
 }
 
-// checkLine verifies one line against its position and the hash before it,
-// and returns the line and its format. It checks what every format holds
-// alike, the envelope, the hash, seq and prev; whether this server can
-// read the rest is the caller's to decide by the format.
-func checkLine(raw []byte, number uint64, prev string) (Record, int, error) {
+// parsed is a line's entry as it was stored, with its format set and the
+// bytes its hash is of.
+type parsed struct {
+	stored
+	body json.RawMessage
+}
+
+// parseLine reads one line and checks it against its own hash.
+func parseLine(raw []byte) (Record, *parsed, error) {
 	var l line
 	if err := json.Unmarshal(raw, &l); err != nil {
-		return Record{}, 0, fmt.Errorf("not a JSON line: %w", err)
+		return Record{}, nil, fmt.Errorf("not a JSON line: %w", err)
 	}
 	if hashOf(l.Entry) != l.Hash {
-		return Record{}, 0, errors.New("hash does not match the entry")
+		return Record{}, nil, errors.New("hash does not match the entry")
 	}
-	var s stored
-	if err := json.Unmarshal(l.Entry, &s); err != nil {
-		return Record{}, 0, fmt.Errorf("entry is not valid: %w", err)
+	s := parsed{body: l.Entry}
+	if err := json.Unmarshal(l.Entry, &s.stored); err != nil {
+		return Record{}, nil, fmt.Errorf("entry is not valid: %w", err)
+	}
+	return Record{Seq: s.Seq, Time: s.Time, Hash: l.Hash, Entry: s.Entry}, &s, nil
+}
+
+// checkLine verifies one line against its position and the hash before it.
+// It checks what every format holds alike, the envelope, the hash, seq and
+// prev; whether this server can read the rest is the caller's to decide by
+// the format, which is set to 1 where the line names none.
+func checkLine(raw []byte, number uint64, prev string) (Record, *parsed, error) {
+	r, s, err := parseLine(raw)
+	if err != nil {
+		return Record{}, nil, err
 	}
 	if s.Seq != number {
-		return Record{}, 0, fmt.Errorf("sequence number is %d", s.Seq)
+		return Record{}, nil, fmt.Errorf("sequence number is %d", s.Seq)
 	}
 	if s.Prev != prev {
-		return Record{}, 0, errors.New("previous hash does not match the line before")
+		return Record{}, nil, errors.New("previous hash does not match the line before")
 	}
 	if s.V < 0 {
-		return Record{}, 0, fmt.Errorf("format %d is not a version", s.V)
+		return Record{}, nil, fmt.Errorf("format %d is not a version", s.V)
 	}
-	return Record{Seq: s.Seq, Time: s.Time, Hash: l.Hash, Entry: s.Entry}, max(s.V, 1), nil
+	s.V = max(s.V, 1)
+	return r, s, nil
 }
 
 func hashOf(b []byte) string {

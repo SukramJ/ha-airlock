@@ -70,7 +70,7 @@ func newFixture(t *testing.T) *fixture {
 	t.Helper()
 	dir := t.TempDir()
 	f := &fixture{dir: dir, auditPath: filepath.Join(dir, "audit.jsonl"), clock: &clock{now: time.Unix(1_800_000_000, 0)}}
-	log, err := audit.Open(f.auditPath)
+	log, err := audit.Open(f.auditPath, audit.WithStanding(map[string]audit.Kind{oauth.EventRevoked: audit.KeepAll}))
 	if err != nil {
 		t.Fatalf("open audit log: %v", err)
 	}

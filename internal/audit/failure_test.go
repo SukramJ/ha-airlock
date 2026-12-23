@@ -29,7 +29,7 @@ func TestAFailedSyncRefusesEveryLaterAppendAndTheLogStillOpens(t *testing.T) {
 	ctx := context.Background()
 	path := filepath.Join(t.TempDir(), "audit.jsonl")
 	var logged bytes.Buffer
-	log, err := audit.Open(path, audit.WithLogger(slog.New(slog.NewTextHandler(&logged, nil))))
+	log, err := audit.Open(path, audit.WithLogger(slog.New(slog.NewTextHandler(&logged, nil))), standing("tool_call"))
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
