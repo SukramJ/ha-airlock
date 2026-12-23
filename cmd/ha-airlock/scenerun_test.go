@@ -175,6 +175,29 @@ func TestServedSceneWhoseFileDiffersFromItsStateIsUnread(t *testing.T) {
 	r.waitsUnread(t, local, remote, sceneTurnOn, evening, r.activations)
 }
 
+// A scene of lights alone is decided over the entities its state names,
+// which is an attribute an administrator or customize can write: where the
+// scene's file names others, the run is not read whole. The controls: the
+// same names, in any case of letters, and no file, where the state is all
+// there is.
+func TestServedSceneWhoseStateNamesOtherEntitiesThanItsFileWaits(t *testing.T) {
+	t.Parallel()
+	r, local, remote := startContentRunServer(t)
+	file := func(names string) {
+		r.sceneEntries(t, map[string]any{"light.unmatched": "on"})
+		r.home.Mu.Lock()
+		defer r.home.Mu.Unlock()
+		r.home.Scenes["s1"] = `{"id":"s1","name":"Evening","entities":{` + names + `}}`
+	}
+	file(`"light.Unmatched":"on"`)
+	r.runsAtOnce(t, local, remote, "the same names")
+	file(`"light.unmatched":"on","lock.x":"unlocked"`)
+	r.waitsUnread(t, local, remote, sceneTurnOn, evening, r.activations)
+	file(`"light.unmatched":"on"`)
+	r.dropSceneFile()
+	r.runsAtOnce(t, local, remote, "no file")
+}
+
 // An approval of a scene that sets a media player is bound to the
 // players' entries (ADR 0031): approved for an unlisted source, it waits
 // again, sending nothing, once the volume it sets changed; set back, it

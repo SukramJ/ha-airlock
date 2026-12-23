@@ -195,7 +195,8 @@ under [What no rule opens](#what-no-rule-opens).
   A scene that sets a lock, an alarm panel, a garage, door or gate cover,
   a gas valve, a setting or a button of a device that holds one, the switch one is made of or a text in password
   mode waits for your approval, and one ha-airlock cannot read
-  whole (a scene of another integration; one that sets a script, an
+  whole (a scene of another integration; one whose configuration in the
+  scene editor names other entities than its state does; one that sets a script, an
   automation, another scene, a group or an entity without a registry
   entry) waits too, and the approval says so. A client of the remote
   profile is refused both. An approval holds while the scene sets the

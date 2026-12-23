@@ -57,7 +57,9 @@ var unreadDomains = []string{"automation", "group", "scene", "script"}
 // that does not name its entities as a list of entity ids, is read as not
 // whole; an entity Home Assistant holds no state of is an error. Where a
 // member is one its entry decides, the entries are read too
-// (readSceneEntries; ADR 0031, ADR 0032).
+// (readSceneEntries; ADR 0031, ADR 0032). The attribute is a state's,
+// which an administrator or the owner's customize can write, so it is
+// compared with the names in the scene editor's file wherever there is one.
 func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, error) {
 	var entry struct {
 		Platform string `json:"platform"`
@@ -109,13 +111,13 @@ func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.Cont
 			return fact, nil
 		}
 	}
-	decided := slices.IndexFunc(fact.Members, content.SceneEntryDecides)
-	if decided < 0 {
-		// Every member reaches only the tools' services, whatever its
-		// entry holds (ADR 0032, T19): the state is all.
-		return fact, nil
+	// Where every member reaches only the tools' services, whatever its
+	// entry holds (ADR 0032, T19), the file is asked for its names alone.
+	first := ""
+	if i := slices.IndexFunc(fact.Members, content.SceneEntryDecides); i >= 0 {
+		first = fact.Members[i]
 	}
-	return fact, readSceneEntries(ctx, core, fact, entry.UniqueID, fact.Members[decided])
+	return fact, readSceneEntries(ctx, core, fact, entry.UniqueID, first)
 }
 
 // readSceneEntries reads what a scene sets on its members, for a scene
@@ -135,7 +137,14 @@ func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.Cont
 // read whole. A hand edit of the entries alone, not reloaded, is not
 // seen: Core exposes the loaded states nowhere. The hash of the whole
 // entities binds an approval to them (ADR 0032, T20).
+//
+// first is empty where no member's entry decides: then only the names of
+// the file are compared, and a scene the file does not hold is taken by
+// its state, since nothing else names its entities.
 func readSceneEntries(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, key, first string) error {
+	if key == "" && first == "" {
+		return nil
+	}
 	if key == "" {
 		fact.Unread = "the scene sets " + first + ", which its entry decides, and has no id under which its entries could be read"
 		return nil
@@ -144,11 +153,16 @@ func readSceneEntries(ctx context.Context, core catalog.Core, fact *catalog.Cont
 	err := core.Do(ctx, http.MethodGet, catalog.ScenePath, key, nil, &stored)
 	var status *hacore.StatusError
 	switch {
+	case errors.As(err, &status) && status.Status == http.StatusNotFound && first == "":
+		return nil
 	case errors.As(err, &status) && status.Status == http.StatusNotFound:
 		fact.Unread = "the scene sets " + first + ", which its entry decides, and the scene editor holds no configuration of it to read the entries from"
 		return nil
 	case err != nil:
 		return fmt.Errorf("read the scene's configuration: %w", err)
+	}
+	if first == "" && slices.Equal(sceneNames(stored), fact.Members) {
+		return nil
 	}
 	// The entries are hashed before the check, as a script's
 	// configuration is: an approval of a scene not read whole holds for
@@ -158,6 +172,10 @@ func readSceneEntries(ctx context.Context, core catalog.Core, fact *catalog.Cont
 		return err
 	}
 	fact.Hash = hash
+	if first == "" {
+		fact.Unread = otherEntities
+		return nil
+	}
 	named, refusal := content.Scene(stored)
 	if refusal != nil {
 		message, _ := redact.String(refusal.Error())
@@ -165,12 +183,35 @@ func readSceneEntries(ctx context.Context, core catalog.Core, fact *catalog.Cont
 		return nil
 	}
 	if !slices.Equal(named.Control, fact.Members) {
-		fact.Unread = "the scene editor's configuration of the scene names other entities than Home Assistant has loaded"
+		fact.Unread = otherEntities
 		return nil
 	}
 	fact.Sources = unanswered(named.Sources)
 	fact.Entries = unansweredEntries(named)
 	return nil
+}
+
+// otherEntities is why a scene is not read whole where its state and its
+// file differ.
+const otherEntities = "the scene editor's configuration of the scene names other entities than Home Assistant has loaded"
+
+// sceneNames are the entities a scene file names, in lower case as Core
+// loads them (components/homeassistant/scene.py:44-49,
+// helpers/config_validation.py:341-345 @357c709e39a), sorted; nil
+// where it is no object of entities.
+func sceneNames(stored json.RawMessage) []string {
+	var file struct {
+		Entities map[string]json.RawMessage `json:"entities"`
+	}
+	if json.Unmarshal(stored, &file) != nil || file.Entities == nil {
+		return nil
+	}
+	names := make([]string, 0, len(file.Entities))
+	for id := range file.Entities {
+		names = append(names, strings.ToLower(id))
+	}
+	slices.Sort(names)
+	return slices.Compact(names)
 }
 
 // entriesHash is the SHA-256 of a scene file's entities; of the whole
