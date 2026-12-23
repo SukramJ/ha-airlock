@@ -101,6 +101,9 @@ type Registries struct {
 	// minimum, read once per decision where a setting is resolved (ADR
 	// 0033); nil until then.
 	guardedDevices map[string]bool
+	// guardedWraps are the switches behind an entity under the lock
+	// minimum, read with guardedDevices.
+	guardedWraps map[string]bool
 }
 
 // held is what the entity registry answered for one entity: its entry,
@@ -206,6 +209,30 @@ func (e entry) setting(id string) bool {
 	return (deref(e.EntityCategory) == "config" || strings.HasPrefix(id, "button.")) && deref(e.DeviceID) != ""
 }
 
+// drives says whether an id is a switch's, which Guarded asks whether an
+// entity under the lock minimum is made of it.
+func drives(id string) bool { return strings.HasPrefix(id, "switch.") }
+
+// wrapped is the switch an entity of switch_as_x is made of, empty for any
+// other. The integration writes it into the entity's registry options each
+// time it adds the entity (components/switch_as_x/entity.py:90-97,
+// :132-134 @357c709e39a), and the registry lists the options
+// (helpers/entity_registry.py:420). Core's lock, cover and valve of it
+// call the switch's own services (lock.py:45-65, cover.py:49-72,
+// valve.py:50-73). One it never added names none.
+func wrapped(platform string, options map[string]json.RawMessage) string {
+	if platform != "switch_as_x" {
+		return ""
+	}
+	var of struct {
+		EntityID string `json:"entity_id"`
+	}
+	if json.Unmarshal(options["switch_as_x"], &of) != nil {
+		return ""
+	}
+	return of.EntityID
+}
+
 // readGuardedDevices reads, once per decision, which devices hold an
 // entity under the lock minimum: every registry entry with a device from
 // config/entity_registry/list, which names no device class
@@ -225,25 +252,42 @@ func (r *Registries) readGuardedDevices(ctx context.Context) error {
 	if r.guardedDevices != nil {
 		return nil
 	}
+	states, err := r.states(ctx)
+	if err != nil {
+		return fmt.Errorf("read the states: %w", err)
+	}
 	var list []struct {
-		EntityID string  `json:"entity_id"`
-		DeviceID *string `json:"device_id"`
+		EntityID string                     `json:"entity_id"`
+		DeviceID *string                    `json:"device_id"`
+		Platform string                     `json:"platform"`
+		Options  map[string]json.RawMessage `json:"options"`
 	}
 	if err := r.core.Call(ctx, "config/entity_registry/list", nil, &list); err != nil {
 		return fmt.Errorf("read the entity registry: %w", err)
 	}
-	guarded := map[string]bool{}
-	classed := map[string]string{}
+	guarded, wraps := map[string]bool{}, map[string]bool{}
+	// holds marks what a guarded entity guards beside itself: its device
+	// and the switch it is made of.
+	type beside struct{ device, wrapped string }
+	holds := func(b beside) {
+		if b.device != "" {
+			guarded[b.device] = true
+		}
+		if b.wrapped != "" {
+			wraps[b.wrapped] = true
+		}
+	}
+	classed := map[string]beside{}
 	for _, e := range list {
-		device := deref(e.DeviceID)
-		if device == "" {
+		b := beside{deref(e.DeviceID), wrapped(e.Platform, e.Options)}
+		if b == (beside{}) {
 			continue
 		}
 		switch domain, _, _ := strings.Cut(e.EntityID, "."); domain {
 		case "lock", "alarm_control_panel":
-			guarded[device] = true
+			holds(b)
 		case "cover", "valve":
-			classed[e.EntityID] = device
+			classed[e.EntityID] = b
 		}
 	}
 	if len(classed) > 0 {
@@ -261,8 +305,13 @@ func (r *Registries) readGuardedDevices(ctx context.Context) error {
 			if !ok {
 				return fmt.Errorf("the registry did not answer for %s", id)
 			}
-			if e != nil && rules.Guarded(rules.Target{Kind: rules.TargetEntity, ID: id, DeviceClass: e.deviceClass()}) {
-				guarded[classed[id]] = true
+			if e == nil {
+				continue
+			}
+			t := rules.Target{Kind: rules.TargetEntity, ID: id}
+			t.DeviceClass, t.RegistryClass = classes(e, states[id])
+			if rules.Guarded(t) {
+				holds(classed[id])
 			}
 		}
 	}
@@ -276,17 +325,25 @@ func (r *Registries) readGuardedDevices(ctx context.Context) error {
 			whole[d] = true
 		}
 	}
-	r.guardedDevices = whole
+	r.guardedDevices, r.guardedWraps = whole, wraps
 	return nil
 }
 
-// deviceClass is the class Core shows: the owner's, else the
-// integration's (helpers/entity.py:1178-1182 @640ddbbc619).
-func (e entry) deviceClass() string {
-	if c := deref(e.DeviceClass); c != "" {
-		return c
+// classes are the class Core shows and, where it is another, the one the
+// registry holds. The registry's is the owner's choice there, else the
+// integration's; Core writes it into the state and then lets the owner's
+// customize overwrite any attribute (helpers/entity.py:1178-1182,
+// :1321-1327 @357c709e39a). An entity whose state gives no class shows the
+// registry's.
+func classes(e *entry, s state) (shown, registry string) {
+	registry = deref(e.DeviceClass)
+	if registry == "" {
+		registry = deref(e.OriginalDeviceClass)
 	}
-	return deref(e.OriginalDeviceClass)
+	if s.class == "" || s.class == registry {
+		return registry, ""
+	}
+	return s.class, registry
 }
 
 // NotHeld reports that Home Assistant does not hold what a call names: an
@@ -332,19 +389,19 @@ func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (
 		}
 		return r.unregistered(id, states[id]), nil
 	}
+	states, err := r.states(ctx)
+	if err != nil {
+		return rules.Target{}, fmt.Errorf("read the state of %s: %w", id, err)
+	}
 	if strings.HasPrefix(id, "media_player.") {
-		states, err := r.states(ctx)
-		if err != nil {
-			return rules.Target{}, fmt.Errorf("read the state of %s: %w", id, err)
-		}
 		r.forwarding[id] = states[id].grouped
 	}
-	if e.e.setting(id) {
+	if e.e.setting(id) || drives(id) {
 		if err := r.readGuardedDevices(ctx); err != nil {
 			return rules.Target{}, err
 		}
 	}
-	return r.registered(id, e.e, p)
+	return r.registered(id, &e.e, states[id], p)
 }
 
 // entry is the entity's registry entry as this decision read it: asked
@@ -376,15 +433,23 @@ func (r *Registries) unregistered(id string, s state) rules.Target {
 	return rules.Target{Kind: rules.TargetEntity, ID: id, DeviceClass: s.class, Password: secretText(id, s.mode)}
 }
 
-// registered resolves an entity from its registry entry, placed as a call
-// would leave it.
-func (r *Registries) registered(id string, e entry, p Placement) (rules.Target, error) {
+// registered resolves an entity from its registry entry and its state,
+// placed as a call would leave it.
+func (r *Registries) registered(id string, e *entry, s state, p Placement) (rules.Target, error) {
 	t := rules.Target{Kind: rules.TargetEntity, ID: id, InRegistry: true}
 	t.Integration = e.Platform
 	t.EntityCategory = deref(e.EntityCategory)
-	t.DeviceClass = e.deviceClass()
+	t.DeviceClass, t.RegistryClass = classes(e, s)
 	t.Password = secretText(id, e.Capabilities["mode"])
 	t.Labels = slices.Clone(e.Labels)
+	if drives(id) {
+		// Read where the switch was resolved; one resolved without is
+		// refused, never decided as unguarded.
+		if r.guardedWraps == nil {
+			return rules.Target{}, fmt.Errorf("what is made of %s was not read for the lock minimum", id)
+		}
+		t.GuardedWrap = r.guardedWraps[id]
+	}
 
 	// The device's area is its own, else that of the first device above it
 	// that has one: a child device without an area lies in its parent's
@@ -508,8 +573,8 @@ func (r *Registries) states(ctx context.Context) (map[string]state, error) {
 	var states []struct {
 		EntityID   string `json:"entity_id"`
 		Attributes struct {
-			DeviceClass  string          `json:"device_class"`
-			EntityID     []string        `json:"entity_id"`
+			DeviceClass  json.RawMessage `json:"device_class"`
+			EntityID     json.RawMessage `json:"entity_id"`
 			GroupMembers json.RawMessage `json:"group_members"`
 			Mode         json.RawMessage `json:"mode"`
 		} `json:"attributes"`
@@ -519,10 +584,31 @@ func (r *Registries) states(ctx context.Context) (map[string]state, error) {
 	}
 	out := make(map[string]state, len(states))
 	for _, s := range states {
-		out[s.EntityID] = state{class: s.Attributes.DeviceClass, members: len(s.Attributes.EntityID) > 0, grouped: grouped(s.EntityID, s.Attributes.GroupMembers), mode: s.Attributes.Mode}
+		out[s.EntityID] = state{class: text(s.Attributes.DeviceClass), members: members(s.Attributes.EntityID), grouped: grouped(s.EntityID, s.Attributes.GroupMembers), mode: s.Attributes.Mode}
 	}
 	r.read = out
 	return out, nil
+}
+
+// text is a JSON string's value, empty for anything else: an attribute is
+// whatever an integration or the owner's customize put there, and one of
+// another type must not fail the states beside it.
+func text(raw json.RawMessage) string {
+	var s string
+	if json.Unmarshal(raw, &s) != nil {
+		return ""
+	}
+	return s
+}
+
+// members reads a state's attribute entity_id: true where it names an
+// entity, and where it is there but no list, which cannot be read as none.
+func members(raw json.RawMessage) bool {
+	if len(raw) == 0 || string(raw) == "null" {
+		return false
+	}
+	var ids []json.RawMessage
+	return json.Unmarshal(raw, &ids) != nil || len(ids) > 0
 }
 
 // grouped reads a media player's group_members: true where it names an

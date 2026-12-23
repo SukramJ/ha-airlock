@@ -16,6 +16,20 @@ All notable changes to ha-airlock are recorded here. The format follows
   secret unless Home Assistant states that it is in text mode, and its
   recorded states are read only from when ha-airlock saw that.
 
+- **`config_entries_list` returns only the keys it knows**, not all Home
+  Assistant sends. A title that is a position and what a failure's text
+  quotes are replaced; a client of the remote profile is given neither the
+  title nor the text, but the key of the reason. The answer is an object
+  with `entries` and `redactions`, no longer a bare list.
+
+- **The lock minimum follows two ways round it** (ADR 0050). The switch
+  behind a lock, a garage, door or gate cover or a gas valve that Home
+  Assistant's "Change device type of a switch" made of it asks as that
+  entity does, and a client of the remote profile does not switch it. A
+  garage door whose class is taken away under `customize:` stays guarded,
+  and one given its class there is guarded. A rule over a device class now
+  matches the class Home Assistant shows, also for a registered entity.
+
 ### Changed
 
 - **The logbook is cut as the history is** (ADR 0049): an entry from

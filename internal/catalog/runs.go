@@ -21,7 +21,7 @@ func runTools() []Tool {
 // is decided and when it waits.
 const decidedOnly = " The owner's rules decide it and every entity its content acts on or reads, as Home Assistant " +
 	"runs it at the call; one the rules do not allow refuses the call. Where it acts on a lock, an alarm panel, a " +
-	"garage, door or gate cover, a gas valve, a setting or a button of a device that holds one or a text in password mode, " +
+	"garage, door or gate cover, a gas valve, a setting or a button of a device that holds one, the switch one is made of or a text in password mode, " +
 	"or what it does cannot be read whole, the call waits for the owner's " +
 	"approval. A step is read whole where it calls a service a control tool calls, with the data that tool sends. " +
 	"A scene, a script or an automation it calls through one of the run tools' services, without data, is read " +
@@ -62,7 +62,7 @@ func sceneTurnOn() Tool {
 	t.Description = "Activates one scene: calls the service scene.turn_on on it, without a transition. The owner's " +
 		"rules decide the scene and every entity it sets, as Home Assistant names them at the call; one the rules " +
 		"do not allow refuses the call. Where the scene sets a lock, an alarm panel, a garage, door or gate cover, " +
-		"a gas valve, a setting or a button of a device that holds one or a text in password mode, or what it does cannot be read whole, the call waits for the owner's approval. Depending " +
+		"a gas valve, a setting or a button of a device that holds one, the switch one is made of or a text in password mode, or what it does cannot be read whole, the call waits for the owner's approval. Depending " +
 		"on the rules it waits for the approval in any case: it then returns without having run, and runs when it " +
 		"is repeated with the same arguments after the approval, while the scene sets the same entities. Where it " +
 		"sets an entity whose state or attributes Home Assistant may reproduce through a service no control tool " +

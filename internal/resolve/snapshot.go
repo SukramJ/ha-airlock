@@ -16,9 +16,8 @@ import (
 
 // Snapshot is what one filtered read reads to decide each item of its
 // result (ADR 0007, step 5): the registries, the registry entries of the
-// result's entities in one command, and the states only where an entity
-// has no entry or is a media player. It is read once per call and dropped with it, never
-// cached, like Registries.
+// result's entities in one command, and the states. It is read once per
+// call and dropped with it, never cached, like Registries.
 //
 // An entity resolves here as Registries.Entity resolves it; only the
 // number of commands differs. One exception: an id that is not in Core's
@@ -56,26 +55,22 @@ func ReadSnapshot(ctx context.Context, core Core, app string, entities []string)
 	if err := core.Call(ctx, "config/entity_registry/get_entries", map[string][]string{"entity_ids": ids}, &got); err != nil {
 		return nil, fmt.Errorf("read the registry entries: %w", err)
 	}
-	stated, settings := false, false
+	settings := false
 	for _, id := range ids {
 		e, ok := got[id]
 		if !ok {
 			return nil, fmt.Errorf("the registry did not answer for %s", id)
 		}
 		s.entries[id] = e
-		// The states are read for an entity without an entry and for a media
-		// player, which is decided by its group as well.
-		stated = stated || e == nil || strings.HasPrefix(id, "media_player.")
-		settings = settings || e != nil && e.setting(id)
+		settings = settings || e != nil && (e.setting(id) || drives(id))
+	}
+	// The class every entity shows is its state's.
+	if s.states, err = reg.states(ctx); err != nil {
+		return nil, fmt.Errorf("read the states: %w", err)
 	}
 	if settings {
 		if err := reg.readGuardedDevices(ctx); err != nil {
 			return nil, err
-		}
-	}
-	if stated {
-		if s.states, err = reg.states(ctx); err != nil {
-			return nil, fmt.Errorf("read the states: %w", err)
 		}
 	}
 	return s, nil
@@ -94,7 +89,7 @@ func (s *Snapshot) Entity(id string) (rules.Target, error) {
 	if strings.HasPrefix(id, "media_player.") {
 		s.reg.forwarding[id] = s.states[id].grouped
 	}
-	return s.reg.registered(id, *e, Placement{})
+	return s.reg.registered(id, e, s.states[id], Placement{})
 }
 
 // Name returns what Home Assistant calls an entity of the snapshot: its own

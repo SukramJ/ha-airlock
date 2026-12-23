@@ -413,9 +413,15 @@ type Target struct {
 	// Labels are, for an entity, the labels of the entity, its device and
 	// its area; for an area, the area's own labels.
 	Labels []string
-	// DeviceClass is the entity's device class, else its original device
-	// class; for an entity without a registry entry, its state attribute.
+	// DeviceClass is the class Home Assistant shows: the state's
+	// attribute, which the owner's customize overwrites
+	// (helpers/entity.py:1178-1182, :1321-1327 @357c709e39a), else the
+	// registry's.
 	DeviceClass string
+	// RegistryClass is the class the entity registry holds, where it is
+	// not DeviceClass. Only Guarded reads it: a class taken away in the
+	// state does not take the lock minimum away (ADR 0050).
+	RegistryClass string
 	// Integration is the entity's platform; for TargetStatistic, the
 	// statistic's source.
 	Integration string
@@ -426,6 +432,10 @@ type Target struct {
 	// config and for a button, which Guarded asks it for, and false for
 	// any other.
 	GuardedDevice bool
+	// GuardedWrap says whether the entity is the switch behind an entity
+	// under the lock minimum that switch_as_x made of it. It is read only
+	// for a switch.
+	GuardedWrap bool
 	// Password says whether the entity is a text or a text helper not known
 	// to be in text mode: its state may be a password (ADR 0049). The mode
 	// is the registry's capabilities' for an entity with an entry, which
@@ -716,9 +726,10 @@ func Readable(set []Rule, c Caller, class Class) Decision {
 // never controlled without an approval, whatever a rule says, and never
 // named by configuration that acts (ADR 0008): locks, alarm panels,
 // covers that open a garage, a door or a gate, and gas valves (ADR 0010).
-// The class is the one Core shows: the owner's choice in the registry,
-// else the integration's (helpers/entity.py:1178-1182 @640ddbbc619), so an
-// entity without a class is not guarded.
+// The class is the one Core shows or the one its registry holds, either
+// of them (ADR 0050); an entity without a class in both is not guarded.
+// The switch switch_as_x shows as one of those is guarded as it is: it is
+// what the lock switches.
 //
 // Two more are guarded (ADR 0033): a setting, an entity of the category
 // config, on a device that holds one of those, because a lock's relock
@@ -736,12 +747,15 @@ func Guarded(t Target) bool {
 	case "lock", "alarm_control_panel":
 		return true
 	case "cover":
-		switch t.DeviceClass {
-		case "garage", "door", "gate":
+		if opening(t.DeviceClass) || opening(t.RegistryClass) {
 			return true
 		}
 	case "valve":
-		if t.DeviceClass == "gas" {
+		if t.DeviceClass == "gas" || t.RegistryClass == "gas" {
+			return true
+		}
+	case "switch":
+		if t.GuardedWrap {
 			return true
 		}
 	case "text", "input_text":
@@ -751,6 +765,9 @@ func Guarded(t Target) bool {
 	}
 	return (t.EntityCategory == "config" || t.Domain() == "button") && t.GuardedDevice
 }
+
+// opening says whether a cover of the class opens a way into the house.
+func opening(class string) bool { return class == "garage" || class == "door" || class == "gate" }
 
 // ErrInvalid is wrapped by every error Validate returns.
 var ErrInvalid = errors.New("invalid rule set")

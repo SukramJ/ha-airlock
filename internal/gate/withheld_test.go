@@ -6,6 +6,7 @@ package gate
 import (
 	"testing"
 
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -18,7 +19,7 @@ func TestOnlyALocalCallerKeepsPresenceKeys(t *testing.T) {
 		profile string
 		kept    bool
 	}{{rules.ProfileLocal, true}, {rules.ProfileRemote, false}, {"", false}} {
-		if got := withheldKeys(rules.Caller{Profile: c.profile}); (len(got) == 0) != c.kept {
+		if got := withheldKeys(rules.Caller{Profile: c.profile}, &catalog.Tool{LocalKeys: []string{"title"}}); (len(got) == 0) != c.kept {
 			t.Errorf("profile %q: withheld %v", c.profile, got)
 		}
 	}

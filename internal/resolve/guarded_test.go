@@ -38,6 +38,10 @@ func guardedHouse() *home {
 		{"entity_id": "switch.plug", "device_id": "plug"},
 		{"entity_id": "button.start_engine", "device_id": "hub"},
 		{"entity_id": "button.other_restart", "device_id": "other"},
+		{"entity_id": "lock.made", "device_id": null, "platform": "switch_as_x", "options": {"switch_as_x": {"entity_id": "switch.strike"}}},
+		{"entity_id": "light.made", "device_id": null, "platform": "switch_as_x", "options": {"switch_as_x": {"entity_id": "switch.lamp"}}},
+		{"entity_id": "lock.never_added", "device_id": null, "platform": "switch_as_x", "options": {}},
+		{"entity_id": "lock.other", "device_id": null, "platform": "demo", "options": {"switch_as_x": {"entity_id": "switch.lamp"}}},
 		{"entity_id": "sensor.loose_lock", "device_id": null}]`
 	h.lists["get_states"] = `[{"entity_id": "text.loose_pin", "attributes": {"mode": "password"}},
 		{"entity_id": "text.loose_name", "attributes": {"mode": "text"}},
@@ -52,6 +56,8 @@ func guardedHouse() *home {
 	h.entities["switch.split_setting"] = `{"device_id": "elsewhere", "labels": [], "platform": "zha", "entity_category": "config"}`
 	h.entities["button.start_engine"] = `{"device_id": "hub", "labels": [], "platform": "zha"}`
 	h.entities["button.other_restart"] = `{"device_id": "other", "labels": [], "platform": "zha", "entity_category": "config"}`
+	h.entities["switch.strike"] = `{"device_id": null, "labels": [], "platform": "zha"}`
+	h.entities["switch.lamp"] = `{"device_id": null, "labels": [], "platform": "zha"}`
 	h.entities["text.pin"] = `{"device_id": null, "labels": [], "platform": "demo", "capabilities": {"mode": "password", "max": 255}}`
 	h.entities["text.name"] = `{"device_id": null, "labels": [], "platform": "demo", "capabilities": {"mode": "text"}}`
 	h.entities["text.odd"] = `{"device_id": null, "labels": [], "platform": "demo", "capabilities": {"mode": 1}}`
@@ -114,13 +120,38 @@ func TestASettingKnowsItsDeviceHoldsAGuardedEntity(t *testing.T) {
 	}
 }
 
+// The switch an entity under the lock minimum is made of is known by both
+// ways of resolving; one behind a light is not guarded, and neither is one
+// another integration's options name.
+func TestASwitchKnowsTheGuardedEntityMadeOfIt(t *testing.T) {
+	t.Parallel()
+	cases := map[string]bool{"switch.strike": true, "switch.lamp": false}
+	snap, err := resolve.ReadSnapshot(context.Background(), guardedHouse(), "", []string{"switch.strike", "switch.lamp"})
+	if err != nil {
+		t.Fatalf("ReadSnapshot: %v", err)
+	}
+	for id, want := range cases {
+		byEntity, err := read(t, guardedHouse(), "").Entity(context.Background(), id)
+		if err != nil {
+			t.Fatalf("%s: %v", id, err)
+		}
+		bySnapshot, err := snap.Entity(id)
+		if err != nil {
+			t.Fatalf("%s from the snapshot: %v", id, err)
+		}
+		if byEntity.GuardedWrap != want || bySnapshot.GuardedWrap != want {
+			t.Errorf("%s: %t by entity, %t by snapshot, want %t", id, byEntity.GuardedWrap, bySnapshot.GuardedWrap, want)
+		}
+	}
+}
+
 // The devices are read only where a setting is resolved, and a read that
 // fails refuses the setting instead of deciding it as unguarded. The
 // control: an entity that is no setting resolves without the read.
 func TestASettingIsNotResolvedWithoutItsDevices(t *testing.T) {
 	t.Parallel()
 	h := guardedHouse()
-	if _, err := read(t, h, "").Entity(context.Background(), "switch.plug"); err != nil || h.calls["config/entity_registry/list"] != 0 {
+	if _, err := read(t, h, "").Entity(context.Background(), "cover.window"); err != nil || h.calls["config/entity_registry/list"] != 0 {
 		t.Fatalf("an entity that is no setting: %v, the registry listed %d times", err, h.calls["config/entity_registry/list"])
 	}
 	for _, command := range []string{"config/entity_registry/list", "config/entity_registry/get_entries"} {

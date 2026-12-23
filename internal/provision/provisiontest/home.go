@@ -1010,6 +1010,7 @@ var emptyRegistries = map[string]string{
 	"config/label_registry/list":                   `[]`,
 	"config/floor_registry/list":                   `[]`,
 	"get_states":                                   `[]`,
+	"config/entity_registry/list":                  `[]`,
 	"search/related":                               `{}`,
 }
 

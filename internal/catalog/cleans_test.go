@@ -18,7 +18,7 @@ import (
 // change. Reviewed: the list is not derived from the handlers.
 func TestTheToolsThatCleanThemselvesDeclareIt(t *testing.T) {
 	t.Parallel()
-	want := []string{"app_log_read", "config_check", "repairs_list_issues", "supervisor_log_read", "system_log_list", "trace_get", "trace_list"}
+	want := []string{"app_log_read", "config_check", "config_entries_list", "repairs_list_issues", "supervisor_log_read", "system_log_list", "trace_get", "trace_list"}
 	var got []string
 	for _, tool := range catalog.All() {
 		if tool.Cleans {

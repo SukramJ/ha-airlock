@@ -79,6 +79,7 @@ func house() *home {
 				{"id": "app-link", "area_id": null, "identifiers": [["mqtt", "z"], ["hassio", "816cd011_ha_airlock"]], "labels": []},
 				{"id": "numbered", "area_id": null, "identifiers": [["hassio", 816], ["vendor", 7, "extra"], ["solo"]], "labels": []}
 			]`,
+			"config/entity_registry/list": "[]",
 			"config/area_registry/list": `[
 				{"area_id": "hallway", "name": "Hallway", "floor_id": "ground", "labels": ["lit"]},
 				{"area_id": "cellar", "name": "Cellar", "floor_id": "basement", "labels": []},

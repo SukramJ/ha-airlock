@@ -449,7 +449,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	if withheld != nil {
 		return *withheld
 	}
-	outcome := finishCleaned(tool, result, withheldKeys(caller), entry)
+	outcome := finishCleaned(tool, result, withheldKeys(caller, tool), entry)
 	if note != "" {
 		entry.Result += "; " + note
 	}
@@ -951,7 +951,7 @@ func subjectFloor(caller rules.Caller, class rules.Class, id string, t rules.Tar
 	// owner away from home does not see, for a door no one is there to
 	// watch.
 	case class == rules.Control && rules.Guarded(t):
-		return stop("remote_profile", id+" is under the lock minimum: a lock, an alarm panel, a cover that opens a garage, a door or a gate, a gas valve, a setting or a button of a device that holds one, or a text in password mode",
+		return stop("remote_profile", id+" is under the lock minimum: a lock, an alarm panel, a cover that opens a garage, a door or a gate, a gas valve, a setting or a button of a device that holds one, the switch one is made of, or a text in password mode",
 			"what the lock minimum guards is controlled by a client of the local profile only"), true
 	}
 	return Verdict{}, false
@@ -1315,13 +1315,14 @@ func finishCleaned(tool *catalog.Tool, result json.RawMessage, keys []string, en
 
 // withheldKeys are the key names removed from a result for caller beyond
 // what every caller loses: for any profile but the local one, the keys
-// that tell where someone is (ADR 0023, decision 10). A caller without a
+// that tell where someone is (ADR 0023, decision 10), and those the tool
+// declares as the local client's (catalog.Tool.LocalKeys). A caller without a
 // profile loses them too.
-func withheldKeys(caller rules.Caller) []string {
+func withheldKeys(caller rules.Caller, tool *catalog.Tool) []string {
 	if caller.Profile == rules.ProfileLocal {
 		return nil
 	}
-	return redact.PresenceKeys()
+	return append(slices.Clone(redact.PresenceKeys()), tool.LocalKeys...)
 }
 
 // finish redacts a tool's result, wraps it for the client and notes it in

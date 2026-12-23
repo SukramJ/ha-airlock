@@ -45,42 +45,6 @@ func repairsListIssues() Tool {
 	}
 }
 
-// configEntriesList reads which integrations are set up and in what state.
-func configEntriesList() Tool {
-	return Tool{
-		Name:  "config_entries_list",
-		Title: "List integrations",
-		Description: "Returns the configured integrations (config entries) with their state, for example loaded, " +
-			"setup_error or setup_retry, and the reason of a failure. Optionally for one integration domain.",
-		Tier:  R0,
-		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
-		Endpoints: []Endpoint{Command("config_entries/get")},
-		InputSchema: json.RawMessage(`{
-  "type": "object",
-  "properties": {
-    "domain": {"type": "string", "pattern": "^[a-z0-9_]{1,64}$", "description": "Integration domain, for example mqtt. All integrations if left out."}
-  },
-  "additionalProperties": false
-}`),
-		Handler: func(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
-			in := struct {
-				Domain *string `json:"domain"`
-			}{}
-			if err := decodeArgs(args, &in); err != nil {
-				return nil, err
-			}
-			var params map[string]string
-			if in.Domain != nil {
-				if !domainShape.MatchString(*in.Domain) {
-					return nil, errors.New("domain must be an integration domain such as mqtt")
-				}
-				params = map[string]string{"domain": *in.Domain}
-			}
-			return passThrough(ctx, core, "config_entries/get", params)
-		},
-	}
-}
-
 // localOnlyNote ends the description of a tool that is LocalOnly.
 const localOnlyNote = " Open to a client of the local profile only."
 
@@ -204,16 +168,4 @@ func runLogbookEvents(ctx context.Context, core Core, args json.RawMessage) (jso
 		return nil, fmt.Errorf("encode result: %w", err)
 	}
 	return out, nil
-}
-
-// passThrough sends one fixed command and returns Core's result as it is.
-func passThrough(ctx context.Context, core Core, command string, params any) (json.RawMessage, error) { //nolint:revive // params is the command's JSON object: any is the encoding/json contract
-	var result json.RawMessage
-	if err := core.Call(ctx, command, params, &result); err != nil {
-		return nil, fmt.Errorf("%s: %w", command, err)
-	}
-	if len(result) == 0 {
-		return json.RawMessage(`null`), nil
-	}
-	return result, nil
 }
