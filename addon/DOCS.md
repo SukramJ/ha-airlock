@@ -95,6 +95,14 @@ never deleted, and the audit log records the restore as
 as they are
 ([ADR 0047](https://github.com/SukramJ/ha-airlock/blob/main/docs/adr/0047-the-app-is-backed-up-running-through-a-snapshot.md)).
 
+A restore ends the access of every application, because one you revoked
+after the backup would be back with it: approve again those you still use.
+The rules, the audit log and whether tool calls are halted are the
+backup's; the page says so until you acknowledge it
+([ADR 0051](https://github.com/SukramJ/ha-airlock/blob/main/docs/adr/0051-a-folder-without-the-marker-was-restored.md)).
+An App restored from a backup taken while it was stopped stays stopped
+until you start it.
+
 ## Updating and going back
 
 An update keeps the data folder. Going back to an older release works as

@@ -5,6 +5,26 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.113.0
+
+- **After a restore of the App, approve your applications again.** An
+  application you had revoked after the backup would otherwise be back.
+  The page says so until you acknowledge it; the rules, the audit log and
+  the halt are then the backup's. An update from a version before 0.112.0
+  asks for the same, once.
+- **An application that keeps calling after its limit loses its access**
+  and has to be approved again.
+- What a text helper held in password mode no longer reaches a client
+  through the logbook, the history or a scene. A text's history starts
+  anew with this version.
+- A switch that stands behind a lock, a garage door or a gate ("Change
+  device type of a switch") asks for approval as the lock does, and a
+  remote client cannot switch it.
+- A scene whose state names other entities than its configuration asks for
+  approval, and a remote client cannot activate it.
+- The list of integrations holds only what ha-airlock knows; a remote
+  client is given no titles.
+
 ## 0.112.3
 
 - The rule editor's list of external statistics works on a Home Assistant
