@@ -404,9 +404,9 @@ func TestServedInForceFailsClosedWhenCoreDoesNotAnswer(t *testing.T) {
 	for name, answers := range map[string]bool{"registry answers": true, "registry does not answer": false} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
-			results := map[string]string{"config/entity_registry/get_entries": `{}`}
-			if answers {
-				results["config/entity_registry/list"] = `[]`
+			results := map[string]string{"config/entity_registry/get_entries": `{}`, "config/entity_registry/list": `[]`}
+			if !answers {
+				results["config/entity_registry/list"] = `"not a registry"`
 			}
 			r := startRegistryServer(t, nil, results, nil)
 			r.authorize(t, "local")

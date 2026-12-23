@@ -33,14 +33,14 @@ func lightReadFirst() catalog.Tool {
 		Subjects: catalog.Subjects{Source: catalog.SourceNamed, Of: rules.TargetEntity, Named: func(json.RawMessage) ([]string, error) {
 			return []string{"light.kitchen"}, nil
 		}},
-		Endpoints: []catalog.Endpoint{catalog.Command("get_states"), catalog.Service("light", "turn_on")},
+		Endpoints: []catalog.Endpoint{catalog.Command("config/label_registry/list"), catalog.Service("light", "turn_on")},
 		Act: func(json.RawMessage, catalog.Facts) (catalog.Action, error) {
 			return catalog.Action{Sentence: phrase.Sentence{Form: phrase.Run, Object: "light_read_first"}, Entities: []string{"light.kitchen"}}, nil
 		},
 		Handler: func(ctx context.Context, core catalog.Core, _ json.RawMessage) (json.RawMessage, error) {
-			var states []map[string]any // wire-decoded JSON, as get_states answers
-			if err := core.Call(ctx, "get_states", nil, &states); err != nil {
-				return nil, fmt.Errorf("get_states: %w", err)
+			var labels []map[string]any // wire-decoded JSON, as the label registry answers
+			if err := core.Call(ctx, "config/label_registry/list", nil, &labels); err != nil {
+				return nil, fmt.Errorf("config/label_registry/list: %w", err)
 			}
 			params := map[string]any{"domain": "light", "service": "turn_on", "target": map[string]any{"entity_id": []string{"light.kitchen"}}}
 			if err := core.Call(ctx, "call_service", params, nil); err != nil {
@@ -90,7 +90,7 @@ func TestAWriteWhoseAnswerIsLostIsRecordedUnknown(t *testing.T) {
 		{"answer lost", "light_turn_on", "call_service", lostAnswer{err: errDeadline, carried: true}, audit.EventOutcomeUnknown, "unknown: "},
 		{"refused by home assistant", "light_turn_on", "call_service", lostAnswer{err: &hacore.CommandError{Code: "home_assistant_error", Message: "refused"}}, "tool_call", "error: "},
 		{"never sent", "light_turn_on", "call_service", lostAnswer{err: fmt.Errorf("connect: %w: refused", hacore.ErrNotSent)}, "tool_call", "error: "},
-		{"a read fails before the write", "light_read_first", "get_states", lostAnswer{err: errDeadline}, "tool_call", "error: "},
+		{"a read fails before the write", "light_read_first", "config/label_registry/list", lostAnswer{err: errDeadline}, "tool_call", "error: "},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

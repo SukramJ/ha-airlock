@@ -193,7 +193,7 @@ under [What no rule opens](#what-no-rule-opens).
   match, one Home Assistant does not know, and one no rule opens (below)
   refuses the run; the client is not told which, the audit record is.
   A scene that sets a lock, an alarm panel, a garage, door or gate cover,
-  a gas valve, a setting or a button of a device that holds one or a text in password
+  a gas valve, a setting or a button of a device that holds one, the switch one is made of or a text in password
   mode waits for your approval, and one ha-airlock cannot read
   whole (a scene of another integration; one that sets a script, an
   automation, another scene, a group or an entity without a registry
@@ -378,8 +378,12 @@ under [What no rule opens](#what-no-rule-opens).
   id from its name. An undo of a change to such a label is refused too.
 - Locks, alarm panels, covers of the classes garage, door and gate, and
   valves of the class gas ask at least, even where a rule allows. The
-  class is the one Home Assistant shows; a cover or a valve without a
-  class is decided by your rules alone. The same lock minimum holds for
+  class is the one Home Assistant shows or the one its entity registry
+  holds, either of them, so a class you take away under `customize:` does
+  not take the minimum away; a cover or a valve without a class in both is
+  decided by your rules alone. The same lock minimum holds for the switch
+  behind one of them that you made with "Change device type of a switch"
+  (ADR 0050), for
   a setting (an entity of the category `config`) of a device that holds
   one of them, such as a lock's auto-relock switch or its users'
   permissions, for a button on such a device whatever its category, such

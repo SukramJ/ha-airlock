@@ -70,8 +70,8 @@ func TestSnapshotResolvesLikeEntity(t *testing.T) {
 	}
 }
 
-// One command reads every entry; the states are read once, and only when
-// an entity of the result has no entry.
+// One command reads every entry, and one the states: the class an entity
+// shows is its state's, whether it has an entry or not.
 func TestSnapshotReadsTheEntriesInOneCommand(t *testing.T) {
 	h := house()
 	snapshot(t, h, "", every())
@@ -80,8 +80,8 @@ func TestSnapshotReadsTheEntriesInOneCommand(t *testing.T) {
 	}
 	h = house()
 	snapshot(t, h, "", []string{"switch.plug", "switch.app", "switch.plug"})
-	if h.calls["get_states"] != 0 {
-		t.Fatalf("states read for registered entities only: %v", h.calls)
+	if h.calls["get_states"] != 1 {
+		t.Fatalf("the states of registered entities were not read once: %v", h.calls)
 	}
 	h = house()
 	snapshot(t, h, "", nil)

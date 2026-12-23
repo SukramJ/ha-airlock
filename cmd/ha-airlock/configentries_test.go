@@ -28,7 +28,8 @@ func TestServedConfigEntriesLeaveRebuilt(t *testing.T) {
 	}
 	r.put(map[string]string{"config_entries/get": "[" +
 		entry("buienradar", "52.0907,5.1214", `"Cannot connect to host for url https://api.example.org/data?lat=52.09&appid=0123456789"`) + "," +
-		entry("mqtt", "Kitchen broker", "null") + "]"})
+		entry("mqtt", "Kitchen broker", "null") + "," +
+		strings.Replace(entry("custom", "Custom", "null"), `"cannot_connect"`, `"no answer of the Lab's host"`, 1) + "]"})
 	r.setRules(t, readEverything, readEverythingRemote,
 		rule("diagnose-remote", `{"profile":"remote"}`, everything, "diagnose", "allow"))
 
@@ -37,7 +38,7 @@ func TestServedConfigEntriesLeaveRebuilt(t *testing.T) {
 		if isError || !strings.Contains(text, "cannot_connect") || !strings.Contains(text, "setup_retry") {
 			t.Fatalf("%s: isError %t: %s", profile, isError, text)
 		}
-		for _, not := range []string{"52.09", "0123456789", "placeholder-value", "later"} {
+		for _, not := range []string{"52.09", "0123456789", "placeholder-value", "later", "Lab's host"} {
 			if strings.Contains(text, not) {
 				t.Errorf("%s: %q leaves: %s", profile, not, text)
 			}

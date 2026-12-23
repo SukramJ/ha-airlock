@@ -8,6 +8,8 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-23 | ADR 0050 | The lock minimum follows the link the registry states: the switch an entity of `switch_as_x` under the minimum names in its options; not every hidden switch, not the same device; a template lock's or a script's switch is a recorded limit | by default (recommendation) | [seam-hunt-reads-plan](./seam-hunt-reads-plan.md) |
+| 2026-12-23 | ADR 0050 | `device_classes` matches the class Home Assistant shows; the lock minimum asks the shown class or the registry's, whichever guards; `get_states` once per decision over a registered entity | by default (recommendation) | [seam-hunt-reads-plan](./seam-hunt-reads-plan.md) |
 | 2026-12-23 | config_entries_list | Rebuilt from typed keys; title and reason text for the local profile only, through `Tool.LocalKeys`, which the gate adds to ADR 0023's withheld keys (not a new `Shape.RemoteKeep`: the mechanism exists); the reason cleaned as the log line it is, placeholders never | by default (recommendation) | [seam-hunt-reads-plan](./seam-hunt-reads-plan.md) |
 | 2026-12-23 | ADR 0049 | `Target.Password` means a text not known to be in text mode; no capabilities and no state are a secret | by default (recommendation) | [seam-hunt-reads-plan](./seam-hunt-reads-plan.md) |
 | 2026-12-23 | ADR 0049 | A text's recorded rows leave from when ha-airlock first saw it readable, every profile; lineage file version 3, texts of an older file taken over as secret (their history from before the update is withheld for good) | by default (recommendation) | [seam-hunt-reads-plan](./seam-hunt-reads-plan.md) |

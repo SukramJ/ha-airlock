@@ -79,9 +79,16 @@ type configEntry struct {
 	ModifiedAt          float64 `json:"modified_at"`
 }
 
-// configEntriesLogger is the logger Core writes the same reason to
-// (homeassistant/config_entries.py:786-793 @357c709e39a).
+// configEntriesLogger is the logger Core falls back to where an entry's
+// integration gives none of its own: the reason is cleaned as a line of
+// it, which is one whose quoted parts are replaced.
 const configEntriesLogger = "homeassistant.config_entries"
+
+// fixedName is what an integration's domain, an entry's source and a
+// translation key are written as. Core takes any string an integration
+// gives as the key of a reason (homeassistant/config_entries.py:782-784
+// @357c709e39a), so one of another shape is text, and replaced.
+var fixedName = regexp.MustCompile(`^[a-z0-9_-]{1,128}$`)
 
 // position is a pair of decimal numbers, as an integration that has no
 // name for a place titles its entry (components/buienradar/config_flow.py:106,
@@ -90,8 +97,8 @@ const configEntriesLogger = "homeassistant.config_entries"
 var position = regexp.MustCompile(`[-+]?\d{1,3}\.\d+°?\s*[,;/ ]\s*[-+]?\d{1,3}\.\d+`)
 
 // listConfigEntries rebuilds Core's list. A reason is an exception's text
-// (homeassistant/config_entries.py:779-782 @357c709e39a), the same Core
-// logs, and is cleaned as system_log_list cleans that line.
+// (homeassistant/config_entries.py:779-782 @357c709e39a), which Core also
+// logs, and is cleaned as system_log_list cleans a line.
 func listConfigEntries(ctx context.Context, core Core, params map[string]string) (json.RawMessage, error) {
 	entries := []configEntry{}
 	if err := core.Call(ctx, "config_entries/get", params, &entries); err != nil {
@@ -103,6 +110,12 @@ func listConfigEntries(ctx context.Context, core Core, params map[string]string)
 		if position.MatchString(e.Title) {
 			e.Title = redact.Mark
 			count++
+		}
+		for _, name := range []*string{&e.Domain, &e.Source, e.ReasonDomain, e.ReasonKey} {
+			if name != nil && !fixedName.MatchString(*name) {
+				*name = redact.Mark
+				count++
+			}
 		}
 		if e.Reason != nil {
 			clean, n := redact.LogText(configEntriesLogger, *e.Reason)
