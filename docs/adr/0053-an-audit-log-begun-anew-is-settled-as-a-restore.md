@@ -83,7 +83,25 @@ known to the old log alone:
 
 ## Measured
 
-Not measured on a running system. Guards:
+Test instance, Core 2026.12.3, 2026-12-23: an unreleased build (ADR 0043) of
+commit 2a25f46, the code that became 0.114.0. `audit.jsonl` was moved aside or
+removed with the App stopped, and the App started. The same steps on 0.113.0
+are the control.
+
+- **The build** recorded `data_restored` with `"log_begun": true` as record 1
+  and the approval's end as record 2; the client's refresh token was refused.
+  The page's interface named the restore with `log_begun` until it was
+  acknowledged. Every call was refused until the rules were accepted.
+- **0.113.0** recorded nothing and showed nothing: the client's refresh token
+  was accepted.
+- **History:** with the rules accepted, the build gave a new client only the
+  helper's change after the new log. 0.113.0 gave the changes before it too.
+- **Journal:** the 28 record numbers it held were gone, nothing else in the
+  file differed; 0.113.0 kept them.
+- A second start recorded no further `data_restored`, and the approval given
+  since stood.
+
+Guards:
 `TestServedLogBegunAnewBesideStoresEndsEveryGrant`,
 `TestServedHistoryBeforeALogBegunAnewIsWithheld`,
 `TestASettlingOfALogBegunAnewCutShortRunsAgain`,
