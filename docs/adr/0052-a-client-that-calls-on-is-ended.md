@@ -25,8 +25,8 @@ written refuses every call of every client.
    an administrator approved and the client has not collected yet ends too.
 4. **A call's own record holds at most 16 KiB of its arguments**, then their
    size and hash (`omitted_bytes`, `sha256`), and none beyond the allowance.
-   A write's arguments stand whole on its intent, which an administrator
-   approved or a rule allowed.
+   They stand whole on a write's intent and on the records of an approval
+   that was asked for, of which few can wait at a time.
 5. **A gate that cannot end a client refuses every call**, as one without
    rules does.
 

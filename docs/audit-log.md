@@ -36,8 +36,9 @@ App the file is `/data/audit.jsonl`.
   depth. No tool takes a code as an argument, so such a call is refused;
   its record keeps the rest. Arguments that are not a JSON object are
   recorded as `"[not a JSON object]"`. More than 16 KiB of them are kept
-  only on the `intent` of a write; another record then holds their size and
-  hash, `{"omitted_bytes": …, "sha256": "…"}`, and a call beyond the limit
+  only on the `intent` of a write and on the records of an approval that
+  was asked for (`action_…`); the call's own record then holds their size
+  and hash, `{"omitted_bytes": …, "sha256": "…"}`, and a call beyond the limit
   of calls per minute (`rate_limited`) none.
 - `files` lists, in order, what a tool reading Home Assistant's
   configuration files listed and read ([`files.md`](./files.md)): each
