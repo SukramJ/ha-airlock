@@ -67,7 +67,7 @@ func TestTheServerDoesNotLinkTheMeasurementTool(t *testing.T) {
 // measureFlags are the only flags the measurement tool defines; an
 // address, a token or an instance is not among them (ADR 0043: the test
 // instance only).
-var measureFlags = []string{"core", "fresh", "hot-backup"}
+var measureFlags = []string{"core", "fresh", "grow", "hot-backup", "of"}
 
 // TestTheMeasurementToolPushesNothingAndNamesNoInstance reads
 // tools/measure's source: no string literal asks Docker or git to push,
@@ -113,7 +113,8 @@ func TestTheMeasurementToolPushesNothingAndNamesNoInstance(t *testing.T) {
 					return true
 				}
 				switch sel.Sel.Name {
-				case "Bool", "String", "Int", "Duration", "Var", "Func", "BoolVar", "StringVar", "IntVar", "TextVar":
+				case "Bool", "String", "Int", "Int64", "Uint", "Uint64", "Float64", "Duration", "Var", "Func", "BoolFunc",
+					"BoolVar", "StringVar", "IntVar", "Int64Var", "UintVar", "Uint64Var", "Float64Var", "DurationVar", "TextVar":
 					if lit, ok := n.Args[0].(*ast.BasicLit); ok && lit.Kind == token.STRING {
 						name, _ := strconv.Unquote(lit.Value)
 						flags = append(flags, name)

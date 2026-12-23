@@ -243,6 +243,18 @@ only. Files that are gone are recorded as `segments_missing`. If
 log moved aside, the server does not start and says so: move the older of
 the two aside.
 
+An administrator can remove the oldest files on the page. The server first
+records it as `segments_removed`: `through`, the last record that goes,
+`head`, the hash the log goes on from, how many `segments` and `bytes`, and
+the administrator as `approver`; `missing` names records up to there that
+were gone before, which the removal does not answer for. Then it deletes the files, the oldest
+first; a start ends a removal that was cut short. Nothing is removed while
+a backup is under way. Once the first file is gone, `audit.jsonl` holds
+one line, `log_moved`: it is no record of the log, and tells an older version
+that a newer one wrote it. The check of the folder accepts what is gone
+when the record names it, and that the log goes on from `head`. Copies of
+removed files can still be checked one by one.
+
 ## One writer
 
 One ha-airlock process appends to a log
@@ -339,9 +351,14 @@ Audit log**, to administrators only: newest first, 25 at a time (50 or
 200 on request), with "Newer" and "Older" to page through it. A search
 reads the records' text, arguments included; filters by decision,
 client, tool, event and rule take several values each and show how many
-records each value would find. A filter is applied by the server to the
-whole log, so a page with nothing on it means no record matches, not that
-none matches on that page. A filter can be saved under a name; saved
+records each value would find. Once the log is in several files, a page is
+read from the newest and from older ones as far as it needs, at most four;
+a page also ends where records are missing. Its counts say which records
+they speak of, and "Older" goes on in the files
+before, also where a filter found nothing in these. A list below the
+chain's state names each file with its records, its size and whether it was
+checked, is broken, was removed or is missing; there the oldest ones can be
+removed. A filter can be saved under a name; saved
 filters belong to the administrator who saved them, and the page's
 address carries the filter, so a link opens the same view. Times are shown in the browser's time zone, the UTC time
 the log holds when the pointer rests on one. Arguments longer than 400 characters are
@@ -364,7 +381,10 @@ or the hash.
 
 The page reads the same records as JSON from `api/v1/audit`, newest
 first, in the shape every list of the page answers in: `items`, `total`,
-`next` and `facets`, beside `verified` and `broken`. `?limit=` sets the
+`next` and `facets`, beside `verified` and `broken`. `first` and `last`
+name the records it was read from; what is said below of the whole log
+holds for these once the log is in several files, and `segments` then lists
+the files. A `carried` line has the record it repeats in `carried`. `?limit=` sets the
 records of one page (25 when it names none, at most 200); `?after=N`
 returns the ones older than record `N`, and `next` names the `N` of the
 next page (absent on the last). `?decision=`, `?client=`, `?tool=`,
@@ -400,7 +420,8 @@ and its latest records use it; the page's list shows it as the filter
 more than one, is refused. The route answers only an administrator, through Ingress, with
 the token the page carries.
 
-Every time the page is opened the server checks the whole chain, and
+Every time the page is opened the server checks the chain of the files it
+reads, and
 compares the end of the file with the last line it wrote itself. So while
 the server runs, the page also reports lines cut off the end of the file,
 which the check of a file alone cannot. The comparison value lives in the

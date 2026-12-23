@@ -11,6 +11,8 @@
 //	go run ./tools/measure build          # image of the clean tree at HEAD
 //	go run ./tools/measure backup         # B0: the App and Home Assistant
 //	go run ./tools/measure put [-fresh]   # the build on the installed App
+//	go run ./tools/measure put -grow 200  # the same, its audit log made longer by 200 MiB
+//	go run ./tools/measure put -of 0.0.0-m.<sha12> # another build, whose image is there
 //	go run ./tools/measure control        # the negative control: no image
 //	go run ./tools/measure back [-core]   # B0 restored
 //	go run ./tools/measure status         # the versions, read back
@@ -89,6 +91,8 @@ func run(ctx context.Context, cmd string, args []string) error {
 	fresh := fs.Bool("fresh", false, "put: start the build on an empty data directory")
 	core := fs.Bool("core", false, "back: restore Home Assistant's part of B0 too (after a fresh run)")
 	hot := fs.Bool("hot-backup", false, "put: set ADR 0047's backup keys in the App's system configuration, before the release that ships them")
+	grow := fs.Int64("grow", 0, "put: make the backup's audit log longer by this many MiB, in the one file it is")
+	of := fs.String("of", "", "put: the measured version to put, whose image build left, instead of HEAD's")
 	if err := fs.Parse(args); err != nil {
 		return fmt.Errorf("flags: %w", err)
 	}
@@ -101,13 +105,16 @@ func run(ctx context.Context, cmd string, args []string) error {
 	case "backup":
 		return takeBackup(ctx)
 	case "put":
-		v, err := headVersion(ctx)
-		if err != nil {
-			return err
+		o := putOptions{version: *of, fresh: *fresh, image: true, hot: *hot, grow: *grow << 20}
+		if o.version == "" {
+			var err error
+			if o.version, err = headVersion(ctx); err != nil {
+				return err
+			}
 		}
-		return put(ctx, v, *fresh, true, *hot)
+		return put(ctx, o)
 	case "control":
-		return put(ctx, controlVersion, false, false, false)
+		return put(ctx, putOptions{version: controlVersion})
 	case "back":
 		return back(ctx, *core)
 	case "status":
@@ -218,7 +225,17 @@ var hotBackup = map[string]any{
 	"backup_exclude": []any{"not-in-a-backup"},
 }
 
-func put(ctx context.Context, v string, fresh, withImage, hot bool) error {
+// putOptions are what put restores: the measured version, with its image or
+// without, on an empty data directory or the installed one, its audit log
+// grown by so many bytes.
+type putOptions struct {
+	version           string
+	fresh, image, hot bool
+	grow              int64
+}
+
+func put(ctx context.Context, o putOptions) error {
+	v, fresh, withImage := o.version, o.fresh, o.image
 	st, err := loadState()
 	if err != nil {
 		return err
@@ -239,8 +256,11 @@ func put(ctx context.Context, v string, fresh, withImage, hot bool) error {
 		return fmt.Errorf("backup slug: %w", err)
 	}
 	p := measure.Plan{AppSlug: appSlug, Version: v, BackupSlug: hex.EncodeToString(slugBytes), Fresh: fresh}
-	if hot {
+	if o.hot {
 		p.System = hotBackup
+	}
+	if o.grow > 0 {
+		p.Data = func(files map[string][]byte) (map[string][]byte, error) { return growLog(ctx, files, o.grow) }
 	}
 	if withImage {
 		img, err := os.Open(imagePath(v))

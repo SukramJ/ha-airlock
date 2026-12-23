@@ -60,6 +60,7 @@ state before, and whether the cut is right.
 - [0051 — A folder without the marker was restored](0051-a-folder-without-the-marker-was-restored.md) — a restore ends every approval and shows on the page until acknowledged; a revocation stands by its audit record; an id first seen after a restore is read from it on
 - [0052 — A client that calls on after its allowance is ended](0052-a-client-that-calls-on-is-ended.md) — refusals have an allowance of their own, and calls of a halted server count; a client that spends both loses its approvals, on record
 - [0053 — An audit log begun anew beside the stores is settled as a restore](0053-an-audit-log-begun-anew-is-settled-as-a-restore.md) — a log moved aside ends every approval, withholds the history from before it and frees the journal's record numbers; amends 0037 and 0051
+- [0054 — The audit log is kept in segments](0054-the-audit-log-is-kept-in-segments.md) — a file is closed at 16 MiB and the log goes on in the next, which carries what is in force; an administrator removes the oldest, on record; amends 0013, 0037, 0047 and 0052
 - [0041 — A leftover user is named, not replaced](0041-a-leftover-user-is-named-not-replaced.md) — at a user `ha-airlock` without a stored credential the App still stops; it names the user's id in the error, the audit record and a notification through the proxy, which the new user takes away; it never deletes or adopts the user
 
 Decisions without an ADR yet are recorded in

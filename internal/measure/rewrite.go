@@ -26,8 +26,10 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"path"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -71,7 +73,18 @@ type Plan struct {
 	// backup keys of a release not yet tagged, measured before it). Nil
 	// keeps the installed release's.
 	System map[string]any
+	// Data changes the files of the App's data directory, given by their
+	// path below it: what it returns is restored in their place. Nil
+	// restores them as they are. A file it adds takes the header of the
+	// audit log's, which every such directory holds.
+	Data func(files map[string][]byte) (map[string][]byte, error)
 }
+
+// dataPrefix is where the inner archive holds the data directory.
+const dataPrefix = "data/"
+
+// logMember is the audit log in the data directory.
+const logMember = "audit.jsonl"
 
 // Found is what the rewrite read from the source, for the driver to
 // report: the versions it replaced and the members it dropped.
@@ -215,6 +228,7 @@ func rewriteInner(gz []byte, p Plan, installed string, found *Found) ([]byte, er
 	tr := tar.NewReader(zr)
 	tw := tar.NewWriter(zw)
 	sawConfig := false
+	files, headers := map[string][]byte{}, map[string]*tar.Header{}
 	for {
 		h, err := tr.Next()
 		if errors.Is(err, io.EOF) {
@@ -241,6 +255,13 @@ func rewriteInner(gz []byte, p Plan, installed string, found *Found) ([]byte, er
 			}
 		case name == "image.tar":
 			return nil, fmt.Errorf("%w: the backup carries an image already (a locally built App)", ErrRefused)
+		case p.Data != nil && h.Typeflag == tar.TypeReg && strings.HasPrefix(name, dataPrefix):
+			body, err := readAll(tr, maxInner)
+			if err != nil {
+				return nil, fmt.Errorf("read %s: %w", h.Name, err)
+			}
+			below := strings.TrimPrefix(name, dataPrefix)
+			files[below], headers[below] = body, h
 		case p.Fresh && (strings.HasPrefix(name, "data/") || strings.HasPrefix(name, "config/")):
 			found.Dropped = append(found.Dropped, p.AppSlug+".tar.gz:"+h.Name)
 		default:
@@ -251,6 +272,11 @@ func rewriteInner(gz []byte, p Plan, installed string, found *Found) ([]byte, er
 	}
 	if !sawConfig {
 		return nil, fmt.Errorf("%w: %s.tar.gz holds no addon.json", ErrRefused, p.AppSlug)
+	}
+	if p.Data != nil {
+		if err := writeData(tw, p.Data, files, headers); err != nil {
+			return nil, err
+		}
 	}
 	if p.Image != nil {
 		h := &tar.Header{Name: "./image.tar", Mode: 0o644, Size: p.ImageSize, Typeflag: tar.TypeReg}
@@ -265,6 +291,30 @@ func rewriteInner(gz []byte, p Plan, installed string, found *Found) ([]byte, er
 		return nil, fmt.Errorf("close the inner gzip: %w", err)
 	}
 	return buf.Bytes(), nil
+}
+
+// writeData writes the data directory's files as change returns them.
+func writeData(tw *tar.Writer, change func(map[string][]byte) (map[string][]byte, error), files map[string][]byte, headers map[string]*tar.Header) error {
+	like, ok := headers[logMember]
+	if !ok {
+		return fmt.Errorf("%w: the data directory holds no %s", ErrRefused, logMember)
+	}
+	changed, err := change(files)
+	if err != nil {
+		return fmt.Errorf("change the data directory: %w", err)
+	}
+	for _, name := range slices.Sorted(maps.Keys(changed)) {
+		h := *like
+		if own, ok := headers[name]; ok {
+			h = *own
+		}
+		// The size may be stated a second time in the extended records.
+		h.Name, h.Size, h.PAXRecords = dataPrefix+name, int64(len(changed[name])), nil
+		if err := writeMember(tw, &h, bytes.NewReader(changed[name])); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // rewriteAppConfig sets the measured version at the three places the

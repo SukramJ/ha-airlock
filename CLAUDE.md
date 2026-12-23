@@ -156,6 +156,11 @@ that implements it.
   `TestALogThatCannotBeLockedIsNotOpened` (`internal/audit`);
   `TestProvisionBesideARunningServerIsRefusedAndTheChainHolds`,
   `TestASecondServerOnTheDataDirectoryDoesNotStart` (`cmd/ha-airlock`);
+  the log is in segments, and what a start reads from it is carried into
+  each (ADR 0054): `TestEveryEventReadAtStartIsStanding`,
+  `TestServedKillSwitchHoldsOverASegment`,
+  `TestServedRemovalIsOnRecordAndChangesNothingInForce` (`cmd/ha-airlock`),
+  `TestARemovalNotOnRecordRemovesNothing` (`internal/audit`);
   a revocation and a restore stand by their records (ADR 0051):
   `TestServedRevocationHoldsThoughTheGrantsFileWasNotWritten`,
   `TestServedRestoreEndsEveryGrant` (`cmd/ha-airlock`).
@@ -274,7 +279,7 @@ ha-airlock/
 ├── tools/measure/       — puts an unreleased build on the test instance by a rewritten backup (ADR 0043); never in the image
 ├── internal/
 │   ├── approval/        — tool calls waiting for an administrator: bound to client, tool and arguments, single use
-│   ├── audit/           — the audit log: hash-chained JSON lines, verification, one writer by a lock on the file
+│   ├── audit/           — the audit log: hash-chained JSON lines in segments (ADR 0054), verification, removal on record, one writer by a lock
 │   ├── build/           — version
 │   ├── catalog/         — the static tool catalogue: every tool, its tier, its endpoints
 │   ├── dashmodes/       — the url_paths Core listed in YAML, learned per Core run by the watcher, applied by the gate to every dashboard list (ADR 0048)
