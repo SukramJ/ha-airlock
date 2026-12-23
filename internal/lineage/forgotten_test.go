@@ -15,7 +15,7 @@ import (
 func TestAnIDIsCutAtTheRestoreBeforeItsFirstObservation(t *testing.T) {
 	t.Parallel()
 	path := filepath.Join(t.TempDir(), "entity-lineage.json")
-	l, _, err := Open(path, t0, nil)
+	l, _, err := Open(path, t0, nil, time.Time{})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -24,7 +24,7 @@ func TestAnIDIsCutAtTheRestoreBeforeItsFirstObservation(t *testing.T) {
 	if err := l.save(); err != nil {
 		t.Fatal(err)
 	}
-	if l, _, err = Open(path, t3, []time.Time{t1, t3}); err != nil {
+	if l, _, err = Open(path, t3, []time.Time{t1, t3}, time.Time{}); err != nil {
 		t.Fatal(err)
 	}
 	for id, want := range map[string]time.Time{"sensor.before": {}, "sensor.between": t1, "sensor.never": t3} {

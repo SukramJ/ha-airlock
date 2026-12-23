@@ -6,6 +6,16 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **An audit log moved aside or removed no longer goes unnoticed** (ADR
+  0053). The new log begins with a record of it, the access of every
+  application ends, and the page says so: which applications had been
+  revoked and when the data was restored was known to the old log. The
+  recorded history of entities from before it is not given out, and an
+  unknown outcome in the new log no longer marks an older change as
+  unconfirmed.
+
 ## [0.113.0] - 2026-12-23
 
 ### Fixed

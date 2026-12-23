@@ -74,8 +74,8 @@ type Log interface {
 	Each(ctx context.Context, event string, visit func(audit.Record)) error
 }
 
-// eventRevoked is the event of a grant that ended.
-const eventRevoked = "grant_revoked"
+// EventRevoked is the event of a grant that ended.
+const EventRevoked = "grant_revoked"
 
 // revoked are the arguments of a grant_revoked record: which grant ended.
 // A record written before it named one ends nothing at Open.
@@ -251,7 +251,7 @@ func (s *Store) recordRevoked(ctx context.Context, g *Grant, reason string) erro
 		return fmt.Errorf("oauth: encode the revocation: %w", err)
 	}
 	if _, err := s.audit.Append(context.WithoutCancel(ctx), audit.Entry{
-		Event: eventRevoked, Client: g.ClientID, Result: reason, Arguments: args,
+		Event: EventRevoked, Client: g.ClientID, Result: reason, Arguments: args,
 	}); err != nil {
 		return fmt.Errorf("oauth: record the revocation: %w", err)
 	}
@@ -267,7 +267,7 @@ func (s *Store) dropRevoked(ctx context.Context, log Log) error {
 	}
 	loaded := len(s.grants)
 	var unreadable error
-	err := log.Each(ctx, eventRevoked, func(r audit.Record) {
+	err := log.Each(ctx, EventRevoked, func(r audit.Record) {
 		if len(r.Arguments) == 0 {
 			return
 		}

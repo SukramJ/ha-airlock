@@ -448,7 +448,7 @@ export class AirlockApp extends LitElement {
     return restored
       ? alert(
           "warning",
-          html`${t("app.restored.text", { time: formatTime(restored.at) })}
+          html`${t(restored.log_begun ? "app.restored.log_begun" : "app.restored.text", { time: formatTime(restored.at) })}
             <button ?disabled=${this.busy} @click=${() => this.acknowledgeRestore(restored.record)}>${t("app.restored.acknowledge")}</button>`,
         )
       : nothing;

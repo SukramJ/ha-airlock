@@ -73,3 +73,34 @@ func TestUnconfirmUnknownNotesOnlyAChangeThatMayHaveBeenMade(t *testing.T) {
 		t.Fatalf("the note was replaced: %+v", c)
 	}
 }
+
+// ForgetIntents lets go of the numbers and of nothing else, on disk too:
+// a number of the new log then notes no change of the old one.
+func TestForgetIntentsLetsGoOfTheNumbersOnly(t *testing.T) {
+	t.Parallel()
+	undo := &changes.Undo{By: "admin", Intent: 9}
+	seeded := []changes.Change{{ID: "made", Intent: 1}, {ID: "failed", Intent: 2, Failed: "refused"}, {ID: "undone", Intent: 3, Undone: undo}, {ID: "forgotten", Intent: 4, Forgotten: undo}}
+	data, err := json.Marshal(seeded)
+	if err != nil {
+		t.Fatal(err)
+	}
+	path := filepath.Join(t.TempDir(), "changes.json")
+	if err := os.WriteFile(path, data, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	if err := open(t, path).ForgetIntents(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	j := open(t, path)
+	if noted, err := j.UnconfirmUnknown(context.Background(), []uint64{1}, "another write"); err != nil || len(noted) != 0 {
+		t.Errorf("noted %v, %v", noted, err)
+	}
+	for _, c := range j.List() {
+		if c.Intent != 0 || (c.Undone != nil && c.Undone.Intent != 0) || (c.Forgotten != nil && c.Forgotten.Intent != 0) {
+			t.Errorf("%s keeps a number: %+v", c.ID, c)
+		}
+		if (c.ID == "failed") != (c.Failed == "refused") || (c.ID == "undone") != (c.Undone != nil) || (c.ID == "forgotten") != (c.Forgotten != nil) {
+			t.Errorf("%s lost what was noted: %+v", c.ID, c)
+		}
+	}
+}

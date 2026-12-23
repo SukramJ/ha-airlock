@@ -359,7 +359,7 @@ func openState(ctx context.Context, env environment, auditLog *audit.Log, logger
 	if st.halt, err = halt.Open(ctx, filepath.Join(env.dataDir, "halted"), auditLog); err != nil {
 		return state{}, err
 	}
-	if st.journal, err = changes.Open(filepath.Join(env.dataDir, "changes.json"), env.now); err != nil {
+	if st.journal, err = changes.Open(filepath.Join(env.dataDir, changesFile), env.now); err != nil {
 		return state{}, err
 	}
 	if st.rules, err = openRules(ctx, env.dataDir, auditLog, logger); err != nil {
@@ -368,7 +368,7 @@ func openState(ctx context.Context, env environment, auditLog *audit.Log, logger
 	if st.prefs, err = prefs.Open(filepath.Join(env.dataDir, "preferences.json")); err != nil {
 		return state{}, err
 	}
-	if st.lineage, err = openLineage(ctx, env, auditLog, st.restores.Times(), logger); err != nil {
+	if st.lineage, err = openLineage(ctx, env, auditLog, st.restores, logger); err != nil {
 		return state{}, err
 	}
 	if st.modes, err = openModes(ctx, env, auditLog, logger); err != nil {
@@ -401,8 +401,8 @@ func openModes(ctx context.Context, env environment, auditLog *audit.Log, logger
 // and last removed (ADR 0036). A record begun anew, at the first start or
 // in place of one that could not be read, is recorded in the audit log
 // with the reason: from then on is all it knows.
-func openLineage(ctx context.Context, env environment, auditLog *audit.Log, restores []time.Time, logger *slog.Logger) (*lineage.Lineage, error) {
-	l, reason, err := lineage.Open(filepath.Join(env.dataDir, "entity-lineage.json"), env.now(), restores)
+func openLineage(ctx context.Context, env environment, auditLog *audit.Log, restores *restored.Restores, logger *slog.Logger) (*lineage.Lineage, error) {
+	l, reason, err := lineage.Open(filepath.Join(env.dataDir, "entity-lineage.json"), env.now(), restores.Times(), restores.LogBegun())
 	if err != nil {
 		return nil, err
 	}

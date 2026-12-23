@@ -20,8 +20,9 @@ export interface Status {
   // policy file an earlier version read; usually none.
   notices: Notice[];
   // restored is the restore from a backup that no administrator has
-  // acknowledged.
-  restored?: { record: number; at: string };
+  // acknowledged; log_begun says it was no backup but an audit log begun
+  // anew beside the stored data.
+  restored?: { record: number; at: string; log_begun?: boolean };
   // watch is the watch over Home Assistant's registries, from memory.
   watch?: WatchState;
   // confinement is the server's AppArmor label as the kernel stated it at
