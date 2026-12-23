@@ -23,8 +23,15 @@ appended to; the history is in git.
 - **Test instance left:** 0.113.0 with B0's data, rule set `d7dde98…`, no
   approved client, nothing named m54, no measurement backup. It takes 0.114.0
   from the store.
-- **Next:** the owner chooses; the points under *Open* of the 0.113.0 section
-  stand.
+- **Fable's last read before the release** (2a25f46, `internal/audit`,
+  `internal/snapshot`): nothing high or medium, two lows, both now under
+  *Limits* of ADR 0054. Fixes for the next slice: list the segments again
+  after the lock and refuse a next file that exists
+  (`internal/audit/audit.go:399`, `:417`, `:460`); `Open` leaves a removal
+  put off while a snapshot stands (`internal/audit/remove.go:131`,
+  `internal/audit/audit.go:454`).
+- **Next:** the owner chooses; the two fixes above and the points under *Open*
+  of the 0.113.0 section stand.
 
 ## 2026-12-23: ADR 0054 built and merged
 

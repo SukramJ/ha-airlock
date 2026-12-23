@@ -89,6 +89,15 @@ restores.
 - What is carried grows with every ended approval and every restore. All are
   acts of a person, or an end after abuse.
 - A segment grows past 16 MiB while an announced write is open.
+- With `audit.jsonl` moved away by hand under a running server, a second
+  process whose start falls into a rotation of the first can still take the
+  log over: it lists the segments before it locks one (decision 10).
+- A removal put off because a backup began is ended by the next start without
+  asking whether that backup still copies. Its restore then lacks the removed
+  files and records them as missing; nothing in force is lost.
+- A later release that makes a record of a newer format standing must raise the
+  format of the `carried` line too: this one calls such a line broken, not
+  newer.
 
 ## Alternatives
 
