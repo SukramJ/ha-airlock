@@ -246,7 +246,8 @@ the two aside.
 An administrator can remove the oldest files on the page. The server first
 records it as `segments_removed`: `through`, the last record that goes,
 `head`, the hash the log goes on from, how many `segments` and `bytes`, and
-the administrator as `approver`. Then it deletes the files, the oldest
+the administrator as `approver`; `missing` names records up to there that
+were gone before, which the removal does not answer for. Then it deletes the files, the oldest
 first; a start ends a removal that was cut short. Nothing is removed while
 a backup is under way. Once the first file is gone, `audit.jsonl` holds
 one line, `log_moved`: it is no record of the log, and tells an older version
@@ -352,7 +353,8 @@ reads the records' text, arguments included; filters by decision,
 client, tool, event and rule take several values each and show how many
 records each value would find. Once the log is in several files, a page is
 read from the newest and from older ones as far as it needs, at most four;
-its counts say which records they speak of, and "Older" goes on in the files
+a page also ends where records are missing. Its counts say which records
+they speak of, and "Older" goes on in the files
 before, also where a filter found nothing in these. A list below the
 chain's state names each file with its records, its size and whether it was
 checked, is broken, was removed or is missing; there the oldest ones can be

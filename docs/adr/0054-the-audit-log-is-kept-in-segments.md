@@ -47,8 +47,12 @@ restores.
    the same ones, and `audit verify` exits 1.
 8. **An administrator removes the oldest segments, on the page.** First the
    record `segments_removed` (up to which record, the hash the log goes on
-   from, bytes, who), then the files, the oldest first. A start ends a
-   removal cut short. It is refused while a backup is under way.
+   from, bytes, who, and which records were gone before), then the files,
+   the oldest first. A start ends a removal cut short, but leaves an
+   `audit.jsonl` that is not whole. It is refused while a backup is under
+   way; one that begins between the question and the record keeps the files
+   until the next start. What only the old files hold in force is carried
+   into a new segment first.
 9. **A line of format 2 stands in the first segment's place once that is
    gone** (`log_moved`), locked before it takes the name. An older server
    would otherwise begin a new chain there without a word.
@@ -56,7 +60,7 @@ restores.
     the first file moved away by hand, a second process could lock a new one
     in its place and append to the same segment.
 11. **The page reads the newest segment, and older ones as far as a page
-    needs, at most four a request.** Counts and filters say which records
+    needs, at most four a request**, and none across a gap. Counts and filters say which records
     they speak of. It lists the segments with their state.
 12. **A snapshot names the segment its boundary is in**, by a manifest of
     format 2 only where that is a later one. A restore sets every segment
