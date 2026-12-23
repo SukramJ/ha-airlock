@@ -11,13 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"slices"
-	"strings"
 	"sync"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/hafiles"
 	"github.com/SukramJ/ha-airlock/internal/redact"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // ErrNotMounted is what a file tool gets where the composition root
@@ -48,25 +48,10 @@ type confinedFiles struct {
 	ended bool
 	// record is what was listed and read, for the audit record.
 	record []audit.FileAccess
-	// plain are the texts and text helpers whose state states the mode
-	// text: what a file keeps under the id of any other text is hidden
-	// (ADR 0033).
-	plain []string
 }
 
-func confineFiles(folder Folder, tool *catalog.Tool, plain []string) *confinedFiles {
-	return &confinedFiles{folder: folder, tool: tool.Name, tier: tool.Tier, endpoints: tool.Endpoints, plain: plain}
-}
-
-// secretKey says whether a file's key is the id of a text or a text
-// helper not known to be in text mode: one in password mode, and one Home
-// Assistant holds no state of, removed or renamed, whose captured state a
-// scene may still keep. Core writes a scene's entity ids in lower case
-// (homeassistant/scene.py:49 @4bd327bcfb7); a key is compared so.
-func (c *confinedFiles) secretKey(key string) bool {
-	key = strings.ToLower(key)
-	domain, object, ok := strings.Cut(key, ".")
-	return ok && object != "" && (domain == "text" || domain == "input_text") && !slices.Contains(c.plain, key)
+func confineFiles(folder Folder, tool *catalog.Tool) *confinedFiles {
+	return &confinedFiles{folder: folder, tool: tool.Name, tier: tool.Tier, endpoints: tool.Endpoints}
 }
 
 // List lists a folder, if the tool declares a listing.
@@ -84,7 +69,10 @@ func (c *confinedFiles) List(ctx context.Context, folder string) (hafiles.Listin
 
 // Read reads a file, if the tool declares a read, and redacts it. The
 // bytes read are hashed before redaction, so that the record names the
-// file as it was.
+// file as it was. What stands under the id of a text is hidden, whatever
+// mode the text is in now: a scene the editor captured keeps the state the
+// text had then, a password in password mode, and a file is redacted by
+// its lines, which do not say which mode stood beside a state (ADR 0049).
 func (c *confinedFiles) Read(ctx context.Context, path string) (catalog.FileText, error) {
 	if err := c.pass(ctx, catalog.FileReading); err != nil {
 		return catalog.FileText{}, err
@@ -94,34 +82,11 @@ func (c *confinedFiles) Read(ctx context.Context, path string) (catalog.FileText
 		return catalog.FileText{}, fmt.Errorf("read: %w", err)
 	}
 	sum := sha256.Sum256(f.Data)
-	text, n := redact.YAMLHiding(string(f.Data), c.secretKey)
+	text, n := redact.YAMLHiding(string(f.Data), rules.IsText)
 	out := catalog.FileText{
 		Path: f.Path, Size: len(f.Data), SHA256: hex.EncodeToString(sum[:]), Modified: f.Modified, Text: text, Redactions: n,
 	}
 	c.note(audit.FileAccess{Op: "read", Path: path, Bytes: out.Size, SHA256: out.SHA256, Redactions: n})
-	return out, nil
-}
-
-// plainTexts are the texts and text helpers in text mode, by the mode
-// their state states (components/text/entity.py:57-64 @4bd327bcfb7, which
-// input_text's entity inherits).
-func plainTexts(ctx context.Context, core catalog.Core) ([]string, error) {
-	var states []struct {
-		EntityID   string `json:"entity_id"`
-		Attributes struct {
-			Mode json.RawMessage `json:"mode"`
-		} `json:"attributes"`
-	}
-	if err := core.Call(ctx, "get_states", nil, &states); err != nil {
-		return nil, fmt.Errorf("read the states: %w", err)
-	}
-	var out []string
-	for _, s := range states {
-		domain, _, _ := strings.Cut(s.EntityID, ".")
-		if (domain == "text" || domain == "input_text") && string(s.Attributes.Mode) == `"text"` {
-			out = append(out, s.EntityID)
-		}
-	}
 	return out, nil
 }
 
@@ -199,16 +164,7 @@ func (g *Gate) readFiles(ctx context.Context, tool *catalog.Tool, args json.RawM
 		entry.Decision, entry.Result = "undeclared_action", "refused: the tool does not declare what it does"
 		return Outcome{Message: "the tool does not declare what it does"}
 	}
-	// A scene the editor captured keeps a text's state in scenes.yaml,
-	// under the entity's id; for a text in password mode that is the
-	// secret. Without knowing which texts are not, nothing is read.
-	plain, err := plainTexts(ctx, g.core)
-	if err != nil {
-		message, _ := redact.String(err.Error())
-		entry.Decision, entry.Result = "unresolved", "refused: "+message
-		return Outcome{Message: "which texts hold a secret could not be read in Home Assistant, so no file was read"}
-	}
-	files := confineFiles(g.files, tool, plain)
+	files := confineFiles(g.files, tool)
 	result, err := tool.ReadFiles(ctx, files, args)
 	files.end()
 	if v := files.violation(); v != nil {

@@ -163,9 +163,12 @@ that implements it.
   A text in password mode, whose state is its password, is read by no
   client and its value tried is not recorded (ADR 0033). Guard:
   `TestServedPasswordTextIsMissingFromStatesForEveryProfile`,
+  `TestServedLogbookCarriesNoRowOfATextThatIsGone`,
+  `TestServedRowsOfATextThatWasAPasswordAreCutWhereItBecameReadable`,
+  `TestServedSceneReadLeavesOutATextNotKnownToBeReadable`,
   `TestServedHistoryOfAPasswordTextIsRefusedBehindTheRulesDeny`,
   `TestServedLogbookCarriesNoPasswordRow`,
-  `TestServedFileReadHidesWhatASceneCapturedOfAPasswordText`,
+  `TestServedFileReadHidesEveryCapturedText`,
   `TestServedSceneReadLeavesOutAPasswordText`,
   `TestServedPasswordTextIsRefusedBeforeTheOwnerIsAsked`,
   `TestServedTraceCarriesNoStateOfAPasswordText`

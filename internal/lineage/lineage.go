@@ -39,6 +39,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/datafile"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // maxFile bounds the file the record is read from. An entry is under a
@@ -50,9 +51,12 @@ const maxFile = 64 << 20
 // entry_modified and unheard; a file of version 1 is read and taken over,
 // its entries without a modified_at, so its first comparison cuts nothing.
 // A binary that knows version 1 only sets a file of version 2 aside and
-// cuts every id (Lost), rather than drop what it cannot keep.
+// cuts every id (Lost), rather than drop what it cannot keep. Version 3
+// added secret and unveiled (ADR 0049); of an earlier one every text is
+// taken over as secret, since the record did not say what mode it was in.
 const (
-	fileVersion = 2
+	fileVersion = 3
+	version2    = 2
 	version1    = 1
 )
 
@@ -89,6 +93,13 @@ type Entry struct {
 	// before: it may have been removed and given back unheard. Zero when
 	// none was.
 	Unheard time.Time `json:"unheard,omitzero"`
+	// Secret is whether the last read found a text not known to be in
+	// text mode: what it recorded may be a password.
+	Secret bool `json:"secret,omitempty"`
+	// Unveiled is when a read found in text mode a text that was Secret
+	// before: what was recorded until then may be a password. Zero when
+	// none was.
+	Unveiled time.Time `json:"unveiled,omitzero"`
 }
 
 // Seen is what a whole read of the registry found of one id.
@@ -99,6 +110,8 @@ type Seen struct {
 	// Modified is the entry's modified_at as Core sent it, empty where it
 	// sent none.
 	Modified string
+	// Secret is whether it is a text not known to be in text mode.
+	Secret bool
 }
 
 // Cut is what the record says of one id at the time it is asked.
@@ -150,6 +163,15 @@ func Open(path string, now time.Time) (l *Lineage, reason string, err error) {
 	switch {
 	case err == nil && f != nil:
 		l.f = *f
+		if f.Version != fileVersion {
+			for id := range l.f.Entries {
+				if rules.IsText(id) {
+					e := l.f.Entries[id]
+					e.Secret = true
+					l.f.Entries[id] = e
+				}
+			}
+		}
 		// Taken over: the next write is of this version.
 		l.f.Version = fileVersion
 		return l, "", nil
@@ -225,6 +247,13 @@ func (l *Lineage) Renamed(from, to string, at time.Time) error {
 	}
 	dst.Removed = later(dst.Removed, src.Removed)
 	dst.Unheard = later(dst.Unheard, src.Unheard)
+	if rules.IsText(from) {
+		// The rows that moved were a text's: what may have been a password
+		// under from, a predecessor's before from was first observed among
+		// it, still may be under to.
+		dst.Secret = dst.Secret || src.Secret
+		dst.Unveiled = later(dst.Unveiled, later(src.Unveiled, src.FirstObserved))
+	}
 	// A rename keeps the registry entry: to is registered under from's, so
 	// the read that follows takes it for the same entity. An event that
 	// lies about it is corrected by that read, on the side of a cut.
@@ -257,6 +286,10 @@ func (l *Lineage) Renamed(from, to string, at time.Time) error {
 // modified_at for, new or of a record of version 1, is taken over
 // without a cut. unheard is the number of ids so cut.
 //
+// A text found in text mode that was Secret at the read before is
+// Unveiled at at, whether or not an event named the change: the rows until
+// then may hold a password (ADR 0049).
+//
 // at must be taken after the read returned: a removal the read missed
 // happened before it, so the cut at at loses none of the predecessor's
 // rows; it may cut a few of the successor's, which is the safe side.
@@ -268,7 +301,8 @@ func (l *Lineage) Observe(present map[string]Seen, at time.Time, heard map[strin
 	// The entry each id was last read under: an id new to the record under
 	// an entry another id held was renamed from it, and takes its cut.
 	held := make(map[string]Entry, len(l.f.Entries))
-	for _, e := range l.f.Entries {
+	for id := range l.f.Entries {
+		e := l.f.Entries[id]
 		if e.EntryID != "" {
 			held[e.EntryID] = e
 		}
@@ -295,6 +329,10 @@ func (l *Lineage) Observe(present map[string]Seen, at time.Time, heard map[strin
 			e.Unheard = later(e.Unheard, at)
 			unheard++
 		}
+		if e.Secret && !seen.Secret {
+			e.Unveiled = later(e.Unveiled, at)
+		}
+		e.Secret = seen.Secret
 		e.Registered, e.EntryID = registered, entryID
 		e.EntryModified = ""
 		if registered {
@@ -302,7 +340,8 @@ func (l *Lineage) Observe(present map[string]Seen, at time.Time, heard map[strin
 		}
 		next[id] = e
 	}
-	for id, e := range next {
+	for id := range next {
+		e := next[id]
 		if _, ok := present[id]; ok || !e.Registered {
 			continue
 		}
@@ -375,7 +414,7 @@ func load(path string) (*file, error) {
 	if err := json.Unmarshal(data, &out); err != nil {
 		return nil, fmt.Errorf("decode the record: %w", err)
 	}
-	if out.Version != fileVersion && out.Version != version1 {
+	if out.Version != fileVersion && out.Version != version2 && out.Version != version1 {
 		return nil, fmt.Errorf("the record is of version %d, not %d", out.Version, fileVersion)
 	}
 	if out.Entries == nil || out.Since.IsZero() {

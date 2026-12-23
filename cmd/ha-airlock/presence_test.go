@@ -136,13 +136,13 @@ func TestRemoteClientReadsNoPresenceNow(t *testing.T) {
 // proximity sensor; one about no entity; and one of an entity the
 // registry no longer holds, as the recorder keeps a removed one's.
 const presenceLogbook = `[` +
-	`{"when":1,"entity_id":"light.desk","state":"on","context_entity_id":"person.owner","context_state":"Work"},` +
-	`{"when":2,"entity_id":"light.desk","state":"off","message":"turned off"},` +
-	`{"when":3,"entity_id":"automation.arrive","name":"Arrive","message":"triggered by person.owner entered Work",` +
+	`{"when":4102444801,"entity_id":"light.desk","state":"on","context_entity_id":"person.owner","context_state":"Work"},` +
+	`{"when":4102444802,"entity_id":"light.desk","state":"off","message":"turned off"},` +
+	`{"when":4102444803,"entity_id":"automation.arrive","name":"Arrive","message":"triggered by person.owner entered Work",` +
 	`"source":"person.owner entered Work","domain":"automation","context_user_id":"abc"},` +
-	`{"when":4,"entity_id":"sensor.home_nearest","state":"Owner"},` +
-	`{"when":5,"name":"Note","message":"the owner is at Work","domain":"logbook"},` +
-	`{"when":6,"entity_id":"sensor.gone","state":"Owner"}]`
+	`{"when":4102444804,"entity_id":"sensor.home_nearest","state":"Owner"},` +
+	`{"when":4102444805,"name":"Note","message":"the owner is at Work","domain":"logbook"},` +
+	`{"when":4102444806,"entity_id":"sensor.gone","state":"Owner"}]`
 
 // G2 of ADR 0023: a remote client's logbook carries no entry that tells
 // where someone is. On the server as main builds it, under a rule that
@@ -192,8 +192,8 @@ func TestRemoteLogbookCarriesNoPresenceRow(t *testing.T) {
 				t.Errorf("the audit does not count the four entries left out")
 			}
 			want := []map[string]any{
-				{"when": float64(2), "entity_id": "light.desk", "state": "off"},
-				{"when": float64(3), "entity_id": "automation.arrive"},
+				{"when": float64(4102444802), "entity_id": "light.desk", "state": "off"},
+				{"when": float64(4102444803), "entity_id": "automation.arrive"},
 			}
 			if len(got.Data.Events) != len(want) {
 				t.Fatalf("remote got %s, want %v", text, want)

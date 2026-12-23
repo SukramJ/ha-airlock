@@ -426,13 +426,25 @@ type Target struct {
 	// config and for a button, which Guarded asks it for, and false for
 	// any other.
 	GuardedDevice bool
-	// Password says whether the entity states the text mode password: the
-	// registry's capabilities for an entity with an entry, which Core keeps
-	// equal to the state's capability attributes
-	// (helpers/entity.py:1259-1268 @4bd327bcfb7), else the state's.
+	// Password says whether the entity is a text or a text helper not known
+	// to be in text mode: its state may be a password (ADR 0049). The mode
+	// is the registry's capabilities' for an entity with an entry, which
+	// Core keeps equal to the state's capability attributes
+	// (helpers/entity.py:1259-1268 @4bd327bcfb7), else the state's; an
+	// entity that states neither is not known to be.
 	Password bool
 	// Creates is, for TargetNone, the domain a creation creates.
 	Creates string
+}
+
+// IsText says whether an entity id is a text's or a text helper's: the two
+// domains whose state can be a password (components/text/entity.py:57-64
+// @4bd327bcfb7, which input_text's entity inherits). The id is read in any
+// case: Core lower-cases an entity id it is given
+// (helpers/config_validation.py:343 @78677c03648).
+func IsText(id string) bool {
+	domain, object, ok := strings.Cut(strings.ToLower(id), ".")
+	return ok && object != "" && (domain == "text" || domain == "input_text")
 }
 
 // Domain is the part of an entity's id before the dot.

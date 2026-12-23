@@ -67,9 +67,8 @@ Values under keys that name a credential (`password`, `token`, `secret`,
 `api_key` and the like), a location (`latitude`, `longitude`,
 `elevation`), a `code`, a `pin`, a `username`, `auth`, a `key`, `pass`,
 `passphrase`, `pwd` or `psk`, and under the id of a text or a text
-helper not in text mode (what a scene captured of it, for one in
-password mode its password; a text Home Assistant no longer holds counts
-as not in text mode, ADR 0033), are replaced with `[redacted]`, and so is
+helper (what a scene captured of it, for one that was in password mode
+then its password, ADR 0049), are replaced with `[redacted]`, and so is
 every line indented beneath such a key or commented there, and every line
 a quoted or bracketed value runs on to. A commented-out entry such as
 `# code: 1234` loses its value too. `!secret name` stays: it is a reference and holds no value; no

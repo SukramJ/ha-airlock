@@ -52,6 +52,17 @@ func TestEveryListedToolDeclaresItsResultShape(t *testing.T) {
 			if rows := r.Rows; rows == nil || len(rows.Subjects) == 0 || rows.Subjects[0] != "entity_id" ||
 				slices.ContainsFunc(rows.Subjects, func(k string) bool { return !slices.Contains(rows.Keep, k) }) {
 				t.Errorf("tool %q is decided whole and does not declare its rows for a remote client, the entity first and kept: %+v", tool.Name, r.Rows)
+				continue
+			}
+			// Its entries are the recorder's: without the key of their time
+			// the gate could not cut them, and would not (ADR 0049).
+			if r.Rows.When == "" {
+				t.Errorf("tool %q declares no time to cut its entries by", tool.Name)
+			}
+			for key, subject := range r.Rows.Undated {
+				if !slices.Contains(r.Rows.Subjects, subject) {
+					t.Errorf("tool %q: %s is the state of %s, which is no subject of its entries", tool.Name, key, subject)
+				}
 			}
 		} else {
 			if r.Rows != nil {

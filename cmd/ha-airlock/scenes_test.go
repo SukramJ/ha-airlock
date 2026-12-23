@@ -17,6 +17,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
+	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
 // sceneEntity is an entity registry entry for the scene tests.
@@ -27,7 +28,17 @@ func sceneEntity(id, platform, device, area, class string, labels ...string) str
 	shown, _ := json.Marshal(labels)
 	return `{"entity_id":"` + id + `","labels":` + string(shown) + `,"device_id":` + device + `,"area_id":` + area +
 		`,"platform":"` + platform + `","name":null,"original_name":"X","icon":null,"device_class":` + class +
-		`,"original_device_class":null,"entity_category":null}`
+		`,"original_device_class":null,"entity_category":null,"capabilities":` + capabilitiesOf(id) + `}`
+}
+
+// capabilitiesOf are the capabilities a plain entity's entry states: a
+// text's mode (components/text/entity.py:57-64 @4bd327bcfb7), none for
+// the others.
+func capabilitiesOf(id string) string {
+	if rules.IsText(id) {
+		return `{"mode":"text"}`
+	}
+	return "null"
 }
 
 // sceneEntities are the registry entries the scene tests know, by entity:

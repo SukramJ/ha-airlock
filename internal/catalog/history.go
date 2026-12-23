@@ -63,7 +63,8 @@ func historyRead() Tool {
 			"time; where Home Assistant holds none, it is the last state of the 7 days before the start that the " +
 			"filters keep, with its own time. Where an earlier entity held the same id and was removed, only the " +
 			"states after ha-airlock saw it change are returned; a client of the remote profile reads only from " +
-			"when ha-airlock first saw the entity.",
+			"when ha-airlock first saw the entity, and every client reads a text only from when ha-airlock first " +
+			"saw it in text mode.",
 		Tier:  R0,
 		Class: rules.Read,
 		Subjects: Subjects{

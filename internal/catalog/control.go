@@ -563,8 +563,9 @@ func (c called) action(form phrase.Form, facts Facts) (Action, error) {
 		switch facts.TextMode {
 		case "":
 			return Action{}, errors.New("the mode of the text was not read")
-		case "password":
-			return Action{}, fmt.Errorf("%s is in password mode: ha-airlock does not set a secret, which would stand in the approval and the audit log", c.entity)
+		case "text":
+		default:
+			return Action{}, fmt.Errorf("%s is in password mode, or in one that is not known: ha-airlock does not set a secret, which would stand in the approval and the audit log", c.entity)
 		}
 	}
 	if c.value.Kind == phrase.Moment {

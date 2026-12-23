@@ -121,8 +121,13 @@ func logbookEvents() Tool {
 			Subjects: []string{"entity_id", "context_entity_id"},
 			Keep: []string{
 				"when", "entity_id", "state",
-				"context_entity_id", "context_state", "context_event_type", "context_domain", "context_service",
+				"context_entity_id", "context_event_type", "context_domain", "context_service",
 			},
+			// when is a number of seconds (components/logbook/
+			// processor.py:425-433, websocket_api.py:464,508 at core
+			// 357c709e39a); context_state is read from the context's own
+			// row, whose time the answer does not carry (:502-509).
+			When: "when", Undated: map[string]string{"context_state": "context_entity_id"},
 		}},
 		Endpoints: []Endpoint{Command("logbook/get_events")},
 		InputSchema: json.RawMessage(`{

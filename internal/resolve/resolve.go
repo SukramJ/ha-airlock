@@ -189,10 +189,14 @@ type entry struct {
 	ModifiedAt json.RawMessage `json:"modified_at"`
 }
 
-// password says whether capability attributes state the text mode
-// password (components/text/const.py:35-39 @4bd327bcfb7).
-func password(capabilities map[string]json.RawMessage) bool {
-	return isString(capabilities["mode"], "password")
+// secretText says whether the entity is a text not known to be in text
+// mode (ADR 0049): mode is what its capabilities or its state give for the
+// attribute mode (components/text/const.py:35-39 @4bd327bcfb7), nil for
+// neither. Only the mode text, stated, makes a text's state readable: an
+// entry whose capabilities Core has not written yet, an entity that is
+// gone and a mode this server does not know are kept as a secret.
+func secretText(id string, mode json.RawMessage) bool {
+	return rules.IsText(id) && !isString(mode, "text")
 }
 
 // setting says whether an entry is one Guarded asks about its device: on
@@ -369,7 +373,7 @@ func (r *Registries) entry(ctx context.Context, id string) (held, error) {
 // state says; an entity without a state has nothing beyond its id.
 func (r *Registries) unregistered(id string, s state) rules.Target {
 	r.forwarding[id] = s.members || s.grouped
-	return rules.Target{Kind: rules.TargetEntity, ID: id, DeviceClass: s.class, Password: s.password}
+	return rules.Target{Kind: rules.TargetEntity, ID: id, DeviceClass: s.class, Password: secretText(id, s.mode)}
 }
 
 // registered resolves an entity from its registry entry, placed as a call
@@ -379,7 +383,7 @@ func (r *Registries) registered(id string, e entry, p Placement) (rules.Target, 
 	t.Integration = e.Platform
 	t.EntityCategory = deref(e.EntityCategory)
 	t.DeviceClass = e.deviceClass()
-	t.Password = password(e.Capabilities)
+	t.Password = secretText(id, e.Capabilities["mode"])
 	t.Labels = slices.Clone(e.Labels)
 
 	// The device's area is its own, else that of the first device above it
@@ -490,10 +494,9 @@ type state struct {
 	// entity the
 	// rules did not decide (ADR 0025, decision 4).
 	grouped bool
-	// password says the state's attribute mode is password, as a text in
-	// password mode states it (components/text/entity.py:57-64
-	// @4bd327bcfb7).
-	password bool
+	// mode is the state's attribute mode as Core sent it, which a text
+	// states (components/text/entity.py:57-64 @4bd327bcfb7).
+	mode json.RawMessage
 }
 
 // states reads every state, by entity id, once per decision. Core has no
@@ -516,7 +519,7 @@ func (r *Registries) states(ctx context.Context) (map[string]state, error) {
 	}
 	out := make(map[string]state, len(states))
 	for _, s := range states {
-		out[s.EntityID] = state{class: s.Attributes.DeviceClass, members: len(s.Attributes.EntityID) > 0, grouped: grouped(s.EntityID, s.Attributes.GroupMembers), password: isString(s.Attributes.Mode, "password")}
+		out[s.EntityID] = state{class: s.Attributes.DeviceClass, members: len(s.Attributes.EntityID) > 0, grouped: grouped(s.EntityID, s.Attributes.GroupMembers), mode: s.Attributes.Mode}
 	}
 	r.read = out
 	return out, nil

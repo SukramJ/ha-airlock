@@ -117,6 +117,15 @@ func (s *Snapshot) EntryID(id string) string {
 	return ""
 }
 
+// Secret reports whether the entity is a text not known to be in text
+// mode, as Entity resolves it (ADR 0049).
+func (s *Snapshot) Secret(id string) bool {
+	if e := s.entries[id]; e != nil {
+		return secretText(id, e.Capabilities["mode"])
+	}
+	return secretText(id, s.states[id].mode)
+}
+
 // Modified returns the entry's modified_at as the text Core sent: empty
 // for one without an entry, one the snapshot was not read for, or one
 // Core sent none or null for. "0" is a value.
