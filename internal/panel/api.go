@@ -18,6 +18,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/confinement"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
+	"github.com/SukramJ/ha-airlock/internal/restored"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 	"github.com/SukramJ/ha-airlock/internal/watch"
@@ -86,6 +87,9 @@ type Config struct {
 	// Watcher is the watch over the registries: what a change in Home
 	// Assistant opened.
 	Watcher Watcher
+	// Restores says whether the data came from a backup no administrator
+	// has acknowledged; the status carries it.
+	Restores Restores
 	// Confinement is what the kernel confines the process to, read at
 	// start (ADR 0038); the status carries it. The zero value is an
 	// unknown confinement, which the page shows as such.
@@ -112,6 +116,7 @@ type API struct {
 	tools      []catalog.Tool
 	writer     Writer
 	notices    []Notice
+	restores   Restores
 	prefs      Preferences
 	watcher    Watcher
 	confined   confinement.State
@@ -152,6 +157,8 @@ func New(cfg Config) (*API, error) {
 		return nil, errors.New("panel: no preferences")
 	case cfg.Watcher == nil:
 		return nil, errors.New("panel: no watch over the registries")
+	case cfg.Restores == nil:
+		return nil, errors.New("panel: no restores")
 	case cfg.Logger == nil:
 		return nil, errors.New("panel: no logger")
 	}
@@ -162,7 +169,7 @@ func New(cfg Config) (*API, error) {
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halt: cfg.Halt, rules: cfg.Rules, audit: cfg.Audit,
 		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools, writer: cfg.Writer,
-		notices: append([]Notice{}, cfg.Notices...), prefs: cfg.Prefs, watcher: cfg.Watcher, confined: cfg.Confinement, logger: cfg.Logger, bundle: b,
+		notices: append([]Notice{}, cfg.Notices...), restores: cfg.Restores, prefs: cfg.Prefs, watcher: cfg.Watcher, confined: cfg.Confinement, logger: cfg.Logger, bundle: b,
 	}, nil
 }
 
@@ -211,6 +218,7 @@ func table() []route {
 		{Route{http.MethodGet, "/api/v1/approvals"}, (*API).approvalList, 0},
 		{Route{http.MethodPost, "/api/v1/approvals/decide"}, (*API).decide, 0},
 		{Route{http.MethodPost, "/api/v1/halt"}, (*API).setHalt, 0},
+		{Route{http.MethodPost, "/api/v1/restore/acknowledge"}, (*API).acknowledgeRestore, 0},
 		{Route{http.MethodGet, "/api/v1/preferences"}, (*API).preferences, 0},
 		{Route{http.MethodPost, "/api/v1/preferences"}, (*API).setPreferences, 0},
 		{Route{http.MethodGet, "/api/v1/filters"}, (*API).savedFilters, 0},
@@ -254,12 +262,14 @@ func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 		BundleHash  string `json:"bundle_hash"`
 		// Notices is never null, so the page need not tell null from none.
 		Notices []Notice `json:"notices"`
+		// Restored is the restore that waits to be acknowledged.
+		Restored *restored.Pending `json:"restored,omitempty"`
 		// Watch is the watch over the registries, from memory: a poll of
 		// the status reads nothing of Home Assistant.
 		Watch watch.State `json:"watch"`
 		// Confinement is the process's AppArmor label as read at start.
 		Confinement confinement.State `json:"confinement"`
-	}{a.version, a.halt.Engaged(), view.Hash, view.Broken, a.bundle.hash, a.notices, a.watcher.State(), a.confined})
+	}{a.version, a.halt.Engaged(), view.Hash, view.Broken, a.bundle.hash, a.notices, a.restores.Pending(), a.watcher.State(), a.confined})
 }
 
 func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {

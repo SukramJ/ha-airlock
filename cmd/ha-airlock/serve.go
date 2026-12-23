@@ -39,6 +39,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/provision"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
+	"github.com/SukramJ/ha-airlock/internal/restored"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 	"github.com/SukramJ/ha-airlock/internal/snapshot"
@@ -333,13 +334,14 @@ func openFiles(ctx context.Context, dir, helper string, logger *slog.Logger) *ha
 // state is what the server keeps in the App's data directory beside the
 // audit log.
 type state struct {
-	grants  *oauth.Store
-	halt    *halt.Switch
-	journal *changes.Journal
-	rules   *rulestore.Store
-	prefs   *prefs.Store
-	lineage *lineage.Lineage
-	modes   *dashmodes.Modes
+	grants   *oauth.Store
+	halt     *halt.Switch
+	journal  *changes.Journal
+	rules    *rulestore.Store
+	prefs    *prefs.Store
+	lineage  *lineage.Lineage
+	modes    *dashmodes.Modes
+	restores *restored.Restores
 }
 
 // openState opens the grants, the kill switch, the journal of changes, the
@@ -348,7 +350,10 @@ type state struct {
 func openState(ctx context.Context, env environment, auditLog *audit.Log, logger *slog.Logger) (state, error) {
 	var st state
 	var err error
-	if st.grants, err = oauth.Open(filepath.Join(env.dataDir, "grants.json"), auditLog); err != nil {
+	if st.restores, err = restored.Open(ctx, auditLog); err != nil {
+		return state{}, err
+	}
+	if st.grants, err = oauth.Open(ctx, filepath.Join(env.dataDir, grantsFile), auditLog); err != nil {
 		return state{}, err
 	}
 	if st.halt, err = halt.Open(ctx, filepath.Join(env.dataDir, "halted"), auditLog); err != nil {
@@ -363,7 +368,7 @@ func openState(ctx context.Context, env environment, auditLog *audit.Log, logger
 	if st.prefs, err = prefs.Open(filepath.Join(env.dataDir, "preferences.json")); err != nil {
 		return state{}, err
 	}
-	if st.lineage, err = openLineage(ctx, env, auditLog, logger); err != nil {
+	if st.lineage, err = openLineage(ctx, env, auditLog, st.restores.Times(), logger); err != nil {
 		return state{}, err
 	}
 	if st.modes, err = openModes(ctx, env, auditLog, logger); err != nil {
@@ -396,8 +401,8 @@ func openModes(ctx context.Context, env environment, auditLog *audit.Log, logger
 // and last removed (ADR 0036). A record begun anew, at the first start or
 // in place of one that could not be read, is recorded in the audit log
 // with the reason: from then on is all it knows.
-func openLineage(ctx context.Context, env environment, auditLog *audit.Log, logger *slog.Logger) (*lineage.Lineage, error) {
-	l, reason, err := lineage.Open(filepath.Join(env.dataDir, "entity-lineage.json"), env.now())
+func openLineage(ctx context.Context, env environment, auditLog *audit.Log, restores []time.Time, logger *slog.Logger) (*lineage.Lineage, error) {
+	l, reason, err := lineage.Open(filepath.Join(env.dataDir, "entity-lineage.json"), env.now(), restores)
 	if err != nil {
 		return nil, err
 	}
@@ -617,7 +622,7 @@ func newSidebar(
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: build.Version, Halt: st.halt, Rules: ruleSet, Audit: auditLog,
 		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools,
-		Writer: writer, Notices: notices, Prefs: st.prefs, Watcher: watcher, Confinement: confined, Logger: logger,
+		Writer: writer, Notices: notices, Prefs: st.prefs, Watcher: watcher, Restores: st.restores, Confinement: confined, Logger: logger,
 	})
 	if err != nil {
 		return nil, err

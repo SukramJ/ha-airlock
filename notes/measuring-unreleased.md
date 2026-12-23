@@ -18,6 +18,9 @@ App's credentials and is deleted once it has been rewritten.
 
 Notes:
 
+- **`put` and `back` are restores** (ADR 0051): each ends every approval
+  on the instance, records `data_restored`, and the page shows it until
+  acknowledged. Approve the measuring client again after each.
 - **Build again after every commit.** `put` names the version by HEAD
   and looks for the image of that version.
 - **`put` refuses** a build whose `addon/config.yaml` or

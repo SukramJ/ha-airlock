@@ -100,14 +100,23 @@ last used. An application approved twice has two grants, each listed and
 revoked on its own. **Revoke access**, confirmed with **Revoke**, ends
 that grant's access at once: its tokens stop working. The audit log
 records `grant_revoked` with "revoked by user" and the administrator's
-Home Assistant user id; the record names the client, not which of its
-grants. The access ends even if that record cannot be written. If the
-grants cannot be saved, the page says so: the access has ended, but a
-restart before the next successful save can bring it back. The card reads the grants from `api/v1/clients`
+Home Assistant user id; its `arguments` name the grant. The access ends
+even if that record cannot be written. If the revocation cannot be
+recorded or the grants cannot be saved, the page says so. A grant whose
+revocation is on record is not loaded again, even where the saved grants
+still hold it; only where neither could be written can a restart bring it
+back. The card reads the grants from `api/v1/clients`
 and revokes through `api/v1/clients/revoke`.
 
 Access also ends by itself when an application has not used it for thirty
-days.
+days, and for every application when ha-airlock's data was restored from a
+backup (ADR 0051): one you revoked after the backup would otherwise be back
+with it. The page then says so, with the time, until an administrator
+presses **I have checked it**: approve the applications you still use, and
+check the rules, which are the backup's. The audit log records
+`data_restored`, a `grant_revoked` for each grant and
+`restore_acknowledged`. The same happens once on an update from a version
+before 0.112.0.
 
 ## What a client receives, and what is recorded
 

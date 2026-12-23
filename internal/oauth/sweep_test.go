@@ -4,6 +4,7 @@
 package oauth_test
 
 import (
+	"context"
 	"errors"
 	"os"
 	"path/filepath"
@@ -25,7 +26,7 @@ func TestALeftoverTempFileIsRemovedAtOpen(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if _, err := oauth.Open(path, failingLog{}); err != nil {
+	if _, err := oauth.Open(context.Background(), path, failingLog{}); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(leftover); !errors.Is(err, os.ErrNotExist) {

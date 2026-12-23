@@ -214,7 +214,7 @@ func TestARestoreCutShortRunsAgain(t *testing.T) {
 		t.Fatalf("first restore: %+v, %v", first, err)
 	}
 	second, err := restoreOpen(t, dir)
-	if err != nil || !second.Adopted || second.TailBytes != 0 {
+	if err != nil || second.Origin != Snapshot || second.TailBytes != 0 {
 		t.Fatalf("second restore: %+v, %v", second, err)
 	}
 	kept, err := os.ReadFile(filepath.Join(dir, first.Aside, LogName)) //nolint:gosec // the test's own directory

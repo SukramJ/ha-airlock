@@ -937,44 +937,53 @@ func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter)
 }
 
 // Last returns the newest record of the event, and false if the log holds
-// none. Like Read, it verifies the whole chain up to the last line this Log
-// wrote, and reports a file changed behind it with an error wrapped around
-// ErrBroken.
+// none. It reads as Each does.
 func (l *Log) Last(ctx context.Context, event string) (Record, bool, error) {
+	var last Record
+	found := false
+	if err := l.Each(ctx, event, func(r Record) { last, found = r, true }); err != nil {
+		return Record{}, false, err
+	}
+	return last, found, nil
+}
+
+// Each hands every record of the event to visit, oldest first. Like Read,
+// it verifies the whole chain up to the last line this Log wrote, and
+// reports a file changed behind it with an error wrapped around ErrBroken;
+// what visit was given before an error is not to be used.
+func (l *Log) Each(ctx context.Context, event string, visit func(Record)) error {
 	l.mu.Lock()
 	seq, head, failed := l.seq, l.head, l.failed
 	info, err := l.file.Stat()
 	l.mu.Unlock()
 	if err != nil {
-		return Record{}, false, fmt.Errorf("read audit log: %w", err)
+		return fmt.Errorf("read audit log: %w", err)
 	}
 	file, err := os.Open(l.path)
 	if err != nil {
-		return Record{}, false, fmt.Errorf("read audit log: %w", err)
+		return fmt.Errorf("read audit log: %w", err)
 	}
 	defer func() { _ = file.Close() }()
-	var last Record
-	found := false
 	summary, err := walk(io.LimitReader(file, info.Size()), func(r Record) error {
 		if err := ctx.Err(); err != nil {
 			return fmt.Errorf("read audit log: %w", err)
 		}
 		if r.Event == event {
-			last, found = r, true
+			visit(r)
 		}
 		return nil
 	})
 	switch {
 	case failed != nil:
-		return Record{}, false, fmt.Errorf("%w: %w", ErrBroken, failed)
+		return fmt.Errorf("%w: %w", ErrBroken, failed)
 	case errors.Is(err, ErrNewer):
-		return Record{}, false, fmt.Errorf("%w: a line this server did not write: %w", ErrBroken, err)
+		return fmt.Errorf("%w: a line this server did not write: %w", ErrBroken, err)
 	case err != nil:
-		return Record{}, false, err
+		return err
 	case summary.Records != seq || summary.Head != head:
-		return Record{}, false, fmt.Errorf("%w: the file holds %d lines, this server wrote %d and its last line is not the file's", ErrBroken, summary.Records, seq)
+		return fmt.Errorf("%w: the file holds %d lines, this server wrote %d and its last line is not the file's", ErrBroken, summary.Records, seq)
 	}
-	return last, found, nil
+	return nil
 }
 
 // readLine returns the next line without its newline. A last line that does

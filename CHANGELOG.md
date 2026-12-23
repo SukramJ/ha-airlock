@@ -38,8 +38,27 @@ All notable changes to ha-airlock are recorded here. The format follows
   seconds of Home Assistant refusing a connection, counted from the
   refusal, not from the connection that followed it, however late.
 
+- A revoked application stays revoked where the list of approvals could
+  not be written: the start reads the revocations from the audit log, whose
+  record now names the approval that ended. The page says so where a
+  revocation could not be recorded.
+- A start that was killed after it set an unreadable record of entity ids
+  aside no longer begins the next as if nothing had been lost.
+
+- History and logbook of an entity first seen after ha-airlock's data was
+  restored are read from the restore on: an earlier holder of its id may
+  have been removed in between. An id changed after a restore counts as one
+  first seen then.
+- A backup that starts while ha-airlock starts after a restore fails instead
+  of archiving data without its snapshot.
+
 ### Changed
 
+- **After a restore of the App's data every application is approved again**
+  (ADR 0051), because one revoked after the backup would be back with it.
+  The page says so, and that rules and the halt are the backup's, until an
+  administrator acknowledges it. The same happens once on an update from a
+  version before 0.112.0.
 - **The logbook is cut as the history is** (ADR 0049): an entry from
   before the entity that holds its id now is left out for every client,
   and the state of a cause only comes where that entity has no such time,

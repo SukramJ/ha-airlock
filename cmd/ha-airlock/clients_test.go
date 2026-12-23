@@ -154,7 +154,7 @@ func TestServedGrantRevokedOnThePageStopsItsToken(t *testing.T) {
 		t.Fatalf("a second revoke: status %d, want 404", again.status)
 	}
 	if audited := r.auditText(t); !strings.Contains(audited,
-		`"event":"grant_revoked","client":"`+testClientID+`","result":"revoked by user admin-user-id"`) {
+		`"event":"grant_revoked","client":"`+testClientID+`","arguments":{"grant":"`+grant+`"},"result":"revoked by user admin-user-id"`) {
 		t.Fatalf("the revoke is not recorded with the administrator:\n%s", audited)
 	}
 }

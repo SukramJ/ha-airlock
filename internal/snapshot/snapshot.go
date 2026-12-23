@@ -104,11 +104,28 @@ type Manifest struct {
 	Files  []File    `json:"files"`
 }
 
+// Origin is where a data directory came from, as its files tell.
+type Origin int
+
+const (
+	// Opened is a directory the server opened before: the marker stands.
+	Opened Origin = iota
+	// First is an empty directory, the first start.
+	First
+	// Snapshot is a directory from a backup of the running App; its
+	// snapshot's instant is put back.
+	Snapshot
+	// AtRest is a directory with records or stores but neither marker nor
+	// snapshot: from a backup of the stopped App, or last opened by a
+	// version before 0.112.0. Nothing in it tells the two apart, and both
+	// are treated as the first.
+	AtRest
+)
+
 // Restored is what Restore did.
 type Restored struct {
-	// Adopted is true when the directory came from a restore with a
-	// snapshot and the snapshot's instant was put back.
-	Adopted bool
+	// Origin is where the directory came from.
+	Origin Origin
 	// Log is the boundary the audit log was cut back to.
 	Log Boundary
 	// Aside is the directory, relative to the data directory, that holds
@@ -195,16 +212,46 @@ func held(e os.DirEntry) bool {
 // that prefix. A line in flight, written in part, is left out: the
 // instant is before its append.
 func boundary(dataDir string) (Boundary, error) {
-	data, err := os.ReadFile(filepath.Join(dataDir, LogName)) //nolint:gosec // the data directory's own log
-	if err != nil && !errors.Is(err, os.ErrNotExist) {
+	log, err := os.Open(filepath.Join(dataDir, LogName)) //nolint:gosec // the data directory's own log
+	if errors.Is(err, os.ErrNotExist) {
+		summary, err := audit.Verify(strings.NewReader(""))
+		return Boundary{Records: summary.Records, Head: summary.Head}, err
+	}
+	if err != nil {
 		return Boundary{}, fmt.Errorf("read the audit log: %w", err)
 	}
-	prefix := data[:bytes.LastIndexByte(data, '\n')+1]
-	summary, err := audit.Verify(bytes.NewReader(prefix))
+	defer func() { _ = log.Close() }()
+	info, err := log.Stat()
+	if err != nil {
+		return Boundary{}, fmt.Errorf("read the audit log: %w", err)
+	}
+	end, err := wholeLines(log, info.Size())
+	if err != nil {
+		return Boundary{}, fmt.Errorf("read the audit log: %w", err)
+	}
+	summary, err := audit.Verify(io.NewSectionReader(log, 0, end))
 	if err != nil {
 		return Boundary{}, fmt.Errorf("verify the audit log: %w", err)
 	}
-	return Boundary{Bytes: int64(len(prefix)), Records: summary.Records, Head: summary.Head}, nil
+	return Boundary{Bytes: end, Records: summary.Records, Head: summary.Head}, nil
+}
+
+// wholeLines is the offset behind the last newline in the first size bytes
+// of r, zero without one. The log grows for good, so it is read from its
+// end in pieces and never held whole.
+func wholeLines(r io.ReaderAt, size int64) (int64, error) {
+	piece := make([]byte, 64<<10)
+	for size > 0 {
+		n := min(size, int64(len(piece)))
+		if _, err := r.ReadAt(piece[:n], size-n); err != nil && !errors.Is(err, io.EOF) {
+			return 0, fmt.Errorf("find its last whole line: %w", err)
+		}
+		if i := bytes.LastIndexByte(piece[:n], '\n'); i >= 0 {
+			return size - n + int64(i) + 1, nil
+		}
+		size -= n
+	}
+	return 0, nil
 }
 
 // Take writes the snapshot of the data directory at one instant: the
@@ -294,10 +341,7 @@ func write(dataDir string, m Manifest, files map[string][]byte) (Manifest, error
 // short leaves no snapshot. An absent snapshot is no error.
 func Remove(dataDir string) error {
 	dir := filepath.Join(dataDir, Dir)
-	if err := datafile.Remove(filepath.Join(dir, manifestName)); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
+	if err := datafile.Remove(filepath.Join(dir, manifestName)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove the manifest: %w", err)
 	}
 	if err := os.RemoveAll(dir); err != nil {
@@ -343,8 +387,9 @@ func manifest(dataDir string) (Manifest, bool, error) {
 // Everything after the instant is set aside, never removed or replaced:
 // the audit log's bytes past the boundary, and every live store the
 // snapshot does not hold as it is; then the snapshot's stores take their
-// places. With the marker
-// present, or without a manifest, nothing is changed.
+// places. With the marker present, or without a manifest, nothing is
+// changed; Origin says which of the two, and whether the directory without
+// a manifest is empty or came from a backup of the stopped App (ADR 0051).
 //
 // Every step can run again: a start cut short in the middle of Restore
 // finds the marker still absent and the manifest still present, and ends
@@ -364,25 +409,38 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Restored{}, fmt.Errorf("read the marker: %w", err)
 	}
+	info, err := log.Stat()
+	if err != nil {
+		return Restored{}, fmt.Errorf("read the audit log: %w", err)
+	}
 	m, found, err := manifest(dataDir)
-	if err != nil || !found {
+	if err != nil {
 		return Restored{}, err
+	}
+	if !found {
+		live, err := stores(dataDir)
+		if err != nil {
+			return Restored{}, err
+		}
+		if info.Size() == 0 && len(live) == 0 {
+			return Restored{Origin: First}, nil
+		}
+		return Restored{Origin: AtRest}, nil
 	}
 	files, err := snapshotFiles(dataDir, m)
 	if err != nil {
 		return Restored{}, err
 	}
-	content, err := io.ReadAll(log)
-	if err != nil {
-		return Restored{}, fmt.Errorf("read the audit log: %w", err)
-	}
-	if err := holds(content, m.Log); err != nil {
+	if err := holds(log, info.Size(), m.Log); err != nil {
 		return Restored{}, err
 	}
-	r := Restored{Adopted: true, Log: m.Log}
+	tail, err := io.ReadAll(io.NewSectionReader(log, m.Log.Bytes, info.Size()-m.Log.Bytes))
+	if err != nil {
+		return Restored{}, fmt.Errorf("read the audit log past the snapshot: %w", err)
+	}
+	r := Restored{Origin: Snapshot, Log: m.Log}
 	aside := asidePrefix + strconv.FormatUint(m.Log.Records, 10)
 	asideDir := filepath.Join(dataDir, aside)
-	tail := content[m.Log.Bytes:]
 	live, err := stores(dataDir)
 	if err != nil {
 		return Restored{}, err
@@ -488,11 +546,11 @@ func snapshotFiles(dataDir string, m Manifest) (map[string][]byte, error) {
 // holds checks that the audit log's content begins with the boundary: as
 // long, its lines up to there verify, as many as the manifest says, the
 // last with the manifest's hash.
-func holds(content []byte, b Boundary) error {
-	if b.Bytes < 0 || int64(len(content)) < b.Bytes {
-		return fmt.Errorf("%w: the audit log holds %d bytes, the snapshot's boundary is at %d", ErrMismatch, len(content), b.Bytes)
+func holds(log io.ReaderAt, size int64, b Boundary) error {
+	if b.Bytes < 0 || size < b.Bytes {
+		return fmt.Errorf("%w: the audit log holds %d bytes, the snapshot's boundary is at %d", ErrMismatch, size, b.Bytes)
 	}
-	summary, err := audit.Verify(bytes.NewReader(content[:b.Bytes]))
+	summary, err := audit.Verify(io.NewSectionReader(log, 0, b.Bytes))
 	if err != nil {
 		return fmt.Errorf("%w: the audit log up to the boundary: %w", ErrMismatch, err)
 	}
@@ -526,13 +584,23 @@ func hashOf(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Event is the audit record's event of a restore whose snapshot was put
-// back.
+// Event is the audit record's event of a data directory that came from a
+// backup.
 const Event = "data_restored"
+
+// Ending is what a restore's record says of the approvals in the folder:
+// the start that wrote it ends them all (ADR 0051). Versions before wrote
+// the record without it and ended none.
+type Ending struct {
+	EndsGrants bool `json:"ends_grants"`
+}
 
 // Result says what a restore did, for its audit record: the boundary and
 // what was set aside, never a file's content.
 func (r Restored) Result() string {
+	if r.Origin == AtRest {
+		return "the data directory holds no marker: it came from a backup of the stopped App, was last opened by a version before 0.112.0, or a start after a restore was cut short; nothing is put back"
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "restored from a backup: the data directory is put back to its snapshot at record %d", r.Log.Records)
 	if r.Aside == "" {

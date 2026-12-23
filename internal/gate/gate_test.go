@@ -539,7 +539,7 @@ func newChangedFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, cha
 // emptyLineage is a record of entity ids that has seen no removal.
 func emptyLineage(t *testing.T) *lineage.Lineage {
 	t.Helper()
-	l, _, err := lineage.Open(filepath.Join(t.TempDir(), "entity-lineage.json"), time.Now())
+	l, _, err := lineage.Open(filepath.Join(t.TempDir(), "entity-lineage.json"), time.Now(), nil)
 	if err != nil {
 		t.Fatal(err)
 	}

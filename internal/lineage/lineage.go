@@ -122,6 +122,12 @@ type Cut struct {
 	// Lost is when a record that could not be read was replaced; zero when
 	// none was. What was removed before it is unknown.
 	Lost time.Time
+	// Forgotten is the last restore before the id was first observed, or
+	// the last of all for one never observed; zero without one. What the
+	// server learned between the backup and the restore went with the
+	// restore, so an earlier holder of the id may have been removed then
+	// (ADR 0051).
+	Forgotten time.Time
 }
 
 // file is the record on disk.
@@ -139,17 +145,25 @@ type Lineage struct {
 	path string
 	mu   sync.Mutex
 	f    file
+	// restores are when the data directory came from a backup, oldest
+	// first; the audit log holds them, not the file.
+	restores []time.Time
 	// dirty is set when memory holds what the file does not: a write
 	// failed, and the next change writes it all.
 	dirty bool
 }
 
+// unreadable ends the name of a record set aside.
+const unreadable = ".unreadable"
+
 // Open reads the record at path. A missing file begins an empty record at
 // now. A file that cannot be read is moved aside, kept for a reader, and
 // a new record is begun whose Lost is now: what it held is not taken for
-// nothing removed. reason says why a record was begun, empty when one was
-// read.
-func Open(path string, now time.Time) (l *Lineage, reason string, err error) {
+// nothing removed. So is one begun where only the file set aside is there:
+// the start that moved it did not get to write the next. reason says why a
+// record was begun, empty when one was read. restores are when the data
+// directory came from a backup, oldest first (Cut.Forgotten).
+func Open(path string, now time.Time, restores []time.Time) (l *Lineage, reason string, err error) {
 	if path == "" {
 		return nil, "", errors.New("lineage: no file")
 	}
@@ -158,7 +172,7 @@ func Open(path string, now time.Time) (l *Lineage, reason string, err error) {
 	if err := datafile.Sweep(path, tempPattern); err != nil {
 		return nil, "", fmt.Errorf("lineage: remove leftover temp files: %w", err)
 	}
-	l = &Lineage{path: path}
+	l = &Lineage{path: path, restores: restores}
 	f, err := load(path)
 	switch {
 	case err == nil && f != nil:
@@ -178,9 +192,16 @@ func Open(path string, now time.Time) (l *Lineage, reason string, err error) {
 	case err == nil:
 		reason = "no record was kept"
 		l.f = file{Version: fileVersion, Since: now.UTC(), Entries: map[string]Entry{}}
+		switch _, serr := os.Lstat(path + unreadable); {
+		case serr == nil:
+			reason = "the record could not be read at an earlier start, which wrote no other"
+			l.f.Lost = now.UTC()
+		case !errors.Is(serr, os.ErrNotExist):
+			return nil, "", fmt.Errorf("lineage: look for a record set aside: %w", serr)
+		}
 	default:
 		reason = "the record could not be read: " + err.Error()
-		if rerr := os.Rename(path, path+".unreadable"); rerr != nil {
+		if rerr := os.Rename(path, path+unreadable); rerr != nil {
 			return nil, "", fmt.Errorf("lineage: set the unreadable record aside: %w", rerr)
 		}
 		l.f = file{Version: fileVersion, Since: now.UTC(), Lost: now.UTC(), Entries: map[string]Entry{}}
@@ -196,7 +217,13 @@ func (l *Lineage) Cut(id string) Cut {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	e, ok := l.f.Entries[id]
-	return Cut{Known: ok, Entry: e, Lost: l.f.Lost}
+	c := Cut{Known: ok, Entry: e, Lost: l.f.Lost}
+	for _, at := range l.restores {
+		if !ok || !e.FirstObserved.Before(at) {
+			c.Forgotten = at
+		}
+	}
+	return c
 }
 
 // Removed records that an event named the removal of the entity that held

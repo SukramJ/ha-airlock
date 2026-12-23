@@ -194,10 +194,10 @@ func (a *API) decideClient(w http.ResponseWriter, r *http.Request, userID string
 }
 
 // revoke ends a grant for the administrator the guard names. A grant that
-// does not exist answers 404. A grant that ended but could not be saved
-// answers 500: its tokens no longer work, but the grant is still in the
-// file until the store's next successful save, and would return with a
-// restart before it. Revoking again cannot help: the grant is no longer
+// does not exist answers 404. A grant that ended but could not be recorded
+// or saved answers 500: its tokens no longer work. Only where neither the
+// record nor the file could be written would it return with a restart
+// (internal/oauth, Open). Revoking again cannot help: the grant is no longer
 // known to the store.
 func (a *API) revoke(w http.ResponseWriter, r *http.Request, userID string) {
 	var asked struct {

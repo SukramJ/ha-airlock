@@ -83,7 +83,7 @@ func newFixture(t *testing.T) *fixture {
 // open (re)opens the store on the fixture's directory.
 func (f *fixture) open(t *testing.T) {
 	t.Helper()
-	store, err := oauth.Open(filepath.Join(f.dir, "grants.json"), f.auditLog)
+	store, err := oauth.Open(context.Background(), filepath.Join(f.dir, "grants.json"), f.auditLog)
 	if err != nil {
 		t.Fatalf("open store: %v", err)
 	}
@@ -259,9 +259,11 @@ func (failingLog) Append(context.Context, audit.Entry) (audit.Receipt, error) {
 	return audit.Receipt{}, errors.New("disk full")
 }
 
+func (failingLog) Each(context.Context, string, func(audit.Record)) error { return nil }
+
 func TestApprovalThatCannotBeRecordedDoesNotTakeEffect(t *testing.T) {
 	t.Parallel()
-	store, err := oauth.Open(filepath.Join(t.TempDir(), "grants.json"), failingLog{})
+	store, err := oauth.Open(context.Background(), filepath.Join(t.TempDir(), "grants.json"), failingLog{})
 	if err != nil {
 		t.Fatalf("open: %v", err)
 	}
