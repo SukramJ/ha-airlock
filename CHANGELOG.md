@@ -6,6 +6,16 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **A second server cannot take over an audit log that goes on in a new file
+  while it starts** (ADR 0054). It could where `audit.jsonl` had been moved
+  away by hand under the running server. It now lists the log's files
+  again once it holds the lock, and no new file replaces one that is there.
+- **A start no longer deletes audit log files a backup may still be copying**
+  (ADR 0054). A removal put off because of a backup now waits for a start
+  that finds none under way.
+
 ## [0.114.0] - 2026-12-23
 
 ### Added

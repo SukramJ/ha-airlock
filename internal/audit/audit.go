@@ -301,6 +301,9 @@ type Log struct {
 	// restore, if set, is handed the file once it is locked and before it
 	// is verified (WithRestore).
 	restore func(*os.File) error
+	// free, if set, is asked before a start ends a removal that was cut
+	// short (WithFree).
+	free func() error
 }
 
 // appendFile is what a Log needs of its file. It is *os.File; tests put a
@@ -328,6 +331,14 @@ func WithLogger(logger *slog.Logger) Option {
 // reads or writes the directory meanwhile; an error refuses the open.
 func WithRestore(restore func(file *os.File) error) Option {
 	return func(l *Log) { l.restore = restore }
+}
+
+// WithFree has Open ask free before it ends a removal of the oldest
+// segments that was cut short, as Remove asks its own: an error leaves the
+// files to a later start, because a backup may still be copying them. It is
+// asked after restore has run.
+func WithFree(free func() error) Option {
+	return func(l *Log) { l.free = free }
 }
 
 // WithStanding names the events whose records stay in force after they are
@@ -418,6 +429,17 @@ func (l *Log) load() error {
 			return err
 		}
 		l.file = reader
+	}
+	// The list was made before the active segment was locked. With the first
+	// file moved away, a process that still writes the log may have closed
+	// that segment since and let go of it: it holds the one after. Behind
+	// the lock the list stands, as only a process that holds it rotates.
+	now, err := LaterSegments(l.path)
+	if err != nil {
+		return err
+	}
+	if !slices.Equal(now, later) {
+		return fmt.Errorf("%w: %s went on in another segment meanwhile", ErrInUse, l.path)
 	}
 	// Only behind the locks: another process that still writes the log would
 	// lose the segment it is about to put in place.
@@ -762,6 +784,13 @@ func (l *Log) openNext(at time.Time, afterStop bool) error {
 		return fmt.Errorf("sync the audit log's directory: %w", err)
 	}
 	next := Segment{First: l.seq + 1, Path: filepath.Join(dir, segmentName(l.seq+1))}
+	// The write replaces what has the name. Nothing of this log can have it:
+	// what is there is another's, and stays.
+	if _, err := os.Lstat(next.Path); err == nil {
+		return fmt.Errorf("write the next segment: %s: %w", next.Path, os.ErrExist)
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return fmt.Errorf("look for the next segment: %w", err)
+	}
 	if err := datafile.Write(next.Path, segmentTemp, data); err != nil {
 		return fmt.Errorf("write the next segment: %w", err)
 	}

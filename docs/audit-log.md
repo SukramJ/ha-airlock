@@ -249,7 +249,8 @@ records it as `segments_removed`: `through`, the last record that goes,
 the administrator as `approver`; `missing` names records up to there that
 were gone before, which the removal does not answer for. Then it deletes the files, the oldest
 first; a start ends a removal that was cut short. Nothing is removed while
-a backup is under way. Once the first file is gone, `audit.jsonl` holds
+a backup is under way, by a start neither: the files then stay until a start
+without one. Once the first file is gone, `audit.jsonl` holds
 one line, `log_moved`: it is no record of the log, and tells an older version
 that a newer one wrote it. The check of the folder accepts what is gone
 when the record names it, and that the log goes on from `head`. Copies of

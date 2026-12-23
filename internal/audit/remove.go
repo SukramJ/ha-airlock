@@ -75,13 +75,13 @@ func (l *Log) removal() (Removal, bool) {
 // through, for the administrator by. The removal is on record first, with
 // the hash the log goes on from; then the files go, the oldest first. What
 // is in force does not change: the segments left carry it. A removal cut
-// short is ended by the next start.
+// short is ended by the next start that no backup stands beside (WithFree).
 //
 // free refuses the removal by an error: while a backup is taken its archive
 // would hold the log without these segments and without the record. It is
 // asked before the record is written and again behind it: a backup that
 // began in between may state the log without the record, so the files stay
-// until the next start. One that begins later states it with the record.
+// until such a start. One that begins later states it with the record.
 func (l *Log) Remove(ctx context.Context, through uint64, by string, free func() error) error {
 	if by == "" {
 		return errors.New("audit log: a removal needs the user who made it")
@@ -135,7 +135,7 @@ func (l *Log) Remove(ctx context.Context, through uint64, by string, free func()
 		return fmt.Errorf("record the removal: %w", err)
 	}
 	if err := free(); err != nil {
-		return fmt.Errorf("the removal is on record, and the next start ends it: %v", err) //nolint:errorlint // not the refusal that leaves no record
+		return fmt.Errorf("the removal is on record, and the next start without a backup under way ends it: %v", err) //nolint:errorlint // not the refusal that leaves no record
 	}
 	return l.endRemoval(true)
 }
@@ -171,7 +171,8 @@ func (l *Log) missingBefore(segments []Segment, through uint64) []Gap {
 // that are still there, the oldest first: a file that is left always
 // follows the ones that are gone. The caller holds l.keep and l.mu, or is
 // Open. asked says that an administrator asks now: a start does not take a
-// first file away that is not whole and the one the record speaks of.
+// first file away that is not whole and the one the record speaks of, and
+// none while a backup may still copy it (WithFree).
 func (l *Log) endRemoval(asked bool) error {
 	r, ok := l.removal()
 	if !ok {
@@ -194,6 +195,15 @@ func (l *Log) endRemoval(asked bool) error {
 						slog.Uint64("record", r.Record), slog.Any("error", err))
 				}
 				break
+			}
+		}
+		if !asked && !gone && l.free != nil {
+			if err := l.free(); err != nil {
+				if l.logger != nil {
+					l.logger.Warn("a removal of the audit log's oldest files is on record and not ended; the files stay until a start with no backup under way",
+						slog.Uint64("record", r.Record), slog.Uint64("through", r.Through), slog.Any("error", err))
+				}
+				return nil
 			}
 		}
 		if seg.Path == l.path {

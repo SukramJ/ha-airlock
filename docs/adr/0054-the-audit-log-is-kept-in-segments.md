@@ -51,14 +51,16 @@ restores.
    the oldest first. A start ends a removal cut short, but leaves an
    `audit.jsonl` that is not whole. It is refused while a backup is under
    way; one that begins between the question and the record keeps the files
-   until the next start. What only the old files hold in force is carried
+   until the next start that finds no backup under way. What only the old files hold in force is carried
    into a new segment first.
 9. **A line of format 2 stands in the first segment's place once that is
    gone** (`log_moved`), locked before it takes the name. An older server
    would otherwise begin a new chain there without a word.
 10. **The active segment is locked beside `audit.jsonl`** (ADR 0013): with
     the first file moved away by hand, a second process could lock a new one
-    in its place and append to the same segment.
+    in its place and append to the same segment. A start lists the segments
+    again once it holds the lock, and refuses a log that went on meanwhile;
+    no rotation replaces a file that has the next segment's name.
 11. **The page reads the newest segment, and older ones as far as a page
     needs, at most four a request**, and none across a gap. Counts and filters say which records
     they speak of. It lists the segments with their state.
@@ -89,12 +91,11 @@ restores.
 - What is carried grows with every ended approval and every restore. All are
   acts of a person, or an end after abuse.
 - A segment grows past 16 MiB while an announced write is open.
-- With `audit.jsonl` moved away by hand under a running server, a second
-  process whose start falls into a rotation of the first can still take the
-  log over: it lists the segments before it locks one (decision 10).
-- A removal put off because a backup began is ended by the next start without
-  asking whether that backup still copies. Its restore then lacks the removed
-  files and records them as missing; nothing in force is lost.
+- With `audit.jsonl` moved away by hand under a running server before the
+  first rotation, no other file says that the log is in use: a second process
+  begins a log of its own there, as one that finds no log does.
+- A snapshot whose backup never removed it puts a removal off for one more
+  start: a server that stops removes the snapshot.
 - A later release that makes a record of a newer format standing must raise the
   format of the `carried` line too: this one calls such a line broken, not
   newer.

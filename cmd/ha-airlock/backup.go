@@ -69,6 +69,15 @@ func openAuditBetween(ctx context.Context, env environment, logger *slog.Logger,
 			var err error
 			from, err = snapshot.Restore(dataDir, file)
 			return err
+		}),
+		// The snapshot in a directory that came from a backup is that
+		// backup's, which has ended; in one the server opened before, a
+		// backup may be under way.
+		audit.WithFree(func() error {
+			if from.Origin != snapshot.Opened {
+				return nil
+			}
+			return snapshot.Free(dataDir)
 		}))
 	if err != nil {
 		return nil, err

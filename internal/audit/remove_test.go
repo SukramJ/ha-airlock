@@ -316,7 +316,7 @@ func TestARemovalCarriesWhatOnlyTheOldSegmentsHeld(t *testing.T) {
 }
 
 // A backup that begins between the question and the record may state the
-// log without the record: the files stay until the next start.
+// log without the record: the files stay until a start it has ended before.
 func TestARemovalABackupOvertakesLeavesTheFiles(t *testing.T) {
 	t.Parallel()
 	log, path := sevenSegments(t)
@@ -336,7 +336,16 @@ func TestARemovalABackupOvertakesLeavesTheFiles(t *testing.T) {
 		t.Errorf("%d later segments, want %d, and the first as it was", after, before)
 	}
 	closeLog(t, log)
-	openTiny(t, path)
+	log = openTiny(t, path, audit.WithFree(func() error { return errors.New("a backup") }))
+	if after := len(segmentFiles(t, path)); after < before || indexOf(readLines(t, path), audit.EventSegmentClosed) == 0 {
+		t.Errorf("a start beside the backup: %d later segments, want %d, and the first as it was", after, before)
+	}
+	put(t, log, act(1))
+	if whole, err := verifyLog(path); err != nil {
+		t.Errorf("after a start beside the backup: %+v, %v", whole, err)
+	}
+	closeLog(t, log)
+	openTiny(t, path, audit.WithFree(free))
 	if whole, err := verifyLog(path); err != nil || whole.First != through+1 {
 		t.Errorf("after a start: first %d, %v", whole.First, err)
 	}
