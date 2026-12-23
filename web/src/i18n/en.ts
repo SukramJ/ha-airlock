@@ -487,7 +487,7 @@ export const en = {
   "error.clients.gone": "That request has expired or was already decided.",
   "error.clients.grant_unnamed": "The page sent an incomplete request. Reload it.",
   "error.clients.grant_gone": "That application is not approved any more.",
-  "error.clients.revoke_unsaved": "Access ended now, but the change could not be saved. If ha-airlock restarts before it next saves its grants, the application may get its access back: check the App's log, and look at this list after a restart.",
+  "error.clients.revoke_unsaved": "Access ended now, but that could not be recorded or saved. If ha-airlock restarts before it can write again, the application may get its access back: check the App's log, and look at this list after a restart.",
   "error.in_force.client_unnamed": "The page sent an incomplete request. Reload it.",
   "error.in_force.client_unknown": "No approved application has that id.",
   "error.in_force.client_profiles": "The application holds grants of different profiles; choose one of them.",

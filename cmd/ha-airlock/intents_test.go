@@ -19,6 +19,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/snapshot"
 )
 
 // seedAudit writes entries to the audit log of a data directory, as a
@@ -62,6 +63,7 @@ func TestStartClosesAnIntentLeftOpenBeforeItServes(t *testing.T) {
 			t.Parallel()
 			r := launch(t, launchSpec{prepare: func(r *running) {
 				seedAudit(t, filepath.Join(r.dataDir, "audit.jsonl"), tc.seeded...)
+				openedBefore(t, r.dataDir)
 			}})
 
 			lines := strings.Split(strings.TrimSuffix(r.auditText(t), "\n"), "\n")
@@ -149,6 +151,15 @@ func chainOne(t *testing.T, path string) []byte {
 	return data
 }
 
+// openedBefore marks a seeded data directory as one a server opened, so
+// that its start is one in place and not one after a restore (ADR 0051).
+func openedBefore(t *testing.T, dataDir string) {
+	t.Helper()
+	if err := snapshot.Mark(dataDir); err != nil {
+		t.Fatal(err)
+	}
+}
+
 // A start that cannot close what a process before it left open does not
 // serve: a server that wrote past an unclosed intent would bury it. The
 // log is left as it was, for the next start to close.
@@ -158,6 +169,7 @@ func TestStartFailsClosedWhenAnOpenIntentCannotBeClosed(t *testing.T) {
 	var code int
 	r := launch(t, launchSpec{exited: &code, prepare: func(r *running) {
 		seeded = chainOne(t, filepath.Join(r.dataDir, "audit.jsonl"))
+		openedBefore(t, r.dataDir)
 	}})
 
 	if code == exitOK || !strings.Contains(r.log.String(), "close the intents left open") || !strings.Contains(r.log.String(), "too large") {

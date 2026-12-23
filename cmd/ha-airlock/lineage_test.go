@@ -150,6 +150,21 @@ func TestServedLineageBegunIsRecordedAndAnUnreadableOneIsLost(t *testing.T) {
 	if kept, err := os.ReadFile(path + ".unreadable"); err != nil || string(kept) != "{" {
 		t.Errorf("the unreadable record was not kept: %q, %v", kept, err)
 	}
+	third.stop()
+
+	// A start killed between setting it aside and writing the next leaves
+	// no record: the one after it begins one that is lost, too.
+	if err := os.Remove(path); err != nil {
+		t.Fatal(err)
+	}
+	fourth := launch(t, launchSpec{home: first.home, dataDir: first.dataDir})
+	begun = fourth.auditEvents(t, "entity_lineage")
+	if len(begun) != 3 || !strings.Contains(string(begun[2]["result"]), "wrote no other") {
+		t.Fatalf("the record set aside without a successor recorded %v", begun)
+	}
+	if _, lost := fourth.lineageOf(t); lost.IsZero() {
+		t.Error("the record begun after it is not lost")
+	}
 }
 
 // Without the App's slug nothing is compared, but the read still records

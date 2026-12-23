@@ -490,7 +490,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.clients.gone": "Diese Anfrage ist abgelaufen oder wurde bereits entschieden.",
   "error.clients.grant_unnamed": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",
   "error.clients.grant_gone": "Diese Anwendung ist nicht mehr freigegeben.",
-  "error.clients.revoke_unsaved": "Der Zugriff ist jetzt beendet, aber die Änderung konnte nicht gespeichert werden. Startet ha-airlock neu, bevor es seine Freigaben das nächste Mal speichert, kann die Anwendung ihren Zugriff zurückerhalten: Prüfe das Protokoll der App und sieh dir diese Liste nach einem Neustart an.",
+  "error.clients.revoke_unsaved": "Der Zugriff ist jetzt beendet, aber das konnte nicht aufgezeichnet oder gespeichert werden. Startet ha-airlock neu, bevor es wieder schreiben kann, kann die Anwendung ihren Zugriff zurückerhalten: Prüfe das Protokoll der App und sieh dir diese Liste nach einem Neustart an.",
   "error.in_force.client_unnamed": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",
   "error.in_force.client_unknown": "Keine freigegebene Anwendung hat diese ID.",
   "error.in_force.client_profiles": "Die Anwendung hat Freigaben mit verschiedenen Profilen; wähle eines davon.",

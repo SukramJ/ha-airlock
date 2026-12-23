@@ -178,8 +178,8 @@ var english = map[Key]string{
 	KeyClientRequestGone:     "That request has expired or was already decided.",
 	KeyGrantUnnamed:          "The page sent an incomplete request. Reload it.",
 	KeyGrantGone:             "That application is not approved any more.",
-	KeyRevokeUnsaved: "Access ended now, but the change could not be saved. If ha-airlock restarts before it next " +
-		"saves its grants, the application may get its access back: check the App's log, and look at this list after a restart.",
+	KeyRevokeUnsaved: "Access ended now, but that could not be recorded or saved. If ha-airlock restarts before it can " +
+		"write again, the application may get its access back: check the App's log, and look at this list after a restart.",
 
 	KeyRestoreUnnamed:    "The page sent an incomplete request. Reload it.",
 	KeyRestoreNotPending: "That restore was already acknowledged, or another came after it. Reload the page.",
