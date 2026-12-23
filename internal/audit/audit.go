@@ -287,6 +287,11 @@ type Log struct {
 	// found them; CloseLeftOpen closes them. That process has ended: it
 	// held the lock Open took.
 	left []Record
+	// checked is what the last Check found, nil before one has ended.
+	checked *Whole
+	// facts are what the closed segments' ends say, by their first record:
+	// read once, because a closed segment does not change.
+	facts map[uint64]SegmentInfo
 	// restore, if set, is handed the file once it is locked and before it
 	// is verified (WithRestore).
 	restore func(*os.File) error
@@ -976,16 +981,24 @@ type Record struct {
 type Page struct {
 	// Records are the newest first.
 	Records []Record
-	// Verified is the number of lines, counted from the start of the log,
-	// whose chain holds.
+	// First and Last are the numbers of the oldest and the newest record of
+	// the segments that were read. Total and Facets speak of these records:
+	// a log in segments is read from its end, and as far back as the page
+	// needs (ADR 0054, decision 10).
+	First, Last uint64
+	// Verified is how many of these records the chain holds for.
 	Verified uint64
-	// Total is the number of records in the whole log the filter selects,
-	// whatever page was asked for.
+	// Total is the number of these records the filter selects, whatever
+	// page was asked for.
 	Total int
-	// More reports whether records older than the page's oldest are
-	// selected too.
+	// More reports whether older records are selected too, or may be: a
+	// segment that was not read can hold some.
 	More bool
-	// Facets counts, for each facet, the records of the whole log by their
+	// Next is where the next page begins, the before of its Read; zero
+	// without one. It is not always the page's oldest record: a page that
+	// ends without a match in the segments read goes on before them.
+	Next uint64
+	// Facets counts, for each facet, the records read by their
 	// value: those the filter selects when the facet's own selection is
 	// left out, so a facet shows what choosing another of its values would
 	// find. A record with no value for a facet is not counted under it.
@@ -1198,98 +1211,6 @@ func (f *Filter) count(e *Entry, query string, facets map[Facet]map[string]int) 
 	return missed == 0
 }
 
-// Read returns up to limit records older than the one numbered before that
-// the filter selects, newest first; before 0 starts at the newest record.
-// The filter is applied to the whole log, so a page that holds fewer than
-// limit records holds every older match there is.
-//
-// Every Read verifies the whole chain and compares its end with the last
-// line this Log wrote. A file that was changed, or cut short, while the
-// server runs is therefore reported, with an error wrapped around
-// ErrBroken; the page then holds the records up to the break. Lines appended
-// while Read runs are not part of its page.
-func (l *Log) Read(ctx context.Context, before uint64, limit int, filter Filter) (Page, error) {
-	limit = min(max(limit, 1), maxPage)
-	at, err := l.instant()
-	if err != nil {
-		return Page{}, err
-	}
-
-	// ring holds the last limit records seen, oldest at next.
-	ring := make([]Record, 0, limit)
-	next := 0
-	query := strings.ToLower(filter.Query)
-	facets := make(map[Facet]map[string]int, len(Facets))
-	for _, facet := range Facets {
-		facets[facet] = map[string]int{}
-	}
-	total, older := 0, 0
-	// held are the intents no outcome has closed yet, with their arguments
-	// (the walk's own pairing drops them); inRing are the Seqs the ring
-	// holds; pairs the counterparts of those.
-	held := map[uint64]Counterpart{}
-	inRing := map[uint64]bool{}
-	pairs := map[uint64]Counterpart{}
-	summary, err := at.walk(ctx, func(v visited) error {
-		r := v.Record
-		// Pairing runs before the filter and the page's cut: a pair split by
-		// either still names its other half.
-		var intent Counterpart
-		switch {
-		case r.Phase == PhaseIntent:
-			held[r.Seq] = Counterpart{Seq: r.Seq, Time: r.Time, Event: r.Event, Arguments: r.Arguments}
-		case r.Intent != 0:
-			intent = held[r.Intent]
-			delete(held, r.Intent)
-			if inRing[r.Intent] {
-				pairs[r.Intent] = Counterpart{Seq: r.Seq, Time: r.Time, Event: r.Event}
-			}
-		}
-		keep := func() {
-			inRing[r.Seq] = true
-			if intent.Seq != 0 {
-				pairs[r.Seq] = intent
-			}
-		}
-		// The chain is verified over every line whatever the filter: a
-		// filter narrows what is returned, never what is checked. The total
-		// and the facets speak of the whole log, the page only of what is
-		// older than before.
-		selected := &r.Entry
-		if filter.HideAnnouncements && intent.Seq != 0 {
-			selected = asWrite(r.Entry, intent)
-		}
-		if !filter.count(selected, query, facets) {
-			return nil
-		}
-		total++
-		if before != 0 && r.Seq >= before {
-			return nil
-		}
-		older++
-		if len(ring) < limit {
-			ring = append(ring, r)
-			keep()
-			return nil
-		}
-		delete(inRing, ring[next].Seq)
-		delete(pairs, ring[next].Seq)
-		ring[next] = r
-		next = (next + 1) % limit
-		keep()
-		return nil
-	})
-	page := Page{
-		Verified: summary.Last, Total: total, More: older > len(ring), Facets: facets,
-		Records: make([]Record, 0, len(ring)), Open: summary.Open, Unknown: summary.Unknown,
-		Pairs: pairs,
-	}
-	for i := range ring {
-		page.Records = append(page.Records, ring[(next+len(ring)-1-i)%len(ring)])
-	}
-	return page, err
-}
-
 // instant is the active segment as this Log has written it. That is the
 // anchor of every read: reading stops there, so a line being written right
 // now is never seen half, and a segment closed meanwhile is read up to
@@ -1301,6 +1222,11 @@ type instant struct {
 	head   string
 	failed error
 	early  map[string][]kept
+	// closed are the segments before the active one; open and unknown the
+	// writes without a known outcome, over the whole log.
+	closed  []Segment
+	open    []Record
+	unknown []uint64
 }
 
 func (l *Log) instant() (instant, error) {
@@ -1310,7 +1236,10 @@ func (l *Log) instant() (instant, error) {
 	if err != nil {
 		return instant{}, fmt.Errorf("read audit log: %w", err)
 	}
-	return instant{active: l.active, size: info.Size(), seq: l.seq, head: l.head, failed: l.failed, early: l.early}, nil
+	return instant{
+		active: l.active, size: info.Size(), seq: l.seq, head: l.head, failed: l.failed, early: l.early,
+		closed: l.closed, open: l.pairs.opened(), unknown: slices.Clone(l.pairs.unknown),
+	}, nil
 }
 
 // walk verifies the active segment up to the instant, compares its end

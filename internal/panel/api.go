@@ -47,6 +47,7 @@ type Rules interface {
 // Journal is the audit log the API shows.
 type Journal interface {
 	Read(ctx context.Context, before uint64, limit int, filter audit.Filter) (audit.Page, error)
+	Segments() ([]audit.SegmentInfo, error)
 }
 
 // Config is what the API is built from. Every field is required but App,
@@ -335,6 +336,9 @@ type record struct {
 	Hash string    `json:"hash"`
 	audit.Entry
 	Pair *pair `json:"pair,omitempty"`
+	// Carried is, on a line that repeats a record of an earlier segment of
+	// the log, that record.
+	Carried *record `json:"carried,omitempty"`
 }
 
 // pair is the other half of a write (ADR 0012): an outcome's intent, with
@@ -359,9 +363,13 @@ type openIntent struct {
 // selects, newest first, in the page's list shape. The facets decision,
 // client, tool, event and rule each take several values (any of them
 // selects a record), q searches the records' text, arguments included.
-// The log applies the filter to all of itself: total and the facets count
-// the whole log, and an empty page says no record matches. Next is the
-// after of the next page, empty when there is none. A log whose chain
+// Total and the facets count the records first to last, the segments of
+// the log that were read for the page (ADR 0054): the one that takes the
+// lines now, and older ones as far as the page needs. Next is the after of
+// the next page, empty when there is none; a page can be empty and have
+// one, where an older segment may hold a match. Segments lists the log's
+// segments where it has more than one, with those that are broken or gone.
+// A log whose chain
 // breaks returns the records before the break and says where it broke,
 // whatever the filter. Announcements=hide leaves out the records that
 // announce a write, so each write is listed and counted once, by its
@@ -405,10 +413,14 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	out := struct {
 		list[record]
 		Verified uint64       `json:"verified"`
+		First    uint64       `json:"first,omitempty"`
+		Last     uint64       `json:"last,omitempty"`
 		Broken   string       `json:"broken,omitempty"`
 		Open     []openIntent `json:"open,omitempty"`
 		Unknown  []uint64     `json:"unknown,omitempty"`
-	}{list: list[record]{Items: make([]record, 0, len(page.Records)), Total: page.Total, Facets: map[string][]facetValue{}}, Verified: page.Verified}
+
+		Segments []audit.SegmentInfo `json:"segments,omitempty"`
+	}{list: list[record]{Items: make([]record, 0, len(page.Records)), Total: page.Total, Facets: map[string][]facetValue{}}, Verified: page.Verified, First: page.First, Last: page.Last}
 	switch {
 	case errors.Is(err, audit.ErrBroken):
 		out.Broken = err.Error()
@@ -420,6 +432,9 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	for i := range page.Records {
 		rec := &page.Records[i]
 		item := record{Seq: rec.Seq, Time: rec.Time.UTC(), Hash: rec.Hash, Entry: rec.Entry}
+		if c := rec.Carried; c != nil {
+			item.Carried = &record{Seq: c.Seq, Time: c.Time.UTC(), Hash: c.Hash, Entry: c.Entry}
+		}
 		if other, ok := page.Pairs[rec.Seq]; ok {
 			item.Pair = &pair{Seq: other.Seq, Time: other.Time.UTC(), Event: other.Event, Arguments: other.Arguments}
 		}
@@ -437,10 +452,24 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	for _, facet := range audit.Facets {
 		out.Facets[string(facet)] = facetValues(page.Facets[facet], nil)
 	}
-	if n := len(page.Records); page.More && n > 0 {
-		out.Next = strconv.FormatUint(page.Records[n-1].Seq, 10)
+	if page.Next != 0 {
+		out.Next = strconv.FormatUint(page.Next, 10)
+	}
+	if out.Segments, err = a.segments(); err != nil {
+		a.logger.ErrorContext(r.Context(), "audit log's segments could not be listed", slog.Any("error", err))
+		writeError(w, http.StatusInternalServerError, KeyAuditUnread)
+		return
 	}
 	writeJSON(w, out)
+}
+
+// segments lists the audit log's segments, none where the log is one file.
+func (a *API) segments() ([]audit.SegmentInfo, error) {
+	segments, err := a.audit.Segments()
+	if err != nil || len(segments) < 2 {
+		return nil, err
+	}
+	return segments, nil
 }
 
 // pageLimit reads the limit a list request names: def where it names none,

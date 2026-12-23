@@ -135,7 +135,11 @@ type fakeAudit struct {
 	before uint64
 	limit  int
 	filter audit.Filter
+
+	segments []audit.SegmentInfo
 }
+
+func (f *fakeAudit) Segments() ([]audit.SegmentInfo, error) { return f.segments, nil }
 
 func (f *fakeAudit) Read(_ context.Context, before uint64, limit int, filter audit.Filter) (audit.Page, error) {
 	f.before, f.limit, f.filter = before, limit, filter
@@ -395,7 +399,7 @@ func TestAuditCarriesTheRecordsAsLogged(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, rulestore.View{}, false)
 	at := time.Date(2026, 11, 30, 8, 0, 0, 0, time.UTC)
-	f.audit.page = audit.Page{Verified: 250, More: true, Records: make([]audit.Record, 100)}
+	f.audit.page = audit.Page{Verified: 250, First: 1, Last: 250, More: true, Next: 151, Records: make([]audit.Record, 100)}
 	for i := range f.audit.page.Records {
 		f.audit.page.Records[i] = audit.Record{Seq: uint64(250 - i), Time: at, Entry: audit.Entry{Event: "tool_call"}}
 	}
@@ -425,6 +429,51 @@ func TestAuditCarriesTheRecordsAsLogged(t *testing.T) {
 	if first["seq"] != float64(250) || first["decision"] != "filtered" || first["omitted"] != float64(3) ||
 		first["time"] != "2026-11-30T08:00:00Z" || fmt.Sprint(first["arguments"]) != "map[a:1]" {
 		t.Errorf("first record: %v", first)
+	}
+}
+
+// A log in segments: the page names the records it speaks of, goes on in
+// an older segment though it holds no match, shows a carried record with
+// the one it repeats, and lists the segments. A log of one file has no
+// list.
+func TestAuditOfALogInSegmentsSaysWhatItRead(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	f.audit.page = audit.Page{Verified: 40, First: 61, Last: 100, More: true, Next: 61, Records: []audit.Record{
+		{Seq: 62, Entry: audit.Entry{Event: audit.EventCarried}, Carried: &audit.Record{Seq: 7, Hash: "h7", Entry: audit.Entry{Event: "kill_switch", Decision: "engaged"}}},
+	}}
+	f.audit.segments = []audit.SegmentInfo{
+		{First: 61, Last: 100, State: audit.SegmentActive, File: "audit/00000000000000000061.jsonl"},
+		{First: 1, Last: 60, State: audit.SegmentBroken, File: "audit.jsonl", Reason: "line 3"},
+	}
+	type answer struct {
+		First, Last uint64
+		Next        string
+		Items       []struct {
+			Carried struct {
+				Seq             uint64
+				Event, Decision string
+			}
+		}
+		Segments []audit.SegmentInfo
+	}
+	read := func() (got answer) {
+		_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/audit", "", nil)
+		if err := json.Unmarshal(data, &got); err != nil {
+			t.Fatalf("%s: %v", data, err)
+		}
+		return got
+	}
+	got := read()
+	if got.First != 61 || got.Last != 100 || got.Next != "61" || len(got.Segments) != 2 || got.Segments[1].Reason != "line 3" {
+		t.Errorf("answer %+v", got)
+	}
+	if c := got.Items[0].Carried; c.Seq != 7 || c.Event != "kill_switch" || c.Decision != "engaged" {
+		t.Errorf("carried %+v", c)
+	}
+	f.audit.segments = f.audit.segments[:1]
+	if got := read(); got.Segments != nil {
+		t.Errorf("one file is listed as segments: %+v", got.Segments)
 	}
 }
 
