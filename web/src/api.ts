@@ -410,6 +410,9 @@ export interface AuditRecord {
   // with its arguments, or an announcement's outcome. It is absent while
   // an announcement has no outcome, and on every record outside a pair.
   pair?: AuditPair;
+  // carried is, on a line that repeats a record of an earlier segment of
+  // the log, that record.
+  carried?: AuditRecord;
 }
 
 export interface AuditFile {
@@ -440,11 +443,31 @@ export interface AuditOpen {
   tool: string;
 }
 
+// A segment of the audit log, one file of it: the active one takes the
+// lines; a closed one was verified, is broken (reason says why), or is not
+// checked yet since the start; a missing one is gone without a record.
+export interface AuditSegment {
+  first: number;
+  last?: number;
+  state: "active" | "unchecked" | "verified" | "broken" | "missing";
+  file?: string;
+  from?: string;
+  to?: string;
+  bytes?: number;
+  reason?: string;
+}
+
 // A page of the audit log, newest first, in the list shape with the
 // chain's state: verified counts the records the chain holds for, broken
 // says where it breaks, and the records are then the ones before the break.
+// first and last are the records it was read from: total, the facets and
+// verified speak of these. segments lists the log's files where it has
+// more than one.
 export interface AuditList extends ListAnswer<AuditRecord> {
   verified: number;
+  first?: number;
+  last?: number;
+  segments?: AuditSegment[];
   broken?: string;
   // open and unknown are over the whole log, whatever the filter: the
   // writes announced without an outcome yet, and the numbers of the

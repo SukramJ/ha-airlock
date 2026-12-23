@@ -227,6 +227,7 @@ export class AirlockList extends LitElement {
     key: { attribute: false },
     groupOf: { attribute: false },
     facetLabel: { attribute: false },
+    countLabel: { attribute: false },
     onExpand: { attribute: false },
     empty: {},
     answer: { state: true },
@@ -259,6 +260,9 @@ export class AirlockList extends LitElement {
   // first page again.
   declare extra: URLSearchParams | undefined;
   declare renderItem: (item: unknown) => unknown;
+  // countLabel says how many items a page shows of how many, where the
+  // list's own words, which count from the first page on, do not hold.
+  declare countLabel: ((answer: ListAnswer<unknown>, shown: number) => string) | undefined;
   declare renderDetail: ((item: unknown) => unknown) | undefined;
   declare key: (item: unknown) => string;
   // groupOf names the group an item belongs to; a header is drawn where
@@ -307,6 +311,7 @@ export class AirlockList extends LitElement {
     this.key = (item) => String(item);
     this.groupOf = undefined;
     this.facetLabel = undefined;
+    this.countLabel = undefined;
     this.onExpand = undefined;
     this.empty = "";
     this.answer = undefined;
@@ -790,7 +795,7 @@ export class AirlockList extends LitElement {
     const before = (this.cursors.length - 1) * this.limit;
     const from = shown > 0 ? before + 1 : 0;
     return html`<div class="list-pager">
-      <span class="list-count">${t("list.count", { from, to: before + shown, total: answer.total })}</span>
+      <span class="list-count">${this.countLabel?.(answer, shown) ?? t("list.count", { from, to: before + shown, total: answer.total })}</span>
       <span class="spacer"></span>
       <button type="button" class="plain" ?disabled=${this.loading || this.cursors.length <= 1} @click=${this.newer}>${t("list.newer")}</button>
       <button type="button" class="plain" ?disabled=${this.loading || (answer.next ?? "") === ""} @click=${this.older}>${t("list.older")}</button>

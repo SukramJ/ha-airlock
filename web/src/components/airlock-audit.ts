@@ -3,7 +3,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { getAudit, getClients, type AuditFile, type AuditList, type AuditOpen, type AuditRecord, type FacetValue, type ListAnswer } from "../api.js";
+import { getAudit, getClients, type AuditFile, type AuditList, type AuditOpen, type AuditRecord, type AuditSegment, type FacetValue, type ListAnswer } from "../api.js";
 import { alert, controls } from "../controls.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
 import { decisionLabel, eventLabel, omittedBy, pairState, recordLabel } from "../labels.js";
@@ -33,6 +33,11 @@ interface Chain {
   broken: string;
   open: AuditOpen[];
   unknown: number[];
+  // first and last are the records the answer was read from, segments the
+  // files of a log that has more than one.
+  first: number;
+  last: number;
+  segments: AuditSegment[];
 }
 
 // clientNames reads the approved clients' names by id, for the facets and
@@ -118,6 +123,20 @@ export class AirlockAudit extends LitElement {
       .record.announced > span:nth-child(3) {
         font-style: italic;
       }
+      .segments {
+        margin-bottom: var(--ha-space-3);
+        font-size: var(--ha-font-size-s);
+      }
+      .segments summary {
+        cursor: pointer;
+      }
+      .segment {
+        display: grid;
+        grid-template-columns: 10rem minmax(0, 2fr) 5rem minmax(0, 1fr);
+        gap: var(--ha-space-1) var(--ha-space-3);
+        padding: var(--ha-space-1) 0;
+        border-bottom: 1px solid var(--divider-color);
+      }
       .pair {
         color: var(--secondary-text-color);
       }
@@ -167,6 +186,9 @@ export class AirlockAudit extends LitElement {
       broken: e.detail.broken ?? "",
       open: e.detail.open ?? [],
       unknown: e.detail.unknown ?? [],
+      first: e.detail.first ?? 0,
+      last: e.detail.last ?? 0,
+      segments: e.detail.segments ?? [],
     };
   }
 
@@ -197,10 +219,21 @@ export class AirlockAudit extends LitElement {
         .key=${(r: unknown) => String((r as AuditRecord).seq)}
         .renderItem=${(r: unknown) => this.renderRecord(r as AuditRecord)}
         .renderDetail=${(r: unknown) => this.renderDetail(r as AuditRecord)}
+        .countLabel=${(answer: ListAnswer<unknown>, shown: number) => this.countLabel(answer as AuditList, shown)}
         .facetLabel=${(facet: string, v: FacetValue) => this.facetLabel(facet, v.value)}
         @airlock-list-answer=${this.onAnswer}
       ></airlock-list>
     `;
+  }
+
+  // countLabel says, of a log in segments, which records the count is of:
+  // an older page is read from older files, and counts those. A log of one
+  // file is counted as any list.
+  private countLabel(answer: AuditList, shown: number): string | undefined {
+    if (!answer.segments?.length) {
+      return undefined;
+    }
+    return t("audit.count", { shown, total: answer.total, first: answer.first ?? 0, last: answer.last ?? 0 });
   }
 
   // facetLabel names a facet's value in the page's words; an empty text
@@ -219,11 +252,16 @@ export class AirlockAudit extends LitElement {
 
   private renderChain(chain: Chain) {
     if (chain.broken) {
-      return alert("error", t("audit.broken.detail", { reason: chain.broken }), t("audit.broken.title"));
+      return html`${alert("error", t("audit.broken.detail", { reason: chain.broken }), t("audit.broken.title"))}${this.renderSegments(chain.segments)}`;
     }
     const unknown = chain.unknown.length;
     const open = chain.open.length;
-    return html`<p class="ok">${tn("audit.intact", chain.verified)}</p>
+    const intact =
+      chain.segments.length > 0
+        ? tn("audit.intact_part", chain.verified, { first: chain.first, last: chain.last })
+        : tn("audit.intact", chain.verified);
+    return html`<p class="ok">${intact}</p>
+      ${this.renderSegments(chain.segments)}
       ${unknown > 0
         ? alert(
             "warning",
@@ -232,6 +270,35 @@ export class AirlockAudit extends LitElement {
           )
         : nothing}
       ${open > 0 ? html`<p class="note">${tn("audit.open", open, { records: chain.open.map((o) => o.seq).join(", ") })}</p>` : nothing}`;
+  }
+
+  // renderSegments warns of files that do not hold or are gone, and lists
+  // every file of the log below a line that opens the list.
+  private renderSegments(segments: AuditSegment[]) {
+    if (segments.length === 0) {
+      return nothing;
+    }
+    const wrong = segments.filter((s) => s.state === "broken" || s.state === "missing");
+    return html`${wrong.length > 0
+        ? alert(
+            "error",
+            wrong.map((s) => html`<div>${segmentRecords(s)}: ${segmentState(s)}${s.reason ? ` (${s.reason})` : ""}</div>`),
+            t("audit.segments.wrong"),
+          )
+        : nothing}
+      <details class="segments">
+        <summary>${tn("audit.segments", segments.length)}</summary>
+        <p class="note">${t("audit.segments.note")}</p>
+        ${segments.map(
+          (s) =>
+            html`<div class="segment">
+              <span>${segmentRecords(s)}</span>
+              <span>${s.from ? html`${formatTime(s.from)}${s.to ? html` – ${formatTime(s.to)}` : nothing}` : nothing}</span>
+              <span>${s.bytes ? t("audit.segments.size", { size: (s.bytes / (1 << 20)).toFixed(1) }) : ""}</span>
+              <span>${segmentState(s)}</span>
+            </div>`,
+        )}
+      </details>`;
   }
 
   // renderMark says which side of an announced write a row is, and where
@@ -295,6 +362,16 @@ export class AirlockAudit extends LitElement {
     const rules = r.rules ?? [];
     return html`<dl>
       ${this.renderPair(r)}
+      ${r.carried
+        ? html`<dt>${t("audit.label.carried")}</dt>
+            <dd>
+              ${t("audit.pair.record_event", { seq: r.carried.seq, event: eventLabel(r.carried.event) })}, ${formatTime(r.carried.time)}
+              ${r.carried.decision ? html`<br />${decisionLabel(r.carried.decision)}` : nothing}
+              ${r.carried.approver ? html`<br />${t("approvals.label.decided_by")}: ${r.carried.approver}` : nothing}
+              ${r.carried.result ? html`<br />${r.carried.result}` : nothing}
+              <br /><code>${shorten(r.carried.arguments)}</code>
+            </dd>`
+        : nothing}
       ${args
         ? html`<dt>${t("audit.label.arguments")}</dt>
             <dd><code>${args}</code></dd>`
@@ -332,6 +409,25 @@ export class AirlockAudit extends LitElement {
       <dt>${t("audit.label.hash")}</dt>
       <dd><code>${r.hash}</code></dd>
     </dl>`;
+  }
+}
+
+function segmentRecords(s: AuditSegment): string {
+  return s.last ? t("audit.segments.records", { first: s.first, last: s.last }) : t("audit.segments.from", { first: s.first });
+}
+
+function segmentState(s: AuditSegment): string {
+  switch (s.state) {
+    case "active":
+      return t("audit.segments.active");
+    case "unchecked":
+      return t("audit.segments.unchecked");
+    case "verified":
+      return t("audit.segments.verified");
+    case "broken":
+      return t("audit.segments.broken");
+    case "missing":
+      return t("audit.segments.missing");
   }
 }
 

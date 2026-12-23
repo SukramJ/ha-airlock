@@ -198,17 +198,21 @@ func declaredIn(segments []Segment) map[string]Kind {
 
 // readFirst reads the first line of the file at path.
 func readFirst(path string) (Record, error) {
+	r, _, err := readFirstLine(path)
+	return r, err
+}
+
+func readFirstLine(path string) (Record, *parsed, error) {
 	file, err := os.Open(path) //nolint:gosec // a file of the operator's log
 	if err != nil {
-		return Record{}, fmt.Errorf("open audit log: %w", err)
+		return Record{}, nil, fmt.Errorf("open audit log: %w", err)
 	}
 	defer func() { _ = file.Close() }()
 	raw, err := readLine(newReader(file))
 	if err != nil {
-		return Record{}, err
+		return Record{}, nil, err
 	}
-	r, _, err := parseLine(raw)
-	return r, err
+	return parseLine(raw)
 }
 
 // checker goes through a log's segments and holds what the next one must
@@ -330,6 +334,9 @@ func (l *Log) Check(ctx context.Context) (Whole, error) {
 	if ctx.Err() != nil {
 		return w, err
 	}
+	l.mu.Lock()
+	l.checked = &w
+	l.mu.Unlock()
 	if len(w.Missing) == 0 {
 		return w, err
 	}
