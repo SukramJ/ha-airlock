@@ -3,6 +3,24 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-23: the audit log's rotation planned (ADR 0054), ADR 0053 built, moved to todd
+
+- **Where:** the machine `todd` (172.18.4.6, same paths as before); ADR
+  0053 is the pull request of branch `feature/audit-log-rotation`.
+- **Planned:** `notes/audit-rotation-plan.md` (Fable). The owner chose D1
+  (a), D2 (a), D8 (b), D9 (a) (`notes/decisions.md`). Nothing of ADR 0054
+  is built.
+- **Built (PR 0, ADR 0053):** an audit log begun anew beside the stores is
+  settled as a restore; each guard with its bite proof.
+- **Fable's read of ADR 0053's diff, worked in:** a snapshot without a
+  record is settled as a log begun anew; a settling cut short runs again as
+  one; the sentences on history are true to what is cut. Left as limits in
+  the ADR: a kill switch known to the old log alone, an owner's file in a
+  fresh folder.
+- **Next:** PR 1 of the plan (segments in `internal/audit`), in the
+  coordinating session.
+- **Not measured:** ADR 0053 on the test instance.
+
 ## 2026-12-23: 0.113.0 released (ADR 0049 to 0052), a hunt over the seams
 
 - **Done:** a defect hunt over the seams between the slices since 0.105

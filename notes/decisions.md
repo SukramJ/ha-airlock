@@ -8,6 +8,12 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-23 | ADR 0054 | D1: `audit.jsonl` stays the first segment, later ones in `audit/` | owner chose | [audit-rotation-plan](./audit-rotation-plan.md) |
+| 2026-12-23 | ADR 0054 | D2: a closing line, an opening line and a `carried` line per record still in force, verbatim (format 2) | owner chose | [audit-rotation-plan](./audit-rotation-plan.md) |
+| 2026-12-23 | ADR 0054 | D8: an administrator removes the oldest closed segments, recorded first | owner chose | [audit-rotation-plan](./audit-rotation-plan.md) |
+| 2026-12-23 | ADR 0054 | D9: the first segment may go too, replaced by a one-line signpost of format 2 | owner chose | [audit-rotation-plan](./audit-rotation-plan.md) |
+| 2026-12-23 | ADR 0054 | D3 to D7, D10, D11, D13 as the plan recommends | by default (recommendation) | [audit-rotation-plan](./audit-rotation-plan.md) |
+| 2026-12-23 | ADR 0053 | D12: a log begun anew beside the stores is settled as a restore; every approval ends and no earlier history is given out; its own ADR, since a landed one is not edited | by default (recommendation) | [audit-rotation-plan](./audit-rotation-plan.md) |
 | 2026-12-23 | ADR 0050 | The lock minimum follows the link the registry states: the switch an entity of `switch_as_x` under the minimum names in its options; not every hidden switch, not the same device; a template lock's or a script's switch is a recorded limit | by default (recommendation) | [seam-hunt-reads-plan](./seam-hunt-reads-plan.md) |
 | 2026-12-23 | ADR 0050 | `device_classes` matches the class Home Assistant shows; the lock minimum asks the shown class or the registry's, whichever guards; `get_states` once per decision over a registered entity | by default (recommendation) | [seam-hunt-reads-plan](./seam-hunt-reads-plan.md) |
 | 2026-12-23 | config_entries_list | Rebuilt from typed keys; title and reason text for the local profile only, through `Tool.LocalKeys`, which the gate adds to ADR 0023's withheld keys (not a new `Shape.RemoteKeep`: the mechanism exists); the reason cleaned as the log line it is, placeholders never | by default (recommendation) | [seam-hunt-reads-plan](./seam-hunt-reads-plan.md) |

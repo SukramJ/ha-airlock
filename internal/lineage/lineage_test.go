@@ -21,7 +21,7 @@ var (
 func open(t *testing.T, path string, now time.Time) (l *Lineage, reason string) {
 	t.Helper()
 	var err error
-	if l, reason, err = Open(path, now, nil); err != nil {
+	if l, reason, err = Open(path, now, nil, time.Time{}); err != nil {
 		t.Fatalf("open: %v", err)
 	}
 	return l, reason

@@ -115,11 +115,16 @@ const (
 	// Snapshot is a directory from a backup of the running App; its
 	// snapshot's instant is put back.
 	Snapshot
-	// AtRest is a directory with records or stores but neither marker nor
-	// snapshot: from a backup of the stopped App, or last opened by a
-	// version before 0.112.0. Nothing in it tells the two apart, and both
-	// are treated as the first.
+	// AtRest is a directory with records but neither marker nor snapshot:
+	// from a backup of the stopped App, or last opened by a version before
+	// 0.112.0. Nothing in it tells the two apart, and both are treated as
+	// the first.
 	AtRest
+	// LogBegun is a directory with stores beside an empty audit log, or one
+	// from a backup whose snapshot is that: the log was moved aside or
+	// removed. What only it held is gone: which grants were revoked, when
+	// the directory was restored, and the records the stores name by number.
+	LogBegun
 )
 
 // Restored is what Restore did.
@@ -390,6 +395,9 @@ func manifest(dataDir string) (Manifest, bool, error) {
 // places. With the marker present, or without a manifest, nothing is
 // changed; Origin says which of the two, and whether the directory without
 // a manifest is empty or came from a backup of the stopped App (ADR 0051).
+// The exception is an empty log beside stores (LogBegun): the marker goes,
+// and the caller settles the directory as a restored one. A snapshot that
+// is an empty log beside stores is put back and is LogBegun, too.
 //
 // Every step can run again: a start cut short in the middle of Restore
 // finds the marker still absent and the manifest still present, and ends
@@ -404,28 +412,24 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 			return Restored{}, fmt.Errorf("sweep the data directory: %w", err)
 		}
 	}
-	if _, err := os.Stat(filepath.Join(dataDir, Marker)); err == nil {
-		return Restored{}, nil
-	} else if !errors.Is(err, os.ErrNotExist) {
+	_, err := os.Stat(filepath.Join(dataDir, Marker))
+	if err != nil && !errors.Is(err, os.ErrNotExist) {
 		return Restored{}, fmt.Errorf("read the marker: %w", err)
 	}
+	opened := err == nil
 	info, err := log.Stat()
 	if err != nil {
 		return Restored{}, fmt.Errorf("read the audit log: %w", err)
+	}
+	if opened {
+		return begun(dataDir, info.Size())
 	}
 	m, found, err := manifest(dataDir)
 	if err != nil {
 		return Restored{}, err
 	}
 	if !found {
-		live, err := stores(dataDir)
-		if err != nil {
-			return Restored{}, err
-		}
-		if info.Size() == 0 && len(live) == 0 {
-			return Restored{Origin: First}, nil
-		}
-		return Restored{Origin: AtRest}, nil
+		return unmarked(dataDir, info.Size())
 	}
 	files, err := snapshotFiles(dataDir, m)
 	if err != nil {
@@ -439,6 +443,11 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 		return Restored{}, fmt.Errorf("read the audit log past the snapshot: %w", err)
 	}
 	r := Restored{Origin: Snapshot, Log: m.Log}
+	if m.Log.Records == 0 && len(files) > 0 {
+		// The log was gone when the snapshot was taken: what is put back is
+		// stores beside an empty log.
+		r.Origin = LogBegun
+	}
 	aside := asidePrefix + strconv.FormatUint(m.Log.Records, 10)
 	asideDir := filepath.Join(dataDir, aside)
 	live, err := stores(dataDir)
@@ -477,6 +486,49 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 		return Restored{}, fmt.Errorf("rewind the audit log: %w", err)
 	}
 	return r, nil
+}
+
+// unmarked tells what a directory with neither marker nor snapshot is, by
+// its audit log's size and its stores.
+func unmarked(dataDir string, logSize int64) (Restored, error) {
+	if logSize > 0 {
+		return Restored{Origin: AtRest}, nil
+	}
+	live, err := stores(dataDir)
+	if err != nil {
+		return Restored{}, err
+	}
+	if len(live) > 0 {
+		return Restored{Origin: LogBegun}, nil
+	}
+	return Restored{Origin: First}, nil
+}
+
+// begun tells a directory the server opened before from one whose audit
+// log was taken away since: every store is written after a record, so
+// stores beside an empty log mean that it once held some. The marker is
+// then removed, so that a start cut short before the caller has settled
+// this finds the directory unmarked and does it again; a snapshot left
+// beside the marker goes first, because without the marker the next start
+// would hold the empty log against it.
+func begun(dataDir string, logSize int64) (Restored, error) {
+	if logSize > 0 {
+		return Restored{}, nil
+	}
+	live, err := stores(dataDir)
+	if err != nil {
+		return Restored{}, err
+	}
+	if len(live) == 0 {
+		return Restored{}, nil
+	}
+	if err := Remove(dataDir); err != nil {
+		return Restored{}, err
+	}
+	if err := datafile.Remove(filepath.Join(dataDir, Marker)); err != nil {
+		return Restored{}, fmt.Errorf("remove the marker: %w", err)
+	}
+	return Restored{Origin: LogBegun}, nil
 }
 
 // setAside puts what was written after the snapshot's instant into the
@@ -593,6 +645,9 @@ const Event = "data_restored"
 // the record without it and ended none.
 type Ending struct {
 	EndsGrants bool `json:"ends_grants"`
+	// LogBegun says that no backup was found but an audit log begun anew
+	// beside the stores: the restores the earlier log held are not known.
+	LogBegun bool `json:"log_begun,omitempty"`
 }
 
 // Result says what a restore did, for its audit record: the boundary and
@@ -602,10 +657,17 @@ func (r Restored) Result() string {
 		return "the data directory holds no marker: it came from a backup of the stopped App, was last opened by a version before 0.112.0, or a start after a restore was cut short; nothing is put back"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "restored from a backup: the data directory is put back to its snapshot at record %d", r.Log.Records)
-	if r.Aside == "" {
-		b.WriteString("; nothing was written after it")
-		return b.String()
+	if r.Origin == LogBegun {
+		b.WriteString("the data directory holds stores of an earlier audit log, which was moved aside or removed, and this one is begun anew; what only the earlier log held is gone")
+		if r.Aside == "" {
+			return b.String()
+		}
+	} else {
+		fmt.Fprintf(&b, "restored from a backup: the data directory is put back to its snapshot at record %d", r.Log.Records)
+		if r.Aside == "" {
+			b.WriteString("; nothing was written after it")
+			return b.String()
+		}
 	}
 	fmt.Fprintf(&b, "; set aside in %s: ", r.Aside)
 	var parts []string

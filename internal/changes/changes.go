@@ -309,6 +309,43 @@ func (j *Journal) UnconfirmUnknown(ctx context.Context, intents []uint64, reason
 	return noted, nil
 }
 
+// ForgetIntents lets go of every audit record number the journal holds.
+// It is for an audit log begun anew, whose numbers start at one again: a
+// number kept would name another record, and UnconfirmUnknown would note a
+// change for a write that is not its own. What the earlier log said of the
+// changes stays as it was noted.
+func (j *Journal) ForgetIntents(ctx context.Context) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("changes: forget intents: %w", err)
+	}
+	j.mu.Lock()
+	defer j.mu.Unlock()
+	next := append([]Change{}, j.changes...)
+	held := false
+	for i := range next {
+		c := &next[i]
+		held = held || c.Intent != 0
+		c.Intent = 0
+		for _, mark := range []**Undo{&c.Undone, &c.Forgotten} {
+			if *mark == nil || (*mark).Intent == 0 {
+				continue
+			}
+			held = true
+			undo := **mark
+			undo.Intent = 0
+			*mark = &undo
+		}
+	}
+	if !held {
+		return nil
+	}
+	if err := j.save(next); err != nil {
+		return err
+	}
+	j.changes = next
+	return nil
+}
+
 // MarkRestored notes that Home Assistant gave a creation a deleted entry
 // back and why the creation could not be taken back.
 func (j *Journal) MarkRestored(ctx context.Context, id, reason string) error {

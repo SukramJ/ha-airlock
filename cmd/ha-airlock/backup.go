@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/snapshot"
 )
@@ -26,9 +27,12 @@ import (
 // backup: that is recorded, and every grant in it is ended, since one that
 // was revoked after the backup cannot be told from the others.
 //
-// The marker comes last. Until it stands no backup takes a snapshot, so
-// the one removed here is the backup's and never a new one; and a start
-// cut short before it finds the directory unmarked and does it again.
+// The marker comes last: a start cut short before it finds the directory
+// unmarked and does it again. Until it stands no backup begins a snapshot,
+// so the one removed here is the restored backup's; only a hook that read
+// the marker before a log begun anew took it away can still be writing
+// one: Restore knows one without a record, begunUnsettled one with the
+// records of this settling.
 func openAudit(ctx context.Context, dataDir string, logger *slog.Logger) (*audit.Log, error) {
 	return openAuditBetween(ctx, dataDir, logger, func() {})
 }
@@ -46,7 +50,17 @@ func openAuditBetween(ctx context.Context, dataDir string, logger *slog.Logger, 
 	if err != nil {
 		return nil, err
 	}
-	if from.Origin == snapshot.Snapshot || from.Origin == snapshot.AtRest {
+	if from.Origin == snapshot.AtRest || from.Origin == snapshot.Snapshot {
+		unsettled, err := begunUnsettled(ctx, filepath.Join(dataDir, snapshot.LogName), log)
+		if err != nil {
+			_ = log.Close()
+			return nil, err
+		}
+		if unsettled {
+			from.Origin = snapshot.LogBegun
+		}
+	}
+	if from.Origin == snapshot.Snapshot || from.Origin == snapshot.AtRest || from.Origin == snapshot.LogBegun {
 		if err := settle(ctx, dataDir, log, from, logger, between); err != nil {
 			_ = log.Close()
 			return nil, err
@@ -60,12 +74,57 @@ func openAuditBetween(ctx context.Context, dataDir string, logger *slog.Logger, 
 	return log, nil
 }
 
-// settle records that the data directory came from a backup, ends its
-// grants and removes the backup's snapshot.
+// begunUnsettled says whether the audit log holds, after the record that it
+// was begun anew, nothing but the ends of grants: the start that wrote the
+// record may have been cut short before the marker, and this one settles
+// the same thing again, not a backup. Any other record was written by a
+// server that had settled it. A backup of a folder in which nothing was
+// recorded since is settled so too: its journal holds no number to lose.
+func begunUnsettled(ctx context.Context, path string, log *audit.Log) (bool, error) {
+	last, found, err := log.Last(ctx, snapshot.Event)
+	if err != nil {
+		return false, fmt.Errorf("read the last restore: %w", err)
+	}
+	var e snapshot.Ending
+	// A version before ADR 0051 wrote the record without arguments.
+	decoded := found && json.Unmarshal(last.Arguments, &e) == nil
+	if !decoded || !e.LogBegun {
+		return false, nil
+	}
+	ended := uint64(0)
+	if err := log.Each(ctx, oauth.EventRevoked, func(r audit.Record) {
+		if r.Seq > last.Seq {
+			ended++
+		}
+	}); err != nil {
+		return false, fmt.Errorf("read the ended grants: %w", err)
+	}
+	summary, err := audit.VerifyFile(path)
+	if err != nil {
+		return false, err
+	}
+	return summary.Records == last.Seq+ended, nil
+}
+
+// settle records that the data directory came from a backup, or that its
+// audit log was begun anew beside its stores, ends its grants and removes
+// the backup's snapshot. A log begun anew numbers its records from one
+// again: the journal lets go of the numbers it holds before the first
+// record is written, because from then on they name other records.
 func settle(ctx context.Context, dataDir string, log *audit.Log, from snapshot.Restored, logger *slog.Logger, between func()) error {
 	result := from.Result()
-	logger.WarnContext(ctx, "the data directory came from a backup; every application is approved again", slog.String("result", result))
-	args, err := json.Marshal(snapshot.Ending{EndsGrants: true})
+	logger.WarnContext(ctx, "the data directory came from a backup or lost its audit log; every application is approved again", slog.String("result", result))
+	logBegun := from.Origin == snapshot.LogBegun
+	if logBegun {
+		journal, err := changes.Open(filepath.Join(dataDir, changesFile), time.Now)
+		if err != nil {
+			return err
+		}
+		if err := journal.ForgetIntents(ctx); err != nil {
+			return err
+		}
+	}
+	args, err := json.Marshal(snapshot.Ending{EndsGrants: true, LogBegun: logBegun})
 	if err != nil {
 		return fmt.Errorf("encode the restore: %w", err)
 	}
@@ -74,7 +133,11 @@ func settle(ctx context.Context, dataDir string, log *audit.Log, from snapshot.R
 		return fmt.Errorf("record the restore: %w", err)
 	}
 	between()
-	if err := oauth.EndAll(ctx, filepath.Join(dataDir, grantsFile), log, "ended: the data directory was restored"); err != nil {
+	reason := "ended: the data directory was restored"
+	if logBegun {
+		reason = "ended: the audit log was begun anew"
+	}
+	if err := oauth.EndAll(ctx, filepath.Join(dataDir, grantsFile), log, reason); err != nil {
 		return fmt.Errorf("end the restored grants: %w", err)
 	}
 	between()
@@ -83,6 +146,9 @@ func settle(ctx context.Context, dataDir string, log *audit.Log, from snapshot.R
 
 // grantsFile is the grants' file in the data directory.
 const grantsFile = "grants.json"
+
+// changesFile is the journal of changes in the data directory.
+const changesFile = "changes.json"
 
 // runBackup handles "backup snapshot" and "backup snapshot --remove", the
 // App's backup_pre and backup_post (ADR 0047): the Supervisor runs them in

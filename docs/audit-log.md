@@ -284,6 +284,16 @@ lines off its own log, so that tearing a line cannot remove one. Restore
 the log from a copy or cut the incomplete last line by hand, then start
 the server.
 
+Moving `audit.jsonl` aside begins a new chain, and costs what only the old
+one knew (ADR 0053). The start records `data_restored` with `"log_begun":
+true`, ends the access of every application, and shows it on the page. The
+recorded history of entities from before that start is not given out any
+more (external statistics and logbook entries that name no entity of their
+own still are), and every tool call is refused until you accept or reset the
+rules on the page, unless `rules.json` is gone too: then the first start's
+rules are in force again. If tool calls were halted and the file `halted` is missing, only the
+old log knew it: check the switch on the page.
+
 ## Reading the log in Home Assistant
 
 The ha-airlock page in Home Assistant shows the log under **Activity →

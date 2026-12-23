@@ -119,8 +119,10 @@ type Cut struct {
 	// Known is whether the id was ever observed.
 	Known bool
 	Entry
-	// Lost is when a record that could not be read was replaced; zero when
-	// none was. What was removed before it is unknown.
+	// Lost is when a record that could not be read was replaced, or when
+	// the audit log was begun anew and the restores it held went with it,
+	// the later of the two; zero without either. What was removed before it
+	// is unknown.
 	Lost time.Time
 	// Forgotten is the last restore before the id was first observed, or
 	// the last of all for one never observed; zero without one. What the
@@ -148,6 +150,8 @@ type Lineage struct {
 	// restores are when the data directory came from a backup, oldest
 	// first; the audit log holds them, not the file.
 	restores []time.Time
+	// logBegun is when the audit log was begun anew, zero if it never was.
+	logBegun time.Time
 	// dirty is set when memory holds what the file does not: a write
 	// failed, and the next change writes it all.
 	dirty bool
@@ -162,8 +166,10 @@ const unreadable = ".unreadable"
 // nothing removed. So is one begun where only the file set aside is there:
 // the start that moved it did not get to write the next. reason says why a
 // record was begun, empty when one was read. restores are when the data
-// directory came from a backup, oldest first (Cut.Forgotten).
-func Open(path string, now time.Time, restores []time.Time) (l *Lineage, reason string, err error) {
+// directory came from a backup, oldest first (Cut.Forgotten); logBegun is
+// when the log that holds them was begun anew, zero if it never was: from
+// before it no restore is known, so nothing before it is told (Cut.Lost).
+func Open(path string, now time.Time, restores []time.Time, logBegun time.Time) (l *Lineage, reason string, err error) {
 	if path == "" {
 		return nil, "", errors.New("lineage: no file")
 	}
@@ -172,7 +178,7 @@ func Open(path string, now time.Time, restores []time.Time) (l *Lineage, reason 
 	if err := datafile.Sweep(path, tempPattern); err != nil {
 		return nil, "", fmt.Errorf("lineage: remove leftover temp files: %w", err)
 	}
-	l = &Lineage{path: path, restores: restores}
+	l = &Lineage{path: path, restores: restores, logBegun: logBegun}
 	f, err := load(path)
 	switch {
 	case err == nil && f != nil:
@@ -217,7 +223,7 @@ func (l *Lineage) Cut(id string) Cut {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	e, ok := l.f.Entries[id]
-	c := Cut{Known: ok, Entry: e, Lost: l.f.Lost}
+	c := Cut{Known: ok, Entry: e, Lost: later(l.f.Lost, l.logBegun)}
 	for _, at := range l.restores {
 		if !ok || !e.FirstObserved.Before(at) {
 			c.Forgotten = at

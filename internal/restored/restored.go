@@ -39,13 +39,18 @@ type Pending struct {
 	Record uint64 `json:"record"`
 	// At is when the start that found it recorded it.
 	At time.Time `json:"at"`
+	// LogBegun says that it was no backup but an audit log begun anew
+	// beside the stores.
+	LogBegun bool `json:"log_begun,omitempty"`
 }
 
 // Restores is what the audit log holds of restores. It is safe for
 // concurrent use.
 type Restores struct {
-	log     Log
-	times   []time.Time
+	log   Log
+	times []time.Time
+	// begun is when an audit log was last begun anew beside the stores.
+	begun   time.Time
 	mu      sync.Mutex
 	pending *Pending
 }
@@ -65,7 +70,10 @@ func Open(ctx context.Context, log Log) (*Restores, error) {
 		r.pending = nil
 		var e snapshot.Ending
 		if json.Unmarshal(rec.Arguments, &e) == nil && e.EndsGrants {
-			r.pending = &Pending{Record: rec.Seq, At: rec.Time}
+			r.pending = &Pending{Record: rec.Seq, At: rec.Time, LogBegun: e.LogBegun}
+		}
+		if e.LogBegun {
+			r.begun = rec.Time
 		}
 	}); err != nil {
 		return nil, fmt.Errorf("read the restores: %w", err)
@@ -82,6 +90,10 @@ func Open(ctx context.Context, log Log) (*Restores, error) {
 
 // Times are when the restores were recorded, oldest first.
 func (r *Restores) Times() []time.Time { return r.times }
+
+// LogBegun is when the audit log was begun anew beside the stores, zero
+// if it never was. The restores before it are not known.
+func (r *Restores) LogBegun() time.Time { return r.begun }
 
 // Pending is the restore that waits to be acknowledged, nil without one.
 func (r *Restores) Pending() *Pending {

@@ -116,7 +116,8 @@ presses **I have checked it**: approve the applications you still use, and
 check the rules, which are the backup's. The audit log records
 `data_restored`, a `grant_revoked` for each grant and
 `restore_acknowledged`. The same happens once on an update from a version
-before 0.112.0.
+before 0.112.0, and when the audit log was moved aside or removed (ADR
+0053), because which applications had been revoked was known to it.
 
 ## What a client receives, and what is recorded
 
