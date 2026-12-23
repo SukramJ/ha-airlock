@@ -526,6 +526,7 @@ func newChangedFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, cha
 		appender = wrap(log)
 	}
 	cfg := gate.Config{
+		End:   endNone,
 		Audit: appender, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Halted: f.halted.Load, Approvals: f.approvals,
 		Journal: f.journal, Rules: f.rules, App: testSlug, Files: configFolder(t), Lineage: emptyLineage(t),
 	}
@@ -893,6 +894,7 @@ func TestResultIsWithheldWhenTheCallCannotBeRecorded(t *testing.T) {
 	t.Parallel()
 	var runs atomic.Int32
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: failingLog{}, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second,
 		Rules: soundRules{},
 	})
@@ -1097,6 +1099,29 @@ func TestRefusalsForBrokenRulesCountAgainstTheCallLimit(t *testing.T) {
 	}
 }
 
+// endNone ends no client, for a gate whose clients stay within bounds.
+func endNone(context.Context, string, string) error { return nil }
+
+// A gate that cannot end a client refuses every call, as one without
+// rules does. The control is the same gate with it.
+func TestAGateWithoutAnEndRefusesEveryCall(t *testing.T) {
+	t.Parallel()
+	for _, wired := range []bool{false, true} {
+		f := newFixture(t, defaultRules())
+		cfg := gate.Config{
+			Audit: openLog(t, &f), Core: f.home, Tools: []catalog.Tool{probeTool(catalog.R0, &atomic.Int32{})},
+			Timeout: time.Second, Rules: f.rules,
+		}
+		if wired {
+			cfg.End = endNone
+		}
+		out, err := gate.New(cfg).Call(context.Background(), localClient, "probe_R0", nil)
+		if err != nil || out.Allowed != wired {
+			t.Errorf("wired %t: %+v, %v", wired, out, err)
+		}
+	}
+}
+
 func TestGateWithoutARuleSetRefusesEveryCall(t *testing.T) {
 	t.Parallel()
 	var runs atomic.Int32
@@ -1105,7 +1130,7 @@ func TestGateWithoutARuleSetRefusesEveryCall(t *testing.T) {
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { _ = log.Close() })
-	g := gate.New(gate.Config{Audit: log, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second})
+	g := gate.New(gate.Config{End: endNone, Audit: log, Tools: []catalog.Tool{probeTool(catalog.R0, &runs)}, Timeout: time.Second})
 
 	out, err := g.Call(context.Background(), localClient, "probe_R0", nil)
 
@@ -1151,6 +1176,33 @@ func TestClientIsLimitedToItsCallsPerMinuteAndRecovers(t *testing.T) {
 	}
 	if out, _ := f.gate.Call(context.Background(), localClient, "probe_R0", nil); out.Allowed {
 		t.Fatal("the client got more than its refill")
+	}
+}
+
+// A record keeps a refused call's arguments up to a bound, then their size
+// and hash, and none beyond the allowance: a client cannot fill the disk
+// with what it sends. The control is a call with few.
+func TestARefusedCallRecordsNoMoreThanABoundOfItsArguments(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, defaultRules())
+	f.gate.SetLimit(rules.ProfileLocal, 2)
+	now := time.Unix(1_800_000_000, 0)
+	f.gate.SetClock(func() time.Time { return now })
+	long := `{"text":"` + strings.Repeat("x", 64<<10) + `"}`
+	for _, args := range []string{`{"text":"few"}`, long, long} {
+		if _, err := f.gate.Call(context.Background(), localClient, "no_such_tool", json.RawMessage(args)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	records := f.records(t)
+	if got := fmt.Sprint(records[0]["arguments"]); got != "map[text:few]" {
+		t.Errorf("few arguments are recorded as %s", got)
+	}
+	if kept, ok := records[1]["arguments"].(map[string]any); !ok || kept["omitted_bytes"] != float64(len(long)) || len(kept) != 2 {
+		t.Errorf("long arguments are recorded as %.200v", records[1]["arguments"])
+	}
+	if records[2]["decision"] != "rate_limited" || records[2]["arguments"] != nil {
+		t.Errorf("beyond the allowance: %.200v", records[2])
 	}
 }
 
@@ -1472,6 +1524,7 @@ func TestCallThatNeedsApprovalIsRefusedWhereNoneCanBeGiven(t *testing.T) {
 	t.Cleanup(func() { _ = log.Close() })
 	var runs atomic.Int32
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: log, Core: f.home, Tools: []catalog.Tool{probeTool(catalog.R1, &runs)}, Timeout: time.Second,
 		Rules: f.rules, App: testSlug,
 	})

@@ -134,3 +134,42 @@ func TestEndAllStoresNothingBeforeEveryEndIsRecorded(t *testing.T) {
 		t.Errorf("a refresh token of an ended grant: %v, want ErrInvalidGrant", err)
 	}
 }
+
+// RevokeClient ends every grant of the client and the approvals it has not
+// collected; the control is a request that no administrator decided.
+func TestRevokeClientEndsWhatTheClientHasNotCollected(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	if _, err := f.store.Exchange(context.Background(), f.approvedCode(t, rules.ProfileLocal), clientID, redirectURI, resource, verifier); err != nil {
+		t.Fatal(err)
+	}
+	code := f.approvedCode(t, rules.ProfileRemote)
+	var parked [2]oauth.Pending
+	for i := range parked {
+		var err error
+		if parked[i], err = f.store.Park(request()); err != nil {
+			t.Fatal(err)
+		}
+	}
+	undecided, approved := parked[0], parked[1]
+	if err := f.store.Decide(context.Background(), approved.UserCode, true, rules.ProfileLocal, admin); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := f.store.RevokeClient(context.Background(), clientID, "ended"); err != nil {
+		t.Fatal(err)
+	}
+
+	if got := f.store.Grants(); len(got) != 0 {
+		t.Errorf("grants left: %+v", got)
+	}
+	if _, err := f.store.Exchange(context.Background(), code, clientID, redirectURI, resource, verifier); !errors.Is(err, oauth.ErrInvalidGrant) {
+		t.Errorf("the code still stands: %v", err)
+	}
+	if _, _, err := f.store.Collect(approved.ID); !errors.Is(err, oauth.ErrUnknownRequest) {
+		t.Errorf("the approved request still stands: %v", err)
+	}
+	if _, _, err := f.store.Collect(undecided.ID); err != nil {
+		t.Errorf("the undecided request is gone: %v", err)
+	}
+}

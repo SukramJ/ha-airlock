@@ -150,6 +150,10 @@ type Config struct {
 	// dashboards a tool reads is corrected by them. Nil refuses the list,
 	// and so every tool that names a dashboard.
 	Modes Modes
+	// End ends every approval of a client that keeps calling after its
+	// allowance is spent, on record with the reason (ADR 0052). Without it
+	// the gate refuses every call.
+	End func(ctx context.Context, client, reason string) error
 }
 
 // Lineage is the record of each entity id's first observation and last
@@ -199,6 +203,7 @@ type Gate struct {
 	now     func() time.Time
 	files   Folder
 	lineage Lineage
+	end     func(ctx context.Context, client, reason string) error
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
@@ -220,8 +225,24 @@ type Gate struct {
 // worth and refills evenly.
 type bucket struct {
 	tokens float64
-	last   time.Time
+	// refusals are the calls refused after tokens ran out that the client
+	// may still make before it is ended, as many again.
+	refusals float64
+	last     time.Time
 }
+
+// allowance is what is left to a client.
+type allowance int
+
+const (
+	// left is a call within the allowance.
+	left allowance = iota
+	// spent is one beyond it: refused.
+	spent
+	// overrun is one after as many refusals as the allowance has calls:
+	// the client is ended.
+	overrun
+)
 
 // New returns a gate.
 func New(cfg Config) *Gate {
@@ -238,7 +259,9 @@ func New(cfg Config) *Gate {
 		now = time.Now
 	}
 	ruleSet := cfg.Rules
-	if ruleSet == nil {
+	if ruleSet == nil || cfg.End == nil {
+		// Nor does it run where it could not end a client that fills the
+		// audit log.
 		ruleSet = noRules{}
 	}
 	// A folder that failed to open is no folder: a nil root in the
@@ -253,14 +276,14 @@ func New(cfg Config) *Gate {
 	}
 	return &Gate{
 		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: core, tools: byName, timeout: cfg.Timeout,
-		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, buckets: map[string]*bucket{},
+		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, end: cfg.End, buckets: map[string]*bucket{},
 		admin: make(chan struct{}, 1),
 	}
 }
 
-// take uses one call of the client's allowance and reports whether there
-// was one left.
-func (g *Gate) take(principal *Principal) bool {
+// take uses one call of the client's allowance, or one refusal where none
+// is left, and says which.
+func (g *Gate) take(principal *Principal) allowance {
 	g.mu.Lock()
 	defer g.mu.Unlock()
 	limit, ok := g.limits[principal.Profile]
@@ -271,16 +294,62 @@ func (g *Gate) take(principal *Principal) bool {
 	now := g.now()
 	b, ok := g.buckets[principal.Client]
 	if !ok {
-		b = &bucket{tokens: perMinute, last: now}
+		b = &bucket{tokens: perMinute, refusals: perMinute, last: now}
 		g.buckets[principal.Client] = b
 	}
-	b.tokens = min(perMinute, b.tokens+now.Sub(b.last).Minutes()*perMinute)
+	refill := now.Sub(b.last).Minutes() * perMinute
+	b.tokens, b.refusals = min(perMinute, b.tokens+refill), min(perMinute, b.refusals+refill)
 	b.last = now
-	if b.tokens < 1 {
-		return false
+	switch {
+	case b.tokens >= 1:
+		b.tokens--
+		return left
+	case b.refusals >= 1:
+		b.refusals--
+		return spent
+	default:
+		return overrun
 	}
-	b.tokens--
-	return true
+}
+
+// overrunReason is what the record of a client ended by the gate says.
+const overrunReason = "ended: it kept calling after its allowance was spent"
+
+// overran ends a client that kept calling, every approval it has.
+func (g *Gate) overran(ctx context.Context, client string, entry *audit.Entry) *Outcome {
+	entry.Arguments = nil
+	entry.Decision, entry.Result = "rate_limited", "refused; the client is ended"
+	if g.end == nil {
+		entry.Result = "refused"
+		return &Outcome{Message: "too many calls"}
+	}
+	if err := g.end(context.WithoutCancel(ctx), client, overrunReason); err != nil {
+		message, _ := redact.String(err.Error())
+		entry.Result = "refused; the client is ended, but: " + message
+	}
+	return &Outcome{Message: "too many calls after the limit: ha-airlock ended this client's access, and an administrator has to approve it again"}
+}
+
+// admit refuses a call beyond the client's allowance or while tool calls
+// are halted; nil lets it go on.
+func (g *Gate) admit(ctx context.Context, principal *Principal, entry *audit.Entry) *Outcome {
+	// Every call counts against the allowance, refused ones and those of a
+	// halted gate too, and each is on record. A client that calls on is
+	// ended: its refusals would go on filling the disk (ADR 0052).
+	switch g.take(principal) {
+	case left:
+	case spent:
+		entry.Arguments = nil
+		entry.Decision, entry.Result = "rate_limited", "refused"
+		return &Outcome{Message: "too many calls; wait a minute before the next one. A client that keeps calling is disconnected"}
+	default:
+		return g.overran(ctx, principal.Client, entry)
+	}
+	if g.halted() {
+		entry.Decision, entry.Result = "halted", "refused"
+		return &Outcome{Message: "ha-airlock is halted by its kill switch; no tool runs until an administrator releases it"}
+	}
+	return nil
 }
 
 // Call runs one tool call through the chain. It returns an error only when
@@ -296,6 +365,7 @@ func (g *Gate) Call(ctx context.Context, principal *Principal, toolName string, 
 
 	entry.DurationMS = g.now().Sub(start).Milliseconds()
 	entry.Result = bounded(entry.Result)
+	entry.Arguments = shortened(entry.Arguments)
 	// The record is written even when the caller has gone away: what was
 	// done must be on record regardless of who is still listening. For a
 	// write it is the outcome of the intent announced before it.
@@ -337,6 +407,32 @@ func (g *Gate) announce(ctx context.Context, entry *audit.Entry) error {
 // would leave its intent open.
 const maxResult = 64 << 10
 
+// maxArguments bounds the arguments on a call's own record. A write's
+// stand whole on its intent, and an administrator approved them; what is
+// left are reads, which need less, and refusals, with which a client could
+// otherwise fill the disk within its allowance (ADR 0052).
+const maxArguments = 16 << 10
+
+// omitted stands for arguments past maxArguments: their size and their
+// SHA-256, after what is secret in them was taken out.
+type omitted struct {
+	Bytes  int    `json:"omitted_bytes"`
+	SHA256 string `json:"sha256"`
+}
+
+// shortened replaces arguments past maxArguments by omitted.
+func shortened(args json.RawMessage) json.RawMessage {
+	if len(args) <= maxArguments {
+		return args
+	}
+	sum := sha256.Sum256(args)
+	short, err := json.Marshal(omitted{Bytes: len(args), SHA256: hex.EncodeToString(sum[:])})
+	if err != nil {
+		return nil
+	}
+	return short
+}
+
 // bounded cuts a result to maxResult bytes, at a character, and says so.
 func bounded(result string) string {
 	if len(result) <= maxResult {
@@ -357,15 +453,8 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	}
 	entry.Client = principal.Client
 
-	if g.halted() {
-		entry.Decision, entry.Result = "halted", "refused"
-		return Outcome{Message: "ha-airlock is halted by its kill switch; no tool runs until an administrator releases it"}
-	}
-	// Every call counts against the allowance, refused ones too: a client
-	// cannot fill the audit log faster than its limit.
-	if !g.take(principal) {
-		entry.Decision, entry.Result = "rate_limited", "refused"
-		return Outcome{Message: "too many calls; try again in a moment"}
+	if refused := g.admit(ctx, principal, entry); refused != nil {
+		return *refused
 	}
 	// A set that is not the one last recorded refuses every call: the
 	// reason stays on the sidebar page, the client learns only that it

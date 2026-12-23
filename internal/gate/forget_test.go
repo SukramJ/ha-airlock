@@ -110,6 +110,7 @@ func TestTheListOfChangesWaitsOnceForHomeAssistant(t *testing.T) {
 	const timeout = 200 * time.Millisecond
 	core := &firstGone{delay: timeout * 6 / 10}
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: log, Core: core, Tools: catalog.All(), Timeout: timeout, Journal: journal,
 		Rules: &testRules{set: defaultRules()}, App: testSlug,
 	})
@@ -169,6 +170,7 @@ func TestAGoneObjectIsReadOnceForTheList(t *testing.T) {
 			}
 			core := &editorGone{home: h, asked: map[string]int{}}
 			g := gate.New(gate.Config{
+				End:   endNone,
 				Audit: log, Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Journal: journal,
 				Rules: &testRules{set: defaultRules()}, App: testSlug,
 			})

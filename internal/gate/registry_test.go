@@ -353,6 +353,7 @@ func TestTheOwnAppIsNeverControlledOrChanged(t *testing.T) {
 	}
 
 	g := gate.New(gate.Config{
+		End:   endNone,
 		Audit: openLog(t, f), Core: f.home, Timeout: 5 * time.Second, Tools: catalog.All(), Rules: f.rules,
 	})
 	f.gate = g
@@ -363,6 +364,7 @@ func TestTheOwnAppIsNeverControlledOrChanged(t *testing.T) {
 		t.Fatalf("record = %v", r)
 	}
 	f.gate = gate.New(gate.Config{
+		End:   endNone,
 		Audit: openLog(t, f), Core: f.home, Timeout: 5 * time.Second, Rules: f.rules,
 		Tools: append(registryTools(states), catalog.All()...), Approvals: f.approvals, Journal: f.journal,
 	})
