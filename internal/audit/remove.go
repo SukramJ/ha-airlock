@@ -26,6 +26,10 @@ const EventSegmentsRemoved = "segments_removed"
 // segment.
 var ErrNotRemovable = errors.New("no closed segment of the audit log ends there")
 
+// ErrRemovalPending reports a removal shorter than the one on record, whose
+// files are still there.
+var ErrRemovalPending = errors.New("a longer removal is on record and not ended")
+
 // removed are the arguments of a segments_removed record.
 type removed struct {
 	// Through is the number of the last record removed, Head its hash: the
@@ -113,7 +117,7 @@ func (l *Log) Remove(ctx context.Context, through uint64, by string, free func()
 	// The last removal on record is the one a start ends: a shorter one
 	// behind it would leave files the first says are gone.
 	if r, ok := l.removal(); ok && through < r.Through {
-		return fmt.Errorf("the removal up to record %d is on record and not ended (record %d): one up to record %d would undo it", r.Through, r.Record, through)
+		return fmt.Errorf("%w: up to record %d, by record %d; one up to record %d would undo it", ErrRemovalPending, r.Through, r.Record, through)
 	}
 	// The hash is the one the next segment goes on from, so that the
 	// record holds also where the last segment removed is broken.

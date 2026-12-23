@@ -36,6 +36,7 @@ const (
 	KeyAuditUnnamed       Key = "error.audit.remove_unnamed"
 	KeyAuditNotRemovable  Key = "error.audit.not_removable"
 	KeyAuditBackup        Key = "error.audit.backup"
+	KeyAuditPending       Key = "error.audit.removal_pending"
 	KeyAuditNotRemoved    Key = "error.audit.not_removed"
 	KeyAuditAnnouncements Key = "error.audit.announcements"
 	KeyAuditFailed        Key = "error.audit.failed"
@@ -146,6 +147,7 @@ var english = map[Key]string{
 	KeyAuditUnnamed:       "The page sent an incomplete request. Reload it.",
 	KeyAuditNotRemovable:  "No closed file of the audit log ends with that record. Reload the page.",
 	KeyAuditBackup:        "Nothing was removed: a backup is under way. Try again when it has ended; if none is, restart the App.",
+	KeyAuditPending:       "Nothing was removed: a removal of more files is on record and not ended. Remove up to that record or further, or restart the App when no backup is under way.",
 	KeyAuditNotRemoved:    "The files were not removed, or not all of them. Check the App's log; if the audit log has a record of the removal, the next start with no backup under way ends it.",
 	KeyAuditAnnouncements: "The list does not know that choice for the announced records.",
 	KeyAuditFailed:        "The audit log takes no more records after a failed write, so ha-airlock refuses every write until it is restarted. Restart ha-airlock; the cause that follows says what became of this one.",

@@ -374,7 +374,7 @@ func TestARemovalBehindOnePutOff(t *testing.T) {
 		t.Fatal("the removal was not put off")
 	}
 	last := log.LastSeq()
-	if err := log.Remove(context.Background(), closed[2], "owner", free); err == nil || !strings.Contains(err.Error(), "not ended") {
+	if err := log.Remove(context.Background(), closed[2], "owner", free); !errors.Is(err, audit.ErrRemovalPending) {
 		t.Errorf("a shorter removal: %v, want refused", err)
 	}
 	if log.LastSeq() != last {

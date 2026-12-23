@@ -474,6 +474,7 @@ export const de: Record<keyof typeof en, string> = {
   "error.audit.remove_unnamed": "Die Seite hat eine unvollständige Anfrage gesendet. Lade sie neu.",
   "error.audit.not_removable": "Mit diesem Eintrag endet keine geschlossene Datei des Audit-Logs. Lade die Seite neu.",
   "error.audit.backup": "Es wurde nichts entfernt: Gerade läuft ein Backup. Versuche es danach erneut; läuft keines, starte die App neu.",
+  "error.audit.removal_pending": "Es wurde nichts entfernt: Eine Entfernung von mehr Dateien steht im Audit-Log und ist nicht beendet. Entferne bis zu deren Eintrag oder weiter, oder starte die App neu, wenn kein Backup läuft.",
   "error.audit.not_removed": "Die Dateien wurden nicht oder nicht alle entfernt. Sieh im Protokoll der App nach; steht die Entfernung im Audit-Log, beendet sie der nächste Start, bei dem kein Backup läuft.",
   "error.audit.failed":
     "Das Audit-Protokoll nimmt nach einem fehlgeschlagenen Schreiben keine Einträge mehr an, daher lehnt ha-airlock jeden Schreibvorgang ab, bis es neu gestartet wird. Starte ha-airlock neu; die folgende Ursache sagt, was aus diesem wurde.",

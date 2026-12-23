@@ -97,7 +97,8 @@ restores.
   begins a log of its own there, as one that finds no log does.
 - A snapshot whose backup never removed it puts a removal off for one more
   start: a server that stops cleanly removes the snapshot. After a kill it
-  stands, and the removal waits until a clean stop.
+  stands until a clean stop or the end of a later backup, and the removal
+  waits for the start after that.
 - While a removal is put off, a shorter one is refused: a start ends the last
   on record only.
 - A later release that makes a record of a newer format standing must raise the
