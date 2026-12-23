@@ -303,3 +303,35 @@ func TestAuditVerifyReadsADirectoryAndNamesAGap(t *testing.T) {
 		t.Errorf("with a gap: exit %d: %s", code, out)
 	}
 }
+
+// A backup of the running App taken while its log went on in new segments
+// restores to the snapshot's instant, through the hook and the server's own
+// start, and the log verifies whole.
+func TestAHotCopyAcrossARotationRestoresToItsSnapshot(t *testing.T) {
+	t.Parallel()
+	first := startRotating(t)
+	first.setHalt(t, true)
+	if code, out := backupHook(t, first.dataDir, "snapshot"); code != exitOK {
+		t.Fatalf("backup_pre: exit %d; log:\n%s", code, out)
+	}
+	engaged := len(first.auditEvents(t, halt.Event))
+	first.setHalt(t, false)
+	first.setHalt(t, true)
+	first.setHalt(t, false)
+
+	next := launch(t, first.unmarked(t))
+	var status struct {
+		Halted bool `json:"halted"`
+	}
+	next.listed(t, "/api/v1/status", &status)
+	if !status.Halted {
+		t.Error("the kill switch is released, as after the snapshot")
+	}
+	restores := next.auditEvents(t, snapshot.Event)
+	if got := len(next.auditEvents(t, halt.Event)); got != engaged || len(restores) != 1 {
+		t.Fatalf("%d records of the kill switch and %d of a restore, want %d and 1", got, len(restores), engaged)
+	}
+	if result := string(restores[0]["result"]); !strings.Contains(result, "segments begun after it (") {
+		t.Errorf("the restore does not name the segments set aside: %s", result)
+	}
+}

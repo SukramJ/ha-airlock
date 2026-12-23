@@ -58,8 +58,13 @@ const (
 	asidePrefix   = "set-aside-after-"
 	tempPattern   = ".snapshot-*"
 	markerPattern = ".marker-*"
-	// format is the manifest's format.
-	format = 1
+	// format is the manifest's format. A boundary in a later segment of the
+	// audit log is formatSegments, which a server that knows one file only
+	// refuses: it would cut the first segment at the later one's length. A
+	// log never rotated keeps the first, so that its backup restores on
+	// such a server too.
+	format         = 1
+	formatSegments = 2
 	// attempts bounds the reads of one instant: a store replaced between
 	// the first read and the second starts it again.
 	attempts = 5
@@ -81,11 +86,24 @@ var ErrBusy = errors.New("the stores changed during every attempt")
 var ErrMismatch = errors.New("the backup's snapshot does not match the data directory")
 
 // Boundary is the audit log at the snapshot's instant: its length up to
-// the last whole line, the records in it and the hash of the last one.
+// the last whole line, the records in it and the hash of the last one. Of
+// a log in segments (ADR 0054) it is a place in the active one.
 type Boundary struct {
+	// Segment is the number of the first record of the active segment, left
+	// out for the first one; Bytes is the length of that segment's file.
+	Segment uint64 `json:"segment,omitempty"`
 	Bytes   int64  `json:"bytes"`
+	// Records is the number of the last record.
 	Records uint64 `json:"records"`
 	Head    string `json:"head"`
+}
+
+// file is the boundary's segment, relative to the data directory.
+func (b Boundary) file() string {
+	if b.Segment == 0 {
+		return LogName
+	}
+	return audit.SegmentFile(b.Segment)
 }
 
 // File is one store in the snapshot.
@@ -137,8 +155,12 @@ type Restored struct {
 	// what was written after the instant, also by an earlier attempt of the
 	// same restore; empty when there is none.
 	Aside string
-	// TailBytes is how many bytes of the audit log were set aside.
+	// TailBytes is how many bytes of the audit log were set aside from the
+	// boundary's segment.
 	TailBytes int64
+	// Segments are the audit log's segments begun after the instant, set
+	// aside whole.
+	Segments []string
 	// Moved are the stores written after the instant, set aside.
 	Moved []string
 }
@@ -213,14 +235,26 @@ func held(e os.DirEntry) bool {
 		name != LogName && name != Marker && name != options
 }
 
-// boundary reads the audit log up to its last whole line and verifies
-// that prefix. A line in flight, written in part, is left out: the
-// instant is before its append.
-func boundary(dataDir string) (Boundary, error) {
-	log, err := os.Open(filepath.Join(dataDir, LogName)) //nolint:gosec // the data directory's own log
+// active is the number of the first record of the audit log's active
+// segment, zero for the first segment.
+func active(dataDir string) (uint64, error) {
+	later, err := audit.LaterSegments(filepath.Join(dataDir, LogName))
+	if err != nil || len(later) == 0 {
+		return 0, err
+	}
+	return later[len(later)-1].First, nil
+}
+
+// boundary reads the audit log's active segment up to its last whole line
+// and verifies that prefix. A line in flight, written in part, is left
+// out: the instant is before its append. The closed segments are at rest
+// and not read.
+func boundary(dataDir string, segment uint64) (Boundary, error) {
+	b := Boundary{Segment: segment}
+	log, err := os.Open(filepath.Join(dataDir, b.file())) //nolint:gosec // the data directory's own log
 	if errors.Is(err, os.ErrNotExist) {
 		summary, err := audit.Verify(strings.NewReader(""))
-		return Boundary{Records: summary.Records, Head: summary.Head}, err
+		return Boundary{Segment: segment, Records: summary.Last, Head: summary.Head}, err
 	}
 	if err != nil {
 		return Boundary{}, fmt.Errorf("read the audit log: %w", err)
@@ -238,12 +272,12 @@ func boundary(dataDir string) (Boundary, error) {
 	if err != nil {
 		return Boundary{}, fmt.Errorf("verify the audit log: %w", err)
 	}
-	return Boundary{Bytes: end, Records: summary.Records, Head: summary.Head}, nil
+	return Boundary{Segment: segment, Bytes: end, Records: summary.Last, Head: summary.Head}, nil
 }
 
 // wholeLines is the offset behind the last newline in the first size bytes
-// of r, zero without one. The log grows for good, so it is read from its
-// end in pieces and never held whole.
+// of r, zero without one. It is read from its end in pieces and never held
+// whole.
 func wholeLines(r io.ReaderAt, size int64) (int64, error) {
 	piece := make([]byte, 64<<10)
 	for size > 0 {
@@ -262,7 +296,8 @@ func wholeLines(r io.ReaderAt, size int64) (int64, error) {
 // Take writes the snapshot of the data directory at one instant: the
 // stores are read, then the audit log's boundary, then the stores again,
 // and only two reads that agree are written; the instant is the
-// boundary's. The manifest is removed first and written last, so a Take
+// boundary's. An audit log that went on in a new segment meanwhile starts
+// it again, too: the boundary is in the active one. The manifest is removed first and written last, so a Take
 // cut short leaves no snapshot. It refuses a directory without the
 // marker (ErrNotOpened).
 func Take(dataDir string, now func() time.Time) (Manifest, error) {
@@ -283,7 +318,11 @@ func take(dataDir string, now func() time.Time, between func()) (Manifest, error
 		if err != nil {
 			return Manifest{}, err
 		}
-		log, err := boundary(dataDir)
+		segment, err := active(dataDir)
+		if err != nil {
+			return Manifest{}, err
+		}
+		log, err := boundary(dataDir, segment)
 		if err != nil {
 			return Manifest{}, err
 		}
@@ -292,10 +331,18 @@ func take(dataDir string, now func() time.Time, between func()) (Manifest, error
 		if err != nil {
 			return Manifest{}, err
 		}
-		if !same(before, after, beforeInfo, afterInfo) {
+		still, err := active(dataDir)
+		if err != nil {
+			return Manifest{}, err
+		}
+		if still != segment || !same(before, after, beforeInfo, afterInfo) {
 			continue
 		}
-		return write(dataDir, Manifest{Format: format, Taken: now().UTC(), Log: log}, before)
+		f := format
+		if segment != 0 {
+			f = formatSegments
+		}
+		return write(dataDir, Manifest{Format: f, Taken: now().UTC(), Log: log}, before)
 	}
 	return Manifest{}, ErrBusy
 }
@@ -380,17 +427,22 @@ func manifest(dataDir string) (Manifest, bool, error) {
 	if err := json.Unmarshal(body, &m); err != nil {
 		return Manifest{}, false, fmt.Errorf("%w: the manifest does not decode: %w", ErrMismatch, err)
 	}
-	if m.Format != format {
-		return Manifest{}, false, fmt.Errorf("%w: the manifest's format is %d, this server reads %d", ErrMismatch, m.Format, format)
+	if m.Format != format && m.Format != formatSegments {
+		return Manifest{}, false, fmt.Errorf("%w: the manifest's format is %d, this server reads up to %d", ErrMismatch, m.Format, formatSegments)
+	}
+	if (m.Format == formatSegments) != (m.Log.Segment > 1) {
+		return Manifest{}, false, fmt.Errorf("%w: a manifest of format %d names segment %d", ErrMismatch, m.Format, m.Log.Segment)
 	}
 	return m, true, nil
 }
 
 // Restore puts the snapshot's instant back when the data directory came
 // from a restore: the marker is absent and a manifest is present. log is
-// the audit log, opened and locked by the caller, read from its start.
+// the audit log's first segment, opened and locked by the caller, read from
+// its start; the later ones are found beside it.
 // Everything after the instant is set aside, never removed or replaced:
-// the audit log's bytes past the boundary, and every live store the
+// the audit log's bytes past the boundary, the segments begun after it, and
+// every live store the
 // snapshot does not hold as it is; then the snapshot's stores take their
 // places. With the marker present, or without a manifest, nothing is
 // changed; Origin says which of the two, and whether the directory without
@@ -442,13 +494,19 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 	if err != nil {
 		return Restored{}, err
 	}
-	if err := holds(log, info.Size(), m.Log); err != nil {
+	if m.Log.Segment != 0 {
+		// The boundary is in a later segment: the first holds the lock, and
+		// this one is cut.
+		if log, err = os.OpenFile(filepath.Join(dataDir, m.Log.file()), os.O_RDWR, 0o600); err != nil { //nolint:gosec // a name built from a number
+			return Restored{}, fmt.Errorf("%w: open the segment of the boundary: %w", ErrMismatch, err)
+		}
+		defer func() { _ = log.Close() }()
+	}
+	tail, err := tailOf(log, m.Log)
+	if err != nil {
 		return Restored{}, err
 	}
-	tail, err := io.ReadAll(io.NewSectionReader(log, m.Log.Bytes, info.Size()-m.Log.Bytes))
-	if err != nil {
-		return Restored{}, fmt.Errorf("read the audit log past the snapshot: %w", err)
-	}
+	later = slices.DeleteFunc(later, func(s audit.Segment) bool { return s.First <= m.Log.Segment })
 	r := Restored{Origin: Snapshot, Log: m.Log}
 	if m.Log.Records == 0 && len(files) > 0 {
 		// The log was gone when the snapshot was taken: what is put back is
@@ -470,7 +528,10 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 			moved = append(moved, name)
 		}
 	}
-	if err := setAside(dataDir, aside, tail, moved); err != nil {
+	if err := setAside(dataDir, aside, filepath.Base(m.Log.file()), tail, moved); err != nil {
+		return Restored{}, err
+	}
+	if r.Segments, err = setSegmentsAside(dataDir, aside, later); err != nil {
 		return Restored{}, err
 	}
 	r.TailBytes = int64(len(tail))
@@ -483,16 +544,24 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 			return Restored{}, fmt.Errorf("put %s back: %w", name, err)
 		}
 	}
-	if err := log.Truncate(m.Log.Bytes); err != nil {
-		return Restored{}, fmt.Errorf("cut the audit log back to the snapshot: %w", err)
-	}
-	if err := log.Sync(); err != nil {
-		return Restored{}, fmt.Errorf("sync the audit log: %w", err)
-	}
-	if _, err := log.Seek(0, io.SeekStart); err != nil {
-		return Restored{}, fmt.Errorf("rewind the audit log: %w", err)
+	if err := cutAt(log, m.Log.Bytes); err != nil {
+		return Restored{}, err
 	}
 	return r, nil
+}
+
+// cutAt cuts the file of the audit log at size and rewinds it.
+func cutAt(log *os.File, size int64) error {
+	if err := log.Truncate(size); err != nil {
+		return fmt.Errorf("cut the audit log back to the snapshot: %w", err)
+	}
+	if err := log.Sync(); err != nil {
+		return fmt.Errorf("sync the audit log: %w", err)
+	}
+	if _, err := log.Seek(0, io.SeekStart); err != nil {
+		return fmt.Errorf("rewind the audit log: %w", err)
+	}
+	return nil
 }
 
 // unmarked tells what a directory with neither marker nor snapshot is, by
@@ -539,8 +608,9 @@ func begun(dataDir string, empty bool) (Restored, error) {
 }
 
 // setAside puts what was written after the snapshot's instant into the
-// folder aside: the audit log's tail and the live stores in moved.
-func setAside(dataDir, aside string, tail []byte, moved []string) error {
+// folder aside: the tail of the boundary's segment, under its file name,
+// and the live stores in moved.
+func setAside(dataDir, aside, segment string, tail []byte, moved []string) error {
 	asideDir := filepath.Join(dataDir, aside)
 	if len(tail) > 0 || len(moved) > 0 {
 		if err := os.MkdirAll(asideDir, 0o700); err != nil {
@@ -552,7 +622,7 @@ func setAside(dataDir, aside string, tail []byte, moved []string) error {
 	// record of the first attempt's restore, goes under a free name beside
 	// the first attempt's tail.
 	if len(tail) > 0 {
-		name, err := freeName(asideDir, LogName)
+		name, err := freeName(asideDir, segment)
 		if err != nil {
 			return err
 		}
@@ -580,6 +650,38 @@ func setAside(dataDir, aside string, tail []byte, moved []string) error {
 	return nil
 }
 
+// setSegmentsAside moves the audit log's segments begun after the instant
+// into the folder aside, the newest first: cut short, what is left is
+// still a log without a gap, and the next attempt moves the rest.
+func setSegmentsAside(dataDir, aside string, later []audit.Segment) ([]string, error) {
+	if len(later) == 0 {
+		return nil, nil
+	}
+	asideDir := filepath.Join(dataDir, aside)
+	if err := os.MkdirAll(asideDir, 0o700); err != nil {
+		return nil, fmt.Errorf("make %s: %w", aside, err)
+	}
+	var names []string
+	for _, s := range slices.Backward(later) {
+		name := filepath.Base(s.Path)
+		to, err := freeName(asideDir, name)
+		if err != nil {
+			return nil, err
+		}
+		if err := os.Rename(s.Path, filepath.Join(asideDir, to)); err != nil {
+			return nil, fmt.Errorf("set the segment %s aside: %w", name, err)
+		}
+		names = append(names, name)
+	}
+	slices.Reverse(names)
+	for _, dir := range []string{asideDir, filepath.Join(dataDir, audit.SegmentsDir), dataDir} {
+		if err := datafile.SyncDir(dir); err != nil {
+			return nil, fmt.Errorf("sync %s: %w", filepath.Base(dir), err)
+		}
+	}
+	return names, nil
+}
+
 // snapshotFiles reads the snapshot's stores and checks each against the
 // manifest; a file missing or changed refuses the restore. A file in the
 // snapshot's folder the manifest does not name is not read.
@@ -602,6 +704,23 @@ func snapshotFiles(dataDir string, m Manifest) (map[string][]byte, error) {
 	return files, nil
 }
 
+// tailOf checks that log holds the boundary and returns what stands behind
+// it.
+func tailOf(log *os.File, b Boundary) ([]byte, error) {
+	info, err := log.Stat()
+	if err != nil {
+		return nil, fmt.Errorf("read the audit log: %w", err)
+	}
+	if err := holds(log, info.Size(), b); err != nil {
+		return nil, err
+	}
+	tail, err := io.ReadAll(io.NewSectionReader(log, b.Bytes, info.Size()-b.Bytes))
+	if err != nil {
+		return nil, fmt.Errorf("read the audit log past the snapshot: %w", err)
+	}
+	return tail, nil
+}
+
 // holds checks that the audit log's content begins with the boundary: as
 // long, its lines up to there verify, as many as the manifest says, the
 // last with the manifest's hash.
@@ -613,9 +732,12 @@ func holds(log io.ReaderAt, size int64, b Boundary) error {
 	if err != nil {
 		return fmt.Errorf("%w: the audit log up to the boundary: %w", ErrMismatch, err)
 	}
-	if summary.Records != b.Records || summary.Head != b.Head {
-		return fmt.Errorf("%w: the audit log up to the boundary holds %d records with head %s, the snapshot names %d with head %s",
-			ErrMismatch, summary.Records, summary.Head, b.Records, b.Head)
+	if summary.First > 1 && summary.First != b.Segment {
+		return fmt.Errorf("%w: the segment of the boundary begins at record %d, the snapshot names %d", ErrMismatch, summary.First, b.Segment)
+	}
+	if summary.Last != b.Records || summary.Head != b.Head {
+		return fmt.Errorf("%w: the audit log up to the boundary ends at record %d with head %s, the snapshot names %d with head %s",
+			ErrMismatch, summary.Last, summary.Head, b.Records, b.Head)
 	}
 	return nil
 }
@@ -680,6 +802,9 @@ func (r Restored) Result() string {
 	var parts []string
 	if r.TailBytes > 0 {
 		parts = append(parts, fmt.Sprintf("%d bytes of the audit log written after it", r.TailBytes))
+	}
+	if len(r.Segments) > 0 {
+		parts = append(parts, "the audit log's segments begun after it ("+strings.Join(r.Segments, ", ")+")")
 	}
 	if len(r.Moved) > 0 {
 		parts = append(parts, "the files written after it ("+strings.Join(r.Moved, ", ")+")")
