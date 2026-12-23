@@ -3,6 +3,36 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-23: ADR 0054 built and merged, not measured, not released
+
+- **Done:** the audit log is kept in segments: #420 (rotation, carried
+  records, `audit verify` of a folder), #421 (snapshot and restore), #422
+  (the page), #423 (removal by an administrator, on record), #424 (ADR 0054,
+  documentation, `tools/measure put -grow` and `-of`). Fable read the rotation,
+  then the rest; eleven findings, two of them medium in the first read
+  and one in the second, are fixed. The fixes to the second read were not
+  read by Fable again.
+- **Checked:** the full gate and the whole race run on `main` @503e02f green
+  (397 server tests in shards). Each guard has its bite proof but one:
+  the sync of the parent directory at a rotation has no test.
+- **Not measured:** ADR 0054 and ADR 0053. The test instance 172.18.4.36
+  did not answer on the network (no ARP reply) on 2026-12-23, evening.
+- **Next, in this order:** the six points of `audit-rotation-plan.md`,
+  *Measurement*, and ADR 0053; the results into both ADRs (*Measured*);
+  then the release, a minor one: format 2 is new.
+- **How to measure without Docker:** `.measure/image.py <clean worktree>
+  .measure/unreleased/image-0.0.0-m.f8b8139075c5.tar .measure/unreleased`
+  puts our two binaries into a saved image (not yet run on an instance).
+  The control for the grown log is 0.113.0 built the same way from a
+  worktree at `v0.113.0`: `put -grow 200 -of 0.0.0-m.<sha12>`.
+- **Decided by default** (`notes/decisions.md`): a log begun anew beside
+  older segments refuses the start; each segment names the events before it;
+  the active segment is locked; the last 10,000 unknown outcomes are kept.
+- **Lessons:** a stack of pull requests merged by squash is rebased with
+  `git rebase --onto origin/main <old base tip>`, and the tree must not change
+  by it. `TestServedWhatIfRunsNothing` was flaky on `main` (1 of 36) and is
+  fixed.
+
 ## 2026-12-23: the audit log's rotation planned (ADR 0054), ADR 0053 built, moved to todd
 
 - **Where:** the machine `todd` (172.18.4.6, same paths as before); ADR
