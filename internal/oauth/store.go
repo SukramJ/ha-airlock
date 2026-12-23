@@ -224,8 +224,8 @@ func Open(ctx context.Context, path string, log Log) (*Store, error) {
 // EndAll ends every grant stored at path, each on record with the reason.
 // It is for a data directory that came from a backup, before a store is
 // opened on it: the grants are the backup's, one revoked since among them.
-// Cut short, it is run again by the next start, or its records stand
-// against the file.
+// Every end is on record before the file is written, so that a grant never
+// ends without one; cut short, it is run again by the next start.
 func EndAll(ctx context.Context, path string, log Log, reason string) error {
 	s, err := Open(ctx, path, log)
 	if err != nil {
@@ -233,9 +233,27 @@ func EndAll(ctx context.Context, path string, log Log, reason string) error {
 	}
 	// No other goroutine has the store: its lock is not needed.
 	for _, id := range slices.Sorted(maps.Keys(s.grants)) {
-		if err := s.revokeLocked(ctx, id, reason); err != nil {
+		if err := s.recordRevoked(ctx, s.grants[id], reason); err != nil {
 			return err
 		}
+	}
+	if len(s.grants) == 0 {
+		return nil
+	}
+	clear(s.grants)
+	return s.saveLocked()
+}
+
+// recordRevoked records the end of a grant, naming it.
+func (s *Store) recordRevoked(ctx context.Context, g *Grant, reason string) error {
+	args, err := json.Marshal(revoked{g.ID})
+	if err != nil {
+		return fmt.Errorf("oauth: encode the revocation: %w", err)
+	}
+	if _, err := s.audit.Append(context.WithoutCancel(ctx), audit.Entry{
+		Event: eventRevoked, Client: g.ClientID, Result: reason, Arguments: args,
+	}); err != nil {
+		return fmt.Errorf("oauth: record the revocation: %w", err)
 	}
 	return nil
 }
@@ -514,10 +532,6 @@ func (s *Store) revokeLocked(ctx context.Context, grantID, reason string) error 
 	if !ok {
 		return nil
 	}
-	args, err := json.Marshal(revoked{grantID})
-	if err != nil {
-		return fmt.Errorf("oauth: encode the revocation: %w", err)
-	}
 	delete(s.grants, grantID)
 	for h, a := range s.access {
 		if a.grantID == grantID {
@@ -526,12 +540,7 @@ func (s *Store) revokeLocked(ctx context.Context, grantID, reason string) error 
 	}
 	// The grant is gone whether or not this can be written; a failure to
 	// record must not keep a compromised grant alive.
-	_, err = s.audit.Append(context.WithoutCancel(ctx), audit.Entry{
-		Event: eventRevoked, Client: g.ClientID, Result: reason, Arguments: args,
-	})
-	if err != nil {
-		err = fmt.Errorf("oauth: record the revocation: %w", err)
-	}
+	err := s.recordRevoked(ctx, g, reason)
 	return errors.Join(err, s.saveLocked())
 }
 

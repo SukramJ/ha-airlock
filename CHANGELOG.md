@@ -47,7 +47,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 - History and logbook of an entity first seen after ha-airlock's data was
   restored are read from the restore on: an earlier holder of its id may
-  have been removed in between.
+  have been removed in between. An id changed after a restore counts as one
+  first seen then.
 - A backup that starts while ha-airlock starts after a restore fails instead
   of archiving data without its snapshot.
 

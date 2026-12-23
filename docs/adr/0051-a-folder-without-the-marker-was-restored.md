@@ -60,7 +60,12 @@ The data folder comes back from a backup as it was then. Supervisor lines
 ## Limits
 
 - An entity created between the backup and the restore, or after it, loses
-  its rows from before the restore for a local client, for good.
+  its rows from before the restore for a local client, for good. So does one
+  whose id is changed after any restore: the new id is first seen then.
+- A restore recorded by 0.112.0 to 0.112.3 ended no approval. It is not
+  shown, and a client it brought back stays until it is revoked: its record
+  lacks `{"ends_grants": true}`, and ending the approvals at the update would
+  also end those given since.
 - A dashboard declared in YAML after the backup is unlearned by a restore of
   the App alone, until Core starts (ADR 0048 accepts what Core lists before a
   learned reading).

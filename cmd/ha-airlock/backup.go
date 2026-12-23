@@ -5,6 +5,7 @@ package main
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -64,8 +65,12 @@ func openAuditBetween(ctx context.Context, dataDir string, logger *slog.Logger, 
 func settle(ctx context.Context, dataDir string, log *audit.Log, from snapshot.Restored, logger *slog.Logger, between func()) error {
 	result := from.Result()
 	logger.WarnContext(ctx, "the data directory came from a backup; every application is approved again", slog.String("result", result))
+	args, err := json.Marshal(snapshot.Ending{EndsGrants: true})
+	if err != nil {
+		return fmt.Errorf("encode the restore: %w", err)
+	}
 	between()
-	if _, err := log.Append(ctx, audit.Entry{Event: snapshot.Event, Result: result}); err != nil {
+	if _, err := log.Append(ctx, audit.Entry{Event: snapshot.Event, Result: result, Arguments: args}); err != nil {
 		return fmt.Errorf("record the restore: %w", err)
 	}
 	between()

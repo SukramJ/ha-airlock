@@ -11,6 +11,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
@@ -32,7 +33,9 @@ func TestAGrantRevokedOnRecordIsNotLoadedAgain(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	ended, kept := f.store.Grants()[0].ID, f.store.Grants()[1].ID
+	// One list: two grants of one instant have no order between two.
+	grants := f.store.Grants()
+	ended, kept := grants[0].ID, grants[1].ID
 	if err := f.store.Revoke(context.Background(), ended, "user x"); err != nil {
 		t.Fatal(err)
 	}
@@ -76,5 +79,57 @@ func TestARevocationThatCannotBeStoredSaysSo(t *testing.T) {
 		if _, err := f.store.Verify(tokens.AccessToken); !errors.Is(err, oauth.ErrInvalidToken) {
 			t.Errorf("%s: the token still stands: %v", name, err)
 		}
+	}
+}
+
+// failing is a log whose Append fails from the call numbered on.
+type failing struct {
+	oauth.Log
+	from, calls int
+}
+
+func (l *failing) Append(ctx context.Context, e audit.Entry) (audit.Receipt, error) {
+	if l.calls++; l.calls >= l.from {
+		return audit.Receipt{}, errors.New("no space left on device")
+	}
+	return l.Log.Append(ctx, e)
+}
+
+// EndAll drops no grant from the file before every one is on record: a
+// start cut short in between would leave an end nobody recorded. The next
+// start ends them all, and a refresh token of the backup is refused.
+func TestEndAllStoresNothingBeforeEveryEndIsRecorded(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	var tokens oauth.Tokens
+	for _, profile := range []string{rules.ProfileLocal, rules.ProfileRemote} {
+		var err error
+		if tokens, err = f.store.Exchange(context.Background(), f.approvedCode(t, profile), clientID, redirectURI, resource, verifier); err != nil {
+			t.Fatal(err)
+		}
+	}
+	grants := f.store.Grants()
+	path := filepath.Join(f.dir, "grants.json")
+	holds := func() (n int) {
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, g := range grants {
+			if strings.Contains(string(data), g.ID) {
+				n++
+			}
+		}
+		return n
+	}
+	if err := oauth.EndAll(context.Background(), path, &failing{Log: f.auditLog, from: 2}, "ended"); err == nil || holds() != 2 {
+		t.Fatalf("a record failed: %v, the file holds %d grants, want 2", err, holds())
+	}
+	if err := oauth.EndAll(context.Background(), path, f.auditLog, "ended"); err != nil || holds() != 0 {
+		t.Fatalf("EndAll: %v, the file holds %d grants", err, holds())
+	}
+	f.open(t)
+	if _, err := f.store.Refresh(context.Background(), tokens.RefreshToken, clientID); !errors.Is(err, oauth.ErrInvalidGrant) {
+		t.Errorf("a refresh token of an ended grant: %v, want ErrInvalidGrant", err)
 	}
 }

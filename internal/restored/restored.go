@@ -55,12 +55,18 @@ type acknowledged struct {
 	Record uint64 `json:"record"`
 }
 
-// Open reads the restores and the last acknowledgement from the log.
+// Open reads the restores and the last acknowledgement from the log. A
+// restore recorded by a version that ended no approval waits for none: the
+// page would say of it what did not happen.
 func Open(ctx context.Context, log Log) (*Restores, error) {
 	r := &Restores{log: log}
 	if err := log.Each(ctx, snapshot.Event, func(rec audit.Record) {
 		r.times = append(r.times, rec.Time)
-		r.pending = &Pending{Record: rec.Seq, At: rec.Time}
+		r.pending = nil
+		var e snapshot.Ending
+		if json.Unmarshal(rec.Arguments, &e) == nil && e.EndsGrants {
+			r.pending = &Pending{Record: rec.Seq, At: rec.Time}
+		}
 	}); err != nil {
 		return nil, fmt.Errorf("read the restores: %w", err)
 	}

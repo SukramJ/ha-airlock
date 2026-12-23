@@ -588,11 +588,18 @@ func hashOf(b []byte) string {
 // backup.
 const Event = "data_restored"
 
+// Ending is what a restore's record says of the approvals in the folder:
+// the start that wrote it ends them all (ADR 0051). Versions before wrote
+// the record without it and ended none.
+type Ending struct {
+	EndsGrants bool `json:"ends_grants"`
+}
+
 // Result says what a restore did, for its audit record: the boundary and
 // what was set aside, never a file's content.
 func (r Restored) Result() string {
 	if r.Origin == AtRest {
-		return "the data directory holds no marker: it came from a backup of the stopped App, or was last opened by a version before 0.112.0; nothing is put back"
+		return "the data directory holds no marker: it came from a backup of the stopped App, was last opened by a version before 0.112.0, or a start after a restore was cut short; nothing is put back"
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "restored from a backup: the data directory is put back to its snapshot at record %d", r.Log.Records)
