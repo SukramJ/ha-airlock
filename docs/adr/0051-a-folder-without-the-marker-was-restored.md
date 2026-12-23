@@ -96,4 +96,22 @@ The data folder comes back from a backup as it was then. Supervisor lines
 
 ## Measured
 
-Not yet, on a Home Assistant.
+Test instance, Core 2026.12.3, 2026-12-23: an unreleased build of the tree
+that became 0.113.0 (ADR 0043), against 0.112.3 on the same objects.
+
+- **A backup of the running App** (from 0.112.3) restored: 27 approvals
+  ended, each on record, `data_restored` before them, no client listed, an
+  earlier access token refused, the notice on the page until it was
+  acknowledged.
+- **A backup of the stopped App** restored: the same. The Supervisor leaves
+  the App stopped after it; the start is the owner's.
+- **An entity created after the backup**, with recorded states before the
+  restore: a local client reads only the states after the restore, though
+  Core holds the five before. Control: an entity the restored record holds
+  is read back further.
+- **The way back**, 0.112.3 on its own data, starts.
+- **An update in place**, 0.112.3 to 0.113.0 from the store, keeps every
+  approval and shows no notice.
+
+Not measured: a full restore with Core's part, and what the record of
+dashboards says after it.

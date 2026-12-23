@@ -76,4 +76,22 @@ client of the remote profile. Two ways led round it. Core lines
 
 ## Measured
 
-Not yet, on a Home Assistant.
+Test instance, Core 2026.12.3, 2026-12-23: an unreleased build of the tree
+that became 0.113.0 (ADR 0043), against 0.112.3 on the same objects.
+
+- **The link is in the list.** `config/entity_registry/list` carries
+  `options.switch_as_x.entity_id` for a lock made of a demo switch by the
+  "Change device type of a switch" dialog.
+- **The switch behind that lock.** On 0.112.3 a remote client switched it and
+  a local one needed no approval. The build refuses the remote client, by the
+  lock minimum, and the local one waits. Control: a switch behind nothing is
+  switched by the remote client on both.
+- **Cost.** `switch_turn_on` and `switch_turn_off` took 24 to 35 ms on
+  0.112.3 and 69 to 98 ms on the build, with 2424 entities.
+
+- **`customize:`**, on demo covers, 0.113.0 from the store against 0.112.3. A
+  window given the class `garage` was opened by a remote client on 0.112.3
+  and is refused on 0.113.0. The garage door whose class is set to `null` is
+  refused on both. Control: a blind is opened on both.
+
+Not measured: a rename of the switch behind a wrap.

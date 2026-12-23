@@ -3,6 +3,49 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-23: 0.113.0 released (ADR 0049 to 0052), a hunt over the seams
+
+- **Done:** a defect hunt over the seams between the slices since 0.105
+  (`notes/seam-hunt-findings.md`, plans `seam-hunt-reads-plan.md` and
+  `seam-hunt-state-plan.md`); every finding is fixed or a recorded limit.
+  #412 texts in password mode (ADR 0049), #413 config entries rebuilt and
+  the lock minimum follows the registry's link (ADR 0050), #414 scene names
+  against the file and the dashboards' window, #415 a restore ends the
+  approvals (ADR 0051), #416 a client that calls on is ended (ADR 0052),
+  #417 + tag `v0.113.0` (release workflow green, both images).
+- **Checked:** `make race`'s set green (380 server tests in shards, the
+  rest whole), `govulncheck` clean, all checks of every pull request green,
+  CodeQL included.
+- **Measured** (each ADR's *Measured*): four ways round the rules were open
+  on 0.112.3 and are closed: the logbook's removed password values, the
+  switch behind a lock, a scene with a forged state, a cover classed as a
+  garage door by `customize:`. A switching call takes about 60 ms longer
+  with 2424 entities (one `get_states` a decision).
+- **Not measured:** `config_entries_list` with a failing entry or a title
+  that is a position (none on the test instance); the dashboards' ten
+  seconds at a real Core start; `back -core`'s dashboard record; a renamed
+  switch behind a wrap.
+- **Decided by default** (`notes/decisions.md`, 2026-12-23): approvals end
+  at every restore, once at an update from before 0.112.0; a runaway client
+  loses its access; the new answer shape of `config_entries_list`; a text's
+  history from before 0.113.0 is withheld for good.
+- **Test instance left:** 0.113.0 from the store, rule set
+  `read-everything` (hash `d7dde98…`), `configuration.yaml` by its hash,
+  nothing named m50, no measurement backup, 29 approved local and remote
+  clients of the measurements.
+- **Lessons:** `tools/measure put` and `back` end or replace the approvals:
+  `auth2` again after each. An App restored from a backup taken while it was
+  stopped stays stopped. The page's API answers "no page token" until the
+  App runs. Two lists of grants with one time have no common order (a test
+  that asked twice failed in one run of five).
+- **Next:** the owner chooses; candidates are the points under *Open* and
+  the log's rotation (ADR 0052 *Limits*: it grows with use).
+- **Open:** the owner's remote connector; the hook's confinement (host
+  access, ADR 0047 step 6); ADR 0042: an update with the App stopped (cut
+  like a restore by design); ADR 0017: how a Core before 2026.12.0 lists the
+  default in YAML mode; ADR 0048: whether a connection is ever refused while
+  Core runs.
+
 ## 2026-12-21: 0.112.2 released (ADR 0048), built and measured
 
 - **Built:** a YAML dashboard Core lists as stored stays closed.

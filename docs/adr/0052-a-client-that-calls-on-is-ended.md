@@ -63,4 +63,12 @@ again. That holds for every device that uses the same client id.
 
 ## Measured
 
-Not yet, on a Home Assistant.
+Test instance, Core 2026.12.3, 2026-12-23: an unreleased build of the tree
+that became 0.113.0 (ADR 0043), against 0.112.3 on the same objects.
+
+- **75 calls at once by a client of the remote profile.** 0.112.3 answered
+  all 75, 51 of them refused for the limit. The
+  build answered 30, refused 30, ended the client with the 61st and turned
+  the other 14 away at the transport, without a record. Both approvals of
+  the client id ended, the local one too, each on record.
+- The records beyond the allowance hold no arguments.

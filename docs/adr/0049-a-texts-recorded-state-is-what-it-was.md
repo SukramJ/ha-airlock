@@ -119,5 +119,19 @@ Home Assistant no longer calls it one. Core lines @357c709e39a.
 
 ## Measured
 
-Not yet. To be measured on the test instance with an unreleased build
-(ADR 0043), against 0.112.3 as the control.
+Test instance, Core 2026.12.3, 2026-12-23: an unreleased build of the tree
+that became 0.113.0 (ADR 0043), against 0.112.3 on the same objects.
+
+- **A password text removed, a plain one created under its id.** 0.112.3
+  returned the removed text's values in `logbook_events` to a local client.
+  The build returns no entry from before; after the plain text was set,
+  history and logbook return the new value only.
+- **A password text switched to text mode.** 0.112.3 returned the values it
+  held before in `history_read`, `logbook_events` and `scene_get`. The build
+  returns none.
+- **The switch made while the build watched.** The value set before is
+  withheld, the one set after is returned by both: Core's event for the
+  changed mode reaches the watcher.
+
+Not measured: a file read of a scene that captured a text; a state's cause
+that lies before the window.
