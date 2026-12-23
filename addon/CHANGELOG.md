@@ -5,6 +5,18 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.114.0
+
+- **The audit log is kept in files of 16 MiB**, so that starting, the page
+  and a backup no longer get slower as it grows. The page lists the files,
+  and an administrator can remove the oldest; who did it is recorded, and the
+  rules, a halt and ended approvals stay in force.
+- **Going back to an earlier version** no longer works once a file has been
+  closed: that version says that a newer one wrote the log, and does not
+  start. Restore the backup made before the update instead.
+- An audit log that was moved aside or removed is noticed: the page says so,
+  and every application has to be approved again.
+
 ## 0.113.0
 
 - **After a restore of the App, approve your applications again.** An

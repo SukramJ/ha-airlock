@@ -3,7 +3,30 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-23: ADR 0054 built and merged, not measured, not released
+## 2026-12-23: 0.114.0 released (ADR 0053 and 0054), measured before it
+
+- **Done:** both ADRs measured on the test instance on an unreleased build
+  (each one's *Measured*), 0.113.0 built from its tag as the control; then the
+  release. Every point of `audit-rotation-plan.md`, *Measurement*, held.
+- **Not measured:** a kill between the steps of a rotation; a backup whose
+  boundary is in a later segment (manifest of format 2); how long the
+  background check takes on a large log.
+- **How, for the next time:** the images were built by `.measure/image.py`
+  without Docker and run on the instance. `.measure/m54` is the current driver:
+  as `m42b`, with `refresh` (an access token does not outlive a restart, so a
+  refusal after one says nothing; the refresh token does) and `many:<n>`
+  (refused calls of 16,000 bytes; more than about 120 in a burst end the
+  client, ADR 0052). `put -grow 14` leaves the log about 0.3 MiB before the
+  limit. The SSH App reaches the App's data folder through
+  `docker exec hassio_supervisor`, `/data/apps/data/<slug>`. The rules are
+  accepted with `{"shown": <hash>}`. The page renders with `geckodriver`.
+- **Test instance left:** 0.113.0 with B0's data, rule set `d7dde98…`, no
+  approved client, nothing named m54, no measurement backup. It takes 0.114.0
+  from the store.
+- **Next:** the owner chooses; the points under *Open* of the 0.113.0 section
+  stand.
+
+## 2026-12-23: ADR 0054 built and merged
 
 - **Done:** the audit log is kept in segments: #420 (rotation, carried
   records, `audit verify` of a folder), #421 (snapshot and restore), #422

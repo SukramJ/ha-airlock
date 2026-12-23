@@ -121,3 +121,52 @@ restores.
   carrying, and knows no event's meaning; each reader keeps its fold, and the
   composition root declares what is standing; `internal/snapshot` still
   states one instant; the page decides nothing.
+
+## Measured
+
+Test instance, Core 2026.12.3, 2026-12-23, by ADR 0043: a build of commit
+2a25f46, the code that became 0.114.0, against 0.113.0 built from its tag.
+Both were restored from the same backup, its log grown to 217 MiB of disk by
+51,200 records.
+
+1. **What grew with the log no longer does.**
+
+   | | 0.113.0, 217 MiB | build, 217 MiB closed | build, 15.7 MiB in the active segment |
+   | --- | --- | --- | --- |
+   | container start to `listening` (3 starts) | 11.8 to 12.6 s | 0.20 to 0.22 s | not measured |
+   | the page's audit view (5) | 2.0 to 2.3 s | 5 to 28 ms | 0.15 to 0.21 s |
+   | the backup's hook (3) | 2.1 to 2.3 s | 0.11 to 0.14 s | 0.26 to 0.29 s |
+
+   The first start of the build closed the 217 MiB file and began a segment of
+   17 KiB. The background check of all 52,553 records found them whole; how
+   long it takes was not measured. `audit verify /data` exits 0.
+2. **What is in force outlives the files.** Kill switch engaged, one of two
+   approvals ended, a restore not acknowledged; then calls until the log
+   rotated. `audit.jsonl` and the flag file were deleted and an older
+   `grants.json` with both approvals put back. After the start: still halted,
+   the restore still waiting, the ended client's refresh token refused, the
+   other's accepted. Control, the same deletion on 0.113.0: not halted, no
+   restore shown, both refresh tokens accepted.
+3. **0.113.0 does not start on a rotated folder**: "the audit log was written
+   by a newer ha-airlock", and the files were unchanged by their hash. Its
+   `audit verify` exits 4 on `audit.jsonl` and on the line that stands in a
+   removed one's place, 1 on a later segment. Control: on a folder the build
+   had opened and never rotated, 0.113.0 starts.
+4. **A backup copied while the log rotated is restored to its snapshot.** The
+   archive held 49,471 bytes behind the boundary and the next segment; both
+   were set aside, the first record of the rest follows the boundary's hash,
+   and the log verified. Control, the same archive without
+   `backup-snapshot/`: nothing was set aside. The copy was stretched by
+   300 MiB of filler so that the rotation fell into it.
+5. **One byte changed in the closed segment:** the server starts and logs the
+   file and line, the page shows both as an error, `audit verify` exits 1.
+   Control: with the byte put back, exit 0.
+6. **Removal on the page:** a number that ends no closed file was refused. The
+   record `segments_removed` names the administrator, the range, its last
+   hash and the bytes; the signpost was written after it; `audit verify`
+   exits 0 and names the range, also after a restart. Control: the same file
+   deleted by hand, exit 1, and the start records `segments_missing`.
+
+All of it ran under the App's enforced AppArmor profile. Not measured: a kill
+between the steps of a rotation (the tests do it), and a backup whose
+boundary is in a later segment (a manifest of format 2; tests only).

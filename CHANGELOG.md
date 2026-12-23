@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.114.0] - 2026-12-23
+
 ### Added
 
 - **The audit log is kept in files of 16 MiB** (ADR 0054). It had one
