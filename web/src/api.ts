@@ -19,6 +19,9 @@ export interface Status {
   // notices are what the owner must know about the App's files, such as a
   // policy file an earlier version read; usually none.
   notices: Notice[];
+  // restored is the restore from a backup that no administrator has
+  // acknowledged.
+  restored?: { record: number; at: string };
   // watch is the watch over Home Assistant's registries, from memory.
   watch?: WatchState;
   // confinement is the server's AppArmor label as the kernel stated it at
@@ -293,6 +296,11 @@ export const getWaitingClients = (): Promise<WaitingClientList> =>
 // profile it grants.
 export function postClientDecision(code: string, approve: boolean, profile: string): Promise<{ approved: boolean }> {
   return postJSON<{ approved: boolean }>("api/v1/clients/decide", { code, approve, profile });
+}
+
+// postAcknowledgeRestore takes the notice of the restore away.
+export function postAcknowledgeRestore(record: number): Promise<{ acknowledged: number }> {
+  return postJSON<{ acknowledged: number }>("api/v1/restore/acknowledge", { record });
 }
 
 // postHalt engages or releases the kill switch; the answer is the

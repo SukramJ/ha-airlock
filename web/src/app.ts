@@ -3,7 +3,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { getApprovals, getPreferences, getStatus, getWritten, noticeText, postHalt, postPreferences, type Preferences, type Status } from "./api.js";
+import { getApprovals, getPreferences, getStatus, getWritten, noticeText, postAcknowledgeRestore, postHalt, postPreferences, type Preferences, type Status } from "./api.js";
 import "./components/airlock-approvals.js";
 import "./components/airlock-audit.js";
 import "./components/airlock-card.js";
@@ -16,7 +16,7 @@ import "./components/airlock-overview.js";
 import "./components/airlock-rules.js";
 import "./components/airlock-what-if.js";
 import { hashParts } from "./components/airlock-list.js";
-import { t, tn, type Key } from "./i18n/index.js";
+import { formatTime, t, tn, type Key } from "./i18n/index.js";
 import { alert, controls } from "./controls.js";
 
 // The areas of the page, each one view with its own address, in the order
@@ -425,6 +425,35 @@ export class AirlockApp extends LitElement {
     }
   }
 
+  // acknowledgeRestore says the administrator has looked at what a restore
+  // brought back.
+  private async acknowledgeRestore(record: number): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
+    try {
+      await postAcknowledgeRestore(record);
+      this.failure = "";
+    } catch (err) {
+      this.failure = err instanceof Error ? err.message : String(err);
+    } finally {
+      this.busy = false;
+      await this.load();
+    }
+  }
+
+  private renderRestored(s: Status) {
+    const restored = s.restored;
+    return restored
+      ? alert(
+          "warning",
+          html`${t("app.restored.text", { time: formatTime(restored.at) })}
+            <button ?disabled=${this.busy} @click=${() => this.acknowledgeRestore(restored.record)}>${t("app.restored.acknowledge")}</button>`,
+        )
+      : nothing;
+  }
+
   override render() {
     return html`${this.renderHeader()}
       <div
@@ -491,7 +520,7 @@ export class AirlockApp extends LitElement {
   }
 
   private renderNotices(s: Status) {
-    return html`${s.notices.map((n) => alert("warning", noticeText(n)))}
+    return html`${this.renderRestored(s)}${s.notices.map((n) => alert("warning", noticeText(n)))}
     ${this.flagged > 0
       ? alert(
           "warning",

@@ -45,8 +45,19 @@ All notable changes to ha-airlock are recorded here. The format follows
 - A start that was killed after it set an unreadable record of entity ids
   aside no longer begins the next as if nothing had been lost.
 
+- History and logbook of an entity first seen after ha-airlock's data was
+  restored are read from the restore on: an earlier holder of its id may
+  have been removed in between.
+- A backup that starts while ha-airlock starts after a restore fails instead
+  of archiving data without its snapshot.
+
 ### Changed
 
+- **After a restore of the App's data every application is approved again**
+  (ADR 0051), because one revoked after the backup would be back with it.
+  The page says so, and that rules and the halt are the backup's, until an
+  administrator acknowledges it. The same happens once on an update from a
+  version before 0.112.0.
 - **The logbook is cut as the history is** (ADR 0049): an entry from
   before the entity that holds its id now is left out for every client,
   and the state of a cause only comes where that entity has no such time,

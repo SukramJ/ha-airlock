@@ -155,7 +155,10 @@ that implements it.
   `TestALogWhoseWriterWasKilledOpens`,
   `TestALogThatCannotBeLockedIsNotOpened` (`internal/audit`);
   `TestProvisionBesideARunningServerIsRefusedAndTheChainHolds`,
-  `TestASecondServerOnTheDataDirectoryDoesNotStart` (`cmd/ha-airlock`).
+  `TestASecondServerOnTheDataDirectoryDoesNotStart` (`cmd/ha-airlock`);
+  a revocation and a restore stand by their records (ADR 0051):
+  `TestServedRevocationHoldsThoughTheGrantsFileWasNotWritten`,
+  `TestServedRestoreEndsEveryGrant` (`cmd/ha-airlock`).
 - **Data from Home Assistant is untrusted input** for the model: entity
   names, log lines and notification texts can carry injection payloads.
 - **Never log or return a credential.** Tokens, passwords and config-entry
@@ -292,6 +295,7 @@ ha-airlock/
 │   ├── probe/           — reachability probe (Supervisor proxy and its identity, Core directly)
 │   ├── provision/       — the App's own Core user: creation, credential, access to Core (provisiontest: stand-in Home Assistant)
 │   ├── redact/          — removes credentials and locations before anything leaves
+│   ├── restored/        — the restores the audit log holds, and whether an administrator acknowledged the last (ADR 0051)
 │   ├── resolve/         — reads from Core's registries what a rule selects on, per decision
 │   ├── rules/           — the owner's rules (ADR 0007): strictest effect wins, no match denies; pure, no I/O
 │   ├── rulestore/       — the owner's rule set: stored, recorded with its hash, edited on the page

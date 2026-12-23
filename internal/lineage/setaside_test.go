@@ -25,7 +25,7 @@ func TestALineageSetAsideWithoutASuccessorIsBegunAsLost(t *testing.T) {
 				t.Fatal(err)
 			}
 		}
-		l, reason, err := lineage.Open(path, now)
+		l, reason, err := lineage.Open(path, now, nil)
 		if err != nil || reason == "" {
 			t.Fatalf("%s: reason %q, %v", name, reason, err)
 		}

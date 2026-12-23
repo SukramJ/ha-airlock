@@ -104,11 +104,28 @@ type Manifest struct {
 	Files  []File    `json:"files"`
 }
 
+// Origin is where a data directory came from, as its files tell.
+type Origin int
+
+const (
+	// Opened is a directory the server opened before: the marker stands.
+	Opened Origin = iota
+	// First is an empty directory, the first start.
+	First
+	// Snapshot is a directory from a backup of the running App; its
+	// snapshot's instant is put back.
+	Snapshot
+	// AtRest is a directory with records or stores but neither marker nor
+	// snapshot: from a backup of the stopped App, or last opened by a
+	// version before 0.112.0. Nothing in it tells the two apart, and both
+	// are treated as the first.
+	AtRest
+)
+
 // Restored is what Restore did.
 type Restored struct {
-	// Adopted is true when the directory came from a restore with a
-	// snapshot and the snapshot's instant was put back.
-	Adopted bool
+	// Origin is where the directory came from.
+	Origin Origin
 	// Log is the boundary the audit log was cut back to.
 	Log Boundary
 	// Aside is the directory, relative to the data directory, that holds
@@ -324,10 +341,7 @@ func write(dataDir string, m Manifest, files map[string][]byte) (Manifest, error
 // short leaves no snapshot. An absent snapshot is no error.
 func Remove(dataDir string) error {
 	dir := filepath.Join(dataDir, Dir)
-	if err := datafile.Remove(filepath.Join(dir, manifestName)); err != nil {
-		if errors.Is(err, os.ErrNotExist) {
-			return nil
-		}
+	if err := datafile.Remove(filepath.Join(dir, manifestName)); err != nil && !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("remove the manifest: %w", err)
 	}
 	if err := os.RemoveAll(dir); err != nil {
@@ -373,8 +387,9 @@ func manifest(dataDir string) (Manifest, bool, error) {
 // Everything after the instant is set aside, never removed or replaced:
 // the audit log's bytes past the boundary, and every live store the
 // snapshot does not hold as it is; then the snapshot's stores take their
-// places. With the marker
-// present, or without a manifest, nothing is changed.
+// places. With the marker present, or without a manifest, nothing is
+// changed; Origin says which of the two, and whether the directory without
+// a manifest is empty or came from a backup of the stopped App (ADR 0051).
 //
 // Every step can run again: a start cut short in the middle of Restore
 // finds the marker still absent and the manifest still present, and ends
@@ -394,17 +409,27 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return Restored{}, fmt.Errorf("read the marker: %w", err)
 	}
+	info, err := log.Stat()
+	if err != nil {
+		return Restored{}, fmt.Errorf("read the audit log: %w", err)
+	}
 	m, found, err := manifest(dataDir)
-	if err != nil || !found {
+	if err != nil {
 		return Restored{}, err
+	}
+	if !found {
+		live, err := stores(dataDir)
+		if err != nil {
+			return Restored{}, err
+		}
+		if info.Size() == 0 && len(live) == 0 {
+			return Restored{Origin: First}, nil
+		}
+		return Restored{Origin: AtRest}, nil
 	}
 	files, err := snapshotFiles(dataDir, m)
 	if err != nil {
 		return Restored{}, err
-	}
-	info, err := log.Stat()
-	if err != nil {
-		return Restored{}, fmt.Errorf("read the audit log: %w", err)
 	}
 	if err := holds(log, info.Size(), m.Log); err != nil {
 		return Restored{}, err
@@ -413,7 +438,7 @@ func Restore(dataDir string, log *os.File) (Restored, error) {
 	if err != nil {
 		return Restored{}, fmt.Errorf("read the audit log past the snapshot: %w", err)
 	}
-	r := Restored{Adopted: true, Log: m.Log}
+	r := Restored{Origin: Snapshot, Log: m.Log}
 	aside := asidePrefix + strconv.FormatUint(m.Log.Records, 10)
 	asideDir := filepath.Join(dataDir, aside)
 	live, err := stores(dataDir)
@@ -559,13 +584,16 @@ func hashOf(b []byte) string {
 	return hex.EncodeToString(sum[:])
 }
 
-// Event is the audit record's event of a restore whose snapshot was put
-// back.
+// Event is the audit record's event of a data directory that came from a
+// backup.
 const Event = "data_restored"
 
 // Result says what a restore did, for its audit record: the boundary and
 // what was set aside, never a file's content.
 func (r Restored) Result() string {
+	if r.Origin == AtRest {
+		return "the data directory holds no marker: it came from a backup of the stopped App, or was last opened by a version before 0.112.0; nothing is put back"
+	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "restored from a backup: the data directory is put back to its snapshot at record %d", r.Log.Records)
 	if r.Aside == "" {

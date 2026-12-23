@@ -780,11 +780,12 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 // its rows are handed out (ADR 0036): the last time ha-airlock saw the
 // entity holding it change, the last time a read after a gap found its
 // registry entry changed unheard (ADR 0042, for every profile: the
-// owner's decision D3), and the time a record that could not be read was
-// begun anew. A client of any profile but local reads, besides, only
+// owner's decision D3), the time a record that could not be read was
+// begun anew, and, for an id first seen after the data came from a backup,
+// the time of that restore (ADR 0051). A client of any profile but local reads, besides, only
 // from when ha-airlock first saw the id, and nothing of an id it never saw:
 // a predecessor removed before that cannot be told apart (the owner's
-// decision R2). A local client reads an id never seen from the loss only.
+// decision R2). A local client reads an id never seen from the loss or the restore only.
 //
 // A text's rows may be a password (ADR 0049): for every profile they are
 // handed out only from when ha-airlock first saw the id and last saw it
@@ -795,7 +796,7 @@ func (g *Gate) cutsOf(caller rules.Caller, ids []string) map[string]time.Time {
 	cuts := make(map[string]time.Time, len(ids))
 	for _, id := range ids {
 		c := g.lineage.Cut(id)
-		at := latestOf(latestOf(c.Removed, c.Lost), c.Unheard)
+		at := latestOf(latestOf(c.Removed, c.Lost), latestOf(c.Unheard, c.Forgotten))
 		text := rules.IsText(id)
 		if text || caller.Profile != rules.ProfileLocal {
 			if c.Known {

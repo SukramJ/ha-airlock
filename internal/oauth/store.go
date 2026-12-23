@@ -20,8 +20,10 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/url"
 	"os"
+	"slices"
 	"sort"
 	"sync"
 	"time"
@@ -217,6 +219,25 @@ func Open(ctx context.Context, path string, log Log) (*Store, error) {
 		return nil, err
 	}
 	return s, nil
+}
+
+// EndAll ends every grant stored at path, each on record with the reason.
+// It is for a data directory that came from a backup, before a store is
+// opened on it: the grants are the backup's, one revoked since among them.
+// Cut short, it is run again by the next start, or its records stand
+// against the file.
+func EndAll(ctx context.Context, path string, log Log, reason string) error {
+	s, err := Open(ctx, path, log)
+	if err != nil {
+		return err
+	}
+	// No other goroutine has the store: its lock is not needed.
+	for _, id := range slices.Sorted(maps.Keys(s.grants)) {
+		if err := s.revokeLocked(ctx, id, reason); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // dropRevoked takes out the loaded grants a record says were revoked, and
