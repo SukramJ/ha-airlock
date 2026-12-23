@@ -146,7 +146,7 @@ var english = map[Key]string{
 	KeyAuditUnnamed:       "The page sent an incomplete request. Reload it.",
 	KeyAuditNotRemovable:  "No closed file of the audit log ends with that record. Reload the page.",
 	KeyAuditBackup:        "Nothing was removed: a backup is under way. Try again when it has ended; if none is, restart the App.",
-	KeyAuditNotRemoved:    "The files were not removed, or not all of them. Check the App's log; if the audit log has a record of the removal, the next start ends it.",
+	KeyAuditNotRemoved:    "The files were not removed, or not all of them. Check the App's log; if the audit log has a record of the removal, the next start with no backup under way ends it.",
 	KeyAuditAnnouncements: "The list does not know that choice for the announced records.",
 	KeyAuditFailed:        "The audit log takes no more records after a failed write, so ha-airlock refuses every write until it is restarted. Restart ha-airlock; the cause that follows says what became of this one.",
 	KeyPageLimit:          "That is not a number of entries per page.",

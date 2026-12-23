@@ -784,19 +784,16 @@ func (l *Log) openNext(at time.Time, afterStop bool) error {
 		return fmt.Errorf("sync the audit log's directory: %w", err)
 	}
 	next := Segment{First: l.seq + 1, Path: filepath.Join(dir, segmentName(l.seq+1))}
-	// The write replaces what has the name. Nothing of this log can have it:
+	// The rename replaces what has the name. Nothing of this log can have it:
 	// what is there is another's, and stays.
 	if _, err := os.Lstat(next.Path); err == nil {
 		return fmt.Errorf("write the next segment: %s: %w", next.Path, os.ErrExist)
 	} else if !errors.Is(err, os.ErrNotExist) {
 		return fmt.Errorf("look for the next segment: %w", err)
 	}
-	if err := datafile.Write(next.Path, segmentTemp, data); err != nil {
-		return fmt.Errorf("write the next segment: %w", err)
-	}
-	file, err := l.openSegment(next.Path)
+	file, err := l.placeSegment(next.Path, data)
 	if err != nil {
-		return err
+		return fmt.Errorf("write the next segment: %w", err)
 	}
 	if l.active.Path != l.path {
 		_ = l.file.Close()
@@ -805,6 +802,33 @@ func (l *Log) openNext(at time.Time, afterStop bool) error {
 	l.active, l.file, l.own, l.early = next, file, 0, nil
 	l.seq, l.head = last, head
 	return nil
+}
+
+// placeSegment puts a segment with data at path, whole or not at all, and
+// returns it open for appending. It is locked before it has the name, so no
+// process that lists the segments finds one it could lock.
+func (l *Log) placeSegment(path string, data []byte) (*os.File, error) {
+	dir := filepath.Dir(path)
+	temp, err := os.CreateTemp(dir, segmentTemp)
+	if err != nil {
+		return nil, err
+	}
+	_ = temp.Close()
+	file, err := os.OpenFile(temp.Name(), os.O_APPEND|os.O_RDWR, 0o600)
+	if err != nil {
+		_ = os.Remove(temp.Name())
+		return nil, err
+	}
+	if err := l.takePlace(file, path, data); err != nil {
+		_ = file.Close()
+		_ = os.Remove(temp.Name())
+		return nil, err
+	}
+	if err := datafile.SyncDir(dir); err != nil {
+		_ = file.Close()
+		return nil, err
+	}
+	return file, nil
 }
 
 // fail sets the Log to take no more entries and reports it. The caller

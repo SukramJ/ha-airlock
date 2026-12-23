@@ -351,6 +351,43 @@ func TestARemovalABackupOvertakesLeavesTheFiles(t *testing.T) {
 	}
 }
 
+// While a removal is put off, a shorter one is refused, because a start ends
+// the last on record only; a longer one goes on from it, and names what was
+// gone before the first once.
+func TestARemovalBehindOnePutOff(t *testing.T) {
+	t.Parallel()
+	log, path := sevenSegments(t)
+	closed := ends(t, log)
+	closeLog(t, log)
+	if err := os.Remove(segmentFiles(t, path)[0]); err != nil {
+		t.Fatal(err)
+	}
+	log = openTiny(t, path)
+	asked := 0
+	if err := log.Remove(context.Background(), closed[3], "owner", func() error {
+		asked++
+		if asked == 1 {
+			return nil
+		}
+		return errors.New("a backup")
+	}); err == nil {
+		t.Fatal("the removal was not put off")
+	}
+	last := log.LastSeq()
+	if err := log.Remove(context.Background(), closed[2], "owner", free); err == nil || !strings.Contains(err.Error(), "not ended") {
+		t.Errorf("a shorter removal: %v, want refused", err)
+	}
+	if log.LastSeq() != last {
+		t.Error("the refused removal is on record")
+	}
+	remove(t, log, closed[4])
+	want := audit.Gap{First: closed[0] + 1, Last: closed[1]}
+	whole, err := verifyLog(path)
+	if err != nil || whole.First != closed[4]+1 || whole.Removed == nil || len(whole.Removed.Missing) != 1 || whole.Removed.Missing[0] != want {
+		t.Errorf("after the longer removal: first %d, %+v, %v; want %+v missing once", whole.First, whole.Removed, err, want)
+	}
+}
+
 // Records that were gone before a removal are not put down to it.
 func TestARemovalNamesWhatWasGoneBefore(t *testing.T) {
 	t.Parallel()

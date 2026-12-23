@@ -58,7 +58,8 @@ restores.
    would otherwise begin a new chain there without a word.
 10. **The active segment is locked beside `audit.jsonl`** (ADR 0013): with
     the first file moved away by hand, a second process could lock a new one
-    in its place and append to the same segment. A start lists the segments
+    in its place and append to the same segment. A new segment is locked
+    before it has its name. A start lists the segments
     again once it holds the lock, and refuses a log that went on meanwhile;
     no rotation replaces a file that has the next segment's name.
 11. **The page reads the newest segment, and older ones as far as a page
@@ -95,7 +96,10 @@ restores.
   first rotation, no other file says that the log is in use: a second process
   begins a log of its own there, as one that finds no log does.
 - A snapshot whose backup never removed it puts a removal off for one more
-  start: a server that stops removes the snapshot.
+  start: a server that stops cleanly removes the snapshot. After a kill it
+  stands, and the removal waits until a clean stop.
+- While a removal is put off, a shorter one is refused: a start ends the last
+  on record only.
 - A later release that makes a record of a newer format standing must raise the
   format of the `carried` line too: this one calls such a line broken, not
   newer.

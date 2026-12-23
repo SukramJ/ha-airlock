@@ -447,7 +447,8 @@ func TestAStartEndsARemovalOnlyWithNoBackupUnderWay(t *testing.T) {
 			}
 			through, asked := later[1].First-1, 0
 			err = log.Remove(ctx, through, "owner", func() error {
-				if asked++; asked == 1 {
+				asked++
+				if asked == 1 {
 					return nil
 				}
 				return snapshot.ErrStanding

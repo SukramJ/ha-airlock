@@ -110,6 +110,11 @@ func (l *Log) Remove(ctx context.Context, through uint64, by string, free func()
 	if at < 1 {
 		return fmt.Errorf("%w: record %d", ErrNotRemovable, through)
 	}
+	// The last removal on record is the one a start ends: a shorter one
+	// behind it would leave files the first says are gone.
+	if r, ok := l.removal(); ok && through < r.Through {
+		return fmt.Errorf("the removal up to record %d is on record and not ended (record %d): one up to record %d would undo it", r.Through, r.Record, through)
+	}
 	// The hash is the one the next segment goes on from, so that the
 	// record holds also where the last segment removed is broken.
 	head, err := prevOf(segments[at].Path)
@@ -153,10 +158,11 @@ func (l *Log) missingBefore(segments []Segment, through uint64) []Gap {
 			gaps = append(gaps, Gap{First: next, Last: seg.First - 1})
 		}
 		if e, err := readEnds(seg.Path); err == nil {
-			next = e.last.Seq + 1
+			// A removal not ended yet accounts for more than its files say.
+			next = max(next, e.last.Seq+1)
 		} else if i+1 < len(segments) {
 			// Where it ends is not known, nor whether something is missing.
-			next = segments[i+1].First
+			next = max(next, segments[i+1].First)
 		} else {
 			next = through + 1
 		}
@@ -280,7 +286,7 @@ func (l *Log) putMoved() error {
 	if err != nil {
 		return fmt.Errorf("replace the first segment: %w", err)
 	}
-	if err := l.takePlace(file, out.Bytes()); err != nil {
+	if err := l.takePlace(file, l.path, out.Bytes()); err != nil {
 		_ = file.Close()
 		_ = os.Remove(file.Name())
 		return fmt.Errorf("replace the first segment: %w", err)
@@ -293,8 +299,8 @@ func (l *Log) putMoved() error {
 	return nil
 }
 
-// takePlace writes data to file, locks it and gives it the log's name.
-func (l *Log) takePlace(file *os.File, data []byte) error {
+// takePlace writes data to file, locks it and gives it the name path.
+func (l *Log) takePlace(file *os.File, path string, data []byte) error {
 	if err := file.Chmod(0o600); err != nil {
 		return err
 	}
@@ -307,7 +313,7 @@ func (l *Log) takePlace(file *os.File, data []byte) error {
 	if err := l.lock(file); err != nil {
 		return err
 	}
-	return os.Rename(file.Name(), l.path)
+	return os.Rename(file.Name(), path)
 }
 
 // holdsRecords says whether the file at path, the first segment's, holds

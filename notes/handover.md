@@ -3,6 +3,22 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-23: the two lows on ADR 0054 fixed, unreleased
+
+- **Done** (branch `fix/audit-segment-lows`): a start lists the segments again
+  behind the lock, a new segment is locked before it has its name and replaces
+  no file; a start ends a put-off removal only with no backup under way
+  (`audit.WithFree`, wired in `cmd/ha-airlock/backup.go`). From Fable's read
+  of it: a shorter removal behind a put-off one is refused, and a gap is
+  named once. Each guard has its bite proof.
+- **Not measured** on the test instance.
+- **Unverified** (`../supervisor` is not on todd): whether a start can fall
+  into the backup of a stopped App, which writes no snapshot; and a server
+  whose listen fails removes a snapshot mid-copy (`started` is set before it
+  listens, `cmd/ha-airlock/serve.go`). Read the Supervisor's job lock.
+- **Next:** the owner chooses; the points under *Open* of the 0.113.0
+  section stand.
+
 ## 2026-12-23: 0.114.0 released (ADR 0053 and 0054), measured before it
 
 - **Done:** both ADRs measured on the test instance on an unreleased build
@@ -25,13 +41,11 @@ appended to; the history is in git.
   from the store.
 - **Fable's last read before the release** (2a25f46, `internal/audit`,
   `internal/snapshot`): nothing high or medium, two lows, both now under
-  *Limits* of ADR 0054. Fixes for the next slice: list the segments again
+  *Limits* of ADR 0054 (fixed since, the section above): list the segments again
   after the lock and refuse a next file that exists
   (`internal/audit/audit.go:399`, `:417`, `:460`); `Open` leaves a removal
   put off while a snapshot stands (`internal/audit/remove.go:131`,
   `internal/audit/audit.go:454`).
-- **Next:** the owner chooses; the two fixes above and the points under *Open*
-  of the 0.113.0 section stand.
 
 ## 2026-12-23: ADR 0054 built and merged
 

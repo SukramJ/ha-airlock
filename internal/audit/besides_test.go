@@ -149,7 +149,8 @@ func TestASecondOpenThatARotationOvertakesIsRefused(t *testing.T) {
 	locks, before := 0, len(segmentFiles(t, path))
 	second, err := audit.Open(path, standingBoth(), audit.WithLock(func(f *os.File) error {
 		// The first file's, the one put in its place, the segment's.
-		if locks++; locks == 3 {
+		locks++
+		if locks == 3 {
 			put(t, log, audit.Entry{Event: "tool_call"})
 		}
 		return audit.LockFile(f)
@@ -168,6 +169,32 @@ func TestASecondOpenThatARotationOvertakesIsRefused(t *testing.T) {
 	files := segmentFiles(t, path)
 	if s, err := audit.VerifyFile(files[len(files)-1]); err != nil || s.Last != r.Seq {
 		t.Errorf("the first's segment: last record %d, %v; want %d", s.Last, err, r.Seq)
+	}
+}
+
+// The next segment is locked before it has its name: a second process that
+// lists it cannot take the lock first.
+func TestTheNextSegmentIsLockedBeforeItHasItsName(t *testing.T) {
+	t.Parallel()
+	path := rotated(t)
+	watched := false
+	var held os.FileInfo
+	log := openTiny(t, path, audit.WithLock(func(f *os.File) (err error) {
+		if watched {
+			held, err = f.Stat()
+			for _, file := range segmentFiles(t, path) {
+				if named, statErr := os.Stat(file); statErr == nil && os.SameFile(held, named) {
+					t.Errorf("%s has its name before its lock", file)
+				}
+			}
+		}
+		return errors.Join(err, audit.LockFile(f))
+	}))
+	watched = true
+	put(t, log, audit.Entry{Event: "tool_call"})
+	files := segmentFiles(t, path)
+	if now, err := os.Stat(files[len(files)-1]); err != nil || held == nil || !os.SameFile(held, now) {
+		t.Errorf("the lock is not on the new segment (%v)", err)
 	}
 }
 
