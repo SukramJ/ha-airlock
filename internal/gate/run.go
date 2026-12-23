@@ -140,7 +140,8 @@ func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.Cont
 //
 // first is empty where no member's entry decides: then only the names of
 // the file are compared, and a scene the file does not hold is taken by
-// its state, since nothing else names its entities.
+// its state, since nothing else names its entities. A read that fails
+// otherwise refuses the run, as every other read of a decision does.
 func readSceneEntries(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, key, first string) error {
 	if key == "" && first == "" {
 		return nil

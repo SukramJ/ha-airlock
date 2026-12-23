@@ -65,8 +65,9 @@ func (c *called) unreadAt(why, place string) {
 // follow reads what the calls of the configuration of root do, depth
 // first: each callee once, its own calls in turn. A callee is decided by
 // its content as Home Assistant runs it, the content the run tools read
-// (readScene, readOwnRun): the editor's file only where a member's entry
-// decides the scene (ADR 0031, ADR 0032), and then only as loaded. A call back to a
+// (readScene, readOwnRun): a scene's file for its names, and for its
+// entries where one decides the scene (ADR 0031, ADR 0032), and then only
+// as loaded. A call back to a
 // configuration on the path that reaches it is a cycle: it is not read,
 // so what calls it is not read whole. So is a callee past the bound.
 // Through script.turn_on Core runs a cycle without bound: each start gets
