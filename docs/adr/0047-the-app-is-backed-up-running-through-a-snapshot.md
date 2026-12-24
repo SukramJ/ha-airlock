@@ -107,13 +107,13 @@ written at every start (`apps/app.py:1653`).
    `data_restored` record naming the boundary and what was set aside,
    then writes the marker, then removes the snapshot. A start cut short
    between the record and the marker records it twice, never not at all.
-6. **A snapshot left is removed at a clean stop**, one that was asked for
-   of a server whose listeners were all open, under the lock: a backup of
+6. **A snapshot left is removed when a built server ends**, by a stop or by
+   a listener that fails or cannot be opened, under the lock: a backup of
    the stopped App runs no hook, and its restore would put back an instant
-   older than the files. A start, a start that fails and a server that a
-   failed listener ends leave a snapshot in place alone: a hook may run
-   while the server starts, and a backup may copy the folder when it
-   fails. Leftover temp files at the top of `/data`
+   older than the files. A backup under way when a listener fails loses the
+   App either way (*Measured*, second run, 2). A start, and a start that
+   fails before the server is built, leave a snapshot in place alone: a hook
+   may run while the server starts. Leftover temp files at the top of `/data`
    are swept at every open, under the lock.
 7. **The keys ship in a release commit** (ADR 0039): the hook must be in
    the binary the store installs, so `addon/config.yaml` changes with the
@@ -177,13 +177,11 @@ written at every start (`apps/app.py:1653`).
   `halted` left out of the snapshot.
 - `TestAStopRemovesTheSnapshot`. Bite: the stop's removal on another
   folder.
-- `TestAStartWhoseListenerCannotBeOpenedLeavesTheSnapshot`: the hook runs
-  during the start, then the first or the second listener fails; the
-  control stops cleanly. Bite: `stopped` set before the listeners are
-  opened, the snapshot is gone.
-- `TestAServerWhoseListenerFailsLeavesTheSnapshot`: the listener fails
-  after the hook ran; the control is asked to stop. Bite: `stopped` set for
-  a failure too, the snapshot is gone.
+- `TestAServerEndedByAListenerRemovesTheSnapshot`: a listener that cannot
+  be opened, the first or the second, and one that fails later; the control
+  is a start that fails before the server is built. Bite: `started` set once
+  the listeners are open, or only for a stop that was asked for, the snapshot
+  is left; the removal on the failing start too, the control's is gone.
 - `TestASnapshotCutByAStoreWriteIsTakenAgain` (`internal/snapshot`). Bite:
   without the comparison, the store before the change.
 - `TestARestoreCutShortAfterItsRecordKeepsTheTail` (`internal/snapshot`):
@@ -210,19 +208,18 @@ written at every start (`apps/app.py:1653`).
   of the App's lock before the start-up is awaited
   (`supervisor/apps/app.py:1677`, `:1687-1688`,
   `supervisor/jobs/decorator.py:386-391` @7d0abca44f) and asks only whether
-  the container runs (`supervisor/apps/app.py:1788`). A start that then
-  fails leaves the snapshot, but no container for the post hook. Where that
-  hook fails, the App is not in the backup's list
-  (`supervisor/backups/backup.py:707-711`).
-- A server whose listener fails after all were open leaves the snapshot, as
-  one that is killed does. It stands until the next clean stop or the end of
-  a later backup; a backup of the App taken before the next start holds it,
-  and its restore puts back that instant and sets the later records and
-  stores aside.
+  the container runs (`supervisor/apps/app.py:1788`). A server that then
+  ends, or fails at any later time during the copy, is missing from the
+  backup's list, though the backup itself completes: its post hook finds no
+  container (`supervisor/backups/backup.py:707-711`; *Measured*, second run,
+  2).
+- After a kill, or a start that fails before the server is built, the
+  snapshot stands until the next stop or the end of a later backup. A backup
+  of the App taken while it is down holds it, and its restore puts back that
+  instant and sets the later records and stores aside.
 
 ## Unverified
 
-- That Docker refuses a hook in a stopped container (*Limits*).
 - That Docker gives an exec the container's user, environment and
   AppArmor profile: moby is not in the tree. The profile already allows
   `/app/ha-airlock mr` and `/data/** rwk` (`addon/apparmor.txt`).
@@ -282,3 +279,20 @@ grow during the copy, so the tear of step 2 was written by hand.
 Access tokens are kept in memory (`internal/oauth/store.go:464`): after
 a restore the measuring client, which does not refresh, was approved
 again.
+
+Second run, 2026-12-24, Supervisor 2026.12.4, by ADR 0043: 0.114.1, whose
+server removes the snapshot when a listener ends it, against a build of
+commit 0250b6d, which left it. The listener was failed from the host, by
+shutting down the server's listening socket or by taking its port in the
+new container's network before it did.
+
+1. **A listener that fails, running or at the start.** 0.114.1: the server
+   ends, exit 1, and the snapshot is gone. The build: it stands, also beside
+   the next start, until a stop.
+2. **A backup under way is lost either way.** The listener failed while the
+   Supervisor copied 1.5 GB of filler: with both, the post hook failed ("Can't
+   run command in container", 409), the backup completed and its list of
+   Apps was empty. Control, the same backup without the failure: the App is
+   listed. So the snapshot left helped no backup, and the build's next
+   backup, of the App stopped, was listed with the old snapshot in the
+   folder it copied. For this the change that left it was dropped.

@@ -267,12 +267,13 @@ type app struct {
 	audit  *audit.Log
 	// dataDir is the data directory, whose backup snapshot a stop removes.
 	dataDir string
-	// stopped is set when a server whose listeners were all open is asked
-	// to stop: only then is the snapshot removed. A start that fails, and a
-	// server that a failed listener ends, leave it, as a start does (ADR
-	// 0047, decision 6): a backup's hook may be writing it, or the backup
-	// copying it.
-	stopped bool
+	// started is set once the server is built. From then on every end but a
+	// kill removes the snapshot, a listener that fails included: a backup
+	// under way then loses the App whatever is left, as its post hook finds
+	// no container, and the next backup of the stopped App would hold an
+	// instant older than its files. A start that fails before leaves it, as
+	// a start does (ADR 0047, decision 6).
+	started bool
 	ingress http.Handler
 	// public is nil when no usable public URL is configured.
 	public http.Handler
@@ -291,13 +292,12 @@ type app struct {
 }
 
 // close ends the server's hold on the data directory. A snapshot a
-// backup's post hook did not remove is removed first, under the lock, where
-// the server was asked to stop (ADR 0047): left, a backup taken while the
-// App is stopped would hold it, and its restore would put back an instant
-// older than the files.
+// backup's post hook did not remove is removed first, under the lock
+// (ADR 0047): left, a backup taken while the App is stopped would hold it,
+// and its restore would put back an instant older than the files.
 func (a *app) close() {
 	a.cut()
-	if a.stopped {
+	if a.started {
 		if err := snapshot.Remove(a.dataDir); err != nil {
 			a.logger.Error("the backup snapshot is not removed", slog.Any("error", err))
 		}
@@ -486,9 +486,8 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	// rather than cancelling them.
 	requests, cut := context.WithCancel(context.WithoutCancel(ctx))
 	a := &app{logger: logger, audit: auditLog, dataDir: env.dataDir, requests: requests, cut: cut}
-	built := false
 	defer func() {
-		if !built {
+		if !a.started {
 			a.close()
 		}
 	}()
@@ -581,7 +580,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if a.public, err = a.publicHandler(ctx, env, store, g, tools); err != nil {
 		return nil, err
 	}
-	built = true
+	a.started = true
 	return a, nil
 }
 
@@ -740,7 +739,6 @@ func (a *app) serve(ctx context.Context, env environment) error {
 	var failure error
 	select {
 	case <-ctx.Done():
-		a.stopped = true
 	case failure = <-errs:
 		a.logger.ErrorContext(ctx, "a listener failed; the server stops", slog.Any("error", failure))
 	}

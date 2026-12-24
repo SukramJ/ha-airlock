@@ -182,9 +182,9 @@ Both were restored from the same backup, its log grown to 217 MiB of disk by
    exits 0 and names the range, also after a restart. Control: the same file
    deleted by hand, exit 1, and the start records `segments_missing`.
 
-All of it ran under the App's enforced AppArmor profile. Not measured: a kill
-between the steps of a rotation (the tests do it), and a backup whose
-boundary is in a later segment (a manifest of format 2; tests only).
+All of it ran under the App's enforced AppArmor profile. Not measured then: a
+kill between the steps of a rotation and a backup whose boundary is in a
+later segment (10 and 11).
 
 The fixes of 0.114.1 were measured the same way on 2026-12-24, Supervisor
 2026.12.4: a build of commit 8a97470 against 0.114.0, on a log of four
@@ -214,3 +214,24 @@ segments.
    From the source (@7d0abca44f): the backup holds the App's lock over the
    copy (`supervisor/apps/app.py:1838-1949`), a start needs it
    (`:1619-1623`), and the watchdog waits while it is held (`:2156-2166`).
+
+Measured the same way later on 2026-12-24, a build of commit 0250b6d, whose
+code for the log is that of 0.114.1:
+
+10. **A kill between the steps of a rotation.** The server was sent SIGKILL
+    from the host once a step was seen on the disk: after the closing line
+    (twice), with the next segment's temp file there (once), after its rename
+    (twice). In the first three the next start went on in a new segment that
+    says `after_stop`, the temp file was gone; after the rename it went on in
+    the one that was there. `audit verify` exits 0 each time. Control, a
+    rotation without a kill: no `after_stop`. The call that began the
+    rotation is on no record, and its client got no answer.
+11. **A backup whose boundary is in a later segment** (manifest of format 2,
+    segment 16045, record 16152): five calls were recorded while the
+    Supervisor copied. After the restore those five records, 82,660 bytes,
+    lie in `set-aside-after-16152/` under the segment's name, the log goes on
+    from record 16152 and verifies, and the old refresh token is refused.
+    Control, two backups whose archive held nothing behind the boundary:
+    nothing was set aside.
+12. **The background check:** 1.9 to 2.2 s from `listening` for 16,148
+    records in 15 segments, 220 MB (4 starts).
