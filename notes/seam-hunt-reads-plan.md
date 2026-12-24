@@ -350,9 +350,27 @@ A throwaway custom integration whose entries fail with a crafted text, a
   holds for their own key only. The remote profile is not concerned. The
   served test does not see it: its placeholder's value is not in its reason.
   Fixed since: `cleanReason` in `internal/catalog/config_entries.go`,
-  guard `TestServedConfigEntryReasonLosesItsPlaceholders`.
+  guard `TestServedConfigEntryReasonLosesItsPlaceholders`; measured below.
 - **As stated:** what a text says without quotes stays, here the path in
   `Can not access file /config/www/m57-canary.txt`.
+
+**The fix, measured 2026-12-24** (build of 16aeb74, Core 2026.12.3), the same
+integration with more messages, each translated and filled in by Core. The
+control is 0.114.1 against the same entries. `reason` for a local client:
+
+| Core's text | 0.114.1 | the fix |
+| --- | --- | --- |
+| `No connection to canary-placeholder-57` | whole | `No connection to [redacted]` |
+| `Host canary-placeholder-57 answered 4711 to canary-placeholder-57` | whole | `Host [redacted] answered [redacted] to [redacted]` |
+| `Used 12.35 GB on canary-placeholder-57`, the value 12.3456 | whole | `[redacted]` |
+| `Device canary-placeholder-57 rejected key 'canary-secret-57'` | the quoted value replaced, the other not | `[redacted]` |
+| `Canary Key 57`, a key without a translation | whole | `[redacted]` |
+| `No connection to {host} as {user}`, one value missing, so none filled in | `No connection to [redacted]` | `[redacted]` |
+| `No answer in time`, no values | whole | whole |
+
+The texts without a translation left as before, and a remote client got
+`[redacted]` for every reason from both. No value of the integration was in
+either client's answer from the fix.
 
 ## 10. Lines for `notes/decisions.md` (all *by default (recommendation)*, 2026-12-23, seam hunt)
 

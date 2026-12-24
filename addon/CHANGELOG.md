@@ -5,6 +5,13 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.114.2
+
+- **The list of integrations no longer gives an assistant the values Home
+  Assistant filled into an error message**, such as a host or an account's
+  name. Where such a value cannot be told apart in the message, the whole
+  message is replaced; the error's key stays.
+
 ## 0.114.1
 
 - **A start no longer deletes audit log files a backup may still be copying.**

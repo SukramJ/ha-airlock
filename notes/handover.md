@@ -3,19 +3,23 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-24: the placeholders' values out of `config_entries_list`
+## 2026-12-24: 0.114.2 released, #433 measured
 
-- **Done:** the low of the section below. A value Core filled into a failure's
-  text is replaced in `reason`; where one cannot be placed in the text, or the
-  text is a key without a key's form, the text goes whole
-  (`internal/catalog/config_entries.go`, `cleanReason`; guard
-  `TestServedConfigEntryReasonLosesItsPlaceholders`, eight bites proved).
-- **Not measured** on the test instance: the crafted integration of *Point 5*
-  against a build with the fix.
-- **Unreleased:** this fix, under `[Unreleased]`.
+- **Done:** `config_entries_list` replaces the values Core fills into a
+  failure's text (#433, `cleanReason` in `internal/catalog/config_entries.go`);
+  measured on the test instance against 0.114.1
+  (`seam-hunt-reads-plan.md`, *Point 5*); then the release, tag `v0.114.2`.
 - **Limit, as before:** Core also logs a failure's text, and a log line has no
   placeholders beside it: `system_log_list` replaces only what the line quotes.
-- **Next:** the points under *Open* of the 0.113.0 section; the owner chooses.
+- **Next:** the owner chooses; the points under *Open* of the 0.113.0 section
+  stand.
+- **How, for the next time:** the failing integration is kept as
+  `.measure/m58` (`m58_fail`, a Core restart loads it; `entries.py` creates
+  the entries, `cmp.py` compares both clients with Core). `back -core` takes it
+  off again with Core's part of B0.
+- **Test instance left:** 0.114.1 and Core with B0's data, rule set
+  `d7dde98…`, no approved client, nothing named m58, no measurement backup.
+  It takes 0.114.2 from the store.
 
 ## 2026-12-24: the measurements left from 0.113.0 done
 
