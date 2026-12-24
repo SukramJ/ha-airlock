@@ -145,15 +145,18 @@ func listConfigEntries(ctx context.Context, core Core, params map[string]string)
 	return out, nil
 }
 
-// reasonMost bounds the text in which placeholders are looked for, a search
-// whose cost grows with the text times the value.
-const reasonMost = 16 << 10
+// reasonMost and valuesMost bound the text in which placeholders are looked
+// for and how many are, a search whose cost grows with both.
+const (
+	reasonMost = 16 << 10
+	valuesMost = 64
+)
 
 // cleanReason returns a failure's text cleaned as a log line, without the
 // values Core filled into it, and how many parts were replaced. An
 // exception raised with a translation domain and key and no message has the
-// translated message as its text, the values filled in, or the key where
-// there is no translation (homeassistant/exceptions.py:50-52,84-86,
+// translated message as its text, the values filled in unless one is
+// missing, or the key where there is no translation (homeassistant/exceptions.py:50-52,84-86,
 // helpers/translation.py:477-502 @357c709e39a).
 //
 // The line is cleaned first: a value taken out before could break the form
@@ -176,7 +179,7 @@ func cleanReason(reason string, key *string, placeholders json.RawMessage) (clea
 	if len(values) == 0 || reason == "" {
 		return clean, redactions
 	}
-	if len(reason) > reasonMost {
+	if len(reason) > reasonMost || len(values) > valuesMost {
 		return redact.Mark, 1
 	}
 	// The marks are left aside: a value can be a part of the mark.

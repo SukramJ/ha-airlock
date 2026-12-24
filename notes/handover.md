@@ -9,7 +9,7 @@ appended to; the history is in git.
   text is replaced in `reason`; where one cannot be placed in the text, or the
   text is a key without a key's form, the text goes whole
   (`internal/catalog/config_entries.go`, `cleanReason`; guard
-  `TestServedConfigEntryReasonLosesItsPlaceholders`, seven bites proved).
+  `TestServedConfigEntryReasonLosesItsPlaceholders`, eight bites proved).
 - **Not measured** on the test instance: the crafted integration of *Point 5*
   against a build with the fix.
 - **Unreleased:** this fix, under `[Unreleased]`.

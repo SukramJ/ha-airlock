@@ -63,6 +63,10 @@ func TestServedConfigEntriesLeaveRebuilt(t *testing.T) {
 func TestServedConfigEntryReasonLosesItsPlaceholders(t *testing.T) {
 	t.Parallel()
 	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	var manyPlaceholders strings.Builder
+	for i := range 100 {
+		fmt.Fprintf(&manyPlaceholders, `,"p%d":"connection"`, i)
+	}
 	cases := []struct{ name, reason, key, placeholders, want string }{
 		{"value", "No connection to canary-host in time", "no_connection", `{"host":"canary-host"}`, "No connection to [redacted] in time"},
 		{"every_occurrence", "Host canary-host: no route to canary-host today", "no_connection", `{"host":"canary-host"}`, "Host [redacted]: no route to [redacted] today"},
@@ -82,6 +86,7 @@ func TestServedConfigEntryReasonLosesItsPlaceholders(t *testing.T) {
 		{"in_a_position", "No data at 52.37, 4.89 after 3 attempts", "no_data", `{"attempts":3}`, "[redacted]"},
 		{"in_the_mark", "Lamp red, key 'abc-secret' lost", "lamp", `{"color":"red"}`, "Lamp [redacted], key [redacted] lost"},
 		{"very_long", "No connection to canary-host " + strings.Repeat("b", 20000), "no_connection", `{"host":"canary-host"}`, "[redacted]"},
+		{"very_many", "No connection to canary-host", "no_connection", `{"host":"canary-host"` + manyPlaceholders.String() + `}`, "[redacted]"},
 		{"text_as_key", "Canary Key 57", "Canary Key 57", `null`, "[redacted]"},
 		{"empty_value", "No connection in time", "no_connection", `{"host":""}`, "No connection in time"},
 		{"key_as_text", "no_connection", "no_connection", `null`, "no_connection"},
