@@ -6,13 +6,15 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.115.0] - 2026-12-24
+
 ### Added
 
 - **The App's log shows the requests that reach the public port**: method,
   path and status, so that a client that cannot connect can be told apart from
   one that is refused. Successful MCP requests and the waiting page leave no
-  line; each path and status is limited to ten lines a minute; nothing the other side wrote
-  is copied into the log.
+  line; each path and status is limited to ten lines a minute; nothing the
+  other side wrote is copied into the log.
 
 ## [0.114.2] - 2026-12-24
 

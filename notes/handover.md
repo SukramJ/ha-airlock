@@ -3,23 +3,31 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-24: the open points of the 0.113.0 section settled
+## 2026-12-24: 0.115.0, the open points of the 0.113.0 section settled
 
 - **Done:** the public listener logs its requests
-  (`cmd/ha-airlock/publiclog.go`), unreleased; the hook's profile measured
+  (`cmd/ha-airlock/publiclog.go`, #435); the hook's profile measured
   (ADR 0047), refused connections compared with Core's starts (ADR 0048), the
   YAML default of older Cores read (ADR 0017), an update with the App stopped
   kept as a limit (ADR 0042).
+- **Measured** on the test instance, 09fee1d by ADR 0043 against 0.114.2,
+  the same requests to port 8443: 0.114.2 logs none. The build logs `/mcp`
+  without a token (401), under another host (421), the metadata (200), the
+  token endpoint (400) and an unknown path as `other`; markers in path, query,
+  bearer, host, method and agent are not in the log. Of 22 refusals with 401
+  within a minute 10 are logged, a 421 after them too, and the next minute
+  says `count=12`. An approval leaves `/oauth/authorize` 303, the waiting page
+  302 and `/oauth/token` 200; a tool call that succeeds leaves no line, nor
+  does HTTPS spoken to the port.
 - **Open:** the owner's remote connector alone: public DNS that leads to a
   public address, and the proxy. Then the App's log says what arrives
-  (`docs/connecting-a-client.md`, *When a client cannot connect*). It needs
-  a release first.
-- **Next:** measure the request line on the test instance, then the release
-  (0.115.0).
+  (`docs/connecting-a-client.md`, *When a client cannot connect*).
+- **Next:** the owner chooses.
 - **How, for the next time:** a login shell of the SSH App prints a banner and
   waits; use `.measure/sup` for the Supervisor's API. The journal is read
   with `nsenter -t 1 -m` from a privileged container with `--pid=host`.
-- **Test instance left:** 0.114.1 as before; the backup `m59` deleted.
+- **Test instance left:** 0.114.2 with B0's data, rule set `d7dde98…`, no
+  approved client, no measurement backup. It takes 0.115.0 from the store.
 
 ## 2026-12-24: 0.114.2 released, #433 measured
 
