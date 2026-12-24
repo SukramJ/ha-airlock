@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"net"
 	"os"
@@ -16,6 +17,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/snapshot"
@@ -276,6 +278,51 @@ func TestAStopRemovesTheSnapshot(t *testing.T) {
 	r.stop()
 	if _, err := os.Stat(filepath.Join(r.dataDir, snapshot.Dir)); !errors.Is(err, os.ErrNotExist) {
 		t.Fatalf("the snapshot after a stop: %v", err)
+	}
+}
+
+// A listener that fails ends the server by itself, possibly while a backup
+// copies the data directory: the snapshot stays for it. The control is the
+// same server asked to stop, which removes it.
+func TestAServerWhoseListenerFailsLeavesTheSnapshot(t *testing.T) {
+	t.Parallel()
+	for _, fails := range []bool{false, true} {
+		t.Run(fmt.Sprintf("fails=%t", fails), func(t *testing.T) {
+			t.Parallel()
+			fail := make(chan struct{})
+			r := launch(t, launchSpec{change: func(env *environment) {
+				env.listen = func(ctx context.Context, network, addr string) (net.Listener, error) {
+					ln, err := (&net.ListenConfig{}).Listen(ctx, network, addr)
+					if err != nil {
+						return nil, err
+					}
+					return failingListener{ln, fail}, nil
+				}
+			}})
+			if code, out := backupHook(t, r.dataDir, "snapshot"); code != exitOK {
+				t.Fatalf("backup_pre: exit %d; log:\n%s", code, out)
+			}
+			dir := filepath.Join(r.dataDir, snapshot.Dir)
+			if !fails {
+				r.stop()
+				if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
+					t.Fatalf("the snapshot after a stop that was asked for: %v", err)
+				}
+				return
+			}
+			close(fail)
+			select {
+			case <-r.exited:
+			case <-time.After(15 * time.Second):
+				t.Fatalf("the server did not end after its listener failed; log:\n%s", r.log.String())
+			}
+			if r.code != exitFailed || !strings.Contains(r.log.String(), "accept failed on purpose") {
+				t.Fatalf("exit %d; log:\n%s", r.code, r.log.String())
+			}
+			if _, err := os.Stat(dir); err != nil {
+				t.Fatalf("a server that failed removed the snapshot of a backup under way: %v", err)
+			}
+		})
 	}
 }
 

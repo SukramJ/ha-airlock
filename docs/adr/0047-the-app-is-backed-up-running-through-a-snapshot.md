@@ -107,11 +107,13 @@ written at every start (`apps/app.py:1653`).
    `data_restored` record naming the boundary and what was set aside,
    then writes the marker, then removes the snapshot. A start cut short
    between the record and the marker records it twice, never not at all.
-6. **A snapshot left is removed at a clean stop** of a started server, one
-   whose listeners were all open, under the lock: a backup of the stopped App runs no hook, and its
-   restore would put back an instant older than the files. A start, and
-   a start that fails, leave a snapshot in place alone: a hook may run
-   while the server starts. Leftover temp files at the top of `/data`
+6. **A snapshot left is removed at a clean stop**, one that was asked for
+   of a server whose listeners were all open, under the lock: a backup of
+   the stopped App runs no hook, and its restore would put back an instant
+   older than the files. A start, a start that fails and a server that a
+   failed listener ends leave a snapshot in place alone: a hook may run
+   while the server starts, and a backup may copy the folder when it
+   fails. Leftover temp files at the top of `/data`
    are swept at every open, under the lock.
 7. **The keys ship in a release commit** (ADR 0039): the hook must be in
    the binary the store installs, so `addon/config.yaml` changes with the
@@ -177,8 +179,11 @@ written at every start (`apps/app.py:1653`).
   folder.
 - `TestAStartWhoseListenerCannotBeOpenedLeavesTheSnapshot`: the hook runs
   during the start, then the first or the second listener fails; the
-  control stops cleanly. Bite: `started` set before the listeners are
+  control stops cleanly. Bite: `stopped` set before the listeners are
   opened, the snapshot is gone.
+- `TestAServerWhoseListenerFailsLeavesTheSnapshot`: the listener fails
+  after the hook ran; the control is asked to stop. Bite: `stopped` set for
+  a failure too, the snapshot is gone.
 - `TestASnapshotCutByAStoreWriteIsTakenAgain` (`internal/snapshot`). Bite:
   without the comparison, the store before the change.
 - `TestARestoreCutShortAfterItsRecordKeepsTheTail` (`internal/snapshot`):
@@ -209,9 +214,11 @@ written at every start (`apps/app.py:1653`).
   fails leaves the snapshot, but no container for the post hook. Where that
   hook fails, the App is not in the backup's list
   (`supervisor/backups/backup.py:707-711`).
-- A server whose listener fails after all were open ends by itself and
-  removes the snapshot as a clean stop does, also while a backup copies it:
-  its archive can then lack the snapshot. No test covers this.
+- A server whose listener fails after all were open leaves the snapshot, as
+  one that is killed does. It stands until the next clean stop or the end of
+  a later backup; a backup of the App taken before the next start holds it,
+  and its restore puts back that instant and sets the later records and
+  stores aside.
 
 ## Unverified
 

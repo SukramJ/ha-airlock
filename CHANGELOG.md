@@ -8,10 +8,10 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Fixed
 
-- **A server that cannot open its port no longer removes a backup's
-  snapshot** (ADR 0047). A backup that began while the server started could
-  then be archived without it. Only a server whose ports were all open
-  removes a snapshot left behind, when it stops.
+- **A server that fails no longer removes a backup's snapshot** (ADR 0047),
+  whether it cannot open a port at its start or loses one later. A backup
+  under way could then be archived without it. Only a server that was running
+  and is asked to stop removes a snapshot left behind.
 
 ## [0.114.1] - 2026-12-24
 
