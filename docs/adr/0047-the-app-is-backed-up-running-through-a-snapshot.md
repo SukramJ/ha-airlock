@@ -110,8 +110,8 @@ written at every start (`apps/app.py:1653`).
 6. **A snapshot left is removed when a built server ends**, by a stop or by
    a listener that fails or cannot be opened, under the lock: a backup of
    the stopped App runs no hook, and its restore would put back an instant
-   older than the files. A backup under way when a listener fails loses the
-   App either way (*Measured*, second run, 2). A start, and a start that
+   older than the files. A backup that still copies when the container
+   is gone loses the App either way (*Measured*, second run, 2). A start, and a start that
    fails before the server is built, leave a snapshot in place alone: a hook
    may run while the server starts. Leftover temp files at the top of `/data`
    are swept at every open, under the lock.
@@ -208,13 +208,13 @@ written at every start (`apps/app.py:1653`).
   of the App's lock before the start-up is awaited
   (`supervisor/apps/app.py:1677`, `:1687-1688`,
   `supervisor/jobs/decorator.py:386-391` @7d0abca44f) and asks only whether
-  the container runs (`supervisor/apps/app.py:1788`). A server that then
-  ends, or fails at any later time during the copy, is missing from the
+  the container runs (`supervisor/apps/app.py:1788`). An App whose
+  container ends during the copy, then or later, is missing from the
   backup's list, though the backup itself completes: its post hook finds no
   container (`supervisor/backups/backup.py:707-711`; *Measured*, second run,
   2).
 - After a kill, or a start that fails before the server is built, the
-  snapshot stands until the next stop or the end of a later backup. A backup
+  snapshot stands until a built server ends or a later backup does. A backup
   of the App taken while it is down holds it, and its restore puts back that
   instant and sets the later records and stores aside.
 

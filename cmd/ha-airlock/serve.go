@@ -269,9 +269,9 @@ type app struct {
 	dataDir string
 	// started is set once the server is built. From then on every end but a
 	// kill removes the snapshot, a listener that fails included: a backup
-	// under way then loses the App whatever is left, as its post hook finds
-	// no container, and the next backup of the stopped App would hold an
-	// instant older than its files. A start that fails before leaves it, as
+	// that still copies when the container is gone loses the App whatever is
+	// left, as its post hook finds none, and the next backup of the stopped
+	// App would hold an instant older than its files. A start that fails before leaves it, as
 	// a start does (ADR 0047, decision 6).
 	started bool
 	ingress http.Handler
