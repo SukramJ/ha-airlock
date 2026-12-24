@@ -58,15 +58,14 @@ func TestServedConfigEntriesLeaveRebuilt(t *testing.T) {
 // text does not hold as Core states it, a number a format rounds, cannot be
 // placed, so the text goes whole; so does one that is the reason's key where
 // that key is itself text. The controls: the message's own words stay around
-// a replaced value (what stands between two goes with them, as in every log
-// line), and a text without placeholders, or with a key of a
+// a replaced value, and a text without placeholders, or with a key of a
 // key's form for its text, stays whole.
 func TestServedConfigEntryReasonLosesItsPlaceholders(t *testing.T) {
 	t.Parallel()
 	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
 	cases := []struct{ name, reason, key, placeholders, want string }{
 		{"value", "No connection to canary-host in time", "no_connection", `{"host":"canary-host"}`, "No connection to [redacted] in time"},
-		{"every_occurrence", "Host canary-host: no route to canary-host today", "no_connection", `{"host":"canary-host"}`, "Host [redacted] today"},
+		{"every_occurrence", "Host canary-host: no route to canary-host today", "no_connection", `{"host":"canary-host"}`, "Host [redacted]: no route to [redacted] today"},
 		{"value_in_value", "No connection to canary-host-attic in time", "no_connection", `{"name":"canary-host","host":"canary-host-attic"}`, "No connection to [redacted] in time"},
 		{"overlapping", "No connection to abcde in time", "no_connection", `{"a":"abc","b":"cde"}`, "No connection to [redacted] in time"},
 		{"several_lines", "Failed: canary-one\ncanary-two at last", "no_connection", `{"error":"canary-one\ncanary-two"}`, "Failed: [redacted] at last"},
@@ -75,6 +74,14 @@ func TestServedConfigEntryReasonLosesItsPlaceholders(t *testing.T) {
 		{"one_unplaced", "No connection to canary-host with 12.35", "no_connection", `{"host":"canary-host","used":12.3456}`, "[redacted]"},
 		{"a_list", "No connection to ['canary-host']", "no_connection", `{"hosts":["canary-host"]}`, "[redacted]"},
 		{"not_an_object", "No connection to canary-host", "no_connection", `["canary-host"]`, "[redacted]"},
+		{"beside_a_quote", "Device Bob's key 'abc-secret' rejected", "rejected", `{"name":"Bob"}`, "Device [redacted]'s key [redacted] rejected"},
+		{"in_a_credential", "Login failed password=hunter2hunter2 for bob", "login", `{"field":"password"}`, "[redacted]"},
+		{"before_a_mapping", "Error from nas: {'a': [1, 2], 'pin': 1234}", "error", `{"host":"nas"}`, "Error from [redacted]: [redacted]"},
+		{"start_of_a_url", "Cannot reach http://nas.local:8080/api/KEYKEYKEY/status", "unreachable", `{"url":"http://nas.local:8080"}`, "Cannot reach [redacted]/[redacted]"},
+		{"cut_with_a_url", "Cannot reach http://nas.local:8080/api/KEYKEYKEY", "unreachable", `{"url":"http://nas.local:8080/api/KEYKEYKEY"}`, "[redacted]"},
+		{"in_a_position", "No data at 52.37, 4.89 after 3 attempts", "no_data", `{"attempts":3}`, "[redacted]"},
+		{"in_the_mark", "Lamp red, key 'abc-secret' lost", "lamp", `{"color":"red"}`, "Lamp [redacted], key [redacted] lost"},
+		{"very_long", "No connection to canary-host " + strings.Repeat("b", 20000), "no_connection", `{"host":"canary-host"}`, "[redacted]"},
 		{"text_as_key", "Canary Key 57", "Canary Key 57", `null`, "[redacted]"},
 		{"empty_value", "No connection in time", "no_connection", `{"host":""}`, "No connection in time"},
 		{"key_as_text", "no_connection", "no_connection", `null`, "no_connection"},

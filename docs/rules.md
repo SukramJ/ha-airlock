@@ -411,7 +411,7 @@ under [What no rule opens](#what-no-rule-opens).
   and the key of the failure's reason. For every client a title that is a
   position is replaced, and a reason's text loses what it quotes and the
   values the integration filled into it; where such a value cannot be
-  found in the text as Home Assistant lists it, the text is replaced whole.
+  told apart in the text, the text is replaced whole.
 - An entity that tells where someone is, for a client of the remote
   profile, whatever a rule says (ADR 0023): a device tracker, a person, a
   zone (its state counts the persons in it, its attributes name them),

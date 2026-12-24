@@ -349,7 +349,7 @@ A throwaway custom integration whose entries fail with a crafted text, a
   left as the text `Canary Key 57`. "Never: the placeholders" of decision 5
   holds for their own key only. The remote profile is not concerned. The
   served test does not see it: its placeholder's value is not in its reason.
-  Fixed since: `withoutPlaceholders` in `internal/catalog/config_entries.go`,
+  Fixed since: `cleanReason` in `internal/catalog/config_entries.go`,
   guard `TestServedConfigEntryReasonLosesItsPlaceholders`.
 - **As stated:** what a text says without quotes stays, here the path in
   `Can not access file /config/www/m57-canary.txt`.
