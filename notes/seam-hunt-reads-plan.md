@@ -327,6 +327,31 @@ Each on an unreleased build by `tools/measure` (ADR 0043), with its control:
    read-only, on the owner's instance.
 8. Core restart with a held-back connection: the fresh reading within and after ten seconds of the refusal.
 
+### Point 5, measured 2026-12-24 (0.114.1, Core 2026.12.3)
+
+A throwaway custom integration whose entries fail with a crafted text, a
+`filesize` entry whose file was removed, and a `buienradar` entry:
+
+- **As decided:** `retry`, `error` and `auth` failures with the text `Cannot
+  connect to 'canary-quoted-57' for token=canary-token-57 at 47.1234, 8.5678`
+  left as `Cannot connect to [redacted] for [redacted] at [redacted]` for a
+  local client. `buienradar`'s title and `Home 47.1234, 8.5678` left as
+  `[redacted]`. A remote client got `[redacted]` for every title and reason
+  text, the state, and the key where it has a key's form. Control: Core's own
+  answer to the administrator holds every canary.
+- **Found, low: a placeholder's value leaves inside the text.** An exception
+  raised with a translation key and domain and no message of its own has the
+  translated message as its text,
+  with the values filled in (`homeassistant/exceptions.py:50-52`,
+  `helpers/translation.py:497-502` @357c709e39a). Core listed `No connection to
+  canary-placeholder-57`, and the local client was given it whole;
+  the key without a translation, replaced as a key (`[redacted]`),
+  left as the text `Canary Key 57`. "Never: the placeholders" of decision 5
+  holds for their own key only. The remote profile is not concerned. The
+  served test does not see it: its placeholder's value is not in its reason.
+- **As stated:** what a text says without quotes stays, here the path in
+  `Can not access file /config/www/m57-canary.txt`.
+
 ## 10. Lines for `notes/decisions.md` (all *by default (recommendation)*, 2026-12-23, seam hunt)
 
 - `Target.Password` means "a text not known to be in text mode"; null capabilities and no state are secret (ADR 0049, 1).

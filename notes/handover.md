@@ -3,6 +3,28 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-24: the measurements left from 0.113.0 done
+
+- **Done** on the test instance, 0.114.1, no code changed: a switch renamed
+  behind a wrap (ADR 0050), the ten seconds at a real Core start (ADR 0048),
+  a restore with Core's part (ADR 0051), `config_entries_list` with failing
+  entries and positions as titles (`seam-hunt-reads-plan.md`, *Point 5*).
+- **Found, low, open:** a placeholder's value of a translated failure reaches
+  a local client inside `reason`, against decision 5 of that plan
+  ("placeholders never"); `internal/catalog/config_entries.go` says they stay
+  out. The remote profile is not concerned.
+- **Next:** recommended: replace the placeholders' values, and a reason that
+  is only a key without a key's form, in `listConfigEntries`, test first
+  (`TestServedConfigEntriesLeaveRebuilt` with the value in its reason). Then
+  the points under *Open* of the 0.113.0 section.
+- **How, for the next time:** `.measure/m57` holds the Core process at the
+  moment its port listens, `.measure/m57r` renames a wrapped switch and calls
+  at once. A template switch is refused as an entity that acts on others: use
+  the demo's switches. More than about 30 calls in a row end the client (ADR
+  0052).
+- **Test instance left:** 0.114.1 and Core with B0's data, rule set
+  `d7dde98…`, no approved client, nothing named m57, no measurement backup.
+
 ## 2026-12-24: the open measurements of ADR 0047 and 0054 done, #429 taken back
 
 - **Done:** measured on the test instance: a kill at each step of a rotation,
@@ -142,10 +164,7 @@ appended to; the history is in git.
   switch behind a lock, a scene with a forged state, a cover classed as a
   garage door by `customize:`. A switching call takes about 60 ms longer
   with 2424 entities (one `get_states` a decision).
-- **Not measured:** `config_entries_list` with a failing entry or a title
-  that is a position (none on the test instance); the dashboards' ten
-  seconds at a real Core start; `back -core`'s dashboard record; a renamed
-  switch behind a wrap.
+- **Not measured then**, measured 2026-12-24: the section on top.
 - **Decided by default** (`notes/decisions.md`, 2026-12-23): approvals end
   at every restore, once at an update from before 0.112.0; a runaway client
   loses its access; the new answer shape of `config_entries_list`; a text's

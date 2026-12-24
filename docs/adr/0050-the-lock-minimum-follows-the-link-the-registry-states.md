@@ -52,7 +52,8 @@ client of the remote profile. Two ways led round it. Core lines
   no registry command carries. Put `ask` or `deny` on the driven switch.
 - An entity of `switch_as_x` that Home Assistant never added names no
   switch. One that is disabled keeps the name it was last added with: a
-  switch renamed since is not guarded by it until it is enabled again.
+  switch renamed since is not guarded by it until it is enabled again and
+  Core has added it, about 30 seconds later.
 - The states are read once per decision over a registered entity. The time
   this takes on a real instance is not yet measured.
 
@@ -94,4 +95,23 @@ that became 0.113.0 (ADR 0043), against 0.112.3 on the same objects.
   and is refused on 0.113.0. The garage door whose class is set to `null` is
   refused on both. Control: a blind is opened on both.
 
-Not measured: a rename of the switch behind a wrap.
+2026-12-24, 0.114.1, Core 2026.12.3, a rule that allows both profiles to
+switch. The demo switch `switch.decorative_lights` shown as a lock,
+`switch.ac` as a light:
+
+- **A rename of the switch behind the lock**: the guard held in every call
+  measured. The first
+  registry list read after Core answered the rename, 42 to 66 ms after it was
+  sent, names the new id. A client that called `switch_turn_on` on the new id
+  from 2 to 5 ms after the rename, and again until 1.5 to 5 s after it, was
+  refused by the lock minimum each time as a remote client; a local client's
+  call waited for approval after the rename. Control: the switch behind the
+  light was switched by the remote client. Core renews the link in a reload it
+  schedules on the rename (`components/switch_as_x/__init__.py:53-58`
+  @357c709e39a); whether a list read before that reload ends names the old
+  id is unverified.
+- **The wrapper disabled** (the limit above): the switch under its old id was
+  still refused; renamed, it was switched by the remote client, the registry
+  still naming the old id. After the wrapper was enabled again, it named the new id
+  only about 30 s later (Core reloads the entry after that time,
+  `config_entries.py:244`); from then on the switch was refused.
