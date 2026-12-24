@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"regexp"
+	"strings"
 
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -21,8 +22,8 @@ func configEntriesList() Tool {
 		Title: "List integrations",
 		Description: "Returns the configured integrations (config entries) with their state, for example loaded, " +
 			"setup_error or setup_retry, and the key of a failure's reason. Optionally for one integration domain. " +
-			"What a reason's text quotes is replaced, and so is a title that is a position; a client of the remote " +
-			"profile is given neither title nor reason text.",
+			"What a reason's text quotes and the values filled into it are replaced, and so is a title that is a " +
+			"position; a client of the remote profile is given neither title nor reason text.",
 		Tier:  R0,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints: []Endpoint{Command("config_entries/get")},
@@ -60,7 +61,8 @@ func configEntriesList() Tool {
 // (homeassistant/config_entries.py:702-728 @357c709e39a) that are typed,
 // and two of free text. What Core adds later is not returned until it is
 // read. error_reason_translation_placeholders are values an integration
-// puts into its message, of any kind, and stay out.
+// puts into its message, of any kind: they are read to be taken out of the
+// reason, and stay out themselves.
 type configEntry struct {
 	EntryID             string  `json:"entry_id"`
 	Domain              string  `json:"domain"`
@@ -77,6 +79,13 @@ type configEntry struct {
 	NumSubentries       int     `json:"num_subentries"`
 	CreatedAt           float64 `json:"created_at"`
 	ModifiedAt          float64 `json:"modified_at"`
+}
+
+// listedEntry is a config entry as Core lists it: what leaves, and the
+// placeholders, which do not.
+type listedEntry struct {
+	configEntry
+	Placeholders json.RawMessage `json:"error_reason_translation_placeholders"`
 }
 
 // configEntriesLogger is the logger Core falls back to where an entry's
@@ -100,13 +109,21 @@ var position = regexp.MustCompile(`[-+]?\d{1,3}\.\d+°?\s*[,;/ ]\s*[-+]?\d{1,3}\
 // (homeassistant/config_entries.py:779-782 @357c709e39a), which Core also
 // logs, and is cleaned as system_log_list cleans a line.
 func listConfigEntries(ctx context.Context, core Core, params map[string]string) (json.RawMessage, error) {
-	entries := []configEntry{}
-	if err := core.Call(ctx, "config_entries/get", params, &entries); err != nil {
+	var listed []listedEntry
+	if err := core.Call(ctx, "config_entries/get", params, &listed); err != nil {
 		return nil, fmt.Errorf("config_entries/get: %w", err)
 	}
 	count := 0
-	for i := range entries {
-		e := &entries[i]
+	entries := make([]configEntry, 0, len(listed))
+	for i := range listed {
+		e := &listed[i].configEntry
+		// First, on the text as Core gives it: what follows changes it, and
+		// the key it can consist of.
+		if e.Reason != nil {
+			clean, n := withoutPlaceholders(*e.Reason, e.ReasonKey, listed[i].Placeholders)
+			e.Reason = &clean
+			count += n
+		}
 		if position.MatchString(e.Title) {
 			e.Title = redact.Mark
 			count++
@@ -126,9 +143,7 @@ func listConfigEntries(ctx context.Context, core Core, params map[string]string)
 			e.Reason = &clean
 			count += n
 		}
-	}
-	if entries == nil {
-		entries = []configEntry{}
+		entries = append(entries, *e)
 	}
 	out, err := json.Marshal(struct {
 		Entries    []configEntry `json:"entries"`
@@ -138,4 +153,71 @@ func listConfigEntries(ctx context.Context, core Core, params map[string]string)
 		return nil, fmt.Errorf("encode result: %w", err)
 	}
 	return out, nil
+}
+
+// withoutPlaceholders returns a reason with the values Core filled into it
+// replaced, and how many parts were. An exception raised with a translation
+// key and no message has the translated message as its text, the values
+// filled in, or the key where there is no translation
+// (homeassistant/exceptions.py:50-52,84-86, helpers/translation.py:477-502
+// @357c709e39a). A message can format a value (str.format), so one that is
+// not in the text as listed may be there in another form: the text is then
+// replaced whole.
+func withoutPlaceholders(reason string, key *string, placeholders json.RawMessage) (clean string, redactions int) {
+	if key != nil && reason == *key && !fixedName.MatchString(*key) {
+		return redact.Mark, 1
+	}
+	if len(placeholders) == 0 || reason == "" {
+		return reason, 0
+	}
+	var values map[string]json.RawMessage
+	if err := json.Unmarshal(placeholders, &values); err != nil {
+		return redact.Mark, 1
+	}
+	// Marked before anything is replaced: a value can be part of another or
+	// overlap one in the text.
+	covered := make([]bool, len(reason))
+	for _, raw := range values {
+		value := string(raw)
+		if raw[0] == '"' {
+			if err := json.Unmarshal(raw, &value); err != nil {
+				return redact.Mark, 1
+			}
+		}
+		if value == "" {
+			continue
+		}
+		if !cover(covered, reason, value) {
+			return redact.Mark, 1
+		}
+	}
+	var out strings.Builder
+	for i := range len(reason) {
+		switch {
+		case !covered[i]:
+			out.WriteByte(reason[i])
+		case i == 0 || !covered[i-1]:
+			out.WriteString(redact.Mark)
+			redactions++
+		}
+	}
+	return out.String(), redactions
+}
+
+// cover marks every occurrence of value in text, those that overlap
+// included, and says whether there is one. value is not empty.
+func cover(covered []bool, text, value string) bool {
+	done := 0
+	for from := 0; ; {
+		at := strings.Index(text[from:], value)
+		if at < 0 {
+			return done > 0
+		}
+		start := from + at
+		for i := max(start, done); i < start+len(value); i++ {
+			covered[i] = true
+		}
+		done = start + len(value)
+		from = start + 1
+	}
 }

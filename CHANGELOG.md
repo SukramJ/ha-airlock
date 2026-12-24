@@ -6,6 +6,14 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+
+- **`config_entries_list` no longer returns the values filled into a failure's
+  text**, such as a host or an account's name, to a local client. They were
+  left out under their own key but stood in `reason`. Where a value cannot be
+  found in the text, the text is replaced whole; the reason's key stays. A
+  remote client was never given the text.
+
 ## [0.114.1] - 2026-12-24
 
 ### Fixed
