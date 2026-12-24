@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.114.2] - 2026-12-24
+
 ### Fixed
 
 - **`config_entries_list` no longer returns the values filled into a failure's
