@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.114.1] - 2026-12-24
+
 ### Fixed
 
 - **A second server cannot take over an audit log that goes on in a new file

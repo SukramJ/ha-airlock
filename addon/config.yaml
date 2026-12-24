@@ -6,7 +6,7 @@
 # docker/app.py:842-845 @6ebc26e) and builds nothing. It changes only in a
 # release commit, which the tag v<version> on it publishes.
 name: ha-airlock
-version: "0.114.0"
+version: "0.114.1"
 image: ghcr.io/sukramj/ha-airlock-{arch}
 # The oldest Home Assistant the App installs on (supervisor/apps/model.py:965-972
 # at c8f29b7). From 2026.8.0 a text helper states its mode in the entity
