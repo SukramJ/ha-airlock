@@ -175,6 +175,10 @@ written at every start (`apps/app.py:1653`).
   `halted` left out of the snapshot.
 - `TestAStopRemovesTheSnapshot`. Bite: the stop's removal on another
   folder.
+- `TestAStartWhoseListenerCannotBeOpenedLeavesTheSnapshot`: the hook runs
+  during the start, then the first or the second listener fails; the
+  control stops cleanly. Bite: `started` set before the listeners are
+  opened, the snapshot is gone.
 - `TestASnapshotCutByAStoreWriteIsTakenAgain` (`internal/snapshot`). Bite:
   without the comparison, the store before the change.
 - `TestARestoreCutShortAfterItsRecordKeepsTheTail` (`internal/snapshot`):
@@ -195,8 +199,23 @@ written at every start (`apps/app.py:1653`).
   `ENTRYPOINT`, the exclude only `snapshot.Marker`. Bite: an added
   `audit.jsonl` exclude, and a `backup_post` without `--remove`, each red.
 
+## Limits
+
+- A backup can begin while the server still starts: the Supervisor lets go
+  of the App's lock before the start-up is awaited
+  (`supervisor/apps/app.py:1677`, `:1687-1688`,
+  `supervisor/jobs/decorator.py:386-391` @7d0abca44f) and asks only whether
+  the container runs (`supervisor/apps/app.py:1788`). A start that then
+  fails leaves the snapshot, but no container for the post hook. Where that
+  hook fails, the App is not in the backup's list
+  (`supervisor/backups/backup.py:707-711`).
+- A server whose listener fails after all were open ends by itself and
+  removes the snapshot as a clean stop does, also while a backup copies it:
+  its archive can then lack the snapshot. No test covers this.
+
 ## Unverified
 
+- That Docker refuses a hook in a stopped container (*Limits*).
 - That Docker gives an exec the container's user, environment and
   AppArmor profile: moby is not in the tree. The profile already allows
   `/app/ha-airlock mr` and `/data/** rwk` (`addon/apparmor.txt`).
