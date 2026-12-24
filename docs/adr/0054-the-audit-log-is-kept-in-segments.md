@@ -103,12 +103,14 @@ restores.
   as a clean stop does (`cmd/ha-airlock/serve.go`: `started` is set before the
   listeners are opened). A backup can begin while the server still starts:
   the Supervisor lets go of the App's lock before the start-up is awaited
-  (`supervisor/apps/app.py:1677`, `:1686-1687` @7d0abca44f) and asks only
-  whether the container runs (`:1783`). Its archive can then lack the
+  (`supervisor/apps/app.py:1677`, `:1687-1688`,
+  `supervisor/jobs/decorator.py:386-391` @7d0abca44f) and asks only
+  whether the container runs (`supervisor/apps/app.py:1788`). Its archive can then lack the
   snapshot. The App has a network namespace of its own and fixed ports, so
-  such a failure is very unlikely; the backup's post hook then fails too,
-  and the App is not in the backup's list
-  (`supervisor/backups/backup.py:707-711`).
+  such a failure is very unlikely. Where the backup's post hook then fails,
+  the App is not in the backup's list
+  (`supervisor/backups/backup.py:707-711`); that Docker refuses a hook in a
+  stopped container is unverified.
 - While a removal is put off, a shorter one is refused: a start ends the last
   on record only.
 - A later release that makes a record of a newer format standing must raise the
