@@ -3,6 +3,20 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-24: the placeholders' values out of `config_entries_list`
+
+- **Done:** the low of the section below. A value Core filled into a failure's
+  text is replaced in `reason`; where one cannot be placed in the text, or the
+  text is a key without a key's form, the text goes whole
+  (`internal/catalog/config_entries.go`, `cleanReason`; guard
+  `TestServedConfigEntryReasonLosesItsPlaceholders`, eight bites proved).
+- **Not measured** on the test instance: the crafted integration of *Point 5*
+  against a build with the fix.
+- **Unreleased:** this fix, under `[Unreleased]`.
+- **Limit, as before:** Core also logs a failure's text, and a log line has no
+  placeholders beside it: `system_log_list` replaces only what the line quotes.
+- **Next:** the points under *Open* of the 0.113.0 section; the owner chooses.
+
 ## 2026-12-24: the measurements left from 0.113.0 done
 
 - **Done** on the test instance, 0.114.1, no code changed: a switch renamed
