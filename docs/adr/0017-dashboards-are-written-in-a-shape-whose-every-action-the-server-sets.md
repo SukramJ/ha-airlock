@@ -420,7 +420,8 @@ administrator's token; `configuration.yaml` put back afterwards:
 - A Core before 2026.12.0 with the default in YAML mode, as behaviour. Read
   at 2026.8.0, 2026.9.0, 2026.10.0 and 2026.11.0: Core adds it as a YAML
   dashboard `lovelace` (`components/lovelace/__init__.py:207-224` @2026.8.0),
-  listed with `mode: yaml` and no id (`dashboard.py:337-343` @2026.8.0), and
+  without an id (`:214-223`, `dashboard.py:52-53` @2026.8.0), listed with
+  `mode: yaml` (`dashboard.py:337-343` @2026.8.0), and
   `lovelace/config` without `url_path` reads the same file
   (`websocket.py:49-54` @2026.8.0). Decision 8 refuses it by its mode,
   decision 9 never sends the request without `url_path`; a stored item on

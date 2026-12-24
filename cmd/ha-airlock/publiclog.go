@@ -13,8 +13,8 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 )
 
-// publicLogLines is how many requests to one path are logged within
-// publicLogWindow. Anyone who reaches the public port can send requests; the
+// publicLogLines is how many requests to one path with one status are logged
+// within publicLogWindow. Anyone who reaches the public port can send requests; the
 // bound keeps them from filling the App's log.
 const (
 	publicLogLines  = 10
@@ -34,7 +34,7 @@ const notNamed = "other"
 // line: a tool call is in the audit log, and the page asks again on its own.
 func loggedPublic(next http.Handler, now func() time.Time, logger *slog.Logger) http.Handler {
 	paths := oauth.PublicPaths()
-	budget := &lineBudget{now: now, spent: map[string]*lineWindow{}}
+	budget := &lineBudget{now: now, spent: map[answered]*lineWindow{}}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
 		next.ServeHTTP(rec, r)
@@ -57,9 +57,9 @@ func loggedPublic(next http.Handler, now func() time.Time, logger *slog.Logger) 
 			return
 		}
 
-		write, last, dropped := budget.take(path)
+		write, last, dropped := budget.take(answered{path, rec.status})
 		if dropped > 0 {
-			logger.WarnContext(r.Context(), "public requests were not logged", slog.String("path", path), slog.Int("count", dropped))
+			logger.WarnContext(r.Context(), "public requests were not logged", slog.String("path", path), slog.Int("status", rec.status), slog.Int("count", dropped))
 		}
 		if !write {
 			return
@@ -67,41 +67,49 @@ func loggedPublic(next http.Handler, now func() time.Time, logger *slog.Logger) 
 		logger.LogAttrs(r.Context(), level, "public request",
 			slog.String("method", method), slog.String("path", path), slog.Int("status", rec.status))
 		if last {
-			logger.WarnContext(r.Context(), "further public requests to this path are not logged for now",
-				slog.String("path", path), slog.Duration("within", publicLogWindow))
+			logger.WarnContext(r.Context(), "further public requests answered like this are not logged for now",
+				slog.String("path", path), slog.Int("status", rec.status), slog.Duration("within", publicLogWindow))
 		}
 	})
 }
 
-// lineBudget bounds the lines of each path on its own, so that a flood on one
-// does not hide the requests to another. Its keys are the public paths and
-// notNamed, so it does not grow with what peers send.
+// answered is what a budget is kept for: a public path or notNamed, and the
+// status the server chose. Neither grows with what peers send.
+type answered struct {
+	path   string
+	status int
+}
+
+// lineBudget bounds the lines of each path and status on its own, so that
+// requests without a token, which anyone can send, hide neither another path
+// nor another answer on the same one. They do hide further requests that are
+// answered like them; the count of those is all that is left.
 type lineBudget struct {
 	now func() time.Time
 
 	mu    sync.Mutex
-	spent map[string]*lineWindow
+	spent map[answered]*lineWindow
 }
 
-// lineWindow is what one path spent since start.
+// lineWindow is what one kind of answer spent since start.
 type lineWindow struct {
 	start          time.Time
 	lines, dropped int
 }
 
-// take asks for a line for path: whether it may be written, whether it is the
+// take asks for a line for one answer: whether it may be written, whether it is the
 // window's last, and how many the window before, now over, left out.
-func (b *lineBudget) take(path string) (write, last bool, dropped int) {
+func (b *lineBudget) take(a answered) (write, last bool, dropped int) {
 	b.mu.Lock()
 	defer b.mu.Unlock()
 	now := b.now()
-	w := b.spent[path]
+	w := b.spent[a]
 	if w == nil || now.Sub(w.start) >= publicLogWindow {
 		if w != nil {
 			dropped = w.dropped
 		}
 		w = &lineWindow{start: now}
-		b.spent[path] = w
+		b.spent[a] = w
 	}
 	if w.lines == publicLogLines {
 		w.dropped++

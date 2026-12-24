@@ -19,7 +19,7 @@ import (
 // and returns the status.
 func (r *running) publicRequest(t *testing.T, method, path string, change func(*http.Request)) int {
 	t.Helper()
-	req, err := http.NewRequestWithContext(t.Context(), method, publicURL+path, nil)
+	req, err := http.NewRequestWithContext(t.Context(), method, publicURL+path, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -68,7 +68,7 @@ func TestPublicRequestUnderAnotherHostIsLogged(t *testing.T) {
 	t.Parallel()
 	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
 	// Not through the proxy's transport, which sets the public host.
-	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+r.public+oauth.PathMCP, nil)
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+r.public+oauth.PathMCP, http.NoBody)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -120,17 +120,25 @@ func TestPublicLogOfOnePathIsBounded(t *testing.T) {
 	if got := strings.Count(r.log.String(), line); got != publicLogLines {
 		t.Fatalf("50 refusals left %d lines, want %d", got, publicLogLines)
 	}
-	if got := strings.Count(r.log.String(), `msg="further public requests to this path are not logged for now" path=/mcp`); got != 1 {
+	if got := strings.Count(r.log.String(), `msg="further public requests answered like this are not logged for now" path=/mcp status=401`); got != 1 {
 		t.Fatalf("the end of the lines was said %d times, want once:\n%s", got, r.log.String())
 	}
 	r.publicRequest(t, http.MethodPost, oauth.PathToken, nil)
 	if log := r.log.String(); !strings.Contains(log, `path=/oauth/token status=400`) {
 		t.Fatalf("a flood on /mcp hid the token endpoint:\n%s", log)
 	}
+	other, err := http.NewRequestWithContext(t.Context(), http.MethodPost, "http://"+r.public+oauth.PathMCP, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fetchPage(t, http.DefaultClient, other)
+	if log := r.log.String(); !strings.Contains(log, `path=/mcp status=421`) {
+		t.Fatalf("a flood of 401 hid another answer on the same path:\n%s", log)
+	}
 	ahead.Store(int64(publicLogWindow))
 	r.publicRequest(t, http.MethodPost, oauth.PathMCP, nil)
 	log := r.log.String()
-	if !strings.Contains(log, `msg="public requests were not logged" path=/mcp count=40`) {
+	if !strings.Contains(log, `msg="public requests were not logged" path=/mcp status=401 count=40`) {
 		t.Errorf("the next window does not say how many were left out:\n%s", log)
 	}
 	if got := strings.Count(log, line); got != publicLogLines+1 {
@@ -138,18 +146,25 @@ func TestPublicLogOfOnePathIsBounded(t *testing.T) {
 	}
 }
 
-func TestSuccessfulMCPRequestLeavesNoPublicLine(t *testing.T) {
+func TestSuccessfulMCPRequestAndWaitingPageLeaveNoPublicLine(t *testing.T) {
 	t.Parallel()
-	now := time.Now
 	for _, tc := range []struct {
+		path   string
 		status int
-		logged bool
-	}{{http.StatusOK, false}, {http.StatusAccepted, false}, {http.StatusForbidden, true}} {
+		line   string // empty: none
+	}{
+		{oauth.PathMCP, http.StatusOK, ""},
+		{oauth.PathMCP, http.StatusAccepted, ""},
+		{oauth.PathWait, http.StatusOK, ""},
+		{oauth.PathWait, http.StatusFound, `level=INFO msg="public request" method=POST path=/oauth/authorize/wait status=302`},
+		{oauth.PathMCP, http.StatusForbidden, `level=WARN msg="public request" method=POST path=/mcp status=403`},
+		{oauth.PathMCP, http.StatusInternalServerError, `level=ERROR msg="public request" method=POST path=/mcp status=500`},
+	} {
 		log := &safeBuffer{}
-		h := loggedPublic(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.status) }), now, slog.New(slog.NewTextHandler(log, nil)))
-		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodPost, oauth.PathMCP, nil))
-		if got := strings.Contains(log.String(), "public request"); got != tc.logged {
-			t.Errorf("status %d: logged %v, want %v", tc.status, got, tc.logged)
+		h := loggedPublic(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) { w.WriteHeader(tc.status) }), time.Now, slog.New(slog.NewTextHandler(log, nil)))
+		h.ServeHTTP(httptest.NewRecorder(), httptest.NewRequestWithContext(t.Context(), http.MethodPost, tc.path, nil))
+		if got := log.String(); (tc.line == "" && got != "") || !strings.Contains(got, tc.line) {
+			t.Errorf("%s status %d: log %q, want %q", tc.path, tc.status, got, tc.line)
 		}
 	}
 }

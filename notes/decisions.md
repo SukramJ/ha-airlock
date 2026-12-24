@@ -8,7 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
-| 2026-12-24 | public listener | A request line on the public port: method and path from closed sets, the status, no peer and no host; ten lines a minute for each path; a successful `/mcp` or waiting page leaves none | line: owner chose; its form: by default (recommendation) | `cmd/ha-airlock/publiclog.go` |
+| 2026-12-24 | public listener | A request line on the public port: method and path from closed sets, the status, no peer and no host; ten lines a minute for each path and status (Fable's read: one budget a path let tokenless requests hide every other answer); a successful `/mcp` or waiting page leaves none. Accepted: behind the wrapper an oversized body no longer closes the connection at once, net/http drains at most 256 KiB | line: owner chose; its form: by default (recommendation) | `cmd/ha-airlock/publiclog.go` |
 | 2026-12-24 | ADR 0042 | An update with the App stopped stays cut like a restore, a limit and no open point | owner chose | ADR 0042, *Measured* |
 | 2026-12-24 | ADR 0048 | A refused connection stays the sign of a Core start: 131 of 131 fell on one | owner chose the comparison | ADR 0048, *Measured* |
 | 2026-12-24 | ADR 0047, 0017 | The hook's profile is measured on the host; the YAML default before 2026.12 is settled by reading four releases, not by a downgrade | owner chose | the ADRs |
