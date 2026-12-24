@@ -107,8 +107,8 @@ written at every start (`apps/app.py:1653`).
    `data_restored` record naming the boundary and what was set aside,
    then writes the marker, then removes the snapshot. A start cut short
    between the record and the marker records it twice, never not at all.
-6. **A snapshot left is removed at a clean stop** of a started server,
-   under the lock: a backup of the stopped App runs no hook, and its
+6. **A snapshot left is removed at a clean stop** of a started server, one
+   whose listeners were all open, under the lock: a backup of the stopped App runs no hook, and its
    restore would put back an instant older than the files. A start, and
    a start that fails, leave a snapshot in place alone: a hook may run
    while the server starts. Leftover temp files at the top of `/data`
