@@ -34,6 +34,32 @@ stays closed and the App's log says why.
 
 The address a client connects to is `public_url` followed by `/mcp`.
 
+## When a client cannot connect
+
+The App's log has a line `public request` with the method, the path and the
+status of a request that reached port `8443`:
+
+- **No line at all**: most likely the request did not reach ha-airlock. Look
+  at the DNS name, the proxy and the published port. A client that runs on
+  the internet needs a name that leads to a public address. A proxy that
+  speaks HTTPS to the port, which is plain HTTP, leaves no line either, nor
+  does a request while the App stops.
+- **`status=421`**: the proxy did not pass the `Host` header on, or
+  `public_url` names another host.
+- **`path=/mcp status=401`**: a request without a valid access token. The
+  first request of a new client is answered like this; requests to
+  `/.well-known/…` and `/oauth/authorize` should follow.
+- **`path=other`**: a path ha-airlock does not serve. The log does not repeat
+  what was asked for, and names no address and no host.
+
+Requests to `/mcp` and to the waiting page that succeed leave no line; tool
+calls are in the [audit log](audit-log.md). Each path is limited to ten lines
+a minute for each status. A line then says that further requests answered like
+this are not logged, and the next one answered like this after that minute adds
+how many there were. Anyone can send requests to a public port: while someone
+floods it, a refusal of your own client with the same status may be only in
+that count.
+
 ## Approving a client
 
 1. Add the MCP address to your client. It opens a browser window.

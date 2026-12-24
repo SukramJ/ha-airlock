@@ -173,7 +173,8 @@ started, the list is true whole.
 ## Unverified
 
 - That a refused connection always means the Core process was replaced
-  (decision 3): read for the start, not for every other cause.
+  (decision 3): read for the start, not for every other cause. None other
+  was seen in 20 days on the test instance (*Measured*).
 - The stand-in cannot refuse a connection: the fresh reading is guarded
   in `internal/watch`, not through the composition root.
 
@@ -217,3 +218,13 @@ listened, so that connections were taken and not answered.
   `dashboard_list` named it `yaml` and `dashboard_get` refused it.
 - **Held for 5 seconds**, the control: the path left the record,
   `after_core_start: true`, and `dashboard_get` found no such dashboard.
+
+2026-12-24, the test instance's journal from 2026-12-04 on: whether a
+connection is refused while Core runs. The App logged 131 refused
+connections. 115 came at most 35 seconds before a start of the Core
+container's services, the other 16 at most 7 seconds after one: Core
+stopping or starting each time, and no refusal while it ran. *Control:* of
+252,433 instants spread evenly over the period, 0.11 % lie within 35 seconds
+before a start. *Limits:* one instance on one network; later versions log the
+same failure once until the connection is back, so a repeated refusal is not
+counted there.

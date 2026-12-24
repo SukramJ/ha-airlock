@@ -301,4 +301,6 @@ entry, the restore this ADR is for.
 Not measured: an update that takes longer than these (about 16 seconds
 refused), a Core whose integrations rewrite entries before its WebSocket
 answers, and an update with the App stopped, which is cut like a restore
-whatever the wait.
+whatever the wait. That is kept as a limit: ha-airlock did not hear the
+change and cannot tell it from a restore; the price is older history a client
+no longer reads, and Home Assistant loses nothing.
