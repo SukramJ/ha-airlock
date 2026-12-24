@@ -28,14 +28,24 @@ type MetadataFetcher interface {
 // Paths of the public endpoints, below the public URL.
 const (
 	PathAuthorize        = "/oauth/authorize"
-	pathWait             = "/oauth/authorize/wait"
 	PathToken            = "/oauth/token" //nolint:gosec // a URL path, not a credential
 	PathServerMetadata   = "/.well-known/oauth-authorization-server"
 	PathResourceMetadata = "/.well-known/oauth-protected-resource"
 	// PathMCP is where the MCP server is served; with the public URL it is
 	// the resource tokens are issued for.
 	PathMCP = "/mcp"
+	// PathWait is where a browser waits for the administrator's decision.
+	PathWait = "/oauth/authorize/wait"
 )
+
+// PublicPaths returns every path the public listener serves: those Register
+// adds, and the MCP endpoint.
+func PublicPaths() []string {
+	return []string{
+		PathAuthorize, PathWait, PathToken, PathServerMetadata,
+		PathResourceMetadata, PathResourceMetadata + PathMCP, PathMCP,
+	}
+}
 
 // Server is the authorization server's HTTP side.
 type Server struct {
@@ -73,7 +83,7 @@ func (s *Server) Register(mux *http.ServeMux) {
 	mux.Handle(PathResourceMetadata+PathMCP, resource)
 	mux.Handle(PathResourceMetadata, resource)
 	mux.HandleFunc("GET "+PathAuthorize, s.authorize)
-	mux.HandleFunc("GET "+pathWait, s.wait)
+	mux.HandleFunc("GET "+PathWait, s.wait)
 	mux.HandleFunc("POST "+PathToken, s.token)
 }
 
@@ -154,7 +164,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	}
 	// The browser is sent to its own waiting address, so that reloading
 	// does not park the request a second time.
-	http.Redirect(w, r, s.issuer+pathWait+"?request="+url.QueryEscape(pending.ID), http.StatusSeeOther)
+	http.Redirect(w, r, s.issuer+PathWait+"?request="+url.QueryEscape(pending.ID), http.StatusSeeOther)
 }
 
 // wait is where the browser stays until the administrator has decided.

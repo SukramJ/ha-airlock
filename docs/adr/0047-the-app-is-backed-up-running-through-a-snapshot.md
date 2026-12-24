@@ -272,7 +272,7 @@ reload, on 2026-12-21. Times UTC; the App logs local time (UTC+1).
 6. **The hook's confinement:** not performable through the Supervisor's
    API; it needs the host's `docker exec` and the hook's
    `/proc/<pid>/attr/current`. That the hook ran is shown by the
-   snapshot; under which profile, unverified.
+   snapshot; under which profile, measured on 2026-12-24 (third run).
 
 Not measured: a line cut by the copy itself; in step 1 the log did not
 grow during the copy, so the tear of step 2 was written by hand.
@@ -296,3 +296,12 @@ new container's network before it did.
    listed. So the snapshot left helped no backup, and the build's next
    backup, of the App stopped, was listed with the old snapshot in the
    folder it copied. For this the change that left it was dropped.
+
+Third run, 2026-12-24, Supervisor 2026.12.4, 0.114.1: the hook's
+confinement. A process on the host, in its process namespace, read
+`/proc/<pid>/attr/current` of every ha-airlock process during a partial
+backup of the App. Both hooks, `ha-airlock backup snapshot` and
+`ha-airlock backup snapshot --remove`, ran under
+`816cd011_ha_airlock (enforce)`, the profile of the server beside them.
+*Control:* the reading process itself, started without a profile, read
+`unconfined`.

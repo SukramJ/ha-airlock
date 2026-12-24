@@ -607,7 +607,7 @@ func (a *app) publicHandler(ctx context.Context, env environment, store *oauth.S
 	publicMux := http.NewServeMux()
 	authz.Register(publicMux)
 	publicMux.Handle(oauth.PathMCP, mcpserver.Handler(mcpServer, authz.Verifier(), authz.ResourceMetadataURL(), host))
-	return onlyHost(host, publicMux), nil
+	return loggedPublic(onlyHost(host, publicMux), env.now, a.logger), nil
 }
 
 // pageLog is the audit log as the page has it: removing its oldest segments

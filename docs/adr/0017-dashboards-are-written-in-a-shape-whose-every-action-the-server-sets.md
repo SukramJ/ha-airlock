@@ -417,8 +417,15 @@ administrator's token; `configuration.yaml` put back afterwards:
   `HassServiceTarget`: neither is reachable, no template and no target is
   accepted.
 - The resource import of decision 7 as behaviour (read, not run).
-- How a Core before 2026.12.0 lists the default in YAML mode; from
-  2026.12.0 on the legacy key is dropped (*Measured*).
+- A Core before 2026.12.0 with the default in YAML mode, as behaviour. Read
+  at 2026.8.0, 2026.9.0, 2026.10.0 and 2026.11.0: Core adds it as a YAML
+  dashboard `lovelace` (`components/lovelace/__init__.py:207-224` @2026.8.0),
+  listed with `mode: yaml` and no id (`dashboard.py:337-343` @2026.8.0), and
+  `lovelace/config` without `url_path` reads the same file
+  (`websocket.py:49-54` @2026.8.0). Decision 8 refuses it by its mode,
+  decision 9 never sends the request without `url_path`; a stored item on
+  the same url_path is the case of ADR 0048, with its limit. From 2026.12.0
+  on the legacy key is dropped (*Measured*).
 - A YAML dashboard at the url_path `lovelace` (read, not measured).
 - The card entries on a later frontend: measured on the instance's
   only (above). That Core registers `toggle` for `light` and `switch`

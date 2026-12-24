@@ -8,6 +8,10 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-24 | public listener | A request line on the public port: method and path from closed sets, the status, no peer and no host; ten lines a minute for each path; a successful `/mcp` or waiting page leaves none | line: owner chose; its form: by default (recommendation) | `cmd/ha-airlock/publiclog.go` |
+| 2026-12-24 | ADR 0042 | An update with the App stopped stays cut like a restore, a limit and no open point | owner chose | ADR 0042, *Measured* |
+| 2026-12-24 | ADR 0048 | A refused connection stays the sign of a Core start: 131 of 131 fell on one | owner chose the comparison | ADR 0048, *Measured* |
+| 2026-12-24 | ADR 0047, 0017 | The hook's profile is measured on the host; the YAML default before 2026.12 is settled by reading four releases, not by a downgrade | owner chose | the ADRs |
 | 2026-12-24 | config_entries_list | A placeholder's value is replaced in the reason where the text holds it as listed, and the text goes whole where one is not found; not the whole text at every placeholder (the message's own words say what failed), not only what is found (a formatted value would stay) | by default (recommendation) | [seam-hunt-reads-plan](./seam-hunt-reads-plan.md), *Point 5* |
 | 2026-12-24 | ADR 0047 | A server ended by a listener removes the snapshot, as in 0.114.1; #429 is taken back and the fix of #430 dropped, because the measurement shows a backup under way loses the App either way. No release: nothing changes against 0.114.1 | owner chose | ADR 0047, decision 6 and *Measured* |
 | 2026-12-24 | ADR 0047 | `started` is set once every listener is open, so a start that fails there leaves the snapshot (taken back the same day, the line above) | owner chose | #429 |

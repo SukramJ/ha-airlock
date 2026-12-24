@@ -3,6 +3,24 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-24: the open points of the 0.113.0 section settled
+
+- **Done:** the public listener logs its requests
+  (`cmd/ha-airlock/publiclog.go`), unreleased; the hook's profile measured
+  (ADR 0047), refused connections compared with Core's starts (ADR 0048), the
+  YAML default of older Cores read (ADR 0017), an update with the App stopped
+  kept as a limit (ADR 0042).
+- **Open:** the owner's remote connector alone: public DNS that leads to a
+  public address, and the proxy. Then the App's log says what arrives
+  (`docs/connecting-a-client.md`, *When a client cannot connect*). It needs
+  a release first.
+- **Next:** measure the request line on the test instance, then the release
+  (0.115.0).
+- **How, for the next time:** a login shell of the SSH App prints a banner and
+  waits; use `.measure/sup` for the Supervisor's API. The journal is read
+  with `nsenter -t 1 -m` from a privileged container with `--pid=host`.
+- **Test instance left:** 0.114.1 as before; the backup `m59` deleted.
+
 ## 2026-12-24: 0.114.2 released, #433 measured
 
 - **Done:** `config_entries_list` replaces the values Core fills into a
