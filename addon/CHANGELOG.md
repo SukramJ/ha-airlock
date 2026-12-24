@@ -5,6 +5,13 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.115.0
+
+- **The App's log shows the requests that reach the public port**, with
+  method, path and status. A client that cannot connect can now be told apart
+  from one that is refused; the documentation page on connecting a client says
+  how to read the lines.
+
 ## 0.114.2
 
 - **The list of integrations no longer gives an assistant the values Home
