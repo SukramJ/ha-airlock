@@ -3,16 +3,38 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-24: the open measurements of ADR 0047 and 0054 done, #429 taken back
+
+- **Done:** measured on the test instance: a kill at each step of a rotation,
+  a restore whose boundary is in a later segment, how long the background
+  check takes (ADR 0054, *Measured* 10 to 12), and a listener that fails
+  during a backup (ADR 0047, *Measured*, second run).
+- **#429 is taken back, the owner's choice:** a backup under way when a
+  listener fails loses the App whether the snapshot stays or not, and one
+  left goes into the next backup of the stopped App. The server behaves as in
+  0.114.1, now with a test. `main` holds nothing unreleased that a user sees,
+  so there is no 0.114.2.
+- **Next:** the owner chooses. Recommended: the measurements left from
+  0.113.0 (`config_entries_list` with a failing entry, the dashboards at a
+  Core start, a renamed switch behind a wrap); then the points under *Open* of
+  the 0.113.0 section.
+- **How, for the next time:** `.measure/m56` runs on the instance's host
+  (`docker run --pid=host --privileged`): `kill` at a step of a rotation,
+  `shut` a listening socket, `steal` a port at a start, `grow` a log on a
+  tmpfs. A stopped App has no container, so take the image's name from
+  `docker images`. Filler goes into a subfolder, which the hook does not
+  copy; for it to be archived before `audit/`, choose a name that comes first
+  in `os.listdir`.
+- **Test instance left:** 0.114.1 with B0's data, rule set `d7dde98…`, no
+  approved client, nothing named m56, no measurement backup.
+
 ## 2026-12-24: 0.114.1 released, #427 measured
 
 - **Done:** the two lows on ADR 0054 (#427) measured on the test instance
   against 0.114.0 (ADR 0054, *Measured* 7 to 9); then the
   release: #428 merged as 8182c48, tag `v0.114.1` on it, the release workflow
   green, both images can be pulled from ghcr.io.
-- **Done since, not released:** `started` is set only once every listener is
-  open (`cmd/ha-airlock/serve.go`), so a start that fails there leaves a
-  backup's snapshot (ADR 0047, decision 6; the limit in ADR 0054 is gone).
-  Tested with its bite proof, not measured on the test instance.
+- **Done since, and taken back** (the section above): #429.
 - **The two Supervisor questions are answered** (Fable @7d0abca44f, and
   measured on 2026.12.4): the Supervisor starts no App while it copies it, so
   no start of its own falls into the backup of a stopped App.

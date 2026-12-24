@@ -10,12 +10,14 @@ import (
 	"errors"
 	"io/fs"
 	"net"
+	"net/netip"
 	"os"
 	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/snapshot"
@@ -279,55 +281,77 @@ func TestAStopRemovesTheSnapshot(t *testing.T) {
 	}
 }
 
-// A backup can begin while the server still starts. When a listener then
-// cannot be opened, whichever it is, the start has failed and leaves the
-// snapshot the backup is about to copy. The control is the same start
-// without the failure: its clean stop removes the snapshot.
-func TestAStartWhoseListenerCannotBeOpenedLeavesTheSnapshot(t *testing.T) {
+// A server ended by a listener, one that cannot be opened at the start or
+// one that fails later, removes the snapshot as a stop does: the next
+// backup finds the App stopped and would hold an instant older than its
+// files. The control is a start that fails before the server is built: it
+// leaves the snapshot.
+func TestAServerEndedByAListenerRemovesTheSnapshot(t *testing.T) {
 	t.Parallel()
 	for _, c := range []struct {
 		name  string
-		fails int // which listener, counted from 1; 0 for none
-	}{{"the first listener fails", 1}, {"the second listener fails", 2}, {"none fails", 0}} {
+		opens int // the listeners that open, before one does not
+		later bool
+		early bool
+		log   string
+	}{
+		{name: "the first listener cannot be opened", opens: 0, log: "listen failed on purpose"},
+		{name: "the second listener cannot be opened", opens: 1, log: "listen failed on purpose"},
+		{name: "a listener fails while it is served", opens: 2, later: true, log: "accept failed on purpose"},
+		{name: "the start fails before the server is built", early: true, log: "no peers on purpose"},
+	} {
 		t.Run(c.name, func(t *testing.T) {
 			t.Parallel()
-			dataDir := t.TempDir()
-			dir := filepath.Join(dataDir, snapshot.Dir)
-			asked := 0 // listeners are opened one after the other
-			change := func(env *environment) {
+			dataDir, fail := t.TempDir(), make(chan struct{})
+			first := launch(t, launchSpec{dataDir: dataDir})
+			first.stop()
+			if code, out := backupHook(t, dataDir, "snapshot"); code != exitOK {
+				t.Fatalf("backup_pre: exit %d; log:\n%s", code, out)
+			}
+			opened := 0 // listeners are opened one after the other
+			spec := launchSpec{home: first.home, dataDir: dataDir, options: `{"public_url":"` + publicURL + `"}`, change: func(env *environment) {
+				if c.early {
+					env.supervisorPeers = func(context.Context) ([]netip.Addr, error) { return nil, errors.New("no peers on purpose") }
+				}
 				env.listen = func(ctx context.Context, network, addr string) (net.Listener, error) {
-					asked++
-					if asked == 1 {
-						if code, out := backupHook(t, dataDir, "snapshot"); code != exitOK {
-							t.Errorf("backup_pre during the start: exit %d; log:\n%s", code, out)
-						}
-					}
-					if asked == c.fails {
+					if opened == c.opens {
 						return nil, errors.New("listen failed on purpose")
 					}
-					return (&net.ListenConfig{}).Listen(ctx, network, addr)
+					opened++
+					ln, err := (&net.ListenConfig{}).Listen(ctx, network, addr)
+					if err != nil {
+						return nil, err
+					}
+					return failingListener{ln, fail}, nil
 				}
+			}}
+			var code int
+			if !c.later {
+				spec.exited = &code
 			}
-			spec := launchSpec{dataDir: dataDir, options: `{"public_url":"` + publicURL + `"}`, change: change}
-			if c.fails == 0 {
-				r := launch(t, spec)
+			dir := filepath.Join(dataDir, snapshot.Dir)
+			r := launch(t, spec)
+			if c.later {
 				if _, err := os.Stat(dir); err != nil {
 					t.Fatalf("the snapshot beside the running server: %v", err)
 				}
-				r.stop()
-				if _, err := os.Stat(dir); !errors.Is(err, os.ErrNotExist) {
-					t.Fatalf("the snapshot after a clean stop: %v", err)
+				close(fail)
+				select {
+				case <-r.exited:
+					code = r.code
+				case <-time.After(15 * time.Second):
+					t.Fatalf("the server did not end after its listener failed; log:\n%s", r.log.String())
 				}
-				return
 			}
-			var code int
-			spec.exited = &code
-			r := launch(t, spec)
-			if code != exitFailed || !strings.Contains(r.log.String(), "listen failed on purpose") {
+			if code != exitFailed || !strings.Contains(r.log.String(), c.log) {
 				t.Fatalf("exit %d; log:\n%s", code, r.log.String())
 			}
-			if _, err := os.Stat(dir); err != nil {
-				t.Fatalf("a start that failed removed the snapshot of a backup under way: %v", err)
+			_, err := os.Stat(dir)
+			if c.early && err != nil {
+				t.Fatalf("a start that failed before the server was built took the snapshot: %v", err)
+			}
+			if !c.early && !errors.Is(err, os.ErrNotExist) {
+				t.Fatalf("the snapshot after a listener ended the server: %v", err)
 			}
 		})
 	}
