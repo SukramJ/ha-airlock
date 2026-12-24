@@ -3,21 +3,30 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-23: the two lows on ADR 0054 fixed, unreleased
+## 2026-12-24: 0.114.1 prepared, #427 measured
 
-- **Done** (branch `fix/audit-segment-lows`): a start lists the segments again
-  behind the lock, a new segment is locked before it has its name and replaces
-  no file; a start ends a put-off removal only with no backup under way
-  (`audit.WithFree`, wired in `cmd/ha-airlock/backup.go`). From Fable's read
-  of it: a shorter removal behind a put-off one is refused, and a gap is
-  named once. Each guard has its bite proof.
-- **Not measured** on the test instance.
-- **Unverified** (`../supervisor` is not on todd): whether a start can fall
-  into the backup of a stopped App, which writes no snapshot; and a server
-  whose listen fails removes a snapshot mid-copy (`started` is set before it
-  listens, `cmd/ha-airlock/serve.go`). Read the Supervisor's job lock.
-- **Next:** the owner chooses; the points under *Open* of the 0.113.0
-  section stand.
+- **Done:** the two lows on ADR 0054 (#427) measured on the test instance
+  against 0.114.0 (ADR 0054, *Measured* 7 to 9); the release commit is on
+  `claude/release-0.114.1`, not merged.
+- **The two Supervisor questions are answered** (Fable @7d0abca44f, and
+  measured on 2026.12.4): the Supervisor starts no App while it copies it, so
+  no start of its own falls into the backup of a stopped App. A server whose
+  listen fails can remove a snapshot mid-copy: low, very unlikely, a recorded
+  limit of ADR 0054.
+- **To release:** merge, then the tag `v0.114.1` on the merge commit at
+  once; until the images are pushed the store offers a version it cannot pull.
+- **Open, the owner chooses:** that limit is closed by setting `started`
+  only once every listener is open (`cmd/ha-airlock/serve.go`; `newApp`'s
+  deferred close reads the same field and needs its own). Not in 0.114.1, so
+  that the release is the code measured. The points under *Open* of the
+  0.113.0 section stand.
+- **How, for the next time:** `.measure/m55` grows a stopped App's log offline
+  into several segments. Filler in the data folder is copied by the snapshot
+  hook too: wait for "Building backup" in the Supervisor's log before
+  acting "during the copy".
+- **Test instance left:** 0.114.0 with B0's data, rule set `d7dde98…`, no
+  approved client, nothing named m55, no measurement backup.
+- `../supervisor` is cloned on todd now.
 
 ## 2026-12-23: 0.114.0 released (ADR 0053 and 0054), measured before it
 

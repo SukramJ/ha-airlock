@@ -99,6 +99,18 @@ restores.
   start: a server that stops cleanly removes the snapshot. After a kill it
   stands until a clean stop or the end of a later backup, and the removal
   waits for the start after that.
+- A server that is built and then cannot open a listener removes the snapshot
+  as a clean stop does (`cmd/ha-airlock/serve.go`: `started` is set before the
+  listeners are opened). A backup can begin while the server still starts:
+  the Supervisor lets go of the App's lock before the start-up is awaited
+  (`supervisor/apps/app.py:1677`, `:1687-1688`,
+  `supervisor/jobs/decorator.py:386-391` @7d0abca44f) and asks only
+  whether the container runs (`supervisor/apps/app.py:1788`). Its archive can then lack the
+  snapshot. The App has a network namespace of its own and fixed ports, so
+  such a failure is very unlikely. Where the backup's post hook then fails,
+  the App is not in the backup's list
+  (`supervisor/backups/backup.py:707-711`); that Docker refuses a hook in a
+  stopped container is unverified.
 - While a removal is put off, a shorter one is refused: a start ends the last
   on record only.
 - A later release that makes a record of a newer format standing must raise the
@@ -185,3 +197,32 @@ Both were restored from the same backup, its log grown to 217 MiB of disk by
 All of it ran under the App's enforced AppArmor profile. Not measured: a kill
 between the steps of a rotation (the tests do it), and a backup whose
 boundary is in a later segment (a manifest of format 2; tests only).
+
+The fixes of 0.114.1 were measured the same way on 2026-12-24, Supervisor
+2026.12.4: a build of commit 8a97470 against 0.114.0, on a log of four
+segments.
+
+7. **A start removes nothing beside a snapshot.** Up to record 1478 was removed
+   on the page, a snapshot written by the App's own hook, the container killed
+   and the two removed files put back. The start left both and logged that the
+   removal is on record and not ended; a removal up to record 1373 was refused
+   as shorter. After a clean stop, which removed the snapshot, the next
+   start ended the removal and `audit verify` exits 0. Control, the same on
+   0.114.0: the first start removed both files with the snapshot standing.
+8. **A rotation in service under the enforced profile:** 25 refused calls
+   closed a segment and began the next, and the log verified. A second
+   `serve` in the container was refused, also with `audit.jsonl` moved away.
+   Not measured: a second start that falls into the rotation itself (tests
+   only).
+9. **The Supervisor starts no App during its backup.** A start asked for
+   through its API while the data was copied was refused ("not ready to
+   perform this operation"), for an App stopped before the backup and for one
+   killed during the copy. Control: the same start after the backup ran. So no
+   start through it falls into the backup of a stopped App, which writes no
+   snapshot. What starts the container past the Supervisor is not
+   held back: `docker start` during the copy ran the server, and the snapshot
+   was left standing.
+
+   From the source (@7d0abca44f): the backup holds the App's lock over the
+   copy (`supervisor/apps/app.py:1838-1949`), a start needs it
+   (`:1619-1623`), and the watchdog waits while it is held (`:2156-2166`).

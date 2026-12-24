@@ -5,6 +5,15 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.114.1
+
+- **A start no longer deletes audit log files a backup may still be copying.**
+  If a backup got in the way of a removal, the files stay until a start with
+  no backup under way; until then the page refuses a shorter removal and says
+  why.
+- A second ha-airlock process can no longer take over the audit log while the
+  running one goes on in a new file.
+
 ## 0.114.0
 
 - **The audit log is kept in files of 16 MiB**, so that starting, the page
