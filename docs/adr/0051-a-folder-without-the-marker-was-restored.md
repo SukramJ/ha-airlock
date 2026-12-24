@@ -113,5 +113,16 @@ that became 0.113.0 (ADR 0043), against 0.112.3 on the same objects.
 - **An update in place**, 0.112.3 to 0.113.0 from the store, keeps every
   approval and shows no notice.
 
-Not measured: a full restore with Core's part, and what the record of
-dashboards says after it.
+2026-12-24, 0.114.1, Core 2026.12.3, a restore of the App together with
+Home Assistant's part of the same backup:
+
+- **The restore is settled as one of the App alone**: `data_restored`, no
+  client listed, the rule set of the backup.
+- **The record of dashboards is the backup's.** The App that the restore
+  started stopped while Core restarted, and `tools/measure back -core` started it
+  again once Core answered. That start's reading was not one after Core's start (ADR 0048,
+  decision 3): the time of the last such reading in the file stayed the
+  backup's. An App started that way only adds to the record: a YAML dashboard
+  no longer declared stays refused until a reading within ten seconds of a
+  refused connection. Not measured: an App that sees Core refuse and
+  subscribes in the same run.

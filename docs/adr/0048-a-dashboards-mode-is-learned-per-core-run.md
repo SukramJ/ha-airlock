@@ -205,3 +205,15 @@ url_path whose file holds `heading: !secret m11_canary`.
 - **After the YAML declaration was removed and Core restarted** the path
   left the record; a stored dashboard created there was read, while the
   remaining YAML dashboard stayed refused.
+
+2026-12-24, 0.114.1, Core 2026.12.3: the ten seconds of decision 3 at real
+Core restarts. The Core process was stopped (`SIGSTOP`) as soon as its port
+listened, so that connections were taken and not answered.
+
+- **Not held:** a YAML dashboard declared before the restart was learned about
+  a second after the port listened, `after_core_start: true`.
+- **Held for 13 seconds**, its declaration removed: the reading after it
+  replaced nothing. Core no longer listed the path, the record kept it,
+  `dashboard_list` named it `yaml` and `dashboard_get` refused it.
+- **Held for 5 seconds**, the control: the path left the record,
+  `after_core_start: true`, and `dashboard_get` found no such dashboard.
