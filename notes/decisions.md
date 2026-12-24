@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-24 | ADR 0047 | `started` is set once every listener is open, so a start that fails there leaves the snapshot; the limit in ADR 0054 is gone | owner chose | ADR 0047, decision 6 |
 | 2026-12-23 | ADR 0054 | While a removal of old files is put off, a shorter one is refused, instead of ending both (Fable's read) | by default (recommendation) | ADR 0054, *Limits* |
 | 2026-12-23 | ADR 0054 | A start asks whether a backup is under way before it ends a removal; the snapshot in a restored folder does not count | by default (recommendation) | ADR 0054, decision 8 |
 | 2026-12-23 | ADR 0054 | A segment's first line names every event before it, so an event declared later is known where a file is gone (Fable's read of PR 1) | by default (recommendation) | ADR 0054, decision 5 |

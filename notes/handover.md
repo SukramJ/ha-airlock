@@ -3,23 +3,21 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-24: 0.114.1 prepared, #427 measured
+## 2026-12-24: 0.114.1 released, #427 measured
 
 - **Done:** the two lows on ADR 0054 (#427) measured on the test instance
-  against 0.114.0 (ADR 0054, *Measured* 7 to 9); the release commit is on
-  `claude/release-0.114.1`, not merged.
+  against 0.114.0 (ADR 0054, *Measured* 7 to 9); then the
+  release: #428 merged as 8182c48, tag `v0.114.1` on it, the release workflow
+  green, both images can be pulled from ghcr.io.
+- **Done since, not released:** `started` is set only once every listener is
+  open (`cmd/ha-airlock/serve.go`), so a start that fails there leaves a
+  backup's snapshot (ADR 0047, decision 6; the limit in ADR 0054 is gone).
+  Tested with its bite proof, not measured on the test instance.
 - **The two Supervisor questions are answered** (Fable @7d0abca44f, and
   measured on 2026.12.4): the Supervisor starts no App while it copies it, so
-  no start of its own falls into the backup of a stopped App. A server whose
-  listen fails can remove a snapshot mid-copy: low, very unlikely, a recorded
-  limit of ADR 0054.
-- **To release:** merge, then the tag `v0.114.1` on the merge commit at
-  once; until the images are pushed the store offers a version it cannot pull.
-- **Open, the owner chooses:** that limit is closed by setting `started`
-  only once every listener is open (`cmd/ha-airlock/serve.go`; `newApp`'s
-  deferred close reads the same field and needs its own). Not in 0.114.1, so
-  that the release is the code measured. The points under *Open* of the
-  0.113.0 section stand.
+  no start of its own falls into the backup of a stopped App.
+- **Next:** the owner chooses; the points under *Open* of the 0.113.0 section
+  stand.
 - **How, for the next time:** `.measure/m55` grows a stopped App's log offline
   into several segments. Filler in the data folder is copied by the snapshot
   hook too: wait for "Building backup" in the Supervisor's log before

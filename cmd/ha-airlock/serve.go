@@ -267,9 +267,10 @@ type app struct {
 	audit  *audit.Log
 	// dataDir is the data directory, whose backup snapshot a stop removes.
 	dataDir string
-	// started is set once the server is built: only a stop of a started
+	// started is set once every listener is open: only a stop of a started
 	// server removes the snapshot. A start that fails leaves it, as a start
-	// does (ADR 0047, decision 6): a backup's hook may be writing it.
+	// does (ADR 0047, decision 6): a backup's hook may be writing it, or
+	// the backup copying it.
 	started bool
 	ingress http.Handler
 	// public is nil when no usable public URL is configured.
@@ -483,8 +484,9 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	// rather than cancelling them.
 	requests, cut := context.WithCancel(context.WithoutCancel(ctx))
 	a := &app{logger: logger, audit: auditLog, dataDir: env.dataDir, requests: requests, cut: cut}
+	built := false
 	defer func() {
-		if !a.started {
+		if !built {
 			a.close()
 		}
 	}()
@@ -577,7 +579,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if a.public, err = a.publicHandler(ctx, env, store, g, tools); err != nil {
 		return nil, err
 	}
-	a.started = true
+	built = true
 	return a, nil
 }
 
@@ -689,6 +691,7 @@ func (a *app) serve(ctx context.Context, env environment) error {
 		}
 		opened = append(opened, ln)
 	}
+	a.started = true
 
 	var (
 		servers []*http.Server
