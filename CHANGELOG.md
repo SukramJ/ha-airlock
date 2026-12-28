@@ -6,6 +6,11 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **TypeScript 7.0.2 → 7.1.2**, which checks the panel's page at build time.
+  The page does not contain it; its bundle is unchanged.
+
 ## [0.115.0] - 2026-12-24
 
 ### Added
