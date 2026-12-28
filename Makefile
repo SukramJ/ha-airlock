@@ -11,7 +11,7 @@ GOVULNCHECK      ?= govulncheck
 # Bump deliberately: raise both, run the linter locally, fix what it finds,
 # in one commit.
 GOFUMPT_VERSION       ?= v0.12.0
-GOLANGCI_LINT_VERSION ?= v2.14.0
+GOLANGCI_LINT_VERSION ?= v2.16.0
 
 # govulncheck is deliberately NOT pinned: a newly published advisory should
 # turn the scan red without a commit, because the code it indicts has not
