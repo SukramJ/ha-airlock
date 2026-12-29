@@ -3,17 +3,44 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-29: extended access, part 1 done (ADR 0056), part 2 decided (ADR 0057)
+## 2026-12-29: extended access, part 1 done (ADR 0056), part 2 begun (ADR 0057)
 
 - **Done:** a waiting call is held for 45 s and runs when it is approved (#444);
   measured (ADR 0056, *Measured*). Unreleased.
-- **Decided, not built:** the work session (ADR 0057; the owner's four choices
-  in `decisions.md`).
-- **Next:** ADR 0057, *Build*, step 1. A release of part 1 alone if the owner
-  wants one.
+- **Built, not wired:** the store of the work session, `internal/worksession`,
+  and the audit log's field `session` (ADR 0057, *Build*, step 1).
+- **Next:** step 2, the gate. A release of part 1 alone if the owner wants one.
+- **What step 2 has to wire or decide:**
+  - `serve` calls `worksession.Load`, and the three events go into
+    `standingEvents` (`cmd/ha-airlock/backup.go`); without them `Load` is
+    refused. `Sweep` runs beside the one of the approvals.
+  - The gate asks `Take` where it asks for the approval, `Holds` directly before
+    the send, `Created` after a creation, `Refused` for a refused write. The
+    store decides by class, action and object only: a guarded entity, a move, a
+    new name where control waits, content unread or with an `ask` or a message
+    never reach `Take`.
+  - The ends the store is told of: `EndAny` for the kill switch and the rules,
+    `EndClient` for a denied call, a revocation and a change of profile.
+  - The gate takes the store through an interface of its own without `Open`,
+    `End` and `Acknowledge`, as it takes the rules, with a guard for it.
+  - `docs/audit-log.md` names the field and the events once something writes
+    them; the page's catalogue names the events (step 3).
+  - An object the session created stays its own until a covered call deletes it.
+    Undone on the page, or deleted or renamed in Home Assistant, another object
+    can have its identifier; its deletion would then be covered without the tick
+    (shown by a test of the review). Decide what tells them apart before `Take`.
+  - The order of `Take` and the approval store's `Resolve`: a call denied before
+    the session was opened must stay denied, and one approved by a click must
+    not use up the session's numbers.
+  - The intent and the outcome carry `Session` and, as approver, the `Cover`'s.
+  - `Open` knows neither the kill switch nor a revocation: the page refuses to
+    open a session while the switch is engaged or for a client without access
+    (step 3).
 - **How, for the next time:** `/tmp` has a quota that a full build can reach;
   then a linker error reads like a failed test. Set `GOTMPDIR` to a folder on
-  the disk. The probe is `.measure/m59/hold.sh`; the two reads behind ADR 0057
+  the disk. `TestNoToolReachesTheRuleStore` is red in this working folder
+  because of `.measure/m55` and `m56` (local only); in a clean checkout it is
+  green. The probe is `.measure/m59/hold.sh`; the two reads behind ADR 0057
   are in `.measure/plans` (local only).
 - **Test instance left:** 0.116.0 with B0's data, rule set `d7dde98…`, no
   approved client, nothing named m60, no measurement backup.

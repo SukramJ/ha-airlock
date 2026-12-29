@@ -170,6 +170,9 @@ type Entry struct {
 	// intent it closes; zero on every other record. Sequence numbers start
 	// at 1.
 	Intent uint64 `json:"intent,omitempty"`
+	// Session names the work session the record belongs to (ADR 0057): the
+	// one a call ran under, or the one that was opened, ended or reviewed.
+	Session string `json:"session,omitempty"`
 }
 
 // FileAccess is one listing or one read of Home Assistant's configuration
@@ -657,6 +660,7 @@ func (l *Log) CloseLeftOpen(ctx context.Context) ([]uint64, error) {
 			Rules:     r.Rules,
 			RulesHash: r.RulesHash,
 			Approver:  r.Approver,
+			Session:   r.Session,
 			Result:    resultUnknown,
 		}); err != nil {
 			return closed, fmt.Errorf("close intent %d: %w", r.Seq, err)

@@ -1,6 +1,7 @@
 # ADR 0057 — A work session approves a scope for a time
 
-- **Status:** accepted, 2026-12-29 (owner decisions); **not built yet**
+- **Status:** accepted, 2026-12-29 (owner decisions); **being built**: step 1 of
+  *Build* is done, nothing is wired yet
 - **Amends:** ADR 0005 and `CLAUDE.md` (an approval is bound to exact
   arguments), ADR 0006 (every change of configuration is approved by its
   difference), ADR 0008 (*Deciding*: an `ask` on an entity in content is
@@ -169,6 +170,24 @@ test that is seen to fail with its line removed.
    decision 5 in an open session.
 
 Steps 1 to 3 make the first release, 4 and 5 a later one.
+
+Settled with step 1 (`internal/worksession`), by default as recommended:
+
+- **A clock set back to before the opening ends the session**, with its own
+  reason. Time is told by the time of day and by a running time; the first to
+  say so ends it.
+- **A call that shows another profile or another rule set ends the session**,
+  also where nobody told the store of the change.
+- **The review is on record** (`session_reviewed`) and kept by the store, so a
+  restart does not open the way for the next session.
+- **"Writes" counts every covered call**, the backup, App actions and control
+  included. "Existing" counts objects: a second change of the same one is free.
+  What was counted is not given back.
+- **An object the session created and deleted is no longer its own**: one that
+  has the identifier later may be the owner's.
+- **A number out of range is refused, not cut.**
+- **An end takes effect though it cannot be recorded**; the next start records
+  it, as the end by a restart.
 
 ## Unverified
 
