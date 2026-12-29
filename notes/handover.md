@@ -3,7 +3,7 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-29: #437, a message of fixed text (ADR 0055)
+## 2026-12-29: 0.116.0, a message of fixed text (#437, ADR 0055)
 
 - **Done:** `notify.send_message` in scripts and automations, `message` and
   `title` as fixed text, `notify` entities decided for `control`
@@ -22,8 +22,9 @@ appended to; the history is in git.
   `.measure/m59` (`send.js` listens for the message, `shot.js` takes pictures
   of the page).
 - **Test instance left:** 0.115.0 with B0's data, rule set `d7dde98…`, no
-  approved client, nothing named m59, no measurement backup.
-- **Next:** a release if the owner wants one.
+  approved client, nothing named m59, no measurement backup. It takes 0.116.0
+  from the store.
+- **Next:** the owner chooses.
 
 ## 2026-12-24: 0.115.0, the open points of the 0.113.0 section settled
 

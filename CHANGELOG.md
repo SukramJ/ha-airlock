@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.116.0] - 2026-12-29
+
 ### Added
 
 - **The App has an icon and a logo**, shown in Home Assistant's App store and

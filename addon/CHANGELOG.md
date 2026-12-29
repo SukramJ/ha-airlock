@@ -5,6 +5,21 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.116.0
+
+- **An assistant can write scripts and automations that send you a
+  notification**, with a fixed title and text. You approve each one and see
+  the recipients and the whole text before you do. Only recipients your rules
+  let the assistant control are accepted; groups of recipients and templates
+  are not. The assistant cannot send a message directly.
+- **A script or an automation of yours that sends such a message** no longer
+  waits for you when an assistant runs it, where your rules allow everything
+  in it, recipients included. A rule that asks for `control` over the domain
+  `notify` keeps the question; for the remote profile it must name that
+  profile.
+- **Letters such as ü are shown as letters** in the changes you approve.
+- **The App has an icon and a logo.**
+
 ## 0.115.0
 
 - **The App's log shows the requests that reach the public port**, with
