@@ -909,7 +909,7 @@ func (h *Home) KeepDeleted(platform, key string, entry map[string]any) {
 	h.deleted[deletedKey(platform, key)] = deletedEntry{entry: entry}
 }
 
-// helperCommand answers <domain>/create, /list and /delete from the
+// helperCommand answers <domain>/create, /list, /update and /delete from the
 // domain's helper store; handled is false for every other command. Called
 // with Mu held.
 func (h *Home) helperCommand(domain, verb string, raw json.RawMessage) (result, errorCode string, handled bool) {
@@ -951,6 +951,17 @@ func (h *Home) helperCommand(domain, verb string, raw json.RawMessage) (result, 
 		msg["id"] = id
 		out, _ := json.Marshal(msg)
 		return string(out), "", true
+	case "update":
+		id, _ := msg[domain+"_id"].(string)
+		if _, ok := items[id]; !ok {
+			return "", "not_found", true
+		}
+		delete(msg, "type")
+		delete(msg, "id")
+		delete(msg, domain+"_id")
+		item, _ := json.Marshal(msg)
+		items[id] = string(item)
+		return items[id], "", true
 	case "delete":
 		id, _ := msg[domain+"_id"].(string)
 		if _, ok := items[id]; !ok {

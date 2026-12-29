@@ -8,6 +8,11 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-29 | work session, step 2 | An object is the session's own only while it stands in the state the session left it (hash of the journal); anything else waits | by default (recommendation) | ADR 0057, *Build* |
+| 2026-12-29 | work session, step 2 | A decision on the very call comes before the session, both under the approval store's lock; a waiting request the session covers is withdrawn | by default (recommendation) | ADR 0057, *Build* |
+| 2026-12-29 | work session, step 2 | The session is asked again before the first writing request only, so that no write is cut in half | by default (recommendation) | ADR 0057, *Build* |
+| 2026-12-29 | work session, step 2 | Two more rows that wait: a new name for an area a rule names, and the settings of a helper whose control the rules do not allow the client, unless the session created it, because Home Assistant moves the value with them | by default (recommendation) | ADR 0057, decision 5 |
+| 2026-12-29 | work session, step 2 | A new name waits where any client's rule asks for the entity's control; any call that sets a place waits | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 1 | What the store settles beyond the ADR's text: a clock set back ends the session; a call showing another profile or rule set ends it; the review is a record of its own; every covered call counts as a write; numbers out of range are refused | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 1 | The audit log's new optional field is `session`, a string; an `outcome_unknown` repeats it. The golden file grows by one line behind the released ones, whose bytes stay | by default (recommendation) | ADR 0057, decision 9; ADR 0037 |
 | 2026-12-29 | extended access | Two parts: an approved call runs without a repetition (ADR 0056), then a work session, a time-limited approval opened on the page (30 min, at most 120). The rules stay unchanged | owner chose | ADR 0057 |

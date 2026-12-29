@@ -150,8 +150,12 @@ that implements it.
   structured arguments, never from text the model supplied. An approval of
   a call is bound to the hash of its exact arguments and expires. A work
   session (ADR 0057) approves a scope the server states, for one client, and
-  expires; it covers only what the server checks whole. Its store is built
-  and not wired yet: until it is, every approval is one of a call.
+  expires; it covers only what the server checks whole. The gate asks for
+  it; no page opens one yet, so every approval is still one of a call. Guard:
+  `TestNoToolReachesTheOpeningOfAWorkSession` (`internal/repoguard`),
+  `TestEveryToolStatesWhetherAWorkSessionCoversIt` (`internal/catalog`),
+  `TestServedSessionLeavesToTheOwnerWhatOnlyTheyCanAnswer`
+  (`cmd/ha-airlock`).
 - **Redaction before output, audit for every call** — refusals included.
   The audit log is append-only and hash-chained, and has one writer
   (ADR 0013). Guard: `TestASecondOpenOfALogInUseIsRefused`,
@@ -308,7 +312,7 @@ ha-airlock/
 │   ├── rules/           — the owner's rules (ADR 0007): strictest effect wins, no match denies; pure, no I/O
 │   ├── rulestore/       — the owner's rule set: stored, recorded with its hash, edited on the page
 │   ├── supervisor/      — what the Supervisor tells the App (Core's address)
-│   ├── worksession/     — the work session: a scope approved for one client and a time, its numbers, its end and its review (ADR 0057); not wired yet
+│   ├── worksession/     — the work session: a scope approved for one client and a time, its numbers, its end and its review (ADR 0057); asked by the gate, opened by no page yet
 │   ├── watch/           — watches the registries and says what a change there opened (ADR 0007, step 7); the gate never reads it
 │   └── repoguard/       — repository-wide guards (licence header, rule-store imports, the page's npm allow-list)
 ├── docs/                — PUBLISHED documentation only

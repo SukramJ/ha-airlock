@@ -62,6 +62,9 @@ const (
 	// TooMany means the client has too many calls waiting already; this one
 	// was not parked.
 	TooMany
+	// Covered means another approval covers the call: it runs, and nothing
+	// waits for it any more.
+	Covered
 )
 
 // Entity is an entity a request acts on, with the name Home Assistant
@@ -77,6 +80,9 @@ type Entity struct {
 	// condition reads it; empty otherwise. An entity used both ways is
 	// listed once for each.
 	Use string
+	// Asked says that the rules ask for this use: the approval of the
+	// request is what answers it.
+	Asked bool
 	// App says that ID is an App's slug, not an entity: Home Assistant
 	// keeps no state for it that the page could show (ADR 0019).
 	App bool
@@ -261,18 +267,40 @@ func key(client, tool string, args json.RawMessage, more ...[]byte) (string, err
 //
 // An approval is reported once, with the administrator who gave it, and is
 // gone afterwards: the caller runs the call now or not at all.
-func (s *Store) Resolve(ctx context.Context, req *Request) (status Status, approver string, err error) {
+//
+// covered, if not nil, says whether another approval covers the call, a work
+// session's (ADR 0057). It is asked only where no administrator has decided
+// on this very call: a call that was denied stays denied, and one approved by
+// itself uses up nothing of the other approval. Where it says yes, a request
+// that waits for the same call is withdrawn, so that the owner is not asked
+// for what has run. It is called with the store locked, so that no decision
+// falls between the two; it must not call the store.
+func (s *Store) Resolve(ctx context.Context, req *Request, covered func() bool) (status Status, approver string, err error) {
 	defer s.announce(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	now := s.now()
 	s.prune(ctx, now)
 
-	if it, ok := s.items[req.Key]; ok {
+	it, known := s.items[req.Key]
+	if known && it.status != Waiting {
 		if it.status == Approved {
 			delete(s.items, req.Key)
 		}
 		return it.status, it.approver, nil
+	}
+	if covered != nil && covered() {
+		if known {
+			delete(s.items, req.Key)
+			if it.holder != nil {
+				// An earlier call on the line for it is told that it waits.
+				close(it.holder)
+			}
+		}
+		return Covered, "", nil
+	}
+	if known {
+		return Waiting, "", nil
 	}
 	waiting := 0
 	for _, it := range s.items {

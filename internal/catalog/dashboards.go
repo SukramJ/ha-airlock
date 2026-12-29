@@ -541,8 +541,9 @@ func dashboardCreate() Tool {
 		Title: "Create a dashboard",
 		Description: "Creates a dashboard in Home Assistant's sidebar under a new URL path, with its title and its views." +
 			dashboardNote + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindDashboard)), Subjects: Subjects{Source: SourceCreated},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindDashboard)), Subjects: Subjects{Source: SourceCreated},
 		Kind: KindDashboard,
 		Endpoints: []Endpoint{
 			Command("lovelace/dashboards/list"), Command("lovelace/dashboards/create"), Command("lovelace/config/save"),
@@ -680,8 +681,9 @@ func dashboardUpdate() Tool {
 		Title: "Change a dashboard's panel",
 		Description: "Changes a dashboard's title, icon, and whether it is shown in the sidebar and to administrators " +
 			"only; the fields given replace the stored ones, the others and the views stay." + dashboardNote + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindDashboard)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetDashboard, Named: dashboardNamed},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindDashboard)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetDashboard, Named: dashboardNamed},
 		Kind: KindDashboard,
 		Endpoints: []Endpoint{
 			Command("lovelace/dashboards/list"), Command("lovelace/config"), Command("lovelace/dashboards/update"),
@@ -772,8 +774,9 @@ func dashboardSave() Tool {
 		Title: "Replace a dashboard's views",
 		Description: "Replaces every view of a dashboard with the views given; its title and other panel fields stay." +
 			dashboardNote + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindDashboard)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetDashboard, Named: dashboardNamed},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindDashboard)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetDashboard, Named: dashboardNamed},
 		Kind: KindDashboard,
 		Endpoints: []Endpoint{
 			Command("lovelace/dashboards/list"), Command("lovelace/config"), Command("lovelace/config/save"),
@@ -861,8 +864,9 @@ func dashboardDelete() Tool {
 		Title: "Delete a dashboard",
 		Description: "Deletes a dashboard and its views from Home Assistant's sidebar. An undo creates it again under " +
 			"its URL path with the views it had." + dashboardNote + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindDashboard)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetDashboard, Named: dashboardNamed},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindDashboard)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetDashboard, Named: dashboardNamed},
 		Kind: KindDashboard,
 		Endpoints: []Endpoint{
 			Command("lovelace/dashboards/list"), Command("lovelace/config"), Command("lovelace/dashboards/delete"),

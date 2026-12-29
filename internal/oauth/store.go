@@ -176,6 +176,24 @@ type Store struct {
 	pending map[string]*Pending
 	codes   map[string]*code
 	access  map[string]*access
+	// changed is told of a client whose access changed; see OnChange.
+	changed func(ctx context.Context, client, profile string)
+}
+
+// OnChange sets what is told, once it has taken effect, that a grant was
+// issued to a client, with its profile, or that one of the client's was
+// revoked, with an empty profile. It is set before the store is used, and
+// called with the store locked: it must not call the store. A grant that ran
+// out unused is not told of.
+func (s *Store) OnChange(changed func(ctx context.Context, client, profile string)) {
+	s.changed = changed
+}
+
+// tell tells of a changed access.
+func (s *Store) tell(ctx context.Context, client, profile string) {
+	if s.changed != nil {
+		s.changed(ctx, client, profile)
+	}
 }
 
 // grantsTemp is the pattern of the grants' temp file.
@@ -445,6 +463,7 @@ func (s *Store) Exchange(ctx context.Context, authorizationCode, clientID, redir
 		delete(s.grants, g.ID)
 		return Tokens{}, err
 	}
+	s.tell(ctx, g.ClientID, g.Profile)
 	return tokens, nil
 }
 
@@ -561,6 +580,7 @@ func (s *Store) revokeLocked(ctx context.Context, grantID, reason string) error 
 	// The grant is gone whether or not this can be written; a failure to
 	// record must not keep a compromised grant alive.
 	err := s.recordRevoked(ctx, g, reason)
+	s.tell(ctx, g.ClientID, "")
 	return errors.Join(err, s.saveLocked())
 }
 

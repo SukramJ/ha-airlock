@@ -451,7 +451,7 @@ func judgeNamed(snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller, n
 			if v.Refusal != "" {
 				return refuse(use.class, id, v)
 			}
-			entities = append(entities, approval.Entity{ID: id, Rules: v.Deciding, Use: string(use.class)})
+			entities = append(entities, approval.Entity{ID: id, Rules: v.Deciding, Use: string(use.class), Asked: v.Effect == rules.Ask})
 		}
 	}
 	return entities, "", nil

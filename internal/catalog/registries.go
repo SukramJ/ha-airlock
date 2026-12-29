@@ -428,6 +428,7 @@ func (r registry) create() Tool {
 		Title:       "Create " + r.noun.Indefinite(),
 		Description: "Creates " + r.noun.Indefinite() + "." + note + changeNote,
 		Tier:        R2,
+		InSession:   true,
 		Class:       rules.Configure(string(r.kind)), Subjects: subjects,
 		Kind:      r.kind,
 		Endpoints: endpoints,
@@ -535,8 +536,9 @@ func (r registry) update() Tool {
 		Title: "Change " + r.noun.Indefinite(),
 		Description: "Changes the fields of one " + name + " that are named; the others stay as they are." + release +
 			changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(r.kind)), Subjects: subjects,
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(r.kind)), Subjects: subjects,
 		Kind:      r.kind,
 		Endpoints: endpoints,
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n    %s,\n%s\n  },\n"+
@@ -765,8 +767,9 @@ func entityUpdate() Tool {
 		Title: "Change an entity's name, icon or area",
 		Description: "Changes the name, the icon or the area of one entity in Home Assistant's entity registry; fields " +
 			"left out stay as they are. The owner's rules decide which entities may be changed, and where to." + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindEntity)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: namedEntity, Places: placeArea},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindEntity)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: namedEntity, Places: placeArea},
 		Kind: KindEntity,
 		Endpoints: []Endpoint{
 			Command("config/entity_registry/get"), Command("config/area_registry/list"), Command("config/entity_registry/update"),

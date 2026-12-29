@@ -21,6 +21,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/restored"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 	"github.com/SukramJ/ha-airlock/internal/snapshot"
+	"github.com/SukramJ/ha-airlock/internal/worksession"
 )
 
 // standingEvents are the audit log's records a start reads back, declared
@@ -33,6 +34,9 @@ func standingEvents() map[string]audit.Kind {
 		halt.Event:                 audit.KeepLast,
 		rulestore.Event:            audit.KeepLast,
 		restored.EventAcknowledged: audit.KeepLast,
+		worksession.EventOpened:    audit.KeepLast,
+		worksession.EventEnded:     audit.KeepLast,
+		worksession.EventReviewed:  audit.KeepLast,
 		snapshot.Event:             audit.KeepAll,
 		oauth.EventRevoked:         audit.KeepAll,
 	}

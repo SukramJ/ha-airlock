@@ -228,6 +228,11 @@ type Tool struct {
 	// refuses a call whose entity lacks it after the rules let it in and
 	// before it waits for the owner (ADR 0028). Zero is none.
 	Requires int
+	// InSession says that a work session may cover a call of the tool, so
+	// that it runs without an approval of its own (ADR 0057, decision 4). A
+	// tool that does not say so waits for the owner each time. Which of its
+	// calls wait all the same is the gate's.
+	InSession bool
 	// Kind is the kind of configuration a tool of tier R2 changes, and
 	// Plan what one call would change. Every tool of R2 has both and
 	// neither Act nor Handler: it changes something only through its plan.

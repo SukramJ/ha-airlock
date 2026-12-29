@@ -196,9 +196,15 @@ type Call struct {
 	RulesHash string
 	Class     rules.Class
 	Action    Action
-	// Object identifies what is changed or deleted, the way Created was told
+	// Object identifies what is changed or deleted, the way Left was told
 	// of it; for an App it is the slug. Empty for a creation.
 	Object string
+	// OwnOnly says that only an object the session created may be changed.
+	OwnOnly bool
+	// State identifies the state the call would replace or delete, the way
+	// Left was told of it. Empty for a creation and for what is no change of
+	// configuration.
+	State string
 }
 
 // Cover is the approval a covered call runs with.
@@ -286,9 +292,13 @@ type open struct {
 	used Used
 	// opened is the opening, active the last covered call or the opening.
 	opened, active moment
-	// created are the objects the session created and has not deleted,
-	// touched the others it changed or deleted under the tick for them.
-	created, touched map[string]bool
+	// created are the objects the session created and has not deleted, each
+	// with the state the session left it in: an object in another state is
+	// no longer the session's own, whoever changed it, or made another one
+	// under its identifier.
+	created map[string]string
+	// touched are the others it changed or deleted under the tick for them.
+	touched map[string]bool
 }
 
 // Store holds the one session. It is safe for concurrent use.
@@ -384,7 +394,7 @@ func (s *Store) Open(ctx context.Context, req *Request, by string) (string, erro
 	}
 	next := &open{
 		id: hex.EncodeToString(raw), approver: by, Request: *req,
-		opened: now, active: now, created: map[string]bool{}, touched: map[string]bool{},
+		opened: now, active: now, created: map[string]string{}, touched: map[string]bool{},
 	}
 	next.Scope = req.Scope.clone()
 	args, err := json.Marshal(openedArgs{next.Scope, next.Numbers})
@@ -439,15 +449,29 @@ func (s *Store) Holds(ctx context.Context, session string) bool {
 	return s.open != nil && s.open.id == session
 }
 
-// Created tells the store that a call covered by the session created the
-// object. It does nothing once the session has ended.
-func (s *Store) Created(session string, class rules.Class, object string) {
+// Left tells the store in which state a call covered by the session left the
+// object it created, or changed. It does nothing once the session has ended,
+// and for a change of an object that is not the session's own.
+func (s *Store) Left(session string, class rules.Class, object, state string, created bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
-	if s.open == nil || s.open.id != session || object == "" {
+	if s.open == nil || s.open.id != session || object == "" || state == "" {
 		return
 	}
-	s.open.created[objectKey(class, object)] = true
+	key := objectKey(class, object)
+	if _, own := s.open.created[key]; own || created {
+		s.open.created[key] = state
+	}
+}
+
+// Disown tells the store that somebody undid a change of the object: it is no
+// longer the session's own, also where another one is made in its state.
+func (s *Store) Disown(class rules.Class, object string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if s.open != nil {
+		delete(s.open.created, objectKey(class, object))
+	}
 }
 
 // Refused counts a write of the client that the rules or a check refused.
@@ -674,7 +698,8 @@ func (o *open) takeQuiet(call *Call) bool {
 	case Create:
 		return true
 	case Change:
-		return call.Object != ""
+		own := o.own(call)
+		return call.Object != "" && (own || !call.OwnOnly)
 	case Delete:
 		return o.deleteOwn(call)
 	case Act:
@@ -691,7 +716,7 @@ func (o *open) takeActing(call *Call) bool {
 	case Create:
 		return call.Class != automation || count(&o.used.Automations, o.Numbers.Automations)
 	case Change:
-		if o.created[key] {
+		if o.own(call) {
 			return true
 		}
 	case Delete:
@@ -715,11 +740,26 @@ func (o *open) takeActing(call *Call) bool {
 	return true
 }
 
-// deleteOwn reports whether the session created the object, and forgets
-// that it did: an object that has its identifier later is another one.
+// own reports whether the session created the object a change is of, and it
+// still is as the session left it. One found in another state is not the
+// session's from then on: the change would otherwise leave someone else's
+// object in a state the session knows.
+func (o *open) own(call *Call) bool {
+	key := objectKey(call.Class, call.Object)
+	left, created := o.created[key]
+	if created && left != call.State {
+		delete(o.created, key)
+		return false
+	}
+	return created
+}
+
+// deleteOwn reports whether the session created the object and it is as the
+// session left it, and forgets that it did: an object that has its identifier
+// later is another one.
 func (o *open) deleteOwn(call *Call) bool {
 	key := objectKey(call.Class, call.Object)
-	if !o.created[key] {
+	if left, created := o.created[key]; !created || left != call.State {
 		return false
 	}
 	delete(o.created, key)
