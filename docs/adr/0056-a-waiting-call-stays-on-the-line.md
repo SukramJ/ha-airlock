@@ -6,7 +6,7 @@
   the clients' time limits for a tool call are unmeasured"), ADR 0015
   (decision 1: one context for a stop; decision 2: no value in the request
   context)
-- **First of two:** the second is the work session, a decision of its own
+- **First of two:** the second is the work session (ADR 0057)
 
 ## Context
 
@@ -89,7 +89,19 @@ A hold inside the gate would have needed a second way through its checks.
 `internal/approval`: `TestADecisionIsToldToOneCall`. Each was seen to fail
 with its line removed.
 
+## Measured
+
+On the test instance, 2026-12-29, Core 2026.12.3, adb28de by ADR 0043 against
+0.116.0, a helper created by a client of the local profile:
+
+- **0.116.0** answers `NOT RUN YET` after 0.03 s.
+- **The build:** approved after 6 s, the call answered with the created helper
+  0.08 s after the approval. Denied, it was answered at once. Undecided, it was
+  answered as waiting after 45.06 s.
+- The client gone after 4 s and the call approved after 7 s: nothing written.
+- The App restarted during a hold: the call was answered as waiting at once.
+
 ## Unverified
 
 - Other clients' limits: Claude Desktop, claude.ai and other applications.
-- The hold on a running Home Assistant, and through the owner's proxy.
+- The hold through the owner's reverse proxy.
