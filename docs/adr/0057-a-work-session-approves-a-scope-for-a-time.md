@@ -322,10 +322,10 @@ Home Assistant gives a helper that is deleted and created again its earlier name
 back; setting that name is then no new name, and is covered.
 
 Not measured: a clock set back, `update_install` in an open session, a second
-client beside the session's, an assistant instead of a script. After `8023519`
-came the review's word for a call that ran, a call under way in the review, and
-the registry's name of a scene, a script or an automation, which waits; these
-three were tested against the stand-in only.
+client beside the session's, an assistant instead of a script. What came after
+`8023519` was measured as `75d31ca`: the registry's name of a scene, a script and
+an automation waits and its icon does not; a restart of an App under way at the
+session's end is in the review, first without an outcome and then with it.
 
 ## Unverified
 

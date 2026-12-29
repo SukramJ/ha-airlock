@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.117.0] - 2026-12-29
+
 ### Added
 
 - **A work session** (ADR 0057). For a time you choose, one application of the
