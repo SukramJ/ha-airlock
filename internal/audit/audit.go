@@ -1160,6 +1160,9 @@ type Filter struct {
 	Tool     []string
 	Event    []string
 	Rule     []string
+	// Session selects the records that name the work session; empty selects
+	// every record. It is no facet: nothing counts by it.
+	Session string
 	// HideAnnouncements leaves out the records that announce a write, so
 	// each write is selected once, by its outcome. The outcome is then read
 	// as the whole write (Read): with the arguments it was announced with,
@@ -1259,9 +1262,10 @@ func asWrite(outcome Entry, intent Counterpart) *Entry {
 }
 
 // hides reports whether the filter leaves the entry out whatever else it
-// selects: an announcement, when announcements are hidden.
+// selects: an announcement, when announcements are hidden, and a record of
+// another work session than the one asked for.
 func (f *Filter) hides(e *Entry) bool {
-	return f.HideAnnouncements && e.Phase == PhaseIntent
+	return f.HideAnnouncements && e.Phase == PhaseIntent || f.Session != "" && e.Session != f.Session
 }
 
 // count adds the entry to the facets and reports whether the filter selects

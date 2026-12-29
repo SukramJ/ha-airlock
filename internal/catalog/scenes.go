@@ -437,8 +437,9 @@ func sceneCreate() Tool {
 		Title: "Create a scene",
 		Description: "Creates a scene in Home Assistant's scene editor: a name, an optional icon, and the state each entity " +
 			"is set to when the scene is activated." + sceneChangeNote + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindScene)), Subjects: Subjects{Source: SourceCreated, Creates: "scene"},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindScene)), Subjects: Subjects{Source: SourceCreated, Creates: "scene"},
 		Kind: KindScene,
 		Endpoints: []Endpoint{
 			REST(http.MethodGet, scenePath), REST(http.MethodPost, scenePath), Command("config/entity_registry/list"),
@@ -529,8 +530,9 @@ func sceneUpdate() Tool {
 		Title: "Change a scene",
 		Description: "Changes one scene made in Home Assistant's scene editor: the fields given replace the stored ones, the " +
 			"others stay. Given entities replace all entities of the scene." + sceneChangeNote + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindScene)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: sceneNamed},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindScene)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: sceneNamed},
 		Kind: KindScene,
 		Endpoints: []Endpoint{
 			Command("config/entity_registry/get"), REST(http.MethodGet, scenePath), REST(http.MethodPost, scenePath),

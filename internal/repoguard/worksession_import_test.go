@@ -20,7 +20,7 @@ import (
 // store, whose methods open, end and acknowledge a session, is not in it: a
 // session is opened by an administrator on the page, and a tool call must
 // not reach that (ADR 0057).
-var sessionUses = []string{"Call", "Change", "Cover", "Create", "Delete"}
+var sessionUses = []string{"Act", "Call", "Change", "Cover", "Create", "Delete"}
 
 // sessionMethods is the whole of the interface the gate has the store
 // through.

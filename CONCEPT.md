@@ -124,8 +124,9 @@ leaves the house (section 6, redaction).
   owner confirms it in the Ingress UI, as the Home Assistant user the
   Supervisor names. A push notification announces the waiting approval and
   carries neither a button nor the action's text. The approval is bound to
-  the hash of the exact arguments and expires. For changes of configuration
-  the owner may open a work session there instead: a scope the server
+  the hash of the exact arguments and expires. For changes of configuration,
+  a backup, named Apps and control a rule asks about the owner may open a work
+  session there instead: a scope the server
   states, for one client and a time, reviewed afterwards
   ([ADR 0057](docs/adr/0057-a-work-session-approves-a-scope-for-a-time.md)).
 - **The approval text comes from the server.** It is rendered from the

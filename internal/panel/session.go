@@ -5,6 +5,7 @@ package panel
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log/slog"
 	"net/http"
@@ -12,7 +13,9 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
+	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/worksession"
 )
@@ -33,22 +36,6 @@ type Sessions interface {
 // left then stays on the list, and another press goes on with it.
 const undoAllFor = 2 * time.Minute
 
-// sessionScope is what the page offers to tick: what the server's tools
-// cover in a session today. The scope of internal/worksession names more; a
-// tick that covers nothing would tell the administrator something untrue.
-type sessionScope struct {
-	Registries bool `json:"registries"`
-	Dashboards bool `json:"dashboards"`
-}
-
-// sessionNumbers are the numbers the offered ticks use.
-type sessionNumbers struct {
-	Minutes int `json:"minutes"`
-	Writes  int `json:"writes"`
-}
-
-func numbersOf(n worksession.Numbers) sessionNumbers { return sessionNumbers{n.Minutes, n.Writes} }
-
 // sessionClient is a client a session can be opened for.
 type sessionClient struct {
 	ID   string `json:"id"`
@@ -58,15 +45,15 @@ type sessionClient struct {
 // openSession is the open session as the page shows it. The seconds are by
 // the server's clock, so that the browser's need not agree.
 type openSession struct {
-	ID         string         `json:"id"`
-	Client     string         `json:"client"`
-	ClientName string         `json:"client_name,omitempty"`
-	Scope      sessionScope   `json:"scope"`
-	Numbers    sessionNumbers `json:"numbers"`
-	Used       int            `json:"used"`
-	Refused    int            `json:"refused"`
-	Opened     time.Time      `json:"opened"`
-	Until      time.Time      `json:"until"`
+	ID         string              `json:"id"`
+	Client     string              `json:"client"`
+	ClientName string              `json:"client_name,omitempty"`
+	Scope      worksession.Scope   `json:"scope"`
+	Numbers    worksession.Numbers `json:"numbers"`
+	// Used holds the refused writes as well.
+	Used   worksession.Used `json:"used"`
+	Opened time.Time        `json:"opened"`
+	Until  time.Time        `json:"until"`
 	// Left is how long the session lasts at most, IdleLeft how long without
 	// another covered call.
 	Left     int64 `json:"left_seconds"`
@@ -78,13 +65,12 @@ type endedSession struct {
 	ID         string             `json:"id"`
 	Client     string             `json:"client"`
 	ClientName string             `json:"client_name,omitempty"`
-	Scope      sessionScope       `json:"scope"`
+	Scope      worksession.Scope  `json:"scope"`
 	Reason     worksession.Reason `json:"reason"`
 	Opened     time.Time          `json:"opened"`
 	Ended      time.Time          `json:"ended"`
-	// Used and Refused are absent after a restart: they were in memory only.
-	Used    *int `json:"used,omitempty"`
-	Refused *int `json:"refused,omitempty"`
+	// Used is absent after a restart: it was in memory only.
+	Used *worksession.Used `json:"used,omitempty"`
 }
 
 // session shows the open session or the one that waits for its review, and
@@ -100,28 +86,25 @@ func (a *API) session(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 	}
 	var out struct {
-		Open     *openSession    `json:"open,omitempty"`
-		Review   *endedSession   `json:"review,omitempty"`
-		Clients  []sessionClient `json:"clients"`
-		Defaults sessionNumbers  `json:"defaults"`
-		Maxima   sessionNumbers  `json:"maxima"`
+		Open     *openSession        `json:"open,omitempty"`
+		Review   *endedSession       `json:"review,omitempty"`
+		Clients  []sessionClient     `json:"clients"`
+		Defaults worksession.Numbers `json:"defaults"`
+		Maxima   worksession.Numbers `json:"maxima"`
 	}
-	out.Clients, out.Defaults, out.Maxima = local, numbersOf(worksession.Defaults()), numbersOf(worksession.Maxima())
+	out.Clients, out.Defaults, out.Maxima = local, worksession.Defaults(), worksession.Maxima()
 	if s := a.sessions.Current(r.Context()); s != nil {
 		left := time.Until(s.Until)
 		out.Open = &openSession{
-			ID: s.ID, Client: s.Client, ClientName: names[s.Client], Scope: sessionScope{s.Scope.Registries, s.Scope.Dashboards},
-			Numbers: numbersOf(s.Numbers), Used: s.Used.Writes, Refused: s.Used.Refused, Opened: s.Opened.UTC(), Until: s.Until.UTC(),
+			ID: s.ID, Client: s.Client, ClientName: names[s.Client], Scope: s.Scope,
+			Numbers: s.Numbers, Used: s.Used, Opened: s.Opened.UTC(), Until: s.Until.UTC(),
 			Left: seconds(left), IdleLeft: seconds(min(left, time.Until(s.IdleUntil))),
 		}
 	}
 	if s := a.sessions.Pending(r.Context()); s != nil {
 		out.Review = &endedSession{
-			ID: s.ID, Client: s.Client, ClientName: names[s.Client], Scope: sessionScope{s.Scope.Registries, s.Scope.Dashboards},
-			Reason: s.Reason, Opened: s.Opened.UTC(), Ended: s.Ended.UTC(),
-		}
-		if s.Used != nil {
-			out.Review.Used, out.Review.Refused = &s.Used.Writes, &s.Used.Refused
+			ID: s.ID, Client: s.Client, ClientName: names[s.Client], Scope: s.Scope,
+			Reason: s.Reason, Opened: s.Opened.UTC(), Ended: s.Ended.UTC(), Used: s.Used,
 		}
 	}
 	writeJSON(w, out)
@@ -146,14 +129,97 @@ func (a *API) barred(client, hash string) (worksession.Reason, bool) {
 	return "", false
 }
 
+// sessionApps lists the Apps an administrator can name for a session: every
+// one but ha-airlock's own, which no rule opens.
+func (a *API) sessionApps(w http.ResponseWriter, r *http.Request, _ string) {
+	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
+	defer cancel()
+	apps, err := resolve.Apps(ctx, a.core, a.app)
+	if err != nil {
+		a.unreadable(w, r, err)
+		return
+	}
+	out := struct {
+		Apps []sessionApp `json:"apps"`
+	}{Apps: make([]sessionApp, 0, len(apps))}
+	for _, app := range apps {
+		out.Apps = append(out.Apps, sessionApp{app.ID, app.Name})
+	}
+	writeJSON(w, out)
+}
+
+// sessionApp is an App a session can cover the start and stop of.
+type sessionApp struct {
+	Slug string `json:"slug"`
+	Name string `json:"name,omitempty"`
+}
+
+// sessionAct is a call of a session that no undo takes back.
+type sessionAct struct {
+	Seq       uint64          `json:"seq"`
+	Time      time.Time       `json:"time"`
+	Tool      string          `json:"tool"`
+	Arguments json.RawMessage `json:"arguments,omitempty"`
+	Result    string          `json:"result"`
+}
+
+// sessionActs lists, newest first, what the session did that is no change of
+// configuration: the journal does not hold it and no undo takes it back, so
+// the audit log is where it is read from. The record of the opening is the
+// oldest that names a session and ends the reading.
+func (a *API) sessionActs(w http.ResponseWriter, r *http.Request, _ string) {
+	id := r.URL.Query().Get("session")
+	if id == "" {
+		writeError(w, http.StatusBadRequest, KeySessionUnnamed)
+		return
+	}
+	out := struct {
+		Acts []sessionAct `json:"acts"`
+	}{Acts: []sessionAct{}}
+	for before, done := uint64(0), false; !done; {
+		page, err := a.audit.Read(r.Context(), before, pageMax, audit.Filter{Session: id, HideAnnouncements: true})
+		if err != nil {
+			a.logger.ErrorContext(r.Context(), "audit log could not be read", slog.Any("error", err))
+			writeError(w, http.StatusInternalServerError, KeyAuditUnread)
+			return
+		}
+		for i := range page.Records {
+			rec := &page.Records[i]
+			done = done || rec.Event == worksession.EventOpened
+			if rec.Tool == "" || !a.actsAlone(rec.Tool) {
+				continue
+			}
+			act := sessionAct{rec.Seq, rec.Time.UTC(), rec.Tool, rec.Arguments, rec.Result}
+			if len(act.Arguments) == 0 {
+				act.Arguments = page.Pairs[rec.Seq].Arguments
+			}
+			out.Acts = append(out.Acts, act)
+		}
+		done = done || page.Next == 0 || before != 0 && page.Next >= before
+		before = page.Next
+	}
+	writeJSON(w, out)
+}
+
+// actsAlone says whether the tool does something that is no change of
+// configuration. A tool this build does not have counts as one that does:
+// the review shows too much rather than too little.
+func (a *API) actsAlone(name string) bool {
+	for i := range a.tools {
+		if a.tools[i].Name == name {
+			return a.tools[i].Tier != catalog.R2
+		}
+	}
+	return true
+}
+
 // openWorkSession opens a session for the administrator the guard names. A
-// field the page does not offer, such as a tick for what acts, is refused
-// with the request.
+// field the page does not offer is refused with the request.
 func (a *API) openWorkSession(w http.ResponseWriter, r *http.Request, userID string) {
 	var asked struct {
-		Client string `json:"client"`
-		sessionScope
-		sessionNumbers
+		Client  string              `json:"client"`
+		Scope   worksession.Scope   `json:"scope"`
+		Numbers worksession.Numbers `json:"numbers"`
 	}
 	if !readBody(w, r, &asked) {
 		return
@@ -167,10 +233,17 @@ func (a *API) openWorkSession(w http.ResponseWriter, r *http.Request, userID str
 		writeError(w, http.StatusConflict, KeyRulesNotInForce)
 		return
 	}
+	// A number without the tick that uses it would stand on record as if it
+	// allowed something.
+	if !asked.Scope.Acting {
+		asked.Numbers.Automations = 0
+	}
+	if !asked.Scope.Existing {
+		asked.Numbers.Existing = 0
+	}
 	id, err := a.sessions.Open(r.Context(), &worksession.Request{
 		Client: asked.Client, Profile: rules.ProfileLocal, RulesHash: hash,
-		Scope:   worksession.Scope{Registries: asked.Registries, Dashboards: asked.Dashboards},
-		Numbers: worksession.Numbers{Minutes: asked.Minutes, Writes: asked.Writes},
+		Scope: asked.Scope, Numbers: asked.Numbers,
 	}, userID)
 	switch {
 	case err == nil:

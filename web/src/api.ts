@@ -313,13 +313,30 @@ export function postHalt(engage: boolean): Promise<{ halted: boolean }> {
 // SessionScope is what a work session covers, SessionNumbers how long and
 // for how many calls it lasts at most.
 export interface SessionScope {
-  registries: boolean;
-  dashboards: boolean;
+  registries?: boolean;
+  dashboards?: boolean;
+  acting?: boolean;
+  existing?: boolean;
+  backup?: boolean;
+  apps?: string[];
+  control?: boolean;
 }
 
 export interface SessionNumbers {
   minutes: number;
   writes: number;
+  automations: number;
+  existing: number;
+}
+
+// SessionUsed is what of the numbers is used up.
+export interface SessionUsed {
+  writes: number;
+  automations: number;
+  existing: number;
+  app_actions: number;
+  backups: number;
+  refused: number;
 }
 
 // The open work session. The seconds are by the server's clock.
@@ -329,8 +346,7 @@ export interface OpenSession {
   client_name?: string;
   scope: SessionScope;
   numbers: SessionNumbers;
-  used: number;
-  refused: number;
+  used: SessionUsed;
   opened: string;
   until: string;
   left_seconds: number;
@@ -338,7 +354,7 @@ export interface OpenSession {
 }
 
 // A work session that ended and that no administrator has acknowledged.
-// After a restart of the server its counts are not known.
+// After a restart of the server what it used is not known.
 export interface EndedSession {
   id: string;
   client: string;
@@ -347,8 +363,7 @@ export interface EndedSession {
   reason: string;
   opened: string;
   ended: string;
-  used?: number;
-  refused?: number;
+  used?: SessionUsed;
 }
 
 // The work session, and what a new one can be opened with.
@@ -363,8 +378,28 @@ export interface SessionState {
 export const getSession = (): Promise<SessionState> => getJSON<SessionState>("api/v1/session");
 
 export function postSessionOpen(client: string, scope: SessionScope, numbers: SessionNumbers): Promise<unknown> {
-  return postJSON<unknown>("api/v1/session/open", { client, ...scope, ...numbers });
+  return postJSON<unknown>("api/v1/session/open", { client, scope, numbers });
 }
+
+// An App a session can cover the start and stop of.
+export interface SessionApp {
+  slug: string;
+  name?: string;
+}
+
+export const getSessionApps = (): Promise<{ apps: SessionApp[] }> => getJSON<{ apps: SessionApp[] }>("api/v1/session/apps");
+
+// A call of a session that no undo takes back.
+export interface SessionAct {
+  seq: number;
+  time: string;
+  tool: string;
+  arguments?: Record<string, unknown>;
+  result: string;
+}
+
+export const getSessionActs = (session: string): Promise<{ acts: SessionAct[] }> =>
+  getJSON<{ acts: SessionAct[] }>(`api/v1/session/acts?${new URLSearchParams({ session }).toString()}`);
 
 // postSession ends the open session, or acknowledges the ended one. It
 // names the one shown, so a press never reaches another.

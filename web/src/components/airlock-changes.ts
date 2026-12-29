@@ -3,7 +3,17 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { getChanges, postForget, postUndo, type ChangeRow, type FacetValue, type ListAnswer, type MadeChange } from "../api.js";
+import {
+  getChanges,
+  getSessionActs,
+  postForget,
+  postUndo,
+  type ChangeRow,
+  type FacetValue,
+  type ListAnswer,
+  type MadeChange,
+  type SessionAct,
+} from "../api.js";
 import { formatTime, known, t, utcTitle } from "../i18n/index.js";
 import { kindLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
@@ -18,6 +28,9 @@ function objectOf(m: MadeChange): string {
   const c = m.change;
   return undoObject(c.kind, c.object ?? "", c.name_after || c.name_before || "");
 }
+
+// actingKinds are the kinds of configuration that act by themselves.
+const actingKinds = ["scene", "script", "automation"];
 
 // checkLabel says what the undo's check found where it is not as left; an
 // unknown state is named as the server sent it.
@@ -40,8 +53,9 @@ function stateLabel(state: string): string {
 // decides nothing and shows what the server answered. An undo that was
 // made is announced as airlock-changes-changed, and revision, which the
 // page raises on it, reads the shown page again here and in the written
-// view. With session set it shows that work session's changes only, all of
-// them, without the list's filters and its address.
+// view. With session set it shows what that work session did, all of it,
+// without the list's filters and its address: its changes, and the calls no
+// undo takes back.
 // Lit binds every value as text, never as markup.
 export class AirlockChanges extends LitElement {
   static override properties = {
@@ -53,6 +67,7 @@ export class AirlockChanges extends LitElement {
     revision: { attribute: false },
     session: { attribute: false },
     made: { state: true },
+    acts: { state: true },
   };
 
   // names are the approved clients' names by id, for a client the
@@ -73,6 +88,8 @@ export class AirlockChanges extends LitElement {
   declare session: string | undefined;
   // made are the changes of the session, undefined until they are read.
   declare made: MadeChange[] | undefined;
+  // acts are its calls that are no change, read with them.
+  declare acts: SessionAct[];
 
   private reads = 0;
 
@@ -88,6 +105,7 @@ export class AirlockChanges extends LitElement {
     this.revision = undefined;
     this.session = undefined;
     this.made = undefined;
+    this.acts = [];
   }
 
   static override styles = [
@@ -121,7 +139,12 @@ export class AirlockChanges extends LitElement {
     tr.changed td {
       background: var(--secondary-background-color);
     }
+    h3 {
+      margin: var(--ha-space-3) 0 var(--ha-space-2);
+      font-size: var(--ha-font-size-m);
+    }
     .made {
+      overflow-wrap: anywhere;
       padding: var(--ha-space-3) 0;
       border-top: 1px solid var(--divider-color);
     }
@@ -140,6 +163,7 @@ export class AirlockChanges extends LitElement {
   override willUpdate(changed: Map<string, unknown>): void {
     if (changed.has("session")) {
       this.made = undefined;
+      this.acts = [];
       this.confirm = "";
       this.message = "";
       this.failure = "";
@@ -173,9 +197,13 @@ export class AirlockChanges extends LitElement {
   private async loadSession(session: string): Promise<void> {
     const read = ++this.reads;
     try {
-      const { items } = await getChanges(new URLSearchParams({ session, limit: "200" }));
+      const [{ items }, { acts }] = await Promise.all([
+        getChanges(new URLSearchParams({ session, limit: "200" })),
+        getSessionActs(session),
+      ]);
       if (read === this.reads) {
         this.made = items ?? [];
+        this.acts = acts;
       }
     } catch (err) {
       this.failure = err instanceof Error ? err.message : String(err);
@@ -270,7 +298,27 @@ export class AirlockChanges extends LitElement {
     if (this.made === undefined) {
       return nothing;
     }
-    return this.made.length === 0 ? html`<p class="note">${t("session.no_changes")}</p>` : this.made.map((m) => html`<div class="made">${this.renderChange(m)}</div>`);
+    // What acts by itself goes on after the session, so it comes first.
+    const acting = this.made.filter((m) => actingKinds.includes(m.change.kind));
+    const quiet = this.made.filter((m) => !actingKinds.includes(m.change.kind));
+    if (this.made.length + this.acts.length === 0) {
+      return html`<p class="note">${t("session.no_changes")}</p>`;
+    }
+    const made = (m: MadeChange) => html`<div class="made">${this.renderChange(m)}</div>`;
+    return html`${acting.length === 0 ? nothing : html`<h3>${t("session.made.acting")}</h3>${acting.map(made)}`}
+    ${quiet.length === 0 ? nothing : html`${acting.length + this.acts.length === 0 ? nothing : html`<h3>${t("session.made.quiet")}</h3>`}${quiet.map(made)}`}
+    ${this.acts.length === 0
+      ? nothing
+      : html`<h3>${t("session.made.acts")}</h3>
+          ${this.acts.map((a) => this.renderAct(a))}`}`;
+  }
+
+  private renderAct(a: SessionAct) {
+    const args = a.arguments && Object.keys(a.arguments).length > 0 ? JSON.stringify(a.arguments) : "";
+    return html`<div class="made">
+      <strong>${a.tool}</strong> ${args ? html`<code>${args}</code>` : nothing}
+      <br /><small><span title=${utcTitle(a.time)}>${formatTime(a.time)}</span> · ${a.result}</small>
+    </div>`;
   }
 
   private renderList(facets: Facet[]) {

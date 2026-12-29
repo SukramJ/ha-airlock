@@ -1,7 +1,7 @@
 # ADR 0057 — A work session approves a scope for a time
 
-- **Status:** accepted, 2026-12-29 (owner decisions); **being built**: steps 1
-  to 3 of *Build* are done, so a session covers what does not act
+- **Status:** accepted, 2026-12-29 (owner decisions); steps 1 to 5 of
+  *Build* are done; the measurement of steps 4 and 5 is open
 - **Amends:** ADR 0005 and `CLAUDE.md` (an approval is bound to exact
   arguments), ADR 0006 (every change of configuration is approved by its
   difference), ADR 0008 (*Deciding*: an `ask` on an entity in content is
@@ -251,8 +251,31 @@ by default as recommended:
   sent again for that.
 - **The forecast of a call asks the store without counting.** A decision taken
   on the very call is not foreseen.
-- **"What acts first" in the review waits for step 4**: nothing a session covers
-  today acts.
+
+Settled with steps 4 and 5 (`internal/gate/session.go`,
+`internal/panel/session.go`, `internal/resolve/apps.go`), by default as
+recommended:
+
+- **An update is decided by the state it leaves, a deletion by the state it
+  removes.** An existing automation whose content uses an asked entity can be
+  changed to one that does not; deleting it as it is waits. An `ask` counts for
+  what the content acts on, not for what it only reads.
+- **Content not read whole or marked unlisted needs no check here**: a write of
+  it is refused before anybody is asked.
+- **A script's and an automation's alias is a name**: a new one waits where the
+  control of it waits.
+- **Running waits, also under the tick for control**: a scene, a script and an
+  automation act on other entities than the one the call names. Switching an
+  automation waits with them.
+- **An App is covered by its slug.** The page lists the Apps of the device
+  registry without ha-airlock's own; the rules still decide each call.
+- **A call that is no change asks the session once more before it is sent**, as
+  a change does, and is refused where it has ended.
+- **A number without the tick that uses it goes on record as zero.**
+- **The review reads what has no undo from the audit log**, back to the record
+  of the opening: the journal holds changes of configuration only. It lists
+  what acts first, then the other changes, then these.
+- **The opening request nests scope and numbers**: both have a field `existing`.
 
 Not covered by a check: an object the session created, deleted in Home
 Assistant and made there again exactly as it was, is still taken for the

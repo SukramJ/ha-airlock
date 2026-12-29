@@ -62,7 +62,12 @@ export function objectLabel(kind: string, object: string, name?: string): string
 
 // scopeLabel names what a work session covers.
 export function scopeLabel(scope: SessionScope): string {
-  const parts = (["registries", "dashboards"] as const).filter((name) => scope[name]).map((name) => t(`session.scope.${name}`));
+  const parts = (["registries", "dashboards", "acting", "existing", "backup", "control"] as const)
+    .filter((name) => scope[name])
+    .map((name) => t(`session.scope.${name}`));
+  if (scope.apps?.length) {
+    parts.push(t("session.scope.apps_named", { apps: scope.apps.join(", ") }));
+  }
   return parts.join("; ");
 }
 

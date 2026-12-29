@@ -299,8 +299,9 @@ func scriptCreate() Tool {
 		Description: "Creates a script in Home Assistant's script editor under the given object_id, so that its entity is " +
 			"script.<object_id>: a name, a sequence of steps, and optionally an icon, a description and a mode." +
 			scriptChangeNote + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindScript)), Subjects: Subjects{Source: SourceCreated, Creates: "script"},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindScript)), Subjects: Subjects{Source: SourceCreated, Creates: "script"},
 		Kind: KindScript,
 		Endpoints: []Endpoint{
 			REST(http.MethodGet, scriptPath), REST(http.MethodPost, scriptPath), Command("config/entity_registry/list"),
@@ -392,8 +393,9 @@ func scriptUpdate() Tool {
 		Title: "Change a script",
 		Description: "Changes one script made in Home Assistant's script editor: the fields given replace the stored ones, " +
 			"the others stay. A given sequence replaces the whole sequence." + scriptChangeNote + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindScript)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: scriptNamed},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindScript)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: scriptNamed},
 		Kind: KindScript,
 		Endpoints: []Endpoint{
 			Command("config/entity_registry/get"), REST(http.MethodGet, scriptPath), REST(http.MethodPost, scriptPath),

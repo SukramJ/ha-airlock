@@ -44,7 +44,7 @@ var routeBody = map[string]string{
 	"/api/v1/rules":               `{"base":"","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
 	"/api/v1/rules/accept":        `{"shown":"none"}`,
 	"/api/v1/rules/reset":         `{}`,
-	"/api/v1/session/open":        `{"client":"` + testClientID + `","registries":true,"minutes":1,"writes":1}`,
+	"/api/v1/session/open":        `{"client":"` + testClientID + `","scope":{"registries":true},"numbers":{"minutes":1,"writes":1}}`,
 	"/api/v1/session/end":         `{"session":"no-such-session"}`,
 	"/api/v1/session/undo":        `{"session":"no-such-session"}`,
 	"/api/v1/session/acknowledge": `{"session":"no-such-session"}`,
@@ -216,7 +216,9 @@ func TestServedPanelRoutesNeedTheAdministratorAndTheToken(t *testing.T) {
 	query := map[string]string{
 		"/api/v1/in-force": "?client=" + url.QueryEscape(testClientID),
 		"/api/v1/names":    "?kind=areas",
-		"/api/v1/explain":  "?client=" + url.QueryEscape(testClientID) + "&entity=light.desk",
+
+		"/api/v1/session/acts": "?session=no-such-session",
+		"/api/v1/explain":      "?client=" + url.QueryEscape(testClientID) + "&entity=light.desk",
 	}
 	r.home.Mu.Lock()
 	r.home.CoreResults["config/entity_registry/list"] = `[]`

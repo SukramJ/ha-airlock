@@ -187,8 +187,10 @@ A rule with the effect `allow` lets the application switch what it
 selects without asking. A rule with `deny` keeps an entity dark even where
 another rule allows it: the strictest effect wins.
 
-A work session (`docs/changing-configuration.md`) covers changes of
-configuration, never switching.
+A work session (`docs/changing-configuration.md`) approves what you tick for a
+time: changes of configuration, and with a tick of its own the switching your
+rules ask about. A lock, an alarm panel or a garage door, and running a scene, a
+script or an automation, wait for you all the same.
 
 ## What is recorded
 

@@ -529,10 +529,14 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	}
 	conn := confine(g.core, tool, forward, stage, g.app, c.verdict.named...)
 	conn.cuts = c.verdict.cuts
+	conn.holds = g.sessionHolds(runCtx, entry.Session)
 	result, err := tool.Handler(runCtx, conn, args)
 	conn.end()
 	if v := conn.violation(); v != nil {
 		return undeclared(entry, conn, v)
+	}
+	if conn.approvalOver() {
+		return sessionOver(entry)
 	}
 	if err != nil {
 		return handlerError(entry, conn, err)
@@ -585,8 +589,9 @@ type cleared struct {
 	plan          catalog.Change
 	before, after string
 	// asked says that content the change writes or deletes uses an entity
-	// the rules set to ask.
-	asked bool
+	// the rules set to ask; messages, that it, or what it calls, uses an
+	// entity a message is sent through.
+	asked, messages bool
 }
 
 // preflight is everything the gate checks of a call before the approval,
@@ -1537,6 +1542,7 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 	}
 	c.request.Entities = append(c.request.Entities, acted...)
 	c.asked = slices.ContainsFunc(acted, func(e approval.Entity) bool { return e.Asked })
+	c.messages = slices.ContainsFunc(acted, func(e approval.Entity) bool { return strings.HasPrefix(e.ID, "notify.") })
 	c.request.Change.Note = noteOf(tool.Kind, deletion)
 	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {
 		if place, err := tool.Subjects.Places(args); err == nil && place.Floor != nil {
@@ -1765,8 +1771,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	}
 	if conn.approvalOver() {
 		_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, "", errApprovalOver.Error(), nil)
-		entry.Result = "refused: the work session ended before the write was sent"
-		return Outcome{Message: "the work session this call would have run in has ended, so it did not run; called again, it waits for the owner"}
+		return sessionOver(entry)
 	}
 	if unconfirmed := (*catalog.Unconfirmed)(nil); errors.As(err, &unconfirmed) {
 		return g.unconfirmed(ctx, conn, plan, recorded.ID, unconfirmed, entry)
@@ -2290,6 +2295,13 @@ func (g *Gate) approval(ctx context.Context, request *approval.Request, key stri
 			"arguments. The request waits for " + approval.WaitFor.String() + " from the first call; an approval must be used within " +
 			approval.UseWithin.String() + "."}, false
 	}
+}
+
+// sessionOver is the outcome of a call whose work session ended before its
+// first writing request was sent.
+func sessionOver(entry *audit.Entry) Outcome {
+	entry.Result = "refused: the work session ended before the write was sent"
+	return Outcome{Message: "the work session this call would have run in has ended, so it did not run; called again, it waits for the owner"}
 }
 
 // alwaysApproved says whether every call of a tool of the tier waits for

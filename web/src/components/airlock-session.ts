@@ -3,7 +3,19 @@
 
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 
-import { postSession, postSessionOpen, postSessionUndo, type EndedSession, type OpenSession, type SessionNumbers, type SessionScope, type SessionState } from "../api.js";
+import {
+  getSessionApps,
+  postSession,
+  postSessionOpen,
+  postSessionUndo,
+  type EndedSession,
+  type OpenSession,
+  type SessionApp,
+  type SessionNumbers,
+  type SessionScope,
+  type SessionState,
+  type SessionUsed,
+} from "../api.js";
 import { alert, controls } from "../controls.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
 import { endReason, scopeLabel, sessionClient } from "../labels.js";
@@ -20,6 +32,8 @@ export class AirlockSession extends LitElement {
     revision: { attribute: false },
     scope: { state: true },
     numbers: { state: true },
+    apps: { state: true },
+    appsFailure: { state: true },
     client: { state: true },
     busy: { state: true },
     confirm: { state: true },
@@ -36,6 +50,9 @@ export class AirlockSession extends LitElement {
   declare scope: SessionScope;
   declare numbers: SessionNumbers | undefined;
   declare client: string | undefined;
+  // apps are the Apps that can be named, undefined until they are read.
+  declare apps: SessionApp[] | undefined;
+  declare appsFailure: string;
   declare busy: boolean;
   // confirm is set while undoing everything waits for its second press.
   declare confirm: boolean;
@@ -48,7 +65,9 @@ export class AirlockSession extends LitElement {
     super();
     this.state = undefined;
     this.revision = 0;
-    this.scope = { registries: false, dashboards: false };
+    this.apps = undefined;
+    this.appsFailure = "";
+    this.scope = {};
     this.numbers = undefined;
     this.client = undefined;
     this.busy = false;
@@ -98,6 +117,15 @@ export class AirlockSession extends LitElement {
         max-width: 100%;
         gap: var(--ha-space-1);
       }
+      .within {
+        margin-inline-start: var(--ha-space-6);
+      }
+      details {
+        max-width: 100%;
+      }
+      details[open] > * + * {
+        margin-top: var(--ha-space-2);
+      }
       .row {
         display: flex;
         flex-wrap: wrap;
@@ -135,11 +163,25 @@ export class AirlockSession extends LitElement {
     if (shown(before) !== shown(this.state)) {
       this.confirm = false;
     }
-    const counted = before?.open?.used !== this.state?.open?.used;
+    const counted = before?.open?.used.writes !== this.state?.open?.used.writes;
     if (counted || this.again) {
       this.reads++;
     }
     this.again = counted;
+  }
+
+  // The Apps are read once the administrator unfolds their list: the form is
+  // drawn without waiting for Home Assistant.
+  private async loadApps(): Promise<void> {
+    if (this.apps !== undefined) {
+      return;
+    }
+    try {
+      this.apps = (await getSessionApps()).apps;
+      this.appsFailure = "";
+    } catch (err) {
+      this.appsFailure = err instanceof Error ? err.message : String(err);
+    }
   }
 
   // press runs one request and says it is over: the page then reads the
@@ -168,7 +210,8 @@ export class AirlockSession extends LitElement {
     void this.press(async () => {
       await postSessionOpen(client, this.scope, numbers);
       // The next one is ticked anew.
-      this.scope = { registries: false, dashboards: false };
+      this.scope = {};
+      this.numbers = undefined;
       this.client = undefined;
       return "";
     });
@@ -209,23 +252,39 @@ export class AirlockSession extends LitElement {
     const wanted = this.client ?? (s.clients.length === 1 ? s.clients[0]?.id : undefined);
     const client = s.clients.find((c) => c.id === wanted)?.id ?? "";
     const numbers = this.numbers ?? s.defaults;
-    const tick = (name: keyof SessionScope) => html`<label class="tick">
+    const chosen = this.scope.apps ?? [];
+    const tick = (name: Exclude<keyof SessionScope, "apps">) => html`<label class="tick">
       <input
         type="checkbox"
-        .checked=${this.scope[name]}
+        .checked=${this.scope[name] ?? false}
         @change=${(e: Event) => {
           this.client = client;
-          this.scope = { ...this.scope, [name]: (e.target as HTMLInputElement).checked };
+          const on = (e.target as HTMLInputElement).checked;
+          // What was there before is part of what acts, and goes with it.
+          this.scope = { ...this.scope, [name]: on, ...(name === "acting" && !on ? { existing: false } : {}) };
         }}
       />
       <span>${t(`session.scope.${name}`)}<br /><small>${t(`session.scope.${name}.about`)}</small></span>
     </label>`;
+    const app = (a: SessionApp) => html`<label class="tick">
+      <input
+        type="checkbox"
+        .checked=${chosen.includes(a.slug)}
+        @change=${(e: Event) => {
+          this.client = client;
+          const others = chosen.filter((slug) => slug !== a.slug);
+          this.scope = { ...this.scope, apps: (e.target as HTMLInputElement).checked ? [...others, a.slug] : others };
+        }}
+      />
+      <span>${a.name ? html`${a.name} <small>${a.slug}</small>` : a.slug}</span>
+    </label>`;
+    const something = Object.values(this.scope).some((v) => (Array.isArray(v) ? v.length > 0 : v));
     const number = (name: keyof SessionNumbers) => html`<label class="field">
       ${t(`session.label.${name}`, { max: s.maxima[name] })}
       <input
         type="number"
         required
-        min="1"
+        min=${name === "minutes" || name === "writes" ? "1" : "0"}
         max=${s.maxima[name]}
         .value=${String(numbers[name])}
         @input=${(e: Event) => (this.numbers = { ...numbers, [name]: Math.trunc((e.target as HTMLInputElement).valueAsNumber || 0) })}
@@ -240,10 +299,20 @@ export class AirlockSession extends LitElement {
             ${s.clients.map((c) => html`<option value=${c.id} ?selected=${c.id === client}>${c.name ? `${c.name} (${c.id})` : c.id}</option>`)}
           </select>
         </label>
-        ${tick("registries")} ${tick("dashboards")}
-        <div class="row">${number("minutes")} ${number("writes")}</div>
+        ${tick("registries")} ${tick("dashboards")} ${tick("acting")}
+        ${this.scope.acting ? html`<div class="within">${tick("existing")}</div>` : nothing}
+        ${tick("backup")} ${tick("control")}
+        <details @toggle=${(e: Event) => void ((e.target as HTMLDetailsElement).open && this.loadApps())}>
+          <summary>${tn("session.scope.apps", chosen.length)}</summary>
+          <small>${t("session.scope.apps.about")}</small>
+          ${this.appsFailure ? alert("error", this.appsFailure) : nothing}
+          ${this.apps?.length === 0 ? html`<p class="note">${t("session.no_apps")}</p>` : this.apps?.map(app)}
+        </details>
+        <div class="row">
+          ${number("minutes")} ${number("writes")} ${this.scope.acting ? number("automations") : nothing} ${this.scope.existing ? number("existing") : nothing}
+        </div>
         <p class="note">${t("session.still_asks")}</p>
-        <button class="accent" type="submit" ?disabled=${this.busy || client === "" || !(this.scope.registries || this.scope.dashboards)}>${t("session.button.open")}</button>
+        <button class="accent" type="submit" ?disabled=${this.busy || client === "" || !something}>${t("session.button.open")}</button>
       </form>`;
   }
 
@@ -258,11 +327,17 @@ export class AirlockSession extends LitElement {
         <dt>${t("session.label.until")}</dt>
         <dd title=${utcTitle(s.until)}>${formatTime(s.until)}<br /><small>${tn("session.idle", Math.ceil(s.idle_left_seconds / 60))}</small></dd>
         <dt>${t("session.label.used")}</dt>
-        <dd>${t("session.used_of", { used: s.used, writes: s.numbers.writes })}</dd>
+        <dd>${t("session.used_of", { used: s.used.writes, writes: s.numbers.writes })}${this.renderUsed(s.scope, s.used, s.numbers)}</dd>
       </dl>
       <p><button class="danger" ?disabled=${this.busy} @click=${() => void this.press(async () => { await postSession("end", s.id); return ""; })}>${t("session.button.end")}</button></p>
       <p class="note">${t("session.changes")}</p>
       <airlock-changes .session=${s.id} .revision=${this.revision + this.reads}></airlock-changes>`;
+  }
+
+  // The numbers of what acts, beside the one of all changes.
+  private renderUsed(scope: SessionScope, used: SessionUsed, numbers: SessionNumbers) {
+    return html`${scope.acting ? html`<br /><small>${t("session.used.automations", { used: used.automations, max: numbers.automations })}</small>` : nothing}
+    ${scope.existing ? html`<br /><small>${t("session.used.existing", { used: used.existing, max: numbers.existing })}</small>` : nothing}`;
   }
 
   private renderReview(s: EndedSession) {
@@ -279,10 +354,10 @@ export class AirlockSession extends LitElement {
         ${s.used === undefined
           ? nothing
           : html`<dt>${t("session.label.used")}</dt>
-              <dd>${s.used}</dd>`}
-        ${s.refused
+              <dd>${s.used.writes}</dd>`}
+        ${s.used?.refused
           ? html`<dt>${t("session.label.refused")}</dt>
-              <dd>${s.refused}</dd>`
+              <dd>${s.used.refused}</dd>`
           : nothing}
       </dl>
       <airlock-changes .session=${s.id} .revision=${this.revision}></airlock-changes>

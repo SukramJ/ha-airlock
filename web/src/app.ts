@@ -452,7 +452,7 @@ export class AirlockApp extends LitElement {
             application: open.client_name || open.client,
             scope: scopeLabel(open.scope),
             minutes: Math.ceil(open.left_seconds / 60),
-            writes: open.numbers.writes - open.used,
+            writes: open.numbers.writes - open.used.writes,
           })}
           <a href="#/approvals">${t("session.bar.link")}</a>
           <button class="danger s" ?disabled=${this.busy} @click=${() => void this.endSession(open.id)}>${t("session.button.end")}</button>`,

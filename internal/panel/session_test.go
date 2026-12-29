@@ -58,7 +58,7 @@ func (f *fakeSessions) Acknowledge(_ context.Context, session, by string) error 
 	return f.err
 }
 
-const openRequest = `{"client":"c","registries":true,"minutes":30,"writes":20}`
+const openRequest = `{"client":"c","scope":{"registries":true},"numbers":{"minutes":30,"writes":20}}`
 
 // What bars a session and comes while one is being opened found none to
 // end, so the opening ends it itself. The control: with nothing in between,
@@ -94,28 +94,41 @@ func TestASessionBarredWhileItOpensDoesNotStand(t *testing.T) {
 	}
 }
 
-// The page passes on what was ticked and read, for the rule set in force.
-// What it does not offer is refused, not left out.
+// The page passes on what was ticked and read, for the rule set in force. A
+// number without the tick that uses it is not passed on, and what the page
+// does not offer is refused, not left out.
 func TestASessionIsOpenedAsAsked(t *testing.T) {
 	t.Parallel()
-	f := newFixture(t, rulestore.View{Hash: "h"}, false)
-	if status, body := f.post(t, "/api/v1/session/open", openRequest); status != http.StatusOK {
-		t.Fatalf("status %d: %s", status, body)
-	}
-	want := worksession.Request{
-		Client: "c", Profile: "local", RulesHash: "h",
-		Scope: worksession.Scope{Registries: true}, Numbers: worksession.Numbers{Minutes: 30, Writes: 20},
-	}
-	if got := fmt.Sprintf("%+v", f.sessions.opened); got != fmt.Sprintf("%+v", []worksession.Request{want}) {
-		t.Errorf("opened %s", got)
-	}
-	for _, more := range []string{"acting", "existing", "backup", "control"} {
-		if status, _ := f.post(t, "/api/v1/session/open", strings.Replace(openRequest, `{`, `{"`+more+`":true,`, 1)); status != http.StatusBadRequest {
-			t.Errorf("%s: status %d", more, status)
-		}
-	}
-	if len(f.sessions.opened) != 1 {
-		t.Errorf("%d sessions opened", len(f.sessions.opened))
+	numbers := worksession.Numbers{Minutes: 30, Writes: 20, Automations: 3, Existing: 4}
+	for name, c := range map[string]struct {
+		scope   string
+		want    worksession.Scope
+		numbers worksession.Numbers
+	}{
+		"quiet":    {`"registries":true`, worksession.Scope{Registries: true}, worksession.Numbers{Minutes: 30, Writes: 20}},
+		"acting":   {`"acting":true`, worksession.Scope{Acting: true}, worksession.Numbers{Minutes: 30, Writes: 20, Automations: 3}},
+		"existing": {`"acting":true,"existing":true`, worksession.Scope{Acting: true, Existing: true}, numbers},
+		"acts": {
+			`"backup":true,"control":true,"apps":["a"]`,
+			worksession.Scope{Backup: true, Control: true, Apps: []string{"a"}},
+			worksession.Numbers{Minutes: 30, Writes: 20},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t, rulestore.View{Hash: "h"}, false)
+			body := `{"client":"c","scope":{` + c.scope + `},"numbers":{"minutes":30,"writes":20,"automations":3,"existing":4}}`
+			if status, got := f.post(t, "/api/v1/session/open", body); status != http.StatusOK {
+				t.Fatalf("status %d: %s", status, got)
+			}
+			want := worksession.Request{Client: "c", Profile: "local", RulesHash: "h", Scope: c.want, Numbers: c.numbers}
+			if got := fmt.Sprintf("%+v", f.sessions.opened); got != fmt.Sprintf("%+v", []worksession.Request{want}) {
+				t.Errorf("opened %s", got)
+			}
+			if status, _ := f.post(t, "/api/v1/session/open", strings.Replace(body, `"scope":{`, `"scope":{"update":true,`, 1)); status != http.StatusBadRequest {
+				t.Errorf("a tick that is not offered: status %d", status)
+			}
+		})
 	}
 }
 
