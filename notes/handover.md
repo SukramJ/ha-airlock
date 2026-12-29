@@ -25,8 +25,17 @@ appended to; the history is in git.
     `End` and `Acknowledge`, as it takes the rules, with a guard for it.
   - `docs/audit-log.md` names the field and the events once something writes
     them; the page's catalogue names the events (step 3).
-  - An undo on the page of an object the session created: the store still takes
-    it for the session's own. Decide whether the undo tells it.
+  - An object the session created stays its own until a covered call deletes it.
+    Undone on the page, or deleted or renamed in Home Assistant, another object
+    can have its identifier; its deletion would then be covered without the tick
+    (shown by a test of the review). Decide what tells them apart before `Take`.
+  - The order of `Take` and the approval store's `Resolve`: a call denied before
+    the session was opened must stay denied, and one approved by a click must
+    not use up the session's numbers.
+  - The intent and the outcome carry `Session` and, as approver, the `Cover`'s.
+  - `Open` knows neither the kill switch nor a revocation: the page refuses to
+    open a session while the switch is engaged or for a client without access
+    (step 3).
 - **How, for the next time:** `/tmp` has a quota that a full build can reach;
   then a linker error reads like a failed test. Set `GOTMPDIR` to a folder on
   the disk. `TestNoToolReachesTheRuleStore` is red in this working folder

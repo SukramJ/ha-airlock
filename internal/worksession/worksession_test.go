@@ -250,7 +250,7 @@ func TestWhatNoSessionCoversWaitsWithEverythingTicked(t *testing.T) {
 			t.Errorf("%s %q %q is covered", c.Class, c.Action, c.Object)
 		}
 	}
-	if used := f.Current().Used; used != (worksession.Used{}) {
+	if used := f.Current(context.Background()).Used; used != (worksession.Used{}) {
 		t.Errorf("calls that wait were counted: %+v", used)
 	}
 }
@@ -293,7 +293,7 @@ func TestWhatTheSessionCreatedCanBeChangedAndDeletedOnce(t *testing.T) {
 	if f.covers(scene, worksession.Delete, "x") {
 		t.Error("a scene is deleted that has the identifier of the session's script")
 	}
-	if used := f.Current().Used; used.Existing != 0 {
+	if used := f.Current(context.Background()).Used; used.Existing != 0 {
 		t.Errorf("the session's own count as existing: %+v", used)
 	}
 }
@@ -323,8 +323,8 @@ func TestBeyondANumberACallWaits(t *testing.T) {
 				covered++
 			}
 		}
-		if covered != c.most || f.Current().Used.Writes != c.most {
-			t.Errorf("%s: %d covered, %d counted, want %d", c.name, covered, f.Current().Used.Writes, c.most)
+		if covered != c.most || f.Current(context.Background()).Used.Writes != c.most {
+			t.Errorf("%s: %d covered, %d counted, want %d", c.name, covered, f.Current(context.Background()).Used.Writes, c.most)
 		}
 		if !f.Holds(context.Background(), id) {
 			t.Errorf("%s: the session ended", c.name)
@@ -470,7 +470,7 @@ func TestEveryEndIsOnRecordAndCoversNothing(t *testing.T) {
 				t.Fatal("the open session does not cover")
 			}
 			c.end(t, f, id)
-			if f.covers(helper, worksession.Create, "") || f.Holds(ctx, id) || f.Current() != nil {
+			if f.covers(helper, worksession.Create, "") || f.Holds(ctx, id) || f.Current(context.Background()) != nil {
 				t.Error("the session goes on")
 			}
 			records := f.records(t)
@@ -481,7 +481,7 @@ func TestEveryEndIsOnRecordAndCoversNothing(t *testing.T) {
 			if end.Event != worksession.EventEnded || end.Session != id || end.Client != client || end.Approver != c.by || reasonOf(t, end) != reason {
 				t.Errorf("the end on record: %+v %s", end.Entry, end.Arguments)
 			}
-			if r := f.Pending(); r == nil || r.ID != id || r.Reason != reason || r.Used == nil || r.Used.Writes == 0 {
+			if r := f.Pending(context.Background()); r == nil || r.ID != id || r.Reason != reason || r.Used == nil || r.Used.Writes == 0 {
 				t.Errorf("the review: %+v", r)
 			}
 		})
@@ -507,8 +507,27 @@ func TestASessionEndsByEitherClock(t *testing.T) {
 		req.Numbers.Minutes = 10
 		id := f.open(t, req)
 		f.pass(c.wall, c.running)
-		if (f.Current() != nil) != c.open || f.Holds(context.Background(), id) != c.open {
+		if (f.Current(context.Background()) != nil) != c.open || f.Holds(context.Background(), id) != c.open {
 			t.Errorf("%s: open is not %t", name, c.open)
+		}
+	}
+}
+
+// A session whose time is up is shown as the review it waits for by whoever
+// asks first, without a call or a sweep in between.
+func TestASessionThatRanOutIsShownAsItsReview(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	for name, first := range map[string]func(*fixture){
+		"the session is asked for first": func(f *fixture) { f.Current(ctx) },
+		"the review is asked for first":  func(*fixture) {},
+	} {
+		f := newFixture(t)
+		id := f.open(t, asked(everything()))
+		f.pass(time.Hour, time.Hour)
+		first(f)
+		if r := f.Pending(ctx); r == nil || r.ID != id || f.Current(ctx) != nil {
+			t.Errorf("%s: the review is %+v", name, r)
 		}
 	}
 }
@@ -551,11 +570,11 @@ func TestTheNextSessionOpensAfterTheReview(t *testing.T) {
 		t.Errorf("a session before the review: %v", err)
 	}
 	f.log.fail.Store(true)
-	if err := f.Acknowledge(ctx, id, admin); err == nil || f.Pending() == nil {
+	if err := f.Acknowledge(ctx, id, admin); err == nil || f.Pending(context.Background()) == nil {
 		t.Errorf("a review that is not on record counts: %v", err)
 	}
 	f.log.fail.Store(false)
-	if err := f.Acknowledge(ctx, id, admin); err != nil || f.Pending() != nil {
+	if err := f.Acknowledge(ctx, id, admin); err != nil || f.Pending(context.Background()) != nil {
 		t.Fatalf("review: %v", err)
 	}
 	f.open(t, asked(everything()))
@@ -581,7 +600,7 @@ func TestASessionOutsideTheMaximaIsNotOpened(t *testing.T) {
 		f := newFixture(t)
 		req := asked(everything())
 		change(req)
-		if _, err := f.Open(context.Background(), req, admin); !errors.Is(err, worksession.ErrInvalid) || f.Current() != nil {
+		if _, err := f.Open(context.Background(), req, admin); !errors.Is(err, worksession.ErrInvalid) || f.Current(context.Background()) != nil {
 			t.Errorf("%s: %v", name, err)
 		}
 	}
@@ -601,7 +620,7 @@ func TestTheScopeOpenedIsNotChangedFromOutside(t *testing.T) {
 	req := asked(everything())
 	f.open(t, req)
 	req.Scope.Apps[0] = "core_ssh"
-	f.Current().Scope.Apps[0] = "core_ssh"
+	f.Current(context.Background()).Scope.Apps[0] = "core_ssh"
 	if f.covers(rules.SystemApp, worksession.Act, "core_ssh") {
 		t.Error("the scope was changed after the opening")
 	}
@@ -611,7 +630,7 @@ func TestAnOpeningNotOnRecordOpensNothing(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
 	f.log.fail.Store(true)
-	if _, err := f.Open(context.Background(), asked(everything()), admin); err == nil || f.Current() != nil {
+	if _, err := f.Open(context.Background(), asked(everything()), admin); err == nil || f.Current(context.Background()) != nil {
 		t.Errorf("open: %v", err)
 	}
 }
@@ -627,7 +646,7 @@ func TestAnEndNotOnRecordEndsTheSession(t *testing.T) {
 	if err := f.End(context.Background(), id, admin); err == nil {
 		t.Error("the end was not recorded and nobody is told")
 	}
-	if f.Current() != nil || f.covers(helper, worksession.Create, "") {
+	if f.Current(context.Background()) != nil || f.covers(helper, worksession.Create, "") {
 		t.Error("the session goes on")
 	}
 	_ = f.log.Close()
@@ -689,13 +708,13 @@ func TestAStartEndsTheSessionAStopLeftOpen(t *testing.T) {
 
 			for range 2 { // the second start finds the first one's record
 				next := startIn(t, dir)
-				if next.Current() != nil || next.Holds(ctx, id) {
+				if next.Current(context.Background()) != nil || next.Holds(ctx, id) {
 					t.Error("the session came back")
 				}
 				if got := len(next.records(t)); got != 3+c.records {
 					t.Errorf("%d records, want %d", got, 3+c.records)
 				}
-				r := next.Pending()
+				r := next.Pending(context.Background())
 				if (r == nil) != c.reviewed {
 					t.Fatalf("the review: %+v", r)
 				}

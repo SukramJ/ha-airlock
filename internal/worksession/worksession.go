@@ -513,14 +513,12 @@ func (s *Store) Sweep(ctx context.Context) {
 }
 
 // Current returns the open session, nil without one.
-func (s *Store) Current() *Session {
+func (s *Store) Current(ctx context.Context) *Session {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.settle(ctx)
 	o := s.open
 	if o == nil {
-		return nil
-	}
-	if _, over := o.over(s.now()); over {
 		return nil
 	}
 	return &Session{
@@ -531,9 +529,10 @@ func (s *Store) Current() *Session {
 
 // Pending returns the ended session that waits for its review, nil without
 // one.
-func (s *Store) Pending() *Review {
+func (s *Store) Pending(ctx context.Context) *Review {
 	s.mu.Lock()
 	defer s.mu.Unlock()
+	s.settle(ctx)
 	if s.review == nil {
 		return nil
 	}
