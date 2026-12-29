@@ -20,6 +20,7 @@ import (
 // cannot open, end or acknowledge one.
 type Sessions interface {
 	Take(ctx context.Context, call *worksession.Call) (worksession.Cover, bool)
+	Covers(ctx context.Context, call *worksession.Call) bool
 	Holds(ctx context.Context, session string) bool
 	Left(session string, class rules.Class, object, state string, created bool)
 	Disown(class rules.Class, object string)

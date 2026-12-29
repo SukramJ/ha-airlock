@@ -166,7 +166,9 @@ under [What no rule opens](#what-no-rule-opens).
   counts means the call is refused.
 - `allow` runs the call. `ask` parks it for your approval on the page
   (`docs/approving-actions.md`). `deny` refuses it. A change of
-  configuration is always approved by you, whatever the rule says.
+  configuration is always approved by you, whatever the rule says: the
+  change itself, or a work session that covers it
+  (`docs/changing-configuration.md`).
 - A call about several entities takes the strictest effect over all of
   them.
 - What the call is about is read from Home Assistant's registries when it
@@ -402,7 +404,7 @@ under [What no rule opens](#what-no-rule-opens).
   approval.
 - A system action (tier R3, a `system:<kind>` class, ADR 0018) for a
   client of the remote profile, whatever a rule says; for a local client
-  it always waits for an approval, as a change of configuration does. A
+  it always waits for an approval, and no work session gives it. A
   rule over it is about the whole system: its subject is `all`. See
   `docs/system-actions.md`.
 - The title of an integration's entry and the text of its failure
@@ -705,14 +707,15 @@ The answer gives the effect and the rules that set it, the check that
 stops the call (`stop`), the refusal its audit record would hold
 (`refusal`), whether it would wait for your approval
 (`needs_approval`; every change of configuration that is not refused
-does), and the object a change would change. For a list, `filtered`
+does), whether the open work session gives that approval, so that the
+call would run (`in_session`), and the object a change would change. For a list, `filtered`
 says that the filter decides its items after it runs: the effect then
 says only whether the list runs, and the record will name the rules that
 decided the items, or `filtered` where items were left out. Nothing runs: no service
 is called, Home Assistant is sent reading commands only, no approval is
-parked, the client's rate limit is not used and nothing is written to the
+parked, the client's rate limit and the work session's numbers are not used and nothing is written to the
 audit log. Not foreseen: the client's rate limit and the number of its calls
-already waiting, whether you approve, whether the tool or the write then
+already waiting, whether you approve or denied this very call before, whether the tool or the write then
 fails, and what a list's filter leaves out. While the kill
 switch is engaged, `halted` says so; the rest is what the call meets once
 it is released.

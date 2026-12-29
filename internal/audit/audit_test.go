@@ -604,6 +604,15 @@ func TestReadReportsABreakTheFilterDoesNotSelect(t *testing.T) {
 	}
 }
 
+// The page's search finds the calls of a work session by its id.
+func TestTheQueryFindsACallByItsWorkSession(t *testing.T) {
+	t.Parallel()
+	entry := &audit.Entry{Event: "tool_call", Tool: "area_create", Result: "ok", Session: "0a1b2c3d"}
+	if !(audit.Filter{Query: "0A1B2C3D"}).Matches(entry) || (audit.Filter{Query: "ffff"}).Matches(entry) {
+		t.Error("the query does not go by the session")
+	}
+}
+
 // The page's search finds a file read by the file's name and by its hash,
 // though neither stands in the result.
 func TestTheQueryFindsAFileReadByItsPathAndHash(t *testing.T) {

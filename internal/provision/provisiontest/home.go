@@ -37,6 +37,10 @@ const OpenedNotice = "ha_airlock_opened"
 // package cannot import); Services notes it like OpenedNotice.
 const UserExistsNotice = "ha_airlock_user_exists"
 
+// SessionNotice is the id of the notification of the work session; Services
+// notes it like OpenedNotice.
+const SessionNotice = "ha_airlock_session"
+
 // The values the stand-in accepts and issues.
 const (
 	SupervisorToken = "supervisor-token-for-test"
@@ -553,7 +557,7 @@ func (h *Home) coreCommand(commandType string, raw json.RawMessage) (result, err
 	}
 	_ = json.Unmarshal(raw, &cmd)
 	called := cmd.Domain + "." + cmd.Service
-	if id := cmd.ServiceData.NotificationID; id == OpenedNotice || id == UserExistsNotice {
+	if id := cmd.ServiceData.NotificationID; id == OpenedNotice || id == UserExistsNotice || id == SessionNotice {
 		called += " " + id
 	}
 	h.Mu.Lock()

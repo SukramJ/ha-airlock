@@ -83,6 +83,19 @@ const (
 	KeyRestoreNotPending Key = "error.restore.not_pending"
 	KeyRestoreUnrecorded Key = "error.restore.unrecorded"
 
+	KeySessionUnnamed          Key = "error.session.unnamed"
+	KeySessionInvalid          Key = "error.session.invalid"
+	KeySessionOpen             Key = "error.session.open"
+	KeySessionUnreviewed       Key = "error.session.unreviewed"
+	KeySessionHalted           Key = "error.session.halted"
+	KeySessionRules            Key = "error.session.rules"
+	KeySessionClient           Key = "error.session.client"
+	KeySessionUnrecorded       Key = "error.session.unrecorded"
+	KeySessionGone             Key = "error.session.gone"
+	KeySessionEndUnrecorded    Key = "error.session.end_unrecorded"
+	KeySessionNotPending       Key = "error.session.not_pending"
+	KeySessionReviewUnrecorded Key = "error.session.review_unrecorded"
+
 	KeyClientUnnamed       Key = "error.in_force.client_unnamed"
 	KeyClientUnknown       Key = "error.in_force.client_unknown"
 	KeyClientProfiles      Key = "error.in_force.client_profiles"
@@ -194,6 +207,19 @@ var english = map[Key]string{
 	KeyRestoreUnnamed:    "The page sent an incomplete request. Reload it.",
 	KeyRestoreNotPending: "That restore was already acknowledged, or another came after it. Reload the page.",
 	KeyRestoreUnrecorded: "Not acknowledged: it could not be recorded. Check the App's log.",
+
+	KeySessionUnnamed:          "The page sent an incomplete request. Reload it.",
+	KeySessionInvalid:          "No work session was opened: tick what it covers, and stay within the numbers offered.",
+	KeySessionOpen:             "No work session was opened: one is open already.",
+	KeySessionUnreviewed:       "No work session was opened: look at what the last one changed and acknowledge it first.",
+	KeySessionHalted:           "No work session is open: ha-airlock is halted. Release it first.",
+	KeySessionRules:            "No work session is open: the rules are not in order, or were changed just now.",
+	KeySessionClient:           "No work session is open: the application is not approved with the profile local.",
+	KeySessionUnrecorded:       "No work session was opened: it could not be recorded. Check the App's log.",
+	KeySessionGone:             "That work session has ended already.",
+	KeySessionEndUnrecorded:    "The work session has ended, but that could not be recorded. Check the App's log.",
+	KeySessionNotPending:       "That work session does not wait to be acknowledged. Reload the page.",
+	KeySessionReviewUnrecorded: "Not acknowledged: it could not be recorded. Check the App's log.",
 
 	KeyClientUnnamed:       "The page sent an incomplete request. Reload it.",
 	KeyClientUnknown:       "No approved application has that id.",

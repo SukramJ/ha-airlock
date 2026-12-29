@@ -65,7 +65,7 @@ func TestWhatIfForeseesWhatTheCallRecords(t *testing.T) {
 			principal := &gate.Principal{Client: fmt.Sprintf("client-%d", i), Profile: rules.ProfileLocal}
 			caller := rules.Caller{Client: principal.Client, Profile: principal.Profile}
 
-			forecast := f.gate.WhatIf(context.Background(), set, caller, tc.tool, json.RawMessage(tc.args))
+			forecast := f.gate.WhatIf(context.Background(), set, "h", caller, tc.tool, json.RawMessage(tc.args))
 			out := f.call(t, principal, tc.tool, tc.args)
 			records := f.records(t)
 			record := records[len(records)-1]
@@ -112,7 +112,7 @@ func TestWhatIfReportsEachPath(t *testing.T) {
 	f, _ := changing(t, changeRules())
 	caller := rules.Caller{Client: "client-a", Profile: rules.ProfileLocal}
 	foresee := func(tool, args string) gate.Forecast {
-		return f.gate.WhatIf(context.Background(), changeRules(), caller, tool, json.RawMessage(args))
+		return f.gate.WhatIf(context.Background(), changeRules(), "h", caller, tool, json.RawMessage(args))
 	}
 
 	if got := foresee("probe_R0", `{}`); got.Stopped || got.NeedsApproval || got.Verdict.Effect != rules.Allow {
@@ -132,14 +132,14 @@ func TestWhatIfReportsEachPath(t *testing.T) {
 	}
 	// The forecast decides by the set it is given, not by the stored one.
 	denied := with(changeRules(), rules.Deny, rules.Control)
-	if got := f.gate.WhatIf(context.Background(), denied, caller, "light_turn_on", json.RawMessage(kitchenOn)); !got.Stopped ||
+	if got := f.gate.WhatIf(context.Background(), denied, "h", caller, "light_turn_on", json.RawMessage(kitchenOn)); !got.Stopped ||
 		got.Decision != "deny" {
 		t.Errorf("control under a set that denies it: %+v", got)
 	}
 	if got := foresee("no_such_tool", `{}`); !got.Stopped || got.Decision != "unknown_tool" || got.Verdict.Effect != "" {
 		t.Errorf("unknown tool: %+v", got)
 	}
-	if got := f.gate.WhatIf(context.Background(), changeRules(), rules.Caller{Profile: rules.ProfileLocal}, "probe_R0", nil); !got.Stopped ||
+	if got := f.gate.WhatIf(context.Background(), changeRules(), "h", rules.Caller{Profile: rules.ProfileLocal}, "probe_R0", nil); !got.Stopped ||
 		got.Decision != "unauthenticated" {
 		t.Errorf("caller without a client: %+v", got)
 	}
@@ -151,10 +151,10 @@ func TestWhatIfRunsNothing(t *testing.T) {
 	caller := rules.Caller{Client: localClient.Client, Profile: localClient.Profile}
 	// One more forecast than the client may make calls per minute.
 	for range 61 {
-		f.gate.WhatIf(context.Background(), changeRules(), caller, "probe_R0", json.RawMessage(`{}`))
+		f.gate.WhatIf(context.Background(), changeRules(), "h", caller, "probe_R0", json.RawMessage(`{}`))
 	}
 	for _, tc := range forecastCases {
-		f.gate.WhatIf(context.Background(), changeRules(), caller, tc.tool, json.RawMessage(tc.args))
+		f.gate.WhatIf(context.Background(), changeRules(), "h", caller, tc.tool, json.RawMessage(tc.args))
 	}
 
 	if records := f.records(t); len(records) != 0 {
@@ -187,7 +187,7 @@ func TestWhatIfWhileHaltedStillDecides(t *testing.T) {
 	t.Parallel()
 	f, _ := changing(t, changeRules())
 	f.halted.Store(true)
-	got := f.gate.WhatIf(context.Background(), changeRules(), rules.Caller{Client: "client-a", Profile: rules.ProfileLocal},
+	got := f.gate.WhatIf(context.Background(), changeRules(), "h", rules.Caller{Client: "client-a", Profile: rules.ProfileLocal},
 		"light_turn_on", json.RawMessage(kitchenOn))
 	if !got.Halted || got.Stopped || got.Verdict.Effect != rules.Ask {
 		t.Errorf("forecast while halted: %+v", got)
@@ -220,7 +220,7 @@ func writingPlan() catalog.Tool {
 func TestWhatIfSendsHomeAssistantOnlyReads(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, changeRules(), writingPlan())
-	got := f.gate.WhatIf(context.Background(), changeRules(), rules.Caller{Client: "client-a", Profile: rules.ProfileLocal},
+	got := f.gate.WhatIf(context.Background(), changeRules(), "h", rules.Caller{Client: "client-a", Profile: rules.ProfileLocal},
 		"helper_sneak", json.RawMessage(`{"name":"x"}`))
 	// The plan's own connection refuses the write first; the forecast's
 	// Core would refuse it after.

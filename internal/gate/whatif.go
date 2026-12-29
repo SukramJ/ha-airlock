@@ -41,6 +41,10 @@ type Forecast struct {
 	// NeedsApproval reports that the call would wait for the owner. It is
 	// true for every change of configuration that is not stopped.
 	NeedsApproval bool
+	// InSession reports that the open work session covers the call, so that
+	// it would run without waiting. A decision an administrator took on the
+	// very call comes before the session and is not foreseen.
+	InSession bool
 	// Object is what a change of configuration would change; empty for a
 	// creation and for the other tiers.
 	Object string
@@ -52,9 +56,9 @@ type Forecast struct {
 // asked for, nothing counts against the caller's allowance and nothing is
 // written to the audit log. Home Assistant is reached only through a Core
 // that passes reading commands, so a tool's plan that wrote would be
-// refused, not carried out. The set is the one the asker read and shows;
+// refused, not carried out. The set, with its hash, is the one the asker read and shows;
 // the kill switch is reported, not obeyed.
-func (g *Gate) WhatIf(ctx context.Context, set []rules.Rule, caller rules.Caller, toolName string, args json.RawMessage) Forecast {
+func (g *Gate) WhatIf(ctx context.Context, set []rules.Rule, rulesHash string, caller rules.Caller, toolName string, args json.RawMessage) Forecast {
 	f := Forecast{Halted: g.halted()}
 	// The entry is a scratch pad for the preflight's notes; it is never
 	// appended to the audit log.
@@ -73,6 +77,10 @@ func (g *Gate) WhatIf(ctx context.Context, set []rules.Rule, caller rules.Caller
 		return f
 	}
 	f.NeedsApproval = c.key != "" || alwaysApproved(c.tool.Tier)
+	if f.NeedsApproval && g.session != nil {
+		call := c.sessionCall(caller, set, rulesHash, args)
+		f.InSession = call != nil && g.session.Covers(ctx, call)
+	}
 	f.Object = c.plan.Object
 	return f
 }

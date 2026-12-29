@@ -310,6 +310,75 @@ export function postHalt(engage: boolean): Promise<{ halted: boolean }> {
   return postJSON<{ halted: boolean }>("api/v1/halt", { engage });
 }
 
+// SessionScope is what a work session covers, SessionNumbers how long and
+// for how many calls it lasts at most.
+export interface SessionScope {
+  registries: boolean;
+  dashboards: boolean;
+}
+
+export interface SessionNumbers {
+  minutes: number;
+  writes: number;
+}
+
+// The open work session. The seconds are by the server's clock.
+export interface OpenSession {
+  id: string;
+  client: string;
+  client_name?: string;
+  scope: SessionScope;
+  numbers: SessionNumbers;
+  used: number;
+  refused: number;
+  opened: string;
+  until: string;
+  left_seconds: number;
+  idle_left_seconds: number;
+}
+
+// A work session that ended and that no administrator has acknowledged.
+// After a restart of the server its counts are not known.
+export interface EndedSession {
+  id: string;
+  client: string;
+  client_name?: string;
+  scope: SessionScope;
+  reason: string;
+  opened: string;
+  ended: string;
+  used?: number;
+  refused?: number;
+}
+
+// The work session, and what a new one can be opened with.
+export interface SessionState {
+  open?: OpenSession;
+  review?: EndedSession;
+  clients: { id: string; name?: string }[];
+  defaults: SessionNumbers;
+  maxima: SessionNumbers;
+}
+
+export const getSession = (): Promise<SessionState> => getJSON<SessionState>("api/v1/session");
+
+export function postSessionOpen(client: string, scope: SessionScope, numbers: SessionNumbers): Promise<unknown> {
+  return postJSON<unknown>("api/v1/session/open", { client, ...scope, ...numbers });
+}
+
+// postSession ends the open session, or acknowledges the ended one. It
+// names the one shown, so a press never reaches another.
+export function postSession(action: "end" | "acknowledge", session: string): Promise<unknown> {
+  return postJSON<unknown>(`api/v1/session/${action}`, { session });
+}
+
+// postSessionUndo undoes every change of the ended session that can be;
+// left is how many could not, differs how many Home Assistant did not give
+// back whole.
+export function postSessionUndo(session: string): Promise<{ undone: number; left: number; differs: number }> {
+  return postJSON<{ undone: number; left: number; differs: number }>("api/v1/session/undo", { session });
+}
+
 // Preferences is what the administrator chose for the page: language is
 // "" to follow the browser; resolved is the language the server draws the
 // page in for them now; appearance is the colour scheme, "" to follow the
@@ -365,6 +434,8 @@ export interface WhatIf extends Cell {
   halted: boolean;
   refusal?: string;
   needs_approval: boolean;
+  // in_session: the open work session gives that approval.
+  in_session?: boolean;
   filtered: boolean;
   object?: string;
 }
@@ -389,6 +460,7 @@ export interface AuditRecord {
   decision?: string;
   rules?: string[] | null;
   approver?: string;
+  session?: string;
   diff?: string;
   result?: string;
   duration_ms?: number;
@@ -555,6 +627,8 @@ export interface MadeChange {
   undoable: boolean;
   check?: string;
   check_detail?: string;
+  // The work session the change was made in.
+  session?: string;
   change: ChangeView;
 }
 

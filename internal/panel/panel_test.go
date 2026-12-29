@@ -27,6 +27,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/rulestore"
 	"github.com/SukramJ/ha-airlock/internal/snapshot"
+	"github.com/SukramJ/ha-airlock/internal/worksession"
 )
 
 type fakeRules struct{ view rulestore.View }
@@ -95,6 +96,10 @@ var (
 		"/api/v1/rules":               `{"base":"h","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
 		"/api/v1/rules/accept":        `{"shown":"h"}`,
 		"/api/v1/rules/reset":         `{}`,
+		"/api/v1/session/open":        `{"client":"c","registries":true,"minutes":30,"writes":30}`,
+		"/api/v1/session/end":         `{"session":"s1"}`,
+		"/api/v1/session/undo":        `{"session":"s1"}`,
+		"/api/v1/session/acknowledge": `{"session":"s1"}`,
 	}
 )
 
@@ -107,7 +112,7 @@ type fakeForecaster struct {
 	args     json.RawMessage
 }
 
-func (f *fakeForecaster) WhatIf(_ context.Context, _ []rules.Rule, caller rules.Caller, tool string, args json.RawMessage) gate.Forecast {
+func (f *fakeForecaster) WhatIf(_ context.Context, _ []rules.Rule, _ string, caller rules.Caller, tool string, args json.RawMessage) gate.Forecast {
 	f.caller, f.tool, f.args = caller, tool, args
 	return f.forecast
 }
@@ -172,6 +177,7 @@ type fixture struct {
 	prefs    *fakePrefs
 	watcher  *fakeWatcher
 	restores *fakeRestores
+	sessions *fakeSessions
 	server   *httptest.Server
 	log      *bytes.Buffer
 }
@@ -184,7 +190,7 @@ func newFixture(t *testing.T, view rulestore.View, halted bool) *fixture {
 // newFixtureOn is newFixture over the Home Assistant given.
 func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.Core) *fixture {
 	t.Helper()
-	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, waiting: &fakeApprovals{}, clients: oneClient(), halt: &fakeSwitch{engaged: halted}, forecast: &fakeForecaster{}, writer: &fakeWriter{}, prefs: &fakePrefs{}, watcher: &fakeWatcher{}, restores: &fakeRestores{pending: &restored.Pending{Record: 7}}, log: &bytes.Buffer{}}
+	f := &fixture{audit: &fakeAudit{}, changes: &fakeChanges{}, waiting: &fakeApprovals{}, clients: oneClient(), halt: &fakeSwitch{engaged: halted}, forecast: &fakeForecaster{}, writer: &fakeWriter{}, prefs: &fakePrefs{}, watcher: &fakeWatcher{}, restores: &fakeRestores{pending: &restored.Pending{Record: 7}}, sessions: &fakeSessions{pending: &worksession.Review{ID: "s1"}}, log: &bytes.Buffer{}}
 	logger := slog.New(slog.NewTextHandler(f.log, nil))
 	guard, err := panel.NewGuard(logger)
 	if err != nil {
@@ -194,7 +200,7 @@ func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.C
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: "1.2.3-test", Halt: f.halt,
 		Rules: fakeRules{view}, Audit: f.audit, Core: core, Clients: f.clients, Changes: f.changes,
-		Approvals: f.waiting, Forecaster: f.forecast, Writer: f.writer, Tools: catalog.All(), Prefs: f.prefs, Watcher: f.watcher, Restores: f.restores, Logger: logger,
+		Approvals: f.waiting, Forecaster: f.forecast, Writer: f.writer, Tools: catalog.All(), Prefs: f.prefs, Watcher: f.watcher, Restores: f.restores, Sessions: f.sessions, Logger: logger,
 	})
 	if err != nil {
 		t.Fatal(err)
@@ -665,7 +671,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 	}
 	full := panel.Config{
 		Guard: guard, Version: "v", Halt: &fakeSwitch{}, Rules: fakeRules{}, Audit: &fakeAudit{},
-		Core: noCore{}, Clients: &fakeClients{}, Changes: &fakeChanges{}, Approvals: &fakeApprovals{}, Forecaster: &fakeForecaster{}, Writer: &fakeWriter{}, Tools: catalog.All(), Prefs: &fakePrefs{}, Watcher: &fakeWatcher{}, Restores: &fakeRestores{}, Logger: logger,
+		Core: noCore{}, Clients: &fakeClients{}, Changes: &fakeChanges{}, Approvals: &fakeApprovals{}, Forecaster: &fakeForecaster{}, Writer: &fakeWriter{}, Tools: catalog.All(), Prefs: &fakePrefs{}, Watcher: &fakeWatcher{}, Restores: &fakeRestores{}, Sessions: &fakeSessions{}, Logger: logger,
 	}
 	for name, change := range map[string]func(*panel.Config){
 		"guard":      func(c *panel.Config) { c.Guard = nil },
@@ -682,6 +688,7 @@ func TestNewRefusesAMissingCollaborator(t *testing.T) {
 		"prefs":      func(c *panel.Config) { c.Prefs = nil },
 		"watcher":    func(c *panel.Config) { c.Watcher = nil },
 		"restores":   func(c *panel.Config) { c.Restores = nil },
+		"sessions":   func(c *panel.Config) { c.Sessions = nil },
 		"logger":     func(c *panel.Config) { c.Logger = nil },
 	} {
 		cfg := full

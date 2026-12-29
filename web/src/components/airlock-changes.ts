@@ -40,7 +40,8 @@ function stateLabel(state: string): string {
 // decides nothing and shows what the server answered. An undo that was
 // made is announced as airlock-changes-changed, and revision, which the
 // page raises on it, reads the shown page again here and in the written
-// view.
+// view. With session set it shows that work session's changes only, all of
+// them, without the list's filters and its address.
 // Lit binds every value as text, never as markup.
 export class AirlockChanges extends LitElement {
   static override properties = {
@@ -50,6 +51,8 @@ export class AirlockChanges extends LitElement {
     busy: { state: true },
     confirm: { state: true },
     revision: { attribute: false },
+    session: { attribute: false },
+    made: { state: true },
   };
 
   // names are the approved clients' names by id, for a client the
@@ -67,6 +70,11 @@ export class AirlockChanges extends LitElement {
   // revision is raised by the page whenever a change was undone anywhere
   // on it; a new value reads the list again.
   declare revision: number | undefined;
+  declare session: string | undefined;
+  // made are the changes of the session, undefined until they are read.
+  declare made: MadeChange[] | undefined;
+
+  private reads = 0;
 
   private readonly fetchList = (query: URLSearchParams): Promise<ListAnswer<unknown>> => getChanges(query);
 
@@ -78,6 +86,8 @@ export class AirlockChanges extends LitElement {
     this.busy = "";
     this.confirm = "";
     this.revision = undefined;
+    this.session = undefined;
+    this.made = undefined;
   }
 
   static override styles = [
@@ -111,6 +121,10 @@ export class AirlockChanges extends LitElement {
     tr.changed td {
       background: var(--secondary-background-color);
     }
+    .made {
+      padding: var(--ha-space-3) 0;
+      border-top: 1px solid var(--divider-color);
+    }
     code {
       font-size: var(--ha-font-size-s);
     }
@@ -122,8 +136,24 @@ export class AirlockChanges extends LitElement {
     void clientNames().then((names) => (this.names = names));
   }
 
+  // What is shown and pressed belongs to the session it was read for.
+  override willUpdate(changed: Map<string, unknown>): void {
+    if (changed.has("session")) {
+      this.made = undefined;
+      this.confirm = "";
+      this.message = "";
+      this.failure = "";
+    }
+  }
+
   // The first revision the page sets finds the list already loading.
   override updated(changed: Map<string, unknown>): void {
+    if (this.session !== undefined) {
+      if (changed.has("revision") || changed.has("session")) {
+        this.load();
+      }
+      return;
+    }
     if (changed.has("revision") && changed.get("revision") !== undefined) {
       this.load();
     }
@@ -131,7 +161,25 @@ export class AirlockChanges extends LitElement {
 
   // load reads the shown page again.
   private load(): void {
+    if (this.session !== undefined) {
+      void this.loadSession(this.session);
+      return;
+    }
     this.renderRoot.querySelector("airlock-list")?.reload();
+  }
+
+  // A session covers fewer calls than a page of the list holds at most.
+  // An answer that a later read overtook is dropped.
+  private async loadSession(session: string): Promise<void> {
+    const read = ++this.reads;
+    try {
+      const { items } = await getChanges(new URLSearchParams({ session, limit: "200" }));
+      if (read === this.reads) {
+        this.made = items ?? [];
+      }
+    } catch (err) {
+      this.failure = err instanceof Error ? err.message : String(err);
+    }
   }
 
   private async undo(id: string): Promise<void> {
@@ -214,7 +262,19 @@ export class AirlockChanges extends LitElement {
     return html`
       ${this.failure ? alert("error", this.failure) : nothing}
       ${this.message ? alert("success", this.message) : nothing}
-      <p class="note">${t("changes.note")}</p>
+      ${this.session === undefined ? this.renderList(facets) : this.renderSession()}
+    `;
+  }
+
+  private renderSession() {
+    if (this.made === undefined) {
+      return nothing;
+    }
+    return this.made.length === 0 ? html`<p class="note">${t("session.no_changes")}</p>` : this.made.map((m) => html`<div class="made">${this.renderChange(m)}</div>`);
+  }
+
+  private renderList(facets: Facet[]) {
+    return html`<p class="note">${t("changes.note")}</p>
       <airlock-list
         view="changes"
         route="activity/changes"
@@ -255,7 +315,7 @@ export class AirlockChanges extends LitElement {
         ${m.restored ? html`<span class="warn">${t("changes.restored", { reason: m.restored })}</span>` : nothing}
         <br /><small
           ><span title=${utcTitle(m.time)}>${formatTime(m.time)}</span> ·
-          ${this.clientLabel(m.client, m.client_name)} · ${m.tool}</small
+          ${this.clientLabel(m.client, m.client_name)} · ${m.tool}${m.session && this.session === undefined ? ` · ${t("changes.in_session")}` : ""}</small
         >
       </p>
       <details>

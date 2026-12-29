@@ -1733,7 +1733,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	recorded, err := g.journal.Record(context.WithoutCancel(ctx), changes.Change{
 		Client: caller.Client, Tool: tool.Name, Kind: string(tool.Kind), Object: plan.Object, Key: plan.Key,
 		Before: plan.Before, After: plan.After, Attached: plan.Attached, Acts: tool.Kind.Acts(),
-		Intent: entry.Intent,
+		Intent: entry.Intent, Session: entry.Session,
 	})
 	if err != nil {
 		entry.Result = "refused: the change could not be recorded in the journal"

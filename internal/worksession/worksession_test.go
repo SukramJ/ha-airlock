@@ -805,3 +805,75 @@ func TestAStartThatCannotRecordTheEndFails(t *testing.T) {
 		t.Error("the start goes on without the record")
 	}
 }
+
+// Covers says what Take would, and uses up nothing: also of the numbers of
+// one kind, and of what the session created.
+func TestAForecastUsesUpNothing(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t)
+	backup := call(rules.SystemBackup, worksession.Act, "")
+	if f.Covers(ctx, backup) {
+		t.Error("covered without a session")
+	}
+	f.open(t, asked(everything()))
+	other := *backup
+	other.Client = "another"
+	stale := *backup
+	stale.RulesHash = "another"
+	if f.Covers(ctx, &other) || f.Covers(ctx, &stale) || f.Covers(ctx, call(rules.Configure("helper"), worksession.Delete, "guests")) {
+		t.Error("covered though Take would not")
+	}
+	for range 5 {
+		if !f.Covers(ctx, backup) {
+			t.Fatal("not covered")
+		}
+	}
+	if s := f.Current(ctx); s == nil || s.Used != (worksession.Used{}) {
+		t.Fatalf("the forecast changed the session: %+v", s)
+	}
+	for f.covers(rules.SystemBackup, worksession.Act, "") {
+	}
+	if f.Covers(ctx, backup) {
+		t.Error("covered beyond the number")
+	}
+}
+
+// Every opening, end and review leaves one signal, also one nobody waited
+// for, and nothing else does.
+func TestAChangeOfTheSessionIsSignalled(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	f := newFixture(t)
+	told := func(after string, want bool) {
+		t.Helper()
+		select {
+		case <-f.Changed():
+			if !want {
+				t.Errorf("%s is signalled", after)
+			}
+		default:
+			if want {
+				t.Errorf("%s is not signalled", after)
+			}
+		}
+	}
+	told("the start", false)
+	id := f.open(t, asked(everything()))
+	told("the opening", true)
+	f.covers(rules.Configure("area"), worksession.Create, "")
+	told("a covered call", false)
+	f.pass(3*time.Hour, 3*time.Hour)
+	f.Sweep(ctx)
+	told("the end", true)
+	if err := f.Acknowledge(ctx, id, admin); err != nil {
+		t.Fatal(err)
+	}
+	told("the review", true)
+	id = f.open(t, asked(everything()))
+	if err := f.End(ctx, id, admin); err != nil {
+		t.Fatal(err)
+	}
+	told("two changes", true)
+	told("two changes read", false)
+}

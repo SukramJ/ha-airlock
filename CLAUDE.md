@@ -55,7 +55,8 @@ Assistant App: one container beside Core.
   that state it) or the control of what the
   lock minimum guards (ADR 0023). R1 waits for an
   approval in the sidebar page where a rule says `ask` (ADR 0005). R2
-  never runs without an approval and is recorded in the journal of
+  never runs without an approval, of the call or by a work session
+  (ADR 0057), and is recorded in the journal of
   changes first (ADR 0006). A list holds only what the rules allow (ADR 0007, step 5). The sidebar page
   shows the audit log and the changes, with undo, and flags what
   ha-airlock wrote that acts against the rules of today (ADR 0008,
@@ -151,8 +152,9 @@ that implements it.
   a call is bound to the hash of its exact arguments and expires. A work
   session (ADR 0057) approves a scope the server states, for one client, and
   expires; it covers only what the server checks whole. The gate asks for
-  it; no page opens one yet, so every approval is still one of a call. Guard:
+  it, and only the page opens, ends and acknowledges one. Guard:
   `TestNoToolReachesTheOpeningOfAWorkSession` (`internal/repoguard`),
+  `TestASessionBarredWhileItOpensDoesNotStand` (`internal/panel`),
   `TestEveryToolStatesWhetherAWorkSessionCoversIt` (`internal/catalog`),
   `TestServedSessionLeavesToTheOwnerWhatOnlyTheyCanAnswer`
   (`cmd/ha-airlock`).
@@ -312,7 +314,7 @@ ha-airlock/
 │   ├── rules/           — the owner's rules (ADR 0007): strictest effect wins, no match denies; pure, no I/O
 │   ├── rulestore/       — the owner's rule set: stored, recorded with its hash, edited on the page
 │   ├── supervisor/      — what the Supervisor tells the App (Core's address)
-│   ├── worksession/     — the work session: a scope approved for one client and a time, its numbers, its end and its review (ADR 0057); asked by the gate, opened by no page yet
+│   ├── worksession/     — the work session: a scope approved for one client and a time, its numbers, its end and its review (ADR 0057); asked by the gate, opened by the page only
 │   ├── watch/           — watches the registries and says what a change there opened (ADR 0007, step 7); the gate never reads it
 │   └── repoguard/       — repository-wide guards (licence header, rule-store imports, the page's npm allow-list)
 ├── docs/                — PUBLISHED documentation only

@@ -12,8 +12,9 @@ Nothing else of Home
 Assistant's configuration can be changed through ha-airlock today. A text helper in the password mode holds a secret: its
 configuration is not shown to an application, it is neither changed nor
 deleted, and none is created. A change never runs without your
-approval, and you approve it looking at what is there now beside what is
-asked for.
+approval: you approve it looking at what is there now beside what is
+asked for, or you open a work session and look at what it changed
+afterwards (*A work session*, below).
 
 This is off until you switch it on.
 
@@ -26,7 +27,8 @@ A rule with the class `configure:<kind>` opens a kind of configuration
 `configure:automation` for automations, `configure:dashboard` for
 dashboards. Its effect is
 `ask` or `deny`; `allow` is refused when the rules are applied, because
-configuration is never changed without your approval. For example, to let
+configuration is never changed without your approval, of the change itself
+or by a work session. For example, to let
 the `local` profile change and create toggle helpers:
 
 ```json
@@ -390,6 +392,63 @@ changed by someone else before the application repeats its call, the
 change does not run: the application's next call waits again, and you are
 shown the new difference.
 
+## A work session
+
+Several changes in a row need not be approved one by one. In a work session
+one application makes the changes of a kind you tick without asking you each
+time (ADR 0057). You open it on the page, in the view **Approvals**; no
+application can open, extend or ask for one.
+
+You choose the application, which has to be approved with the profile
+`local`, how long the session lasts (30 minutes, at most 120), how many
+changes it makes (30, at most 60), and what it covers:
+
+| Ticked | Runs without a click of its own |
+| --- | --- |
+| Helpers, areas, labels and names | creating and changing them; deleting what the session created and nobody changed since |
+| Dashboards | creating and changing them; deleting what the session created and nobody changed since |
+
+What somebody changed only in Home Assistant's entity registry (a helper's
+name there, its area, its labels) does not count as changed. Your rules stay in force and are asked first: a session opens nothing a rule
+denies or no rule matches, and every change is checked and recorded as always.
+These still wait for you, whatever is ticked:
+
+- scenes, scripts and automations, every system action, and everything a rule
+  asks you about when it is controlled;
+- deleting what was there before the session;
+- any change of a lock, an alarm panel or another entity that always asks;
+- giving an entity an area, or an area a floor;
+- a new name for an entity whose control waits for you under any rule, and
+  for an area your rules name;
+- the settings of a helper whose control your rules do not allow the
+  application, unless the session created it;
+- a dashboard that acts on an entity a rule asks about.
+
+While it is open, every view of the page shows a bar with the application, what
+it covers, the time and the changes left, and **End now**, and Home Assistant
+shows a notification. The view **Approvals** lists the changes as they come.
+
+It ends when its time or 15 minutes without a change are up, when you end it or
+deny a call of that application, after five refused writes, when ha-airlock is
+halted or restarted, when the rules are changed, and when the application's
+access is revoked or given another profile. Once it has covered as many
+calls as you allowed, one that failed included, the next one waits for you.
+
+Then look at what it changed: the view **Approvals** lists every change with
+its difference and an undo, and **Undo everything** undoes all of them, newest
+first. What was changed since then is not undone and stays on the list; an
+object that was created and deleted again is gone already and stays so. The
+notification stays until you press **I have looked at it** (a restart of Home
+Assistant removes it), and no other session opens before that.
+
+The page reads the session from `api/v1/session` and sends
+`{"client", "registries", "dashboards", "minutes", "writes"}` to
+`POST api/v1/session/open`, and `{"session"}` to `api/v1/session/end`,
+`api/v1/session/undo` and `api/v1/session/acknowledge`. "Undo everything"
+answers with the number of changes undone (`undone`), not undone (`left`), and
+undone with something Home Assistant did not give back (`differs`); after two
+minutes it starts no further undo and counts the rest as `left`.
+
 ## What is recorded
 
 - Every call is in the audit log; a change is announced there before it
@@ -400,7 +459,8 @@ shown the new difference.
 - The journal of changes, `/data/changes.json`, holds the configuration
   before and after for the last 200 changes, unredacted, so that a change
   can be taken back. A change of a scene, a script or an automation that
-  was made and not undone is kept beyond them. A change is written there before it is sent to Home
+  was made and not undone is kept beyond them, and so are the changes of the
+  newest work session. A change is written there before it is sent to Home
   Assistant; if that fails, the change is not made.
 
 ## Take a change back
@@ -415,7 +475,8 @@ carry one. The page reads them from `api/v1/changes` in the shape every
 list of the page answers in (`items`, `total`, `next`, `facets`), 25 at
 a time (`limit`, at most 200); `after` names the change after which a
 page starts and `next` the cursor of the next page (absent on the last).
-`kind`, `client`, `tool` and `state` (`made`, `failed`, `undone`,
+`session` holds the work session a change was made in.
+`kind`, `client`, `tool`, `session` and `state` (`made`, `failed`, `undone`,
 `unconfirmed`, `restored`) select changes, each repeatable, and `q` searches the
 tool, the client and the object with its names; `total` and `facets`
 count the whole journal, each facet leaving out its own selection.

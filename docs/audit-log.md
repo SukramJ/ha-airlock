@@ -28,7 +28,7 @@ files beside it ([segments](#segments)).
   server read of Home Assistant for the approval's sentence and bound
   the approval to, as recorded after redaction; read it as a whole, its
   inner form is not part of the format), `duration_ms`, `omitted`, `omitted_by`, `files`,
-  `rules_hash`, `phase`, `intent`.
+  `rules_hash`, `phase`, `intent`, `session` (the work session, below).
   Empty ones are left out.
 - `arguments` are the call's arguments as the application sent them,
   with credentials replaced by `[redacted]`: the values of keys that
@@ -190,6 +190,17 @@ files beside it ([segments](#segments)).
   not be read). With `arguments`, a reading changed it: `yaml` the
   url_paths it now holds, `after_core_start` whether the reading came
   after Core's start and replaced the record, or only added to it.
+- A work session (`docs/changing-configuration.md`) is three records, each
+  with its id in `session` and the application in `client`: `session_opened`,
+  with the administrator as `approver` and the scope and the numbers as
+  `arguments`; `session_ended`, whose `arguments` hold the `reason` (`time`,
+  `idle`, `clock`, `administrator`, `denied`, `refused`, `kill_switch`,
+  `rules`, `revoked`, `profile` or `restart`) and what was `used`, unless a
+  restart ended it, with the administrator as `approver` where one ended it;
+  and `session_reviewed`, with the administrator who acknowledged it. A call
+  that ran under the session names it in `session`, on its intent and on its
+  outcome; its `decision` stays the rules' `ask`, and its `approver` is the
+  administrator who opened the session.
 - An entry with `event` `tool_call` carries the `rules_hash` of the rule
   set the call was decided under, the one a what-if of the same call on
   the sidebar page names. The set is read once, when the call begins: a
@@ -204,7 +215,10 @@ files beside it ([segments](#segments)).
 The file is created readable and writable by its owner only, and every line
 is flushed to stable storage before the append returns.
 
-The server also reads the log at start. The last `kill_switch` record
+The server also reads the log at start. The last `session_opened`,
+`session_ended` and `session_reviewed` say whether a work session was open
+when the server stopped, whose end is then recorded, and whether one still
+waits for its review. The last `kill_switch` record
 (decision `engaged` or `released`, `approver` the Home Assistant user who
 pressed) decides with the flag file `/data/halted` whether the kill switch
 starts engaged: either one saying engaged is enough, so a lost flag does
@@ -392,7 +406,7 @@ next page (absent on the last). `?decision=`, `?client=`, `?tool=`,
 `?event=` and `?rule=` select by a field; each may be repeated, and a
 record with any of the values is selected, while different fields must
 all select it. `?q=` selects the records whose text holds it, letter case
-aside: the event, client, tool, decision, rules, approver, result, the
+aside: the event, client, tool, decision, rules, approver, session, result, the
 paths and hashes of the files read, and the arguments as they were
 written (redacted before). `total` counts every
 record of the log the request selects, whatever the page; `facets` counts

@@ -80,11 +80,11 @@ type environment struct {
 	// the server looks for expired ones.
 	now        func() time.Time
 	sweepEvery time.Duration
+	// noticeAgain is how long until a notice of the work session that Home
+	// Assistant did not take is sent again.
+	noticeAgain time.Duration
 	// sessionClock is the clock of the work session; nil is the machine's.
 	sessionClock worksession.Clock
-	// onSessions, if set, is told the store of the work session once it is
-	// loaded: no page opens one yet, a test does.
-	onSessions func(*worksession.Store)
 	// tools is the catalogue the server offers: catalog.All() in every
 	// server main starts. A test sets it to show what the gate does with a
 	// tool that misbehaves.
@@ -156,6 +156,7 @@ func main() {
 		clientMetadata: oauth.NewFetcher(),
 		now:            time.Now,
 		sweepEvery:     sweepEvery,
+		noticeAgain:    time.Minute,
 		watchPace:      watch.DefaultPace(),
 		tools:          catalog.All(),
 		holdFor:        holdFor,

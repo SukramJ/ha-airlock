@@ -6,6 +6,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -15,12 +16,10 @@ import (
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/provision/provisiontest"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/worksession"
 )
-
-// sessionAdmin is who opens the sessions of these tests.
-const sessionAdmin = "session-admin"
 
 // askAsked asks for the control of light.asked and input_boolean.asked.
 const askAsked = `{"id":"ask-asked","name":"Ask asked","enabled":true,"clients":{},` +
@@ -46,10 +45,9 @@ const (
 const denyHeld = `{"id":"deny-held","name":"Deny held","enabled":true,"clients":{},` +
 	`"subject":{"entities":["input_boolean.held"]},"except":{},"classes":["control"],"effect":"deny"}`
 
-// working is a server with a store of the work session at hand.
+// working is a server with an approved client to work in a session.
 type working struct {
 	*running
-	store *worksession.Store
 	token string
 	// ahead is how far the session's clock is put forward.
 	ahead *atomic.Int64
@@ -63,7 +61,6 @@ func startWorking(t *testing.T, change func(*environment)) *working {
 	w := &working{ahead: &atomic.Int64{}}
 	start := time.Now()
 	w.running = startServerIn(t, `{"public_url":"`+publicURL+`"}`, func(env *environment) {
-		env.onSessions = func(s *worksession.Store) { w.store = s }
 		env.sessionClock = func() (time.Time, time.Duration) {
 			now := time.Now().Add(time.Duration(w.ahead.Load()))
 			return now.Round(0), now.Sub(start)
@@ -117,18 +114,88 @@ func workingRules() []string {
 	return set
 }
 
-// open opens a session with everything ticked, as the page will.
-func (w *working) open(t *testing.T) string {
+// sessionPage is what the page is told of the work session, with what the
+// tests read of it.
+type sessionPage struct {
+	Open *struct {
+		ID     string          `json:"id"`
+		Name   string          `json:"client_name"`
+		Scope  map[string]bool `json:"scope"`
+		Used   int             `json:"used"`
+		Left   int             `json:"left_seconds"`
+		Idle   int             `json:"idle_left_seconds"`
+		Client string          `json:"client"`
+	} `json:"open"`
+	Review *struct {
+		ID     string `json:"id"`
+		Reason string `json:"reason"`
+		Used   *int   `json:"used"`
+	} `json:"review"`
+	Clients []struct {
+		ID string `json:"id"`
+	} `json:"clients"`
+}
+
+// session reads the work session as the page shows it.
+func (r *running) session(t *testing.T) sessionPage {
 	t.Helper()
-	id, err := w.store.Open(t.Context(), &worksession.Request{
-		Client: testClientID, Profile: rules.ProfileLocal, RulesHash: w.ruleSet(t).Hash,
-		Scope:   worksession.Scope{Registries: true, Dashboards: true, Acting: true, Existing: true, Backup: true, Control: true},
-		Numbers: worksession.Maxima(),
-	}, sessionAdmin)
-	if err != nil {
-		t.Fatalf("open: %v", err)
+	var out sessionPage
+	r.listed(t, "/api/v1/session", &out)
+	return out
+}
+
+// used is how many calls the open session covered, -1 without one.
+func (r *running) used(t *testing.T) int {
+	t.Helper()
+	if s := r.session(t).Open; s != nil {
+		return s.Used
 	}
-	return id
+	return -1
+}
+
+// tryOpen asks the page to open a session for the client with the ticks.
+func (r *running) tryOpen(t *testing.T, client string, registries, dashboards bool) page {
+	t.Helper()
+	most := worksession.Maxima()
+	return r.apiSend(t, http.MethodPost, "/api/v1/session/open",
+		fmt.Sprintf(`{"client":%q,"registries":%t,"dashboards":%t,"minutes":%d,"writes":%d}`, client, registries, dashboards, most.Minutes, most.Writes),
+		"admin-user-id", "system-admin", r.pageToken(t))
+}
+
+// open opens a session with everything ticked that the page offers.
+func (r *running) open(t *testing.T) string {
+	t.Helper()
+	got := r.tryOpen(t, testClientID, true, true)
+	var out struct {
+		Session string `json:"session"`
+	}
+	if got.status != http.StatusOK || json.Unmarshal([]byte(got.body), &out) != nil || out.Session == "" {
+		t.Fatalf("open: status %d: %s", got.status, got.body)
+	}
+	return out.Session
+}
+
+// onSession presses end, undo or acknowledge for the session.
+func (r *running) onSession(t *testing.T, action, id string) page {
+	t.Helper()
+	return r.apiSend(t, http.MethodPost, "/api/v1/session/"+action, `{"session":"`+id+`"}`, "admin-user-id", "system-admin", r.pageToken(t))
+}
+
+// revokeAll ends the access of the one client.
+func (w *working) revokeAll(t *testing.T) {
+	t.Helper()
+	var clients struct {
+		Clients []struct {
+			Grant string `json:"grant"`
+		} `json:"clients"`
+	}
+	w.listed(t, "/api/v1/clients", &clients)
+	if len(clients.Clients) != 1 {
+		t.Fatalf("%d clients", len(clients.Clients))
+	}
+	if got := w.revoke(t, clients.Clients[0].Grant); got.status != http.StatusOK {
+		t.Fatalf("revoke: %d %s", got.status, got.body)
+	}
 }
 
 // ran calls the tool and reports whether it ran, or else waits for the owner;
@@ -212,15 +279,15 @@ func TestServedSessionRunsWhatItCovers(t *testing.T) {
 				t.Fatalf("%d records, want intent and outcome: %+v", len(records), records)
 			}
 			for _, r := range records {
-				if r.Session != id || r.Approver != sessionAdmin || r.Decision != string(rules.Ask) {
+				if r.Session != id || r.Approver != "admin-user-id" || r.Decision != string(rules.Ask) {
 					t.Errorf("record names session %q, approver %q, decision %q", r.Session, r.Approver, r.Decision)
 				}
 			}
 			if records[0].Phase != audit.PhaseIntent || !strings.HasPrefix(records[1].Result, "ok:") {
 				t.Errorf("not an intent and its outcome: %+v", records)
 			}
-			if made := w.changes(t); len(made) != 1 {
-				t.Errorf("the journal holds %d changes", len(made))
+			if made := w.changes(t); len(made) != 1 || made[0].Session != id {
+				t.Errorf("the journal does not hold the session's change: %+v", made)
 			}
 		})
 	}
@@ -264,8 +331,8 @@ func TestServedSessionLeavesToTheOwnerWhatOnlyTheyCanAnswer(t *testing.T) {
 			t.Fatalf("approve: %d %s", got.status, got.body)
 		}
 	}
-	if used := w.store.Current(t.Context()).Used; used.Writes != 0 {
-		t.Errorf("a call that waits is counted: %+v", used)
+	if used := w.used(t); used != 0 {
+		t.Errorf("a call that waits is counted: %d", used)
 	}
 }
 
@@ -344,8 +411,8 @@ func TestServedDecisionOnTheCallComesBeforeTheSession(t *testing.T) {
 			if written := len(w.sentCore("config/label_registry/create")); isError == approve || (written == 1) != approve {
 				t.Errorf("isError = %t, %d written", isError, written)
 			}
-			if used := w.store.Current(t.Context()).Used; used.Writes != 0 {
-				t.Errorf("the session is used: %+v", used)
+			if used := w.used(t); used != 0 {
+				t.Errorf("the session is used: %d", used)
 			}
 		})
 	}
@@ -384,16 +451,7 @@ func TestServedSessionEndsWithItsCause(t *testing.T) {
 		}},
 		worksession.ReasonRevoked: {cause: func(t *testing.T, w *working) {
 			t.Helper()
-			var clients struct {
-				Clients []struct {
-					Grant string `json:"grant"`
-				} `json:"clients"`
-			}
-			w.listed(t, "/api/v1/clients", &clients)
-			if len(clients.Clients) != 1 {
-				t.Fatalf("%d clients", len(clients.Clients))
-			}
-			ok(t, w.revoke(t, clients.Clients[0].Grant))
+			w.revokeAll(t)
 			w.token = w.authorize(t, "local")
 		}},
 		worksession.ReasonProfile: {cause: func(t *testing.T, w *working) {
@@ -412,7 +470,7 @@ func TestServedSessionEndsWithItsCause(t *testing.T) {
 				_, _ = w.callToolWith(t, w.token, "label_update", named("label_id", "gone", "name", "X"))
 			}
 			for range 5 {
-				if w.store.Current(t.Context()) == nil {
+				if w.session(t).Open == nil {
 					t.Fatal("the session ended before the fifth refusal")
 				}
 				if _, isError := w.callToolWith(t, w.token, "switch_turn_on", named("entity_id", "switch.unmatched")); !isError {
@@ -477,6 +535,7 @@ func TestServedSessionThatEndsBeforeTheWriteSendsNothing(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			var w *working
+			var id string
 			w = startWorking(t, func(env *environment) {
 				env.tools = slices.Clone(env.tools)
 				i := slices.IndexFunc(env.tools, func(tool catalog.Tool) bool { return tool.Name == "dashboard_create" })
@@ -486,13 +545,15 @@ func TestServedSessionThatEndsBeforeTheWriteSendsNothing(t *testing.T) {
 					apply := change.Apply
 					change.Apply = func(ctx context.Context, core catalog.Core) (string, json.RawMessage, error) {
 						return apply(ctx, ending{core, "lovelace/dashboards/create", after, func() {
-							_ = w.store.EndAny(ctx, worksession.ReasonKillSwitch)
+							if got := w.onSession(t, "end", id); got.status != http.StatusOK {
+								t.Errorf("end: %d %s", got.status, got.body)
+							}
 						}})
 					}
 					return change, err
 				}
 			})
-			w.open(t)
+			id = w.open(t)
 			text, isError := w.callToolWith(t, w.token, "dashboard_create", named("url_path", "airlock-new", "title", "New", "config", dashboardHeading))
 			created, saved := len(w.lovelaceSent("lovelace/dashboards/create")), len(w.lovelaceSent("lovelace/config/save"))
 			if after {
@@ -541,5 +602,264 @@ func TestServedSessionCoversOnlyDeclaredTools(t *testing.T) {
 	w.open(t)
 	if w.ran(t, "scene_create", named("name", "Night", "entities", named("light.desk", "on"))) {
 		t.Error("a scene is written")
+	}
+}
+
+// Each tick covers its own kind and leaves the other to the owner.
+func TestServedSessionCoversOnlyWhatWasTicked(t *testing.T) {
+	t.Parallel()
+	area, board := named("name", "Den"), named("url_path", "airlock-energy", "title", "Power")
+	for name, registries := range map[string]bool{"registries": true, "dashboards": false} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			w := startWorking(t, nil)
+			if got := w.tryOpen(t, testClientID, registries, !registries); got.status != http.StatusOK {
+				t.Fatalf("open: %d %s", got.status, got.body)
+			}
+			if scope := w.session(t).Open.Scope; scope["registries"] != registries || scope["dashboards"] == registries {
+				t.Errorf("the page shows the scope %v", scope)
+			}
+			if w.ran(t, "area_create", area) != registries {
+				t.Errorf("area_create runs = %t", !registries)
+			}
+			if w.ran(t, "dashboard_update", board) == registries {
+				t.Errorf("dashboard_update runs = %t", registries)
+			}
+		})
+	}
+}
+
+// What keeps a session from being opened, each beside the opening that
+// works once it is gone.
+func TestServedSessionIsNotOpenedAgainstWhatWouldEndIt(t *testing.T) {
+	t.Parallel()
+	w := startWorking(t, nil)
+	refused := func(name, client string, status int) {
+		t.Helper()
+		if got := w.tryOpen(t, client, true, false); got.status != status {
+			t.Errorf("%s: status %d: %s", name, got.status, got.body)
+		}
+		if w.session(t).Open != nil || len(w.auditEvents(t, worksession.EventOpened)) != 0 {
+			t.Errorf("%s: a session is open or on record", name)
+		}
+	}
+	refused("an unknown client", "https://other.test/metadata.json", http.StatusConflict)
+	if got := w.tryOpen(t, testClientID, false, false); got.status != http.StatusBadRequest {
+		t.Errorf("nothing ticked: %d %s", got.status, got.body)
+	}
+	if got := w.setHalt(t, true); got.status != http.StatusOK {
+		t.Fatalf("halt: %d", got.status)
+	}
+	refused("halted", testClientID, http.StatusConflict)
+	if got := w.setHalt(t, false); got.status != http.StatusOK {
+		t.Fatalf("release: %d", got.status)
+	}
+	w.revokeAll(t)
+	refused("a client without access", testClientID, http.StatusConflict)
+	w.authorize(t, "remote")
+	if offered := w.session(t).Clients; len(offered) != 0 {
+		t.Errorf("a remote client is offered: %+v", offered)
+	}
+	refused("a remote client", testClientID, http.StatusConflict)
+	w.authorize(t, "local")
+	if offered := w.session(t).Clients; len(offered) != 1 || offered[0].ID != testClientID {
+		t.Errorf("offered: %+v", offered)
+	}
+	id := w.open(t)
+	if got := w.tryOpen(t, testClientID, true, true); got.status != http.StatusConflict {
+		t.Errorf("a second session: %d %s", got.status, got.body)
+	}
+	if got := w.onSession(t, "end", "another"); got.status != http.StatusConflict || w.session(t).Open == nil {
+		t.Errorf("another session's end: %d %s", got.status, got.body)
+	}
+	if got := w.onSession(t, "end", id); got.status != http.StatusOK {
+		t.Fatalf("end: %d %s", got.status, got.body)
+	}
+	if got := w.tryOpen(t, testClientID, true, true); got.status != http.StatusConflict {
+		t.Errorf("over an unreviewed session: %d %s", got.status, got.body)
+	}
+	if got := w.onSession(t, "acknowledge", id); got.status != http.StatusOK {
+		t.Fatalf("acknowledge: %d %s", got.status, got.body)
+	}
+	w.open(t)
+}
+
+// The review undoes what the session changed, newest first and while tool
+// calls are halted; what the owner changed since stays and is counted, and
+// what was approved on its own is no part of it.
+func TestServedReviewUndoesTheSession(t *testing.T) {
+	t.Parallel()
+	w := startWorking(t, nil)
+	if w.ran(t, "input_boolean_create", named("name", "Before")) {
+		t.Fatal("it runs without a session")
+	}
+	if got := w.decide(t, w.approvals(t)[0].ID, true); got.status != http.StatusOK {
+		t.Fatalf("approve: %d %s", got.status, got.body)
+	}
+	w.must(t, "input_boolean_create", named("name", "Before"))
+	id := w.open(t)
+	w.must(t, "input_boolean_create", named("name", "Guests"))
+	w.must(t, "input_boolean_update", named("entity_id", "input_boolean.guests", "name", "Visitors"))
+	w.must(t, "input_boolean_update", named("entity_id", "input_boolean.old", "name", "Older"))
+	if got := w.onSession(t, "undo", id); got.status != http.StatusConflict {
+		t.Errorf("undo of an open session: %d %s", got.status, got.body)
+	}
+	if got := w.setHalt(t, true); got.status != http.StatusOK {
+		t.Fatalf("halt: %d", got.status)
+	}
+	if s := w.session(t); s.Open != nil || s.Review == nil || s.Review.ID != id || s.Review.Reason != "kill_switch" || s.Review.Used == nil || *s.Review.Used != 3 {
+		t.Fatalf("the review: %+v", s)
+	}
+	var list struct {
+		Items []shownChange `json:"items"`
+	}
+	w.listed(t, "/api/v1/changes?session="+id, &list)
+	if len(list.Items) != 3 {
+		t.Errorf("the review lists %d changes", len(list.Items))
+	}
+	helper := func(key string) string {
+		w.home.Mu.Lock()
+		defer w.home.Mu.Unlock()
+		return w.home.Helpers["input_boolean"][key]
+	}
+	w.home.Mu.Lock()
+	w.home.Helpers["input_boolean"]["old"] = `{"name":"Mine"}`
+	w.home.Mu.Unlock()
+	for _, want := range []string{`{"undone":2,"left":1,"differs":0}`, `{"undone":0,"left":1,"differs":0}`} {
+		if got := w.onSession(t, "undo", id); got.status != http.StatusOK || strings.TrimSpace(got.body) != want {
+			t.Errorf("undo: %d %s, want %s", got.status, got.body, want)
+		}
+	}
+	if helper("guests") != "" || helper("old") != `{"name":"Mine"}` || helper("before") == "" {
+		t.Errorf("guests %q, old %q, before %q", helper("guests"), helper("old"), helper("before"))
+	}
+	if got := w.onSession(t, "acknowledge", id); got.status != http.StatusOK || w.session(t).Review != nil {
+		t.Errorf("acknowledge: %d %s", got.status, got.body)
+	}
+	reviewed := w.auditEvents(t, worksession.EventReviewed)
+	if len(reviewed) != 1 || string(reviewed[0]["session"]) != `"`+id+`"` {
+		t.Errorf("reviews on record: %v", reviewed)
+	}
+}
+
+// An object the session created, renamed and deleted is gone, and undoing
+// everything does not bring it back.
+func TestServedUndoAllLeavesGoneWhatTheSessionMadeAndDeleted(t *testing.T) {
+	t.Parallel()
+	w := startWorking(t, nil)
+	id := w.open(t)
+	w.must(t, "input_boolean_create", named("name", "Guests"))
+	w.must(t, "input_boolean_update", named("entity_id", "input_boolean.guests", "name", "Visitors"))
+	w.must(t, "input_boolean_delete", named("entity_id", "input_boolean.guests"))
+	w.must(t, "input_boolean_create", named("name", "Second"))
+	w.home.Mu.Lock()
+	before := len(w.home.Helpers["input_boolean"])
+	w.home.Mu.Unlock()
+	if got := w.onSession(t, "end", id); got.status != http.StatusOK {
+		t.Fatalf("end: %d %s", got.status, got.body)
+	}
+	if got := w.onSession(t, "undo", id); got.status != http.StatusOK || strings.TrimSpace(got.body) != `{"undone":1,"left":0,"differs":0}` {
+		t.Errorf("undo: %d %s", got.status, got.body)
+	}
+	w.home.Mu.Lock()
+	defer w.home.Mu.Unlock()
+	if after := len(w.home.Helpers["input_boolean"]); after != before-1 {
+		t.Errorf("%d helpers, want %d: %v", after, before-1, w.home.Helpers["input_boolean"])
+	}
+}
+
+// A notice Home Assistant did not take is sent again.
+func TestServedSessionNoticeIsSentAgain(t *testing.T) {
+	t.Parallel()
+	const create = "persistent_notification.create " + provisiontest.SessionNotice
+	w := startWorking(t, func(env *environment) { env.noticeAgain = 5 * time.Millisecond })
+	w.home.Mu.Lock()
+	w.home.CoreFail = map[string]string{create: "home_assistant_error"}
+	w.home.Mu.Unlock()
+	w.open(t)
+	sent := func() int {
+		w.home.Mu.Lock()
+		defer w.home.Mu.Unlock()
+		n := 0
+		for _, s := range w.home.Services {
+			if s == create {
+				n++
+			}
+		}
+		return n
+	}
+	for deadline := time.Now().Add(5 * time.Second); sent() < 3; time.Sleep(5 * time.Millisecond) {
+		if time.Now().After(deadline) {
+			t.Fatalf("sent %d times", sent())
+		}
+	}
+	w.home.Mu.Lock()
+	delete(w.home.CoreFail, create)
+	w.home.Mu.Unlock()
+	time.Sleep(50 * time.Millisecond)
+	taken := sent()
+	time.Sleep(50 * time.Millisecond)
+	if again := sent(); again != taken {
+		t.Errorf("sent %d times more after it was taken", again-taken)
+	}
+}
+
+// Home Assistant's notice is there from the opening to the acknowledgement,
+// names nothing, and is taken away by it.
+func TestServedSessionIsToldInHomeAssistant(t *testing.T) {
+	t.Parallel()
+	w := startWorking(t, nil)
+	last := func() string {
+		w.home.Mu.Lock()
+		defer w.home.Mu.Unlock()
+		for i := len(w.home.ServiceCalls) - 1; i >= 0; i-- {
+			if strings.Contains(string(w.home.ServiceCalls[i]), `"`+provisiontest.SessionNotice+`"`) {
+				return string(w.home.ServiceCalls[i])
+			}
+		}
+		return ""
+	}
+	shows := func(want string) {
+		t.Helper()
+		for deadline := time.Now().Add(5 * time.Second); !strings.Contains(last(), want); time.Sleep(5 * time.Millisecond) {
+			if time.Now().After(deadline) {
+				t.Fatalf("the last notice is %s, want %q", last(), want)
+			}
+		}
+		if strings.Contains(last(), testClientID) {
+			t.Errorf("the notice names the client: %s", last())
+		}
+	}
+	shows(`"dismiss"`)
+	id := w.open(t)
+	shows("A work session is open")
+	if got := w.onSession(t, "end", id); got.status != http.StatusOK {
+		t.Fatalf("end: %d", got.status)
+	}
+	shows("A work session has ended")
+	if got := w.onSession(t, "acknowledge", id); got.status != http.StatusOK {
+		t.Fatalf("acknowledge: %d", got.status)
+	}
+	shows(`"dismiss"`)
+}
+
+// What-if says of a call that needs an approval whether the open session
+// gives it, and uses up nothing of it.
+func TestServedWhatIfSaysWhatTheSessionCovers(t *testing.T) {
+	t.Parallel()
+	w := startWorking(t, nil)
+	create := named("name", "Den")
+	if got := w.whatIf(t, "area_create", create); !got.NeedsApproval || got.InSession {
+		t.Errorf("without a session: %+v", got)
+	}
+	w.open(t)
+	if got := w.whatIf(t, "area_create", create); !got.NeedsApproval || !got.InSession {
+		t.Errorf("a covered call: %+v", got)
+	}
+	if got := w.whatIf(t, "input_boolean_delete", named("entity_id", "input_boolean.old")); !got.NeedsApproval || got.InSession {
+		t.Errorf("a call no session covers: %+v", got)
+	}
+	if used := w.used(t); used != 0 {
+		t.Errorf("the forecast used up %d calls", used)
 	}
 }

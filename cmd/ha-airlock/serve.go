@@ -97,10 +97,12 @@ const sweepEvery = 20 * time.Second
 // approvalNoticeID is the one notification ha-airlock keeps in Home
 // Assistant while an approval is waiting; openedNoticeID the one it keeps
 // while a change in Home Assistant opened an entity that no administrator
-// has acknowledged.
+// has acknowledged; sessionNoticeID the one it keeps from the opening of a
+// work session until its review.
 const (
 	approvalNoticeID = "ha_airlock_approval"
 	openedNoticeID   = "ha_airlock_opened"
+	sessionNoticeID  = "ha_airlock_session"
 )
 
 // changeLog is the journal of changes as the sidebar page uses it: the
@@ -146,14 +148,21 @@ func openedNotice(core catalog.Core, logger *slog.Logger) func(context.Context, 
 // notice returns what keeps one persistent notification of the fixed id in
 // Home Assistant while shown is true, and dismisses it otherwise.
 func notice(core catalog.Core, logger *slog.Logger, id, message string) func(context.Context, bool) {
+	send := sendNotice(core, logger, id, message)
+	// The notice is sent even if the request that caused it has ended.
+	return func(ctx context.Context, shown bool) { send(context.WithoutCancel(ctx), shown) }
+}
+
+// sendNotice is notice for a caller that sends again where it failed: it
+// reports whether Home Assistant took the notice, and ends with ctx.
+func sendNotice(core catalog.Core, logger *slog.Logger, id, message string) func(context.Context, bool) bool {
 	type call struct {
 		Domain      string            `json:"domain"`
 		Service     string            `json:"service"`
 		ServiceData map[string]string `json:"service_data"`
 	}
-	return func(ctx context.Context, shown bool) {
-		// The notice is sent even if the request that caused it has ended.
-		ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 15*time.Second)
+	return func(ctx context.Context, shown bool) bool {
+		ctx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		defer cancel()
 		c := call{Domain: "persistent_notification", Service: "dismiss", ServiceData: map[string]string{"notification_id": id}}
 		if shown {
@@ -166,7 +175,9 @@ func notice(core catalog.Core, logger *slog.Logger, id, message string) func(con
 			// Without the notice the page still shows what it points at.
 			logger.WarnContext(ctx, "a notice could not be updated in home assistant",
 				slog.String("notice", id), slog.Bool("shown", shown), slog.Any("error", err))
+			return false
 		}
+		return true
 	}
 }
 
@@ -300,6 +311,8 @@ type app struct {
 	sweep func(context.Context)
 	// watch watches Home Assistant's registries until its ctx ends.
 	watch func(context.Context)
+	// tellSessions keeps the notice of the work session until its ctx ends.
+	tellSessions func(context.Context)
 	// requests is the context of everything a client started: the HTTP
 	// requests' base context and, through mcpserver, every tool call. cut
 	// ends it; shutdown calls cut when it closes the connections.
@@ -409,9 +422,6 @@ func openState(ctx context.Context, env environment, auditLog *audit.Log, logger
 	}
 	if st.sessions, err = worksession.Load(ctx, auditLog, clock); err != nil {
 		return state{}, err
-	}
-	if env.onSessions != nil {
-		env.onSessions(st.sessions)
 	}
 	return st, nil
 }
@@ -577,9 +587,9 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		approvals.Sweep(ctx)
 		st.sessions.Sweep(ctx)
 	}
+	a.tellSessions = sessionNotice(core, st.sessions, env.noticeAgain, logger)
 	ends := sessionEnds{st.sessions, logger}
 	store.OnChange(ends.access)
-	tools := env.tools
 	a.files = openFiles(ctx, env.haConfigDir, env.secretsHelper, logger)
 	// A folder that is not mounted is no folder, never a nil root in the
 	// interface: the gate refuses every file tool.
@@ -588,7 +598,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		folder = a.files
 	}
 	g := gate.New(gate.Config{
-		Audit: auditLog, Core: core, Tools: tools,
+		Audit: auditLog, Core: core, Tools: env.tools,
 		Timeout: env.timeout(), Halted: killSwitch.Engaged, Approvals: approvals, Sessions: st.sessions, Journal: journal,
 		Rules: ruleSet, App: slug, Now: env.now, Files: folder, Lineage: st.lineage,
 		Modes: st.modes, End: store.RevokeClient,
@@ -602,7 +612,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		return nil, err
 	}
 	a.watch = watcher.Run
-	sidebar, err := newSidebar(st, endingSwitch{killSwitch, ends}, pokingRules{ruleSet, watcher.Poke, ends}, watcher, auditLog, env.dataDir, endingApprovals{approvals, ends}, changeLog{journal, g}, core, slug, g, g, tools, notices, confined, logger)
+	sidebar, err := newSidebar(st, endingSwitch{killSwitch, ends}, pokingRules{ruleSet, watcher.Poke, ends}, watcher, auditLog, env.dataDir, endingApprovals{approvals, ends}, changeLog{journal, g}, core, slug, g, g, env.tools, notices, confined, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -614,7 +624,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	// Supervisor may reach them.
 	a.ingress = onlyFrom(peers, logged(sidebar, logger), logger)
 
-	if a.public, err = a.publicHandler(ctx, env, store, g, tools, mcpserver.Holding{For: env.holdFor, Until: a.serving, Await: approvals.Await}); err != nil {
+	if a.public, err = a.publicHandler(ctx, env, store, g, env.tools, mcpserver.Holding{For: env.holdFor, Until: a.serving, Await: approvals.Await}); err != nil {
 		return nil, err
 	}
 	a.started = true
@@ -675,7 +685,7 @@ func newSidebar(
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: build.Version, Halt: killSwitch, Rules: ruleSet, Audit: pageLog{auditLog, dataDir},
 		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools,
-		Writer: writer, Notices: notices, Prefs: st.prefs, Watcher: watcher, Restores: st.restores, Confinement: confined, Logger: logger,
+		Writer: writer, Notices: notices, Prefs: st.prefs, Watcher: watcher, Restores: st.restores, Sessions: st.sessions, Confinement: confined, Logger: logger,
 	})
 	if err != nil {
 		return nil, err
@@ -687,7 +697,8 @@ func newSidebar(
 
 // serve runs the listeners until ctx ends or a listener fails, then shuts
 // them down. Each listener has one goroutine, which ends when its server
-// is shut down; the watcher and the sweeper end with the serve context.
+// is shut down; the watcher, the sweeper and the notice of the work session
+// end with the serve context.
 //
 // serve returns once no handler runs any more, because its caller then
 // releases the data directory's lock (ADR 0014): a stop lets the requests
@@ -759,6 +770,8 @@ func (a *app) serve(ctx context.Context, env environment) error {
 	wg.Go(func() { a.checkLog(ctx) })
 	// The watch over the registries ends with ctx.
 	wg.Go(func() { a.watch(ctx) })
+	// The notice of the work session is kept until ctx ends.
+	wg.Go(func() { a.tellSessions(ctx) })
 	// The sweeper ends with ctx.
 	wg.Go(func() {
 		ticker := time.NewTicker(env.sweepEvery)

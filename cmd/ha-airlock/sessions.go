@@ -6,8 +6,10 @@ package main
 import (
 	"context"
 	"log/slog"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/halt"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 	"github.com/SukramJ/ha-airlock/internal/worksession"
@@ -100,4 +102,38 @@ func (e sessionEnds) changedRules(ctx context.Context, store inForce, change fun
 		e.any(ctx, worksession.ReasonRules)
 	}
 	return err
+}
+
+// sessionNotice returns what tells the owner, in Home Assistant, that a work
+// session is open, or has ended and waits for its review: at the start and
+// after every change of the store, until ctx ends. It names neither the
+// application nor the scope; the page does. One Home Assistant did not take is
+// sent again after the time again. It is the only sender, so that
+// the last notice sent is of the last state, and the store is not held while
+// Home Assistant answers.
+func sessionNotice(core catalog.Core, store *worksession.Store, again time.Duration, logger *slog.Logger) func(context.Context) {
+	open := sendNotice(core, logger, sessionNoticeID,
+		"A work session is open: an application may change what you ticked without asking each time. Open ha-airlock in Home Assistant to see or end it.")
+	ended := sendNotice(core, logger, sessionNoticeID,
+		"A work session has ended. Open ha-airlock in Home Assistant to see what it changed.")
+	return func(ctx context.Context) {
+		for {
+			var sent bool
+			if store.Current(ctx) != nil {
+				sent = open(ctx, true)
+			} else {
+				sent = ended(ctx, store.Pending(ctx) != nil)
+			}
+			var retry <-chan time.Time
+			if !sent {
+				retry = time.After(again)
+			}
+			select {
+			case <-ctx.Done():
+				return
+			case <-store.Changed():
+			case <-retry:
+			}
+		}
+	}
 }
