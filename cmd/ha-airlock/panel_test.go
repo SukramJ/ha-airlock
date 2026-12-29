@@ -68,6 +68,7 @@ var routeStatus = map[string]int{
 // shownChange is a change as api/v1/changes lists it, with what the
 // tests read of it.
 type shownChange struct {
+	Failed   string `json:"failed"`
 	ID       string `json:"id"`
 	Tool     string `json:"tool"`
 	Undoable bool   `json:"undoable"`

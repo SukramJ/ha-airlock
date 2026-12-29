@@ -3,45 +3,41 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-29: extended access, part 1 done (ADR 0056), part 2 begun (ADR 0057)
+## 2026-12-29: extended access, part 1 done (ADR 0056), part 2 at step 3 (ADR 0057)
 
 - **Done:** a waiting call is held for 45 s and runs when it is approved (#444);
   measured (ADR 0056, *Measured*). Unreleased.
-- **Built, not wired:** the store of the work session, `internal/worksession`,
-  and the audit log's field `session` (ADR 0057, *Build*, step 1).
-- **Next:** step 2, the gate. A release of part 1 alone if the owner wants one.
-- **What step 2 has to wire or decide:**
-  - `serve` calls `worksession.Load`, and the three events go into
-    `standingEvents` (`cmd/ha-airlock/backup.go`); without them `Load` is
-    refused. `Sweep` runs beside the one of the approvals.
-  - The gate asks `Take` where it asks for the approval, `Holds` directly before
-    the send, `Created` after a creation, `Refused` for a refused write. The
-    store decides by class, action and object only: a guarded entity, a move, a
-    new name where control waits, content unread or with an `ask` or a message
-    never reach `Take`.
-  - The ends the store is told of: `EndAny` for the kill switch and the rules,
-    `EndClient` for a denied call, a revocation and a change of profile.
-  - The gate takes the store through an interface of its own without `Open`,
-    `End` and `Acknowledge`, as it takes the rules, with a guard for it.
-  - `docs/audit-log.md` names the field and the events once something writes
-    them; the page's catalogue names the events (step 3).
-  - An object the session created stays its own until a covered call deletes it.
-    Undone on the page, or deleted or renamed in Home Assistant, another object
-    can have its identifier; its deletion would then be covered without the tick
-    (shown by a test of the review). Decide what tells them apart before `Take`.
-  - The order of `Take` and the approval store's `Resolve`: a call denied before
-    the session was opened must stay denied, and one approved by a click must
-    not use up the session's numbers.
-  - The intent and the outcome carry `Session` and, as approver, the `Cover`'s.
-  - `Open` knows neither the kill switch nor a revocation: the page refuses to
-    open a session while the switch is engaged or for a client without access
-    (step 3).
-- **How, for the next time:** `/tmp` has a quota that a full build can reach;
-  then a linker error reads like a failed test. Set `GOTMPDIR` to a folder on
-  the disk. `TestNoToolReachesTheRuleStore` is red in this working folder
-  because of `.measure/m55` and `m56` (local only); in a clean checkout it is
-  green. The probe is `.measure/m59/hold.sh`; the two reads behind ADR 0057
-  are in `.measure/plans` (local only).
+- **Built and wired, opened by nothing:** the work session. The store is
+  `internal/worksession`, what the gate asks is `internal/gate/session.go`, what
+  ends a session is `cmd/ha-airlock/sessions.go`. It covers helpers, areas,
+  labels, names and dashboards (ADR 0057, *Build*, step 2).
+- **Next:** step 3, the page: opening, the bar, the review, undo all, the
+  notification. A release of part 1 alone if the owner wants one.
+- **What step 3 has to wire or decide:**
+  - The page takes the store through its own interface with `Open`, `End`,
+    `Current` and `Acknowledge`; `sessionUses` and the import guard
+    (`internal/repoguard/worksession_import_test.go`) then let `internal/panel`
+    in, and `environment.onSessions` goes: the tests open by the page.
+  - `Open` knows neither the kill switch, nor a client without access, nor a
+    broken rule set: the page refuses to open then.
+  - The journal has no field for the session (`changes.Change`): the review and
+    "undo all" need one.
+  - `docs/audit-log.md` names the field `session` and the three events, and the
+    page's catalogue their names, once a session can be opened.
+  - The page's forecast of a call does not say that a session would cover it.
+  - `CHANGELOG.md` gets its entry with step 3: until then nothing changed for a
+    user.
+- **What step 4 has to decide:** content marked unlisted, content that sends a
+  message, and a rule's `ask` on what content only reads. `cleared.asked` already
+  keeps an `ask` out; the first two are not asked for yet, because no tool
+  that could write them is declared.
+- **How, for the next time:** a bite proof needs no change of the working tree:
+  `go test -overlay` replaces one file, so several run at once. The guards of
+  `internal/repoguard` read the disk and need a copy of the tree. Set `GOTMPDIR`
+  to a folder on the disk; `/tmp` has a quota that a full build can reach.
+  `TestNoToolReachesTheRuleStore` is red in this working folder because of
+  `.measure/m55` and `m56` (local only); in a clean checkout it is green. The
+  two reads behind ADR 0057 are in `.measure/plans` (local only).
 - **Test instance left:** 0.116.0 with B0's data, rule set `d7dde98…`, no
   approved client, nothing named m60, no measurement backup.
 

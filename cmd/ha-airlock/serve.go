@@ -45,6 +45,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/snapshot"
 	"github.com/SukramJ/ha-airlock/internal/supervisor"
 	"github.com/SukramJ/ha-airlock/internal/watch"
+	"github.com/SukramJ/ha-airlock/internal/worksession"
 )
 
 // toolTimeout bounds one tool's work in Home Assistant.
@@ -211,6 +212,17 @@ func publicHost(publicURL string) (string, error) {
 	return u.Host, nil
 }
 
+// startNotices returns how the process is confined, and what the page tells of
+// the start: leftover policy files and a missing confinement, logged as well.
+func startNotices(ctx context.Context, env environment, slug string, logger *slog.Logger) (confinement.State, []panel.Notice) {
+	confined, unconfined := readConfinement(ctx, env, slug, logger)
+	notices := append(policyFiles(env.configDir, env.dataDir), unconfined...)
+	for _, notice := range notices {
+		logger.WarnContext(ctx, notice.English())
+	}
+	return confined, notices
+}
+
 // readConfinement reads the process's AppArmor label, logs it, and returns
 // a notice unless it is the App's own profile, named after slug, in
 // enforce mode (ADR 0038).
@@ -358,11 +370,12 @@ type state struct {
 	lineage  *lineage.Lineage
 	modes    *dashmodes.Modes
 	restores *restored.Restores
+	sessions *worksession.Store
 }
 
 // openState opens the grants, the kill switch, the journal of changes, the
-// owner's rules, what each administrator chose for the page and the
-// record of each entity id's lineage.
+// owner's rules, what each administrator chose for the page, the record of
+// each entity id's lineage and the work session, which a start ends.
 func openState(ctx context.Context, env environment, auditLog *audit.Log, logger *slog.Logger) (state, error) {
 	var st state
 	var err error
@@ -389,6 +402,16 @@ func openState(ctx context.Context, env environment, auditLog *audit.Log, logger
 	}
 	if st.modes, err = openModes(ctx, env, auditLog, logger); err != nil {
 		return state{}, err
+	}
+	clock := env.sessionClock
+	if clock == nil {
+		clock = worksession.SystemClock()
+	}
+	if st.sessions, err = worksession.Load(ctx, auditLog, clock); err != nil {
+		return state{}, err
+	}
+	if env.onSessions != nil {
+		env.onSessions(st.sessions)
 	}
 	return st, nil
 }
@@ -529,12 +552,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if err != nil {
 		logger.ErrorContext(ctx, "no entity is controlled or configured: the App's own cannot be told apart", slog.Any("reason", err))
 	}
-	notices := policyFiles(env.configDir, env.dataDir)
-	confined, unconfined := readConfinement(ctx, env, slug, logger)
-	notices = append(notices, unconfined...)
-	for _, notice := range notices {
-		logger.WarnContext(ctx, notice.English())
-	}
+	confined, notices := startNotices(ctx, env, slug, logger)
 	st, err := openState(ctx, env, auditLog, logger)
 	if err != nil {
 		return nil, err
@@ -555,7 +573,12 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	// waits, and a notice left from before would point at nothing.
 	notice(ctx, false)
 	approvals := approval.New(auditLog, notice, env.now)
-	a.sweep = approvals.Sweep
+	a.sweep = func(ctx context.Context) {
+		approvals.Sweep(ctx)
+		st.sessions.Sweep(ctx)
+	}
+	ends := sessionEnds{st.sessions, logger}
+	store.OnChange(ends.access)
 	tools := env.tools
 	a.files = openFiles(ctx, env.haConfigDir, env.secretsHelper, logger)
 	// A folder that is not mounted is no folder, never a nil root in the
@@ -566,7 +589,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	}
 	g := gate.New(gate.Config{
 		Audit: auditLog, Core: core, Tools: tools,
-		Timeout: env.timeout(), Halted: killSwitch.Engaged, Approvals: approvals, Journal: journal,
+		Timeout: env.timeout(), Halted: killSwitch.Engaged, Approvals: approvals, Sessions: st.sessions, Journal: journal,
 		Rules: ruleSet, App: slug, Now: env.now, Files: folder, Lineage: st.lineage,
 		Modes: st.modes, End: store.RevokeClient,
 	})
@@ -579,7 +602,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		return nil, err
 	}
 	a.watch = watcher.Run
-	sidebar, err := newSidebar(st, pokingRules{ruleSet, watcher.Poke}, watcher, auditLog, env.dataDir, approvals, changeLog{journal, g}, core, slug, g, g, tools, notices, confined, logger)
+	sidebar, err := newSidebar(st, endingSwitch{killSwitch, ends}, pokingRules{ruleSet, watcher.Poke, ends}, watcher, auditLog, env.dataDir, endingApprovals{approvals, ends}, changeLog{journal, g}, core, slug, g, g, tools, notices, confined, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -641,7 +664,7 @@ func (l pageLog) RemoveSegments(ctx context.Context, through uint64, by string) 
 // interface, behind one guard, so there is one administrator check and one
 // token.
 func newSidebar(
-	st state, ruleSet panel.Rules, watcher panel.Watcher, auditLog *audit.Log, dataDir string, approvals *approval.Store, made panel.Changes,
+	st state, killSwitch panel.KillSwitch, ruleSet panel.Rules, watcher panel.Watcher, auditLog *audit.Log, dataDir string, approvals panel.Approvals, made panel.Changes,
 	core resolve.Core, app string, forecaster panel.Forecaster, writer panel.Writer, tools []catalog.Tool, notices []panel.Notice,
 	confined confinement.State, logger *slog.Logger,
 ) (*http.ServeMux, error) {
@@ -650,7 +673,7 @@ func newSidebar(
 		return nil, err
 	}
 	api, err := panel.New(panel.Config{
-		Guard: guard, Version: build.Version, Halt: st.halt, Rules: ruleSet, Audit: pageLog{auditLog, dataDir},
+		Guard: guard, Version: build.Version, Halt: killSwitch, Rules: ruleSet, Audit: pageLog{auditLog, dataDir},
 		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools,
 		Writer: writer, Notices: notices, Prefs: st.prefs, Watcher: watcher, Restores: st.restores, Confinement: confined, Logger: logger,
 	})
@@ -1046,14 +1069,16 @@ func callersOf(store *oauth.Store) func() []rules.Caller {
 
 // pokingRules is the rule set as the page changes it: after a change the
 // watcher decides again what is pending, so that what the rules no longer
-// open leaves the count and the notice without waiting for an event.
+// open leaves the count and the notice without waiting for an event. A change
+// ends the work session, which was opened under the set before.
 type pokingRules struct {
 	*rulestore.Store
 	poke func()
+	ends sessionEnds
 }
 
 func (p pokingRules) Apply(ctx context.Context, base string, text []byte, by rulestore.Administrator) error {
-	err := p.Store.Apply(ctx, base, text, by)
+	err := p.ends.changedRules(ctx, p.Store, func() error { return p.Store.Apply(ctx, base, text, by) })
 	p.poke()
 	return err
 }

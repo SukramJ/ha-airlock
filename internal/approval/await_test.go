@@ -18,7 +18,7 @@ func TestADecisionIsToldToOneCall(t *testing.T) {
 	t.Parallel()
 	for _, held := range []bool{true, false} {
 		f := newFixture(t)
-		if _, _, err := f.store.Resolve(t.Context(), &approval.Request{Key: "k", Client: "c", Tool: "t"}); err != nil {
+		if _, _, err := f.store.Resolve(t.Context(), &approval.Request{Key: "k", Client: "c", Tool: "t"}, nil); err != nil {
 			t.Fatal(err)
 		}
 		told := make(chan bool, 1)
@@ -38,7 +38,7 @@ func TestADecisionIsToldToOneCall(t *testing.T) {
 		if f.store.Await(t.Context(), "k") {
 			t.Fatalf("held %t: the decision was told twice", held)
 		}
-		if status, _, _ := f.store.Resolve(t.Context(), &approval.Request{Key: "k", Client: "c", Tool: "t"}); status != approval.Approved {
+		if status, _, _ := f.store.Resolve(t.Context(), &approval.Request{Key: "k", Client: "c", Tool: "t"}, nil); status != approval.Approved {
 			t.Fatalf("held %t: waiting used the approval up: status %d", held, status)
 		}
 	}
@@ -51,7 +51,7 @@ func TestAwaitWithoutARequestOrACallerEnds(t *testing.T) {
 	if f.store.Await(t.Context(), "nothing") {
 		t.Fatal("a decision on a request that does not exist")
 	}
-	if _, _, err := f.store.Resolve(t.Context(), &approval.Request{Key: "k", Client: "c", Tool: "t"}); err != nil {
+	if _, _, err := f.store.Resolve(t.Context(), &approval.Request{Key: "k", Client: "c", Tool: "t"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	ctx, cancel := context.WithTimeout(t.Context(), 20*time.Millisecond)
@@ -66,7 +66,7 @@ func TestAwaitWithoutARequestOrACallerEnds(t *testing.T) {
 func TestAwaitEndsWhenTheRequestExpires(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	if _, _, err := f.store.Resolve(t.Context(), &approval.Request{Key: "k", Client: "c", Tool: "t"}); err != nil {
+	if _, _, err := f.store.Resolve(t.Context(), &approval.Request{Key: "k", Client: "c", Tool: "t"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	told := make(chan bool, 1)
@@ -100,7 +100,7 @@ func TestADecisionTakenAsTheCallLeftIsToldToTheNext(t *testing.T) {
 	ctx, leave := context.WithCancel(t.Context())
 	defer leave()
 	store := approval.New(leavingLog{leave}, nil, time.Now)
-	if _, _, err := store.Resolve(t.Context(), &approval.Request{Key: "k", Client: "c", Tool: "t"}); err != nil {
+	if _, _, err := store.Resolve(t.Context(), &approval.Request{Key: "k", Client: "c", Tool: "t"}, nil); err != nil {
 		t.Fatal(err)
 	}
 	told := make(chan bool, 1)

@@ -885,3 +885,34 @@ func TestAListNamingAClientTwiceOrAProfileBesideAClientIsRefused(t *testing.T) {
 		}
 	}
 }
+
+// Asks finds a rule that asks whichever client it is for, and only one that
+// is in force for the target and the class.
+func TestAsksFindsARuleForAnyClient(t *testing.T) {
+	t.Parallel()
+	rule := func(change func(r *rules.Rule)) []rules.Rule {
+		r := rules.Rule{
+			ID: "ask", Name: "Ask", Enabled: true,
+			Subject: rules.Selector{Areas: []string{"hallway"}},
+			Classes: []rules.Class{rules.Control}, Effect: rules.Ask,
+		}
+		change(&r)
+		return []rules.Rule{r}
+	}
+	for name, c := range map[string]struct {
+		set  []rules.Rule
+		want bool
+	}{
+		"for all":            {rule(func(*rules.Rule) {}), true},
+		"for another client": {rule(func(r *rules.Rule) { r.Clients.Client = rules.Names{"someone-else"} }), true},
+		"off":                {rule(func(r *rules.Rule) { r.Enabled = false }), false},
+		"allows":             {rule(func(r *rules.Rule) { r.Effect = rules.Allow }), false},
+		"another class":      {rule(func(r *rules.Rule) { r.Classes = []rules.Class{rules.Read} }), false},
+		"another area":       {rule(func(r *rules.Rule) { r.Subject.Areas = []string{"attic"} }), false},
+		"excepted":           {rule(func(r *rules.Rule) { r.Except.Entities = []string{"switch.lamp"} }), false},
+	} {
+		if got := rules.Asks(c.set, rules.Control, entity("switch.lamp", "hallway")); got != c.want {
+			t.Errorf("%s: %t, want %t", name, got, c.want)
+		}
+	}
+}

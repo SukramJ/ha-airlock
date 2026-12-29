@@ -40,6 +40,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
+	"github.com/SukramJ/ha-airlock/internal/worksession"
 )
 
 // Principal is the authenticated caller of a tool.
@@ -81,7 +82,7 @@ type Outcome struct {
 // Approvals is the store of calls waiting for the owner, as the gate uses
 // it.
 type Approvals interface {
-	Resolve(ctx context.Context, req *approval.Request) (approval.Status, string, error)
+	Resolve(ctx context.Context, req *approval.Request, covered func() bool) (approval.Status, string, error)
 }
 
 // Journal is the journal of configuration changes, as the gate uses it.
@@ -131,6 +132,9 @@ type Config struct {
 	// Approvals parks the calls the policy wants approved. Nil means such
 	// calls are refused.
 	Approvals Approvals
+	// Sessions is the work session (ADR 0057). Nil covers nothing: every
+	// call that needs an approval waits for its own.
+	Sessions Sessions
 	// Journal records configuration changes before they are made. Nil
 	// means no configuration is changed.
 	Journal Journal
@@ -202,6 +206,7 @@ type Gate struct {
 	timeout time.Duration
 	halted  func() bool
 	approve Approvals
+	session Sessions
 	journal Journal
 	rules   Rules
 	now     func() time.Time
@@ -280,7 +285,7 @@ func New(cfg Config) *Gate {
 	}
 	return &Gate{
 		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: core, tools: byName, timeout: cfg.Timeout,
-		halted: halted, approve: cfg.Approvals, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, end: cfg.End, buckets: map[string]*bucket{},
+		halted: halted, approve: cfg.Approvals, session: cfg.Sessions, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, end: cfg.End, buckets: map[string]*bucket{},
 		admin: make(chan struct{}, 1),
 	}
 }
@@ -478,13 +483,14 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	caller := rules.Caller{Profile: principal.Profile, Client: principal.Client}
 	c, stopped := g.preflight(runCtx, g.core, set, caller, toolName, args, entry)
 	if stopped != nil {
+		g.countRefused(runCtx, caller, &c.tool, entry.Decision)
 		return *stopped
 	}
 	// A change of configuration and a system action always wait for an
 	// approval (ADR 0006, ADR 0018); their preflight ends with the key or
 	// stops them.
 	if c.key != "" || alwaysApproved(c.tool.Tier) {
-		if outcome, approved := g.approval(ctx, &c.request, c.key, entry); !approved {
+		if outcome, approved := g.approval(ctx, &c.request, c.key, c.sessionCall(caller, set, hash, args), entry); !approved {
 			return outcome
 		}
 	}
@@ -578,6 +584,9 @@ type cleared struct {
 	// hashes of the states it replaces and asks for.
 	plan          catalog.Change
 	before, after string
+	// asked says that content the change writes or deletes uses an entity
+	// the rules set to ask.
+	asked bool
 }
 
 // preflight is everything the gate checks of a call before the approval,
@@ -763,6 +772,12 @@ type Verdict struct {
 	// call would set is the secret, kept out of the audit log whatever
 	// the verdict (ADR 0033).
 	secret bool
+	// guarded says a named entity is one the lock minimum guards;
+	// shownToOwner, that a rule asks for its control, for whichever client,
+	// so that its name stands on an approval card; restricted, that the
+	// rules do not allow this caller its control, unmatched included. All three are what keeps a call
+	// from a work session (ADR 0057, decision 5).
+	guarded, shownToOwner, restricted bool
 	// cuts holds, for a read of the recorder, the time from which each
 	// named entity's rows are its holder's own; an id without a cut is
 	// read whole. Nil for every other call (ADR 0036).
@@ -841,15 +856,21 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 		// entity registry does not hold; told only where the rules do not
 		// deny, as Decide tells what it holds back.
 		unrecorded, secret := "", false
+		var guarded, shown, restricted bool
 		v := Decide(set, caller, tool.Class, s.Of, reg, ids, func(id string) (rules.Target, *rules.Target, error) {
 			now, moved, err := placeNamed(ctx, reg, s.Of, id, place)
 			if s.Recorded && err == nil && unrecorded == "" && now.Kind == rules.TargetEntity && !now.InRegistry {
 				unrecorded = id
 			}
 			secret = secret || now.Password
+			if now.Kind == rules.TargetEntity {
+				guarded = guarded || rules.Guarded(now)
+				shown = shown || rules.Asks(set, rules.Control, now)
+				restricted = restricted || rules.Decide(set, caller, rules.Control, []rules.Target{now}).Effect != rules.Allow
+			}
 			return now, moved, err
 		})
-		v.secret = secret
+		v.secret, v.guarded, v.shownToOwner, v.restricted = secret, guarded, shown, restricted
 		if v.Effect != rules.Deny && unrecorded != "" {
 			v = stop("unregistered", unrecorded+" has no entry in Home Assistant's entity registry, and the recorder keeps what a removed entity was",
 				"ha-airlock does not read the history of an entity that Home Assistant's entity registry does not hold")
@@ -1515,6 +1536,7 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		c.request.Entities = names(ctx, core, []string{plan.Object})
 	}
 	c.request.Entities = append(c.request.Entities, acted...)
+	c.asked = slices.ContainsFunc(acted, func(e approval.Entity) bool { return e.Asked })
 	c.request.Change.Note = noteOf(tool.Kind, deletion)
 	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {
 		if place, err := tool.Subjects.Places(args); err == nil && place.Floor != nil {
@@ -1719,6 +1741,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	}
 	conn := confine(g.core, tool, forward, writes, g.app)
 	defer conn.end()
+	conn.holds = g.sessionHolds(runCtx, entry.Session)
 	object, result, err := plan.Apply(runCtx, conn)
 	if v := conn.violation(); v != nil {
 		// What the tool did within its declaration may be done, whether
@@ -1739,6 +1762,11 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, object, "", nil)
 		entry.Result += "; change " + recorded.ID
 		return outcome
+	}
+	if conn.approvalOver() {
+		_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, "", errApprovalOver.Error(), nil)
+		entry.Result = "refused: the work session ended before the write was sent"
+		return Outcome{Message: "the work session this call would have run in has ended, so it did not run; called again, it waits for the owner"}
 	}
 	if unconfirmed := (*catalog.Unconfirmed)(nil); errors.As(err, &unconfirmed) {
 		return g.unconfirmed(ctx, conn, plan, recorded.ID, unconfirmed, entry)
@@ -1785,6 +1813,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 			return outcome
 		}
 	}
+	g.leftInSession(entry.Session, tool, plan, object, left)
 	// The change is made and on record for undo; a request outside the
 	// declaration while reading it back still withholds the result.
 	if v := conn.violation(); v != nil {
@@ -2026,6 +2055,7 @@ func (g *Gate) sendUndo(ctx context.Context, change *changes.Change, plan *catal
 		return "", nil, fmt.Errorf("%w: %w", ErrNotAnnounced, err)
 	}
 	tool := g.tools[change.Tool]
+	g.disown(tool.Class, change.Object)
 	conn := confine(g.core, &tool, back, writes, g.app)
 	object, _, err = plan.Apply(ctx, conn)
 	// Created again with less than was kept beside it is an undo done.
@@ -2217,8 +2247,10 @@ func ruleLabelUntouched(ctx context.Context, core catalog.Core, set []rules.Rule
 
 // approval takes a call the rules want approved to the store, under the
 // key that binds it. Only an approval an administrator gave for exactly
-// that key lets the call go on; it is used up by that.
-func (g *Gate) approval(ctx context.Context, request *approval.Request, key string, entry *audit.Entry) (Outcome, bool) {
+// that key lets the call go on; it is used up by that. Where no
+// administrator has decided on the call, the open work session is asked for
+// inSession, nil for a call none covers.
+func (g *Gate) approval(ctx context.Context, request *approval.Request, key string, inSession *worksession.Call, entry *audit.Entry) (Outcome, bool) {
 	if g.approve == nil {
 		entry.Result = "refused: no approval is possible"
 		return Outcome{Message: "this call needs an approval, and this server cannot ask for one"}, false
@@ -2230,13 +2262,20 @@ func (g *Gate) approval(ctx context.Context, request *approval.Request, key stri
 		return Outcome{Message: "this call needs an approval, and it could not be bound to the call"}, false
 	}
 	request.Key = key
-	status, approver, err := g.approve.Resolve(ctx, request)
+	var cover worksession.Cover
+	status, approver, err := g.approve.Resolve(ctx, request, func() (covered bool) {
+		cover, covered = g.takeSession(ctx, inSession)
+		return covered
+	})
 	switch {
 	case err != nil:
 		entry.Result = "refused: the call could not be parked"
 		return Outcome{Message: "the call could not be put before the owner"}, false
 	case status == approval.Approved:
 		entry.Approver = approver
+		return Outcome{}, true
+	case status == approval.Covered:
+		entry.Approver, entry.Session = cover.Approver, cover.Session
 		return Outcome{}, true
 	case status == approval.Denied:
 		entry.Approver, entry.Result = approver, "refused: denied by an administrator"

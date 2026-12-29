@@ -619,6 +619,15 @@ func Explain(set []Rule, c Caller, class Class, t Target) []Match {
 	return out
 }
 
+// Asks says whether a rule asks for the class on the target, for whichever
+// client: whether an administrator may be shown the target on an approval.
+func Asks(set []Rule, class Class, t Target) bool {
+	return slices.ContainsFunc(set, func(r Rule) bool {
+		return r.Enabled && slices.Contains(r.Classes, class) && class.bound(r.Effect) == Ask &&
+			r.Subject.matches(t) && !r.Except.matches(t)
+	})
+}
+
 // Decide decides a call of the class over its targets. A call has at
 // least one target; a call about no subject passes one TargetNone. A call
 // with no target at all is denied.

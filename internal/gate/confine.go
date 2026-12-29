@@ -74,8 +74,16 @@ type confined struct {
 	recorded bool
 	cuts     map[string]time.Time
 
+	// holds, if set, is asked directly before the first request that writes:
+	// whether the approval the call runs with still holds (ADR 0057). Only
+	// the first, so that a write of several requests is not cut in half.
+	holds func() bool
+
 	mu    sync.Mutex
 	first *UndeclaredError
+	// wrote says that a request that writes went on; over, that holds said
+	// no: nothing that writes went on, and nothing will.
+	wrote, over bool
 	// passed says whether a request went on to Core; ended, that the
 	// tool's turn with this connection is over; lost, that a request that
 	// writes went to Core and got no answer (ADR 0016).
@@ -323,8 +331,26 @@ func (c *confined) open(request string, read bool) error {
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if !read && !c.wrote {
+		if c.over = c.over || c.holds != nil && !c.holds(); c.over {
+			return errApprovalOver
+		}
+		c.wrote = true
+	}
 	c.passed = true
 	return nil
+}
+
+// errApprovalOver is what a tool gets for a write whose approval no longer
+// holds. It is no violation: the tool did as it declared.
+var errApprovalOver = errors.New("the approval this call ran with has ended; nothing was written")
+
+// approvalOver says whether the write was stopped because its approval had
+// ended, whatever the tool made of the error.
+func (c *confined) approvalOver() bool {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	return c.over
 }
 
 func (c *confined) admits(match func(catalog.Endpoint) bool) bool {

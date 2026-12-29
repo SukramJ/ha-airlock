@@ -453,3 +453,26 @@ func text(c *confined, path, key string, query catalog.Query) error {
 	_, err := c.Text(context.Background(), path, key, query)
 	return err
 }
+
+// Once the approval of a write has ended, nothing that writes goes on, also
+// where the tool tries again and the approval seems to hold; a read does.
+func TestConfinedCoreSendsNoWriteOnceTheApprovalEnded(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	core := &recordingCore{}
+	c := confine(core, &catalog.Tool{Name: "t", Endpoints: []catalog.Endpoint{catalog.Command("a/list"), catalog.Command("a/update")}}, forward, writes, "")
+	holds := false
+	c.holds = func() bool { return holds }
+	for range 2 {
+		if err := c.Call(ctx, "a/update", nil, nil); !errors.Is(err, errApprovalOver) {
+			t.Errorf("the write: %v", err)
+		}
+		holds = true
+	}
+	if !c.approvalOver() || len(core.sent) != 0 {
+		t.Errorf("over = %t, sent %v", c.approvalOver(), core.sent)
+	}
+	if err := c.Call(ctx, "a/list", nil, nil); err != nil {
+		t.Errorf("the read: %v", err)
+	}
+}

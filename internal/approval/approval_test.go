@@ -86,7 +86,7 @@ func request(t *testing.T, client, tool, args string) *approval.Request {
 
 func (f *fixture) resolve(t *testing.T, req *approval.Request) (status approval.Status, approver string) {
 	t.Helper()
-	status, approver, err := f.store.Resolve(context.Background(), req)
+	status, approver, err := f.store.Resolve(context.Background(), req, nil)
 	if err != nil {
 		t.Fatalf("resolve: %v", err)
 	}
@@ -413,7 +413,7 @@ func TestParkedDifferenceCannotBeChangedFromOutside(t *testing.T) {
 			Before: json.RawMessage(`{"name":"Guests"}`), After: json.RawMessage(`{"name":"Visitors"}`),
 		},
 	}
-	if status, _, err := f.store.Resolve(context.Background(), req); err != nil || status != approval.Waiting {
+	if status, _, err := f.store.Resolve(context.Background(), req, nil); err != nil || status != approval.Waiting {
 		t.Fatalf("park: %d, %v", status, err)
 	}
 	req.Change.After[9] = 'X'

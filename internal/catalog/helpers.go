@@ -759,6 +759,7 @@ func (d helperDomain) create() Tool {
 		Title:       "Create a " + d.noun.English,
 		Description: fmt.Sprintf("Creates a %s. ha-airlock releases what it created for later changes.", d.noun.English) + changeNote,
 		Tier:        R2,
+		InSession:   true,
 		Class:       rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceCreated, Creates: d.domain},
 		Kind: KindHelper,
 		Endpoints: []Endpoint{
@@ -1053,8 +1054,9 @@ func (d helperDomain) update() Tool {
 		Description: fmt.Sprintf("Replaces the stored configuration of one %s: every field that is left out is removed, or "+
 			"set to Home Assistant's default where it has one. "+
 			"The owner's rules decide which helpers may be changed.", d.noun.English) + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
 		Kind:      KindHelper,
 		Endpoints: []Endpoint{Command("config/entity_registry/get"), Command(d.domain + "/list"), Command(d.domain + "/update")},
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n    %s,\n%s\n  },\n"+
@@ -1091,8 +1093,9 @@ func (d helperDomain) remove() Tool {
 		Title: "Delete a " + d.noun.English,
 		Description: fmt.Sprintf("Deletes one %s and its entity. The owner's rules decide which helpers may be changed.", d.noun.English) +
 			changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
 		Kind: KindHelper,
 		Endpoints: []Endpoint{
 			Command("config/entity_registry/get"), Command(d.domain + "/list"), Command(d.domain + "/delete"),

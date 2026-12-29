@@ -1,7 +1,7 @@
 # ADR 0057 — A work session approves a scope for a time
 
-- **Status:** accepted, 2026-12-29 (owner decisions); **being built**: step 1 of
-  *Build* is done, nothing is wired yet
+- **Status:** accepted, 2026-12-29 (owner decisions); **being built**: steps 1
+  and 2 of *Build* are done, and no page opens a session yet
 - **Amends:** ADR 0005 and `CLAUDE.md` (an approval is bound to exact
   arguments), ADR 0006 (every change of configuration is approved by its
   difference), ADR 0008 (*Deciding*: an `ask` on an entity in content is
@@ -77,7 +77,14 @@ open. Three ways through were found that today only the click closes:
    - an entity moved to another area, an area to another floor, and the deletion
      of an area, a label, a helper or a dashboard that was there before;
    - a new name for an entity whose control waits for the owner: the next card
-     would show a name the application chose.
+     would show a name the application chose;
+   - a new name for an area a rule names: the rules hold its id, and the page
+     shows the name beside it, so the owner would read a rule as one for
+     another room;
+   - the settings of a helper whose control the rules do not allow this client,
+     unless the session created it: Home Assistant cuts a number to its new
+     minimum and maximum, so the settings move the value
+     (`components/input_number/entity.py:130-135` @357c709e39a).
 6. **Numbers.** The maxima are constants in code.
 
    | | Default | At most |
@@ -188,6 +195,43 @@ Settled with step 1 (`internal/worksession`), by default as recommended:
 - **A number out of range is refused, not cut.**
 - **An end takes effect though it cannot be recorded**; the next start records
   it, as the end by a restart.
+
+Settled with step 2 (`internal/gate/session.go`, `cmd/ha-airlock/sessions.go`),
+by default as recommended:
+
+- **A tool states that a session covers it** (`InSession`); one that does not
+  waits. A test lists the covered tools by name, so a new one has to be decided.
+- **What is the session's own is told by its state.** The journal's hash of the
+  state the session left is compared with the one found. Undone, changed by
+  someone else, or another object under the identifier: its deletion waits. An
+  undo on the page ends it whatever the state. A state that could not be read
+  back waits too.
+- **A decision on the very call comes first**: denied stays denied, and one
+  approved by a click uses up no number. Only then the session is asked, with
+  the approval store locked. A request that waits for a call the session now
+  covers is withdrawn, and an earlier call held for it is told that it waits.
+- **The session is asked again before the first request that writes**, at the
+  connection. Not before the later ones: a dashboard is created and then
+  filled, and half a write is worse than one finished a moment late. The kill
+  switch stops every request, as before.
+- **Any call that sets a place waits**, also the place the object has: it may
+  have moved since it was read. Creating an area on a floor is covered.
+- **A new name waits where any client's rule asks** for the control of the
+  entity, not only the caller's, and also as a helper's name.
+- **A refused write counts** where the rules or a check refused it. Arguments
+  that are none, Home Assistant not read and a tool's own error do not count,
+  nor does a denied call sent again.
+- **The rules of the page end the session** as soon as another set is in force;
+  a grant of the remote profile and a revocation, by the owner or by a token
+  used twice, end the client's.
+
+Not covered by a check: an object the session created, deleted in Home
+Assistant and made there again exactly as it was, is still taken for the
+session's; the journal undoes its deletion. The session is the client's, by its
+id: another local grant of the same client shares it. A helper's name, area and
+labels in the entity registry are not part of the state compared, so one the
+owner only moved is still the session's to delete, and undo brings it back
+without them.
 
 ## Unverified
 

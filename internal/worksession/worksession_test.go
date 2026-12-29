@@ -121,9 +121,10 @@ func (f *fixture) open(t *testing.T, req *worksession.Request) string {
 	return id
 }
 
+// call asks for a call on an object in the state "s1".
 func call(class rules.Class, action worksession.Action, object string) *worksession.Call {
 	return &worksession.Call{
-		Client: client, Profile: rules.ProfileLocal, RulesHash: hash, Class: class, Action: action, Object: object,
+		Client: client, Profile: rules.ProfileLocal, RulesHash: hash, Class: class, Action: action, Object: object, State: "s1",
 	}
 }
 
@@ -276,11 +277,11 @@ func TestWhatTheSessionCreatedCanBeChangedAndDeletedOnce(t *testing.T) {
 		if f.covers(class, worksession.Delete, "x") {
 			t.Fatalf("%s: one that was there before is deleted", class)
 		}
-		f.Created("another", class, "x")
+		f.Left("another", class, "x", "s1", true)
 		if f.covers(class, worksession.Delete, "x") {
 			t.Fatalf("%s: one another session created is deleted", class)
 		}
-		f.Created(id, class, "x")
+		f.Left(id, class, "x", "s1", true)
 		if !f.covers(class, worksession.Change, "x") || !f.covers(class, worksession.Delete, "x") {
 			t.Errorf("%s: the session's own waits", class)
 		}
@@ -289,12 +290,76 @@ func TestWhatTheSessionCreatedCanBeChangedAndDeletedOnce(t *testing.T) {
 			t.Errorf("%s: deleted a second time", class)
 		}
 	}
-	f.Created(id, script, "x")
+	f.Left(id, script, "x", "s1", true)
 	if f.covers(scene, worksession.Delete, "x") {
 		t.Error("a scene is deleted that has the identifier of the session's script")
 	}
 	if used := f.Current(context.Background()).Used; used.Existing != 0 {
 		t.Errorf("the session's own count as existing: %+v", used)
+	}
+}
+
+// An object is the session's own only as the session left it: one in another
+// state may be another object under the same identifier.
+func TestAnObjectInAnotherStateIsNotTheSessionsOwn(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		then func(f *fixture, id string)
+		own  bool
+	}{
+		"as created":             {func(*fixture, string) {}, true},
+		"changed by the session": {func(f *fixture, id string) { f.Left(id, helper, "x", "s1", false) }, true},
+		"left in another state":  {func(f *fixture, id string) { f.Left(id, helper, "x", "s2", false) }, false},
+		"left in a state not known": {func(f *fixture, id string) {
+			f.Left(id, helper, "y", "", true)
+			f.Left(id, helper, "x", "s2", false)
+		}, false},
+		"found in another state by a change": {func(f *fixture, id string) {
+			other := call(helper, worksession.Change, "x")
+			other.State = "s9"
+			f.Take(context.Background(), other)
+			f.Left(id, helper, "x", "s1", false)
+		}, false},
+		"undone":               {func(f *fixture, _ string) { f.Disown(helper, "x") }, false},
+		"another one's undone": {func(f *fixture, _ string) { f.Disown(label, "x") }, true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			f := newFixture(t)
+			id := f.open(t, asked(worksession.Scope{Registries: true}))
+			f.Left(id, helper, "x", "s1", true)
+			c.then(f, id)
+			if got := f.covers(helper, worksession.Delete, "x"); got != c.own {
+				t.Errorf("deleted = %t, want %t", got, c.own)
+			}
+			if f.covers(helper, worksession.Delete, "y") {
+				t.Error("an object in a state not known is deleted")
+			}
+		})
+	}
+	f := newFixture(t)
+	id := f.open(t, asked(worksession.Scope{Registries: true}))
+	f.Left(id, helper, "x", "s1", false)
+	if f.covers(helper, worksession.Delete, "x") {
+		t.Error("what the session only changed is its own")
+	}
+}
+
+// A change that only the session's own may have waits for any other object.
+func TestAChangeOfTheOwnOnlyWaitsForAnother(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	id := f.open(t, asked(worksession.Scope{Registries: true}))
+	f.Left(id, helper, "x", "s1", true)
+	for object, want := range map[string]bool{"x": true, "y": false} {
+		c := call(helper, worksession.Change, object)
+		c.OwnOnly = true
+		if _, got := f.Take(context.Background(), c); got != want {
+			t.Errorf("%s: covered = %t, want %t", object, got, want)
+		}
+	}
+	if used := f.Current(context.Background()).Used; used.Writes != 1 {
+		t.Errorf("the call that waits is counted: %+v", used)
 	}
 }
 
