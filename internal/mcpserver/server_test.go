@@ -14,6 +14,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -106,6 +107,13 @@ func newFixture(t *testing.T) fixture {
 // newFixtureWith is newFixture with the gate's audit log wrapped.
 func newFixtureWith(t *testing.T, wrap func(gate.Appender) gate.Appender) fixture {
 	t.Helper()
+	return newHoldingFixture(t, wrap, 0, verify)
+}
+
+// newHoldingFixture is newFixtureWith with calls held for the time and
+// tokens checked by the verifier.
+func newHoldingFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, held time.Duration, verify auth.TokenVerifier) fixture {
+	t.Helper()
 	auditPath := filepath.Join(t.TempDir(), "audit.jsonl")
 	log, err := audit.Open(auditPath)
 	if err != nil {
@@ -119,7 +127,7 @@ func newFixtureWith(t *testing.T, wrap func(gate.Appender) gate.Appender) fixtur
 		Audit: wrap(log), Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Approvals: approvals,
 		Rules: soundRules{}, App: "local_ha_airlock",
 	})
-	server, err := mcpserver.New(t.Context(), g, catalog.All(), "test")
+	server, err := mcpserver.New(t.Context(), g, catalog.All(), "test", mcpserver.Holding{For: held, Until: t.Context(), Await: approvals.Await})
 	if err != nil {
 		t.Fatalf("new server: %v", err)
 	}
@@ -203,7 +211,7 @@ func TestMCPServerWithoutAStopContextIsNotBuilt(t *testing.T) {
 		Approvals: approval.New(log, nil, time.Now), Rules: soundRules{}, App: "local_ha_airlock",
 	})
 	//nolint:staticcheck // a nil context is what the test hands New on purpose
-	if server, err := mcpserver.New(nil, g, catalog.All(), "test"); err == nil || server != nil {
+	if server, err := mcpserver.New(nil, g, catalog.All(), "test", mcpserver.Holding{}); err == nil || server != nil {
 		t.Fatalf("New without a stop context: a server built %t, error %v; want no server and an error", server != nil, err)
 	}
 }
@@ -457,3 +465,48 @@ func (*fakeCore) Text(context.Context, string, string, catalog.Query) (catalog.T
 
 // endNone ends no client: these tests stay within the allowance.
 func endNone(context.Context, string, string) error { return nil }
+
+// The token of a held call is verified again before the call runs: one that
+// expired meanwhile, or stands for another client, runs nothing. The
+// control is the token that is still good. It is a held call of a rule's
+// ask, beside the changes of configuration the served tests hold.
+func TestHeldCallRunsOnlyUnderTheTokenItCameWith(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		client string
+		valid  time.Duration
+		runs   int
+	}{
+		"still good":     {"client-local", time.Hour, 1},
+		"expired":        {"client-local", -time.Second, 0},
+		"another client": {"client-other", time.Hour, 0},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			var later atomic.Bool
+			f := newHoldingFixture(t, func(log gate.Appender) gate.Appender { return log }, 10*time.Second,
+				func(ctx context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
+					if later.Load() {
+						return mcpserver.TokenInfo(c.client, rules.ProfileLocal, time.Now().Add(c.valid)), nil
+					}
+					return verify(ctx, token, r)
+				})
+			session := connect(t, f, localToken)
+			go func() {
+				for len(f.approvals.Pending()) == 0 {
+					time.Sleep(5 * time.Millisecond)
+				}
+				later.Store(true)
+				_ = f.approvals.Decide(context.Background(), f.approvals.Pending()[0].ID, true, "admin")
+			}()
+			text, isError := call(t, session, "light_turn_on", map[string]any{"entity_id": "light.lamp"})
+			if n := f.core.countOf("call_service"); n != c.runs || strings.HasPrefix(text, "NOT RUN YET") != (c.runs == 0) {
+				t.Fatalf("%d calls ran, want %d; isError %t: %s", n, c.runs, isError, text)
+			}
+			// Nor is the owner asked about a call of someone else.
+			if waiting := f.approvals.Pending(); len(waiting) != 0 {
+				t.Fatalf("the owner is asked again: %+v", waiting)
+			}
+		})
+	}
+}

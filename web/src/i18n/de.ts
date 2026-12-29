@@ -243,7 +243,7 @@ export const de: Record<keyof typeof en, string> = {
   "changes.check.expired":
     "Rückgängig machen nicht angeboten: Home Assistant behält nicht mehr, was zum gelöschten Objekt gehörte. Seine Konfiguration steht oben und kann von Hand wieder angelegt werden.",
 
-  "approvals.done.approved": "Freigegeben. Der Aufruf läuft, wenn die Anwendung ihn wiederholt.",
+  "approvals.done.approved": "Freigegeben. Der Aufruf läuft jetzt, wenn die Anwendung noch wartet, sonst sobald sie ihn wiederholt.",
   "approvals.done.denied": "Abgelehnt. Der Aufruf läuft nicht.",
   "approvals.empty": "Kein Aufruf wartet.",
   "approvals.label.state_now": "Zustand jetzt",

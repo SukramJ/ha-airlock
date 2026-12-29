@@ -6,6 +6,14 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **An approved call runs at once** (ADR 0056). A call that waits for you
+  stays on the line for up to 45 seconds and runs when you approve it; the
+  application need not repeat it, and you need not tell it. After the approval
+  the call is checked from the start, as a repeated one is. Approved later, or
+  after the application has hung up, it runs when it is repeated, as before.
+
 ## [0.116.0] - 2026-12-29
 
 ### Added

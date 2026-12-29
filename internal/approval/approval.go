@@ -7,7 +7,8 @@
 // A request is bound to one client, one tool and the exact arguments by a
 // hash over all three. An approval lets exactly one call with that hash
 // through and is then used up. Nothing here is reachable for the MCP
-// client: it cannot list, approve or extend a request, only repeat its call.
+// client: it cannot list, approve or extend a request, only repeat its call,
+// or stay on the line until it is decided (Await, ADR 0056).
 //
 // Requests live in memory. A restart forgets them, which refuses what was
 // waiting or approved and not yet run.
@@ -148,6 +149,10 @@ type item struct {
 	approver string
 	// expires is when the item is forgotten in its current status.
 	expires time.Time
+	// holder is closed to wake the one call that stays on the line for the
+	// decision; nil where none does. told says that a decision woke one.
+	holder chan struct{}
+	told   bool
 }
 
 // Notify is told when the first request starts to wait and when the last
@@ -290,6 +295,52 @@ func (s *Store) Resolve(ctx context.Context, req *Request) (status Status, appro
 	return Waiting, "", nil
 }
 
+// Await waits until the request with the key is decided and says whether it
+// was; false means that ctx ended, that another call took the wait over, or
+// that no such request waits. It uses nothing up: the caller makes its call
+// again, and Resolve answers that one as it answers any other.
+//
+// One call waits for a request, the newest: a client whose own time ran out
+// and that calls again would otherwise leave a call behind that nobody
+// listens to, and that one would run. A decision is told to one call only,
+// for the same reason.
+func (s *Store) Await(ctx context.Context, key string) bool {
+	s.mu.Lock()
+	it, ok := s.items[key]
+	if !ok || ctx.Err() != nil {
+		s.mu.Unlock()
+		return false
+	}
+	if it.status != Waiting {
+		first := !it.told
+		it.told = true
+		s.mu.Unlock()
+		return first
+	}
+	if it.holder != nil {
+		close(it.holder)
+	}
+	mine := make(chan struct{})
+	it.holder = mine
+	s.mu.Unlock()
+
+	select {
+	case <-mine:
+	case <-ctx.Done():
+	}
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	if it.holder != mine {
+		return false
+	}
+	it.holder = nil
+	if it.status != Waiting && ctx.Err() != nil {
+		// Decided as this caller left: the decision is still to be told.
+		it.told = false
+	}
+	return it.status != Waiting && ctx.Err() == nil
+}
+
 // detached returns a copy of the request that shares nothing with it, so
 // that what the owner is shown cannot be changed after it was parked.
 func detached(req *Request) Request {
@@ -359,6 +410,10 @@ func (s *Store) Decide(ctx context.Context, id string, approve bool, by string) 
 		found.status = Approved
 	}
 	found.expires = now.Add(UseWithin)
+	if found.holder != nil {
+		found.told = true
+		close(found.holder)
+	}
 	return nil
 }
 
@@ -371,6 +426,10 @@ func (s *Store) prune(ctx context.Context, now time.Time) {
 			continue
 		}
 		delete(s.items, key)
+		if it.holder != nil && it.status == Waiting {
+			// Nothing is decided any more: who waits is told so now.
+			close(it.holder)
+		}
 		if it.status == Denied {
 			continue
 		}

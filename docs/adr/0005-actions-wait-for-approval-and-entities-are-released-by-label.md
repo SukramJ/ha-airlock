@@ -1,7 +1,7 @@
 # ADR 0005 — An action waits for approval and is repeated; entities are released by a label
 
-Status: accepted, 2026-11-13 (owner decisions). Implemented with the first
-tools of tier R1.
+Status: accepted, 2026-11-13 (owner decisions); "answered at once" amended by
+ADR 0056. Implemented with the first tools of tier R1.
 
 ## Context
 

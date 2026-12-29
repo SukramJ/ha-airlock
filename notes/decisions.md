@@ -8,6 +8,11 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-29 | extended access | Two parts: an approved call runs without a repetition (ADR 0056), then a work session, a time-limited approval opened on the page (30 min, at most 120). The rules stay unchanged | owner chose | an ADR of its own |
+| 2026-12-29 | work session | New scripts, scenes and automations are covered; changing or deleting ones that existed only by a tick at opening, off by default | owner chose (the design proposed new ones only) | an ADR of its own |
+| 2026-12-29 | work session | One backup, and starting, stopping and restarting the Apps named at opening; updates and a Core restart keep their click | owner chose | an ADR of its own |
+| 2026-12-29 | work session | Direct control under a rule's `ask` by a tick at opening, off by default; never the lock minimum | owner chose | an ADR of its own |
+| 2026-12-29 | ADR 0056 | The hold is 45 s (the design: 50 s), because Claude Code leaves after 60 s and the call has to run in what is left | by default (measured) | ADR 0056, decision 1 |
 | 2026-12-29 | ADR 0055 | `notify.send_message` in scripts and automations only; no control tool, because under an allowing rule it would send a client's text unasked | by default (recommendation) | ADR 0055, decision 2 |
 | 2026-12-29 | ADR 0055 | No class of its own for messages: `control` over the domain `notify` or one recipient tells them apart, and no match denies | by default (recommendation) | ADR 0055, decision 3 |
 | 2026-12-29 | ADR 0055 | Fixed text is enough for the first version; templates wait for an ADR of their own | by default (recommendation) | ADR 0055, *Limits* |

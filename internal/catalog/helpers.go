@@ -749,7 +749,7 @@ func (d helperDomain) list() Tool {
 	}
 }
 
-const changeNote = " The call waits for the owner's approval: it returns without having run, and runs when it is " +
+const changeNote = " The call waits for the owner's approval: it runs once the owner approves while the call is open; otherwise it returns without having run, and runs when it is " +
 	"repeated with the same arguments after the approval. The owner is shown the present configuration beside the " +
 	"requested one."
 

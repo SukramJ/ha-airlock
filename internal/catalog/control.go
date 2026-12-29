@@ -800,8 +800,8 @@ func controlTool(domain, service, title string, form phrase.Form, f *field, fixe
 		Name:  name,
 		Title: title,
 		Description: fmt.Sprintf("Calls the service %s.%s on one entity of the domain %s%s. The owner's rules decide "+
-			"whether it may be controlled. Depending on them the call waits for the owner's approval: it then "+
-			"returns without having run, and runs when it is repeated with the same arguments after the approval.",
+			"whether it may be controlled. Depending on them the call waits for the owner's approval: it runs "+
+			"once the owner approves while the call is open; otherwise it returns without having run, and runs when it is repeated with the same arguments after the approval.",
 			domain, service, domain, what),
 		Tier:  R1,
 		Class: rules.Control,

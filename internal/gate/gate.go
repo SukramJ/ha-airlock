@@ -72,6 +72,10 @@ type Outcome struct {
 	// Waiting reports that the call is parked until an administrator
 	// decides on it. Nothing ran.
 	Waiting bool
+	// Key is the key a waiting call is parked under, for the server alone:
+	// by it the call is held until the decision (ADR 0056). It is not told
+	// to the client.
+	Key string
 }
 
 // Approvals is the store of calls waiting for the owner, as the gate uses
@@ -2242,9 +2246,9 @@ func (g *Gate) approval(ctx context.Context, request *approval.Request, key stri
 		return Outcome{Message: "too many calls are waiting for the owner already; this one was not added"}, false
 	default:
 		entry.Result = "waiting for approval"
-		return Outcome{Waiting: true, Message: "NOT RUN YET. This call needs the owner's approval. Ask the owner to open " +
+		return Outcome{Waiting: true, Key: key, Message: "NOT RUN YET. This call needs the owner's approval. Ask the owner to open " +
 			"ha-airlock in Home Assistant and approve it there, then call this tool again with exactly the same " +
-			"arguments. The request waits for " + approval.WaitFor.String() + "; an approval must be used within " +
+			"arguments. The request waits for " + approval.WaitFor.String() + " from the first call; an approval must be used within " +
 			approval.UseWithin.String() + "."}, false
 	}
 }

@@ -40,8 +40,9 @@ system action, never switching.
 ## Approve a call
 
 When an application asks to switch an entity a rule opens with `ask`,
-the call does not run. The application is told to ask you, and to repeat the call after you
-approved.
+the call does not run. ha-airlock keeps it on the line for up to 45 seconds:
+approve it in that time and it runs at once (ADR 0056). After that the
+application is told to ask you, and to repeat the call after you approved.
 
 Open ha-airlock in Home Assistant's sidebar. Its view **Approvals** (and
 the overview, while a call waits; the navigation counts them) shows one
@@ -67,8 +68,9 @@ send the call's id and the decision to `api/v1/approvals/decide`. A call
 that no longer waits (decided already, or expired) is answered with an
 error, and nothing is decided.
 
-**Approve** lets exactly this call run once, when the application repeats
-it within two minutes. **Deny** refuses it. A call you do not decide
+**Approve** lets exactly this call run once: at once where the application is
+still on the line, otherwise when it repeats the call within two minutes. An
+application that has hung up gets nothing run until it calls again. **Deny** refuses it. A call you do not decide
 within five minutes expires.
 
 While a call is waiting, Home Assistant shows a notification from
