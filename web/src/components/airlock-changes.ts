@@ -197,13 +197,19 @@ export class AirlockChanges extends LitElement {
   private async loadSession(session: string): Promise<void> {
     const read = ++this.reads;
     try {
-      const [{ items }, { acts }] = await Promise.all([
+      // What one read answers is shown though the other fails.
+      const [changes, acts] = await Promise.allSettled([
         getChanges(new URLSearchParams({ session, limit: "200" })),
         getSessionActs(session),
       ]);
       if (read === this.reads) {
-        this.made = items ?? [];
-        this.acts = acts;
+        this.made = changes.status === "fulfilled" ? (changes.value.items ?? []) : this.made;
+        this.acts = acts.status === "fulfilled" ? acts.value.acts : this.acts;
+      }
+      for (const answer of [changes, acts]) {
+        if (answer.status === "rejected") {
+          throw answer.reason;
+        }
       }
     } catch (err) {
       this.failure = err instanceof Error ? err.message : String(err);
@@ -317,7 +323,7 @@ export class AirlockChanges extends LitElement {
     const args = a.arguments && Object.keys(a.arguments).length > 0 ? JSON.stringify(a.arguments) : "";
     return html`<div class="made">
       <strong>${a.tool}</strong> ${args ? html`<code>${args}</code>` : nothing}
-      <br /><small><span title=${utcTitle(a.time)}>${formatTime(a.time)}</span> · ${a.result.startsWith("ok:") ? t("session.act.done") : a.result}</small>
+      <br /><small><span title=${utcTitle(a.time)}>${formatTime(a.time)}</span> · ${a.result.startsWith("ok:") ? t("session.act.done") : a.result || t("session.act.open")}</small>
     </div>`;
   }
 

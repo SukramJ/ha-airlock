@@ -177,7 +177,7 @@ func (a *API) sessionActs(w http.ResponseWriter, r *http.Request, _ string) {
 		Acts []sessionAct `json:"acts"`
 	}{Acts: []sessionAct{}}
 	for before, done := uint64(0), false; !done; {
-		page, err := a.audit.Read(r.Context(), before, pageMax, audit.Filter{Session: id, HideAnnouncements: true})
+		page, err := a.audit.Read(r.Context(), before, pageMax, audit.Filter{Session: id})
 		if err != nil {
 			a.logger.ErrorContext(r.Context(), "audit log could not be read", slog.Any("error", err))
 			writeError(w, http.StatusInternalServerError, KeyAuditUnread)
@@ -186,12 +186,15 @@ func (a *API) sessionActs(w http.ResponseWriter, r *http.Request, _ string) {
 		for i := range page.Records {
 			rec := &page.Records[i]
 			done = done || rec.Event == worksession.EventOpened
-			if rec.Tool == "" || !a.actsAlone(rec.Tool) {
+			other, paired := page.Pairs[rec.Seq]
+			// A call is listed once, by its outcome; one still under way has
+			// none, and is listed by its announcement.
+			if rec.Tool == "" || !a.actsAlone(rec.Tool) || rec.Phase == audit.PhaseIntent && paired {
 				continue
 			}
 			act := sessionAct{rec.Seq, rec.Time.UTC(), rec.Tool, rec.Arguments, rec.Result}
 			if len(act.Arguments) == 0 {
-				act.Arguments = page.Pairs[rec.Seq].Arguments
+				act.Arguments = other.Arguments
 			}
 			out.Acts = append(out.Acts, act)
 		}

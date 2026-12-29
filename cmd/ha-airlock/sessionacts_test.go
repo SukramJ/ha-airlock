@@ -162,6 +162,18 @@ func TestServedSessionLeavesToTheOwnerWhatActsUnasked(t *testing.T) {
 				"changed to an asked entity":   {"_update", k.change(k.kind+".old", turnOn("light.asked"))},
 				"one asked about renamed":      {"_update", k.rename(k.kind + ".asked")},
 			}
+			// No rule asks for the run, but what it sets may: that is read only
+			// when it runs.
+			if w.ran(t, "entity_update", named("entity_id", k.kind+".old", "name", "Hall light")) {
+				t.Error("an entity that runs configuration is renamed")
+			}
+			// One client has five calls waiting at most.
+			for _, waiting := range w.approvals(t) {
+				if got := w.decide(t, waiting.ID, true); got.status != http.StatusOK {
+					t.Fatalf("approve: %d %s", got.status, got.body)
+				}
+			}
+			w.must(t, "entity_update", named("entity_id", k.kind+".old", "icon", "mdi:home"))
 			if k.kind != "scene" {
 				waits["created with a message"] = struct {
 					tool string
@@ -179,8 +191,8 @@ func TestServedSessionLeavesToTheOwnerWhatActsUnasked(t *testing.T) {
 			}
 			w.must(t, k.kind+"_update", k.change(k.kind+".asked", turnOn("light.desk"), turnOn("light.desk")))
 			w.must(t, k.kind+"_create", k.create(turnOn("light.desk")))
-			if used := w.used(t); used != 2 {
-				t.Errorf("%d calls counted, want 2", used)
+			if used := w.used(t); used != 3 {
+				t.Errorf("%d calls counted, want 3", used)
 			}
 		})
 	}
@@ -283,6 +295,49 @@ func TestServedSessionActsUnderItsTicks(t *testing.T) {
 	w.listed(t, "/api/v1/session/acts?session="+first, &out)
 	if len(out.Acts) != 0 {
 		t.Errorf("the first session did nothing, and shows %+v", out.Acts)
+	}
+}
+
+// A call still under way when the session ends is in the review, though it has
+// no outcome yet.
+func TestServedReviewListsACallThatIsNotDone(t *testing.T) {
+	t.Parallel()
+	started, finish := make(chan struct{}), make(chan struct{})
+	w := startWorking(t, func(env *environment) {
+		env.tools = slices.Clone(env.tools)
+		i := slices.IndexFunc(env.tools, func(tool catalog.Tool) bool { return tool.Name == "app_stop" })
+		handler := env.tools[i].Handler
+		env.tools[i].Handler = func(ctx context.Context, core catalog.Core, args json.RawMessage) (json.RawMessage, error) {
+			out, err := handler(ctx, core, args)
+			close(started)
+			<-finish
+			return out, err
+		}
+	})
+	id := w.open(t)
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		_, _ = w.callToolWith(t, w.token, "app_stop", named("app", "core_samba"))
+	}()
+	<-started
+	if got := w.onSession(t, "end", id); got.status != http.StatusOK {
+		t.Errorf("end: %d %s", got.status, got.body)
+	}
+	var out struct {
+		Acts []struct{ Tool, Result string } `json:"acts"`
+	}
+	list := func() string {
+		w.listed(t, "/api/v1/session/acts?session="+id, &out)
+		return fmt.Sprintf("%+v", out.Acts)
+	}
+	if got := list(); got != "[{Tool:app_stop Result:}]" {
+		t.Errorf("under way: %s", got)
+	}
+	close(finish)
+	<-done
+	if got := list(); !strings.HasPrefix(got, "[{Tool:app_stop Result:ok") || len(out.Acts) != 1 {
+		t.Errorf("done: %s", got)
 	}
 }
 

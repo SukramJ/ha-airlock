@@ -433,8 +433,8 @@ These still wait for you, whatever is ticked:
   session;
 - the control and any change of a lock, an alarm panel or another entity that always asks;
 - giving an entity an area, or an area a floor;
-- a new name for an entity whose control waits for you under any rule, a scene,
-  a script or an automation included, and for an area your rules name;
+- a new name for an entity whose control waits for you under any rule, a new
+  name in the entity registry for a scene, a script or an automation, and for an area your rules name;
 - the settings of a helper whose control your rules do not allow the
   application, unless the session created it;
 - a dashboard that acts on an entity a rule asks about.

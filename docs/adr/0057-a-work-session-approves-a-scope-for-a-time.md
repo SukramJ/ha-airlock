@@ -264,6 +264,9 @@ recommended:
   it is refused before anybody is asked.
 - **A script's and an automation's alias is a name**: a new one waits where the
   control of it waits.
+- **A new name in the entity registry waits for every scene, script and
+  automation**: whether a run of it waits is known only once its content is read,
+  and the card would show that name.
 - **Running waits, also under the tick for control**: a scene, a script and an
   automation act on other entities than the one the call names. Switching an
   automation waits with them.
@@ -273,7 +276,9 @@ recommended:
   a change does, and is refused where it has ended.
 - **A number without the tick that uses it goes on record as zero.**
 - **The review reads what has no undo from the audit log**, back to the record
-  of the opening: the journal holds changes of configuration only. It lists
+  of the opening: the journal holds changes of configuration only. A call still
+  under way is listed without an outcome. Segments of the log an administrator
+  removed are not. It lists
   what acts first, then the other changes, then these.
 - **The opening request nests scope and numbers**: both have a field `existing`.
 
@@ -318,7 +323,9 @@ back; setting that name is then no new name, and is covered.
 
 Not measured: a clock set back, `update_install` in an open session, a second
 client beside the session's, an assistant instead of a script. After `8023519`
-only the review's word for a call that ran was changed.
+came the review's word for a call that ran, a call under way in the review, and
+the registry's name of a scene, a script or an automation, which waits; these
+three were tested against the stand-in only.
 
 ## Unverified
 

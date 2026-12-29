@@ -766,6 +766,7 @@ export const en = {
   "session.made.quiet": "Everything else that was changed",
   "session.made.acts": "What cannot be undone",
   "session.act.done": "Done",
+  "session.act.open": "Not finished yet, or its outcome is not known",
   "session.button.open": "Open work session",
   "session.button.end": "End now",
   "session.button.acknowledge": "I have looked at it",

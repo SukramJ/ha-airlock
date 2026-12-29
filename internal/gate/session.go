@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
@@ -68,6 +69,10 @@ func (c *cleared) sessionCall(caller rules.Caller, set []rules.Rule, rulesHash s
 	case change && c.verdict.shownToOwner && renames(plan):
 		// The next approval card would show a name the client chose.
 		return nil
+	case change && tool.Kind == catalog.KindEntity && renames(plan) && slices.Contains(runsConfiguration, domainOf(plan.Object)):
+		// Whether its run waits is known only once its content is read, so
+		// its name on that card is left to the owner.
+		return nil
 	case change && tool.Kind == catalog.KindArea && renames(plan) && slices.ContainsFunc(set, func(r rules.Rule) bool {
 		return slices.Contains(r.Subject.Areas, plan.Object) || slices.Contains(r.Except.Areas, plan.Object)
 	}):
@@ -113,6 +118,11 @@ func (c *cleared) sessionAct(caller rules.Caller, rulesHash string) *worksession
 		call.Object = c.verdict.named[0]
 	}
 	return call
+}
+
+func domainOf(entityID string) string {
+	domain, _, _ := strings.Cut(entityID, ".")
+	return domain
 }
 
 // moves says whether the arguments set a place, also the one the object has:
