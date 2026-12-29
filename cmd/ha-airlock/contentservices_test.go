@@ -32,7 +32,8 @@ var toolEntities = map[string]string{
 }
 
 // newDomainSteps call one service of each domain ADR 0033 and ADR 0034
-// gave control tools, each on an entity of newDomainEntities.
+// gave control tools, and the message of ADR 0055, each on an entity of
+// newDomainEntities.
 var newDomainSteps = []map[string]any{
 	step("number.set_value", "number.plain", map[string]any{"value": 2.5}),
 	step("select.select_option", "select.plain", map[string]any{"option": "eco"}),
@@ -47,12 +48,13 @@ var newDomainSteps = []map[string]any{
 	step("button.press", "button.plain", nil),
 	step("siren.turn_on", "siren.plain", nil),
 	step("lawn_mower.dock", "lawn_mower.plain", nil),
+	step("notify.send_message", "notify.plain", map[string]any{"message": "Hello", "title": "Host"}),
 }
 
 // newDomainEntities are the entities newDomainSteps act on.
 var newDomainEntities = []string{
 	"number.plain", "select.plain", "text.plain", "input_text.plain", "input_datetime.plain", "timer.plain",
-	"vacuum.plain", "water_heater.plain", "remote.plain", "button.plain", "siren.plain", "lawn_mower.plain",
+	"vacuum.plain", "water_heater.plain", "remote.plain", "button.plain", "siren.plain", "lawn_mower.plain", "notify.plain",
 }
 
 // toolsRule lets a client of the profile control what the content

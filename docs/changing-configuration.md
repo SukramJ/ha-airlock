@@ -144,8 +144,8 @@ the approved call is repeated:
   `if`, `choose`, `repeat`, `parallel`, `sequence`, `delay`, `stop`, and
   `wait_for_trigger` with the triggers of *Automations* below. Events,
   devices, variables, scenes and `wait_template` are refused;
-- a service call is `turn_on` or `turn_off` of `light`, `switch` or
-  `input_boolean`, its entities are in `target.entity_id` or in an
+- a service call is one the control tools make (`docs/tools.md`), with the
+  data they send, or `notify.send_message` (*Messages*, below); its entities are in `target.entity_id` or in an
   `entity_id` beside `action` (not both) and of the service's domain, and its `data` names no entity. A service ha-airlock
   never calls (a shell command, a Python script, the Supervisor, backups,
   restarting Home Assistant) is refused whatever the rules say;
@@ -182,6 +182,28 @@ password mode); otherwise the sequence is left out whole and the answer
 says `sequence_withheld`.
 Most scripts made in the editor use templates or devices and are read
 without their sequence.
+
+### Messages
+
+A script or an automation may send a message with `notify.send_message`
+(ADR 0055). ha-airlock has no tool that sends one directly.
+
+- The recipients are `notify` entities, each decided for `control` by your
+  rules. A group of recipients is refused; name its members.
+- The data is `message`, which is required, and `title`. Both are fixed text:
+  a template is refused, and so is a character you would not see, such as
+  one that turns the direction of the text around, anywhere in the script or
+  the automation.
+- The approval card names every recipient, "to send it a message", and shows
+  the whole text.
+- Services named after a recipient (`notify.mobile_app_…`),
+  `notify.notify` and `notify.persistent_notification` are refused.
+
+A message can leave your house, by e-mail for example. A script you wrote
+that sends one runs without asking where your rules allow everything in it,
+recipients included. To be asked each time, set a rule with `ask` for
+`control` over the domain `notify`; for applications of the remote profile it
+must name that profile.
 
 ## Automations
 

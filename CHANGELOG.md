@@ -6,8 +6,29 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.116.0] - 2026-12-29
+
+### Added
+
+- **The App has an icon and a logo**, shown in Home Assistant's App store and
+  on the App's page.
+- **A script or an automation may send a notification** (ADR 0055, #437):
+  `notify.send_message` to `notify` entities, with a `message` and an optional
+  `title` of fixed text. Each recipient is decided by the rules for `control`,
+  the write waits for approval, and the card shows the recipients and the
+  whole text. Templates, groups of recipients and the services named after a
+  recipient stay refused. No tool sends a message directly.
+
 ### Changed
 
+- **A script or an automation you wrote that sends such a message is now read
+  whole.** A client's run of it no longer waits where the rules allow every
+  entity in it, recipients included; `script_get` and `automation_get` show
+  its text to a client that may read every entity in it. A rule with `ask` for
+  `control` over the domain `notify` keeps the question; for the remote
+  profile it must name that profile.
+- **The page shows escaped letters in a change as letters**: `\u00fc` as `ü`,
+  `\u003c` as `<`. What cannot be seen stays an escape.
 - **TypeScript 7.0.2 → 7.1.2**, which checks the panel's page at build time.
   The page does not contain it; its bundle is unchanged.
 
