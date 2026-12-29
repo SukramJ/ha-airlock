@@ -24,6 +24,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"slices"
 	"sync"
 	"time"
@@ -310,6 +311,24 @@ type Store struct {
 	open *open
 	// review is the last session while nobody has acknowledged it.
 	review *Review
+
+	// changed holds one signal while a session was opened, ended or
+	// reviewed since it was last read.
+	changed chan struct{}
+}
+
+// Changed gives a signal after a session was opened, ended or reviewed. It
+// says that something changed, not what: whoever reads it asks Current and
+// Pending. One reader is served.
+func (s *Store) Changed() <-chan struct{} { return s.changed }
+
+// tell leaves the signal of Changed. It never waits: one that was not read
+// yet stands for this change too.
+func (s *Store) tell() {
+	select {
+	case s.changed <- struct{}{}:
+	default:
+	}
 }
 
 // openedArgs are the arguments of the record of an opening.
@@ -328,7 +347,7 @@ type endedArgs struct {
 // without its end was open when the server stopped: Load records its end.
 // The last session waits for its review until the log holds one.
 func Load(ctx context.Context, log Log, clock Clock) (*Store, error) {
-	s := &Store{log: log, clock: clock}
+	s := &Store{log: log, clock: clock, changed: make(chan struct{}, 1)}
 	opened, found, err := log.Last(ctx, EventOpened)
 	if err != nil {
 		return nil, fmt.Errorf("work session: read the last opening: %w", err)
@@ -408,6 +427,7 @@ func (s *Store) Open(ctx context.Context, req *Request, by string) (string, erro
 		return "", fmt.Errorf("work session: record the opening: %w", err)
 	}
 	s.open = next
+	s.tell()
 	return next.id, nil
 }
 
@@ -438,6 +458,21 @@ func (s *Store) Take(ctx context.Context, call *Call) (Cover, bool) {
 	o.used.Writes++
 	o.active = now
 	return Cover{Session: o.id, Approver: o.approver}, true
+}
+
+// Covers reports whether Take would let the call run now. It counts nothing
+// and ends nothing: it is for a forecast.
+func (s *Store) Covers(ctx context.Context, call *Call) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.settle(ctx)
+	o := s.open
+	if o == nil || call.Client != o.Client || call.Profile != o.Profile || call.RulesHash != o.RulesHash || o.used.Writes >= o.Numbers.Writes {
+		return false
+	}
+	tried := *o
+	tried.created, tried.touched = maps.Clone(o.created), maps.Clone(o.touched)
+	return tried.take(call)
 }
 
 // Holds reports whether the session a call was covered by is still open.
@@ -586,6 +621,7 @@ func (s *Store) Acknowledge(ctx context.Context, session, by string) error {
 		return fmt.Errorf("work session: record the review: %w", err)
 	}
 	s.review = nil
+	s.tell()
 	return nil
 }
 
@@ -624,6 +660,7 @@ func (s *Store) end(ctx context.Context, reason Reason, by string) error {
 		ID: o.id, Client: o.Client, Approver: o.approver, Scope: o.Scope, Numbers: o.Numbers,
 		Opened: o.opened.wall, Ended: s.now().wall, Reason: reason, Used: &used,
 	}
+	s.tell()
 	return s.recordEnd(ctx, s.review, by)
 }
 

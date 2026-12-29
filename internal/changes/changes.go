@@ -30,7 +30,9 @@ import (
 // again once the newer changes of its object are undone, so it is kept.
 // A deletion is not kept that way: it goes in its turn, and once a
 // deletion that was made and not undone goes, the older changes of its
-// object go with it, because nothing can make them stand again.
+// object go with it, because nothing can make them stand again. The changes
+// of the newest work session are kept whole: an administrator has yet to
+// review them, or no other session was opened since.
 const Keep = 200
 
 var (
@@ -139,6 +141,9 @@ type Change struct {
 	// change before it was made (ADR 0012): the change and the call that
 	// made it are found from each other. Zero in entries written before it.
 	Intent uint64 `json:"intent,omitempty"`
+	// Session is the work session the change was made in (ADR 0057), empty
+	// for a change with an approval of its own.
+	Session string `json:"session,omitempty"`
 }
 
 // Of names the object a change is about, for grouping the changes of one
@@ -528,19 +533,31 @@ func (c *Change) Deletion() bool { return len(c.Before) != 0 && len(c.After) == 
 // the older changes of its object with it when it goes: it can no longer
 // be undone, so they can never stand again. The last change, the one just
 // recorded, is never dropped: Record returns it, and the write that
-// follows must be undoable. More than Keep remain where nothing else can
-// go.
+// follows must be undoable. Nor is one of the newest work session, nor a
+// deletion of an object that session changed, without which its change
+// would seem to stand: whatever else fills the journal, the review shows
+// every change the session made (ADR 0057, decision 8), and the next
+// session opens only after that. More than Keep remain where nothing else
+// can go.
 func cut(list []Change) []Change {
 	over := len(list) - Keep
 	if over <= 0 {
 		return list
+	}
+	session := newestSession(list)
+	reviewed := func(c *Change) bool { return session != "" && c.Session == session }
+	touched := map[string]bool{}
+	for i := range list {
+		if reviewed(&list[i]) {
+			touched[list[i].Of()] = true
+		}
 	}
 	dropped := make([]bool, len(list))
 	for i := range list {
 		c := &list[i]
 		// An unconfirmed deletion may not have landed, so the object may
 		// run: it is kept like a write.
-		kept := i == len(list)-1 || (c.Acts && c.Failed == "" && c.Undone == nil && c.Forgotten == nil && (!c.Deletion() || c.Unconfirmed != ""))
+		kept := i == len(list)-1 || reviewed(c) || (c.Deletion() && touched[c.Of()]) || (c.Acts && c.Failed == "" && c.Undone == nil && c.Forgotten == nil && (!c.Deletion() || c.Unconfirmed != ""))
 		if over > 0 && !kept {
 			over--
 			dropped[i] = true
@@ -564,6 +581,17 @@ func cut(list []Change) []Change {
 		}
 	}
 	return out
+}
+
+// newestSession is the work session of the newest change made in one, empty
+// without any.
+func newestSession(list []Change) string {
+	for i := len(list) - 1; i >= 0; i-- {
+		if list[i].Session != "" {
+			return list[i].Session
+		}
+	}
+	return ""
 }
 
 func clone(c *Change) Change {

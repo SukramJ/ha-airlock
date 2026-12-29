@@ -152,7 +152,7 @@ func Presets() []Named {
 		},
 		{
 			ID: "configure-helpers", Name: "Configure helpers",
-			Description: "Every application of the profile local may propose a change to a helper; each one waits for your approval.",
+			Description: "Every application of the profile local may propose a change to a helper; each one needs your approval.",
 			Rules: []rules.Rule{{
 				ID: "configure-helpers", Name: "Configure helpers", Enabled: true,
 				Subject: rules.Selector{All: true},

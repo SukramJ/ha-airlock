@@ -302,7 +302,10 @@ type madeChange struct {
 	// back; CheckDetail says why where it is not as left, redacted.
 	Check       gate.UndoState `json:"check,omitempty"`
 	CheckDetail string         `json:"check_detail,omitempty"`
-	Change      *ChangeView    `json:"change"`
+	// Session is the work session the change was made in, empty for one
+	// with an approval of its own.
+	Session string      `json:"session,omitempty"`
+	Change  *ChangeView `json:"change"`
 }
 
 // changeState is a change's state as its facet names it.
@@ -322,11 +325,11 @@ func changeState(m *madeChange) string {
 	return "made"
 }
 
-// changeLister cuts the journal for the page: facets kind, client, tool and
-// state; the search reads the tool, the client, the object and its names.
+// changeLister cuts the journal for the page: facets kind, client, tool,
+// state and session; the search reads the tool, the client, the object and its names.
 func changeLister(names map[string]string) lister[madeChange] {
 	return lister[madeChange]{
-		facets: []string{"kind", "client", "tool", "state"},
+		facets: []string{"kind", "client", "tool", "state", "session"},
 		values: func(m *madeChange, facet string) []string {
 			switch facet {
 			case "kind":
@@ -337,6 +340,8 @@ func changeLister(names map[string]string) lister[madeChange] {
 				return []string{m.Tool}
 			case "state":
 				return []string{changeState(m)}
+			case "session":
+				return []string{m.Session}
 			}
 			return nil
 		},
@@ -354,7 +359,7 @@ func changeLister(names map[string]string) lister[madeChange] {
 }
 
 // changeList returns the changes the journal holds, newest first, in the
-// page's list shape: the facets kind, client, tool and state each take
+// page's list shape: the facets kind, client, tool, state and session each take
 // several values, q searches the tool, client and object; the page follows
 // the change after names. Total and facets speak of the whole journal. A
 // cursor that names no change the filter selects answers 400.
@@ -382,7 +387,7 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		all = append(all, madeChange{
 			ID: m.ID, Time: m.Time.UTC(), Client: m.Client, ClientName: names[m.Client], Tool: m.Tool,
-			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Restored: m.Restored, Undone: undone, Forgotten: forgotten,
+			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Restored: m.Restored, Undone: undone, Forgotten: forgotten, Session: m.Session,
 			Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held(), Attached: m.Attached}),
 		})
 	}

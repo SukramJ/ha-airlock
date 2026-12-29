@@ -92,6 +92,9 @@ type Config struct {
 	// Restores says whether the data came from a backup no administrator
 	// has acknowledged; the status carries it.
 	Restores Restores
+	// Sessions is the work session, which only the page opens, ends and
+	// acknowledges.
+	Sessions Sessions
 	// Confinement is what the kernel confines the process to, read at
 	// start (ADR 0038); the status carries it. The zero value is an
 	// unknown confinement, which the page shows as such.
@@ -119,6 +122,7 @@ type API struct {
 	writer     Writer
 	notices    []Notice
 	restores   Restores
+	sessions   Sessions
 	prefs      Preferences
 	watcher    Watcher
 	confined   confinement.State
@@ -161,6 +165,8 @@ func New(cfg Config) (*API, error) {
 		return nil, errors.New("panel: no watch over the registries")
 	case cfg.Restores == nil:
 		return nil, errors.New("panel: no restores")
+	case cfg.Sessions == nil:
+		return nil, errors.New("panel: no work session")
 	case cfg.Logger == nil:
 		return nil, errors.New("panel: no logger")
 	}
@@ -171,7 +177,7 @@ func New(cfg Config) (*API, error) {
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halt: cfg.Halt, rules: cfg.Rules, audit: cfg.Audit,
 		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools, writer: cfg.Writer,
-		notices: append([]Notice{}, cfg.Notices...), restores: cfg.Restores, prefs: cfg.Prefs, watcher: cfg.Watcher, confined: cfg.Confinement, logger: cfg.Logger, bundle: b,
+		notices: append([]Notice{}, cfg.Notices...), restores: cfg.Restores, sessions: cfg.Sessions, prefs: cfg.Prefs, watcher: cfg.Watcher, confined: cfg.Confinement, logger: cfg.Logger, bundle: b,
 	}, nil
 }
 
@@ -219,6 +225,11 @@ func table() []route {
 		{Route{http.MethodPost, "/api/v1/opened/acknowledge"}, (*API).acknowledgeOpened, 0},
 		{Route{http.MethodGet, "/api/v1/approvals"}, (*API).approvalList, 0},
 		{Route{http.MethodPost, "/api/v1/approvals/decide"}, (*API).decide, 0},
+		{Route{http.MethodGet, "/api/v1/session"}, (*API).session, 0},
+		{Route{http.MethodPost, "/api/v1/session/open"}, (*API).openWorkSession, 0},
+		{Route{http.MethodPost, "/api/v1/session/end"}, (*API).endSession, 0},
+		{Route{http.MethodPost, "/api/v1/session/undo"}, (*API).undoSession, 0},
+		{Route{http.MethodPost, "/api/v1/session/acknowledge"}, (*API).acknowledgeSession, 0},
 		{Route{http.MethodPost, "/api/v1/halt"}, (*API).setHalt, 0},
 		{Route{http.MethodPost, "/api/v1/restore/acknowledge"}, (*API).acknowledgeRestore, 0},
 		{Route{http.MethodPost, "/api/v1/audit/remove"}, (*API).removeSegments, 0},

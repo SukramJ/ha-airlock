@@ -19,7 +19,7 @@ import (
 // Forecaster foresees a tool call as the gate would decide it, up to the
 // approval, and runs nothing. *gate.Gate is one.
 type Forecaster interface {
-	WhatIf(ctx context.Context, set []rules.Rule, caller rules.Caller, tool string, args json.RawMessage) gate.Forecast
+	WhatIf(ctx context.Context, set []rules.Rule, rulesHash string, caller rules.Caller, tool string, args json.RawMessage) gate.Forecast
 }
 
 // toolShown is a tool of the catalogue as the page offers it for a
@@ -82,8 +82,11 @@ type whatIfShown struct {
 	Stop          string       `json:"stop,omitempty"`
 	Refusal       string       `json:"refusal,omitempty"`
 	NeedsApproval bool         `json:"needs_approval"`
-	Filtered      bool         `json:"filtered"`
-	Object        string       `json:"object,omitempty"`
+	// InSession says the open work session covers the call: it would run
+	// without waiting for the approval it otherwise needs.
+	InSession bool   `json:"in_session,omitempty"`
+	Filtered  bool   `json:"filtered"`
+	Object    string `json:"object,omitempty"`
 }
 
 // whatIf says what the gate would do with a call of the client's, by the
@@ -103,11 +106,11 @@ func (a *API) whatIf(w http.ResponseWriter, r *http.Request, _ string) {
 	if !ok {
 		return
 	}
-	f := a.forecaster.WhatIf(r.Context(), set, caller, asked.Tool, asked.Arguments)
+	f := a.forecaster.WhatIf(r.Context(), set, hash, caller, asked.Tool, asked.Arguments)
 	shown := whatIfShown{
 		RulesHash: hash, Client: clientShown{caller.Client, caller.Profile}, Tool: toolRef{Name: asked.Tool},
 		Halted: f.Halted, Effect: f.Verdict.Effect, Rules: f.Rules, NoMatch: f.Verdict.NoMatch, Raised: f.Verdict.Raised,
-		NeedsApproval: f.NeedsApproval, Object: f.Object,
+		NeedsApproval: f.NeedsApproval, InSession: f.InSession, Object: f.Object,
 	}
 	if shown.Rules == nil {
 		shown.Rules = []string{}

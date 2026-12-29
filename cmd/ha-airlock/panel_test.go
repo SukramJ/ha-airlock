@@ -44,13 +44,18 @@ var routeBody = map[string]string{
 	"/api/v1/rules":               `{"base":"","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
 	"/api/v1/rules/accept":        `{"shown":"none"}`,
 	"/api/v1/rules/reset":         `{}`,
+	"/api/v1/session/open":        `{"client":"` + testClientID + `","registries":true,"minutes":1,"writes":1}`,
+	"/api/v1/session/end":         `{"session":"no-such-session"}`,
+	"/api/v1/session/undo":        `{"session":"no-such-session"}`,
+	"/api/v1/session/acknowledge": `{"session":"no-such-session"}`,
 }
 
 // routeStatus is what a route answers an administrator with the token
 // where that is not 200, by method and path: the walk's undo names a
 // change the journal does not hold, its decisions a call and a client
 // that do not wait, its revoke a grant that does not exist; its apply is
-// made from no set, and its accept and reset meet rules in order.
+// made from no set, its accept and reset meet rules in order, and its
+// other presses name a session that is not there.
 var routeStatus = map[string]int{
 	"POST /api/v1/changes/undo":        http.StatusNotFound,
 	"POST /api/v1/changes/forget":      http.StatusNotFound,
@@ -63,12 +68,16 @@ var routeStatus = map[string]int{
 	"POST /api/v1/opened/acknowledge":  http.StatusConflict,
 	"POST /api/v1/restore/acknowledge": http.StatusConflict,
 	"POST /api/v1/audit/remove":        http.StatusConflict,
+	"POST /api/v1/session/end":         http.StatusConflict,
+	"POST /api/v1/session/undo":        http.StatusConflict,
+	"POST /api/v1/session/acknowledge": http.StatusConflict,
 }
 
 // shownChange is a change as api/v1/changes lists it, with what the
 // tests read of it.
 type shownChange struct {
 	Failed   string `json:"failed"`
+	Session  string `json:"session"`
 	ID       string `json:"id"`
 	Tool     string `json:"tool"`
 	Undoable bool   `json:"undoable"`

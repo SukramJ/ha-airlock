@@ -33,6 +33,7 @@ type shownWhatIf struct {
 	Stop          string   `json:"stop"`
 	Refusal       string   `json:"refusal"`
 	NeedsApproval bool     `json:"needs_approval"`
+	InSession     bool     `json:"in_session"`
 	Filtered      bool     `json:"filtered"`
 	Object        string   `json:"object"`
 }

@@ -70,7 +70,8 @@ error, and nothing is decided.
 
 **Approve** lets exactly this call run once: at once where the application is
 still on the line, otherwise when it repeats the call within two minutes. An
-application that has hung up gets nothing run until it calls again. **Deny** refuses it. A call you do not decide
+application that has hung up gets nothing run until it calls again. **Deny** refuses it,
+and ends the application's work session if one is open. A call you do not decide
 within five minutes expires.
 
 While a call is waiting, Home Assistant shows a notification from
@@ -185,6 +186,9 @@ for a text in password mode. The full list is in
 A rule with the effect `allow` lets the application switch what it
 selects without asking. A rule with `deny` keeps an entity dark even where
 another rule allows it: the strictest effect wins.
+
+A work session (`docs/changing-configuration.md`) covers changes of
+configuration, never switching.
 
 ## What is recorded
 

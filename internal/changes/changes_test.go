@@ -691,3 +691,39 @@ func TestMarkUndoneKeepsWhatTheUndoLeft(t *testing.T) {
 		t.Fatalf("a journal of the old form: %+v", got.Undone)
 	}
 }
+
+// The newest work session stays whole in the journal, whatever fills it,
+// until another session made a change.
+func TestTheNewestSessionsChangesAreNotCut(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	j := open(t, filepath.Join(t.TempDir(), "changes.json"))
+	record := func(c changes.Change, session string) string {
+		t.Helper()
+		c.Session = session
+		made, err := j.Record(ctx, c)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return made.ID
+	}
+	fill := func(name string) {
+		t.Helper()
+		for i := range changes.Keep {
+			record(update(fmt.Sprintf("%s_%d", name, i)), "")
+		}
+	}
+	plain := record(update("plain"), "")
+	first := record(creation("kept"), "s1")
+	// Without the deletion the session's creation would seem to stand.
+	gone := record(deletion("kept"), "")
+	fill("other")
+	if listed(j, plain) || !listed(j, first) || !listed(j, gone) {
+		t.Fatalf("plain listed %t, the session's %t, its deletion %t", listed(j, plain), listed(j, first), listed(j, gone))
+	}
+	second := record(update("next"), "s2")
+	fill("more")
+	if listed(j, first) || !listed(j, second) {
+		t.Errorf("the older session's listed %t, the newer's %t", listed(j, first), listed(j, second))
+	}
+}

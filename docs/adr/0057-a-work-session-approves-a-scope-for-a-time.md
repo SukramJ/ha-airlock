@@ -1,7 +1,7 @@
 # ADR 0057 — A work session approves a scope for a time
 
 - **Status:** accepted, 2026-12-29 (owner decisions); **being built**: steps 1
-  and 2 of *Build* are done, and no page opens a session yet
+  to 3 of *Build* are done, so a session covers what does not act
 - **Amends:** ADR 0005 and `CLAUDE.md` (an approval is bound to exact
   arguments), ADR 0006 (every change of configuration is approved by its
   difference), ADR 0008 (*Deciding*: an `ask` on an entity in content is
@@ -224,6 +224,35 @@ by default as recommended:
 - **The rules of the page end the session** as soon as another set is in force;
   a grant of the remote profile and a revocation, by the owner or by a token
   used twice, end the client's.
+
+Settled with step 3 (`internal/panel/session.go`, `cmd/ha-airlock/serve.go`),
+by default as recommended:
+
+- **The page offers only what a tool declares**: helpers, areas, labels and
+  names, and dashboards. The other ticks come with steps 4 and 5; a request that
+  names one is refused.
+- **What would end a session keeps it from being opened**: the kill switch, a
+  broken rule set, a client without a local grant. It is looked at before the
+  opening and once more after it, because what happened in between found no
+  session to end.
+- **"Undo all" is for the ended session.** While one is open the application
+  could change again what was just undone. It undoes newest first, goes past
+  what it cannot undo, and says how many are left; an object created and deleted
+  again is left out, because one that was renamed would come back under another
+  identifier; it works while halted, as a
+  single undo does. After two minutes it starts no further undo.
+- **The journal keeps the changes of the newest session whole**, whatever else
+  fills it: 60 writes and 200 places leave a gap when standing changes that act
+  fill the journal. A deletion of an object the session changed stays with them.
+- **The notification stays until the review is acknowledged**, and names neither
+  the application nor the scope. It is sent from one place that reads the
+  store's state, so the last one sent is of the last state, and sent again while
+  Home Assistant does not take it. A restart of Core removes it, and it is not
+  sent again for that.
+- **The forecast of a call asks the store without counting.** A decision taken
+  on the very call is not foreseen.
+- **"What acts first" in the review waits for step 4**: nothing a session covers
+  today acts.
 
 Not covered by a check: an object the session created, deleted in Home
 Assistant and made there again exactly as it was, is still taken for the

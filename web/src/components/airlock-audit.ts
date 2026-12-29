@@ -448,6 +448,10 @@ export class AirlockAudit extends LitElement {
         ? html`<dt>${t("approvals.label.decided_by")}</dt>
             <dd>${r.approver}</dd>`
         : nothing}
+      ${r.session
+        ? html`<dt>${t("audit.label.session")}</dt>
+            <dd><code>${r.session}</code></dd>`
+        : nothing}
       ${r.result
         ? html`<dt>${t("audit.column.result")}</dt>
             <dd>${r.result}</dd>`

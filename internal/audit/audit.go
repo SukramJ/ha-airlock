@@ -1213,7 +1213,7 @@ func holds(e *Entry, query string) bool {
 	if query == "" {
 		return true
 	}
-	for _, field := range []string{e.Event, e.Client, e.Tool, e.Decision, e.Approver, e.Result, string(e.Arguments)} {
+	for _, field := range []string{e.Event, e.Client, e.Tool, e.Decision, e.Approver, e.Session, e.Result, string(e.Arguments)} {
 		if strings.Contains(strings.ToLower(field), query) {
 			return true
 		}

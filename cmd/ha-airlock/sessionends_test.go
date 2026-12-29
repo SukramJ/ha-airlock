@@ -86,7 +86,7 @@ func TestASessionEndsByWhatTookEffectNotByWhatSucceeded(t *testing.T) {
 			if _, err := store.Open(t.Context(), &worksession.Request{
 				Client: testClientID, Profile: rules.ProfileLocal, RulesHash: "h",
 				Scope: worksession.Scope{Registries: true}, Numbers: worksession.Defaults(),
-			}, sessionAdmin); err != nil {
+			}, "session-admin"); err != nil {
 				t.Fatal(err)
 			}
 			if err := c.cause(t, sessionEnds{store, slog.New(slog.DiscardHandler)}); err == nil {

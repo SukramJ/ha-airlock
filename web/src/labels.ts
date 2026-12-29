@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright (C) 2026 SukramJ.
 
-import type { AuditRecord } from "./api.js";
+import type { AuditRecord, SessionScope } from "./api.js";
 import { known, t } from "./i18n/index.js";
 
 // The page's words for the values the server and the rules hold raw: an
@@ -58,6 +58,22 @@ export function named(name: string): string {
 export function objectLabel(kind: string, object: string, name?: string): string {
   const what = name ? named(name) : object;
   return what ? `${kindLabel(kind)} ${what}` : kindLabel(kind);
+}
+
+// scopeLabel names what a work session covers.
+export function scopeLabel(scope: SessionScope): string {
+  const parts = (["registries", "dashboards"] as const).filter((name) => scope[name]).map((name) => t(`session.scope.${name}`));
+  return parts.join("; ");
+}
+
+// sessionClient names the application a work session is for.
+export function sessionClient(s: { client: string; client_name?: string }): string {
+  return s.client_name ? `${s.client_name} (${s.client})` : s.client;
+}
+
+// endReason says why a work session ended.
+export function endReason(reason: string): string {
+  return label("session.reason.", reason) ?? reason;
 }
 
 // eventLabel names an audit record's event.

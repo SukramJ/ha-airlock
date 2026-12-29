@@ -288,6 +288,8 @@ export class AirlockWhatIf extends LitElement {
       outcome = t("what_if.outcome.refused");
     } else if (a.filtered) {
       outcome = t("what_if.outcome.filtered");
+    } else if (a.in_session) {
+      outcome = t("what_if.outcome.in_session");
     } else if (a.needs_approval) {
       outcome = t("what_if.outcome.approval");
     } else {

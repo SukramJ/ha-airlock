@@ -189,6 +189,7 @@ func launch(t *testing.T, spec launchSpec) *running {
 		onListening:     func(addrs map[string]net.Addr) { listening <- addrs },
 		now:             time.Now,
 		sweepEvery:      sweepEvery,
+		noticeAgain:     time.Minute,
 		tools:           catalog.All(),
 		watchPace:       testPace,
 

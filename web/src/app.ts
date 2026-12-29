@@ -3,7 +3,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { getApprovals, getPreferences, getStatus, getWritten, noticeText, postAcknowledgeRestore, postHalt, postPreferences, type Preferences, type Status } from "./api.js";
+import { getApprovals, getPreferences, getSession, getStatus, getWritten, noticeText, postAcknowledgeRestore, postHalt, postPreferences, postSession, type OpenSession, type Preferences, type SessionState, type Status } from "./api.js";
 import "./components/airlock-approvals.js";
 import "./components/airlock-audit.js";
 import "./components/airlock-card.js";
@@ -14,10 +14,12 @@ import "./components/airlock-clients.js";
 import "./components/airlock-in-force.js";
 import "./components/airlock-overview.js";
 import "./components/airlock-rules.js";
+import "./components/airlock-session.js";
 import "./components/airlock-what-if.js";
 import { hashParts } from "./components/airlock-list.js";
 import { formatTime, t, tn, type Key } from "./i18n/index.js";
 import { alert, controls } from "./controls.js";
+import { scopeLabel } from "./labels.js";
 
 // The areas of the page, each one view with its own address, in the order
 // the navigation shows them; tabs are the addresses within an area, the
@@ -43,7 +45,7 @@ export function route(): { area: Area; tab: string } {
 }
 
 // refreshEvery is how often the shell reads how many calls wait, for the
-// navigation's badge.
+// navigation's badge, and the work session, for the bar.
 const refreshEvery = 10_000;
 
 // The application: a header with the state and the kill switch, a
@@ -67,6 +69,7 @@ export class AirlockApp extends LitElement {
     flagged: { state: true },
     waiting: { state: true },
     draft: { state: true },
+    session: { state: true },
     area: { state: true },
     tab: { state: true },
   };
@@ -96,6 +99,8 @@ export class AirlockApp extends LitElement {
   declare waiting: number;
   // draft is set while the rules view holds a draft that is not applied.
   declare draft: boolean;
+  // session is the work session as last read, undefined until it is.
+  declare session: SessionState | undefined;
   // area and tab are what the address names.
   declare area: Area;
   declare tab: string;
@@ -103,6 +108,7 @@ export class AirlockApp extends LitElement {
   // visited are the areas and tabs shown since the page loaded; they stay
   // in the page.
   private readonly visited = new Set<string>();
+  private sessionReads = 0;
   private timer: number | undefined;
   private readonly onHash = (): void => this.follow();
 
@@ -120,6 +126,7 @@ export class AirlockApp extends LitElement {
     this.flagged = 0;
     this.waiting = 0;
     this.draft = false;
+    this.session = undefined;
     this.area = "overview";
     this.tab = "";
   }
@@ -279,6 +286,9 @@ export class AirlockApp extends LitElement {
         color: var(--success-color);
         font-weight: var(--ha-font-weight-medium);
       }
+      .next {
+        margin-top: var(--ha-space-4);
+      }
       .switch {
         display: flex;
         flex-wrap: wrap;
@@ -294,7 +304,11 @@ export class AirlockApp extends LitElement {
     void this.load();
     void this.loadLanguage();
     void this.loadCounts();
-    this.timer = window.setInterval(() => void this.loadWaiting(), refreshEvery);
+    void this.loadSession();
+    this.timer = window.setInterval(() => {
+      void this.loadWaiting();
+      void this.loadSession();
+    }, refreshEvery);
   }
 
   override disconnectedCallback(): void {
@@ -393,6 +407,63 @@ export class AirlockApp extends LitElement {
     }
   }
 
+  // An answer that a later read overtook is dropped: it may show a session
+  // that has ended since.
+  private async loadSession(): Promise<void> {
+    const read = ++this.sessionReads;
+    try {
+      const session = await getSession();
+      if (read === this.sessionReads) {
+        this.session = session;
+      }
+    } catch (err) {
+      // An open session keeps its bar; without one read yet the page says why.
+      if (this.session === undefined) {
+        this.error = err instanceof Error ? err.message : String(err);
+      }
+    }
+  }
+
+  // endSession ends the open session with one press, as halting does.
+  private async endSession(session: string): Promise<void> {
+    if (this.busy) {
+      return;
+    }
+    this.busy = true;
+    try {
+      await postSession("end", session);
+      this.failure = "";
+    } catch (err) {
+      this.failure = err instanceof Error ? err.message : String(err);
+    } finally {
+      this.busy = false;
+      await this.loadSession();
+    }
+  }
+
+  // renderSession is the bar every view shows while a session is open or
+  // waits for its review.
+  private renderSession() {
+    const open: OpenSession | undefined = this.session?.open;
+    if (open !== undefined) {
+      return alert(
+        "warning",
+        html`${t("session.bar", {
+            application: open.client_name || open.client,
+            scope: scopeLabel(open.scope),
+            minutes: Math.ceil(open.left_seconds / 60),
+            writes: open.numbers.writes - open.used,
+          })}
+          <a href="#/approvals">${t("session.bar.link")}</a>
+          <button class="danger s" ?disabled=${this.busy} @click=${() => void this.endSession(open.id)}>${t("session.button.end")}</button>`,
+        t("session.bar.title"),
+      );
+    }
+    return this.session?.review && this.area !== "approvals"
+      ? alert("warning", html`${t("session.bar.review")} <a href="#/approvals">${t("session.bar.link")}</a>`)
+      : nothing;
+  }
+
   private async loadFlagged(): Promise<void> {
     try {
       this.flagged = (await getWritten(new URLSearchParams({ limit: "1" }))).flagged;
@@ -421,7 +492,8 @@ export class AirlockApp extends LitElement {
       this.failure = err instanceof Error ? err.message : String(err);
     } finally {
       this.busy = false;
-      await this.load();
+      // Halting ends the work session.
+      await Promise.all([this.load(), this.loadSession()]);
     }
   }
 
@@ -458,7 +530,8 @@ export class AirlockApp extends LitElement {
     return html`${this.renderHeader()}
       <div
         class="layout"
-        @airlock-rules-changed=${() => void this.load()}
+        @airlock-rules-changed=${() => void Promise.all([this.load(), this.loadSession()])}
+        @airlock-session-changed=${() => void this.loadSession()}
         @airlock-rules-draft=${(e: CustomEvent<boolean>) => (this.draft = e.detail)}
         @airlock-changes-changed=${() => this.revision++}
         @airlock-written-flagged=${(e: CustomEvent<number>) => (this.flagged = e.detail)}
@@ -467,7 +540,7 @@ export class AirlockApp extends LitElement {
         <main>
           <section>
             ${this.error ? alert("error", this.error) : nothing}
-            ${this.status ? this.renderNotices(this.status) : nothing}
+            ${this.renderSession()} ${this.status ? this.renderNotices(this.status) : nothing}
             ${areas.map((a) => (this.visited.has(a) ? html`<div ?hidden=${a !== this.area}>${this.renderArea(a)}</div>` : nothing))}
           </section>
         </main>
@@ -556,7 +629,10 @@ export class AirlockApp extends LitElement {
           <airlock-overview .active=${this.area === "overview"}></airlock-overview>`;
       case "approvals":
         return html`<h2>${t("app.card.approvals")}</h2>
-          <airlock-card><airlock-approvals></airlock-approvals></airlock-card>`;
+          <airlock-card><airlock-approvals></airlock-approvals></airlock-card>
+          <airlock-card class="next" header=${t("session.title")}
+            ><airlock-session .state=${this.session} .revision=${this.revision}></airlock-session
+          ></airlock-card>`;
       case "activity":
         return html`<h2>${t("nav.activity")}</h2>
           ${this.tabbed(a, { audit: "app.card.audit", changes: "app.card.changes", written: "app.card.written" }, (tab) => {

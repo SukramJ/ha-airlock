@@ -24,10 +24,10 @@ var sessionUses = []string{"Call", "Change", "Cover", "Create", "Delete"}
 
 // sessionMethods is the whole of the interface the gate has the store
 // through.
-var sessionMethods = []string{"Disown", "Holds", "Left", "Refused", "Take"}
+var sessionMethods = []string{"Covers", "Disown", "Holds", "Left", "Refused", "Take"}
 
 // TestNoToolReachesTheOpeningOfAWorkSession fails naming what, outside the
-// composition root, imports internal/worksession or names more of it than a
+// composition root and the page, where an administrator opens it, imports internal/worksession or names more of it than a
 // tool call may.
 func TestNoToolReachesTheOpeningOfAWorkSession(t *testing.T) {
 	t.Parallel()
@@ -58,6 +58,9 @@ func TestNoToolReachesTheOpeningOfAWorkSession(t *testing.T) {
 				}
 				return p == module+"internal/worksession"
 			}) {
+				return nil
+			}
+			if dir == "internal/panel" {
 				return nil
 			}
 			if dir != "internal/gate" {

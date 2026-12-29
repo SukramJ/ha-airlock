@@ -8,6 +8,12 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-29 | work session, step 3 | "Undo all" leaves out an object the session created and deleted again: a renamed one would come back under another identifier | by default (recommendation) | ADR 0057, *Build* |
+| 2026-12-29 | work session, step 3 | The page offers only the two ticks a tool declares; the others come with steps 4 and 5 | by default (recommendation) | ADR 0057, *Build* |
+| 2026-12-29 | work session, step 3 | What would end a session keeps it from being opened, looked at before the opening and once more after it | by default (recommendation) | ADR 0057, *Build* |
+| 2026-12-29 | work session, step 3 | "Undo all" only for the ended session, newest first, past what cannot be undone, at most two minutes | by default (recommendation) | ADR 0057, *Build* |
+| 2026-12-29 | work session, step 3 | The journal keeps the changes of the newest session whole | by default (recommendation) | ADR 0057, *Build* |
+| 2026-12-29 | work session, step 3 | The notification stays until the review is acknowledged and names neither the application nor the scope | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 2 | An object is the session's own only while it stands in the state the session left it (hash of the journal); anything else waits | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 2 | A decision on the very call comes before the session, both under the approval store's lock; a waiting request the session covers is withdrawn | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 2 | The session is asked again before the first writing request only, so that no write is cut in half | by default (recommendation) | ADR 0057, *Build* |
