@@ -3,6 +3,21 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-29: extended access, part 1 done (ADR 0056), part 2 decided (ADR 0057)
+
+- **Done:** a waiting call is held for 45 s and runs when it is approved (#444);
+  measured (ADR 0056, *Measured*). Unreleased.
+- **Decided, not built:** the work session (ADR 0057; the owner's four choices
+  in `decisions.md`).
+- **Next:** ADR 0057, *Build*, step 1. A release of part 1 alone if the owner
+  wants one.
+- **How, for the next time:** `/tmp` has a quota that a full build can reach;
+  then a linker error reads like a failed test. Set `GOTMPDIR` to a folder on
+  the disk. The probe is `.measure/m59/hold.sh`; the two reads behind ADR 0057
+  are in `.measure/plans` (local only).
+- **Test instance left:** 0.116.0 with B0's data, rule set `d7dde98…`, no
+  approved client, nothing named m60, no measurement backup.
+
 ## 2026-12-29: 0.116.0, a message of fixed text (#437, ADR 0055)
 
 - **Done:** `notify.send_message` in scripts and automations, `message` and
