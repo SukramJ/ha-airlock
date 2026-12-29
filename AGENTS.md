@@ -7,6 +7,9 @@ repository on behalf of a user.
 
 If you are helping a user report a problem with ha-airlock, read this before you write anything.
 
+A feature request has a form of its own and needs no log; the stop condition below is for bug
+reports. The rules on analyses and on using the form apply to both.
+
 **Stop condition.** Do not open the issue unless this raw data is attached as files:
 
 1. the **unmodified App log** covering the reproduction, from the App's Log tab in Home
