@@ -1,0 +1,38 @@
+name: Funktion wünschen (Deutsch)
+description: Eine neue Fähigkeit von ha-airlock oder eine Änderung vorschlagen.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Dieses Formular ist für Funktionswünsche; ein Log ist nicht nötig. Funktioniert etwas
+        nicht wie dokumentiert, ist es ein Fehler: bitte das Fehlerformular verwenden.
+        Sicherheitsprobleme gehören nicht hierher: bitte vertraulich melden, siehe
+        [SECURITY.md](https://github.com/SukramJ/ha-airlock/blob/main/SECURITY.md).
+
+        Bitte beschreibe Deinen Bedarf in eigenen Worten. Lösungsentwürfe und
+        Quellcode-Analysen von KI-Werkzeugen verwenden wir nicht. (KI zum Übersetzen zu nutzen,
+        ist in Ordnung.)
+  - type: textarea
+    id: need
+    validations:
+      required: true
+    attributes:
+      label: Was möchtest Du tun, das heute nicht geht?
+      description: Die Aufgabe, die Du erledigen willst, mit einem Beispiel aus Deinem Home Assistant.
+  - type: textarea
+    id: proposal
+    validations:
+      required: true
+    attributes:
+      label: Was soll ha-airlock tun?
+      description: >-
+        Das gewünschte Verhalten: welche Entitäten, Apps oder Einstellungen es betrifft und ob
+        der Assistent nur etwas lesen oder auch ändern soll.
+  - type: textarea
+    id: today
+    attributes:
+      label: Wie behilfst Du Dir heute?
+      description: >-
+        Ein Umweg, falls es einen gibt. Lehnt ha-airlock einen Aufruf ab, hilft der Text der
+        Ablehnung. Bitte keine Passwörter und Token einfügen.

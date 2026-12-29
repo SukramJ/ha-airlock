@@ -1,0 +1,37 @@
+name: Request a feature
+description: Propose a new capability of ha-airlock or a change to an existing one.
+labels: [enhancement]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        This form is for feature requests; it needs no log. Something that does not work as
+        documented is a bug: please use the bug form. Security problems do not belong here:
+        report them privately, see
+        [SECURITY.md](https://github.com/SukramJ/ha-airlock/blob/main/SECURITY.md).
+
+        Please describe your need in your own words. We do not use solution designs or source-code
+        analyses by AI tools. (Using AI to translate is fine.)
+  - type: textarea
+    id: need
+    validations:
+      required: true
+    attributes:
+      label: What do you want to do that is not possible today?
+      description: The task you want to get done, with an example from your Home Assistant.
+  - type: textarea
+    id: proposal
+    validations:
+      required: true
+    attributes:
+      label: What should ha-airlock do?
+      description: >-
+        The behaviour you would like: which entities, Apps or settings it concerns, and whether
+        the assistant should only read something or also change it.
+  - type: textarea
+    id: today
+    attributes:
+      label: How do you manage today?
+      description: >-
+        A workaround, if there is one. If ha-airlock refuses a call, the text of the refusal
+        helps. Please leave out passwords and tokens.
