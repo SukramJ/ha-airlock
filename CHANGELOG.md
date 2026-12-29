@@ -8,6 +8,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Added
 
+- **The App has an icon and a logo**, shown in Home Assistant's App store and
+  on the App's page.
 - **A script or an automation may send a notification** (ADR 0055, #437):
   `notify.send_message` to `notify` entities, with a `message` and an optional
   `title` of fixed text. Each recipient is decided by the rules for `control`,

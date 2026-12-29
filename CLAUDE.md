@@ -273,7 +273,7 @@ under the rule above.
 ha-airlock/
 ├── CONCEPT.md  CLAUDE.md  CHANGELOG.md  Makefile
 ├── repository.yaml  Dockerfile  — the App repository (this repository is the channel), the image
-├── addon/               — the Home Assistant App: config.yaml (the released version, image), apparmor.txt, DOCS.md, translations
+├── addon/               — the Home Assistant App: config.yaml (the released version, image), apparmor.txt, DOCS.md, translations, icon and logo (the PNGs rendered from the SVGs)
 ├── cmd/ha-airlock/      — the server (composition root)
 ├── cmd/ha-airlock-secrets/ — the helper that alone may read a secrets.yaml (apparmor.txt): one word back
 ├── tools/measure/       — puts an unreleased build on the test instance by a rewritten backup (ADR 0043); never in the image

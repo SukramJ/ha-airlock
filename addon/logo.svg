@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0
+     Copyright (C) 2026 SukramJ.
+
+     The App logo: the icon's drawing and the name. The lettering is a
+     system sans-serif at render time.
+     Render: rsvg-convert -w 500 -h 140 addon/logo.svg -o addon/logo.png -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 140" width="500" height="140">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#4a7bd8"/>
+      <stop offset="1" stop-color="#1f3f8f"/>
+    </linearGradient>
+    <mask id="gap" maskUnits="userSpaceOnUse" x="0" y="0" width="256" height="256">
+      <rect width="256" height="256" fill="#ffffff"/>
+      <path d="M128 0 V256" stroke="#000000" stroke-width="10"/>
+      <circle cx="128" cy="126" r="44" fill="#000000"/>
+    </mask>
+  </defs>
+  <rect width="500" height="140" rx="28" fill="url(#bg)"/>
+  <rect x="1" y="1" width="498" height="138" rx="27" fill="none" stroke="#ffffff" stroke-opacity="0.35" stroke-width="2"/>
+  <g transform="translate(12 6) scale(0.5)">
+    <!-- the shield: a door of two leaves, the gap and the ring cut out -->
+    <path d="M128 34 L204 62 V122 C204 172 172 206 128 224 C84 206 52 172 52 122 V62 Z" fill="#ffffff" mask="url(#gap)"/>
+    <!-- the lock that joins the leaves, its keyhole cut out -->
+    <path fill="#ffffff" fill-rule="evenodd" d="M128 92 a34 34 0 0 1 0 68 a34 34 0 0 1 0 -68 Z M128 106 A12 12 0 0 0 122 128.4 L118 146 H138 L134 128.4 A12 12 0 0 0 128 106 Z"/>
+  </g>
+  <text x="140" y="76" font-family="Helvetica Neue, Helvetica, Liberation Sans, Arial, sans-serif" font-size="50" font-weight="700" fill="#ffffff">ha-airlock</text>
+  <text x="142" y="107" font-family="Helvetica Neue, Helvetica, Liberation Sans, Arial, sans-serif" font-size="17" fill="#ffffff" fill-opacity="0.85">Secure MCP gateway for Home Assistant</text>
+</svg>
