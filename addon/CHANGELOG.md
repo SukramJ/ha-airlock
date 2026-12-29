@@ -5,6 +5,20 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.117.0
+
+- **A work session: approve once, for a time.** In the view **Approvals** you
+  choose an application, what it may do and for how long (30 minutes, at most
+  two hours). It then makes those changes without asking you each time: helpers,
+  areas, labels, names, dashboards, scenes, scripts, automations, and if you tick
+  it one backup, starting and stopping the Apps you name, and switching what your
+  rules ask about. Your rules still decide every call, and one press ends it.
+  Afterwards you see everything it did and can undo the changes, one or all.
+  Locks, alarm panels, updates, a restart of Home Assistant, messages and
+  running scenes, scripts or automations still wait for you.
+- **What you approve runs at once.** You no longer have to tell the assistant to
+  try again if you approve within 45 seconds.
+
 ## 0.116.0
 
 - **An assistant can write scripts and automations that send you a

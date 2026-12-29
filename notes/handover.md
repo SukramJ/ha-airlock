@@ -3,12 +3,13 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-29: extended access is complete, unreleased (ADR 0056, 0057)
+## 2026-12-29: 0.117.0, extended access is complete (ADR 0056, 0057)
 
 - **Done:** a waiting call is held for 45 s and runs when it is approved
   (#444); the work session, all six steps of ADR 0057, measured on the test
   instance (its *Measured*, with what was not measured).
-- **Next:** a release, when the owner says so. `[Unreleased]` describes both.
+- **Next:** nothing is open of it. After the release the test instance takes
+  0.117.0 as an update of the App.
 - **How, for the next time:** a bite proof needs no change of the working tree:
   `go test -overlay` replaces one file, so several run at once. The guards of
   `internal/repoguard` read the disk and need a copy of the tree. Set `GOTMPDIR`
