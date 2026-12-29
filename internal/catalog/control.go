@@ -772,6 +772,11 @@ func valueService(domain, service, title string, form phrase.Form, f field) Tool
 	return controlTool(domain, service, title, form, &f, nil)
 }
 
+// askedEachTime are the domains whose control no work session covers (ADR
+// 0057, decision 5): what always asks, and what acts on other entities than
+// the one the call names.
+var askedEachTime = []string{"alarm_control_panel", "automation", "lock", "scene", "script"}
+
 func controlTool(domain, service, title string, form phrase.Form, f *field, fixed map[string]json.RawMessage) Tool {
 	check := checker(domain, f, fixed)
 	name := domain + "_" + service
@@ -803,8 +808,9 @@ func controlTool(domain, service, title string, form phrase.Form, f *field, fixe
 			"whether it may be controlled. Depending on them the call waits for the owner's approval: it runs "+
 			"once the owner approves while the call is open; otherwise it returns without having run, and runs when it is repeated with the same arguments after the approval.",
 			domain, service, domain, what),
-		Tier:  R1,
-		Class: rules.Control,
+		Tier:      R1,
+		InSession: !slices.Contains(askedEachTime, domain),
+		Class:     rules.Control,
 		Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: func(args json.RawMessage) ([]string, error) {
 			c, err := check(args)
 			if err != nil {

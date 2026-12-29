@@ -3,40 +3,24 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-29: extended access, the first release is complete (ADR 0056, 0057)
+## 2026-12-29: extended access is complete, unreleased (ADR 0056, 0057)
 
-- **Done, unreleased:** a waiting call is held for 45 s and runs when it is
-  approved (#444, measured); the work session for what does not act, steps 1 to
-  3 of ADR 0057: the store (`internal/worksession`), the gate
-  (`internal/gate/session.go`), the page (`internal/panel/session.go`,
-  `web/src/components/airlock-session.ts`, the bar in `web/src/app.ts`), the
-  notification and what ends a session (`cmd/ha-airlock/sessions.go`).
-- **Not measured:** no session was opened on a real Home Assistant yet. The page
-  was looked at in a browser against the stand-in only. Worth doing before a
-  release: open, change, end, undo everything, and the notification (ADR 0043;
-  the test instance is free to use).
-- **Next:** the owner says whether steps 1 to 3 are released; then step 4,
-  scenes, scripts and automations, new ones first, then the tick for existing
-  ones.
-- **What step 4 has to decide:** content marked unlisted, content that sends a
-  message, and a rule's `ask` on what content only reads. `cleared.asked` already
-  keeps an `ask` out; the first two are not asked for yet, because no tool
-  that could write them is declared. The page then offers the tick
-  (`sessionScope`, and the number of automations in `sessionNumbers`), lists
-  what acts first in the review, and its sentence on what still waits
-  (`session.still_asks`) and the table in `docs/changing-configuration.md`
-  change.
+- **Done:** a waiting call is held for 45 s and runs when it is approved
+  (#444); the work session, all six steps of ADR 0057, measured on the test
+  instance (its *Measured*, with what was not measured).
+- **Next:** a release, when the owner says so. `[Unreleased]` describes both.
 - **How, for the next time:** a bite proof needs no change of the working tree:
   `go test -overlay` replaces one file, so several run at once. The guards of
   `internal/repoguard` read the disk and need a copy of the tree. Set `GOTMPDIR`
-  to a folder on the disk outside the tree (the guards read it otherwise);
-  `/tmp` has a quota that a full build can reach.
+  to a folder on the disk outside the tree; `/tmp` has a quota.
   `TestNoToolReachesTheRuleStore` is red in this working folder because of
-  `.measure/m55` and `m56` (local only); in a clean checkout it is green. To
-  look at the page without an instance, a test that starts `startWorking` and
-  waits serves it; a browser sends the `X-Remote-User-…` headers of `apiSend`.
+  `.measure/m55` and `m56` (local only); `.measure/gate.sh` runs on a worktree.
+  The driver is `.measure/m61` (`setup covered owners acting acts backup ends
+  ends2 clean`, `page.js` for pictures). A restart of the App ends the access
+  token: `refresh` before going on. A card left waiting makes the next row fail:
+  `ackall` first.
 - **Test instance left:** 0.116.0 with B0's data, rule set `d7dde98…`, no
-  approved client, nothing named m60, no measurement backup.
+  approved client, nothing named m61, no measurement backup.
 
 ## 2026-12-29: 0.116.0, a message of fixed text (#437, ADR 0055)
 

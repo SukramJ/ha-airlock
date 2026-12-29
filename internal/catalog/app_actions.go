@@ -75,9 +75,10 @@ func appActionTool(a appAction) Tool {
 		Description: a.description + " Home Assistant answers once the Supervisor has done it; an App that " +
 			"takes longer than the tool's time ends with its outcome unknown, and app_list shows the App's state " +
 			"where its running sensor is enabled. ha-airlock's own App is refused. Every call waits for an " +
-			"administrator's approval and cannot be undone.",
-		Tier:  R3,
-		Class: rules.SystemApp,
+			"administrator's approval, unless a work session covers it, and cannot be undone.",
+		Tier:      R3,
+		InSession: true,
+		Class:     rules.SystemApp,
 		Subjects: Subjects{Source: SourceNamed, Of: rules.TargetApp, Named: func(args json.RawMessage) ([]string, error) {
 			slug, err := appSlugOf(args)
 			if err != nil {

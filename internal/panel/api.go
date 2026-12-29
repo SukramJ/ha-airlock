@@ -226,6 +226,8 @@ func table() []route {
 		{Route{http.MethodGet, "/api/v1/approvals"}, (*API).approvalList, 0},
 		{Route{http.MethodPost, "/api/v1/approvals/decide"}, (*API).decide, 0},
 		{Route{http.MethodGet, "/api/v1/session"}, (*API).session, 0},
+		{Route{http.MethodGet, "/api/v1/session/apps"}, (*API).sessionApps, 0},
+		{Route{http.MethodGet, "/api/v1/session/acts"}, (*API).sessionActs, 0},
 		{Route{http.MethodPost, "/api/v1/session/open"}, (*API).openWorkSession, 0},
 		{Route{http.MethodPost, "/api/v1/session/end"}, (*API).endSession, 0},
 		{Route{http.MethodPost, "/api/v1/session/undo"}, (*API).undoSession, 0},

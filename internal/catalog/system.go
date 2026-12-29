@@ -143,10 +143,11 @@ func backupCreate() Tool {
 			"automatic backup may remove older automatic backups. Home Assistant refuses it while another backup " +
 			"is being made and when no backup location is set; after an error, backup_list shows whether a backup " +
 			"is being made. Where the stored contents include ha-airlock, it keeps running: it writes a snapshot of " +
-			"its data folder first, from which a restore starts. Every call waits for an administrator's approval " +
-			"and cannot be undone.",
-		Tier:  R3,
-		Class: rules.SystemBackup, Subjects: Subjects{Source: SourceNone},
+			"its data folder first, from which a restore starts. Every call waits for an administrator's approval, " +
+			"unless a work session covers it, and cannot be undone.",
+		Tier:      R3,
+		InSession: true,
+		Class:     rules.SystemBackup, Subjects: Subjects{Source: SourceNone},
 		Endpoints:   []Endpoint{Command(backupCreateCommand)},
 		InputSchema: json.RawMessage(`{"type": "object", "properties": {}, "additionalProperties": false}`),
 		Act: func(args json.RawMessage, _ Facts) (Action, error) {

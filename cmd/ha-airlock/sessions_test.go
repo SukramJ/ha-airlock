@@ -6,7 +6,6 @@ package main
 import (
 	"context"
 	"encoding/json"
-	"fmt"
 	"net/http"
 	"slices"
 	"strings"
@@ -21,13 +20,15 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/worksession"
 )
 
-// askAsked asks for the control of light.asked and input_boolean.asked.
+// askAsked asks for the control of everything named asked, and of a garage
+// door.
 const askAsked = `{"id":"ask-asked","name":"Ask asked","enabled":true,"clients":{},` +
-	`"subject":{"entities":["light.asked","input_boolean.asked"]},"except":{},"classes":["control"],"effect":"ask"}`
+	`"subject":{"entities":["light.asked","input_boolean.asked","cover.garage","scene.asked","script.asked","automation.asked"]},"except":{},"classes":["control"],"effect":"ask"}`
 
-// allowDesk allows the control of light.desk and of two helpers.
+// allowDesk allows the control of light.desk, of two helpers and of a
+// recipient of messages.
 const allowDesk = `{"id":"allow-desk","name":"Allow desk","enabled":true,"clients":{},` +
-	`"subject":{"entities":["light.desk","input_boolean.old","input_boolean.theirs"]},"except":{},"classes":["control"],"effect":"allow"}`
+	`"subject":{"entities":["light.desk","input_boolean.old","input_boolean.theirs","notify.phone"]},"except":{},"classes":["control"],"effect":"allow"}`
 
 // askTheirs asks for the control of input_boolean.theirs, of another client.
 const askTheirs = `{"id":"ask-theirs","name":"Ask theirs","enabled":true,"clients":{"client":"https://other.test/metadata.json"},` +
@@ -79,22 +80,44 @@ func startWorking(t *testing.T, change func(*environment)) *working {
 		entry := strings.Replace(sceneEntity(id, "input_boolean", "null", "null", "null"), `{`, `{"unique_id":"`+key+`",`, 1)
 		listed, byID = append(listed, entry), append(byID, `"`+id+`":`+entry)
 	}
+	garage := sceneEntity("cover.garage", "demo", "null", "null", `"garage"`)
+	phone := sceneEntity("notify.phone", "mobile_app", "null", "null", "null")
+	listed, byID = append(listed, garage, phone), append(byID, `"cover.garage":`+garage, `"notify.phone":`+phone)
+	for domain, platform := range map[string]string{"scene": "homeassistant", "script": "script", "automation": "automation"} {
+		for _, key := range []string{"old", "asked"} {
+			id := domain + "." + key
+			entry := strings.Replace(sceneEntity(id, platform, "null", "null", "null"), `{`, `{"unique_id":"`+key+`",`, 1)
+			listed, byID = append(listed, entry), append(byID, `"`+id+`":`+entry)
+		}
+	}
 	w.home.Mu.Lock()
 	w.home.Helpers = map[string]map[string]string{"input_boolean": {"old": `{"name":"Old"}`, "asked": `{"name":"Asked"}`, "theirs": `{"name":"Theirs"}`, "held": `{"name":"Held"}`, "unruled": `{"name":"Unruled"}`}}
 	w.home.Dashboards = map[string]string{"airlock-energy": energyDashboard}
 	w.home.DashboardConfigs = map[string]string{"airlock-energy": storedTile(t, "light.desk", false)}
-	w.home.Scenes = map[string]string{}
+	w.home.Scenes, w.home.Scripts, w.home.Automations = map[string]string{}, map[string]string{}, map[string]string{}
+	for _, key := range []string{"old", "asked"} {
+		w.home.Scenes[key] = `{"id":"` + key + `","name":"Evening","entities":{"light.desk":{"state":"on"}}}`
+		w.home.Scripts[key] = scriptConfig(t, turnOn("light.desk"))
+		w.home.Automations[key] = strings.Replace(automationConfig(t, []any{lightOn("light.desk")}, []any{turnOn("light.desk")}), automationKey, key, 1)
+	}
+	w.home.States = map[string]string{"automation.old": "on", "automation.asked": "on"}
+	w.home.Backup = &provisiontest.Backup{Agents: []string{"hassio.local"}}
 	for command, result := range map[string]string{
 		"config/entity_registry/list":        "[" + strings.Join(listed, ",") + "]",
 		"config/entity_registry/get_entries": "{" + strings.Join(byID, ",") + "}",
 		"config/entity_registry/update":      `{}`,
-		"config/area_registry/list":          "[" + kitchenArea + "," + denArea + "," + strings.Replace(denArea, `"den"`, `"attic"`, 1) + "]",
-		"config/area_registry/create":        denArea,
-		"config/area_registry/update":        kitchenArea,
-		"config/floor_registry/list":         `[{"floor_id":"up","name":"Up","level":1,"icon":null,"aliases":[]}]`,
-		"config/label_registry/list":         labels,
-		"config/label_registry/create":       `{"label_id":"new","name":"New"}`,
-		"config/label_registry/update":       `{"label_id":"spare","name":"Reserve"}`,
+		"get_states":                         `[{"entity_id":"scene.asked","state":"unknown","attributes":{"entity_id":["light.desk"]}}]`,
+		"config/device_registry/list": `[{"id":"samba","identifiers":[["hassio","core_samba"]],"model":"Home Assistant App","name":"Samba share","labels":[]},` +
+			`{"id":"broker","identifiers":[["hassio","core_mosquitto"]],"model":"Home Assistant App","name":"Mosquitto broker","name_by_user":"Broker","labels":[]},` +
+			`{"id":"own","identifiers":[["hassio","` + provisiontest.AppSlug + `"]],"model":"Home Assistant App","name":"ha-airlock","labels":[]},` +
+			`{"id":"core","identifiers":[["hassio","core"]],"model":"Home Assistant Core","name":"Home Assistant Core","labels":[]}]`,
+		"config/area_registry/list":    "[" + kitchenArea + "," + denArea + "," + strings.Replace(denArea, `"den"`, `"attic"`, 1) + "]",
+		"config/area_registry/create":  denArea,
+		"config/area_registry/update":  kitchenArea,
+		"config/floor_registry/list":   `[{"floor_id":"up","name":"Up","level":1,"icon":null,"aliases":[]}]`,
+		"config/label_registry/list":   labels,
+		"config/label_registry/create": `{"label_id":"new","name":"New"}`,
+		"config/label_registry/update": `{"label_id":"spare","name":"Reserve"}`,
 	} {
 		w.home.CoreResults[command] = result
 	}
@@ -106,9 +129,9 @@ func startWorking(t *testing.T, change func(*environment)) *working {
 
 func workingRules() []string {
 	set := []string{ //nolint:prealloc // a handful
-		readEverything, askAsked, allowDesk, askTheirs, denyHeld, readKitchen, readAttic,
+		readEverything, askAsked, allowDesk, askTheirs, denyHeld, readKitchen, readAttic, askForApps, askForBackups,
 	}
-	for _, kind := range []string{"helper", "area", "label", "entity", "dashboard", "scene"} {
+	for _, kind := range []string{"helper", "area", "label", "entity", "dashboard", "scene", "script", "automation"} {
 		set = append(set, opens(kind, everything))
 	}
 	return set
@@ -118,18 +141,18 @@ func workingRules() []string {
 // tests read of it.
 type sessionPage struct {
 	Open *struct {
-		ID     string          `json:"id"`
-		Name   string          `json:"client_name"`
-		Scope  map[string]bool `json:"scope"`
-		Used   int             `json:"used"`
-		Left   int             `json:"left_seconds"`
-		Idle   int             `json:"idle_left_seconds"`
-		Client string          `json:"client"`
+		ID     string            `json:"id"`
+		Name   string            `json:"client_name"`
+		Scope  worksession.Scope `json:"scope"`
+		Used   worksession.Used  `json:"used"`
+		Left   int               `json:"left_seconds"`
+		Idle   int               `json:"idle_left_seconds"`
+		Client string            `json:"client"`
 	} `json:"open"`
 	Review *struct {
-		ID     string `json:"id"`
-		Reason string `json:"reason"`
-		Used   *int   `json:"used"`
+		ID     string            `json:"id"`
+		Reason string            `json:"reason"`
+		Used   *worksession.Used `json:"used"`
 	} `json:"review"`
 	Clients []struct {
 		ID string `json:"id"`
@@ -148,24 +171,38 @@ func (r *running) session(t *testing.T) sessionPage {
 func (r *running) used(t *testing.T) int {
 	t.Helper()
 	if s := r.session(t).Open; s != nil {
-		return s.Used
+		return s.Used.Writes
 	}
 	return -1
 }
 
-// tryOpen asks the page to open a session for the client with the ticks.
-func (r *running) tryOpen(t *testing.T, client string, registries, dashboards bool) page {
+// allTicks is everything the page offers, with one App named.
+func allTicks() worksession.Scope {
+	return worksession.Scope{
+		Registries: true, Dashboards: true, Acting: true, Existing: true, Backup: true, Apps: []string{"core_samba"}, Control: true,
+	}
+}
+
+// tryOpen asks the page to open a session for the client with the ticks and
+// the largest numbers.
+func (r *running) tryOpen(t *testing.T, client string, scope worksession.Scope) page {
 	t.Helper()
-	most := worksession.Maxima()
-	return r.apiSend(t, http.MethodPost, "/api/v1/session/open",
-		fmt.Sprintf(`{"client":%q,"registries":%t,"dashboards":%t,"minutes":%d,"writes":%d}`, client, registries, dashboards, most.Minutes, most.Writes),
-		"admin-user-id", "system-admin", r.pageToken(t))
+	return r.tryOpenWith(t, client, scope, worksession.Maxima())
+}
+
+func (r *running) tryOpenWith(t *testing.T, client string, scope worksession.Scope, numbers worksession.Numbers) page {
+	t.Helper()
+	body, err := json.Marshal(map[string]any{"client": client, "scope": scope, "numbers": numbers})
+	if err != nil {
+		t.Fatal(err)
+	}
+	return r.apiSend(t, http.MethodPost, "/api/v1/session/open", string(body), "admin-user-id", "system-admin", r.pageToken(t))
 }
 
 // open opens a session with everything ticked that the page offers.
 func (r *running) open(t *testing.T) string {
 	t.Helper()
-	got := r.tryOpen(t, testClientID, true, true)
+	got := r.tryOpen(t, testClientID, allTicks())
 	var out struct {
 		Session string `json:"session"`
 	}
@@ -595,13 +632,20 @@ func TestServedStartEndsTheSessionTheStopLeft(t *testing.T) {
 }
 
 // Beside what a session covers, a call that the session's own tick would
-// cover waits while no tool of its kind declares it.
+// cover waits while its tool does not declare it: what runs acts on other
+// entities than the one the call names.
 func TestServedSessionCoversOnlyDeclaredTools(t *testing.T) {
 	t.Parallel()
 	w := startWorking(t, nil)
 	w.open(t)
-	if w.ran(t, "scene_create", named("name", "Night", "entities", named("light.desk", "on"))) {
-		t.Error("a scene is written")
+	w.must(t, "light_turn_on", named("entity_id", "light.asked"))
+	for tool, entity := range map[string]string{
+		"scene_turn_on": "scene.asked", "script_turn_on": "script.asked",
+		"automation_trigger": "automation.asked", "automation_turn_off": "automation.asked",
+	} {
+		if w.ran(t, tool, named("entity_id", entity)) {
+			t.Errorf("%s runs", tool)
+		}
 	}
 }
 
@@ -613,11 +657,11 @@ func TestServedSessionCoversOnlyWhatWasTicked(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			w := startWorking(t, nil)
-			if got := w.tryOpen(t, testClientID, registries, !registries); got.status != http.StatusOK {
+			if got := w.tryOpen(t, testClientID, worksession.Scope{Registries: registries, Dashboards: !registries}); got.status != http.StatusOK {
 				t.Fatalf("open: %d %s", got.status, got.body)
 			}
-			if scope := w.session(t).Open.Scope; scope["registries"] != registries || scope["dashboards"] == registries {
-				t.Errorf("the page shows the scope %v", scope)
+			if scope := w.session(t).Open.Scope; scope.Registries != registries || scope.Dashboards == registries {
+				t.Errorf("the page shows the scope %+v", scope)
 			}
 			if w.ran(t, "area_create", area) != registries {
 				t.Errorf("area_create runs = %t", !registries)
@@ -636,7 +680,7 @@ func TestServedSessionIsNotOpenedAgainstWhatWouldEndIt(t *testing.T) {
 	w := startWorking(t, nil)
 	refused := func(name, client string, status int) {
 		t.Helper()
-		if got := w.tryOpen(t, client, true, false); got.status != status {
+		if got := w.tryOpen(t, client, worksession.Scope{Registries: true}); got.status != status {
 			t.Errorf("%s: status %d: %s", name, got.status, got.body)
 		}
 		if w.session(t).Open != nil || len(w.auditEvents(t, worksession.EventOpened)) != 0 {
@@ -644,7 +688,7 @@ func TestServedSessionIsNotOpenedAgainstWhatWouldEndIt(t *testing.T) {
 		}
 	}
 	refused("an unknown client", "https://other.test/metadata.json", http.StatusConflict)
-	if got := w.tryOpen(t, testClientID, false, false); got.status != http.StatusBadRequest {
+	if got := w.tryOpen(t, testClientID, worksession.Scope{}); got.status != http.StatusBadRequest {
 		t.Errorf("nothing ticked: %d %s", got.status, got.body)
 	}
 	if got := w.setHalt(t, true); got.status != http.StatusOK {
@@ -666,7 +710,7 @@ func TestServedSessionIsNotOpenedAgainstWhatWouldEndIt(t *testing.T) {
 		t.Errorf("offered: %+v", offered)
 	}
 	id := w.open(t)
-	if got := w.tryOpen(t, testClientID, true, true); got.status != http.StatusConflict {
+	if got := w.tryOpen(t, testClientID, allTicks()); got.status != http.StatusConflict {
 		t.Errorf("a second session: %d %s", got.status, got.body)
 	}
 	if got := w.onSession(t, "end", "another"); got.status != http.StatusConflict || w.session(t).Open == nil {
@@ -675,7 +719,7 @@ func TestServedSessionIsNotOpenedAgainstWhatWouldEndIt(t *testing.T) {
 	if got := w.onSession(t, "end", id); got.status != http.StatusOK {
 		t.Fatalf("end: %d %s", got.status, got.body)
 	}
-	if got := w.tryOpen(t, testClientID, true, true); got.status != http.StatusConflict {
+	if got := w.tryOpen(t, testClientID, allTicks()); got.status != http.StatusConflict {
 		t.Errorf("over an unreviewed session: %d %s", got.status, got.body)
 	}
 	if got := w.onSession(t, "acknowledge", id); got.status != http.StatusOK {
@@ -707,7 +751,7 @@ func TestServedReviewUndoesTheSession(t *testing.T) {
 	if got := w.setHalt(t, true); got.status != http.StatusOK {
 		t.Fatalf("halt: %d", got.status)
 	}
-	if s := w.session(t); s.Open != nil || s.Review == nil || s.Review.ID != id || s.Review.Reason != "kill_switch" || s.Review.Used == nil || *s.Review.Used != 3 {
+	if s := w.session(t); s.Open != nil || s.Review == nil || s.Review.ID != id || s.Review.Reason != "kill_switch" || s.Review.Used == nil || s.Review.Used.Writes != 3 {
 		t.Fatalf("the review: %+v", s)
 	}
 	var list struct {

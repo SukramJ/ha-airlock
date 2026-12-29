@@ -395,55 +395,74 @@ shown the new difference.
 ## A work session
 
 Several changes in a row need not be approved one by one. In a work session
-one application makes the changes of a kind you tick without asking you each
-time (ADR 0057). You open it on the page, in the view **Approvals**; no
+one application does what you tick without asking you each time (ADR 0057). You open it on the page, in the view **Approvals**; no
 application can open, extend or ask for one.
 
 You choose the application, which has to be approved with the profile
 `local`, how long the session lasts (30 minutes, at most 120), how many
-changes it makes (30, at most 60), and what it covers:
+calls it covers (30, at most 60), and what it covers. Nothing is ticked
+beforehand:
 
 | Ticked | Runs without a click of its own |
 | --- | --- |
 | Helpers, areas, labels and names | creating and changing them; deleting what the session created and nobody changed since |
 | Dashboards | creating and changing them; deleting what the session created and nobody changed since |
+| Scenes, scripts and automations | creating them (5 automations, at most 10); changing and deleting what the session created and nobody changed since |
+| Existing scenes, scripts and automations too | changing and deleting those that were there before (10 objects, at most 20) |
+| One backup | `backup_create`, once |
+| Apps, each named | starting, stopping and restarting the Apps you chose, ten times in all; never ha-airlock itself |
+| Switching what your rules ask about | controlling an entity directly where a rule asks |
+
+What a session writes goes on working after it ends. With **Existing … too** an
+application that was misled can take the point out of an automation that
+protects your home, and you see it only in the review. App actions, the backup
+and direct control cannot be undone.
 
 What somebody changed only in Home Assistant's entity registry (a helper's
 name there, its area, its labels) does not count as changed. Your rules stay in force and are asked first: a session opens nothing a rule
 denies or no rule matches, and every change is checked and recorded as always.
 These still wait for you, whatever is ticked:
 
-- scenes, scripts and automations, every system action, and everything a rule
-  asks you about when it is controlled;
-- deleting what was there before the session;
-- any change of a lock, an alarm panel or another entity that always asks;
+- installing an update and restarting Home Assistant;
+- running a scene or a script, and triggering or switching an automation;
+- a scene, a script or an automation that acts on an entity a rule asks about,
+  also where **Switching what your rules ask about** is ticked, because it goes
+  on after the session;
+- a script or an automation that sends a message;
+- deleting a helper, an area, a label or a dashboard that was there before the
+  session;
+- the control and any change of a lock, an alarm panel or another entity that always asks;
 - giving an entity an area, or an area a floor;
-- a new name for an entity whose control waits for you under any rule, and
-  for an area your rules name;
+- a new name for an entity whose control waits for you under any rule, a new
+  name in the entity registry for a scene, a script or an automation, and for an area your rules name;
 - the settings of a helper whose control your rules do not allow the
   application, unless the session created it;
 - a dashboard that acts on an entity a rule asks about.
 
 While it is open, every view of the page shows a bar with the application, what
-it covers, the time and the changes left, and **End now**, and Home Assistant
-shows a notification. The view **Approvals** lists the changes as they come.
+it covers, the time and the calls left, and **End now**, and Home Assistant
+shows a notification. The view **Approvals** lists what it does as it comes.
 
-It ends when its time or 15 minutes without a change are up, when you end it or
+It ends when its time or 15 minutes without a covered call are up, when you end it or
 deny a call of that application, after five refused writes, when ha-airlock is
 halted or restarted, when the rules are changed, and when the application's
 access is revoked or given another profile. Once it has covered as many
 calls as you allowed, one that failed included, the next one waits for you.
 
-Then look at what it changed: the view **Approvals** lists every change with
-its difference and an undo, and **Undo everything** undoes all of them, newest
+Then look at what it did: the view **Approvals** lists every change with
+its difference and an undo, scenes, scripts and automations first, and below
+them the calls no undo takes back, as the audit log holds them. **Undo everything** undoes every change, newest
 first. What was changed since then is not undone and stays on the list; an
 object that was created and deleted again is gone already and stays so. The
 notification stays until you press **I have looked at it** (a restart of Home
 Assistant removes it), and no other session opens before that.
 
 The page reads the session from `api/v1/session` and sends
-`{"client", "registries", "dashboards", "minutes", "writes"}` to
-`POST api/v1/session/open`, and `{"session"}` to `api/v1/session/end`,
+`{"client", "scope", "numbers"}` to `POST api/v1/session/open`: `scope` holds
+`registries`, `dashboards`, `acting`, `existing`, `backup` and `control`, each
+true or false, and `apps`, a list of slugs; `numbers` holds `minutes`, `writes`,
+`automations` and `existing`. `GET api/v1/session/apps` lists the Apps there are,
+and `GET api/v1/session/acts?session=…` the calls no undo takes back. It sends `{"session"}` to `api/v1/session/end`,
 `api/v1/session/undo` and `api/v1/session/acknowledge`. "Undo everything"
 answers with the number of changes undone (`undone`), not undone (`left`), and
 undone with something Home Assistant did not give back (`differs`); after two

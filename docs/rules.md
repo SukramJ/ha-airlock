@@ -404,7 +404,8 @@ under [What no rule opens](#what-no-rule-opens).
   approval.
 - A system action (tier R3, a `system:<kind>` class, ADR 0018) for a
   client of the remote profile, whatever a rule says; for a local client
-  it always waits for an approval, and no work session gives it. A
+  it always waits for an approval, of the call or, for a backup and an App's
+  start and stop, by a work session. A
   rule over it is about the whole system: its subject is `all`. See
   `docs/system-actions.md`.
 - The title of an integration's entry and the text of its failure

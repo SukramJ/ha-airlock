@@ -1,7 +1,7 @@
 # ADR 0057 — A work session approves a scope for a time
 
-- **Status:** accepted, 2026-12-29 (owner decisions); **being built**: steps 1
-  to 3 of *Build* are done, so a session covers what does not act
+- **Status:** accepted, 2026-12-29 (owner decisions); built and
+  measured (*Measured*)
 - **Amends:** ADR 0005 and `CLAUDE.md` (an approval is bound to exact
   arguments), ADR 0006 (every change of configuration is approved by its
   difference), ADR 0008 (*Deciding*: an `ask` on an entity in content is
@@ -176,7 +176,7 @@ test that is seen to fail with its line removed.
 6. The measurement on the test instance, with a client that tries every row of
    decision 5 in an open session.
 
-Steps 1 to 3 make the first release, 4 and 5 a later one.
+Planned as two releases, steps 1 to 3 and then 4 and 5; built before either.
 
 Settled with step 1 (`internal/worksession`), by default as recommended:
 
@@ -251,8 +251,36 @@ by default as recommended:
   sent again for that.
 - **The forecast of a call asks the store without counting.** A decision taken
   on the very call is not foreseen.
-- **"What acts first" in the review waits for step 4**: nothing a session covers
-  today acts.
+
+Settled with steps 4 and 5 (`internal/gate/session.go`,
+`internal/panel/session.go`, `internal/resolve/apps.go`), by default as
+recommended:
+
+- **An update is decided by the state it leaves, a deletion by the state it
+  removes.** An existing automation whose content uses an asked entity can be
+  changed to one that does not; deleting it as it is waits. An `ask` counts for
+  what the content acts on, not for what it only reads.
+- **Content not read whole or marked unlisted needs no check here**: a write of
+  it is refused before anybody is asked.
+- **A script's and an automation's alias is a name**: a new one waits where the
+  control of it waits.
+- **A new name in the entity registry waits for every scene, script and
+  automation**: whether a run of it waits is known only once its content is read,
+  and the card would show that name.
+- **Running waits, also under the tick for control**: a scene, a script and an
+  automation act on other entities than the one the call names. Switching an
+  automation waits with them.
+- **An App is covered by its slug.** The page lists the Apps of the device
+  registry without ha-airlock's own; the rules still decide each call.
+- **A call that is no change asks the session once more before it is sent**, as
+  a change does, and is refused where it has ended.
+- **A number without the tick that uses it goes on record as zero.**
+- **The review reads what has no undo from the audit log**, back to the record
+  of the opening: the journal holds changes of configuration only. A call still
+  under way is listed without an outcome. Segments of the log an administrator
+  removed are not. It lists
+  what acts first, then the other changes, then these.
+- **The opening request nests scope and numbers**: both have a field `existing`.
 
 Not covered by a check: an object the session created, deleted in Home
 Assistant and made there again exactly as it was, is still taken for the
@@ -261,6 +289,43 @@ id: another local grant of the same client shares it. A helper's name, area and
 labels in the entity registry are not part of the state compared, so one the
 owner only moved is still the session's to delete, and undo brings it back
 without them.
+
+## Measured
+
+On the test instance (Home Assistant 2026.12.4), 2026-12-29, by ADR 0043's
+restore from 0.116.0: steps 1 to 3 as `21721b3`, all of it as `8023519`. One
+client, called by a script. The control of each covered call is the same call
+without a session, or without its tick, which waits.
+
+- **What does not act:** 16 calls ran in one session; "undo everything" took
+  back 12 changes in under 0.4 s, left out what was created and deleted again,
+  and Home Assistant's registries were as before.
+- **What acts:** a scene, a script and an automation created, changed and
+  deleted under their tick; existing ones waited without theirs and ran with it;
+  the number of new automations and of existing objects held; undone, the stored
+  configurations were as before.
+- **Acts:** control a rule asks about, the restart of a named App (3.5 s) and one
+  backup ran; the review listed them. A backup Home Assistant refused, because no
+  location was set, had used up the one the session covers.
+- **What waits (decision 5), everything of it asked for:** the guarded alarm
+  panel's icon and a garage door; places; the names; an asked, a denied and an
+  unruled helper's settings; a dashboard, a script on an asked entity; a script
+  with a message; a script's run; deletions; an App not named; a second backup;
+  a restart of Core. None was counted.
+- **Ends:** time (61 s for one minute), idle (901 s), administrator, denied,
+  refused, kill switch, rules, revoked, profile and restart, each on record with
+  its reason and followed by the notification's text for the review.
+- **The page** in German at 1000 px and English at 390 px: no overflow; a change
+  was shown within 9 s.
+
+Home Assistant gives a helper that is deleted and created again its earlier name
+back; setting that name is then no new name, and is covered.
+
+Not measured: a clock set back, `update_install` in an open session, a second
+client beside the session's, an assistant instead of a script. After `8023519`
+came the review's word for a call that ran, a call under way in the review, and
+the registry's name of a scene, a script or an automation, which waits; these
+three were tested against the stand-in only.
 
 ## Unverified
 

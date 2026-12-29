@@ -5,6 +5,7 @@ package catalog_test
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
@@ -15,24 +16,29 @@ import (
 // of, eachTime the classes above reading of which it covers none, with the
 // reason (ADR 0057, decisions 4 and 5).
 var (
-	coveredKinds = []catalog.Kind{catalog.KindHelper, catalog.KindArea, catalog.KindLabel, catalog.KindEntity, catalog.KindDashboard}
-	eachTime     = map[rules.Class]string{
-		rules.Configure(string(catalog.KindScene)):      "the gate does not ask for it yet",
-		rules.Configure(string(catalog.KindScript)):     "the gate does not ask for it yet",
-		rules.Configure(string(catalog.KindAutomation)): "the gate does not ask for it yet",
-		rules.Control:       "the gate does not ask for it yet",
-		rules.SystemBackup:  "the gate does not ask for it yet",
-		rules.SystemApp:     "the gate does not ask for it yet",
+	coveredKinds = []catalog.Kind{
+		catalog.KindHelper, catalog.KindArea, catalog.KindLabel, catalog.KindEntity, catalog.KindDashboard,
+		catalog.KindScene, catalog.KindScript, catalog.KindAutomation,
+	}
+	coveredClasses = []rules.Class{rules.Control, rules.SystemBackup, rules.SystemApp}
+	eachTime       = map[rules.Class]string{
 		rules.SystemUpdate:  "it cannot be taken back and runs code nobody here has read",
 		rules.SystemRestart: "it stops every automation and takes the page away",
 	}
+	// uncovered are the domains whose control waits each time: what is
+	// guarded, and what acts on other entities than the one it names.
+	uncovered = []string{"alarm_control_panel", "automation", "lock", "scene", "script"}
 )
 
 // covered are the tools a work session covers, each by name: a new tool of a
-// covered kind has to be decided on.
+// covered kind has to be decided on. The control tools are covered by their
+// domain, all but the uncovered.
 var covered = []string{
 	"area_create", "area_update", "label_create", "label_update", "entity_update",
 	"dashboard_create", "dashboard_update", "dashboard_save", "dashboard_delete",
+	"scene_create", "scene_update", "scene_delete", "script_create", "script_update", "script_delete",
+	"automation_create", "automation_update", "automation_delete",
+	"backup_create", "app_start", "app_stop", "app_restart",
 }
 
 func TestEveryToolStatesWhetherAWorkSessionCoversIt(t *testing.T) {
@@ -45,6 +51,13 @@ func TestEveryToolStatesWhetherAWorkSessionCoversIt(t *testing.T) {
 	}
 	var got []string
 	for _, tool := range catalog.All() {
+		if tool.Tier == catalog.R1 {
+			named := slices.ContainsFunc(uncovered, func(domain string) bool { return strings.HasPrefix(tool.Name, domain+"_") })
+			if tool.InSession == named {
+				t.Errorf("%s: covered = %t", tool.Name, tool.InSession)
+			}
+			continue
+		}
 		if tool.InSession {
 			got = append(got, tool.Name)
 		}
@@ -55,7 +68,7 @@ func TestEveryToolStatesWhetherAWorkSessionCoversIt(t *testing.T) {
 			continue
 		}
 		reason := eachTime[tool.Class]
-		if configures := slices.Contains(coveredKinds, tool.Kind); configures == (reason != "") {
+		if is := slices.Contains(coveredKinds, tool.Kind) || slices.Contains(coveredClasses, tool.Class); is == (reason != "") {
 			t.Errorf("%s: nothing says whether a session covers %s", tool.Name, tool.Class)
 		}
 		if tool.InSession && reason != "" {

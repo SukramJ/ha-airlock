@@ -64,7 +64,7 @@ state before, and whether the cut is right.
 - [0041 — A leftover user is named, not replaced](0041-a-leftover-user-is-named-not-replaced.md) — at a user `ha-airlock` without a stored credential the App still stops; it names the user's id in the error, the audit record and a notification through the proxy, which the new user takes away; it never deletes or adopts the user
 - [0055 — A message of fixed text is sent by configuration the owner approved](0055-a-message-of-fixed-text-is-sent-by-configuration-the-owner-approved.md) — a script or an automation may call `notify.send_message`; no tool sends one; amends 0008 and 0027
 - [0056 — A waiting call stays on the line](0056-a-waiting-call-stays-on-the-line.md) — a call that waits for the owner is held for up to 45 s and made again by the server once it is decided, through the whole chain; amends 0005 and 0015
-- [0057 — A work session approves a scope for a time](0057-a-work-session-approves-a-scope-for-a-time.md) — an administrator opens it on the page for one local client; changes of configuration in its scope run without a click each and are reviewed afterwards; what it never covers; built for what does not act (helpers, areas, labels, names, dashboards); amends 0005, 0006, 0008, 0018 and 0019
+- [0057 — A work session approves a scope for a time](0057-a-work-session-approves-a-scope-for-a-time.md) — an administrator opens it on the page for one local client; what is in its scope runs without a click each and is reviewed afterwards; what it never covers; built; amends 0005, 0006, 0008, 0018 and 0019
 
 Decisions without an ADR yet are recorded in
 [`CONCEPT.md`](https://github.com/SukramJ/ha-airlock/blob/main/CONCEPT.md) §3.

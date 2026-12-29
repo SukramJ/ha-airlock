@@ -77,6 +77,8 @@ var (
 		"/api/v1/in-force": "?client=c",
 		"/api/v1/explain":  "?client=c&entity=light.desk",
 		"/api/v1/names":    "?kind=areas",
+
+		"/api/v1/session/acts": "?session=s1",
 	}
 	routeBody = map[string]string{
 		"/api/v1/what-if":             `{"client":"c","tool":"states_get","arguments":{}}`,
@@ -96,7 +98,7 @@ var (
 		"/api/v1/rules":               `{"base":"h","rules":"{\"version\":1,\"rules\":[]}","shown":""}`,
 		"/api/v1/rules/accept":        `{"shown":"h"}`,
 		"/api/v1/rules/reset":         `{}`,
-		"/api/v1/session/open":        `{"client":"c","registries":true,"minutes":30,"writes":30}`,
+		"/api/v1/session/open":        `{"client":"c","scope":{"registries":true},"numbers":{"minutes":30,"writes":30}}`,
 		"/api/v1/session/end":         `{"session":"s1"}`,
 		"/api/v1/session/undo":        `{"session":"s1"}`,
 		"/api/v1/session/acknowledge": `{"session":"s1"}`,

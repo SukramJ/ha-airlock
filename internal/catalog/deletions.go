@@ -158,8 +158,9 @@ func (e editor) remove() Tool {
 		Title: "Delete " + e.noun.Article + " " + e.noun.English,
 		Description: "Deletes one " + e.noun.English + " made in Home Assistant's " + e.noun.English + " editor, and its " +
 			"entity." + e.note + deleteNote + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(e.kind)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: e.named},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(e.kind)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: e.named},
 		Kind:      e.kind,
 		Endpoints: endpoints,
 		InputSchema: json.RawMessage("{\n  \"type\": \"object\",\n  \"properties\": {\n    " + e.entitySchema +

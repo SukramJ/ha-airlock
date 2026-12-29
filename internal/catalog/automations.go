@@ -288,8 +288,9 @@ func automationCreate() Tool {
 		Title: "Create an automation",
 		Description: "Creates an automation in Home Assistant's automation editor: a name, its triggers and actions, and " +
 			"optionally a description, conditions and a mode." + automationChangeNote + changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindAutomation)), Subjects: Subjects{Source: SourceCreated, Creates: "automation"},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindAutomation)), Subjects: Subjects{Source: SourceCreated, Creates: "automation"},
 		Kind: KindAutomation,
 		Endpoints: []Endpoint{
 			REST(http.MethodGet, automationPath), REST(http.MethodPost, automationPath), Command("config/entity_registry/list"),
@@ -384,8 +385,9 @@ func automationUpdate() Tool {
 		Description: "Changes one automation made in Home Assistant's automation editor: the fields given replace the stored " +
 			"ones, the others stay. Given triggers, conditions or actions replace that whole list." + automationChangeNote +
 			changeNote,
-		Tier:  R2,
-		Class: rules.Configure(string(KindAutomation)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: automationNamed},
+		Tier:      R2,
+		InSession: true,
+		Class:     rules.Configure(string(KindAutomation)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: automationNamed},
 		Kind: KindAutomation,
 		Endpoints: []Endpoint{
 			Command("config/entity_registry/get"), REST(http.MethodGet, automationPath), REST(http.MethodPost, automationPath),

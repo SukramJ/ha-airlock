@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"slices"
+	"strings"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
@@ -42,8 +43,11 @@ func (g *Gate) takeSession(ctx context.Context, call *worksession.Call) (workses
 // The store then decides by the scope, the numbers and the object.
 func (c *cleared) sessionCall(caller rules.Caller, set []rules.Rule, rulesHash string, args json.RawMessage) *worksession.Call {
 	tool, plan := &c.tool, &c.plan
-	if !tool.InSession || tool.Tier != catalog.R2 {
+	if !tool.InSession {
 		return nil
+	}
+	if tool.Tier != catalog.R2 {
+		return c.sessionAct(caller, rulesHash)
 	}
 	creation := len(plan.Before) == 0
 	change := !creation && len(plan.After) != 0
@@ -55,11 +59,19 @@ func (c *cleared) sessionCall(caller rules.Caller, set []rules.Rule, rulesHash s
 		// The configuration outlives the session: an entity the owner
 		// wants to be asked about would be acted on unasked from then on.
 		return nil
+	case c.messages:
+		// A message leaves the house, and only a reader can judge its text
+		// (ADR 0055, decision 2), also where a script it calls sends it.
+		return nil
 	case change && moves(tool, args):
 		// A place is what the rules select by.
 		return nil
 	case change && c.verdict.shownToOwner && renames(plan):
 		// The next approval card would show a name the client chose.
+		return nil
+	case change && tool.Kind == catalog.KindEntity && renames(plan) && slices.Contains(runsConfiguration, domainOf(plan.Object)):
+		// Whether its run waits is known only once its content is read, so
+		// its name on that card is left to the owner.
 		return nil
 	case change && tool.Kind == catalog.KindArea && renames(plan) && slices.ContainsFunc(set, func(r rules.Rule) bool {
 		return slices.Contains(r.Subject.Areas, plan.Object) || slices.Contains(r.Except.Areas, plan.Object)
@@ -86,6 +98,33 @@ func (c *cleared) sessionCall(caller rules.Caller, set []rules.Rule, rulesHash s
 	return call
 }
 
+// sessionAct is sessionCall for a call that is no change of configuration:
+// an App's action or a backup, and the control of the one entity it names
+// where a rule asks for it.
+func (c *cleared) sessionAct(caller rules.Caller, rulesHash string) *worksession.Call {
+	switch tier, class := c.tool.Tier, c.tool.Class; {
+	case c.verdict.guarded:
+		return nil
+	case tier == catalog.R1 && class == rules.Control && len(c.verdict.named) == 1:
+	case tier == catalog.R3 && class == rules.SystemApp && len(c.verdict.named) == 1:
+	case tier == catalog.R3 && class == rules.SystemBackup:
+	default:
+		return nil
+	}
+	call := &worksession.Call{
+		Client: caller.Client, Profile: caller.Profile, RulesHash: rulesHash, Class: c.tool.Class, Action: worksession.Act,
+	}
+	if len(c.verdict.named) == 1 {
+		call.Object = c.verdict.named[0]
+	}
+	return call
+}
+
+func domainOf(entityID string) string {
+	domain, _, _ := strings.Cut(entityID, ".")
+	return domain
+}
+
 // moves says whether the arguments set a place, also the one the object has:
 // between the read and the write it may have been moved. Arguments that
 // cannot be read for one set it.
@@ -98,18 +137,24 @@ func moves(tool *catalog.Tool, args json.RawMessage) bool {
 }
 
 // renames says whether a change gives its object another name; states that
-// cannot be read for one do.
+// cannot be read for one do. A script and an automation hold theirs as the
+// alias, everything else as the name.
 func renames(plan *catalog.Change) bool {
-	var before, after struct {
-		Name *string `json:"name"`
+	type names struct {
+		Name  *string `json:"name"`
+		Alias *string `json:"alias"`
 	}
+	var before, after names
 	if json.Unmarshal(plan.Before, &before) != nil || json.Unmarshal(plan.After, &after) != nil {
 		return true
 	}
-	if before.Name == nil || after.Name == nil {
-		return before.Name != after.Name
+	other := func(a, b *string) bool {
+		if a == nil || b == nil {
+			return a != b
+		}
+		return *a != *b
 	}
-	return *before.Name != *after.Name
+	return other(before.Name, after.Name) || other(before.Alias, after.Alias)
 }
 
 // sessionHolds is what a write that runs in the session asks before it is

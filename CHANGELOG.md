@@ -9,12 +9,14 @@ All notable changes to ha-airlock are recorded here. The format follows
 ### Added
 
 - **A work session** (ADR 0057). For a time you choose, one application of the
-  profile `local` makes the changes you ticked — helpers, areas, labels and
-  names, or dashboards — without asking you each time. You open it on the page,
+  profile `local` does what you ticked without asking you each time: helpers,
+  areas, labels and names; dashboards; scenes, scripts and automations, those
+  that were there before only with a tick of their own; one backup; starting and
+  stopping the Apps you name; switching what your rules ask about. You open it on the page,
   in the view **Approvals**; your rules still decide every call. While it is
   open the page and a notification in Home Assistant say so, and one press ends
-  it. Afterwards you see every change, and undo one or all of them; no other
-  session opens before you have looked. What a session never covers is in
+  it. Afterwards you see every change, and undo one or all of them, and what no
+  undo takes back; no other session opens before you have looked. What a session never covers is in
   `docs/changing-configuration.md`. The audit log has three new events,
   `session_opened`, `session_ended` and `session_reviewed`, and a new field,
   `session`.
