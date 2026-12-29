@@ -6,7 +6,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { getApprovals, postDecision, type ChangeRow, type WaitingCall } from "../api.js";
 import { alert, controls } from "../controls.js";
 import { t } from "../i18n/index.js";
-import { kindLabel } from "../labels.js";
+import { kindLabel, useLabel } from "../labels.js";
 import { renderKept } from "./cell.js";
 
 // refreshEvery is how often the list is read again while the view is on
@@ -233,9 +233,7 @@ export class AirlockApprovals extends LitElement {
               ${e.rules?.length
                 ? html`<dt>${t("approvals.label.decided_by")}</dt>
                     <dd>
-                      ${e.use === "control" ? `${t("approvals.use.control")}: ` : ""}${e.use === "read"
-                        ? `${t("approvals.use.read")}: `
-                        : ""}${e.rules.join(", ")}
+                      ${e.use ? `${useLabel(e.use, e.id)}: ` : ""}${e.rules.join(", ")}
                     </dd>`
                 : nothing}
               ${e.unlisted

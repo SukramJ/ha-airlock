@@ -236,7 +236,7 @@ under [What no rule opens](#what-no-rule-opens).
   trigger, a condition or a wait reads for `read`. What ha-airlock
   cannot read whole — a template, a service its check does not know (it
   knows the services the control tools call, each with the data its tool
-  sends), a key of data no tool sends
+  sends, and `notify.send_message` with a fixed text), a key of data no tool sends
   (a light's `exclude`, a cover's speed), a call of a script's own
   service `script.<name>` or a call of a scene, a script or an
   automation with data, the old keys `trigger`, `condition` and

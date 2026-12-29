@@ -86,9 +86,9 @@ func call(service, data string) (step, entity string) {
 
 func TestScriptCheckKnowsEveryServiceOfTheTableWithItsField(t *testing.T) {
 	t.Parallel()
-	want := slices.Sorted(slices.Values(append(slices.Collect(maps.Keys(toolServices)), "media_player.select_source", "media_player.select_sound_mode")))
+	want := slices.Sorted(slices.Values(append(slices.Collect(maps.Keys(toolServices)), "media_player.select_source", "media_player.select_sound_mode", "notify.send_message")))
 	if got := slices.Sorted(maps.Keys(content.KnownServices())); !slices.Equal(got, want) {
-		t.Errorf("the check knows %v, want the 93 services the control tools call", got)
+		t.Errorf("the check knows %v, want the 93 services the control tools call and notify.send_message", got)
 	}
 	for service, data := range toolServices {
 		step, entity := call(service, data)
@@ -104,6 +104,125 @@ func TestScriptCheckKnowsEveryServiceOfTheTableWithItsField(t *testing.T) {
 		if named, refusal := content.Automation(json.RawMessage(automation)); refusal != nil || !slices.Equal(named.Control, []string{entity}) {
 			t.Errorf("Automation of %s: %+v, %v", step, named, refusal)
 		}
+	}
+}
+
+// A notification's text is fixed, and nothing in it is hidden from the
+// owner who approves it (ADR 0055): message and title alone, both text,
+// the message always, no template and no character the page cannot show.
+// What is refused is refused in a script, a running script and an
+// automation at its place; the controls beside it are taken.
+func TestAMessageIsFixedTextTheOwnerCanSee(t *testing.T) {
+	t.Parallel()
+	const service = "notify.send_message"
+	data := func(fields map[string]any) string {
+		out, err := json.Marshal(fields)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(out)
+	}
+	place := func(key string) string { return `.data["` + key + `"]` }
+	for name, c := range map[string]struct{ data, place string }{
+		"message alone":            {`{"message":"Hello"}`, ""},
+		"with a title":             {`{"message":"Hello","title":"Host updates"}`, ""},
+		"lines, umlauts, symbols":  {data(map[string]any{"message": "Größe: 5 °C\n„offen“ <b> 100 %"}), ""},
+		"an emoji of two parts":    {data(map[string]any{"message": "\U0001F469\u200D\U0001F527 fertig"}), ""},
+		"no data":                  {``, "."},
+		"a title alone":            {`{"title":"Host updates"}`, "."},
+		"a number":                 {`{"message":5}`, place("message")},
+		"a title as a list":        {`{"message":"x","title":["y"]}`, place("title")},
+		"null":                     {`{"message":null}`, place("message")},
+		"a template":               {`{"message":"{{ states('sensor.x') }}"}`, place("message")},
+		"a template in the title":  {`{"message":"x","title":"{% if a %}"}`, place("title")},
+		"an entity id":             {`{"message":"light.kitchen"}`, place("message")},
+		"data of the integration":  {`{"message":"x","data":{"url":"/a"}}`, place("data")},
+		"a recipient in data":      {`{"message":"x","target":"someone"}`, place("target")},
+		"an entity in data":        {`{"message":"x","entity_id":"notify.y"}`, place("entity_id")},
+		"text turned around":       {data(map[string]any{"message": "a\u202eb"}), place("message")},
+		"a zero-width space":       {data(map[string]any{"message": "a\u200bb"}), place("message")},
+		"a tag character":          {data(map[string]any{"message": "a\U000E0041"}), place("message")},
+		"a letter showing nothing": {data(map[string]any{"title": "a\u3164", "message": "x"}), place("title")},
+		"a variation selector":     {data(map[string]any{"message": "a\U000E0101"}), place("message")},
+		"an unassigned one":        {data(map[string]any{"message": "a\u2065"}), place("message")},
+		"an empty Braille cell":    {data(map[string]any{"message": "a\u2800b"}), place("message")},
+		"a joiner in a word":       {data(map[string]any{"message": "a\u200db"}), place("message")},
+		"joiners in a row":         {data(map[string]any{"message": "\U0001F469\u200d\u200d\U0001F527"}), place("message")},
+		"emoji styles in a row":    {data(map[string]any{"message": "\u26a0\ufe0f\ufe0f"}), place("message")},
+		"emoji forms":              {data(map[string]any{"message": "\u26a0\ufe0f 1\ufe0f\u20e3 \U0001F3F3\ufe0f\u200d\U0001F308 \U0001F469\U0001F3FD\u200d\U0001F527 \u2764\ufe0f"}), ""},
+		"a carriage return":        {data(map[string]any{"message": "a\rb"}), place("message")},
+		"an escape sequence":       {data(map[string]any{"message": "\x1b[2J"}), place("message")},
+		"a line separator":         {data(map[string]any{"message": "a\u2028b"}), place("message")},
+	} {
+		step, entity := call(service, c.data)
+		automation := `{"triggers":[{"trigger":"homeassistant","event":"start"}],"actions":[` + step + `]}`
+		for check, read := range map[string]struct {
+			of       func(json.RawMessage) (content.Named, *content.Refusal)
+			in, step string
+		}{
+			"Script":        {content.Script, script(step), "sequence[0]"},
+			"RunningScript": {content.RunningScript, script(step), "sequence[0]"},
+			"Automation":    {content.Automation, automation, "actions[0]"},
+		} {
+			named, refusal := read.of(json.RawMessage(read.in))
+			if c.place == "" {
+				if refusal != nil || !slices.Equal(named.Control, []string{entity}) {
+					t.Errorf("%s: %s: %+v, %v; want %s named for control", name, check, named, refusal, entity)
+				}
+				continue
+			}
+			if want := read.step + strings.TrimSuffix(c.place, "."); refusal == nil || refusal.Place != want {
+				t.Errorf("%s: %s: %+v, %v; want refused at %s", name, check, named, refusal, want)
+			}
+		}
+	}
+}
+
+// The page shows the steps of a script as one text, so nothing beside a
+// message may turn it round or hide in it either (ADR 0055). The control:
+// the same alias where no step sends a message, and a plain one beside it.
+func TestNothingBesideAMessageHidesOrTurnsIt(t *testing.T) {
+	t.Parallel()
+	send := func(alias string) string {
+		return `{"alias":"` + alias + `","action":"notify.send_message","target":{"entity_id":"notify.x"},"data":{"message":"Hello"}}`
+	}
+	other := `{"alias":"a\u202eb","action":"light.turn_on","target":{"entity_id":"light.x"}}`
+	for name, c := range map[string]struct{ steps, place string }{
+		"its own alias":           {send(`a\u202eb`), "sequence[0].alias"},
+		"a step before":           {other + "," + send("a"), "sequence[0].alias"},
+		"a step after":            {send("a") + "," + other, "sequence[1].alias"},
+		"a plain alias":           {send("a"), ""},
+		"nothing sends a message": {other, ""},
+	} {
+		_, refusal := content.Script(json.RawMessage(script(c.steps)))
+		if got := refusal; (got == nil) != (c.place == "") || got != nil && got.Place != c.place {
+			t.Errorf("%s: %v; want refused at %q", name, got, c.place)
+		}
+	}
+}
+
+// A message goes to notify entities alone, by the one service that takes
+// them: the services named after a recipient, which take no entity, and
+// the others of the domain stay unknown (ADR 0055).
+func TestAMessageGoesToNotifyEntitiesAlone(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct{ step, place string }{
+		"a light":                {`{"action":"notify.send_message","target":{"entity_id":"light.x"},"data":{"message":"x"}}`, "sequence[0].target.entity_id"},
+		"an area":                {`{"action":"notify.send_message","target":{"area_id":"kitchen"},"data":{"message":"x"}}`, "sequence[0].target.area_id"},
+		"nobody":                 {`{"action":"notify.send_message","data":{"message":"x"}}`, "sequence[0]"},
+		"all":                    {`{"action":"notify.send_message","target":{"entity_id":"all"},"data":{"message":"x"}}`, "sequence[0].target.entity_id"},
+		"a legacy service":       {`{"action":"notify.mobile_app_phone","data":{"message":"x"}}`, "sequence[0]"},
+		"a legacy with a target": {`{"action":"notify.mobile_app_phone","target":{"entity_id":"notify.phone"},"data":{"message":"x"}}`, "sequence[0].action"},
+		"notify.notify":          {`{"action":"notify.notify","target":{"entity_id":"notify.phone"},"data":{"message":"x"}}`, "sequence[0].action"},
+		"persistent":             {`{"action":"notify.persistent_notification","target":{"entity_id":"notify.phone"},"data":{"message":"x"}}`, "sequence[0].action"},
+	} {
+		if named, refusal := content.Script(json.RawMessage(script(c.step))); refusal == nil || refusal.Place != c.place {
+			t.Errorf("%s: %+v, %v; want refused at %s", name, named, refusal, c.place)
+		}
+	}
+	two := `{"action":"notify.send_message","target":{"entity_id":["notify.b","notify.a"]},"data":{"message":"x"}}`
+	if named, refusal := content.Script(json.RawMessage(script(two))); refusal != nil || !slices.Equal(named.Control, []string{"notify.a", "notify.b"}) {
+		t.Errorf("two recipients: %+v, %v", named, refusal)
 	}
 }
 

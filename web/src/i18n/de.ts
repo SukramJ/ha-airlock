@@ -249,6 +249,7 @@ export const de: Record<keyof typeof en, string> = {
   "approvals.label.state_now": "Zustand jetzt",
   "approvals.label.decided_by": "Entschieden durch",
   "approvals.use.control": "zum Schalten",
+  "approvals.use.notify": "zum Senden einer Nachricht",
   "approvals.use.read": "zum Lesen",
   "approvals.label.source": "Quelle",
   "approvals.source_unlisted": "setzt, was die eigene Liste nicht zulässt (eine Quelle oder ein Klangmodus, die der Player nicht aufführt, andere Optionen als die des Helfers), oder die Liste kann nicht gelesen werden",

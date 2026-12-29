@@ -248,6 +248,7 @@ export const en = {
   "approvals.label.state_now": "State now",
   "approvals.label.decided_by": "Decided by",
   "approvals.use.control": "to switch it",
+  "approvals.use.notify": "to send it a message",
   "approvals.use.read": "to read it",
   "approvals.label.source": "Source",
   "approvals.source_unlisted": "sets what its own list does not allow (a source or a sound mode the player does not list, options other than the helper's), or its list cannot be read",

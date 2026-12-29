@@ -41,6 +41,13 @@ export function kindLabel(kind: string): string {
   return label("label.kind.", kind) ?? kind;
 }
 
+// useLabel says what a configuration or a run does with an entity: it
+// switches it, reads it or, where the entity is a recipient, sends it a
+// message (ADR 0055).
+export function useLabel(use: "control" | "read", entity: string): string {
+  return t(use === "control" && entity.startsWith("notify.") ? "approvals.use.notify" : `approvals.use.${use}`);
+}
+
 // named puts a name in the page's quotation marks.
 export function named(name: string): string {
   return t("label.named", { name });
