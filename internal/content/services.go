@@ -75,7 +75,18 @@ const (
 	// repeatValue is one of a media player's three repeat modes
 	// (repeatModes), a JSON string.
 	repeatValue
+	// messageValue is a notification's message or title (ADR 0055): a JSON
+	// string. strayEntity refuses a character in it that the owner would
+	// not see. Core's cv.string would also take a number.
+	messageValue
 )
+
+// sendMessage is the one service of the table no control tool calls: a
+// client sends a message only by configuration whose text the owner
+// approved (ADR 0055, decision 2). Core requires its message
+// (components/notify/services.py:33-40 @357c709e39a) and checks that only
+// when the step runs, so the check asks for it.
+const sendMessage = "notify.send_message"
 
 // durationShape is a timer's duration as its state writes it, leading
 // zeros allowed, no sign.
@@ -142,8 +153,9 @@ var (
 // check returns its source in Named.Sources, and the gate answers it from
 // the player's list, as the tool's is answered; a read that returns no
 // sources refuses it (selectSource). A key of data beyond these is not
-// read, whatever Core takes. A service joins when a tool calls it; the
-// guard of internal/catalog holds the two equal.
+// read, whatever Core takes. A service joins when a tool calls it, but for
+// sendMessage, which joined by ADR 0055; the guard of internal/catalog
+// holds the two equal but for it.
 //
 // Core's schemas: input_number/services.py:61-65,
 // input_select/services.py:53-57, input_button/services.py:35-37,
@@ -261,6 +273,7 @@ var knownServices = func() map[string]map[string]valueKind {
 		"water_heater.set_away_mode":             keys(booleanValue, "away_mode"),
 		"remote.turn_on":                         none,
 		"remote.turn_off":                        none,
+		sendMessage:                              keys(messageValue, "message", "title"),
 	}
 }()
 
@@ -311,9 +324,9 @@ func (c *scriptCheck) dataValue(place string, of valueKind, raw json.RawMessage)
 		if !isNumber(kind(raw)) {
 			return &Refusal{Place: place, Reason: "the value is a JSON number, as the control tool sends it"}
 		}
-	case textValue:
+	case textValue, messageValue:
 		if kind(raw) != '"' {
-			return &Refusal{Place: place, Reason: "the value is a JSON string, as the control tool sends it"}
+			return &Refusal{Place: place, Reason: "the value is a JSON string"}
 		}
 	case modeValue:
 		var mode string

@@ -18,7 +18,8 @@ import (
 // Home Assistant. The two differences are stated here, each by itself:
 // a light's data holds Core's keys, which ADR 0008 accepted; a lock's and
 // a panel's data may hold a code, read only in what runs (decision 4).
-// select_source is read with its source since ADR 0030.
+// select_source is read with its source since ADR 0030. One service no
+// tool calls: notify.send_message (ADR 0055, decision 2).
 func TestTheContentCheckKnowsExactlyTheControlToolsServices(t *testing.T) {
 	t.Parallel()
 	lights := map[string][]string{
@@ -78,8 +79,12 @@ func TestTheContentCheckKnowsExactlyTheControlToolsServices(t *testing.T) {
 			t.Errorf("%s: the check reads the keys %v, want %v", service, keys, want)
 		}
 	}
+	const untooled = "notify.send_message"
+	if keys := table[untooled]; sent[untooled] || !slices.Equal(keys, []string{"message", "title"}) {
+		t.Errorf("%s: read with %v, called by a tool: %t; want message and title, and no tool", untooled, keys, sent[untooled])
+	}
 	for service := range table {
-		if !sent[service] {
+		if !sent[service] && service != untooled {
 			t.Errorf("%s: the content check knows it, no control tool calls it", service)
 		}
 	}

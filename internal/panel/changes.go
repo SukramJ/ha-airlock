@@ -14,11 +14,14 @@ import (
 	"sort"
 	"strconv"
 	"time"
+	"unicode/utf16"
+	"unicode/utf8"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
+	"github.com/SukramJ/ha-airlock/internal/content"
 	"github.com/SukramJ/ha-airlock/internal/gate"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 )
@@ -151,16 +154,61 @@ func viewOf(d *approval.Difference) *ChangeView {
 // shown is a state of configuration of the kind as the page shows it: as
 // stored, but for a lock's or an alarm panel's code where the kind can
 // hold one (ADR 0027, decision 4). A state that cannot be read for a code
-// is not shown.
+// is not shown. Its text is readable.
 func shown(kind string, state json.RawMessage) json.RawMessage {
 	if len(state) == 0 || !catalog.Kind(kind).HoldsCodes() {
-		return state
+		return readable(state)
 	}
 	clean, _, err := redact.Keys(state, redact.CodeKeys()...)
 	if err != nil {
 		return json.RawMessage(strconv.Quote(redact.Mark))
 	}
-	return clean
+	return readable(clean)
+}
+
+// readable is JSON with every character that is seen written as itself, not
+// as an escape: a client that escapes ü, or Go's own escape of <, would
+// otherwise show the owner a text nobody can read. What is not seen stays
+// an escape, and so do the quotation mark and the backslash, so that the
+// result is the same JSON.
+func readable(raw json.RawMessage) json.RawMessage {
+	if !bytes.Contains(raw, []byte(`\u`)) {
+		return raw
+	}
+	unit := func(at int) rune {
+		if at+6 > len(raw) || raw[at] != '\\' || raw[at+1] != 'u' {
+			return -1
+		}
+		n, err := strconv.ParseUint(string(raw[at+2:at+6]), 16, 16)
+		if err != nil {
+			return -1
+		}
+		return rune(n)
+	}
+	out := make([]byte, 0, len(raw))
+	for i := 0; i < len(raw); {
+		if raw[i] != '\\' || i+1 == len(raw) {
+			out = append(out, raw[i])
+			i++
+			continue
+		}
+		r, size := unit(i), 6
+		if utf16.IsSurrogate(r) {
+			r, size = utf16.DecodeRune(r, unit(i+6)), 12
+		}
+		switch {
+		case r > 0 && r != '"' && r != '\\' && content.Visible(r):
+			out = utf8.AppendRune(out, r)
+		case raw[i+1] == 'u':
+			size = 6
+			out = append(out, raw[i:min(i+size, len(raw))]...)
+		default:
+			size = 2
+			out = append(out, raw[i:i+size]...)
+		}
+		i += size
+	}
+	return out
 }
 
 // nameOf returns the name a recorded state of the kind carries, "" where

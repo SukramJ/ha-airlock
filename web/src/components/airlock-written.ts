@@ -15,7 +15,7 @@ import {
 } from "../api.js";
 import { alert, controls } from "../controls.js";
 import { formatTime, t, utcTitle } from "../i18n/index.js";
-import { kindLabel } from "../labels.js";
+import { kindLabel, useLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
 import { listStyles, type Facet } from "./airlock-list.js";
 import { renderUndo, undoObject, undoStyles, undoneText } from "./cell.js";
@@ -274,7 +274,7 @@ export class AirlockWritten extends LitElement {
             ${w.entities.map(
               (e) =>
                 html`<li>
-                  <code>${e.id}</code>${e.name ? ` (${e.name})` : ""} ${e.use ? t(`approvals.use.${e.use}`) : ""}
+                  <code>${e.id}</code>${e.name ? ` (${e.name})` : ""} ${e.use ? useLabel(e.use, e.id) : ""}
                   ${e.rules && e.rules.length > 0 ? html`<small>${e.rules.join(", ")}</small>` : nothing}
                 </li>`,
             )}

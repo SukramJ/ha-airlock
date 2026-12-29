@@ -3,6 +3,23 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-29: #437, a message of fixed text (ADR 0055)
+
+- **Done:** `notify.send_message` in scripts and automations, `message` and
+  `title` as fixed text, `notify` entities decided for `control`
+  (`internal/content/services.go`, `shown.go`); the page says "to send it a
+  message" and shows escaped letters as letters. No tool sends a message. The
+  four points the issue left to decide are decided by default
+  (`decisions.md`).
+- **Not measured:** the test instance did not answer on 2026-12-29. To
+  measure by ADR 0043 before the release: an automation with a message to a
+  demo recipient written, approved, triggered; the page's card; a group of
+  recipients refused; 0.115.0 as the control, which refuses the service.
+- **How, for the next time:** run `.measure/gate.sh` on a worktree of its
+  own; in the main tree `TestNoToolReachesTheRuleStore` finds the probes
+  under `.measure`.
+- **Next:** the measurement, then a release if the owner wants one.
+
 ## 2026-12-24: 0.115.0, the open points of the 0.113.0 section settled
 
 - **Done:** the public listener logs its requests

@@ -8,6 +8,10 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-29 | ADR 0055 | `notify.send_message` in scripts and automations only; no control tool, because under an allowing rule it would send a client's text unasked | by default (recommendation) | ADR 0055, decision 2 |
+| 2026-12-29 | ADR 0055 | No class of its own for messages: `control` over the domain `notify` or one recipient tells them apart, and no match denies | by default (recommendation) | ADR 0055, decision 3 |
+| 2026-12-29 | ADR 0055 | Fixed text is enough for the first version; templates wait for an ADR of their own | by default (recommendation) | ADR 0055, *Limits* |
+| 2026-12-29 | ADR 0055 | In configuration that sends a message, a character the owner would not see is refused in every string, not only in the message: an alias beside it could turn the shown text round. What an emoji is written with is taken beside one, once | by default (recommendation) | ADR 0055, decision 4 |
 | 2026-12-24 | public listener | A request line on the public port: method and path from closed sets, the status, no peer and no host; ten lines a minute for each path and status (Fable's read: one budget a path let tokenless requests hide every other answer); a successful `/mcp` or waiting page leaves none. Accepted: behind the wrapper an oversized body no longer closes the connection at once, net/http drains at most 256 KiB | line: owner chose; its form: by default (recommendation) | `cmd/ha-airlock/publiclog.go` |
 | 2026-12-24 | ADR 0042 | An update with the App stopped stays cut like a restore, a limit and no open point | owner chose | ADR 0042, *Measured* |
 | 2026-12-24 | ADR 0048 | A refused connection stays the sign of a Core start: 131 of 131 fell on one | owner chose the comparison | ADR 0048, *Measured* |

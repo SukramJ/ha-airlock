@@ -195,6 +195,8 @@ type scriptCheck struct {
 	// names are the places the check read as a name — an entity or a
 	// service — and nothing else may hold a string of that form.
 	names map[string]bool
+	// sends says that a step sends a message (sendMessage).
+	sends bool
 	mode
 }
 
@@ -586,6 +588,7 @@ func targetDomain(t named, domain string) *Refusal {
 func (c *scriptCheck) serviceData(place, at string, fields map[string]json.RawMessage, service string) *Refusal {
 	keys, known := knownServices[service]
 	raw, ok := fields["data"]
+	messaged := false
 	if ok {
 		in := scriptChild(place, "data")
 		data, err := object(raw)
@@ -597,6 +600,7 @@ func (c *scriptCheck) serviceData(place, at string, fields map[string]json.RawMe
 				return &Refusal{Place: scriptChild(in, key), Reason: "the entities a call acts on are given in target, not in data"}
 			}
 		}
+		_, messaged = data["message"]
 		if known {
 			for _, key := range sortedKeys(data) {
 				of, ok := keys[key]
@@ -610,7 +614,13 @@ func (c *scriptCheck) serviceData(place, at string, fields map[string]json.RawMe
 		}
 	}
 	if !known {
-		return &Refusal{Place: at, Reason: "ha-airlock does not know this service's data; it reads the services its control tools call"}
+		return &Refusal{Place: at, Reason: "ha-airlock does not know this service's data; it reads the services its control tools call, and " + sendMessage}
+	}
+	if service == sendMessage {
+		if !messaged {
+			return &Refusal{Place: place, Reason: service + " needs its message"}
+		}
+		c.sends = true
 	}
 	return nil
 }
@@ -839,7 +849,14 @@ func (c *scriptCheck) entity(class *[]string, e named) {
 // cannot carry an entity past it: in a service's data, where some services
 // take entities under keys of their own (ADR 0008, A service call), in an
 // alias, a trigger id or an item of for_each.
+//
+// Where a step sends a message, a string anywhere that the owner would not
+// see whole is refused as well (ADR 0055): the page shows the steps as one
+// text, in which a direction override in an alias turns the message round.
 func (c *scriptCheck) strayEntity(place, s string, key bool) *Refusal {
+	if c.sends && !seenWhole(s) {
+		return &Refusal{Place: strings.ToValidUTF8(place, ""), Reason: "the text holds a character that cannot be seen when it is approved, such as a control character or one that changes the direction of the text"}
+	}
 	if !entityLike.MatchString(s) || (!key && c.names[place]) {
 		return nil
 	}

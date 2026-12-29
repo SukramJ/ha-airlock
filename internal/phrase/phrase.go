@@ -627,26 +627,26 @@ func (n Note) In(l Language) string {
 		if l == German {
 			return "Home Assistant lädt dabei seine Skripte neu: Läufe dieses Skripts werden angehalten, andere Skripte " +
 				"laufen weiter. scripts.yaml wird neu geschrieben: Kommentare darin gehen verloren. Einmal geschrieben, " +
-				"führt jeder das Skript aus, der in Home Assistant Skripte ausführen darf, ohne ha-airlock. Jede Entität " +
-				"unten wird vom Skript geschaltet oder gelesen; neben ihr steht die Regel, die das zugelassen hat."
+				"führt jeder das Skript aus, der in Home Assistant Skripte ausführen darf, ohne ha-airlock. Auf jede " +
+				"Entität unten wirkt das Skript, oder es liest sie; neben ihr steht die Regel, die das zugelassen hat."
 		}
 		return "Home Assistant reloads its scripts with it: runs of this script in progress are stopped, other scripts " +
 			"keep running. scripts.yaml is written anew: comments in it are lost. Once written, anyone who may run " +
-			"scripts in Home Assistant runs it, without ha-airlock. Each entity below is switched or read by the " +
+			"scripts in Home Assistant runs it, without ha-airlock. Each entity below is acted on or read by the " +
 			"script; beside it is the rule that allowed that."
 	case AutomationWrite:
 		if l == German {
 			return "Einmal geschrieben, läuft die Automation von selbst, sobald einer ihrer Auslöser eintritt: ohne " +
 				"Benutzer und ohne ha-airlock. Eine neue Automation ist sofort eingeschaltet. Bei einer Änderung werden " +
 				"laufende Ausführungen dieser Automation angehalten; andere Automationen laufen weiter. automations.yaml " +
-				"wird neu geschrieben: Kommentare darin gehen verloren, und Automationen ohne ID bekommen eine. Jede " +
-				"Entität unten wird von der Automation geschaltet oder gelesen; neben ihr steht die Regel, die das " +
+				"wird neu geschrieben: Kommentare darin gehen verloren, und Automationen ohne ID bekommen eine. Auf " +
+				"jede Entität unten wirkt die Automation, oder sie liest sie; neben ihr steht die Regel, die das " +
 				"zugelassen hat."
 		}
 		return "Once written, the automation runs by itself whenever one of its triggers fires: without a user and " +
 			"without ha-airlock. A new automation is switched on at once. On a change, runs of this automation in " +
 			"progress are stopped; other automations keep running. automations.yaml is written anew: comments in it " +
-			"are lost, and automations without an id get one. Each entity below is switched or read by the " +
+			"are lost, and automations without an id get one. Each entity below is acted on or read by the " +
 			"automation; beside it is the rule that allowed that."
 	case DashboardWrite:
 		if l == German {
