@@ -11,14 +11,19 @@ appended to; the history is in git.
   message" and shows escaped letters as letters. No tool sends a message. The
   four points the issue left to decide are decided by default
   (`decisions.md`).
-- **Not measured:** the test instance did not answer on 2026-12-29. To
-  measure by ADR 0043 before the release: an automation with a message to a
-  demo recipient written, approved, triggered; the page's card; a group of
-  recipients refused; 0.115.0 as the control, which refuses the service.
+- **Measured** on the test instance the same day, 92a9501 by ADR 0043 against
+  0.115.0: written, shown, approved, triggered, sent once with the approved
+  text; a group refused (ADR 0055, *Measured*, and what is left in
+  *Unverified*).
 - **How, for the next time:** run `.measure/gate.sh` on a worktree of its
   own; in the main tree `TestNoToolReachesTheRuleStore` finds the probes
-  under `.measure`.
-- **Next:** the measurement, then a release if the owner wants one.
+  under `.measure`. `put` needs the latest release installed: after a release
+  commit, update the App on the instance first. The probes are
+  `.measure/m59` (`send.js` listens for the message, `shot.js` takes pictures
+  of the page).
+- **Test instance left:** 0.115.0 with B0's data, rule set `d7dde98…`, no
+  approved client, nothing named m59, no measurement backup.
+- **Next:** a release if the owner wants one.
 
 ## 2026-12-24: 0.115.0, the open points of the 0.113.0 section settled
 

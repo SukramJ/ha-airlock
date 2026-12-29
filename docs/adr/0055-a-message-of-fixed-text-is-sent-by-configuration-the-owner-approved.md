@@ -118,9 +118,26 @@ The services named after a recipient, `notify.notify` and
 `TestServedScriptCallingAToolsServiceRunsByTheRulesAlone`
 (`cmd/ha-airlock`); `web/test/use-label.test.ts`.
 
+## Measured
+
+On the test instance, 2026-12-29, Core 2026.12.3: 92a9501 by ADR 0043
+against 0.115.0, the same `automation_create` calls to both. The recipient
+was the demo integration's `notify.notifier`; the listener was the event
+`notify` that this integration fires for a message.
+
+- **0.115.0** refuses the service for every recipient and lets an ordinary
+  action wait for the owner.
+- **The build** lets the message to the demo recipient wait. The page, in
+  English and German, names the recipient, "to send it a message" with the
+  rule, the title and the whole text.
+- Before the approval the trigger sent nothing. After it Core held the
+  automation as shown, and one trigger sent one message with exactly that
+  title and text.
+- A group of recipients that a rule allows is refused as `forwards`, a
+  recipient no rule allows as `deny`, a template as `content_refused`.
+
 ## Unverified
 
-Nothing here was measured on a running Home Assistant: the test instance did
-not answer on 2026-12-29. The served tests run against the stand-in Core.
-To measure: a message to a demo recipient written, approved and sent; the
-page with the recipient and the text; a group refused.
+- A recipient other than the demo integration's was not sent a message.
+- `script_create`, `script_update` and `automation_update` with a message ran
+  against the stand-in Core only, and so did the refused characters.
