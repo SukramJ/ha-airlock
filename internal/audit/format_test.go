@@ -57,6 +57,12 @@ func formatOne() []audit.Entry {
 	}
 }
 
+// grown are the records the format grew by since its release, appended
+// behind the released ones so that those keep their bytes.
+func grown() []audit.Entry {
+	return []audit.Entry{{Event: "session_opened", Client: "client-a", Approver: "owner", Session: "0123456789abcdef"}}
+}
+
 // leftOpen is an announcement no outcome follows: the next start closes
 // it as outcome_unknown.
 var leftOpen = audit.Entry{
@@ -65,7 +71,8 @@ var leftOpen = audit.Entry{
 }
 
 // writeFormatOne appends formatOne and leftOpen to a new log at path, at
-// fixed times, and opens it again as a start does, which closes leftOpen.
+// fixed times, opens it again as a start does, which closes leftOpen, and
+// appends grown.
 func writeFormatOne(t *testing.T, path string) {
 	t.Helper()
 	at := time.Date(2026, 12, 19, 18, 0, 0, 123_000_000, time.UTC)
@@ -93,17 +100,23 @@ func writeFormatOne(t *testing.T, path string) {
 	if closed, err := log.CloseLeftOpen(context.Background()); err != nil || len(closed) != 1 {
 		t.Fatalf("close left open: %v, %v", closed, err)
 	}
+	more := grown()
+	for i := range more {
+		if _, err := log.Append(context.Background(), more[i]); err != nil {
+			t.Fatalf("append what the format grew by, %d: %v", i, err)
+		}
+	}
 	if err := log.Close(); err != nil {
 		t.Fatalf("close: %v", err)
 	}
 }
 
-// formatOne sets every field of Entry and FileAccess in one of its
-// records: a field added to either without a value here fails, so the
+// formatOne and grown set every field of Entry and FileAccess in one of
+// their records: a field added to either without a value here fails, so the
 // golden file grows with the format.
 func TestTheReleasedFormatSetsEveryField(t *testing.T) {
 	t.Parallel()
-	entries := formatOne()
+	entries := append(formatOne(), grown()...)
 	for _, typ := range []reflect.Type{reflect.TypeFor[audit.Entry](), reflect.TypeFor[audit.FileAccess]()} {
 		for i := range typ.NumField() {
 			set := false
@@ -149,7 +162,7 @@ func TestTheReleasedFormatVerifiesAndEncodesAsItDid(t *testing.T) {
 	}
 
 	summary, err := audit.VerifyFile(golden)
-	if err != nil || summary.Records != 5 || len(summary.Open) != 0 || len(summary.Unknown) != 1 {
+	if err != nil || summary.Records != 6 || len(summary.Open) != 0 || len(summary.Unknown) != 1 {
 		t.Fatalf("the released log: %d records, %d open, %v", summary.Records, len(summary.Open), err)
 	}
 	if !bytes.Equal(written, released) {

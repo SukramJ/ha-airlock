@@ -49,7 +49,7 @@ func intent(tool string) audit.Entry {
 	return audit.Entry{
 		Event: "tool_call", Phase: audit.PhaseIntent, Client: "client-a", Tool: tool,
 		Arguments: json.RawMessage(`{"entity_id":"input_boolean.ha_airlock_test"}`),
-		Decision:  "allow", Rules: []string{"r1"}, RulesHash: "h1", Approver: "owner",
+		Decision:  "allow", Rules: []string{"r1"}, RulesHash: "h1", Session: "s1", Approver: "owner",
 	}
 }
 
@@ -201,7 +201,7 @@ func TestClosingWhatWasLeftOpenNamesEachIntentOnce(t *testing.T) {
 	last := page.Records[0]
 	if last.Event != audit.EventOutcomeUnknown || last.Intent != 1 || last.Client != "client-a" || last.Tool != "switch_on" ||
 		last.Decision != "allow" || !slices.Equal(last.Rules, []string{"r1"}) ||
-		last.Approver != "owner" || last.RulesHash != "h1" || last.Arguments != nil {
+		last.Approver != "owner" || last.RulesHash != "h1" || last.Session != "s1" || last.Arguments != nil {
 		t.Fatalf("closing record = %+v", last)
 	}
 	if !slices.Equal(page.Unknown, []uint64{1}) {

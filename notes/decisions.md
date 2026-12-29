@@ -8,6 +8,8 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-29 | work session, step 1 | What the store settles beyond the ADR's text: a clock set back ends the session; a call showing another profile or rule set ends it; the review is a record of its own; every covered call counts as a write; numbers out of range are refused | by default (recommendation) | ADR 0057, *Build* |
+| 2026-12-29 | work session, step 1 | The audit log's new optional field is `session`, a string; an `outcome_unknown` repeats it. The golden file grows by one line behind the released ones, whose bytes stay | by default (recommendation) | ADR 0057, decision 9; ADR 0037 |
 | 2026-12-29 | extended access | Two parts: an approved call runs without a repetition (ADR 0056), then a work session, a time-limited approval opened on the page (30 min, at most 120). The rules stay unchanged | owner chose | ADR 0057 |
 | 2026-12-29 | work session | New scripts, scenes and automations are covered; changing or deleting ones that existed only by a tick at opening, off by default | owner chose (the design proposed new ones only) | ADR 0057 |
 | 2026-12-29 | work session | One backup, and starting, stopping and restarting the Apps named at opening; updates and a Core restart keep their click | owner chose | ADR 0057 |
