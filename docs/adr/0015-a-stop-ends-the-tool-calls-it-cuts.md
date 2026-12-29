@@ -1,6 +1,8 @@
 # ADR 0015 — A stop ends the tool calls it cuts
 
-Status: accepted, 2026-12-06. Amends ADR 0014: its consequence that an
+Status: accepted, 2026-12-06; amended by ADR 0056 (a second context ends
+the held calls when a stop begins, and the request context carries what a held
+call needs of its request). Amends ADR 0014: its consequence that an
 MCP tool call outlives both graces of a stop is reversed for every call
 that honours its context. The owner decided the follow-up on 2026-12-06
 (`notes/data-dir-lock-plan.md`, section 8) and the four points of the

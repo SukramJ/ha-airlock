@@ -51,12 +51,45 @@ func principalOf(extra *mcp.RequestExtra) *gate.Principal {
 // while the call runs; context.Cause reads it.
 var ErrStopped = errors.New("the server is stopping")
 
+// Holding is how a call that waits for the owner stays on the line
+// (ADR 0056): it is held until the decision, and then made again, through
+// the whole chain, as a client's repetition is.
+type Holding struct {
+	// For is the longest a call is held. Zero holds none: a waiting call is
+	// answered at once and has to be repeated.
+	For time.Duration
+	// Until ends every hold when it ends: the start of a stop. It ends
+	// before the context that cuts running calls, because a held call runs
+	// nothing that a stop would have to let finish.
+	Until context.Context
+	// Await waits for the decision on the request with the key.
+	Await func(ctx context.Context, key string) bool
+}
+
+// holds says whether the server can hold a call at all.
+func (h *Holding) holds() bool { return h.For > 0 && h.Until != nil && h.Await != nil }
+
+// lineKey is where a request's context carries its line.
+type lineKey struct{}
+
+// line is what a held call needs of its HTTP request.
+type line struct {
+	// request ends when the client is gone. The context the SDK gives a
+	// tool does not (ADR 0015).
+	request context.Context
+	// verify checks the request's token again: nil where it is no longer
+	// good.
+	verify func(ctx context.Context) *gate.Principal
+}
+
 // New returns an MCP server offering exactly the given tools. Every tool
 // call it runs ends when stop ends: the SDK hands a tool handler a context
 // that its HTTP request's end does not cancel, so the server's stop has to
 // reach the call by this context. A nil stop is refused: a server whose
 // calls nothing can end does not start.
-func New(stop context.Context, g *gate.Gate, tools []catalog.Tool, version string) (*mcp.Server, error) {
+//
+// A call that waits for the owner is held as hold says.
+func New(stop context.Context, g *gate.Gate, tools []catalog.Tool, version string, hold Holding) (*mcp.Server, error) {
 	if stop == nil {
 		return nil, errors.New("mcpserver: no stop context")
 	}
@@ -72,7 +105,7 @@ func New(stop context.Context, g *gate.Gate, tools []catalog.Tool, version strin
 			InputSchema: tool.InputSchema,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: tool.Tier == catalog.R0},
 		}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			return callGate(ctx, stop, g, req.Extra, req.Params.Name, req.Params.Arguments), nil
+			return callGate(ctx, stop, g, &hold, req.Extra, req.Params.Name, req.Params.Arguments), nil
 		})
 	}
 
@@ -83,7 +116,7 @@ func New(stop context.Context, g *gate.Gate, tools []catalog.Tool, version strin
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			if method == "tools/call" {
 				if params, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok && !declared[params.Name] {
-					return callGate(ctx, stop, g, req.GetExtra(), params.Name, params.Arguments), nil
+					return callGate(ctx, stop, g, &hold, req.GetExtra(), params.Name, params.Arguments), nil
 				}
 			}
 			return next(ctx, method, req)
@@ -95,11 +128,15 @@ func New(stop context.Context, g *gate.Gate, tools []catalog.Tool, version strin
 // callGate runs one call through the gate and renders the outcome. The
 // call's context keeps its values, the SDK's own cancellation and the
 // gate's timeout, and ends besides when stop ends.
-func callGate(ctx, stop context.Context, g *gate.Gate, extra *mcp.RequestExtra, name string, args json.RawMessage) *mcp.CallToolResult {
+func callGate(ctx, stop context.Context, g *gate.Gate, hold *Holding, extra *mcp.RequestExtra, name string, args json.RawMessage) *mcp.CallToolResult {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	defer context.AfterFunc(stop, func() { cancel(ErrStopped) })()
-	outcome, err := g.Call(ctx, principalOf(extra), name, args)
+	principal := principalOf(extra)
+	outcome, err := g.Call(ctx, principal, name, args)
+	if err == nil && outcome.Waiting && hold.holds() {
+		outcome, err = held(ctx, g, hold, principal, outcome, name, args)
+	}
 	if errors.Is(err, audit.ErrFailed) {
 		// The log takes no more records until a restart: every further
 		// call is refused the same way, so the model is told not to retry.
@@ -118,6 +155,42 @@ func callGate(ctx, stop context.Context, g *gate.Gate, extra *mcp.RequestExtra, 
 		return failure(outcome.Message)
 	}
 	return &mcp.CallToolResult{Content: []mcp.Content{&mcp.TextContent{Text: string(outcome.Output)}}}
+}
+
+// held keeps a waiting call on the line and makes it again once the owner
+// decided. Nothing is remembered from the first pass but the request's key:
+// the token is verified anew, and the gate decides the call from the start,
+// so a client revoked, a rule tightened or a kill switch engaged meanwhile
+// stops it. A call that waits again, because what it would change is no
+// longer what the owner was shown, is held for what is left of the time.
+//
+// Where the hold ends without a decision, or the client is gone, the call
+// stays parked and the answer is the one of a call that is not held. An
+// approval is then left for the repetition: nothing runs that nobody
+// listens to.
+func held(ctx context.Context, g *gate.Gate, hold *Holding, principal *gate.Principal, waiting gate.Outcome, name string, args json.RawMessage) (gate.Outcome, error) {
+	on, ok := ctx.Value(lineKey{}).(line)
+	if !ok {
+		return waiting, nil
+	}
+	holdCtx, cancel := context.WithTimeout(ctx, hold.For)
+	defer cancel()
+	// The hold ends with either of two more contexts, which are no parents
+	// of the call's: the stop's beginning and the client's request.
+	defer context.AfterFunc(hold.Until, cancel)() //nolint:contextcheck // see above
+	defer context.AfterFunc(on.request, cancel)() //nolint:contextcheck // see above
+	for hold.Await(holdCtx, waiting.Key) {
+		again := on.verify(holdCtx)
+		if holdCtx.Err() != nil || again == nil || again.Client != principal.Client {
+			break
+		}
+		outcome, err := g.Call(ctx, again, name, args)
+		if err != nil || !outcome.Waiting {
+			return outcome, err
+		}
+		waiting = outcome
+	}
+	return waiting, nil
 }
 
 func failure(message string) *mcp.CallToolResult {
@@ -150,6 +223,22 @@ func Handler(server *mcp.Server, verifier auth.TokenVerifier, resourceMetadataUR
 			http.Error(w, "This server answers under its configured public address only.", http.StatusMisdirectedRequest)
 			return
 		}
-		protected.ServeHTTP(w, r)
+		on := line{request: r.Context(), verify: func(ctx context.Context) *gate.Principal { return verified(ctx, verifier, r) }}
+		protected.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), lineKey{}, on)))
 	})
+}
+
+// verified is the caller the request's access token stands for now; nil
+// where the verifier no longer accepts it or it has expired. The header was
+// read by the SDK's own check before a call ran, in the same shape.
+func verified(ctx context.Context, verifier auth.TokenVerifier, r *http.Request) *gate.Principal {
+	fields := strings.Fields(r.Header.Get("Authorization"))
+	if len(fields) != 2 || !strings.EqualFold(fields[0], "bearer") {
+		return nil
+	}
+	info, err := verifier(ctx, fields[1], r)
+	if err != nil || info == nil || !time.Now().Before(info.Expiration) {
+		return nil
+	}
+	return principalOf(&mcp.RequestExtra{TokenInfo: info})
 }

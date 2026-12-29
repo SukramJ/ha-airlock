@@ -58,6 +58,13 @@ func (e *environment) timeout() time.Duration {
 	return toolTimeout
 }
 
+// holdFor is how long a call that waits for the owner is held on the line.
+// A client gives a tool call a time of its own: Claude Code 2.1.358 left
+// after 60 s, measured on 2026-12-29, which is also the default of the
+// TypeScript SDK (DEFAULT_REQUEST_TIMEOUT_MSEC, 1.32.3). What is left of it
+// is for the call to run after the approval.
+const holdFor = 45 * time.Second
+
 // shutdownGrace is how long a stop waits for the requests in flight, and
 // then once more for those it cut. Both fit into the ten seconds the
 // Supervisor gives an App without a timeout of its own before it kills
@@ -286,6 +293,11 @@ type app struct {
 	// ends it; shutdown calls cut when it closes the connections.
 	requests context.Context
 	cut      context.CancelFunc
+	// serving ends when a stop begins, before requests does: the calls held
+	// for the owner's decision are answered then, and do not use up the
+	// grace of the calls that run (ADR 0056). stopping ends it.
+	serving  context.Context
+	stopping context.CancelFunc
 	// files is Home Assistant's configuration folder, nil where it is
 	// not mounted.
 	files *hafiles.Root
@@ -296,6 +308,7 @@ type app struct {
 // (ADR 0047): left, a backup taken while the App is stopped would hold it,
 // and its restore would put back an instant older than the files.
 func (a *app) close() {
+	a.stopping()
 	a.cut()
 	if a.started {
 		if err := snapshot.Remove(a.dataDir); err != nil {
@@ -485,7 +498,8 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	// Requests run on their own context, so that a stop lets them finish
 	// rather than cancelling them.
 	requests, cut := context.WithCancel(context.WithoutCancel(ctx))
-	a := &app{logger: logger, audit: auditLog, dataDir: env.dataDir, requests: requests, cut: cut}
+	serving, stopping := context.WithCancel(requests)
+	a := &app{logger: logger, audit: auditLog, dataDir: env.dataDir, requests: requests, cut: cut, serving: serving, stopping: stopping}
 	defer func() {
 		if !a.started {
 			a.close()
@@ -577,7 +591,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	// Supervisor may reach them.
 	a.ingress = onlyFrom(peers, logged(sidebar, logger), logger)
 
-	if a.public, err = a.publicHandler(ctx, env, store, g, tools); err != nil {
+	if a.public, err = a.publicHandler(ctx, env, store, g, tools, mcpserver.Holding{For: env.holdFor, Until: a.serving, Await: approvals.Await}); err != nil {
 		return nil, err
 	}
 	a.started = true
@@ -587,7 +601,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 // publicHandler builds what the public listener serves: the authorization
 // server and the MCP endpoint, whose tool calls end when a.requests ends.
 // It is nil, and the listener stays closed, without a usable public URL.
-func (a *app) publicHandler(ctx context.Context, env environment, store *oauth.Store, g *gate.Gate, tools []catalog.Tool) (http.Handler, error) {
+func (a *app) publicHandler(ctx context.Context, env environment, store *oauth.Store, g *gate.Gate, tools []catalog.Tool, hold mcpserver.Holding) (http.Handler, error) {
 	opts, err := loadOptions(filepath.Join(env.dataDir, "options.json"))
 	if err != nil {
 		return nil, err
@@ -599,7 +613,7 @@ func (a *app) publicHandler(ctx context.Context, env environment, store *oauth.S
 	}
 	// The requests' context is detached from ctx on purpose: a stop lets
 	// tool calls finish for one grace before the cut ends them (ADR 0015).
-	mcpServer, err := mcpserver.New(a.requests, g, tools, build.Version) //nolint:contextcheck // see above
+	mcpServer, err := mcpserver.New(a.requests, g, tools, build.Version, hold) //nolint:contextcheck // see above
 	if err != nil {
 		return nil, err
 	}
@@ -769,6 +783,7 @@ func (a *app) checkLog(ctx context.Context) {
 func (a *app) shutdown(ctx context.Context, servers []*http.Server, flight *inFlight, grace time.Duration) {
 	graceCtx, cancel := context.WithTimeout(ctx, grace)
 	defer cancel()
+	a.stopping()
 	// Every server stops accepting at once; one that drained first must
 	// not accept while another drains.
 	shut := make([]error, len(servers))

@@ -90,6 +90,10 @@ type environment struct {
 	// administrator's wait for the turn to undo or forget; zero is the
 	// server's own, toolTimeout. A test shortens it.
 	toolTimeout time.Duration
+	// holdFor is how long a call that waits for the owner is held on the
+	// line (ADR 0056): holdFor in every server main starts; zero holds
+	// none. Most tests leave it out and see a waiting call answered.
+	holdFor time.Duration
 	// shutdownGrace is how long a stop waits for the requests in flight,
 	// and once more for those it cut; zero is the server's own,
 	// shutdownGrace. A test shortens it.
@@ -148,6 +152,7 @@ func main() {
 		sweepEvery:     sweepEvery,
 		watchPace:      watch.DefaultPace(),
 		tools:          catalog.All(),
+		holdFor:        holdFor,
 
 		confinementFiles: confinement.Files,
 		probePlaces:      confinement.AppPlaces,

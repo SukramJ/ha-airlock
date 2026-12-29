@@ -242,7 +242,7 @@ export const en = {
   "changes.check.expired":
     "Not offered for undo: Home Assistant no longer keeps what belonged to the deleted object. Its configuration is shown above and can be created again by hand.",
 
-  "approvals.done.approved": "Approved. The call runs when the application repeats it.",
+  "approvals.done.approved": "Approved. The call runs now if the application is still waiting, otherwise when it repeats the call.",
   "approvals.done.denied": "Denied. The call does not run.",
   "approvals.empty": "No call is waiting.",
   "approvals.label.state_now": "State now",
