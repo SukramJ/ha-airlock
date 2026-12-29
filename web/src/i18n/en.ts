@@ -765,6 +765,7 @@ export const en = {
   "session.made.acting": "What acts by itself: scenes, scripts and automations",
   "session.made.quiet": "Everything else that was changed",
   "session.made.acts": "What cannot be undone",
+  "session.act.done": "Done",
   "session.button.open": "Open work session",
   "session.button.end": "End now",
   "session.button.acknowledge": "I have looked at it",

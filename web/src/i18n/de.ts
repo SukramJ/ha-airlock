@@ -765,6 +765,7 @@ export const de: Record<keyof typeof en, string> = {
   "session.made.acting": "Was von selbst wirkt: Szenen, Skripte und Automationen",
   "session.made.quiet": "Was sonst geändert wurde",
   "session.made.acts": "Was sich nicht rückgängig machen lässt",
+  "session.act.done": "Ausgeführt",
   "session.button.open": "Arbeitssitzung öffnen",
   "session.button.end": "Jetzt beenden",
   "session.button.acknowledge": "Ich habe es angesehen",

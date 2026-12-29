@@ -317,7 +317,7 @@ export class AirlockChanges extends LitElement {
     const args = a.arguments && Object.keys(a.arguments).length > 0 ? JSON.stringify(a.arguments) : "";
     return html`<div class="made">
       <strong>${a.tool}</strong> ${args ? html`<code>${args}</code>` : nothing}
-      <br /><small><span title=${utcTitle(a.time)}>${formatTime(a.time)}</span> · ${a.result}</small>
+      <br /><small><span title=${utcTitle(a.time)}>${formatTime(a.time)}</span> · ${a.result.startsWith("ok:") ? t("session.act.done") : a.result}</small>
     </div>`;
   }
 
