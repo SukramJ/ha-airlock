@@ -46,6 +46,23 @@ func (f *writeTornOnce) Write(p []byte) (int, error) {
 	return f.appendFile.Write(p)
 }
 
+// keepsItsTail is a file that cannot be made shorter.
+type keepsItsTail struct{ appendFile }
+
+func (keepsItsTail) Truncate(int64) error { return errInjected }
+
+// tailOfAnother writes half of the first line it is given, reports the
+// write as failed, and has another process's bytes follow at once.
+type tailOfAnother struct{ writeTornOnce }
+
+func (f *tailOfAnother) Write(p []byte) (int, error) {
+	n, err := f.writeTornOnce.Write(p)
+	if err != nil {
+		_, _ = f.appendFile.Write([]byte("another's"))
+	}
+	return n, err
+}
+
 // FailNextSync makes the next sync of l's file fail after its line was
 // written.
 func FailNextSync(l *Log) {
@@ -59,6 +76,22 @@ func TearNextWrite(l *Log) {
 	l.mu.Lock()
 	defer l.mu.Unlock()
 	l.file = &writeTornOnce{appendFile: l.file}
+}
+
+// TearNextWriteForGood is TearNextWrite on a file that cannot be made
+// shorter afterwards.
+func TearNextWriteForGood(l *Log) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.file = &writeTornOnce{appendFile: keepsItsTail{l.file}}
+}
+
+// TearNextWriteBeforeAnother is TearNextWrite with bytes this Log did not
+// write behind the torn line.
+func TearNextWriteBeforeAnother(l *Log) {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	l.file = &tailOfAnother{writeTornOnce{appendFile: l.file}}
 }
 
 // WithLock has Open take the lock with lock instead of the platform's.

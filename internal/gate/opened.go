@@ -11,7 +11,7 @@ import (
 )
 
 // Held is what deciding a call that names an entity reads besides the
-// rules: the entity's target and the two facts Decide asks its Registry.
+// rules: the entity's target and what Decide asks its Registry.
 // A watcher keeps it as the owner last accepted it, and decides it again
 // under the rules of today (ADR 0007, step 7). The gate never reads a held
 // value: every call reads Home Assistant afresh.
@@ -19,6 +19,10 @@ type Held struct {
 	Target   rules.Target
 	Forwards bool
 	OwnApp   bool
+	// Members are what controlling a group acts on, each with its own
+	// facts, and Unread why they could not all be read (ADR 0058).
+	Members []Held
+	Unread  string
 }
 
 // HeldOf reads from reg what a decision about t reads besides the rules.
@@ -26,15 +30,40 @@ type Held struct {
 // App's slug is unknown every call but a read is stopped before the rules
 // (appUnknown), on both sides of a comparison alike.
 func HeldOf(reg Registry, t rules.Target) Held {
+	h := heldAlone(reg, t)
+	members, unread := reg.Members(t)
+	h.Unread = unread
+	for i := range members {
+		h.Members = append(h.Members, heldAlone(reg, members[i]))
+	}
+	return h
+}
+
+func heldAlone(reg Registry, t rules.Target) Held {
 	own, err := reg.OwnApp(t)
 	return Held{Target: t, Forwards: reg.Forwards(t), OwnApp: err == nil && own}
 }
 
-// held answers Decide's two questions from a Held, for its own target only.
+// held answers Decide's questions from a Held, for its own target and the
+// members it holds.
 type held struct{ h Held }
 
-func (r held) Forwards(rules.Target) bool        { return r.h.Forwards }
-func (r held) OwnApp(rules.Target) (bool, error) { return r.h.OwnApp, nil }
+func (r held) of(t rules.Target) *Held {
+	if i := slices.IndexFunc(r.h.Members, func(m Held) bool { return m.Target.ID == t.ID }); i >= 0 {
+		return &r.h.Members[i]
+	}
+	return &r.h
+}
+
+func (r held) Forwards(t rules.Target) bool        { return r.of(t).Forwards }
+func (r held) OwnApp(t rules.Target) (bool, error) { return r.of(t).OwnApp, nil }
+
+func (r held) Members(rules.Target) (members []rules.Target, unread string) {
+	for i := range r.h.Members {
+		members = append(members, r.h.Members[i].Target)
+	}
+	return members, r.h.Unread
+}
 
 // ClassesOf are the classes of call that can name an entity of the
 // domain: every entity is read, controlled and configured as an entity;

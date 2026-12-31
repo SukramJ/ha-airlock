@@ -63,10 +63,21 @@ box per call, oldest first:
 - the application that asks, the tool and the arguments it sent, and
   how long the call has waited.
 
+A call whose arguments give a name twice, or spell a name otherwise than the
+tool declares it, upper and lower case included, never waits: it is refused, because the card could
+show one thing and the call do another.
+
 The card reads the list from `api/v1/approvals`; **Approve** and **Deny**
 send the call's id and the decision to `api/v1/approvals/decide`. A call
 that no longer waits (decided already, or expired) is answered with an
-error, and nothing is decided.
+error, and nothing is decided. After a decision, and when the list changes
+under the pointer, the buttons take no press for a second, so that a press
+meant for one call never decides the next.
+
+A character that is not seen, or that turns the direction of the text around
+it, is shown as its escape, such as `\u202e`, in names, states, arguments and
+configuration. An emoji is shown as one. The
+changes, what ha-airlock wrote and the audit log are shown the same way.
 
 **Approve** lets exactly this call run once: at once where the application is
 still on the line, otherwise when it repeats the call within two minutes. An
@@ -87,7 +98,8 @@ What can be controlled:
   swatch) or an effect. What the light can take is read at every call:
   a value it would ignore or turn into something else (a colour on a
   light of white alone, an effect it does not list, a temperature
-  outside the range it states) is refused, and so is a light group;
+  outside the range it states) is refused, and so is any value for a
+  group made in Home Assistant or a Hue room, which is only switched;
   your approval holds for the light's abilities as they were read
   (ADR 0034);
 - `input_number`: `set_value`, with a plain decimal such as 21.5 (no

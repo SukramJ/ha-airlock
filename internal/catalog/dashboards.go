@@ -333,6 +333,9 @@ func composeConfig(raw json.RawMessage) (json.RawMessage, error) {
 	if raw == nil {
 		return nil, errors.New("config is required")
 	}
+	if refusal := content.ClientSize(raw); refusal != nil {
+		return nil, fmt.Errorf("config: %s", refusal.Reason)
+	}
 	stored, _, refusal := content.DashboardConfig(raw)
 	if refusal != nil {
 		if refusal.Place == "" {
@@ -454,7 +457,7 @@ func dashboardPanelFields(given map[string]json.RawMessage, skip ...string) (map
 				return nil, err
 			}
 		default:
-			return nil, fmt.Errorf("invalid arguments: unknown field %q", key)
+			return nil, unknownField(key)
 		}
 		fields[key] = value
 	}
@@ -794,7 +797,7 @@ func dashboardSave() Tool {
 			}
 			for key := range given {
 				if key != "url_path" && key != "config" {
-					return Change{}, fmt.Errorf("invalid arguments: unknown field %q", key)
+					return Change{}, unknownField(key)
 				}
 			}
 			config, err := composeConfig(given["config"])

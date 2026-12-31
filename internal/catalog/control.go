@@ -710,7 +710,7 @@ func decodeObject(args json.RawMessage) (map[string]json.RawMessage, error) {
 		}
 		key, _ := t.(string)
 		if _, twice := out[key]; twice {
-			return nil, fmt.Errorf("invalid arguments: %q occurs twice", key)
+			return nil, fmt.Errorf("invalid arguments: %s occurs twice", quoted(key))
 		}
 		var raw json.RawMessage
 		if err := dec.Decode(&raw); err != nil {
@@ -879,7 +879,7 @@ func checker(domain string, f *field, fixed map[string]json.RawMessage) func(jso
 		}
 		for key := range in {
 			if key != "entity_id" && (f == nil || key != f.name) {
-				return called{}, fmt.Errorf("invalid arguments: unknown field %q", key)
+				return called{}, unknownField(key)
 			}
 		}
 		if f == nil {

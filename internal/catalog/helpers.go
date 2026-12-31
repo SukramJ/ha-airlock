@@ -9,9 +9,11 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"math"
 	"reflect"
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -558,7 +560,7 @@ func (d helperDomain) state(given map[string]json.RawMessage, skip string) (map[
 			state[key] = value
 		}
 		if !known {
-			return nil, fmt.Errorf("invalid arguments: unknown field %q", key)
+			return nil, unknownField(key)
 		}
 	}
 	for _, f := range d.fields {
@@ -1099,7 +1101,8 @@ func (d helperDomain) remove() Tool {
 		Kind: KindHelper,
 		Endpoints: []Endpoint{
 			Command("config/entity_registry/get"), Command(d.domain + "/list"), Command(d.domain + "/delete"),
-			Command(d.domain + "/create").UndoOnly(), Command("config/entity_registry/list").UndoOnly(),
+			Command(d.domain + "/create").UndoOnly(), Command(d.domain + "/update").UndoOnly(),
+			Command("config/entity_registry/list").UndoOnly(),
 		},
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n    %s\n  },\n"+
 			"  \"required\": [\"entity_id\"],\n  \"additionalProperties\": false\n}", d.entitySchema())),
@@ -1115,10 +1118,15 @@ func (d helperDomain) remove() Tool {
 			if len(given) != 1 {
 				return Change{}, errors.New("invalid arguments: only entity_id is taken")
 			}
-			return d.planDelete(ctx, core, entity)
+			change, err := d.planDelete(ctx, core, entity)
+			if err != nil {
+				return Change{}, err
+			}
+			change.Attached, err = d.attached(ctx, core, entity)
+			return change, err
 		},
-		// A deletion is taken back by creating the helper again. The
-		// entity it gets is Home Assistant's choice.
+		// A deletion is taken back by creating the helper again, under the
+		// entity id it had or not at all.
 		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
 			state, err := d.recorded(rec.Before)
 			if err != nil {
@@ -1135,7 +1143,127 @@ func (d helperDomain) remove() Tool {
 					return Change{}, fmt.Errorf("%s exists again", rec.Object)
 				}
 			}
-			return d.planCreate(state)
+			if rec.Age >= DeletedEntryKept {
+				return Change{}, expired(DeletedEntryKept, d.noun)
+			}
+			return d.planRecreate(state, rec)
 		},
 	}
+}
+
+// attachedUnique is the key under which a helper's Attached holds the id
+// Home Assistant files the helper under, which is its entity's unique id.
+const attachedUnique = "unique_id"
+
+// attached reads what Home Assistant keeps beside a helper's entity once it
+// is deleted, and the helper's id, under which it gives that back.
+func (d helperDomain) attached(ctx context.Context, core Core, entity string) (json.RawMessage, error) {
+	entry, err := attachedEntry(ctx, core, entity, append(slices.Clone(attachedKeys), attachedUnique))
+	if err != nil {
+		return nil, err
+	}
+	return json.Marshal(entry)
+}
+
+// planRecreate plans creating a deleted helper again as rec holds it. Core
+// files a new helper under the slug of its name (helpers/collection.py:
+// 96-107 @54d338d0c8d) and gives it the deleted entry of that id, with its
+// entity id, labels and area (helpers/entity_registry.py:1689-1712
+// @cb180946f06). A helper that was renamed has another slug by now, so it
+// is created with the recorded id for its name, whose slug is the id
+// itself, and given its state after. The rules select by what the entry
+// holds: a helper that gets another entity id than the recorded one is
+// deleted again.
+func (d helperDomain) planRecreate(state map[string]json.RawMessage, rec Recorded) (Change, error) {
+	change, err := d.planCreate(state)
+	if err != nil {
+		return Change{}, err
+	}
+	change.Apply = func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+		result := json.RawMessage(fmt.Sprintf(`{"created":%q}`, rec.Object))
+		id := recordedID(rec.Attached)
+		if id == "" {
+			// Recorded before what Home Assistant keeps was: there is
+			// neither an id to create it under nor anything to compare.
+			if err := d.createAs(ctx, core, state, rec.Object); err != nil {
+				return "", nil, err
+			}
+			return rec.Object, result, nil
+		}
+		if err := d.createUnder(ctx, core, state, id, rec.Object); err != nil {
+			return "", nil, err
+		}
+		now, err := d.attached(ctx, core, rec.Object)
+		if err != nil {
+			return rec.Object, nil, fmt.Errorf("created again, but what Home Assistant gave back could not be read: %w", err)
+		}
+		if fields := differing(rec.Attached, now); len(fields) > 0 {
+			return rec.Object, result, &Differs{Fields: fields}
+		}
+		return rec.Object, result, nil
+	}
+	return change, nil
+}
+
+// recordedID is the id a deleted helper was filed under, empty where the
+// record does not hold it.
+func recordedID(attached json.RawMessage) string {
+	var fields struct {
+		UniqueID string `json:"unique_id"`
+	}
+	_ = json.Unmarshal(attached, &fields)
+	return fields.UniqueID
+}
+
+// createAs creates a helper and keeps it only if its entity is entity.
+func (d helperDomain) createAs(ctx context.Context, core Core, state map[string]json.RawMessage, entity string) error {
+	change, err := d.planCreate(state)
+	if err != nil {
+		return err
+	}
+	got, _, err := change.Apply(ctx, core)
+	var made *Unconfirmed
+	switch {
+	case errors.As(err, &made) && made.Key != "":
+		return d.deleteAgain(ctx, core, made.Key, fmt.Errorf("%w; the helper was deleted again, and nothing was undone", made.Err))
+	case err != nil:
+		return err
+	case got == entity:
+		return nil
+	}
+	item, _, err := d.find(ctx, core, got)
+	if err != nil {
+		return fmt.Errorf("created again as %s instead of %s, and its id could not be read to delete it: %w", got, entity, err)
+	}
+	return d.deleteAgain(ctx, core, item.id, fmt.Errorf(
+		"home assistant gives the helper the entity id %s instead of %s; it was deleted again, and nothing was undone", got, entity))
+}
+
+// createUnder creates a helper under the id, by way of its name, and then
+// writes its state. One that cannot be given its state is deleted again.
+func (d helperDomain) createUnder(ctx context.Context, core Core, state map[string]json.RawMessage, id, entity string) error {
+	named := maps.Clone(state)
+	named["name"], _ = json.Marshal(id)
+	if err := d.createAs(ctx, core, named, entity); err != nil {
+		return err
+	}
+	item, _, err := d.find(ctx, core, entity)
+	if err != nil {
+		return fmt.Errorf("%s was created again under the name %s, and could not be read to give it its own: %w", entity, id, err)
+	}
+	message := maps.Clone(state)
+	message[d.domain+"_id"], _ = json.Marshal(item.id)
+	if err := core.Call(ctx, d.domain+"/update", message, nil); err != nil {
+		return d.deleteAgain(ctx, core, item.id, fmt.Errorf("%s/update: %w; the helper was deleted again, and nothing was undone", d.domain, err))
+	}
+	return nil
+}
+
+// deleteAgain deletes the helper with the id and returns why, or that it is
+// still there.
+func (d helperDomain) deleteAgain(ctx context.Context, core Core, id string, why error) error {
+	if err := core.Call(ctx, d.domain+"/delete", map[string]string{d.domain + "_id": id}, nil); err != nil {
+		return fmt.Errorf("the %s was created again as %s, not as it was, and could not be deleted: %w", d.noun.English, id, err)
+	}
+	return why
 }

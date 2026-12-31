@@ -37,6 +37,41 @@ or arguments.
 - Confirming costs the owner one tap more than a notification button would.
 - ha-airlock does not need to subscribe to notification events at all.
 
+## What the page knows the Supervisor by
+
+*Added 2026-12-31.* The listener of the page accepts requests from the
+Supervisor's address only and believes the user headers of what comes from
+there. The Supervisor's own source says that an App keeps a capability which
+"allows ARP and MAC spoofing on the shared internal network", dropped only
+under a feature flag that is off (`supervisor/docker/app.py:413-415`,
+Supervisor `2a4af0b`). Whether an App can take the Supervisor's address
+towards another in practice was not measured.
+
+The owner decided on a second proof beside the address, the App's own
+Ingress path, provided that no other App can read it. The source says that
+others can, so it was not built:
+
+- Core sets `X-Ingress-Path` on every request
+  (`homeassistant/components/hassio/ingress.py:269-272`, Core `54d338d0c8d`)
+  and the Supervisor passes it on (`supervisor/api/ingress.py`,
+  `_init_header`): it reaches the App unchanged.
+- The App can read its own as `ingress_entry` of `/addons/self/info`
+  (`supervisor/api/apps.py:302`; `supervisor/api/middleware/security.py`,
+  `api_bypass`).
+- So can every other App that asks for the Supervisor's API: with
+  `hassio_api: true` and the default role, which needs no approval, any
+  App's `/addons/<slug>/info` is open (`security.py:124-128`), and of what it
+  returns only `options` is kept from another App (`apps.py:232-241`, `:257`),
+  not `ingress_entry`.
+- It stays the same over restarts and updates, is new after a reinstall,
+  and a restore brings the backup's (`supervisor/apps/data.py:41-73`,
+  `supervisor/apps/validate.py:640`).
+
+What stays: another App on the same network that takes the Supervisor's
+address, or that reads the traffic between the Supervisor, Core and
+ha-airlock, is not kept out by ha-airlock. A proof of its own needs
+something the Supervisor gives to one App alone.
+
 ## Better than others, better than before, the right cut
 
 **Better than the comparison targets?** Home Assistant's own confirmable-

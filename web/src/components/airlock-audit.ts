@@ -2,24 +2,27 @@
 // Copyright (C) 2026 SukramJ.
 
 import { LitElement, css, html, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 
 import { getAudit, getClients, postRemoveSegments, type AuditFile, type AuditList, type AuditOpen, type AuditRecord, type AuditSegment, type FacetValue, type ListAnswer } from "../api.js";
 import { alert, controls } from "../controls.js";
+import { Hold } from "../hold.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
-import { decisionLabel, eventLabel, omittedBy, pairState, recordLabel } from "../labels.js";
+import { applicationLabel, decisionLabel, eventLabel, isolated, omittedBy, pairState, recordLabel } from "../labels.js";
+import { jsonText } from "./cell.js";
 import { listStyles, type Facet } from "./airlock-list.js";
 
 // argumentsShown bounds the arguments shown for one record, in characters;
 // the file and the API answer hold them in full.
 export const argumentsShown = 400;
 
-// shorten returns the arguments as JSON, cut after argumentsShown
-// characters. It counts code points, so a cut never splits a character.
-export function shorten(args: unknown): string {
-  if (args === undefined || args === null) {
+// shorten returns the arguments, as the text the server wrote out, cut after
+// argumentsShown characters. It counts code points, so a cut never splits a
+// character.
+export function shorten(text: string | undefined): string {
+  if (text === undefined || text === "null") {
     return "";
   }
-  const text = JSON.stringify(args);
   const chars = Array.from(text);
   return chars.length > argumentsShown ? `${chars.slice(0, argumentsShown).join("")} …` : text;
 }
@@ -86,6 +89,10 @@ export class AirlockAudit extends LitElement {
   declare busy: boolean;
   declare message: string;
   declare failure: string;
+
+  // hold keeps the second press of a removal from being the first one's
+  // echo, and a press meant for one file from another.
+  private readonly hold = new Hold(this);
 
   private readonly fetchList = (query: URLSearchParams): Promise<ListAnswer<unknown>> => getAudit(query);
 
@@ -197,7 +204,16 @@ export class AirlockAudit extends LitElement {
     this.renderRoot.querySelector("airlock-list")?.reload();
   }
 
+  // A failed read takes back what an earlier one said of the chain.
+  private onError(): void {
+    this.chain = undefined;
+  }
+
   private onAnswer(e: CustomEvent<AuditList>): void {
+    const files = (of: AuditSegment[]): string => of.map((s) => s.first).join();
+    if (this.chain === undefined || files(this.chain.segments) !== files(e.detail.segments ?? [])) {
+      this.hold.start();
+    }
     this.chain = {
       verified: e.detail.verified,
       broken: e.detail.broken ?? "",
@@ -210,8 +226,7 @@ export class AirlockAudit extends LitElement {
   }
 
   private clientLabel(id: string): string {
-    const name = this.names.get(id);
-    return name ? `${name} (${id})` : id;
+    return applicationLabel(id, this.names.get(id));
   }
 
   override render() {
@@ -236,9 +251,11 @@ export class AirlockAudit extends LitElement {
         .key=${(r: unknown) => String((r as AuditRecord).seq)}
         .renderItem=${(r: unknown) => this.renderRecord(r as AuditRecord)}
         .renderDetail=${(r: unknown) => this.renderDetail(r as AuditRecord)}
+        .emptyLabel=${(answer: ListAnswer<unknown>) => this.emptyLabel(answer as AuditList)}
         .countLabel=${(answer: ListAnswer<unknown>, shown: number) => this.countLabel(answer as AuditList, shown)}
         .facetLabel=${(facet: string, v: FacetValue) => this.facetLabel(facet, v.value)}
         @airlock-list-answer=${this.onAnswer}
+        @airlock-list-error=${this.onError}
       ></airlock-list>
     `;
   }
@@ -251,6 +268,17 @@ export class AirlockAudit extends LitElement {
       return undefined;
     }
     return t("audit.count", { shown, total: answer.total, first: answer.first ?? 0, last: answer.last ?? 0 });
+  }
+
+  // emptyLabel says of a page that found nothing which records were searched,
+  // where that is not all of them: the server reads some files at a time, and
+  // no further than a break.
+  private emptyLabel(answer: AuditList): string | undefined {
+    const searched = { first: answer.first ?? 0, last: answer.last ?? 0 };
+    if (answer.next) {
+      return answer.last ? t("audit.empty_part", searched) : t("audit.empty_part_none");
+    }
+    return answer.broken ? t("audit.empty_broken") : undefined;
   }
 
   // facetLabel names a facet's value in the page's words; an empty text
@@ -292,11 +320,12 @@ export class AirlockAudit extends LitElement {
   // removeFiles asks the server to remove the files up to the one that ends with
   // the record through, on the second press: the first shows what goes.
   private async removeFiles(through: number): Promise<void> {
-    if (this.busy) {
+    if (this.busy || this.hold.on) {
       return;
     }
     if (this.confirm !== through) {
       this.confirm = through;
+      this.hold.start();
       return;
     }
     this.confirm = 0;
@@ -321,12 +350,12 @@ export class AirlockAudit extends LitElement {
     }
     const through = s.last;
     if (this.confirm !== through) {
-      return html`<button class="plain" ?disabled=${this.busy} @click=${() => void this.removeFiles(through)}>${t("audit.remove.button")}</button>`;
+      return html`<button class="plain" ?disabled=${this.busy || this.hold.on} @click=${() => void this.removeFiles(through)}>${t("audit.remove.button")}</button>`;
     }
     return html`<span></span>
       <div class="confirm" role="alert">
         <p>${t("audit.remove.confirm", { last: through })}</p>
-        <button class="danger" ?disabled=${this.busy} @click=${() => void this.removeFiles(through)}>${t("audit.remove.button_confirm")}</button>
+        <button class="danger" ?disabled=${this.busy || this.hold.on} @click=${() => void this.removeFiles(through)}>${t("audit.remove.button_confirm")}</button>
         <button class="plain" @click=${() => (this.confirm = 0)}>${t("common.cancel")}</button>
       </div>`;
   }
@@ -350,7 +379,9 @@ export class AirlockAudit extends LitElement {
       <details class="segments">
         <summary>${tn("audit.segments", segments.filter((s) => s.file).length)}</summary>
         <p class="note">${t("audit.segments.note")}</p>
-        ${segments.map(
+        ${repeat(
+          segments,
+          (s) => s.first,
           (s) =>
             html`<div class="segment">
               <span>${segmentRecords(s)}</span>
@@ -398,12 +429,12 @@ export class AirlockAudit extends LitElement {
     if (state === "alone" || seq === undefined) {
       return nothing;
     }
-    const args = shorten(r.pair?.arguments);
+    const args = shorten(r.pair?.arguments_shown);
     return html`<dt>${t("audit.label.announced")}</dt>
       <dd>${t("audit.pair.record", { seq })}</dd>
       ${args
         ? html`<dt>${t("audit.label.announced_arguments")}</dt>
-            <dd><code>${args}</code></dd>`
+            <dd><code>${jsonText(args)}</code></dd>`
         : nothing}`;
   }
 
@@ -414,7 +445,7 @@ export class AirlockAudit extends LitElement {
       <span
         >${recordLabel(r)}${this.renderMark(r)}${r.client ? html`<br /><small>${this.clientLabel(r.client)}</small>` : nothing}</span
       >
-      <span>${r.tool ?? ""}</span>
+      <span><bdi>${r.tool ?? ""}</bdi></span>
       <span class=${r.decision === "deny" ? "deny" : ""}
         >${r.decision ? decisionLabel(r.decision) : ""}${r.omitted ? ` · ${t("audit.omitted", { count: r.omitted })}${omittedBy(r)}` : ""}</span
       >
@@ -422,7 +453,7 @@ export class AirlockAudit extends LitElement {
   }
 
   private renderDetail(r: AuditRecord) {
-    const args = shorten(r.arguments);
+    const args = shorten(r.arguments_shown);
     const rules = r.rules ?? [];
     return html`<dl>
       ${this.renderPair(r)}
@@ -432,13 +463,13 @@ export class AirlockAudit extends LitElement {
               ${t("audit.pair.record_event", { seq: r.carried.seq, event: eventLabel(r.carried.event) })}, ${formatTime(r.carried.time)}
               ${r.carried.decision ? html`<br />${decisionLabel(r.carried.decision)}` : nothing}
               ${r.carried.approver ? html`<br />${t("approvals.label.decided_by")}: ${r.carried.approver}` : nothing}
-              ${r.carried.result ? html`<br />${r.carried.result}` : nothing}
-              <br /><code>${shorten(r.carried.arguments)}</code>
+              ${r.carried.result ? html`<br /><bdi>${r.carried.result}</bdi>` : nothing}
+              <br /><code>${jsonText(shorten(r.carried.arguments_shown))}</code>
             </dd>`
         : nothing}
       ${args
         ? html`<dt>${t("audit.label.arguments")}</dt>
-            <dd><code>${args}</code></dd>`
+            <dd><code>${jsonText(args)}</code></dd>`
         : nothing}
       ${rules.length > 0
         ? html`<dt>${t("common.label.rules")}</dt>
@@ -454,7 +485,7 @@ export class AirlockAudit extends LitElement {
         : nothing}
       ${r.result
         ? html`<dt>${t("audit.column.result")}</dt>
-            <dd>${r.result}</dd>`
+            <dd><bdi>${r.result}</bdi></dd>`
         : nothing}
       ${r.files?.length
         ? html`<dt>${t("audit.label.files")}</dt>
@@ -504,7 +535,7 @@ function segmentState(s: AuditSegment): string {
 // fileLine says what one access did to the configuration folder; a listing
 // of the folder itself has the empty path.
 function fileLine(f: AuditFile): string {
-  const path = f.path === "" || f.path === "." ? t("audit.file.root") : f.path;
+  const path = f.path === "" || f.path === "." ? t("audit.file.root") : isolated(f.path);
   if (f.op === "list") {
     return t("audit.file.list", { path, shown: f.shown ?? 0, hidden: f.hidden ?? 0 });
   }

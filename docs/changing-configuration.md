@@ -79,8 +79,9 @@ repeated:
   setting of a device that holds one, no text in password mode, and no entity
   Home Assistant does not know;
 - every entity it names is decided for `control` by your rules, as if the
-  application switched it now. One that is denied, that no rule allows,
-  that passes control on to others (a group) or that belongs to
+  application switched it now, and a group with each of its members
+  (`docs/rules.md`, *Groups*). One that is denied, that no rule allows,
+  that passes control on to others or that belongs to
   ha-airlock's own App refuses the whole scene;
 - a media player is set only to what a tool may set: a `source` the
   player's `source_list` holds now, as `media_player_select_source`
@@ -507,9 +508,16 @@ restores what it changed), the second sends it.
 
 - a created helper is deleted;
 - a changed helper gets its earlier configuration;
-- a deleted helper is created again. Home Assistant gives it an entity
-  anew; a name, an area or labels you had given the entity in Home
-  Assistant are not restored.
+- a deleted helper is created again under the id it had, so that Home
+  Assistant gives its entity back: the entity id, the labels, the area,
+  the name and the rest, which your rules select by. The page shows them
+  with the deletion, and names after the undo what did not come back. A
+  helper that would get another entity id, or that cannot be given its
+  configuration, is deleted again and the undo fails. From 29 days after
+  the deletion on, the undo is not offered: Home Assistant keeps a deleted
+  entity for 30. For a helper deleted by a version that did not record
+  what belonged to it, the page says so; the undo creates it under its
+  name and keeps it only if it gets the entity id it had.
 
 Undo works only if the helper is still as "After" shows it. "After" in
 this list is what Home Assistant held once the change was made, read

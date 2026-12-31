@@ -28,7 +28,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/audit"
@@ -49,6 +48,8 @@ type Principal struct {
 	Client string
 	// Profile is the profile the owner gave that client.
 	Profile string
+	// Grant identifies the approval of the client the call came with.
+	Grant string
 }
 
 // Appender is the audit log as the gate uses it.
@@ -162,6 +163,9 @@ type Config struct {
 	// allowance is spent, on record with the reason (ADR 0052). Without it
 	// the gate refuses every call.
 	End func(ctx context.Context, client, reason string) error
+	// Granted says whether the approval of a client a call came with
+	// (Principal.Grant) still stands. Without it nothing is written.
+	Granted func(grant string) bool
 }
 
 // Lineage is the record of each entity id's first observation and last
@@ -213,6 +217,7 @@ type Gate struct {
 	files   Folder
 	lineage Lineage
 	end     func(ctx context.Context, client, reason string) error
+	granted func(grant string) bool
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
@@ -285,7 +290,7 @@ func New(cfg Config) *Gate {
 	}
 	return &Gate{
 		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: core, tools: byName, timeout: cfg.Timeout,
-		halted: halted, approve: cfg.Approvals, session: cfg.Sessions, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, end: cfg.End, buckets: map[string]*bucket{},
+		halted: halted, approve: cfg.Approvals, session: cfg.Sessions, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, end: cfg.End, granted: cfg.Granted, buckets: map[string]*bucket{},
 		admin: make(chan struct{}, 1),
 	}
 }
@@ -361,20 +366,48 @@ func (g *Gate) admit(ctx context.Context, principal *Principal, entry *audit.Ent
 	return nil
 }
 
+// What a client is told of a list it does not get.
+var (
+	errListLimit = errors.New("too many calls and lists; wait a minute before the next one. A client that keeps asking is disconnected")
+	errListEnded = errors.New("too many calls and lists after the limit: ha-airlock ended this client's access, and an administrator has to approve it again")
+)
+
+// CountList takes one call of the caller's allowance for a list of what the
+// server offers, and says why where the caller does not get it. A client that
+// goes on past its allowance is ended, as by its calls, with the same record.
+func (g *Gate) CountList(ctx context.Context, principal *Principal) error {
+	if principal == nil || principal.Client == "" {
+		return errors.New("the caller is not authenticated")
+	}
+	switch g.take(principal) {
+	case left:
+		return nil
+	case spent:
+		return errListLimit
+	case overrun:
+	}
+	if g.end == nil {
+		return errListLimit
+	}
+	if err := g.end(context.WithoutCancel(ctx), principal.Client, overrunReason); err != nil {
+		return fmt.Errorf("%w; this was not recorded or not stored", errListEnded)
+	}
+	return errListEnded
+}
+
 // Call runs one tool call through the chain. It returns an error only when
 // the call could not be recorded; in that case nothing of the result is
 // returned. Every other ending — refused, failed or done — is an Outcome
 // and has an audit record.
 func (g *Gate) Call(ctx context.Context, principal *Principal, toolName string, args json.RawMessage) (Outcome, error) {
 	start := g.now()
-	entry := audit.Entry{Event: "tool_call", Tool: toolName}
+	entry := audit.Entry{Event: "tool_call", Tool: g.recordedTool(toolName)}
 	entry.Arguments = redactedArguments(args)
 
 	outcome := g.decideAndRun(ctx, principal, toolName, args, &entry)
 
 	entry.DurationMS = g.now().Sub(start).Milliseconds()
-	entry.Result = bounded(entry.Result)
-	entry.Arguments = shortened(entry.Arguments)
+	fit(&entry)
 	// The record is written even when the caller has gone away: what was
 	// done must be on record regardless of who is still listening. For a
 	// write it is the outcome of the intent announced before it.
@@ -410,57 +443,12 @@ func (g *Gate) announce(ctx context.Context, entry *audit.Entry) error {
 	return nil
 }
 
-// maxResult bounds the result an outcome records. A result can carry Home
-// Assistant's error text, and one message of Home Assistant may be far
-// larger than a line of the log: an outcome that could not be appended
-// would leave its intent open.
-const maxResult = 64 << 10
-
-// maxArguments bounds the arguments on a call's own record. A write's
-// stand whole on its intent, and an administrator approved them; what is
-// left are reads, which need less, and refusals, with which a client could
-// otherwise fill the disk within its allowance (ADR 0052).
-const maxArguments = 16 << 10
-
-// omitted stands for arguments past maxArguments: their size and their
-// SHA-256, after what is secret in them was taken out.
-type omitted struct {
-	Bytes  int    `json:"omitted_bytes"`
-	SHA256 string `json:"sha256"`
-}
-
-// shortened replaces arguments past maxArguments by omitted.
-func shortened(args json.RawMessage) json.RawMessage {
-	if len(args) <= maxArguments {
-		return args
-	}
-	sum := sha256.Sum256(args)
-	short, err := json.Marshal(omitted{Bytes: len(args), SHA256: hex.EncodeToString(sum[:])})
-	if err != nil {
-		return nil
-	}
-	return short
-}
-
-// bounded cuts a result to maxResult bytes, at a character, and says so.
-func bounded(result string) string {
-	if len(result) <= maxResult {
-		return result
-	}
-	const marker = " … (cut)"
-	cut := maxResult - len(marker)
-	for cut > 0 && !utf8.RuneStart(result[cut]) {
-		cut--
-	}
-	return result[:cut] + marker
-}
-
 func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName string, args json.RawMessage, entry *audit.Entry) Outcome {
 	if principal == nil || principal.Client == "" {
 		entry.Decision, entry.Result = "unauthenticated", "refused"
 		return Outcome{Message: "the caller is not authenticated"}
 	}
-	entry.Client = principal.Client
+	entry.Client = identified(principal.Client, maxClient)
 
 	if refused := g.admit(ctx, principal, entry); refused != nil {
 		return *refused
@@ -495,8 +483,9 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		}
 	}
 	tool := &c.tool
+	still := &standing{g: g, grant: principal.Grant, rulesHash: hash, session: entry.Session}
 	if tool.Tier == catalog.R2 {
-		outcome := g.write(ctx, runCtx, caller, tool, &c.plan, entry)
+		outcome := g.write(ctx, runCtx, caller, tool, &c.plan, still, entry)
 		if outcome.Output != nil {
 			entry.Result += fmt.Sprintf(", before %s, after %s", c.before, c.after)
 		}
@@ -519,24 +508,15 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 			return Outcome{Message: "the call could not be recorded before it ran, so it did not run"}
 		}
 	}
-	// A tool of R0 is not announced, so it gets a connection that only
-	// reads (and sends Core's check of the configuration, restReadsOnly):
-	// a write it declared would otherwise reach Home Assistant without an
-	// intent on record.
-	stage := writes
-	if tool.Tier == catalog.R0 {
-		stage = reads
-	}
-	conn := confine(g.core, tool, forward, stage, g.app, c.verdict.named...)
-	conn.cuts = c.verdict.cuts
-	conn.holds = g.sessionHolds(runCtx, entry.Session)
+	conn := g.connection(tool, &c.verdict)
+	conn.holds = func() bool { return still.holds(runCtx) }
 	result, err := tool.Handler(runCtx, conn, args)
 	conn.end()
 	if v := conn.violation(); v != nil {
 		return undeclared(entry, conn, v)
 	}
 	if conn.approvalOver() {
-		return sessionOver(entry)
+		return still.outcome(entry)
 	}
 	if err != nil {
 		return handlerError(entry, conn, err)
@@ -557,6 +537,20 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		entry.Result += "; " + note
 	}
 	return outcome
+}
+
+// connection is what a tool that is no change reaches Home Assistant
+// through. A tool of R0 is not announced, so it gets one that only reads
+// (and sends Core's check of the configuration, restReadsOnly): a write it
+// declared would otherwise reach Home Assistant without an intent on record.
+func (g *Gate) connection(tool *catalog.Tool, verdict *Verdict) *confined {
+	stage := writes
+	if tool.Tier == catalog.R0 {
+		stage = reads
+	}
+	conn := confine(g.core, tool, forward, stage, g.app, verdict.named...)
+	conn.cuts = verdict.cuts
+	return conn
 }
 
 // handlerError records the error a tool's handler returned. Sent and not
@@ -594,8 +588,24 @@ type cleared struct {
 	asked, messages bool
 }
 
+// called is the tool a call names, once its arguments are known to have one
+// reading. That is asked before anything reads them: what the key of an
+// approval binds, the owner is shown, the rules judge and the tool runs is
+// then the same for every reader.
+func (g *Gate) called(toolName string, args json.RawMessage, entry *audit.Entry) (catalog.Tool, *Outcome) {
+	tool, ok := g.tools[toolName]
+	if !ok {
+		entry.Decision, entry.Result = "unknown_tool", "refused"
+		return catalog.Tool{}, &Outcome{Message: "there is no such tool"}
+	}
+	if err := tool.CheckArguments(args); err != nil {
+		return tool, invalidArguments(err, entry)
+	}
+	return tool, nil
+}
+
 // preflight is everything the gate checks of a call before the approval,
-// in this order: the tool, a change's declaration, the rules over the
+// in this order: the tool, the form of its arguments, a change's declaration, the rules over the
 // subjects as Home Assistant's registries place them now, then the action
 // a tool declares, or a change's plan and its checks, and the key that
 // binds an approval. It notes in entry where the call stops and returns
@@ -606,10 +616,9 @@ type cleared struct {
 func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, toolName string, args json.RawMessage,
 	entry *audit.Entry,
 ) (cleared, *Outcome) {
-	tool, ok := g.tools[toolName]
-	if !ok {
-		entry.Decision, entry.Result = "unknown_tool", "refused"
-		return cleared{}, &Outcome{Message: "there is no such tool"}
+	tool, stopped := g.called(toolName, args, entry)
+	if stopped != nil {
+		return cleared{tool: tool}, stopped
 	}
 	if tool.Tier == catalog.R2 && !changeDeclared(&tool) {
 		entry.Decision, entry.Result = "undeclared_change", "refused"
@@ -637,6 +646,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 	// decided afresh before the approval is used: a rule tightened or an
 	// entity moved while it waited stops it.
 	c := cleared{tool: tool, verdict: g.decide(ctx, core, set, caller, &tool, args)}
+	acted := c.verdict.members
 	if c.verdict.refused(entry) {
 		return c, &Outcome{Message: c.verdict.Message}
 	}
@@ -656,6 +666,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 			entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "refused: "+message
 			return c, &Outcome{Message: "what this call needs to be stated could not be read in Home Assistant, so it was not decided"}
 		}
+		facts.Members = idsOf(acted)
 		// What was read is Home Assistant's text, an App's versions among
 		// it: the record keeps it redacted, before any check refuses on it,
 		// so that a refusal's record holds its reason; the key binds it as
@@ -686,12 +697,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 			return c, &Outcome{Message: "the tool does not declare what it does"}
 		}
 		c.request.Sentence = action.Sentence
-		if tool.Subjects.Of == rules.TargetApp {
-			c.request.Entities = appNames(ctx, core, action.Entities)
-		} else {
-			c.request.Entities = names(ctx, core, action.Entities)
-		}
-		c.request.Entities = append(c.request.Entities, members...)
+		c.request.Entities = append(shownEntities(ctx, core, &tool, action.Entities, memberEntities(set, caller, acted)), members...)
 	case tool.Tier != catalog.R0 && tool.Tier != catalog.R4:
 		entry.Decision, entry.Result = "undeclared_action", "refused"
 		return c, &Outcome{Message: "the tool does not declare what it does"}
@@ -773,6 +779,9 @@ type Verdict struct {
 	// named are the subjects the arguments name, for a tool whose
 	// arguments name them.
 	named []string
+	// members are the entities a group among them acts on, which were
+	// decided with it (ADR 0058); only for a call of the class control.
+	members []rules.Target
 	// secret says a named subject is a text in password mode: what the
 	// call would set is the secret, kept out of the audit log whatever
 	// the verdict (ADR 0033).
@@ -861,7 +870,7 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 		// entity registry does not hold; told only where the rules do not
 		// deny, as Decide tells what it holds back.
 		unrecorded, secret := "", false
-		var guarded, shown, restricted bool
+		var within reach
 		v := Decide(set, caller, tool.Class, s.Of, reg, ids, func(id string) (rules.Target, *rules.Target, error) {
 			now, moved, err := placeNamed(ctx, reg, s.Of, id, place)
 			if s.Recorded && err == nil && unrecorded == "" && now.Kind == rules.TargetEntity && !now.InRegistry {
@@ -869,13 +878,14 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 			}
 			secret = secret || now.Password
 			if now.Kind == rules.TargetEntity {
-				guarded = guarded || rules.Guarded(now)
-				shown = shown || rules.Asks(set, rules.Control, now)
-				restricted = restricted || rules.Decide(set, caller, rules.Control, []rules.Target{now}).Effect != rules.Allow
+				within.add(set, caller, now)
+			}
+			if now.Kind == rules.TargetEntity && !reads && err == nil {
+				err = within.addMembers(ctx, reg, set, caller, now)
 			}
 			return now, moved, err
 		})
-		v.secret, v.guarded, v.shownToOwner, v.restricted = secret, guarded, shown, restricted
+		v.secret, v.guarded, v.shownToOwner, v.restricted = secret, within.guarded, within.shown, within.restricted
 		if v.Effect != rules.Deny && unrecorded != "" {
 			v = stop("unregistered", unrecorded+" has no entry in Home Assistant's entity registry, and the recorder keeps what a removed entity was",
 				"ha-airlock does not read the history of an entity that Home Assistant's entity registry does not hold")
@@ -1172,11 +1182,15 @@ func itemDecision(set []rules.Rule, caller rules.Caller, class rules.Class, t ru
 }
 
 // Registry is what deciding a named subject reads besides the rules:
-// whether an entity passes control on to others, and whether it lies on
-// ha-airlock's own App. resolve.Registries is one, for a call;
+// whether an entity passes control on to others, which entities a group
+// acts on, and whether an entity lies on ha-airlock's own App.
+// resolve.Registries is one, for a call;
 // resolve.Snapshot is one, for a page that shows what a call would meet.
 type Registry interface {
 	Forwards(t rules.Target) bool
+	// Members are the entities controlling t acts on beside t, at any
+	// depth, and why they could not all be read; empty where they were.
+	Members(t rules.Target) (members []rules.Target, unread string)
 	OwnApp(t rules.Target) (bool, error)
 }
 
@@ -1196,7 +1210,10 @@ type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
 // Decide decides a call of the class on the subjects of the kind its
 // arguments name, in their order: each is placed, the rules decide over
 // every place, and where they would let the call go on it is stopped where
-// no rule may open a subject. A page that shows the owner what a call
+// no rule may open a subject. The control of a group is the control of
+// every member of it, at any depth (ADR 0058): the rules decide the group
+// and each member, the strictest effect wins, and what stops a member
+// stops the group. A page that shows the owner what a call
 // would meet asks it too, so that it shows what the gate does. The gate
 // stops some calls before it: a call other than a read while the App's
 // slug is unknown, a call that names no subject, and a change of
@@ -1225,6 +1242,7 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 		}
 	}
 	unregistered := ""
+	var acted []rules.Target
 	for _, id := range ids {
 		// No rule opens ha-airlock's own App, named by its slug or as
 		// "self", to any call; nor any App while the slug is unknown
@@ -1257,17 +1275,23 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 		if v, closed := subjectFloor(caller, class, id, before); closed {
 			hold(v)
 		}
+		var members []rules.Target
+		unread := ""
+		if class == rules.Control {
+			members, unread = reg.Members(before)
+			acted = append(acted, members...)
+		}
 		// A read of a text in password mode reads its state, the secret,
 		// for every profile (ADR 0033); held behind the rules' deny, so
 		// that a client the rules refuse learns nothing of its mode.
 		if reads && secretState(before) {
 			hold(secretStop(id))
 		}
-		// An entity that passes control on to others, such as a group,
-		// would act on entities no rule was asked about.
+		// An entity that passes control on to others would act on entities
+		// no rule was asked about.
 		if class == rules.Control && reg.Forwards(before) {
 			hold(stop("forwards", id+" acts on other entities when it is controlled",
-				"ha-airlock does not control groups or other entities that act on further entities"))
+				forwardsTold))
 		}
 		if class == rules.Control && unregistered == "" && before.Kind == rules.TargetEntity && !before.InRegistry {
 			unregistered = id
@@ -1285,22 +1309,18 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 					"ha-airlock does not control or change its own App"))
 			}
 		}
-		// An App's switch of the hassio integration starts or stops the
-		// App when it is controlled (components/hassio/switch.py:67-82
-		// @7cabde12812): that is an action of tier R3, never control, and
-		// no entity of the integration is controlled (ADR 0019, decision
-		// 11). The own App's stop above is the more exact reason, and told
-		// first.
-		if class == rules.Control && before.Kind == rules.TargetEntity && before.Integration == "hassio" {
-			hold(stop("hassio_entity", id+" belongs to the hassio integration, which starts and stops Apps",
-				"ha-airlock starts and stops an App only as a system action, never by controlling one of its entities"))
+		if v, stopped := controlStop(caller, reg, id, before, members, unread); class == rules.Control && stopped {
+			hold(v)
 		}
 	}
-	v := judged(rules.Decide(set, caller, class, targets), ids)
+	v := judged(rules.Decide(set, caller, class, slices.Concat(targets, acted)), ids)
+	v.members = acted
 	if v.Effect == rules.Deny {
+		nameRefusedMember(set, caller, targets, &v)
 		return v
 	}
 	if held != nil {
+		held.members = acted
 		return *held
 	}
 	// An entity that the entity registry does not hold is known only by
@@ -1360,6 +1380,14 @@ func judged(d rules.Decision, named []string) Verdict {
 func refusedArguments(err error) Verdict {
 	message, _ := redact.String(err.Error())
 	return stop("invalid_arguments", message, message)
+}
+
+// invalidArguments is refusedArguments for a call stopped before its
+// verdict.
+func invalidArguments(err error, entry *audit.Entry) *Outcome {
+	v := refusedArguments(err)
+	v.refused(entry)
+	return &Outcome{Message: v.Message}
 }
 
 func unreadable(err error) Verdict {
@@ -1727,7 +1755,7 @@ func noteOf(kind catalog.Kind, deletion bool) phrase.Note {
 }
 
 // write makes an approved change: the journal first, then Home Assistant.
-func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *catalog.Tool, plan *catalog.Change, entry *audit.Entry) Outcome {
+func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *catalog.Tool, plan *catalog.Change, still *standing, entry *audit.Entry) Outcome {
 	// Announced in the audit log first, then on record in the journal: a
 	// change that cannot be undone from the journal is not made. The
 	// journal's record is written even if the caller has gone away once
@@ -1747,7 +1775,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	}
 	conn := confine(g.core, tool, forward, writes, g.app)
 	defer conn.end()
-	conn.holds = g.sessionHolds(runCtx, entry.Session)
+	conn.holds = func() bool { return still.holds(runCtx) }
 	object, result, err := plan.Apply(runCtx, conn)
 	if v := conn.violation(); v != nil {
 		// What the tool did within its declaration may be done, whether
@@ -1770,8 +1798,8 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		return outcome
 	}
 	if conn.approvalOver() {
-		_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, "", errApprovalOver.Error(), nil)
-		return sessionOver(entry)
+		_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, "", still.over.reason+"; nothing was written", nil)
+		return still.outcome(entry)
 	}
 	if unconfirmed := (*catalog.Unconfirmed)(nil); errors.As(err, &unconfirmed) {
 		return g.unconfirmed(ctx, conn, plan, recorded.ID, unconfirmed, entry)
@@ -2295,13 +2323,6 @@ func (g *Gate) approval(ctx context.Context, request *approval.Request, key stri
 			"arguments. The request waits for " + approval.WaitFor.String() + " from the first call; an approval must be used within " +
 			approval.UseWithin.String() + "."}, false
 	}
-}
-
-// sessionOver is the outcome of a call whose work session ended before its
-// first writing request was sent.
-func sessionOver(entry *audit.Entry) Outcome {
-	entry.Result = "refused: the work session ended before the write was sent"
-	return Outcome{Message: "the work session this call would have run in has ended, so it did not run; called again, it waits for the owner"}
 }
 
 // alwaysApproved says whether every call of a tool of the tier waits for

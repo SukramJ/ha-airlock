@@ -8,6 +8,17 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-31 | tokens | Every refresh token a grant replaced ends it, known by a tag instead of a list; tokens replaced before the update, except the last, are not known | by default (recommendation) | ADR 0004 |
+| 2026-12-31 | listeners | A request has 30 s to arrive; no limit on writing an answer, because it would count the hold; the sidebar's listener closes a foreign peer's connection without a 403 | by default (recommendation) | ADR 0015 |
+| 2026-12-31 | requests | A JSON-RPC batch is refused in every protocol version, a request holds at most 1 MiB, a list uses the allowance and leaves no record | by default (recommendation) | ADR 0052 |
+| 2026-12-31 | gate | Kill switch, access and rule set are looked at again before the first write of every call; a write that has begun is finished | by default (recommendation) | ADR 0057 |
+| 2026-12-31 | gate | A call whose arguments can be read in two ways is refused before the rules | by default (recommendation) | ADR 0005 |
+| 2026-12-31 | gate | The record of a refused call is cut to bounds measured as encoded | by default (recommendation) | ADR 0052, decision 4 |
+| 2026-12-31 | groups | Scenes, scripts, automations and dashboards that name a group are decided by its members too, instead of staying refused | by default (recommendation) | ADR 0058 |
+| 2026-12-31 | groups | A gradient light and its segments are decided as one lamp; a group of recipients of messages stays refused; at most 4 levels and 200 members | by default (recommendation) | ADR 0058 |
+| 2026-12-31 | groups | Every member of a group is decided as well as the group, the strictest effect wins; also for groups made in Home Assistant; the other forwarding integrations stay refused | owner chose | ADR 0058 |
+| 2026-12-31 | audit log | The running process takes back the incomplete line of its own failed write; a start stays as strict as before | owner chose | ADR 0046, decision 4 |
+| 2026-12-31 | sidebar page | A second proof beside the Supervisor's address only if other Apps cannot read it; they can read the Ingress path, so none was built | owner chose | ADR 0002, *What the page knows the Supervisor by* |
 | 2026-12-29 | work session, step 5 | The review lists what has no undo from the audit log, by the session's id, after the changes | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 5 | The tick for control covers no run of a scene, a script or an automation and no switching of an automation: they act on other entities than the one named | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 5 | Apps are chosen from the device registry, by slug, without ha-airlock's own; none is ticked beforehand | by default (recommendation) | ADR 0057, *Build* |

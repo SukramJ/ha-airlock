@@ -157,15 +157,6 @@ func renames(plan *catalog.Change) bool {
 	return other(before.Name, after.Name) || other(before.Alias, after.Alias)
 }
 
-// sessionHolds is what a write that runs in the session asks before it is
-// sent, or nil for one that runs with an approval of its own.
-func (g *Gate) sessionHolds(ctx context.Context, session string) func() bool {
-	if session == "" {
-		return nil
-	}
-	return func() bool { return g.session != nil && g.session.Holds(ctx, session) }
-}
-
 // leftInSession tells the session a change ran in, if any, how the object
 // was left. What could not be read back is not told: the object is then not
 // known as the session's own, and its deletion waits.

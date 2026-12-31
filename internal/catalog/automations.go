@@ -234,7 +234,7 @@ func automationGiven(given map[string]json.RawMessage, skip string) (map[string]
 		}
 		stored, ok := automationFields[key]
 		if !ok {
-			return nil, fmt.Errorf("invalid arguments: unknown field %q", key)
+			return nil, unknownField(key)
 		}
 		switch key {
 		case "name":

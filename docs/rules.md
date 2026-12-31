@@ -34,7 +34,12 @@ change nothing.
 Choosing a rule opens it in a form beside the table: its name, whether
 it is switched on, whom it is for (every local application, a profile or
 one application), what it applies to and what it leaves out, its classes and
-its effect. Areas, floors, labels, devices, entities, domains,
+its effect. In what it applies to, every kind of condition given must apply,
+and one value of a kind is enough: the areas *bedroom* and *hall* with the
+domain `cover` select the covers of the two rooms, not the rooms and every
+cover. What it leaves out is read the same way. Where a rule gives several
+kinds, the form says that it covers only what meets them all; to cover what
+meets any one of them, make a rule for each. Areas, floors, labels, devices, entities, domains,
 integrations, device classes, categories and external statistics are
 picked by what Home Assistant calls them, each but a statistic with the
 number of entities it would match, and an integration also with the
@@ -199,8 +204,8 @@ under [What no rule opens](#what-no-rule-opens).
   mode waits for your approval, and one ha-airlock cannot read
   whole (a scene of another integration; one whose configuration in the
   scene editor names other entities than its state does; one that sets a script, an
-  automation, another scene, a group or an entity without a registry
-  entry) waits too, and the approval says so. A client of the remote
+  automation, another scene, a group whose members cannot all be read or an entity
+  without a registry entry) waits too, and the approval says so. A client of the remote
   profile is refused both. An approval holds while the scene sets the
   same entities.
   A scene that sets an entity whose state or attributes Home Assistant
@@ -322,6 +327,30 @@ under [What no rule opens](#what-no-rule-opens).
   by a rule for `all` only. Creating a helper is selected by `all` and by
   the domain it creates.
 
+## Groups
+
+A call on a group switches its members, so your rules decide the group and
+every member of it, and the strictest answer wins (ADR 0058): one member that
+is denied, or that no rule allows, refuses the group, and one you want to be
+asked about makes it wait. A rule for the group alone is not enough. This holds
+for a room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
+`group`, a group made in Home Assistant, and a group within a group.
+
+- The page shows you each member before you approve, and your approval is for
+  those: if the group holds another by the time the call runs, it waits again.
+- A group that holds a lock, an alarm panel, a garage, door or gate cover or a
+  gas valve is held as strictly as that member.
+- A Hue gradient light and its segments are one lamp: Home Assistant switches
+  all of it with any of them.
+- A group is refused where Home Assistant does not state all its members, or
+  states one ha-airlock does not control: a group made in Home Assistant or a
+  Hue room while it is unavailable, a room of a Hue bridge of the first
+  generation, and a group of more than 4 levels or 200 members.
+- A light group whose state names its members in `entity_id` is switched on
+  and off, and takes no brightness, colour or effect (ADR 0034).
+- Some integrations group devices without telling Home Assistant. ha-airlock
+  cannot know such a group and decides it as one entity.
+
 ## What no rule opens
 
 - ha-airlock's own App. No call controls or changes an entity that lies
@@ -335,15 +364,16 @@ under [What no rule opens](#what-no-rule-opens).
   starts and stops the App. No call controls one, whatever a rule says,
   and configuration that acts cannot name one for control. Where the
   rules refuse anyway, the refusal is theirs.
-- Groups and other entities that act on further entities when they are
+- A group whose members cannot all be read (*Groups*, below).
+- Entities that act on further entities when they are
   switched: the integrations `flux` (it sets the lights named to it),
-  `generic_hygrostat` and `generic_thermostat` (ADR 0011), `group`,
+  `generic_hygrostat` and `generic_thermostat` (ADR 0011),
   `switch` (a light that wraps a switch, YAML `platform: switch`),
   `switch_as_x`, `template`, `universal` (a universal media player,
   ADR 0025) and `wake_on_lan` (its turn-off runs the owner's script,
   which may act on anything, as a template entity's does; unlike a
   television's turn-on automation, ADR 0025, it is part of the entity
-  itself), a media player
+  itself), a group of recipients of messages (ADR 0055), a media player
   grouped with another, and an entity without a registry entry whose
   state lists members. The entities
   they would act on are not decided, so none of them is controlled, whatever

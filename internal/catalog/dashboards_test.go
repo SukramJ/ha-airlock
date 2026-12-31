@@ -14,6 +14,7 @@ import (
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
+	"github.com/SukramJ/ha-airlock/internal/content"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
 )
 
@@ -551,6 +552,23 @@ func sameValue(a, b string) bool {
 
 func (*lovelaceHome) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
 	return catalog.Text{}, errors.New("no text read here")
+}
+
+// A config larger than anything the owner could be shown is refused before
+// it is composed, and Home Assistant is asked nothing for it.
+func TestDashboardToolsRefuseAConfigOverTheSizeBoundBeforeReadingIt(t *testing.T) {
+	t.Parallel()
+	large := `{"views":[{"type":"masonry","title":"` + strings.Repeat("x", content.MaxClientBytes) + `"}]}`
+	for tool, args := range map[string]string{
+		"dashboard_create": `{"url_path":"airlock-new","title":"X","config":` + large + `}`,
+		"dashboard_save":   `{"url_path":"airlock-energy","config":` + large + `}`,
+	} {
+		home := newLovelaceHome()
+		_, err := dashboardTool(t, tool).Plan(context.Background(), home, json.RawMessage(args))
+		if err == nil || !strings.Contains(err.Error(), "larger than") {
+			t.Errorf("%s: %.200v", tool, err)
+		}
+	}
 }
 
 // A config the check refuses at no place is named as config itself, and a

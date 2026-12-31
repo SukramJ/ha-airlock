@@ -180,6 +180,9 @@ var sceneKeys = []string{"id", "name", "icon", "entities", "metadata"}
 // What a rule decides — the lock minimum, an entity Home Assistant does not
 // know — is the gate's, which reads the registries.
 func Scene(after json.RawMessage) (Named, *Refusal) {
+	if r := tooDeep(after); r != nil {
+		return Named{}, r
+	}
 	top, err := object(after)
 	if err != nil {
 		return Named{}, &Refusal{Reason: "the scene is not a JSON object"}
@@ -276,51 +279,6 @@ func refuseTemplate(place, s string, _ bool) *Refusal {
 		return &Refusal{Place: place, Reason: "a template is not accepted"}
 	}
 	return nil
-}
-
-// eachString calls visit for every key (key true) and every string value
-// under raw, at any depth, in key order, with its place; the first refusal
-// ends the walk. at writes the place of a key below a place, so each kind
-// of configuration names its places in its own notation.
-func eachString(place string, raw json.RawMessage, at func(place, key string) string, visit func(place, s string, key bool) *Refusal) *Refusal {
-	switch kind(raw) {
-	case '"':
-		var s string
-		if json.Unmarshal(raw, &s) != nil {
-			return &Refusal{Place: place, Reason: "not a JSON string"}
-		}
-		return visit(place, s, false)
-	case '{':
-		fields, err := object(raw)
-		if err != nil {
-			return &Refusal{Place: place, Reason: "not a JSON object"}
-		}
-		for _, key := range sortedKeys(fields) {
-			below := at(place, key)
-			if r := visit(below, key, true); r != nil {
-				return r
-			}
-			if r := eachString(below, fields[key], at, visit); r != nil {
-				return r
-			}
-		}
-	case '[':
-		var items []json.RawMessage
-		if json.Unmarshal(raw, &items) != nil {
-			return &Refusal{Place: place, Reason: "not a JSON list"}
-		}
-		for i, item := range items {
-			if r := eachString(index(place, i), item, at, visit); r != nil {
-				return r
-			}
-		}
-	}
-	return nil
-}
-
-// index is the path to the item i of the list at place.
-func index(place string, i int) string {
-	return place + "[" + strconv.Itoa(i) + "]"
 }
 
 func isTemplate(s string) bool {

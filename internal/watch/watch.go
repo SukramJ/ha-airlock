@@ -501,7 +501,7 @@ func (w *Watcher) read(ctx context.Context) ([]string, *resolve.Snapshot, error)
 	if err != nil {
 		return nil, nil, err
 	}
-	snap, err := resolve.ReadSnapshot(ctx, w.cfg.Core, w.cfg.App, ids)
+	snap, err := resolve.ReadActing(ctx, w.cfg.Core, w.cfg.App, ids, nil)
 	if err != nil {
 		return nil, nil, err
 	}
@@ -665,6 +665,12 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 				nextNoted[id] = h
 				continue
 			}
+			// A group states no members while it is unavailable, as after
+			// every start of Core: the baseline keeps the members it had,
+			// or the group would be found opened each time it comes back.
+			if was != nil && was.Unread == "" && now.Unread != "" {
+				continue
+			}
 			next[id] = now
 			continue
 		}
@@ -772,7 +778,7 @@ func (w *Watcher) recheckNoted(ctx context.Context) error {
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrRules, err)
 	}
-	snap, err := resolve.ReadSnapshot(ctx, w.cfg.Core, w.cfg.App, ids)
+	snap, err := resolve.ReadActing(ctx, w.cfg.Core, w.cfg.App, ids, nil)
 	if err != nil {
 		return err
 	}

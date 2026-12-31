@@ -402,8 +402,7 @@ func (g *Gate) checkContent(kind catalog.Kind, state json.RawMessage) (content.N
 // could not be read. An entity named both ways is decided for both.
 func (g *Gate) decideNamed(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, named content.Named,
 ) (entities []approval.Entity, place string, refusal *Verdict, err error) {
-	ids := union(named.Control, named.Read)
-	snap, err := resolve.ReadSnapshot(ctx, core, g.app, ids)
+	snap, err := resolve.ReadActing(ctx, core, g.app, named.Control, named.Read)
 	if err != nil {
 		return nil, "", nil, err
 	}
@@ -417,8 +416,10 @@ func (g *Gate) decideNamed(ctx context.Context, core catalog.Core, set []rules.R
 // judgeNamed is the second part of deciding configuration that acts by its
 // content: every entity the check named, decided in a snapshot read for
 // them, in this order per entity and use: the lock minimum, an entity Home
-// Assistant does not know, the rules. It returns the entities with the
-// rules that decided each, or the first refusal with its place. A write
+// Assistant does not know, the rules. A group is decided by its members as
+// they are now (ADR 0058); one that holds an entity under the lock minimum
+// is under it. It returns the entities, a group's members among them, with
+// the rules that decided each, or the first refusal with its place. A write
 // and the page's listing of what was written both pass it.
 func judgeNamed(snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller, named content.Named,
 ) (entities []approval.Entity, place string, refusal *Verdict) {
@@ -439,8 +440,13 @@ func judgeNamed(snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller, n
 				message, _ := redact.String(err.Error())
 				return refuse(use.class, id, stop("unresolved", "the entity could not be read: "+message, ""))
 			}
+			guarded := rules.Guarded(t)
+			if use.class == rules.Control {
+				held, _ := snap.Members(t)
+				guarded = guarded || slices.ContainsFunc(held, rules.Guarded)
+			}
 			switch {
-			case rules.Guarded(t):
+			case guarded:
 				return refuse(use.class, id, stop("lock_minimum", "a lock, an alarm panel, a garage, door or gate cover, a gas valve, a setting or a button of a device that holds one, the switch one is made of, or a text in password mode is never named by configuration that acts", ""))
 			case !snap.Exists(id):
 				return refuse(use.class, id, stop("unknown_entity", "Home Assistant does not know the entity, so its device class cannot be read", ""))
@@ -451,7 +457,8 @@ func judgeNamed(snap *resolve.Snapshot, set []rules.Rule, caller rules.Caller, n
 			if v.Refusal != "" {
 				return refuse(use.class, id, v)
 			}
-			entities = append(entities, approval.Entity{ID: id, Rules: v.Deciding, Use: string(use.class), Asked: v.Effect == rules.Ask})
+			entities = withMembers(entities, []approval.Entity{{ID: id, Rules: v.Deciding, Use: string(use.class), Asked: v.Effect == rules.Ask}})
+			entities = withMembers(entities, memberEntities(set, caller, v.members))
 		}
 	}
 	return entities, "", nil

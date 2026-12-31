@@ -41,6 +41,10 @@ files beside it ([segments](#segments)).
   was asked for (`action_…`); the call's own record then holds their size
   and hash, `{"omitted_bytes": …, "sha256": "…"}`, and a call beyond the limit
   of calls per minute (`rate_limited`) none.
+- The name of a `tool` that does not exist is kept up to 128 bytes and a
+  `client` up to 512, then their size and SHA-256. The `result` of a call that
+  announced no write, a refusal or a read, is cut at 4 KiB, marked `(cut)`.
+  These bounds count the bytes in the file, where one character can take six.
 - `files` lists, in order, what a tool reading Home Assistant's
   configuration files listed and read ([`files.md`](./files.md)): each
   access has `op` (`list` or `read`) and `path`; a listing `shown` and
@@ -343,11 +347,20 @@ page says that a restart is needed, the server's log says
 so once, and the page shows the log as broken, naming the failure. At
 the restart the log is read again; a line that reached the
 file whole is part of the chain, and an announcement among them is
-closed as `outcome_unknown`. A line that reached the file only in part
-fails the check, and the server does not start on it: it does not cut
-lines off its own log, so that tearing a line cannot remove one. Restore
-the log from a copy or cut the incomplete last line by hand, then start
-the server.
+closed as `outcome_unknown`.
+
+A write that fails, as on a full disk, can leave part of its line. The
+running server takes that part back at once: it knows how long the file
+was before and which bytes it wrote, and it had confirmed the line to
+nobody. Free some space and restart, and the log goes on after the last
+confirmed record. The server's log shows when the part could not be taken
+back; then it stays.
+
+A start never does this. It cannot know who tore a line, so an incomplete
+last line fails its check, and the server does not start on it: a start
+that cut lines off its own log would let whoever can tear a line remove
+one. Restore the log from a copy or cut the incomplete last line by hand,
+then start the server.
 
 Moving the whole log aside, `audit.jsonl` and the folder `audit`, begins a new chain, and costs what only the old
 one knew (ADR 0053). The start records `data_restored` with `"log_begun":
@@ -370,14 +383,16 @@ records each value would find. Once the log is in several files, a page is
 read from the newest and from older ones as far as it needs, at most four;
 a page also ends where records are missing. Its counts say which records
 they speak of, and "Older" goes on in the files
-before, also where a filter found nothing in these. A list below the
+before, also where a filter found nothing in these: the page then names the
+records it searched. A list below the
 chain's state names each file with its records, its size and whether it was
 checked, is broken, was removed or is missing; there the oldest ones can be
 removed. A filter can be saved under a name; saved
 filters belong to the administrator who saved them, and the page's
 address carries the filter, so a link opens the same view. Times are shown in the browser's time zone, the UTC time
 the log holds when the pointer rests on one. Arguments longer than 400 characters are
-shortened on the page; the file holds them in full. An announced write
+shortened on the page; the file holds them in full. What cannot be seen, or
+turns the text around it, is shown as its escape. An announced write
 is two rows: the intent, named as an announcement ("Undo announced") and
 never with the words of a done write, says which record holds its
 outcome, or that none does yet; the outcome says which record announced
@@ -459,6 +474,7 @@ chain. And whoever can write the file can rewrite all of it
 with fresh hashes. To notice either, compare the `head` the check prints
 with a value noted earlier somewhere the writer of the file cannot reach.
 
-A crash while a line is being written leaves an incomplete last line. The
+A crash or a power cut while a line is being written leaves an incomplete
+last line: the process that could take it back is gone. The
 check reports it and the server does not start on that log; there is no
 repair command yet.

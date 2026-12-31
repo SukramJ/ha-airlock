@@ -59,6 +59,19 @@ func (e *environment) timeout() time.Duration {
 	return toolTimeout
 }
 
+// readTimeout is how long a request may take to arrive, headers and body. The
+// largest body the server takes, 1 MiB, then needs 35 KB a second. net/http
+// ends it with the body, so it cuts neither a held call nor a long answer.
+const readTimeout = 30 * time.Second
+
+// arrival is the environment's read timeout, readTimeout where none is set.
+func (e *environment) arrival() time.Duration {
+	if e.readTimeout > 0 {
+		return e.readTimeout
+	}
+	return readTimeout
+}
+
 // holdFor is how long a call that waits for the owner is held on the line.
 // A client gives a tool call a time of its own: Claude Code 2.1.358 left
 // after 60 s, measured on 2026-12-29, which is also the default of the
@@ -305,6 +318,8 @@ type app struct {
 	// a start does (ADR 0047, decision 6).
 	started bool
 	ingress http.Handler
+	// peers are the addresses the Supervisor connects to ingress from.
+	peers []netip.Addr
 	// public is nil when no usable public URL is configured.
 	public http.Handler
 	// sweep lets what has expired be noticed while nothing else happens.
@@ -601,7 +616,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		Audit: auditLog, Core: core, Tools: env.tools,
 		Timeout: env.timeout(), Halted: killSwitch.Engaged, Approvals: approvals, Sessions: st.sessions, Journal: journal,
 		Rules: ruleSet, App: slug, Now: env.now, Files: folder, Lineage: st.lineage,
-		Modes: st.modes, End: store.RevokeClient,
+		Modes: st.modes, End: store.RevokeClient, Granted: store.Stands,
 	})
 	watcher, err := watch.Open(watch.Config{
 		Path: filepath.Join(env.dataDir, "registry-baseline.json"), Core: core, Listen: core.Listen, App: slug,
@@ -616,19 +631,28 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if err != nil {
 		return nil, err
 	}
-	peers, err := env.supervisorPeers(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("learn the Supervisor's address: %w", err)
+	if err := a.serveSidebar(ctx, env, sidebar); err != nil {
+		return nil, err
 	}
-	// The sidebar page and its API believe the user headers; only the
-	// Supervisor may reach them.
-	a.ingress = onlyFrom(peers, logged(sidebar, logger), logger)
 
 	if a.public, err = a.publicHandler(ctx, env, store, g, env.tools, mcpserver.Holding{For: env.holdFor, Until: a.serving, Await: approvals.Await}); err != nil {
 		return nil, err
 	}
 	a.started = true
 	return a, nil
+}
+
+// serveSidebar gives the sidebar page and its API to the Supervisor alone:
+// they believe the user headers. serve refuses every other peer as it
+// connects; the handler looks again.
+func (a *app) serveSidebar(ctx context.Context, env environment, sidebar http.Handler) error {
+	peers, err := env.supervisorPeers(ctx)
+	if err != nil {
+		return fmt.Errorf("learn the Supervisor's address: %w", err)
+	}
+	a.peers = peers
+	a.ingress = onlyFrom(peers, logged(sidebar, a.logger), a.logger)
+	return nil
 }
 
 // publicHandler builds what the public listener serves: the authorization
@@ -695,6 +719,9 @@ func newSidebar(
 	return mux, nil
 }
 
+// ingressListener is the name of the listener the Supervisor connects to.
+const ingressListener = "ingress"
+
 // serve runs the listeners until ctx ends or a listener fails, then shuts
 // them down. Each listener has one goroutine, which ends when its server
 // is shut down; the watcher, the sweeper and the notice of the work session
@@ -724,7 +751,7 @@ func (a *app) serve(ctx context.Context, env environment) error {
 		addr    string
 		handler http.Handler
 	}
-	listeners := []listener{{"ingress", env.ingressAddr, a.ingress}}
+	listeners := []listener{{ingressListener, env.ingressAddr, a.ingress}}
 	if a.public != nil {
 		listeners = append(listeners, listener{"public", env.publicAddr, a.public})
 	}
@@ -738,6 +765,9 @@ func (a *app) serve(ctx context.Context, env environment) error {
 			}
 			return fmt.Errorf("listen for %s on %s: %w", l.name, l.addr, err)
 		}
+		if l.name == ingressListener {
+			ln = &peerListener{Listener: ln, allowed: a.peers, refused: logRefusedPeers(ctx, env.now, a.logger)}
+		}
 		opened = append(opened, ln)
 	}
 
@@ -750,7 +780,7 @@ func (a *app) serve(ctx context.Context, env environment) error {
 	for i, l := range listeners {
 		ln := opened[i]
 		srv := &http.Server{
-			Handler: flight.track(l.handler), ReadHeaderTimeout: 10 * time.Second, IdleTimeout: 2 * time.Minute,
+			Handler: flight.track(l.handler), ReadHeaderTimeout: 10 * time.Second, ReadTimeout: env.arrival(), IdleTimeout: 2 * time.Minute,
 			BaseContext: func(net.Listener) context.Context { return a.requests },
 		}
 		servers = append(servers, srv)
@@ -926,15 +956,9 @@ func (f *inFlight) running() int {
 // addresses. A refused peer is logged: its request never reaches the page.
 func onlyFrom(allowed []netip.Addr, next http.Handler, logger *slog.Logger) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		addrPort, err := netip.ParseAddrPort(r.RemoteAddr)
-		if err == nil {
-			peer := addrPort.Addr().Unmap()
-			for _, a := range allowed {
-				if a == peer {
-					next.ServeHTTP(w, r)
-					return
-				}
-			}
+		if _, ok := isPeer(r.RemoteAddr, allowed); ok {
+			next.ServeHTTP(w, r)
+			return
 		}
 		logger.WarnContext(r.Context(), "sidebar request from a peer that is not the Supervisor",
 			slog.String("peer", r.RemoteAddr), slog.String("method", r.Method), slog.String("path", r.URL.Path))

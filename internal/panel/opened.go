@@ -37,6 +37,10 @@ func (a *API) opened(w http.ResponseWriter, r *http.Request, _ string) {
 		a.unreadable(w, r, err)
 		return
 	}
+	for i := range listing.Items {
+		it := &listing.Items[i]
+		it.Name, it.AreaName = legible(it.Name), legible(it.AreaName)
+	}
 	writeJSON(w, listing)
 }
 

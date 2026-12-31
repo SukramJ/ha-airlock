@@ -80,6 +80,22 @@ revokes the whole grant. Each grant belongs to one client and one profile
 and is listed, and revocable, in the Ingress UI. Every issue, refusal and
 revocation is an audit record.
 
+*Amended 2026-12-31:* the token of a tool call is verified when the request's
+headers come and again directly before the call, because the body may arrive
+much later; client, profile and grant are taken from the second answer. A
+request whose access ended in between runs nothing and is recorded
+`unauthenticated`. Before the first request that writes the grant is asked for
+once more (ADR 0057).
+
+*Amended 2026-12-31:* "a reused one" is every refresh token the grant ever
+replaced, not only the last. Each token carries a tag made with a random key
+the grant keeps (`refresh_key` in `grants.json`), so an old one is known
+without storing it, and a token nobody was given ends nothing. A client that
+lost one answer and presents the token before it ends its grant as it always
+did. A file without the key is read, and the grant gets one with its next
+token; an earlier version ignores the field. Not known are tokens replaced
+before the grant had its key, except the last of them.
+
 **The profile belongs to the grant, not to the network.** Behind a proxy
 every client arrives from the same address, so "local" and "remote" stop
 being properties the server can observe. They become two named profiles

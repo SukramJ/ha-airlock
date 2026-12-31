@@ -384,7 +384,7 @@ func (g *Gate) readWritten(ctx context.Context, callerOf func(client string) (ru
 		read.items = append(read.items, item)
 	}
 	if len(read.open) > 0 || len(read.vanished) > 0 {
-		read.snap, read.err = resolve.ReadSnapshot(ctx, read.core, g.app, ids)
+		read.snap, read.err = resolve.ReadActing(ctx, read.core, g.app, ids, nil)
 	}
 	return read.answerSources(ctx)
 }

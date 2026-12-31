@@ -63,7 +63,7 @@ func (a *API) names(w http.ResponseWriter, r *http.Request, _ string) {
 		for _, id := range ids {
 			item := nameItem{ID: id}
 			if i := slices.IndexFunc(all, func(n resolve.Name) bool { return n.ID == id }); i >= 0 {
-				item = nameItem{ID: id, Name: all[i].Name, Count: all[i].Count, Series: all[i].Series, Known: true}
+				item = nameItem{ID: id, Name: legible(all[i].Name), Count: all[i].Count, Series: all[i].Series, Known: true}
 			}
 			out.Items = append(out.Items, item)
 		}
@@ -78,7 +78,7 @@ func (a *API) names(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		out.Total++
 		if len(out.Items) < limit {
-			out.Items = append(out.Items, nameItem{ID: n.ID, Name: n.Name, Count: n.Count, Series: n.Series, Known: true})
+			out.Items = append(out.Items, nameItem{ID: n.ID, Name: legible(n.Name), Count: n.Count, Series: n.Series, Known: true})
 		}
 	}
 	writeJSON(w, out)

@@ -8,9 +8,12 @@
 package mcpserver
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -23,28 +26,33 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/gate"
 )
 
-// profileKey is where a verified token carries the profile of its client.
-const profileKey = "ha-airlock/profile"
+// profileKey is where a verified token carries the profile of its client,
+// grantKey the approval it was issued under.
+const (
+	profileKey = "ha-airlock/profile"
+	grantKey   = "ha-airlock/grant"
+)
 
 // TokenInfo describes a verified access token to the server: which client
-// it belongs to and which profile that client was given.
-func TokenInfo(client, profile string, expiration time.Time) *auth.TokenInfo {
+// it belongs to, which profile that client was given and by which approval.
+func TokenInfo(client, profile, grant string, expiration time.Time) *auth.TokenInfo {
 	return &auth.TokenInfo{
 		UserID:     client,
 		Expiration: expiration,
 		// any is the SDK's type for transport-specific token data.
-		Extra: map[string]any{profileKey: profile},
+		Extra: map[string]any{profileKey: profile, grantKey: grant},
 	}
 }
 
-// principalOf turns what the transport verified into the gate's caller. A
-// request without a verified token has none.
-func principalOf(extra *mcp.RequestExtra) *gate.Principal {
-	if extra == nil || extra.TokenInfo == nil || extra.TokenInfo.UserID == "" {
+// principalOf turns what the verifier says of a token into the gate's
+// caller.
+func principalOf(info *auth.TokenInfo) *gate.Principal {
+	if info.UserID == "" {
 		return nil
 	}
-	profile, _ := extra.TokenInfo.Extra[profileKey].(string)
-	return &gate.Principal{Client: extra.TokenInfo.UserID, Profile: profile}
+	profile, _ := info.Extra[profileKey].(string)
+	grant, _ := info.Extra[grantKey].(string)
+	return &gate.Principal{Client: info.UserID, Profile: profile, Grant: grant}
 }
 
 // ErrStopped is the cause of a tool call's context when the server stops
@@ -72,7 +80,7 @@ func (h *Holding) holds() bool { return h.For > 0 && h.Until != nil && h.Await !
 // lineKey is where a request's context carries its line.
 type lineKey struct{}
 
-// line is what a held call needs of its HTTP request.
+// line is what a call needs of its HTTP request.
 type line struct {
 	// request ends when the client is gone. The context the SDK gives a
 	// tool does not (ADR 0015).
@@ -105,7 +113,7 @@ func New(stop context.Context, g *gate.Gate, tools []catalog.Tool, version strin
 			InputSchema: tool.InputSchema,
 			Annotations: &mcp.ToolAnnotations{ReadOnlyHint: tool.Tier == catalog.R0},
 		}, func(ctx context.Context, req *mcp.CallToolRequest) (*mcp.CallToolResult, error) {
-			return callGate(ctx, stop, g, &hold, req.Extra, req.Params.Name, req.Params.Arguments), nil
+			return callGate(ctx, stop, g, &hold, req.Params.Name, req.Params.Arguments), nil
 		})
 	}
 
@@ -116,7 +124,14 @@ func New(stop context.Context, g *gate.Gate, tools []catalog.Tool, version strin
 		return func(ctx context.Context, method string, req mcp.Request) (mcp.Result, error) {
 			if method == "tools/call" {
 				if params, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok && !declared[params.Name] {
-					return callGate(ctx, stop, g, &hold, req.GetExtra(), params.Name, params.Arguments), nil
+					return callGate(ctx, stop, g, &hold, params.Name, params.Arguments), nil
+				}
+			}
+			// A list is no call and leaves no record, but its answer is large:
+			// it uses the client's allowance as a call does.
+			if strings.HasSuffix(method, "/list") {
+				if err := g.CountList(ctx, callerOf(ctx)); err != nil {
+					return nil, fmt.Errorf("%s: %w", method, err)
 				}
 			}
 			return next(ctx, method, req)
@@ -125,14 +140,26 @@ func New(stop context.Context, g *gate.Gate, tools []catalog.Tool, version strin
 	return server, nil
 }
 
+// callerOf is who a call comes from now: what the request's token stands for
+// directly before the call, not when the request's headers came. Its body may
+// have arrived much later, and the access may have ended in between; the call
+// then has no caller, and neither has one that did not come through Handler.
+func callerOf(ctx context.Context) *gate.Principal {
+	on, ok := ctx.Value(lineKey{}).(line)
+	if !ok {
+		return nil
+	}
+	return on.verify(ctx)
+}
+
 // callGate runs one call through the gate and renders the outcome. The
 // call's context keeps its values, the SDK's own cancellation and the
 // gate's timeout, and ends besides when stop ends.
-func callGate(ctx, stop context.Context, g *gate.Gate, hold *Holding, extra *mcp.RequestExtra, name string, args json.RawMessage) *mcp.CallToolResult {
+func callGate(ctx, stop context.Context, g *gate.Gate, hold *Holding, name string, args json.RawMessage) *mcp.CallToolResult {
 	ctx, cancel := context.WithCancelCause(ctx)
 	defer cancel(nil)
 	defer context.AfterFunc(stop, func() { cancel(ErrStopped) })()
-	principal := principalOf(extra)
+	principal := callerOf(ctx)
 	outcome, err := g.Call(ctx, principal, name, args)
 	if err == nil && outcome.Waiting && hold.holds() {
 		outcome, err = held(ctx, g, hold, principal, outcome, name, args)
@@ -193,6 +220,43 @@ func held(ctx context.Context, g *gate.Gate, hold *Holding, principal *gate.Prin
 	return waiting, nil
 }
 
+// maxBody bounds one request. The largest one that is genuine carries a
+// change of configuration, whose states before and after are at most 64 KiB
+// together (approval.MaxDifferenceBytes); the rest is room for the client's
+// spacing and escapes.
+const maxBody = 1 << 20
+
+// oneMessage lets through a request that carries one JSON-RPC message of at
+// most maxBody bytes, and refuses a batch: its messages would run at once and
+// their answers be kept until the last one is there. The SDK refuses one by
+// itself only from protocol 2025-06-18 on.
+func oneMessage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limited := http.MaxBytesReader(w, r.Body, maxBody)
+		body := bufio.NewReader(limited)
+		for {
+			first, err := body.ReadByte()
+			if err == nil && strings.IndexByte(" \t\r\n", first) >= 0 {
+				continue
+			}
+			if err == nil && first == '[' {
+				http.Error(w, "This server takes one message per request, not a JSON-RPC batch.", http.StatusBadRequest)
+				return
+			}
+			// An error is met again by whoever reads the body next.
+			if err == nil {
+				_ = body.UnreadByte()
+			}
+			break
+		}
+		r.Body = struct {
+			io.Reader
+			io.Closer
+		}{body, limited}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func failure(message string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: message}}}
 }
@@ -211,11 +275,12 @@ func Handler(server *mcp.Server, verifier auth.TokenVerifier, resourceMetadataUR
 			// loopback name on a loopback connection. Here the expected Host
 			// is known exactly, and is checked below for every connection.
 			DisableLocalhostProtection: true,
+			MaxRequestBodyBytes:        maxBody,
 		},
 	)
 	protected := auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: resourceMetadataURL,
-	})(streamable)
+	})(oneMessage(streamable))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// A browser led to this port under another name — DNS rebinding —
 		// is turned away before anything else is looked at.
@@ -240,5 +305,5 @@ func verified(ctx context.Context, verifier auth.TokenVerifier, r *http.Request)
 	if err != nil || info == nil || !time.Now().Before(info.Expiration) {
 		return nil
 	}
-	return principalOf(&mcp.RequestExtra{TokenInfo: info})
+	return principalOf(info)
 }

@@ -617,18 +617,32 @@ func TestPublicListenerAnswersUnderThePublicHostOnlyAndRequiresAToken(t *testing
 	}
 }
 
+// turnedAway asks the sidebar listener for a path, as an administrator, and
+// fails the test if it is answered at all.
+func (r *running) turnedAway(t *testing.T, path string) {
+	t.Helper()
+	req, err := http.NewRequestWithContext(t.Context(), http.MethodGet, r.ingress+path, http.NoBody)
+	if err != nil {
+		t.Fatal(err)
+	}
+	req.Header.Set("X-Remote-User-Id", "admin-user-id")
+	req.Header.Set("X-Remote-User-Groups", "system-admin")
+	resp, err := http.DefaultClient.Do(req)
+	if err == nil {
+		_ = resp.Body.Close()
+		t.Fatalf("%s for another peer: status %d, want no answer", path, resp.StatusCode)
+	}
+}
+
 func TestSidebarPageIsServedToTheSupervisorOnly(t *testing.T) {
 	t.Parallel()
 	r := startServer(t, `{"public_url":"`+publicURL+`"}`, netip.MustParseAddr("172.30.32.2"))
 
 	// The test connects from 127.0.0.1, which is not the Supervisor here.
-	got := r.asAdmin(t, http.MethodGet, "/", nil)
+	r.turnedAway(t, "/")
 
-	if got.status != http.StatusForbidden {
-		t.Fatalf("sidebar page for another peer: status %d, want 403", got.status)
-	}
-	if log := r.log.String(); !strings.Contains(log, `level=WARN msg="sidebar request from a peer that is not the Supervisor"`) ||
-		!strings.Contains(log, "peer=127.0.0.1:") {
+	if log := r.log.String(); !strings.Contains(log, `level=WARN msg="sidebar connection from a peer that is not the Supervisor"`) ||
+		!strings.Contains(log, "peer=127.0.0.1") {
 		t.Fatalf("the refused peer left no log line:\n%s", log)
 	}
 }
@@ -788,10 +802,7 @@ func TestAuditViewInTheSidebarShowsTheServedToolCall(t *testing.T) {
 	}
 
 	other := startServer(t, `{"public_url":"`+publicURL+`"}`, netip.MustParseAddr("172.30.32.2"))
-	if got := other.apiRequest(t, http.MethodGet, "/api/v1/audit", "admin-user-id", "system-admin", ""); got.status != http.StatusForbidden ||
-		strings.Contains(got.body, "client_approved") || !strings.Contains(other.log.String(), "sidebar request from a peer that is not the Supervisor") {
-		t.Fatalf("audit for a peer that is not the Supervisor: status %d, want 403 from the peer check: %s", got.status, got.body)
-	}
+	other.turnedAway(t, "/api/v1/audit")
 }
 
 // The approval of an action on the server as main builds it: the gate the

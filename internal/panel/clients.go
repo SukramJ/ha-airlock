@@ -42,6 +42,18 @@ type Clients interface {
 	Revoke(ctx context.Context, grant, userID string) error
 }
 
+// shownClients gives the clients' names as the page shows them: a client
+// chooses its own, and no view needs it as it was sent.
+type shownClients struct{ Clients }
+
+func (s shownClients) Approved() []Client {
+	out := slices.Clone(s.Clients.Approved())
+	for i := range out {
+		out[i].Name = legible(out[i].Name)
+	}
+	return out
+}
+
 // Client is an approved MCP client as the page shows it: one grant, the
 // client id the rules select on, the name it gave itself, and the profile
 // the grant was approved with. Name is the client's own text and
@@ -135,8 +147,8 @@ func (a *API) waitingClients(w http.ResponseWriter, _ *http.Request, _ string) {
 	for i := range waiting {
 		c := &waiting[i]
 		out = append(out, waitingRequest{
-			Code: c.Code, ClientID: c.ClientID, Name: c.Name, ClientHost: hostOf(c.ClientID),
-			RedirectHost: hostOf(c.RedirectURI), Loopback: strings.HasPrefix(c.RedirectURI, "http://"),
+			Code: c.Code, ClientID: legible(c.ClientID), Name: legible(c.Name), ClientHost: legible(hostOf(c.ClientID)),
+			RedirectHost: legible(hostOf(c.RedirectURI)), Loopback: strings.HasPrefix(c.RedirectURI, "http://"),
 			Created: c.Created.UTC(), Waiting: int64(now.Sub(c.Created) / time.Second),
 		})
 	}

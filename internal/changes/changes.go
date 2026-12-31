@@ -110,9 +110,6 @@ type Change struct {
 	// removed, as read before it: what its undo compares against. Absent
 	// for every other change.
 	Attached json.RawMessage `json:"attached,omitempty"`
-	// Released says that the object carried the control label when it was
-	// changed. An undo that creates it again gives the label back.
-	Released bool `json:"released,omitempty"`
 	// Failed says why the write did not happen, if it did not. The change
 	// stays in the journal: it was approved and attempted.
 	Failed string `json:"failed,omitempty"`

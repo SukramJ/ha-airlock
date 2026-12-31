@@ -58,7 +58,7 @@ func (r *running) listed(t *testing.T, path string, out any) { // any: each list
 func (r *running) mcpStatus(t *testing.T, accessToken string) int {
 	t.Helper()
 	req, err := http.NewRequestWithContext(context.Background(), http.MethodPost, publicURL+oauth.PathMCP,
-		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"tools/list"}`))
+		strings.NewReader(`{"jsonrpc":"2.0","id":1,"method":"ping"}`))
 	if err != nil {
 		t.Fatal(err)
 	}

@@ -48,15 +48,32 @@ export function useLabel(use: "control" | "read", entity: string): string {
   return t(use === "control" && entity.startsWith("notify.") ? "approvals.use.notify" : `approvals.use.${use}`);
 }
 
+// isolated sets a text of an application or of Home Assistant apart where it
+// stands inside a sentence, so that a name written from right to left does
+// not turn what stands beside it. The server writes the characters that
+// could end the isolation as escapes.
+export function isolated(text: string): string {
+  return text === "" ? "" : `\u2068${text}\u2069`;
+}
+
+// applicationLabel names an application by the name it gave itself, which
+// two can share, and its id, which is its own. An id is an address and what
+// requests name it by, so it comes as it is; what is not ASCII in it is
+// shown percent-encoded, as in any address.
+export function applicationLabel(id: string, name?: string): string {
+  const shown = id.replace(/[^\x20-\x7e]/gu, encodeURIComponent);
+  return name ? `${isolated(name)} (${shown})` : shown;
+}
+
 // named puts a name in the page's quotation marks.
 export function named(name: string): string {
-  return t("label.named", { name });
+  return t("label.named", { name: isolated(name) });
 }
 
 // objectLabel names one object for a sentence: its kind and its name where
 // one was read, else its kind and its identifier.
 export function objectLabel(kind: string, object: string, name?: string): string {
-  const what = name ? named(name) : object;
+  const what = name ? named(name) : isolated(object);
   return what ? `${kindLabel(kind)} ${what}` : kindLabel(kind);
 }
 
@@ -73,7 +90,7 @@ export function scopeLabel(scope: SessionScope): string {
 
 // sessionClient names the application a work session is for.
 export function sessionClient(s: { client: string; client_name?: string }): string {
-  return s.client_name ? `${s.client_name} (${s.client})` : s.client;
+  return applicationLabel(s.client, s.client_name);
 }
 
 // endReason says why a work session ended.

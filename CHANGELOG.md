@@ -6,6 +6,105 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.118.0] - 2026-12-31
+
+### Changed
+
+- **A call's arguments are read in one way only.** ha-airlock refuses a call
+  whose arguments give a name twice, at any depth, or spell a name otherwise
+  than the tool declares it, upper and lower case included. This holds for
+  every tool, before the rules are asked and before a call waits for you.
+- **The record of a refused call is always short** (ADR 0052). The name of a
+  tool that does not exist, the application's id, the names of fields and the
+  result are cut to a bound in the audit log, measured as they stand in the
+  file. An application whose id is longer than 512 bytes cannot connect.
+- **Halting, revoking and changing the rules reach a call that is under way**
+  (ADR 0057). Directly before a call sends Home Assistant its first write,
+  ha-airlock looks again at the kill switch, the application's access and the
+  rules, and stops the call if one of them changed. A write that has begun is
+  finished. A request that was opened before you ended an application's access
+  and completed after it runs nothing.
+- **One request carries one message** of at most 1 MiB (ADR 0052). A JSON-RPC
+  batch is refused, also for older versions of the protocol. Asking for the
+  list of tools counts against the calls an application may make per minute.
+- **A request has 30 seconds to arrive**, on the public port and on the
+  sidebar's (ADR 0015). This does not limit how long a call waits for you or
+  runs. The sidebar's port closes the connection of anyone but the Supervisor at
+  once, without an answer; the App's log names the address, in at most ten
+  lines a minute.
+- **Every replaced refresh token ends the access** when it is presented again
+  (ADR 0004), not only the last one replaced. Applications you approved stay
+  connected over the update.
+- **A group is controlled only where your rules let every member of it be**
+  (ADR 0058). This holds for a room or a zone of a Hue bridge, a ZHA group and
+  an MQTT entity with a `group`: the group and each member are decided, and the
+  strictest answer wins. A rule that allows only the room is not enough: its
+  lamps need a rule as well. A group that holds a lock or a garage door
+  is held as strictly as that member. The page shows the members before you
+  approve, and the approval is for those. A group whose members Home Assistant
+  does not state, as while it is unavailable, is refused. Scenes, scripts and
+  automations that name a group are decided the same way.
+- **Groups made in Home Assistant can be switched**, under the same condition.
+  They were refused before. After the update the view of what a change opened
+  lists those your rules let in, once.
+- **What cannot be seen is shown as its escape.** A character that is not
+  visible or that turns the direction of the text around it, such as U+202E,
+  is shown as `\u202e` wherever the page shows text of an application or of
+  Home Assistant: in approvals, changes, what ha-airlock wrote, the audit log
+  and the names in the rules. An emoji is shown as one. Names and the texts
+  inside a configuration no longer affect the order of what stands beside them, and runs of spaces are kept.
+- **An application is shown with its id beside its name** also in the rule
+  form, the rule table, "What an application may do" and "Test a call". An
+  undo names the object's identifier beside its name.
+- **Buttons take no press for a second after a list changed**, and a second
+  press that confirms counts only after a second, so that a double click
+  confirms nothing. A release of the halt that is not confirmed within 30
+  seconds is taken back.
+- **Undoing the deletion of a helper gives its entity back**, also where the
+  helper was renamed since it was created: entity id, labels, area and name, which
+  your rules select by. The page shows them with the deletion and names after the
+  undo what Home Assistant did not give back. A helper that would get another
+  entity id is not kept, and the undo fails. From 29 days after the deletion on
+  it is not offered. For helpers deleted before this version the page says that
+  labels and area were not recorded.
+- **A full disk no longer keeps the server from starting once space is free
+  again** (ADR 0046). A write to the audit log that fails can leave part of a
+  line; the running server now takes back exactly that part, which it had
+  confirmed to nobody, and refuses every call until a restart, as before. A
+  start still cuts nothing and refuses a log whose last line is incomplete.
+- **A configuration a client writes is refused where it is nested deeper than 254
+  levels**, which is as deep as Home Assistant itself can give one out, and a
+  dashboard's where it is larger than 384 KiB, six times what can be put before
+  you.
+- **`config_file_read` hides a value under a sensitive key in every YAML
+  notation**: inside a flow collection such as `{token: {value: x}}`, in JSON's
+  style, behind an anchor or a tag, in a list whose dash stands alone, under an
+  explicit key. Comments and the layout of the file stay as they are.
+- **`config_file_read` no longer shows the value of a key `initial`.** It is what
+  a text helper starts with, in password mode its password, and an included file
+  does not say which helper it defines. The `initial` of a number, a counter or a
+  dropdown is therefore hidden too.
+
+### Fixed
+
+- **The rule form said "any condition is enough"; the rules never worked that
+  way.** Every kind of condition given must apply, and one value of a kind is
+  enough, in what a rule applies to and in what it leaves out. The form now
+  says so and marks a rule of several kinds as covering only what meets them
+  all. No stored rule changes its meaning. **Check your rules with more than
+  one kind of condition**: a "Deny" over an area and a domain covers only that
+  domain in that area.
+- **A press on Approve or Deny counts only for the call it was made on**, also
+  when the list moves up at that moment. The same holds for the other lists
+  with buttons.
+- **The audit log offers "Older" also where a filter found nothing in the files
+  searched**, and names the records it searched instead of saying that nothing
+  matches.
+- **The audit log shows large numbers in arguments as recorded**, not rounded.
+- **After a failed read** the audit log no longer says that it is complete, nor
+  the card of opened entities that nothing was opened, and the review of a work
+  session says that its calls could not be read instead of "Nothing was done."
+
 ## [0.117.0] - 2026-12-29
 
 ### Added

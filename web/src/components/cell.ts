@@ -5,7 +5,7 @@ import { css, html, nothing } from "lit";
 
 import { stopText, type Cell, type ChangeView, type Undone } from "../api.js";
 import { t } from "../i18n/index.js";
-import { effectLabel, kindLabel, named } from "../labels.js";
+import { effectLabel, isolated, kindLabel, named } from "../labels.js";
 
 // How an effect is drawn wherever the page shows one, in the rules table
 // as in a decision: a dense chip (controls.ts) tinted in the effect's
@@ -66,6 +66,16 @@ export function renderCell(cell: Cell) {
         : nothing}`;
 }
 
+// jsonText draws a JSON value the server wrote out. Each text in it stands
+// apart, so that one written from right to left does not change the order
+// of what follows it.
+export function jsonText(text: string): unknown {
+  if (!/[^\x00-\x7f]/.test(text)) {
+    return text;
+  }
+  return text.split(/("(?:[^"\\]|\\.)*"?)/s).map((part, i) => (i % 2 === 1 ? html`<bdi>${part}</bdi>` : part));
+}
+
 // How the undo control is drawn in the cards that offer one.
 export const undoStyles = css`
   .confirm {
@@ -80,13 +90,15 @@ export const undoStyles = css`
 // empties says the undo leaves an empty configuration where there was
 // none, as the server said it (undo_empties).
 // busy is the change an undo waits for, confirm the one waiting for its
-// second press; press is both presses, cancel drops the first.
+// second press; press is both presses, cancel drops the first. held says
+// that no press is taken now (hold.ts).
 export interface Undo {
   id: string;
   what: string;
   creation: boolean;
   empties?: boolean;
   busy: string;
+  held: boolean;
   confirm: string;
   press: () => void;
   cancel: () => void;
@@ -98,7 +110,7 @@ export interface Undo {
 // deletes the object, which a single stray press must not do.
 export function renderUndo(u: Undo) {
   if (u.confirm !== u.id) {
-    return html`<button ?disabled=${u.busy !== ""} @click=${u.press}>
+    return html`<button ?disabled=${u.busy !== "" || u.held} @click=${u.press}>
       ${u.busy === u.id ? t("changes.button.undoing") : t("changes.button.undo")}
     </button>`;
   }
@@ -108,18 +120,19 @@ export function renderUndo(u: Undo) {
       ? t("changes.undo.empties", { what: u.what })
       : t("changes.undo.restores", { what: u.what });
   return html`<p class="confirm" role="alert">${effect}</p>
-    <button class="danger" ?disabled=${u.busy !== ""} @click=${u.press}>${t("changes.button.undo_confirm")}</button>
+    <button class="danger" ?disabled=${u.busy !== "" || u.held} @click=${u.press}>${t("changes.button.undo_confirm")}</button>
     <button class="plain" @click=${u.cancel}>${t("common.cancel")}</button>`;
 }
 
 // undoObject names the object an undo acts on, as the undo's warning
 // says it: the kind in the page's words and the object's name where one
-// was read ("Automation „Licht aus“"), else its identifier.
+// was read, with its identifier, as two objects can share a name
+// ("Automation „Licht aus“ (automation.licht_aus)"), else its identifier.
 export function undoObject(kind: string, object: string, name: string): string {
   if (name) {
-    return `${kindLabel(kind)} ${named(name)}`;
+    return `${kindLabel(kind)} ${named(name)}${object ? ` (${isolated(object)})` : ""}`;
   }
-  return object ? `${kindLabel(kind)} ${object}` : kindLabel(kind);
+  return object ? `${kindLabel(kind)} ${isolated(object)}` : kindLabel(kind);
 }
 
 // changeTitle names what a change did to which object, by the object's
@@ -128,9 +141,9 @@ export function undoObject(kind: string, object: string, name: string): string {
 // A change whose states name nothing, or that names no object, keeps the
 // kind and the object alone.
 export function changeTitle(v: ChangeView): string {
-  const object = v.object ?? "";
-  const before = v.name_before ?? "";
-  const after = v.name_after ?? "";
+  const object = isolated(v.object ?? "");
+  const before = isolated(v.name_before ?? "");
+  const after = isolated(v.name_after ?? "");
   const kind = kindLabel(v.kind);
   const what = `${kind}${object ? ` ${object}` : ""}`;
   if (v.creation) {
@@ -156,11 +169,12 @@ export function changeTitle(v: ChangeView): string {
 // fields of a deleted object's kept entry Home Assistant did not give
 // back, as the server named them.
 export function undoneText(answer: Undone): string {
-  return answer.differs?.length ? t("changes.done_differs", { fields: answer.differs.join(", ") }) : t("changes.done");
+  return answer.differs?.length ? t("changes.done_differs", { fields: answer.differs.map(isolated).join(", ") }) : t("changes.done");
 }
 
 // renderKept draws, for a deletion, what Home Assistant keeps beside the
-// object and gives back on undo, field by field, and which entities refer
+// object and gives back on undo, field by field, or that this was not
+// recorded, as before helpers' was, and which entities refer
 // to it, which the deletion leaves as they are. Anything else draws
 // nothing. The host supplies the table, code and .note styles.
 export function renderKept(v: ChangeView) {
@@ -180,11 +194,11 @@ export function renderKept(v: ChangeView) {
                 </tr>
               </thead>
               <tbody>
-                ${attached.map((r) => html`<tr><td>${r.field}</td><td><code>${r.value}</code></td></tr>`)}
+                ${attached.map((r) => html`<tr><td><bdi>${r.field}</bdi></td><td><code>${jsonText(r.value)}</code></td></tr>`)}
               </tbody>
             </table>
           </div>`
-      : nothing}
+      : html`<p class="note">${t("changes.kept.unrecorded")}</p>`}
     <p class="note">${t("changes.referrers.title")}</p>
     ${referrers.length
       ? html`<ul class="note">

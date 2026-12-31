@@ -14,7 +14,9 @@ import {
   type WaitingClientList,
 } from "../api.js";
 import { alert, controls } from "../controls.js";
+import { Hold, sameStart } from "../hold.js";
 import { formatTime, t, utcTitle } from "../i18n/index.js";
+import { applicationLabel } from "../labels.js";
 
 // refreshEvery is how often the lists are read again while the view is on
 // the page: a client that starts its authorization after the page was
@@ -26,6 +28,11 @@ function age(seconds: number): string {
     return t("common.age.seconds", { s: seconds });
   }
   return t("common.age.minutes", { m: Math.floor(seconds / 60), s: seconds % 60 });
+}
+
+// keys names what both lists show, in the order it stands on the page.
+function keys(waiting: WaitingClient[], approved: Client[]): string[] {
+  return [...waiting.map((w) => `waiting ${w.code}`), ...approved.map((c) => `grant ${c.grant}`)];
 }
 
 // The applications: those that wait for the administrator to approve them,
@@ -71,6 +78,9 @@ export class AirlockClients extends LitElement {
   // timer reads the lists again; it runs while the view is connected and
   // is stopped when it is taken off the page.
   private timer: number | undefined;
+  // hold keeps a press meant for one request or grant from another, and the
+  // second press of a revocation from being the first one's echo.
+  private readonly hold = new Hold(this);
 
   constructor() {
     super();
@@ -168,12 +178,20 @@ export class AirlockClients extends LitElement {
       if (request !== this.request) {
         return;
       }
+      // A request that joins moves the grants below it.
+      const shown = this.waiting && this.approved && keys(this.waiting, this.approved);
+      if (this.error !== "" || !sameStart(shown, keys(waiting.waiting, approved.clients ?? []))) {
+        this.hold.start();
+      }
       this.waiting = waiting.waiting;
       this.profiles = waiting.profiles;
       this.approved = approved.clients ?? [];
       this.error = "";
     } catch (err) {
       if (request === this.request) {
+        if (this.error === "") {
+          this.hold.start();
+        }
         this.error = err instanceof Error ? err.message : String(err);
       }
     }
@@ -182,7 +200,7 @@ export class AirlockClients extends LitElement {
   // press sends one decision or revoke and reads the lists again, whatever
   // came of it.
   private async press(key: string, send: () => Promise<string>): Promise<void> {
-    if (this.busy !== "") {
+    if (this.busy !== "" || this.hold.on) {
       return;
     }
     this.busy = key;
@@ -193,9 +211,10 @@ export class AirlockClients extends LitElement {
       this.message = "";
       this.failure = err instanceof Error ? err.message : String(err);
     } finally {
-      this.busy = "";
       this.confirm = "";
       await this.load();
+      this.busy = "";
+      this.hold.start();
     }
   }
 
@@ -207,6 +226,20 @@ export class AirlockClients extends LitElement {
         ? t("clients.done.approved", { profile })
         : t("clients.done.denied");
     });
+  }
+
+  // still says that no press is taken now.
+  private still(): boolean {
+    return this.busy !== "" || this.hold.on;
+  }
+
+  // ask shows what a revocation does; its second press waits a moment.
+  private ask(grant: string): void {
+    if (this.still()) {
+      return;
+    }
+    this.confirm = grant;
+    this.hold.start();
   }
 
   private revoke(grant: string): void {
@@ -250,12 +283,12 @@ export class AirlockClients extends LitElement {
       <div class="code">${w.code}</div>
       <dl>
         <dt>${t("common.label.application")}</dt>
-        <dd>${w.name || w.client_id}</dd>
+        <dd><bdi>${w.name || w.client_id}</bdi></dd>
         <dt>${t("clients.label.identified_by")}</dt>
-        <dd>${w.client_host}</dd>
+        <dd><bdi>${w.client_host}</bdi></dd>
         <dt>${t("clients.label.answer_to")}</dt>
         <dd>
-          ${w.redirect_host}${w.loopback
+          <bdi>${w.redirect_host}</bdi>${w.loopback
             ? html` <span class="warn">${t("clients.loopback")}</span>`
             : nothing}
         </dd>
@@ -271,10 +304,10 @@ export class AirlockClients extends LitElement {
         </select>
       </label>
       ${profile !== "" && profile !== "local" ? html`<p class="note">${t("clients.note.remote")}</p>` : nothing}
-      <button class="accent" ?disabled=${this.busy !== "" || profile === ""} @click=${() => this.decide(w.code, true)}>
+      <button class="accent" ?disabled=${this.still() || profile === ""} @click=${() => this.decide(w.code, true)}>
         ${this.busy === w.code ? t("common.sending") : t("common.approve")}
       </button>
-      <button ?disabled=${this.busy !== ""} @click=${() => this.decide(w.code, false)}>${t("common.deny")}</button>
+      <button ?disabled=${this.still()} @click=${() => this.decide(w.code, false)}>${t("common.deny")}</button>
     </section>`;
   }
 
@@ -293,7 +326,7 @@ export class AirlockClients extends LitElement {
     return html`<section>
       <dl>
         <dt>${t("common.label.application")}</dt>
-        <dd>${c.name ? `${c.name} (${c.id})` : c.id}</dd>
+        <dd>${applicationLabel(c.id, c.name)}</dd>
         <dt>${t("common.label.profile")}</dt>
         <dd>${c.profile}</dd>
         <dt>${t("clients.label.approved")}</dt>
@@ -304,11 +337,11 @@ export class AirlockClients extends LitElement {
       ${c.unopened ? html`<p class="warn">${t("clients.unopened")}</p>` : nothing}
       ${this.confirm === c.grant
         ? html`<p>${t("clients.revoke.confirm")}</p>
-            <button class="danger" ?disabled=${this.busy !== ""} @click=${() => this.revoke(c.grant)}>
+            <button class="danger" ?disabled=${this.still()} @click=${() => this.revoke(c.grant)}>
               ${this.busy === c.grant ? t("common.sending") : t("clients.button.revoke")}
             </button>
-            <button class="plain" ?disabled=${this.busy !== ""} @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>`
-        : html`<button ?disabled=${this.busy !== ""} @click=${() => (this.confirm = c.grant)}>${t("clients.button.revoke_access")}</button>`}
+            <button class="plain" ?disabled=${this.still()} @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>`
+        : html`<button ?disabled=${this.still()} @click=${() => this.ask(c.grant)}>${t("clients.button.revoke_access")}</button>`}
     </section>`;
   }
 }

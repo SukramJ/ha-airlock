@@ -19,7 +19,8 @@ import "./components/airlock-what-if.js";
 import { hashParts } from "./components/airlock-list.js";
 import { formatTime, t, tn, type Key } from "./i18n/index.js";
 import { alert, controls } from "./controls.js";
-import { scopeLabel } from "./labels.js";
+import { Hold } from "./hold.js";
+import { scopeLabel, sessionClient } from "./labels.js";
 
 // The areas of the page, each one view with its own address, in the order
 // the navigation shows them; tabs are the addresses within an area, the
@@ -47,6 +48,9 @@ export function route(): { area: Area; tab: string } {
 // refreshEvery is how often the shell reads how many calls wait, for the
 // navigation's badge, and the work session, for the bar.
 const refreshEvery = 10_000;
+
+// armedFor is how long the release of the halt waits for its second press.
+const armedFor = 30_000;
 
 // The application: a header with the state and the kill switch, a
 // navigation with one entry per area, and the area the address names. An
@@ -110,6 +114,10 @@ export class AirlockApp extends LitElement {
   private readonly visited = new Set<string>();
   private sessionReads = 0;
   private timer: number | undefined;
+  // hold keeps the second press of the release from being the first one's
+  // echo; disarm takes back a first press that no second one followed.
+  private readonly hold = new Hold(this);
+  private disarm: number | undefined;
   private readonly onHash = (): void => this.follow();
 
   constructor() {
@@ -316,6 +324,7 @@ export class AirlockApp extends LitElement {
     window.removeEventListener("hashchange", this.onHash);
     window.clearInterval(this.timer);
     this.timer = undefined;
+    window.clearTimeout(this.disarm);
   }
 
   // follow shows what the address names, and keeps it in the page.
@@ -449,7 +458,7 @@ export class AirlockApp extends LitElement {
       return alert(
         "warning",
         html`${t("session.bar", {
-            application: open.client_name || open.client,
+            application: sessionClient(open),
             scope: scopeLabel(open.scope),
             minutes: Math.ceil(open.left_seconds / 60),
             writes: open.numbers.writes - open.used.writes,
@@ -476,11 +485,14 @@ export class AirlockApp extends LitElement {
   // whatever came of it: the server's answer, not the press, says which way
   // the switch stands.
   private async setHalt(engage: boolean): Promise<void> {
-    if (this.busy) {
+    if (this.busy || (!engage && this.hold.on)) {
       return;
     }
+    window.clearTimeout(this.disarm);
     if (!engage && !this.confirm) {
       this.confirm = true;
+      this.hold.start();
+      this.disarm = window.setTimeout(() => (this.confirm = false), armedFor);
       return;
     }
     this.busy = true;
@@ -742,7 +754,7 @@ export class AirlockApp extends LitElement {
         ${t("app.button.halt")}
       </button>`;
     }
-    return html`<button class=${this.confirm ? "danger" : ""} ?disabled=${this.busy} @click=${() => this.setHalt(false)}>
+    return html`<button class=${this.confirm ? "danger" : ""} ?disabled=${this.busy} aria-disabled=${this.hold.on} @click=${() => this.setHalt(false)}>
         ${this.confirm ? t("app.button.release_confirm") : t("app.button.release")}
       </button>
       ${this.confirm ? html`<button class="plain" @click=${() => (this.confirm = false)}>${t("common.cancel")}</button>` : nothing}`;

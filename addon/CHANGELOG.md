@@ -5,6 +5,32 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.118.0
+
+**Please read before you update:** two things may ask for a change of your
+rules.
+
+- **A group needs a rule for every member.** A Hue room or zone, a ZHA group and
+  an MQTT group are switched only where your rules allow the group and each lamp
+  in it. If a room is refused after the update, add its lamps to the rule. A
+  group with a lock or a garage door is treated as strictly as that member.
+- **Check rules with more than one kind of condition.** The form said that any
+  condition is enough; in fact all kinds given must apply. A "Deny" over an area
+  and a domain covers only that domain in that area. The form now says so. No
+  rule changes its meaning.
+- **Groups made in Home Assistant can be switched**, where your rules allow every
+  member. The view of what a change opened lists them once.
+- **Stopping, ending an application's access and changing a rule** also stop a
+  call that is under way, as long as it has written nothing.
+- **Buttons wait for a second** after a list changed, so that a press counts only
+  for the call you read. Hidden characters in names and texts are shown.
+- **Undoing the deletion of a helper** gives back its entity id, labels and area.
+- **After a full disk** the App starts again once there is space.
+- **Reading configuration files** hides passwords and tokens in every way YAML can
+  write them, and the value of `initial`.
+- An application may send one message of at most 1 MiB per request. If one can no
+  longer connect after the update, please report it.
+
 ## 0.117.0
 
 - **A work session: approve once, for a time.** In the view **Approvals** you

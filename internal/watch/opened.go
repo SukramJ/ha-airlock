@@ -64,7 +64,7 @@ func (w *Watcher) List(ctx context.Context) (Listing, error) {
 	if len(ids) == 0 {
 		return out, nil
 	}
-	snap, err := resolve.ReadSnapshot(ctx, w.cfg.Core, w.cfg.App, ids)
+	snap, err := resolve.ReadActing(ctx, w.cfg.Core, w.cfg.App, ids, nil)
 	if err != nil {
 		return Listing{}, fmt.Errorf("%w: %w", ErrUnread, err)
 	}
@@ -119,7 +119,7 @@ func (w *Watcher) Acknowledge(ctx context.Context, acks []Ack, by string) error 
 		ids = append(ids, a.EntityID)
 	}
 	w.mu.Unlock()
-	snap, err := resolve.ReadSnapshot(ctx, w.cfg.Core, w.cfg.App, ids)
+	snap, err := resolve.ReadActing(ctx, w.cfg.Core, w.cfg.App, ids, nil)
 	if err != nil {
 		return fmt.Errorf("%w: %w", ErrUnread, err)
 	}

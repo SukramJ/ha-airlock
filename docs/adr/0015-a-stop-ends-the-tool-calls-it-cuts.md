@@ -101,6 +101,16 @@ log was closed fails at the write, and the log takes no more entries
    and `serve` returned without waiting for a handler it might have
    started. Now a failed `Listen` closes the listeners already opened,
    no server has run, and nothing needs to be waited for.
+7. *Amended 2026-12-31:* **a request has 30 seconds to arrive**, on both
+   listeners (`readTimeout`). Without that limit a request whose body never
+   came kept its handler for as long as its sender liked, and a stop waited for
+   it. The limit covers headers and body and nothing after them: `net/http`
+   (Go 1.27.5, `server.go`, `startBackgroundRead`) takes the deadline off the
+   connection once the body is read, so it ends neither a call held for the
+   owner (ADR 0056) nor one that runs. There is no limit on writing an answer: it
+   would count the hold and the call. The sidebar's listener closes the
+   connection of a peer that is not the Supervisor as it accepts it, before
+   anything is read; the handler still looks at the peer (`peers.go`).
 
 ## Guards
 
@@ -183,6 +193,8 @@ is a decision about the audit vocabulary, not about the shutdown.
   stateless mode, where every POST has its own session.
 - The Supervisor's stop timeout, taken from the comment beside the grace
   in `cmd/ha-airlock/serve.go`, not re-read.
+- That a request on a slow line fits into the 30 seconds: 1 MiB then needs
+  35 KB a second. Chosen, not measured.
 - A measurement on the test instance needs a call that reliably runs
   longer than the first grace; none is known: not performable until one
   is named.

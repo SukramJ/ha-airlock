@@ -14,11 +14,12 @@ import {
   type WrittenList,
 } from "../api.js";
 import { alert, controls } from "../controls.js";
+import { Hold } from "../hold.js";
 import { formatTime, t, utcTitle } from "../i18n/index.js";
-import { kindLabel, useLabel } from "../labels.js";
+import { applicationLabel, isolated, kindLabel, useLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
 import { listStyles, type Facet } from "./airlock-list.js";
-import { renderUndo, undoObject, undoStyles, undoneText } from "./cell.js";
+import { jsonText, renderUndo, undoObject, undoStyles, undoneText } from "./cell.js";
 
 // why says why an item is flagged or undecided: the rules that denied it,
 // or the stop the server named, and the place in the configuration.
@@ -42,7 +43,7 @@ function why(w: WrittenItem): string {
     text = w.decision ? stopText(w.decision) : "";
   }
   if (w.place) {
-    text += ` ${t("written.at", { place: w.place })}`;
+    text += ` ${t("written.at", { place: isolated(w.place) })}`;
   }
   return text;
 }
@@ -50,7 +51,7 @@ function why(w: WrittenItem): string {
 // changedSince says that an item changed in Home Assistant since it was
 // written, naming the fields whose rows differ between as written and now.
 function changedSince(w: WrittenItem): string {
-  const fields = (w.view?.rows ?? []).filter((r) => r.changed).map((r) => r.field);
+  const fields = (w.view?.rows ?? []).filter((r) => r.changed).map((r) => isolated(r.field));
   return fields.length > 0
     ? t("written.changed_since_fields", { fields: fields.join(", ") })
     : t("written.changed_since");
@@ -92,6 +93,10 @@ export class AirlockWritten extends LitElement {
   // revision is raised by the page whenever a change was undone on it.
   declare rulesHash: string | undefined;
   declare revision: number | undefined;
+
+  // hold keeps the second press from being the first one's echo, and a
+  // press meant for one item from another.
+  private readonly hold = new Hold(this);
 
   private readonly fetchList = (query: URLSearchParams): Promise<ListAnswer<unknown>> => getWritten(query);
 
@@ -180,21 +185,22 @@ export class AirlockWritten extends LitElement {
   }
 
   private onAnswer(e: CustomEvent<WrittenList>): void {
+    this.hold.start();
     const count = e.detail.flagged;
     this.dispatchEvent(new CustomEvent("airlock-written-flagged", { detail: count, bubbles: true, composed: true }));
   }
 
   private clientLabel(id: string, name?: string): string {
-    const known = name || this.names.get(id);
-    return known ? `${known} (${id})` : id;
+    return applicationLabel(id, name || this.names.get(id));
   }
 
   private async undo(change: string): Promise<void> {
-    if (this.busy !== "") {
+    if (this.busy !== "" || this.hold.on) {
       return;
     }
     if (this.confirm !== change) {
       this.confirm = change;
+      this.hold.start();
       return;
     }
     this.confirm = "";
@@ -249,19 +255,19 @@ export class AirlockWritten extends LitElement {
   }
 
   private renderItem(w: WrittenItem) {
-    const what = w.object || w.key || "";
+    const what = isolated(w.object || w.key || "");
     // The name as Home Assistant holds it now, else as it was written.
     const name = w.view?.name_after || w.view?.name_before || "";
     return html`<section class=${w.state}>
       <p>
         <strong
           >${name && what
-            ? t("written.title_named", { kind: kindLabel(w.kind), name, what })
+            ? t("written.title_named", { kind: kindLabel(w.kind), name: isolated(name), what })
             : t("written.title", { kind: kindLabel(w.kind), what })}</strong
         >
         — <span class=${w.state === "flagged" ? "warn" : ""}>${t(`written.state.${w.state}`)}</span>
         ${w.state === "flagged" || w.state === "undecided" ? html`<br />${why(w)}` : nothing}
-        ${w.state === "undecided" && w.reason ? html`<br /><small>${w.reason}</small>` : nothing}
+        ${w.state === "undecided" && w.reason ? html`<br /><small><bdi>${w.reason}</bdi></small>` : nothing}
         <br /><small
           ><span title=${utcTitle(w.time)}>${formatTime(w.time)}</span> ·
           ${this.clientLabel(w.client, w.client_name)} · ${w.tool}</small
@@ -274,7 +280,7 @@ export class AirlockWritten extends LitElement {
             ${w.entities.map(
               (e) =>
                 html`<li>
-                  <code>${e.id}</code>${e.name ? ` (${e.name})` : ""} ${e.use ? useLabel(e.use, e.id) : ""}
+                  <code>${e.id}</code>${e.name ? ` (${isolated(e.name)})` : ""} ${e.use ? useLabel(e.use, e.id) : ""}
                   ${e.rules && e.rules.length > 0 ? html`<small>${e.rules.join(", ")}</small>` : nothing}
                 </li>`,
             )}
@@ -302,10 +308,11 @@ export class AirlockWritten extends LitElement {
       ${!w.changed_since
         ? renderUndo({
             id: w.change,
-            what: undoObject(w.kind, what, name),
+            what: undoObject(w.kind, w.object || w.key || "", name),
             creation: w.creation,
             empties: w.undo_empties === true,
             busy: this.busy,
+            held: this.hold.on,
             confirm: this.confirm,
             press: () => void this.undo(w.change),
             cancel: () => (this.confirm = ""),
@@ -316,9 +323,9 @@ export class AirlockWritten extends LitElement {
 
   private renderRow(r: ChangeRow) {
     return html`<tr class=${r.changed ? "changed" : ""}>
-      <td>${r.field}</td>
-      <td>${r.in_before ? html`<code>${r.before}</code>` : nothing}</td>
-      <td>${r.in_after ? html`<code>${r.after}</code>` : nothing}</td>
+      <td><bdi>${r.field}</bdi></td>
+      <td>${r.in_before ? html`<code>${jsonText(r.before)}</code>` : nothing}</td>
+      <td>${r.in_after ? html`<code>${jsonText(r.after)}</code>` : nothing}</td>
     </tr>`;
   }
 }

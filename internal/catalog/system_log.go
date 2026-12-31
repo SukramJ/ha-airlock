@@ -4,10 +4,8 @@
 package catalog
 
 import (
-	"bytes"
 	"context"
 	"encoding/json"
-	"errors"
 	"fmt"
 
 	"github.com/SukramJ/ha-airlock/internal/redact"
@@ -140,21 +138,4 @@ func (s logSource) MarshalJSON() ([]byte, error) {
 		return nil, fmt.Errorf("source: %w", err)
 	}
 	return b, nil
-}
-
-// decodeArgs decodes a tool's arguments strictly: an unknown field is an
-// error, not something to ignore. Absent arguments are an empty object.
-func decodeArgs(args json.RawMessage, into any) error { //nolint:revive // into is the tool's own argument struct: any is the encoding/json contract
-	if len(bytes.TrimSpace(args)) == 0 {
-		return nil
-	}
-	dec := json.NewDecoder(bytes.NewReader(args))
-	dec.DisallowUnknownFields()
-	if err := dec.Decode(into); err != nil {
-		return fmt.Errorf("invalid arguments: %w", err)
-	}
-	if dec.More() {
-		return errors.New("invalid arguments: more than one JSON value")
-	}
-	return nil
 }

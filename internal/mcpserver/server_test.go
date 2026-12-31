@@ -82,9 +82,9 @@ func (f *fakeCore) countOf(command string) int {
 func verify(_ context.Context, token string, _ *http.Request) (*auth.TokenInfo, error) {
 	switch token {
 	case localToken:
-		return mcpserver.TokenInfo("client-local", rules.ProfileLocal, time.Now().Add(time.Hour)), nil
+		return mcpserver.TokenInfo("client-local", rules.ProfileLocal, "grant", time.Now().Add(time.Hour)), nil
 	case remoteToken:
-		return mcpserver.TokenInfo("client-remote", rules.ProfileRemote, time.Now().Add(time.Hour)), nil
+		return mcpserver.TokenInfo("client-remote", rules.ProfileRemote, "grant", time.Now().Add(time.Hour)), nil
 	default:
 		return nil, auth.ErrInvalidToken
 	}
@@ -123,8 +123,9 @@ func newHoldingFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, hel
 	core := &fakeCore{}
 	approvals := approval.New(log, nil, time.Now)
 	g := gate.New(gate.Config{
-		End:   endNone,
-		Audit: wrap(log), Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Approvals: approvals,
+		End:     endNone,
+		Granted: func(string) bool { return true },
+		Audit:   wrap(log), Core: core, Tools: catalog.All(), Timeout: 5 * time.Second, Approvals: approvals,
 		Rules: soundRules{}, App: "local_ha_airlock",
 	})
 	server, err := mcpserver.New(t.Context(), g, catalog.All(), "test", mcpserver.Holding{For: held, Until: t.Context(), Await: approvals.Await})
@@ -487,7 +488,7 @@ func TestHeldCallRunsOnlyUnderTheTokenItCameWith(t *testing.T) {
 			f := newHoldingFixture(t, func(log gate.Appender) gate.Appender { return log }, 10*time.Second,
 				func(ctx context.Context, token string, r *http.Request) (*auth.TokenInfo, error) {
 					if later.Load() {
-						return mcpserver.TokenInfo(c.client, rules.ProfileLocal, time.Now().Add(c.valid)), nil
+						return mcpserver.TokenInfo(c.client, rules.ProfileLocal, "grant", time.Now().Add(c.valid)), nil
 					}
 					return verify(ctx, token, r)
 				})

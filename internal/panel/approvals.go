@@ -71,8 +71,8 @@ type waitingCall struct {
 	// text: the page draws a swatch of it beside the summary, as a hex
 	// code is not read by an owner (ADR 0034, L6).
 	Colour string `json:"colour,omitempty"`
-	// Arguments are the redacted arguments as the text they are: decoded
-	// in the browser, a number beyond 2^53 would be shown rounded.
+	// Arguments are the redacted arguments as readable text: decoded in
+	// the browser, a number beyond 2^53 would be shown rounded.
 	Arguments string          `json:"arguments"`
 	Entities  []waitingEntity `json:"entities"`
 	Change    *ChangeView     `json:"change,omitempty"`
@@ -105,8 +105,8 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, user string) 
 	for i := range waiting {
 		p := &waiting[i]
 		call := waitingCall{
-			ID: p.ID, Client: p.Client, ClientName: names[p.Client], Tool: p.Tool, Summary: p.Sentence.In(lang),
-			Arguments: string(p.Arguments), Entities: make([]waitingEntity, 0, len(p.Entities)),
+			ID: p.ID, Client: p.Client, ClientName: names[p.Client], Tool: legible(p.Tool), Summary: legible(p.Sentence.In(lang)),
+			Arguments: string(readable(p.Arguments)), Entities: make([]waitingEntity, 0, len(p.Entities)),
 			Created: p.CreatedAt.UTC(), Expires: p.Expires.UTC(), Waiting: int64(now.Sub(p.CreatedAt) / time.Second),
 		}
 		call.System = a.isSystemAction(p.Tool)
@@ -118,15 +118,15 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, user string) 
 		}
 		for _, e := range p.Entities {
 			if e.App {
-				call.Entities = append(call.Entities, waitingEntity{ID: e.ID, Name: e.Name, Kind: "app"})
+				call.Entities = append(call.Entities, waitingEntity{ID: e.ID, Name: legible(e.Name), Kind: "app"})
 				continue
 			}
 			state, known := states[e.ID]
-			call.Entities = append(call.Entities, waitingEntity{ID: e.ID, Name: e.Name, State: state, Known: known, Rules: e.Rules, Use: e.Use, Unlisted: e.Unlisted})
+			call.Entities = append(call.Entities, waitingEntity{ID: e.ID, Name: legible(e.Name), State: legible(state), Known: known, Rules: e.Rules, Use: e.Use, Unlisted: e.Unlisted})
 		}
 		if p.Change != nil {
 			call.Change = viewOf(p.Change)
-			call.Change.Note = p.Change.Note.In(lang)
+			call.Change.Note = legible(p.Change.Note.In(lang))
 		}
 		out = append(out, call)
 	}
