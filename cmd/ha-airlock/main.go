@@ -42,9 +42,11 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/worksession"
 )
 
-// environment is what the process takes from its surroundings. The names
-// under which an App reaches the Supervisor and Core are the ones the
-// Supervisor writes into the App's hosts file.
+// environment is what the process takes from its surroundings. Of the names
+// under which an App reaches the two, the Supervisor writes its own
+// ("supervisor", "hassio") into the container's hosts
+// (supervisor/docker/app.py:362-368 @2a4af0b); Core's ("homeassistant") is
+// answered by its DNS plugin (supervisor/plugins/dns.py:425-429).
 type environment struct {
 	// supervisorAPI is the way to the Supervisor's API: its socket where
 	// the Supervisor names one, else TCP with the App's token.
