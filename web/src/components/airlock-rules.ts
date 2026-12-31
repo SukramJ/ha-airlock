@@ -20,8 +20,9 @@ import {
   type Client,
 } from "../api.js";
 import { alert, controls } from "../controls.js";
+import { Hold } from "../hold.js";
 import { known, t, tn } from "../i18n/index.js";
-import { classLabel, effectLabel, kindLabel } from "../labels.js";
+import { applicationLabel, classLabel, effectLabel, isolated, kindLabel } from "../labels.js";
 import { getClasses, type ClassOffered } from "../rules/api.js";
 import * as rt from "../rules/rule-text.js";
 
@@ -43,7 +44,7 @@ function summary(r: Rule): string {
   const profiles = rt.names(r.clients.profile);
   const whom =
     clients.length > 0
-      ? t(clients.length > 1 ? "rules.whom.clients" : "rules.whom.client", { client: clients.join(", ") })
+      ? t(clients.length > 1 ? "rules.whom.clients" : "rules.whom.client", { client: clients.map((id) => applicationLabel(id)).join(", ") })
       : profiles.length > 0
         ? t(profiles.length > 1 ? "rules.whom.profiles" : "rules.whom.profile", { profile: profiles.join(", ") })
         : t("rules.whom.every");
@@ -128,6 +129,9 @@ export class AirlockRules extends LitElement {
   declare changedOnly: boolean;
   declare offered: ClassOffered[];
   declare clients: Client[];
+
+  // hold keeps a second press from being the first one's echo.
+  private readonly hold = new Hold(this);
   // wasDraft is what the page was last told about the draft, so that it is
   // told only of a change.
   private wasDraft = false;
@@ -417,11 +421,12 @@ export class AirlockRules extends LitElement {
 
   private async apply(): Promise<void> {
     const c = this.checked;
-    if (this.busy || !this.set || !c || !c.shown || !this.applicable()) {
+    if (this.busy || this.hold.on || !this.set || !c || !c.shown || !this.applicable()) {
       return;
     }
     if (c.loosens && this.confirm !== "apply") {
       this.confirm = "apply";
+      this.hold.start();
       return;
     }
     this.busy = true;
@@ -444,11 +449,12 @@ export class AirlockRules extends LitElement {
   }
 
   private async acceptOrReset(act: "accept" | "reset"): Promise<void> {
-    if (this.busy || !this.set) {
+    if (this.busy || this.hold.on || !this.set) {
       return;
     }
     if (this.confirm !== act) {
       this.confirm = act;
+      this.hold.start();
       return;
     }
     this.busy = true;
@@ -513,14 +519,14 @@ export class AirlockRules extends LitElement {
       ${s.acceptable
         ? html`<p>${t("rules.broken.acceptable")}</p>
             <pre>${s.text}</pre>
-            <button class=${this.confirm === "accept" ? "danger" : ""} ?disabled=${this.busy} @click=${() => void this.acceptOrReset("accept")}>
+            <button class=${this.confirm === "accept" ? "danger" : ""} ?disabled=${this.busy} aria-disabled=${this.hold.on} @click=${() => void this.acceptOrReset("accept")}>
               ${this.confirm === "accept" ? t("rules.button.accept_confirm") : t("rules.button.accept")}
             </button>`
         : s.text
           ? html`<p>${t("rules.broken.unusable")}</p>
               <pre>${s.text}</pre>`
           : nothing}
-      <button class=${this.confirm === "reset" ? "danger" : ""} ?disabled=${this.busy} @click=${() => void this.acceptOrReset("reset")}>
+      <button class=${this.confirm === "reset" ? "danger" : ""} ?disabled=${this.busy} aria-disabled=${this.hold.on} @click=${() => void this.acceptOrReset("reset")}>
         ${this.confirm === "reset"
           ? t("rules.button.reset_confirm", { name: resetRule })
           : t("rules.button.reset", { name: resetRule })}
@@ -564,6 +570,7 @@ export class AirlockRules extends LitElement {
         <button
           class=${this.checked?.loosens ? "danger" : "accent"}
           ?disabled=${this.busy || !this.applicable()}
+          aria-disabled=${this.hold.on}
           @click=${() => void this.apply()}
         >
           ${this.confirm === "apply" ? t("rules.button.apply_confirm") : t("rules.button.apply")}
@@ -713,7 +720,7 @@ export class AirlockRules extends LitElement {
     const whom =
       w.kind === "client"
         ? t(w.clients.length > 1 ? "rules.whom.clients" : "rules.whom.client", {
-            client: w.clients.map((id) => this.clients.find((c) => c.id === id)?.name || id).join(", "),
+            client: w.clients.map((id) => applicationLabel(id, this.clients.find((c) => c.id === id)?.name)).join(", "),
           })
         : w.kind === "profile"
           ? t(w.profiles.length > 1 ? "rules.whom.profiles" : "rules.whom.profile", { profile: w.profiles.join(", ") })
@@ -726,7 +733,7 @@ export class AirlockRules extends LitElement {
           parts.push(`${t(listKey(list))}: ${v.join(", ")}`);
         }
       }
-      return parts.join(" · ");
+      return parts.join(` ${t("rules.and")} `);
     };
     const except = selects("except");
     return html`<tr class=${id === this.selected ? "selected" : r["enabled"] === true ? "" : "off"} title=${id}>
@@ -812,25 +819,25 @@ export class AirlockRules extends LitElement {
   }
 
   private renderWrittenLine(w: WrittenWould) {
-    const what = w.object || w.key || "";
+    const what = isolated(w.object || w.key || "");
     const to = w.state === "flagged" ? "loosens" : "";
     // An item the draft leaves undecided has no known difference: its
     // reason is shown in place of a move from one state to another.
     if (w.state === "undecided") {
       return html`<li>
         ${t("written.title", { kind: kindLabel(w.kind), what })}:
-        ${t("rules.written.undecided", { reason: w.reason ?? "" })}
-        ${w.place ? html`<br /><small>${t("written.at", { place: w.place })}</small>` : nothing}
-        <br /><small>${w.client_name ? `${w.client_name} (${w.client})` : w.client}</small>
+        ${t("rules.written.undecided", { reason: isolated(w.reason ?? "") })}
+        ${w.place ? html`<br /><small>${t("written.at", { place: isolated(w.place) })}</small>` : nothing}
+        <br /><small>${applicationLabel(w.client, w.client_name)}</small>
       </li>`;
     }
     return html`<li>
       ${t("written.title", { kind: kindLabel(w.kind), what })}: ${t(`rules.written.state.${w.from}`)} →
       <span class=${to}>${t(`rules.written.state.${w.state}`)}</span>
       ${w.rules.length > 0 ? html`<br /><small>${t("rules.written.rules", { rules: w.rules.join(", ") })}</small>` : nothing}
-      ${w.place ? html`<br /><small>${t("written.at", { place: w.place })}</small>` : nothing}
-      ${w.reason ? html`<br /><small>${w.reason}</small>` : nothing}
-      <br /><small>${w.client_name ? `${w.client_name} (${w.client})` : w.client}</small>
+      ${w.place ? html`<br /><small>${t("written.at", { place: isolated(w.place) })}</small>` : nothing}
+      ${w.reason ? html`<br /><small><bdi>${w.reason}</bdi></small>` : nothing}
+      <br /><small>${applicationLabel(w.client, w.client_name)}</small>
     </li>`;
   }
 
@@ -868,7 +875,7 @@ export class AirlockRules extends LitElement {
   private renderEffect(e: EffectShown) {
     const more = e.count - e.examples.length;
     return html`<tr>
-      <td>${e.client.id} <small>(${e.client.profile})</small></td>
+      <td>${applicationLabel(e.client.id)} <small>(${e.client.profile})</small></td>
       <td>${classLabel(e.class)}</td>
       <td>${effectLabel(e.from)}</td>
       <td class=${e.loosens ? "loosens" : ""}>${effectLabel(e.to)}</td>

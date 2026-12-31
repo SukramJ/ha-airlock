@@ -6,6 +6,7 @@ package content
 import (
 	"strings"
 	"unicode"
+	"unicode/utf8"
 )
 
 // zeroWidthJoiner joins the parts of an emoji, emojiStyle asks for a
@@ -25,38 +26,39 @@ func Visible(r rune) bool {
 		!unicode.In(r, unicode.Other_Default_Ignorable_Code_Point, unicode.Variation_Selector)
 }
 
-// seenWhole reports whether the owner who reads s sees all it holds: every
-// character Visible or a line break, and the two an emoji is written with
-// only where one is, once, so that no run of them carries what nobody sees.
-func seenWhole(s string) bool {
-	text := []rune(s)
-	at := func(i int) rune {
-		if i < 0 || i >= len(text) {
-			return 0
-		}
-		return text[i]
+// SeenAt reports whether the character that begins at byte i of text is seen
+// there: it is Visible, or one of the two an emoji is written with where one
+// is, once, so that no run of them carries what nobody sees.
+func SeenAt(text string, i int) bool {
+	r, size := utf8.DecodeRuneInString(text[i:])
+	last := func(end int) (rune, int) {
+		before, n := utf8.DecodeLastRuneInString(text[:end])
+		return before, end - n
 	}
-	symbol := func(r rune) bool { return Visible(r) && unicode.In(r, unicode.So, unicode.Sk, unicode.Sm, unicode.Po) }
-	for i, r := range text {
-		switch r {
-		case '\n':
-		case emojiStyle:
-			digit := strings.ContainsRune("0123456789#*", at(i-1)) && at(i+1) == keycap
-			if !digit && (at(i-1) < unicode.MaxASCII || !symbol(at(i-1))) {
-				return false
-			}
-		case zeroWidthJoiner:
-			before := at(i - 1)
-			if before == emojiStyle {
-				before = at(i - 2)
-			}
-			if !unicode.In(before, unicode.So, unicode.Sk) || !unicode.Is(unicode.So, at(i+1)) {
-				return false
-			}
-		default:
-			if !Visible(r) {
-				return false
-			}
+	next, _ := utf8.DecodeRuneInString(text[i+size:])
+	before, at := last(i)
+	switch r {
+	case emojiStyle:
+		if strings.ContainsRune("0123456789#*", before) {
+			return next == keycap
+		}
+		return before > unicode.MaxASCII && Visible(before) && unicode.In(before, unicode.So, unicode.Sk, unicode.Sm, unicode.Po)
+	case zeroWidthJoiner:
+		if before == emojiStyle {
+			before, _ = last(at)
+		}
+		return Visible(before) && unicode.In(before, unicode.So, unicode.Sk) && Visible(next) && unicode.Is(unicode.So, next)
+	default:
+		return Visible(r)
+	}
+}
+
+// seenWhole reports whether the owner who reads s sees all it holds: every
+// character is seen where it stands, or is a line break.
+func seenWhole(s string) bool {
+	for i, r := range s {
+		if r != '\n' && !SeenAt(s, i) {
+			return false
 		}
 	}
 	return true

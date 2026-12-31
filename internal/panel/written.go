@@ -193,8 +193,8 @@ func (a *API) writtenWouldOf(ctx context.Context, base, draft []rules.Rule) ([]w
 	for i := range changed {
 		it := &changed[i]
 		item := writtenWould{
-			Kind: it.Kind, Object: it.Object, Key: it.Key, Change: it.Change, Client: it.Client, ClientName: names[it.Client],
-			From: it.From, State: it.State, Decision: it.Decision, Place: it.Place, Reason: it.Reason, Rules: it.Rules,
+			Kind: it.Kind, Object: legible(it.Object), Key: legible(it.Key), Change: it.Change, Client: it.Client, ClientName: names[it.Client],
+			From: it.From, State: it.State, Decision: it.Decision, Place: legible(it.Place), Reason: legible(it.Reason), Rules: it.Rules,
 		}
 		if item.Rules == nil {
 			item.Rules = []string{}
@@ -229,9 +229,9 @@ func (a *API) written(w http.ResponseWriter, r *http.Request, _ string) {
 	for i := range listed {
 		it := &listed[i]
 		item := writtenItem{
-			Kind: it.Kind, Object: it.Object, Key: it.Key, Change: it.Change, Time: it.Time.UTC(),
+			Kind: it.Kind, Object: legible(it.Object), Key: legible(it.Key), Change: it.Change, Time: it.Time.UTC(),
 			Client: it.Client, ClientName: names[it.Client], Tool: it.Tool, State: it.State,
-			Decision: it.Decision, Place: it.Place, Reason: it.Reason, Rules: it.Rules,
+			Decision: it.Decision, Place: legible(it.Place), Reason: legible(it.Reason), Rules: it.Rules,
 			ChangedSince: it.ChangedSince, Creation: it.Creation, UndoEmpties: it.UndoEmpties,
 		}
 		if item.Rules == nil {
@@ -239,7 +239,7 @@ func (a *API) written(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		item.Entities = make([]writtenEntity, 0, len(it.Entities))
 		for _, e := range it.Entities {
-			item.Entities = append(item.Entities, writtenEntity{ID: e.ID, Name: e.Name, Rules: e.Rules, Use: e.Use})
+			item.Entities = append(item.Entities, writtenEntity{ID: e.ID, Name: legible(e.Name), Rules: e.Rules, Use: e.Use})
 		}
 		if len(it.Present) != 0 {
 			item.View = viewOf(&approval.Difference{Kind: it.Kind, Object: it.Object, Before: it.Held, After: it.Present})

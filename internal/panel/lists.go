@@ -15,7 +15,8 @@ const pageMax = 200
 
 // facetValue is one value of a facet and the number of items that carry it
 // among those the other parts of the filter select. Name is what Home
-// Assistant calls the value, where the value is an id that has a name.
+// Assistant calls the value, where the value is an id that has a name, or
+// the value as it is shown, where it holds what cannot be seen.
 type facetValue struct {
 	Value string `json:"value"`
 	Name  string `json:"name,omitempty"`
@@ -45,7 +46,10 @@ func facetValues(counts map[string]int, name func(string) string) []facetValue {
 	for v, n := range counts {
 		fv := facetValue{Value: v, Count: n}
 		if name != nil {
-			fv.Name = name(v)
+			fv.Name = legible(name(v))
+		}
+		if shown := legible(v); fv.Name == "" && shown != v {
+			fv.Name = shown
 		}
 		out = append(out, fv)
 	}
@@ -92,7 +96,8 @@ func (l lister[T]) cut(items []T, query url.Values, limit int) (list[T], bool) {
 	for _, f := range l.facets {
 		chosen[f] = selected(query, f)
 	}
-	q := strings.ToLower(query.Get("q"))
+	// The items hold their texts as they are shown.
+	q := strings.ToLower(legible(query.Get("q")))
 	counts := make(map[string]map[string]int, len(l.facets))
 	for _, f := range l.facets {
 		counts[f] = map[string]int{}

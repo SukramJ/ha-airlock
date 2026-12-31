@@ -262,6 +262,12 @@ export const controls = css`
     width: 100%;
     font-size: var(--ha-font-size-m);
   }
+  /* A value as it is: its runs of spaces are seen, and it does not turn
+     what stands beside it. */
+  code {
+    white-space: pre-wrap;
+    unicode-bidi: isolate;
+  }
   th,
   td {
     text-align: left;

@@ -395,6 +395,8 @@ export interface SessionAct {
   time: string;
   tool: string;
   arguments?: Record<string, unknown>;
+  // arguments_shown is the text to show of them (AuditRecord).
+  arguments_shown?: string;
   result: string;
 }
 
@@ -492,6 +494,9 @@ export interface AuditRecord {
   client?: string;
   tool?: string;
   arguments?: unknown;
+  // arguments_shown is the text to show of them, as the record holds them:
+  // parsed and written again, a large number would be rounded.
+  arguments_shown?: string;
   decision?: string;
   rules?: string[] | null;
   approver?: string;
@@ -539,6 +544,9 @@ export interface AuditPair {
   time: string;
   event: string;
   arguments?: unknown;
+  // arguments_shown is the text to show of them, as the record holds them:
+  // parsed and written again, a large number would be rounded.
+  arguments_shown?: string;
 }
 
 // A write announced in the log and not followed by its outcome yet.

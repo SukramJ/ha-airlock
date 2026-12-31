@@ -45,6 +45,40 @@ All notable changes to ha-airlock are recorded here. The format follows
 - **Groups made in Home Assistant can be switched**, under the same condition.
   They were refused before. After the update the view of what a change opened
   lists those your rules let in, once.
+- **What cannot be seen is shown as its escape.** A character that is not
+  visible or that turns the direction of the text around it, such as U+202E,
+  is shown as `\u202e` wherever the page shows text of an application or of
+  Home Assistant: in approvals, changes, what ha-airlock wrote, the audit log
+  and the names in the rules. An emoji is
+  shown as one. Names and the texts inside a configuration no longer
+  affect the order of what stands beside them, and runs of spaces are kept.
+- **An application is shown with its id beside its name** also in the rule
+  form, the rule table, "What an application may do" and "Test a call". An
+  undo names the object's identifier beside its name.
+- **Buttons take no press for a second after a list changed**, and a second
+  press that confirms counts only after a second, so that a double click
+  confirms nothing. A release of the halt that is not confirmed within 30
+  seconds is taken back.
+
+### Fixed
+
+- **The rule form said "any condition is enough"; the rules never worked that
+  way.** Every kind of condition given must apply, and one value of a kind is
+  enough, in what a rule applies to and in what it leaves out. The form now
+  says so and marks a rule of several kinds as covering only what meets them
+  all. No stored rule changes its meaning. **Check your rules with more than
+  one kind of condition**: a "Deny" over an area and a domain covers only that
+  domain in that area.
+- **A press on Approve or Deny counts only for the call it was made on**, also
+  when the list moves up at that moment. The same holds for the other lists
+  with buttons.
+- **The audit log offers "Older" also where a filter found nothing in the files
+  searched**, and names the records it searched instead of saying that nothing
+  matches.
+- **The audit log shows large numbers in arguments as recorded**, not rounded.
+- **After a failed read** the audit log no longer says that it is complete, nor
+  the card of opened entities that nothing was opened, and the review of a work
+  session says that its calls could not be read instead of "Nothing was done."
 
 ## [0.117.0] - 2026-12-29
 

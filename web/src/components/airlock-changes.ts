@@ -2,6 +2,7 @@
 // Copyright (C) 2026 SukramJ.
 
 import { LitElement, css, html, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 
 import {
   getChanges,
@@ -15,11 +16,12 @@ import {
   type SessionAct,
 } from "../api.js";
 import { formatTime, known, t, utcTitle } from "../i18n/index.js";
-import { kindLabel } from "../labels.js";
+import { applicationLabel, isolated, kindLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
 import { listStyles, type Facet } from "./airlock-list.js";
 import { alert, controls } from "../controls.js";
-import { changeTitle, renderKept, renderUndo, undoObject, undoStyles, undoneText } from "./cell.js";
+import { Hold } from "../hold.js";
+import { changeTitle, jsonText, renderKept, renderUndo, undoObject, undoStyles, undoneText } from "./cell.js";
 
 // objectOf names the object a change is about: by the name it holds after
 // the change where the server read one, the name an undo restores or
@@ -68,6 +70,7 @@ export class AirlockChanges extends LitElement {
     session: { attribute: false },
     made: { state: true },
     acts: { state: true },
+    actsUnread: { state: true },
   };
 
   // names are the approved clients' names by id, for a client the
@@ -88,10 +91,15 @@ export class AirlockChanges extends LitElement {
   declare session: string | undefined;
   // made are the changes of the session, undefined until they are read.
   declare made: MadeChange[] | undefined;
-  // acts are its calls that are no change, read with them.
+  // acts are its calls that are no change, read with them; actsUnread says
+  // that the last read of them failed.
   declare acts: SessionAct[];
+  declare actsUnread: boolean;
 
   private reads = 0;
+  // hold keeps the second press from being the first one's echo, and a
+  // press meant for one change from another.
+  private readonly hold = new Hold(this);
 
   private readonly fetchList = (query: URLSearchParams): Promise<ListAnswer<unknown>> => getChanges(query);
 
@@ -106,6 +114,7 @@ export class AirlockChanges extends LitElement {
     this.session = undefined;
     this.made = undefined;
     this.acts = [];
+    this.actsUnread = false;
   }
 
   static override styles = [
@@ -164,6 +173,7 @@ export class AirlockChanges extends LitElement {
     if (changed.has("session")) {
       this.made = undefined;
       this.acts = [];
+      this.actsUnread = false;
       this.confirm = "";
       this.message = "";
       this.failure = "";
@@ -204,7 +214,9 @@ export class AirlockChanges extends LitElement {
       ]);
       if (read === this.reads) {
         this.made = changes.status === "fulfilled" ? (changes.value.items ?? []) : this.made;
-        this.acts = acts.status === "fulfilled" ? acts.value.acts : this.acts;
+        this.acts = acts.status === "fulfilled" ? acts.value.acts : [];
+        this.actsUnread = acts.status === "rejected";
+        this.hold.start();
       }
       for (const answer of [changes, acts]) {
         if (answer.status === "rejected") {
@@ -217,11 +229,12 @@ export class AirlockChanges extends LitElement {
   }
 
   private async undo(id: string): Promise<void> {
-    if (this.busy !== "") {
+    if (this.busy !== "" || this.hold.on) {
       return;
     }
     if (this.confirm !== id) {
       this.confirm = id;
+      this.hold.start();
       return;
     }
     this.confirm = "";
@@ -243,12 +256,13 @@ export class AirlockChanges extends LitElement {
   // forget asks the server to forget a gone object, on the second press:
   // the first shows what forgetting does.
   private async forget(m: MadeChange): Promise<void> {
-    if (this.busy !== "") {
+    if (this.busy !== "" || this.hold.on) {
       return;
     }
     const key = `forget:${m.id}`;
     if (this.confirm !== key) {
       this.confirm = key;
+      this.hold.start();
       return;
     }
     this.confirm = "";
@@ -270,20 +284,19 @@ export class AirlockChanges extends LitElement {
   private renderForget(m: MadeChange) {
     const key = `forget:${m.id}`;
     if (this.confirm !== key) {
-      return html`<button class="plain" ?disabled=${this.busy !== ""} @click=${() => void this.forget(m)}>
+      return html`<button class="plain" ?disabled=${this.busy !== "" || this.hold.on} @click=${() => void this.forget(m)}>
         ${this.busy === key ? t("changes.button.forgetting") : t("changes.button.forget")}
       </button>`;
     }
     return html`<p class="confirm" role="alert">${t("changes.forget.confirm", { what: objectOf(m) })}</p>
-      <button class="danger" ?disabled=${this.busy !== ""} @click=${() => void this.forget(m)}>
+      <button class="danger" ?disabled=${this.busy !== "" || this.hold.on} @click=${() => void this.forget(m)}>
         ${t("changes.button.forget_confirm")}
       </button>
       <button class="plain" @click=${() => (this.confirm = "")}>${t("common.cancel")}</button>`;
   }
 
   private clientLabel(id: string, name?: string): string {
-    const known = name || this.names.get(id);
-    return known ? `${known} (${id})` : id;
+    return applicationLabel(id, name || this.names.get(id));
   }
 
   override render() {
@@ -307,23 +320,27 @@ export class AirlockChanges extends LitElement {
     // What acts by itself goes on after the session, so it comes first.
     const acting = this.made.filter((m) => actingKinds.includes(m.change.kind));
     const quiet = this.made.filter((m) => !actingKinds.includes(m.change.kind));
-    if (this.made.length + this.acts.length === 0) {
+    if (this.made.length + this.acts.length === 0 && !this.actsUnread) {
       return html`<p class="note">${t("session.no_changes")}</p>`;
     }
     const made = (m: MadeChange) => html`<div class="made">${this.renderChange(m)}</div>`;
-    return html`${acting.length === 0 ? nothing : html`<h3>${t("session.made.acting")}</h3>${acting.map(made)}`}
-    ${quiet.length === 0 ? nothing : html`${acting.length + this.acts.length === 0 ? nothing : html`<h3>${t("session.made.quiet")}</h3>`}${quiet.map(made)}`}
+    const keyed = (of: MadeChange[]) => repeat(of, (m) => m.id, made);
+    return html`${acting.length === 0 ? nothing : html`<h3>${t("session.made.acting")}</h3>${keyed(acting)}`}
+    ${quiet.length === 0 ? nothing : html`${acting.length + this.acts.length === 0 && !this.actsUnread ? nothing : html`<h3>${t("session.made.quiet")}</h3>`}${keyed(quiet)}`}
     ${this.acts.length === 0
-      ? nothing
+      ? this.actsUnread
+        ? html`<h3>${t("session.made.acts")}</h3>
+            <p class="warn">${t("session.acts_unread")}</p>`
+        : nothing
       : html`<h3>${t("session.made.acts")}</h3>
           ${this.acts.map((a) => this.renderAct(a))}`}`;
   }
 
   private renderAct(a: SessionAct) {
-    const args = a.arguments && Object.keys(a.arguments).length > 0 ? JSON.stringify(a.arguments) : "";
+    const args = a.arguments_shown === "{}" ? "" : (a.arguments_shown ?? "");
     return html`<div class="made">
-      <strong>${a.tool}</strong> ${args ? html`<code>${args}</code>` : nothing}
-      <br /><small><span title=${utcTitle(a.time)}>${formatTime(a.time)}</span> · ${a.result.startsWith("ok:") ? t("session.act.done") : a.result || t("session.act.open")}</small>
+      <strong><bdi>${a.tool}</bdi></strong> ${args ? html`<code>${jsonText(args)}</code>` : nothing}
+      <br /><small><span title=${utcTitle(a.time)}>${formatTime(a.time)}</span> · ${a.result.startsWith("ok:") ? t("session.act.done") : isolated(a.result) || t("session.act.open")}</small>
     </div>`;
   }
 
@@ -346,6 +363,7 @@ export class AirlockChanges extends LitElement {
               : facet === "kind"
                 ? kindLabel(v.value)
                 : ""}
+        @airlock-list-answer=${() => this.hold.start()}
       ></airlock-list>
     `;
   }
@@ -356,7 +374,7 @@ export class AirlockChanges extends LitElement {
       <p>
         <strong>${changeTitle(c)}</strong>
         ${m.failed
-          ? html`<span class="warn">${t("changes.not_made", { reason: m.failed })}</span>`
+          ? html`<span class="warn">${t("changes.not_made", { reason: isolated(m.failed) })}</span>`
           : m.undone
             ? html`${t("changes.undone")} <span title=${utcTitle(m.undone.time)}>${formatTime(m.undone.time)}</span>
                 <small title=${m.undone.by}>${t("common.by", { name: m.undone.by_name || m.undone.by })}</small>`
@@ -365,8 +383,8 @@ export class AirlockChanges extends LitElement {
                   <span title=${utcTitle(m.forgotten.time)}>${formatTime(m.forgotten.time)}</span>
                   <small title=${m.forgotten.by}>${t("common.by", { name: m.forgotten.by_name || m.forgotten.by })}</small>`
               : nothing}
-        ${m.unconfirmed ? html`<span class="warn">${t("changes.unconfirmed", { reason: m.unconfirmed })}</span>` : nothing}
-        ${m.restored ? html`<span class="warn">${t("changes.restored", { reason: m.restored })}</span>` : nothing}
+        ${m.unconfirmed ? html`<span class="warn">${t("changes.unconfirmed", { reason: isolated(m.unconfirmed) })}</span>` : nothing}
+        ${m.restored ? html`<span class="warn">${t("changes.restored", { reason: isolated(m.restored) })}</span>` : nothing}
         <br /><small
           ><span title=${utcTitle(m.time)}>${formatTime(m.time)}</span> ·
           ${this.clientLabel(m.client, m.client_name)} · ${m.tool}${m.session && this.session === undefined ? ` · ${t("changes.in_session")}` : ""}</small
@@ -400,6 +418,7 @@ export class AirlockChanges extends LitElement {
             creation: c.creation,
             empties: c.undo_empties === true,
             busy: this.busy,
+            held: this.hold.on,
             confirm: this.confirm,
             press: () => void this.undo(m.id),
             cancel: () => (this.confirm = ""),
@@ -411,9 +430,9 @@ export class AirlockChanges extends LitElement {
 
   private renderRow(r: ChangeRow) {
     return html`<tr class=${r.changed ? "changed" : ""}>
-      <td>${r.field}</td>
-      <td>${r.in_before ? html`<code>${r.before}</code>` : nothing}</td>
-      <td>${r.in_after ? html`<code>${r.after}</code>` : nothing}</td>
+      <td><bdi>${r.field}</bdi></td>
+      <td>${r.in_before ? html`<code>${jsonText(r.before)}</code>` : nothing}</td>
+      <td>${r.in_after ? html`<code>${jsonText(r.after)}</code>` : nothing}</td>
     </tr>`;
   }
 }

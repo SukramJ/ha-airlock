@@ -18,7 +18,7 @@ import {
 } from "../api.js";
 import { alert, controls } from "../controls.js";
 import { t } from "../i18n/index.js";
-import { classLabel, effectLabel } from "../labels.js";
+import { applicationLabel, classLabel, effectLabel } from "../labels.js";
 import { listStyles, type Facet } from "./airlock-list.js";
 import { cellStyles, renderCell, renderEffect } from "./cell.js";
 
@@ -241,7 +241,7 @@ export class AirlockInForce extends LitElement {
             ${this.clients.map(
               (c, i) =>
                 html`<option value=${i} ?selected=${c.id === this.client && c.profile === this.profile}>
-                  ${c.name || c.id} (${c.profile})
+                  ${applicationLabel(c.id, c.name)}, ${c.profile}
                 </option>`,
             )}
           </select>

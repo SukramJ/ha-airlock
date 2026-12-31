@@ -143,7 +143,7 @@ func (a *API) sessionApps(w http.ResponseWriter, r *http.Request, _ string) {
 		Apps []sessionApp `json:"apps"`
 	}{Apps: make([]sessionApp, 0, len(apps))}
 	for _, app := range apps {
-		out.Apps = append(out.Apps, sessionApp{app.ID, app.Name})
+		out.Apps = append(out.Apps, sessionApp{app.ID, legible(app.Name)})
 	}
 	writeJSON(w, out)
 }
@@ -160,7 +160,9 @@ type sessionAct struct {
 	Time      time.Time       `json:"time"`
 	Tool      string          `json:"tool"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
-	Result    string          `json:"result"`
+	// Shown are the arguments as the text the page shows.
+	Shown  string `json:"arguments_shown,omitempty"`
+	Result string `json:"result"`
 }
 
 // sessionActs lists, newest first, what the session did that is no change of
@@ -192,10 +194,11 @@ func (a *API) sessionActs(w http.ResponseWriter, r *http.Request, _ string) {
 			if rec.Tool == "" || !a.actsAlone(rec.Tool) || rec.Phase == audit.PhaseIntent && paired {
 				continue
 			}
-			act := sessionAct{rec.Seq, rec.Time.UTC(), rec.Tool, rec.Arguments, rec.Result}
+			act := sessionAct{Seq: rec.Seq, Time: rec.Time.UTC(), Tool: legible(rec.Tool), Arguments: rec.Arguments, Result: legible(rec.Result)}
 			if len(act.Arguments) == 0 {
 				act.Arguments = other.Arguments
 			}
+			act.Shown = string(readable(act.Arguments))
 			out.Acts = append(out.Acts, act)
 		}
 		done = done || page.Next == 0 || before != 0 && page.Next >= before
