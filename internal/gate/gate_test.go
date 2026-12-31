@@ -175,6 +175,8 @@ type home struct {
 	// labelNames are the names of labels in the registry where a write
 	// gave them one; the others are named as their id.
 	labelNames map[string]string
+	// modes are the modes the registry states of texts.
+	modes map[string]string
 }
 
 // lostAnswer is how a command ends whose answer does not come back.
@@ -246,6 +248,9 @@ func (h *home) entry(id string) map[string]any {
 		if unique != "" && "input_boolean."+helper == id {
 			e["platform"], e["unique_id"] = "input_boolean", unique
 		}
+	}
+	if mode := h.modes[id]; mode != "" {
+		e["capabilities"] = map[string]any{"mode": mode}
 	}
 	return e
 }

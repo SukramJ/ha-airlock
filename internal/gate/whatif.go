@@ -62,7 +62,7 @@ func (g *Gate) WhatIf(ctx context.Context, set []rules.Rule, rulesHash string, c
 	f := Forecast{Halted: g.halted()}
 	// The entry is a scratch pad for the preflight's notes; it is never
 	// appended to the audit log.
-	scratch := audit.Entry{Event: "tool_call", Tool: toolName, Client: caller.Client, Arguments: redactedArguments(args)}
+	scratch := audit.Entry{Event: "tool_call", Tool: toolName, Client: caller.Client, Arguments: g.keptArguments(toolName, args)}
 	if caller.Client == "" {
 		f.Decision, f.Result, f.Stopped, f.Message = "unauthenticated", "refused", true, "the caller is not authenticated"
 		return f

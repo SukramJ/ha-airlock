@@ -402,7 +402,7 @@ func (g *Gate) CountList(ctx context.Context, principal *Principal) error {
 func (g *Gate) Call(ctx context.Context, principal *Principal, toolName string, args json.RawMessage) (Outcome, error) {
 	start := g.now()
 	entry := audit.Entry{Event: "tool_call", Tool: g.recordedTool(toolName)}
-	entry.Arguments = redactedArguments(args)
+	entry.Arguments = g.keptArguments(toolName, args)
 
 	outcome := g.decideAndRun(ctx, principal, toolName, args, &entry)
 
@@ -671,7 +671,8 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		// it: the record keeps it redacted, before any check refuses on it,
 		// so that a refusal's record holds its reason; the key binds it as
 		// read.
-		recordFacts(entry, facts)
+		recordFacts(entry, facts, args, c.verdict.secret)
+		c.request.Arguments = entry.Arguments
 		// A service Core runs only on an entity with a feature is refused
 		// here where the entity lacks it, so that the owner is never asked
 		// for a call Core would refuse. It comes after the verdict: a
@@ -2406,13 +2407,26 @@ func appNames(ctx context.Context, core catalog.Core, slugs []string) []approval
 	return entities
 }
 
-// recordFacts notes in the entry what was read for the call, redacted. A
-// text whose mode is read as password where the registry said otherwise
-// keeps no more of its arguments than if the registry had said so.
-func recordFacts(entry *audit.Entry, facts catalog.Facts) {
+// recordFacts notes in the entry what was read for the call, redacted. The
+// arguments of a call that sets a text stand there without the value
+// (keptArguments) until the text is known to be in text mode, by its state
+// as read now and by the registry, which says secret where it does not
+// state that.
+func recordFacts(entry *audit.Entry, facts catalog.Facts, args json.RawMessage, secret bool) {
 	entry.Facts, _ = redact.String(facts.Binding())
-	if facts.TextMode != "" && facts.TextMode != "text" {
-		entry.Arguments = secretArguments(entry.Arguments)
+	if facts.TextMode == "text" && !secret {
+		entry.Arguments = redactedArguments(args)
+	}
+}
+
+// keptArguments is what the record keeps of a call's arguments before
+// anything of the call is known. A tool that reads a text's mode may be
+// sent the value of a text in password mode: a call that stops before the
+// mode is read says nothing of it, so its value is kept out (ADR 0033).
+func (g *Gate) keptArguments(toolName string, args json.RawMessage) json.RawMessage {
+	kept := redactedArguments(args)
+	if tool, ok := g.tools[toolName]; ok && tool.Reads == catalog.TextMode {
+		return secretArguments(kept)
 	}
 }
 
