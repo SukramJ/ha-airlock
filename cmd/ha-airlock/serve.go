@@ -601,7 +601,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		Audit: auditLog, Core: core, Tools: env.tools,
 		Timeout: env.timeout(), Halted: killSwitch.Engaged, Approvals: approvals, Sessions: st.sessions, Journal: journal,
 		Rules: ruleSet, App: slug, Now: env.now, Files: folder, Lineage: st.lineage,
-		Modes: st.modes, End: store.RevokeClient,
+		Modes: st.modes, End: store.RevokeClient, Granted: store.Stands,
 	})
 	watcher, err := watch.Open(watch.Config{
 		Path: filepath.Join(env.dataDir, "registry-baseline.json"), Core: core, Listen: core.Listen, App: slug,

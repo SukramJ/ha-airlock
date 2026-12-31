@@ -526,8 +526,9 @@ func newChangedFixture(t *testing.T, wrap func(gate.Appender) gate.Appender, cha
 		appender = wrap(log)
 	}
 	cfg := gate.Config{
-		End:   endNone,
-		Audit: appender, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Halted: f.halted.Load, Approvals: f.approvals,
+		End:     endNone,
+		Granted: func(string) bool { return true },
+		Audit:   appender, Core: f.home, Tools: tools, Timeout: 5 * time.Second, Halted: f.halted.Load, Approvals: f.approvals,
 		Journal: f.journal, Rules: f.rules, App: testSlug, Files: configFolder(t), Lineage: emptyLineage(t),
 	}
 	if change != nil {

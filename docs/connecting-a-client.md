@@ -187,6 +187,12 @@ the audit log; releasing does not, and the page then says the switch is
 still engaged. Both are recorded in the audit log with the Home Assistant
 user who pressed.
 
+A call that is already under way when you halt is stopped before it sends
+Home Assistant its first write; so it is when you revoke the application's
+access or change the rules. A write that has begun is finished, because half a
+write is worse: a dashboard, for example, is created and then filled. The
+audit log says why a call was stopped.
+
 ## How many calls an application may make
 
 Each approved application may make a number of tool calls per minute: 60

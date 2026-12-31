@@ -75,7 +75,7 @@ type confined struct {
 	cuts     map[string]time.Time
 
 	// holds, if set, is asked directly before the first request that writes:
-	// whether the approval the call runs with still holds (ADR 0057). Only
+	// whether what let the call in still stands (standing, ADR 0057). Only
 	// the first, so that a write of several requests is not cut in half.
 	holds func() bool
 
@@ -341,12 +341,12 @@ func (c *confined) open(request string, read bool) error {
 	return nil
 }
 
-// errApprovalOver is what a tool gets for a write whose approval no longer
-// holds. It is no violation: the tool did as it declared.
-var errApprovalOver = errors.New("the approval this call ran with has ended; nothing was written")
+// errApprovalOver is what a tool gets for a write that may no longer be
+// made. It is no violation: the tool did as it declared.
+var errApprovalOver = errors.New("what let this call in no longer holds; nothing was written")
 
-// approvalOver says whether the write was stopped because its approval had
-// ended, whatever the tool made of the error.
+// approvalOver says whether the write was stopped because what let the call
+// in no longer held, whatever the tool made of the error.
 func (c *confined) approvalOver() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()

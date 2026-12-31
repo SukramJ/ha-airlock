@@ -520,6 +520,15 @@ func (s *Store) Verify(accessToken string) (Identity, error) {
 	return Identity{GrantID: g.ID, ClientID: g.ClientID, Profile: g.Profile, Expiration: a.expires}, nil
 }
 
+// Stands says whether the grant is still one: neither revoked nor run out.
+func (s *Store) Stands(grantID string) bool {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.expire()
+	_, ok := s.grants[grantID]
+	return ok
+}
+
 // Grants returns the approved clients, newest first.
 func (s *Store) Grants() []Grant {
 	s.mu.Lock()

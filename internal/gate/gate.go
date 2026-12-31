@@ -48,6 +48,8 @@ type Principal struct {
 	Client string
 	// Profile is the profile the owner gave that client.
 	Profile string
+	// Grant identifies the approval of the client the call came with.
+	Grant string
 }
 
 // Appender is the audit log as the gate uses it.
@@ -161,6 +163,9 @@ type Config struct {
 	// allowance is spent, on record with the reason (ADR 0052). Without it
 	// the gate refuses every call.
 	End func(ctx context.Context, client, reason string) error
+	// Granted says whether the approval of a client a call came with
+	// (Principal.Grant) still stands. Without it nothing is written.
+	Granted func(grant string) bool
 }
 
 // Lineage is the record of each entity id's first observation and last
@@ -212,6 +217,7 @@ type Gate struct {
 	files   Folder
 	lineage Lineage
 	end     func(ctx context.Context, client, reason string) error
+	granted func(grant string) bool
 
 	mu      sync.Mutex
 	buckets map[string]*bucket
@@ -284,7 +290,7 @@ func New(cfg Config) *Gate {
 	}
 	return &Gate{
 		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: core, tools: byName, timeout: cfg.Timeout,
-		halted: halted, approve: cfg.Approvals, session: cfg.Sessions, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, end: cfg.End, buckets: map[string]*bucket{},
+		halted: halted, approve: cfg.Approvals, session: cfg.Sessions, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, end: cfg.End, granted: cfg.Granted, buckets: map[string]*bucket{},
 		admin: make(chan struct{}, 1),
 	}
 }
@@ -448,8 +454,9 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		}
 	}
 	tool := &c.tool
+	still := &standing{g: g, grant: principal.Grant, rulesHash: hash, session: entry.Session}
 	if tool.Tier == catalog.R2 {
-		outcome := g.write(ctx, runCtx, caller, tool, &c.plan, entry)
+		outcome := g.write(ctx, runCtx, caller, tool, &c.plan, still, entry)
 		if outcome.Output != nil {
 			entry.Result += fmt.Sprintf(", before %s, after %s", c.before, c.after)
 		}
@@ -482,14 +489,14 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	}
 	conn := confine(g.core, tool, forward, stage, g.app, c.verdict.named...)
 	conn.cuts = c.verdict.cuts
-	conn.holds = g.sessionHolds(runCtx, entry.Session)
+	conn.holds = func() bool { return still.holds(runCtx) }
 	result, err := tool.Handler(runCtx, conn, args)
 	conn.end()
 	if v := conn.violation(); v != nil {
 		return undeclared(entry, conn, v)
 	}
 	if conn.approvalOver() {
-		return sessionOver(entry)
+		return still.outcome(entry)
 	}
 	if err != nil {
 		return handlerError(entry, conn, err)
@@ -1694,7 +1701,7 @@ func noteOf(kind catalog.Kind, deletion bool) phrase.Note {
 }
 
 // write makes an approved change: the journal first, then Home Assistant.
-func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *catalog.Tool, plan *catalog.Change, entry *audit.Entry) Outcome {
+func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *catalog.Tool, plan *catalog.Change, still *standing, entry *audit.Entry) Outcome {
 	// Announced in the audit log first, then on record in the journal: a
 	// change that cannot be undone from the journal is not made. The
 	// journal's record is written even if the caller has gone away once
@@ -1714,7 +1721,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	}
 	conn := confine(g.core, tool, forward, writes, g.app)
 	defer conn.end()
-	conn.holds = g.sessionHolds(runCtx, entry.Session)
+	conn.holds = func() bool { return still.holds(runCtx) }
 	object, result, err := plan.Apply(runCtx, conn)
 	if v := conn.violation(); v != nil {
 		// What the tool did within its declaration may be done, whether
@@ -1737,8 +1744,8 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		return outcome
 	}
 	if conn.approvalOver() {
-		_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, "", errApprovalOver.Error(), nil)
-		return sessionOver(entry)
+		_ = g.journal.Settle(context.WithoutCancel(ctx), recorded.ID, "", still.over.reason+"; nothing was written", nil)
+		return still.outcome(entry)
 	}
 	if unconfirmed := (*catalog.Unconfirmed)(nil); errors.As(err, &unconfirmed) {
 		return g.unconfirmed(ctx, conn, plan, recorded.ID, unconfirmed, entry)
@@ -2262,13 +2269,6 @@ func (g *Gate) approval(ctx context.Context, request *approval.Request, key stri
 			"arguments. The request waits for " + approval.WaitFor.String() + " from the first call; an approval must be used within " +
 			approval.UseWithin.String() + "."}, false
 	}
-}
-
-// sessionOver is the outcome of a call whose work session ended before its
-// first writing request was sent.
-func sessionOver(entry *audit.Entry) Outcome {
-	entry.Result = "refused: the work session ended before the write was sent"
-	return Outcome{Message: "the work session this call would have run in has ended, so it did not run; called again, it waits for the owner"}
 }
 
 // alwaysApproved says whether every call of a tool of the tier waits for

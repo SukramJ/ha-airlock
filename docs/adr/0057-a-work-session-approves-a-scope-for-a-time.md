@@ -214,6 +214,16 @@ by default as recommended:
   connection. Not before the later ones: a dashboard is created and then
   filled, and half a write is worse than one finished a moment late. The kill
   switch stops every request, as before.
+  *Amended 2026-12-31:* until then the kill switch was read once, when a call
+  came in, and a call already let in still wrote. Now every call that writes,
+  in a session or not, is asked at the same place whether what let it in still
+  holds (`internal/gate/still.go`): the kill switch, the client's approval, the
+  rule set it was decided under, by its hash, and the session. The first that
+  does not stops it: nothing is sent, and the outcome names the reason
+  (`halted`, `unauthenticated`, `rules_broken`, or the rules' own decision with
+  a result that says the rules changed or the session ended). A write that has
+  sent its first request is finished, the kill switch included, for the reason
+  above. An administrator's undo is not asked: it works while halted.
 - **Any call that sets a place waits**, also the place the object has: it may
   have moved since it was read. Creating an area on a floor is covered.
 - **A new name waits where any client's rule asks** for the control of the

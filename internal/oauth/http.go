@@ -94,7 +94,7 @@ func (s *Server) Verifier() auth.TokenVerifier {
 		if err != nil {
 			return nil, auth.ErrInvalidToken
 		}
-		return mcpserver.TokenInfo(identity.ClientID, identity.Profile, identity.Expiration), nil
+		return mcpserver.TokenInfo(identity.ClientID, identity.Profile, identity.GrantID, identity.Expiration), nil
 	}
 }
 

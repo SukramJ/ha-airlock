@@ -16,6 +16,12 @@ All notable changes to ha-airlock are recorded here. The format follows
   tool that does not exist, the application's id, the names of fields and the
   result are cut to a bound in the audit log, measured as they stand in the
   file. An application whose id is longer than 512 bytes cannot connect.
+- **Halting, revoking and changing the rules reach a call that is under way**
+  (ADR 0057). Directly before a call sends Home Assistant its first write,
+  ha-airlock looks again at the kill switch, the application's access and the
+  rules, and stops the call if one of them changed. A write that has begun is
+  finished. A request that was opened before you ended an application's access
+  and completed after it runs nothing.
 
 ## [0.117.0] - 2026-12-29
 
