@@ -197,12 +197,16 @@ audit log says why a call was stopped.
 
 Each approved application may make a number of tool calls per minute: 60
 with the `local` profile, 30 with `remote`. Calls that are refused count
-too, also while tool calls are halted. Beyond that number a call is refused
+too, also while tool calls are halted, and so does each time it asks for the
+list of tools. Beyond that number a call is refused
 (`rate_limited`), and an application that keeps calling, as many times
 again, loses its access: every approval it has ends, the audit log records
 `grant_revoked` with "kept calling after its allowance was spent", and you
 approve it again if you want it back (ADR 0052). The numbers cannot be
 changed in this version.
+
+One request carries one message of at most 1 MiB. Several messages in one
+request (a JSON-RPC batch) are refused.
 
 ## Clients this was tried with
 

@@ -22,6 +22,9 @@ All notable changes to ha-airlock are recorded here. The format follows
   rules, and stops the call if one of them changed. A write that has begun is
   finished. A request that was opened before you ended an application's access
   and completed after it runs nothing.
+- **One request carries one message** of at most 1 MiB (ADR 0052). A JSON-RPC
+  batch is refused, also for older versions of the protocol. Asking for the
+  list of tools counts against the calls an application may make per minute.
 
 ## [0.117.0] - 2026-12-29
 

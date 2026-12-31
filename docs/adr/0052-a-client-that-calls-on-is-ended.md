@@ -17,6 +17,14 @@ written refuses every call of every client.
 ## Decision
 
 1. **Every call counts**, those of a halted server too.
+   *Amended 2026-12-31:* so does every request for a list of what the server
+   offers (`tools/list` and the like), against the same allowance: its answer is
+   the whole catalogue. A list leaves no record, granted or refused; a client
+   ended by its lists has the record of 3. One request to the MCP endpoint
+   carries one message of at most 1 MiB. A JSON-RPC batch is refused in every
+   protocol version, because its messages would run on one check of the token;
+   the SDK by itself refuses one from protocol 2025-06-18 on
+   (`mcp/streamable.go:1615`, v1.9.1).
 2. **Refusals have an allowance of their own**, as many again per minute as
    the profile has calls.
 3. **A client that spends both is ended**: every approval of its client id,

@@ -366,6 +366,34 @@ func (g *Gate) admit(ctx context.Context, principal *Principal, entry *audit.Ent
 	return nil
 }
 
+// What a client is told of a list it does not get.
+var (
+	errListLimit = errors.New("too many calls and lists; wait a minute before the next one. A client that keeps asking is disconnected")
+	errListEnded = errors.New("too many calls and lists after the limit: ha-airlock ended this client's access, and an administrator has to approve it again")
+)
+
+// CountList takes one call of the caller's allowance for a list of what the
+// server offers, and says why where the caller does not get it. A client that
+// goes on past its allowance is ended, as by its calls, with the same record.
+func (g *Gate) CountList(ctx context.Context, principal *Principal) error {
+	if principal == nil || principal.Client == "" {
+		return errors.New("the caller is not authenticated")
+	}
+	switch g.take(principal) {
+	case left:
+		return nil
+	case spent:
+		return errListLimit
+	}
+	if g.end == nil {
+		return errListLimit
+	}
+	if err := g.end(context.WithoutCancel(ctx), principal.Client, overrunReason); err != nil {
+		return fmt.Errorf("%w; this was not recorded or not stored", errListEnded)
+	}
+	return errListEnded
+}
+
 // Call runs one tool call through the chain. It returns an error only when
 // the call could not be recorded; in that case nothing of the result is
 // returned. Every other ending — refused, failed or done — is an Outcome

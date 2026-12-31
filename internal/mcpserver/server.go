@@ -8,9 +8,12 @@
 package mcpserver
 
 import (
+	"bufio"
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
+	"io"
 	"net/http"
 	"strings"
 	"time"
@@ -124,6 +127,13 @@ func New(stop context.Context, g *gate.Gate, tools []catalog.Tool, version strin
 					return callGate(ctx, stop, g, &hold, params.Name, params.Arguments), nil
 				}
 			}
+			// A list is no call and leaves no record, but its answer is large:
+			// it uses the client's allowance as a call does.
+			if strings.HasSuffix(method, "/list") {
+				if err := g.CountList(ctx, callerOf(ctx)); err != nil {
+					return nil, fmt.Errorf("%s: %w", method, err)
+				}
+			}
 			return next(ctx, method, req)
 		}
 	})
@@ -210,6 +220,43 @@ func held(ctx context.Context, g *gate.Gate, hold *Holding, principal *gate.Prin
 	return waiting, nil
 }
 
+// maxBody bounds one request. The largest one that is genuine carries a
+// change of configuration, whose states before and after are at most 64 KiB
+// together (approval.MaxDifferenceBytes); the rest is room for the client's
+// spacing and escapes.
+const maxBody = 1 << 20
+
+// oneMessage lets through a request that carries one JSON-RPC message of at
+// most maxBody bytes, and refuses a batch: its messages would run at once and
+// their answers be kept until the last one is there. The SDK refuses one by
+// itself only from protocol 2025-06-18 on.
+func oneMessage(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		limited := http.MaxBytesReader(w, r.Body, maxBody)
+		body := bufio.NewReader(limited)
+		for {
+			first, err := body.ReadByte()
+			if err == nil && strings.IndexByte(" \t\r\n", first) >= 0 {
+				continue
+			}
+			if err == nil && first == '[' {
+				http.Error(w, "This server takes one message per request, not a JSON-RPC batch.", http.StatusBadRequest)
+				return
+			}
+			// An error is met again by whoever reads the body next.
+			if err == nil {
+				_ = body.UnreadByte()
+			}
+			break
+		}
+		r.Body = struct {
+			io.Reader
+			io.Closer
+		}{body, limited}
+		next.ServeHTTP(w, r)
+	})
+}
+
 func failure(message string) *mcp.CallToolResult {
 	return &mcp.CallToolResult{IsError: true, Content: []mcp.Content{&mcp.TextContent{Text: message}}}
 }
@@ -228,11 +275,12 @@ func Handler(server *mcp.Server, verifier auth.TokenVerifier, resourceMetadataUR
 			// loopback name on a loopback connection. Here the expected Host
 			// is known exactly, and is checked below for every connection.
 			DisableLocalhostProtection: true,
+			MaxRequestBodyBytes:        maxBody,
 		},
 	)
 	protected := auth.RequireBearerToken(verifier, &auth.RequireBearerTokenOptions{
 		ResourceMetadataURL: resourceMetadataURL,
-	})(streamable)
+	})(oneMessage(streamable))
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		// A browser led to this port under another name — DNS rebinding —
 		// is turned away before anything else is looked at.
