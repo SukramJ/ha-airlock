@@ -12,6 +12,10 @@ All notable changes to ha-airlock are recorded here. The format follows
   whose arguments give a name twice, at any depth, or a name the tool does not
   declare exactly as it is written, upper and lower case included. This holds
   for every tool, before the rules are asked and before a call waits for you.
+- **The record of a refused call is always short** (ADR 0052). The name of a
+  tool that does not exist, the application's id, the names of fields and the
+  result are cut to a bound in the audit log, measured as they stand in the
+  file. An application whose id is longer than 512 bytes cannot connect.
 
 ## [0.117.0] - 2026-12-29
 

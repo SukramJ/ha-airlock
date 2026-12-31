@@ -41,6 +41,10 @@ files beside it ([segments](#segments)).
   was asked for (`action_…`); the call's own record then holds their size
   and hash, `{"omitted_bytes": …, "sha256": "…"}`, and a call beyond the limit
   of calls per minute (`rate_limited`) none.
+- The name of a `tool` that does not exist is kept up to 128 bytes and a
+  `client` up to 512, then their size and SHA-256. The `result` of a call that
+  announced no write, a refusal or a read, is cut at 4 KiB, marked `(cut)`.
+  These bounds count the bytes in the file, where one character can take six.
 - `files` lists, in order, what a tool reading Home Assistant's
   configuration files listed and read ([`files.md`](./files.md)): each
   access has `op` (`list` or `read`) and `path`; a listing `shown` and

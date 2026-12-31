@@ -78,7 +78,7 @@ func TestFetchRejectsDocumentsThatBreakTheRules(t *testing.T) {
 
 func TestFetchRejectsClientIDsThatAreNotProperURLs(t *testing.T) {
 	t.Parallel()
-	_, f := metadataServer(t, func(http.ResponseWriter, *http.Request) {
+	srv, f := metadataServer(t, func(http.ResponseWriter, *http.Request) {
 		t.Error("a request was made for a client id that must be refused before fetching")
 	})
 	for _, clientID := range []string{
@@ -91,6 +91,7 @@ func TestFetchRejectsClientIDsThatAreNotProperURLs(t *testing.T) {
 		"https://user:pass@client.example/metadata.json",
 		"client-123",
 		"file:///etc/passwd",
+		srv.URL + "/" + strings.Repeat("a", 512),
 		"",
 	} {
 		if _, err := fetch(t, f, clientID); !errors.Is(err, oauth.ErrInvalidClient) {

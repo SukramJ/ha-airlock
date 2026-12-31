@@ -27,6 +27,14 @@ written refuses every call of every client.
    size and hash (`omitted_bytes`, `sha256`), and none beyond the allowance.
    They stand whole on a write's intent and on the records of an approval
    that was asked for, of which few can wait at a time.
+   *Amended 2026-12-31:* nothing else in a refused call's record grows with
+   what the client sent. The bounds are held in one place, before the record is
+   appended (`internal/gate/record.go`), and measured on the encoded form, where
+   one character can take six bytes: 128 bytes for the name of a tool that does
+   not exist and 512 for the client's id, then their size and hash; 4 KiB for
+   the result of a call that announced no write. A field's name is quoted with
+   its first 64 bytes. The authorization server takes no client id longer than
+   512 bytes.
 5. **A gate that cannot end a client refuses every call**, as one without
    rules does.
 

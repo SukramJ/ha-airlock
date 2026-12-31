@@ -114,8 +114,14 @@ func (f *Fetcher) Fetch(ctx context.Context, clientID string) (ClientMetadata, e
 	return parseClientMetadata(clientID, body)
 }
 
+// maxClientID bounds a client id: it stands in every record of its calls.
+const maxClientID = 512
+
 // validateClientID applies the rules for a client id that is a URL.
 func validateClientID(clientID string) error {
+	if len(clientID) > maxClientID {
+		return fmt.Errorf("%w: the client id is longer than %d bytes", ErrInvalidClient, maxClientID)
+	}
 	u, err := url.Parse(clientID)
 	if err != nil {
 		return fmt.Errorf("%w: the client id is not a URL", ErrInvalidClient)

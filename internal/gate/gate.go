@@ -28,7 +28,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
 	"github.com/SukramJ/ha-airlock/internal/audit"
@@ -367,14 +366,13 @@ func (g *Gate) admit(ctx context.Context, principal *Principal, entry *audit.Ent
 // and has an audit record.
 func (g *Gate) Call(ctx context.Context, principal *Principal, toolName string, args json.RawMessage) (Outcome, error) {
 	start := g.now()
-	entry := audit.Entry{Event: "tool_call", Tool: toolName}
+	entry := audit.Entry{Event: "tool_call", Tool: g.recordedTool(toolName)}
 	entry.Arguments = redactedArguments(args)
 
 	outcome := g.decideAndRun(ctx, principal, toolName, args, &entry)
 
 	entry.DurationMS = g.now().Sub(start).Milliseconds()
-	entry.Result = bounded(entry.Result)
-	entry.Arguments = shortened(entry.Arguments)
+	fit(&entry)
 	// The record is written even when the caller has gone away: what was
 	// done must be on record regardless of who is still listening. For a
 	// write it is the outcome of the intent announced before it.
@@ -410,57 +408,12 @@ func (g *Gate) announce(ctx context.Context, entry *audit.Entry) error {
 	return nil
 }
 
-// maxResult bounds the result an outcome records. A result can carry Home
-// Assistant's error text, and one message of Home Assistant may be far
-// larger than a line of the log: an outcome that could not be appended
-// would leave its intent open.
-const maxResult = 64 << 10
-
-// maxArguments bounds the arguments on a call's own record. A write's
-// stand whole on its intent, and an administrator approved them; what is
-// left are reads, which need less, and refusals, with which a client could
-// otherwise fill the disk within its allowance (ADR 0052).
-const maxArguments = 16 << 10
-
-// omitted stands for arguments past maxArguments: their size and their
-// SHA-256, after what is secret in them was taken out.
-type omitted struct {
-	Bytes  int    `json:"omitted_bytes"`
-	SHA256 string `json:"sha256"`
-}
-
-// shortened replaces arguments past maxArguments by omitted.
-func shortened(args json.RawMessage) json.RawMessage {
-	if len(args) <= maxArguments {
-		return args
-	}
-	sum := sha256.Sum256(args)
-	short, err := json.Marshal(omitted{Bytes: len(args), SHA256: hex.EncodeToString(sum[:])})
-	if err != nil {
-		return nil
-	}
-	return short
-}
-
-// bounded cuts a result to maxResult bytes, at a character, and says so.
-func bounded(result string) string {
-	if len(result) <= maxResult {
-		return result
-	}
-	const marker = " … (cut)"
-	cut := maxResult - len(marker)
-	for cut > 0 && !utf8.RuneStart(result[cut]) {
-		cut--
-	}
-	return result[:cut] + marker
-}
-
 func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName string, args json.RawMessage, entry *audit.Entry) Outcome {
 	if principal == nil || principal.Client == "" {
 		entry.Decision, entry.Result = "unauthenticated", "refused"
 		return Outcome{Message: "the caller is not authenticated"}
 	}
-	entry.Client = principal.Client
+	entry.Client = identified(principal.Client, maxClient)
 
 	if refused := g.admit(ctx, principal, entry); refused != nil {
 		return *refused
