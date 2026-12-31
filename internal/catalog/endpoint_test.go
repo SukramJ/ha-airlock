@@ -358,3 +358,23 @@ func TestATextEndpointAdmitsItsQueryAndOnlyTheTextRead(t *testing.T) {
 		t.Errorf("%q, want %q", got, want)
 	}
 }
+
+// No tool can declare a command of Core that does whatever the call holds:
+// runs actions, fires an event, renders a template, evaluates a trigger or a
+// condition, or has an agent act on a sentence. The control reads one thing.
+func TestNoToolDeclaresACommandThatDoesWhatItIsGiven(t *testing.T) {
+	t.Parallel()
+	for _, command := range []string{
+		"call_service", "execute_script", "fire_event", "render_template", "subscribe_trigger", "test_condition",
+		"subscribe_condition", "conversation/process", "assist_pipeline/run",
+	} {
+		for _, tier := range catalog.Tiers() {
+			if catalog.Command(command).ValidFor(tier) {
+				t.Errorf("%s is declarable by a tool of %s", command, tier)
+			}
+		}
+	}
+	if !catalog.Command("get_states").Valid() {
+		t.Error("control: get_states is not declarable")
+	}
+}
