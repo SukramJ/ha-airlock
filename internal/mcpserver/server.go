@@ -208,7 +208,15 @@ func held(ctx context.Context, g *gate.Gate, hold *Holding, principal *gate.Prin
 	defer context.AfterFunc(on.request, cancel)() //nolint:contextcheck // see above
 	for hold.Await(holdCtx, waiting.Key) {
 		again := on.verify(holdCtx)
-		if holdCtx.Err() != nil || again == nil || again.Client != principal.Client {
+		if holdCtx.Err() != nil {
+			break
+		}
+		if again == nil || again.Client != principal.Client {
+			// Its access was revoked and the request withdrawn, or its token
+			// ran out and an approval is left for the repetition.
+			if ended, ok := g.Ended(principal); ok {
+				return ended, nil
+			}
 			break
 		}
 		outcome, err := g.Call(ctx, again, name, args)

@@ -84,6 +84,7 @@ type Outcome struct {
 // it.
 type Approvals interface {
 	Resolve(ctx context.Context, req *approval.Request, covered func() bool) (approval.Status, string, error)
+	WithdrawClient(ctx context.Context, client, why string) int
 }
 
 // Journal is the journal of configuration changes, as the gate uses it.
@@ -479,6 +480,14 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	// stops them.
 	if c.key != "" || alwaysApproved(c.tool.Tier) {
 		if outcome, approved := g.approval(ctx, &c.request, c.key, c.sessionCall(caller, set, hash, args), entry); !approved {
+			if over := g.shut(principal.Grant); outcome.Waiting && over != nil {
+				// Tool calls were halted, or the client's access ended, while
+				// this call was decided: what waited was withdrawn then, and
+				// this one may have been parked after that.
+				g.approve.WithdrawClient(ctx, caller.Client, over.reason)
+				entry.Decision, entry.Result = over.decision, "refused: "+over.reason
+				return Outcome{Message: over.message}
+			}
 			return outcome
 		}
 	}
@@ -2344,6 +2353,9 @@ func (g *Gate) approval(ctx context.Context, request *approval.Request, key stri
 		return covered
 	})
 	switch {
+	case errors.Is(err, approval.ErrTooLarge):
+		entry.Decision, entry.Result = "too_large", "refused: the arguments are too large for the record of a decision"
+		return Outcome{Message: "the arguments of this call are too large to put before the owner"}, false
 	case err != nil:
 		entry.Result = "refused: the call could not be parked"
 		return Outcome{Message: "the call could not be put before the owner"}, false

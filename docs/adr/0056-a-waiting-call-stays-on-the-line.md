@@ -47,6 +47,24 @@ and leaves after 60 s. 60 s is also the default of the TypeScript SDK
    the grace. Its context (`app.serving`) ends when the stop begins, the one
    of ADR 0015 only when the grace is over: two events, so two contexts.
 
+7. *Amended 2026-12-31:* **A halt and the end of a client's access take back
+   what waits and what is approved and not yet used** (`WithdrawAll`,
+   `WithdrawClient`, `internal/approval`): of every client for the kill
+   switch, of that client for a revocation. Before, an approval given before
+   a halt was used by the first repetition after the release. Each is
+   recorded as `action_withdrawn` with the reason, beside `action_expired`.
+   The call on the line is made again as in decision 2 and answered as
+   halted; one whose access was revoked is answered that its access has
+   ended. The switch is on and the grant is gone before the store is asked,
+   and a call that parks its request later looks at both again
+   (`Gate.shut`), so none is left between the two. What was denied stays
+   denied. The notice in Home Assistant goes with the next sweep, within
+   20 seconds.
+8. *Amended 2026-12-31:* **What waits can be decided on record.** A request
+   whose arguments, encoded, exceed 512 KiB is not parked (`too_large`): the
+   record of its decision would not fit the log. The decision's `result`, the
+   sentence the owner was shown, is redacted as the arguments are, and cut.
+
 What an approval is does not change: given on the page by an administrator,
 bound to client, tool, arguments and the state shown, used up by one call,
 usable for two minutes.
@@ -87,7 +105,12 @@ A hold inside the gate would have needed a second way through its checks.
 `TestServedHeldCallOfAClientThatLeftDoesNotRun`,
 `TestServedHeldCallMadeAgainRunsOnce`, `TestAStopEndsTheHeldCalls`;
 `internal/approval`: `TestADecisionIsToldToOneCall`. Each was seen to fail
-with its line removed.
+with its line removed. For decisions 7 and 8:
+`TestServedApprovalDoesNotOutliveAHalt`,
+`TestACallParkedAfterAHaltOrTheEndOfItsAccessDoesNotWait` (`internal/gate`),
+`TestWhatWaitsAndWhatIsApprovedCanBeWithdrawn`,
+`TestADecisionsRecordIsRedactedAndBounded` and
+`TestArgumentsTooLargeForARecordAreNotParked` (`internal/approval`).
 
 ## Measured
 

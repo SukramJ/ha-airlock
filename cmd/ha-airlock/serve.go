@@ -603,7 +603,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		st.sessions.Sweep(ctx)
 	}
 	a.tellSessions = sessionNotice(core, st.sessions, env.noticeAgain, logger)
-	ends := sessionEnds{st.sessions, logger}
+	ends := sessionEnds{st.sessions, approvals, logger}
 	store.OnChange(ends.access)
 	a.files = openFiles(ctx, env.haConfigDir, env.secretsHelper, logger)
 	// A folder that is not mounted is no folder, never a nil root in the

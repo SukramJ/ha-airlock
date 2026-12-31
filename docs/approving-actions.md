@@ -83,7 +83,9 @@ changes, what ha-airlock wrote and the audit log are shown the same way.
 still on the line, otherwise when it repeats the call within two minutes. An
 application that has hung up gets nothing run until it calls again. **Deny** refuses it,
 and ends the application's work session if one is open. A call you do not decide
-within five minutes expires.
+within five minutes expires. Halting tool calls takes back every call that
+waits and every approval not yet used, and revoking an application takes back
+its own: after the release the application has to ask again.
 
 While a call is waiting, Home Assistant shows a notification from
 ha-airlock. It only says that something waits: you approve in the

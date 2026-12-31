@@ -41,6 +41,11 @@ files beside it ([segments](#segments)).
   was asked for (`action_…`); the call's own record then holds their size
   and hash, `{"omitted_bytes": …, "sha256": "…"}`, and a call beyond the limit
   of calls per minute (`rate_limited`) none.
+- What became of a call that waited for you has a record of its own:
+  `action_approved`, `action_denied`, `action_expired`, and
+  `action_withdrawn` where tool calls were halted or the application's access
+  was revoked before the call ran (ADR 0056). `result` holds the sentence you
+  were shown or the reason, with credentials replaced.
 - The name of a `tool` that does not exist is kept up to 128 bytes and a
   `client` up to 512, then their size and SHA-256. The `result` of a call that
   announced no write, a refusal or a read, is cut at 4 KiB, marked `(cut)`.

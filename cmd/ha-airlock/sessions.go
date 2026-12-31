@@ -18,10 +18,12 @@ import (
 // sessionEnds ends the open work session on what happens outside it (ADR
 // 0057, decision 7). An end that could not be recorded has taken effect and
 // is recorded by the next start, so it is logged and does not fail what
-// caused it.
+// caused it. With a halt or the end of a client's access it also takes back
+// the calls that wait and the approvals not yet used (ADR 0056).
 type sessionEnds struct {
-	store  *worksession.Store
-	logger *slog.Logger
+	store     *worksession.Store
+	approvals *approval.Store
+	logger    *slog.Logger
 }
 
 func (e sessionEnds) any(ctx context.Context, reason worksession.Reason) {
@@ -45,6 +47,7 @@ func (e sessionEnds) access(ctx context.Context, client, profile string) {
 	case rules.ProfileLocal:
 	case "":
 		e.client(ctx, client, worksession.ReasonRevoked)
+		e.approvals.WithdrawClient(ctx, client, "the client's access was revoked")
 	default:
 		e.client(ctx, client, worksession.ReasonProfile)
 	}
@@ -60,7 +63,10 @@ type endingSwitch struct {
 func (s endingSwitch) Set(ctx context.Context, engage bool, by string) error {
 	err := s.Switch.Set(ctx, engage, by)
 	if s.Engaged() {
+		// The switch is on by now, so nothing is approved or parked after
+		// this: a call that parks later looks at the switch again.
 		s.ends.any(ctx, worksession.ReasonKillSwitch)
+		s.ends.approvals.WithdrawAll(ctx, "tool calls were halted")
 	}
 	return err
 }
