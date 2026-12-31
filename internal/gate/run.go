@@ -262,9 +262,16 @@ func entriesHash(stored json.RawMessage) (string, error) {
 // (follow, ADR 0029): what each does is the run's, and each callee binds
 // the approval.
 func readRun(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, error) {
-	fact, calls, err := readOwnRun(ctx, core, id)
-	if err != nil || len(calls) == 0 || fact.Never != "" || fact.Unread != "" {
+	fact, calls, named, err := readOwnRun(ctx, core, id)
+	if err != nil {
+		return nil, err
+	}
+	if fact.Unread != "" {
+		fact.Never, err = newBehind(core).never(ctx, named, 1)
 		return fact, err
+	}
+	if len(calls) == 0 || fact.Never != "" {
+		return fact, nil
 	}
 	c, err := follow(ctx, core, id, calls)
 	if err != nil {
@@ -274,36 +281,36 @@ func readRun(ctx context.Context, core catalog.Core, id string) (*catalog.Conten
 	return fact, nil
 }
 
-// readOwnRun is readRun without following the calls: it returns them.
-func readOwnRun(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, []content.Call, error) {
+// readOwnRun is readRun without following the calls: it returns them, or,
+// where the configuration is not read whole, what it names in call position
+// (content.CalleesIn).
+func readOwnRun(ctx context.Context, core catalog.Core, id string) (fact *catalog.ContentFact, calls []content.Call, named []content.Callee, err error) {
 	domain, _, _ := strings.Cut(id, ".")
 	if domain != "script" && domain != "automation" {
-		return nil, nil, errors.New("not a script or an automation")
+		return nil, nil, nil, errors.New("not a script or an automation")
 	}
 	var entry struct {
 		Platform string `json:"platform"`
 	}
 	if err := core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": id}, &entry); err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
-	var answer struct {
-		Config json.RawMessage `json:"config"`
+	config, err := runConfig(ctx, core, id)
+	if err != nil {
+		return nil, nil, nil, err
 	}
-	if err := core.Call(ctx, domain+"/config", map[string]string{"entity_id": id}, &answer); err != nil {
-		return nil, nil, err
-	}
-	sum := sha256.Sum256(answer.Config)
-	fact := &catalog.ContentFact{Entity: id, Platform: entry.Platform, Members: []string{}, Reads: []string{}, Hash: hex.EncodeToString(sum[:])}
-	if place, service := content.NeverIn(answer.Config); service != "" {
+	sum := sha256.Sum256(config)
+	fact = &catalog.ContentFact{Entity: id, Platform: entry.Platform, Members: []string{}, Reads: []string{}, Hash: hex.EncodeToString(sum[:])}
+	if place, service := content.NeverIn(config); service != "" {
 		fact.Never = place + ": " + service
-		return fact, nil, nil
+		return fact, nil, nil, nil
 	}
 	if entry.Platform != domain {
 		// The editor finds the domain's entities by the platform of that
 		// name (components/config/script.py:27-29,
 		// components/config/automation.py:31-33): another is not read.
 		fact.Unread = "the " + domain + " is provided by the integration " + entry.Platform + ", whose configuration the gate does not read"
-		return fact, nil, nil
+		return fact, nil, content.CalleesIn(config), nil
 	}
 	// The running variants read a lock's or a panel's code, which a write
 	// and a read refuse (ADR 0027, decision 4): what is read here is shown
@@ -315,20 +322,20 @@ func readOwnRun(ctx context.Context, core catalog.Core, id string) (*catalog.Con
 	if domain == "automation" {
 		check = content.RunningAutomationCalling
 	}
-	named, refusal := check(answer.Config)
+	read, refusal := check(config)
 	if refusal != nil {
 		message, _ := redact.String(refusal.Error())
 		fact.Unread = "the " + domain + " cannot be read whole: " + message
-		return fact, nil, nil
+		return fact, nil, content.CalleesIn(config), nil
 	}
-	if named.Control != nil {
-		fact.Members = named.Control
+	if read.Control != nil {
+		fact.Members = read.Control
 	}
-	if named.Read != nil {
-		fact.Reads = named.Read
+	if read.Read != nil {
+		fact.Reads = read.Read
 	}
-	fact.Sources = unanswered(named.Sources)
-	return fact, named.Calls, nil
+	fact.Sources = unanswered(read.Sources)
+	return fact, read.Calls, nil, nil
 }
 
 // entryOptions is the kind of an EntryAnswer: a dropdown helper's list.

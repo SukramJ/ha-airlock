@@ -63,3 +63,8 @@ func AnswerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact
 // LeavesOpen says whether err, the end of a write by command, leaves open
 // whether Core carried it out.
 func LeavesOpen(command string, err error) bool { return lostAnswer(command, err) }
+
+// ReadRun is readRun: what a script or an automation does.
+func ReadRun(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, error) {
+	return readRun(ctx, core, id)
+}

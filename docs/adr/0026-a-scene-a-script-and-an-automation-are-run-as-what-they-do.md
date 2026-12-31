@@ -151,6 +151,16 @@ entities and states from its caller
     and ran once approved. A service a template puts together from pieces
     is not found: that template is unread, and the run waits for the
     owner.
+    *Amended 2026-12-31:* the list is looked for behind a script or an
+    automation that is not read whole too. Its configuration is searched for
+    the scripts and automations it names in call position
+    (`content.CalleesIn`: the service `script.<key>`, resolved to its entity
+    by the registry's unique id, and the entities beside a service that
+    starts one or a templated service), and each of those the same way,
+    within the bound of ADR 0029 (`internal/gate/behind.go`). One found
+    refuses the run `never_service`; none found, it waits as before. Not
+    found is a name a template puts together, an entity selected by area,
+    device or label, and one past the bound.
 13. **An automation without an `id`** has no registry entry (its unique
     id is the `id`, `components/automation/util.py:101`) and is refused
     `unregistered` before its content is read, as decision 8 states for
@@ -240,8 +250,9 @@ entities and states from its caller
   raises control alone. Switching off an automation that reads an alarm
   panel and acts on a siren is decided by the siren's rules and the read
   of the panel; it does not wait for that reason. Not bound either, as
-  for a scene: what an unread script calls in turn, and the members of a
-  forwarding entity.
+  for a scene: what an unread script calls in turn (searched for the Never
+  list at each call since 2026-12-31, decision 12, and decided for nothing
+  else), and the members of a forwarding entity.
 
 ## Better than others, better than before, the right cut
 

@@ -15,6 +15,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/content"
 	"github.com/SukramJ/ha-airlock/internal/gate"
+	"github.com/SukramJ/ha-airlock/internal/hacore"
 )
 
 // scriptsCore is a Home Assistant of scripts only, each of Core's script
@@ -25,11 +26,14 @@ type scriptsCore struct {
 }
 
 func (c *scriptsCore) Call(_ context.Context, command string, params, out any) error { //nolint:revive // the catalog.Core contract
+	if command == "config/entity_registry/list" {
+		return json.Unmarshal([]byte(`[{"entity_id":"script.renamed","platform":"script","unique_id":"wiper"}]`), out)
+	}
 	id := params.(map[string]string)["entity_id"]
 	key, _ := strings.CutPrefix(id, "script.")
 	config, ok := c.scripts[key]
 	if !ok {
-		return errors.New("not_found")
+		return &hacore.CommandError{Code: "not_found"}
 	}
 	switch command {
 	case "config/entity_registry/get":
@@ -137,6 +141,46 @@ func TestFollowStopsAtACycleAndAtTheBound(t *testing.T) {
 				if len(lights) != c.members || len(called) != c.members || len(core.read) != c.members {
 					t.Fatalf("lights %v, called %v, read %v", lights, called, core.read)
 				}
+			}
+		})
+	}
+}
+
+// The Never list is looked for behind a script that is itself not read
+// whole: in every script and automation it names in call position, and
+// behind those, within the bound of following. The controls: nothing of
+// the list behind it, and one named that Home Assistant does not hold, wait
+// as before.
+func TestTheNeverListIsLookedForBehindAnUnreadScript(t *testing.T) {
+	t.Parallel()
+	const (
+		template = `{"action":"light.turn_on","target":{"entity_id":"{{ 'light.a' }}"}}`
+		wipe     = `{"alias":"w","sequence":[{"action":"shell_command.wipe"}]}`
+	)
+	unread := func(steps string) string { return `{"alias":"u","sequence":[` + template + `,` + steps + `]}` }
+	turnOn := func(id string) string { return `{"action":"script.turn_on","target":{"entity_id":"` + id + `"}}` }
+	for name, c := range map[string]struct {
+		scripts map[string]string
+		never   string
+	}{
+		"called":          {map[string]string{"a": unread(turnOn("script.b")), "b": wipe}, "script.b: sequence[0].action: shell_command.wipe"},
+		"own service":     {map[string]string{"a": unread(`{"action":"script.wiper"}`), "renamed": wipe}, "script.renamed: sequence[0].action: shell_command.wipe"},
+		"two deep":        {map[string]string{"a": unread(turnOn("script.b")), "b": calling("b", "c"), "c": wipe}, "script.c: sequence[0].action: shell_command.wipe"},
+		"unread callee":   {map[string]string{"a": calling("a", "b"), "b": unread(turnOn("script.c")), "c": wipe}, "script.b: script.c: sequence[0].action: shell_command.wipe"},
+		"nothing there":   {map[string]string{"a": unread(turnOn("script.b")), "b": calling("b")}, ""},
+		"not held":        {map[string]string{"a": unread(turnOn("script.gone") + `,{"action":"script.gone"}`)}, ""},
+		"calls itself":    {map[string]string{"a": unread(turnOn("script.a"))}, ""},
+		"past the bound":  {map[string]string{"a": unread(turnOn("script.b")), "b": calling("b", "c"), "c": calling("c", "d"), "d": calling("d", "e"), "e": calling("e", "f"), "f": wipe}, ""},
+		"at the boundary": {map[string]string{"a": unread(turnOn("script.b")), "b": calling("b", "c"), "c": calling("c", "d"), "d": calling("d", "e"), "e": wipe}, "script.e: sequence[0].action: shell_command.wipe"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			fact, err := gate.ReadRun(context.Background(), &scriptsCore{scripts: c.scripts}, "script.a")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if fact.Never != c.never || fact.Unread == "" && c.never == "" {
+				t.Fatalf("never %q, want %q; unread %q", fact.Never, c.never, fact.Unread)
 			}
 		})
 	}

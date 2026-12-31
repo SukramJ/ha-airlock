@@ -91,7 +91,7 @@ func (c *called) unreadAt(why, place string) {
 // configuration written that calls itself is a cycle too. An error is a
 // read Home Assistant did not answer, such as a callee it does not know.
 func follow(ctx context.Context, core catalog.Core, root string, calls []content.Call) (*called, error) {
-	f := follower{core: core, seen: map[string]bool{}, out: &called{named: content.Named{
+	f := follower{core: core, seen: map[string]bool{}, behind: newBehind(core), out: &called{named: content.Named{
 		Control: []string{}, Read: []string{}, Places: content.Places{Control: map[string]string{}, Read: map[string]string{}},
 	}}}
 	var path []string
@@ -119,6 +119,8 @@ type follower struct {
 	// seen are the callees read or being read.
 	seen map[string]bool
 	out  *called
+	// behind searches what the callees not read whole name.
+	behind *behind
 }
 
 // visit reads one call at depth, reached through the configuration's own
@@ -141,7 +143,10 @@ func (f *follower) visit(ctx context.Context, c content.Call, place string, path
 		return nil
 	}
 	f.seen[c.Entity] = true
-	fact, calls, err := readCallee(ctx, f.core, c.Entity)
+	fact, calls, named, err := readCallee(ctx, f.core, c.Entity)
+	if err == nil && fact.Unread != "" {
+		fact.Never, err = f.behind.never(ctx, named, depth+1)
+	}
 	if err != nil {
 		return fmt.Errorf("%s, which it calls: %w", c.Entity, err)
 	}
@@ -196,13 +201,13 @@ func (f *follower) visit(ctx context.Context, c content.Call, place string, path
 // options and its select states, which the caller answers, that is all
 // the gate reads of it. A script or
 // an automation as readOwnRun does.
-func readCallee(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, []content.Call, error) {
+func readCallee(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, []content.Call, []content.Callee, error) {
 	if domain, _, _ := strings.Cut(id, "."); domain != "scene" {
 		return readOwnRun(ctx, core, id)
 	}
 	fact, err := readScene(ctx, core, id)
 	if err != nil {
-		return nil, nil, err
+		return nil, nil, nil, err
 	}
 	raw, _ := json.Marshal(fact.Members)
 	if fact.Hash != "" {
@@ -210,7 +215,7 @@ func readCallee(ctx context.Context, core catalog.Core, id string) (*catalog.Con
 	}
 	sum := sha256.Sum256(raw)
 	fact.Hash = hex.EncodeToString(sum[:])
-	return fact, nil, nil
+	return fact, nil, nil, nil
 }
 
 // merge adds what the callees do to the run's own content: their
