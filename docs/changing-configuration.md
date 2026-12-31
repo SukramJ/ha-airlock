@@ -502,6 +502,9 @@ page starts and `next` the cursor of the next page (absent on the last).
 `unconfirmed`, `restored`) select changes, each repeatable, and `q` searches the
 tool, the client and the object with its names; `total` and `facets`
 count the whole journal, each facet leaving out its own selection.
+`cut` says how many changes that could have been undone the journal let go
+to keep to its places, and when the last went; the page says so above the
+list.
 **Undo** sends the change's id
 to `api/v1/changes/undo`. It takes a second press: the first says what
 the undo does in Home Assistant (deletes what the change created, or

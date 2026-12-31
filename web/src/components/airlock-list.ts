@@ -7,7 +7,7 @@ import { repeat } from "lit/directives/repeat.js";
 import { deleteFilter, getFilters, saveFilter, type FacetValue, type ListAnswer, type SavedFilter } from "../api.js";
 import { alert } from "../controls.js";
 import { Hold } from "../hold.js";
-import { t } from "../i18n/index.js";
+import { t, tn } from "../i18n/index.js";
 import { shownFilters, type Choice } from "../list-filters.js";
 
 // The lists that keep saved filters, as the server names them.
@@ -687,8 +687,15 @@ export class AirlockList extends LitElement {
         ${values.length === 0
           ? html`<span class="list-note">${t("list.facet.none")}</span>`
           : values.map((v) => this.renderValue(f.name, v))}
+        ${this.renderCut(f.name)}
       </div>
     </details>`;
+  }
+
+  // renderCut says how many values the server left out of a facet.
+  private renderCut(facet: string) {
+    const cut = this.answer?.facets_cut?.[facet] ?? 0;
+    return cut > 0 ? html`<span class="list-note">${tn("list.facet.cut", cut)}</span>` : nothing;
   }
 
   private renderFacetColumn(f: Facet) {
@@ -698,6 +705,7 @@ export class AirlockList extends LitElement {
         ${values.length === 0
           ? html`<span class="list-note">${t("list.facet.none")}</span>`
           : values.map((v) => this.renderValue(f.name, v))}
+        ${this.renderCut(f.name)}
       </div>`;
   }
 

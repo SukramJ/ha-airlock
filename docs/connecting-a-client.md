@@ -68,7 +68,7 @@ that count.
    `K7QM-2XHD`.
 3. In Home Assistant, open **ha-airlock** in the sidebar. The view
    **Applications** lists the request under
-   "Waiting for your approval" with the code, the application's name, the
+   "Waiting for your approval" with the code, the application's name and its whole id, the
    host that identifies it, the host its answer goes to, and how long it
    has waited. It reads the list again every ten seconds.
 4. Compare the code. Choose a profile and approve, or deny. **Approve**
