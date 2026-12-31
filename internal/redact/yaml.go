@@ -4,7 +4,9 @@
 package redact
 
 import (
+	"cmp"
 	"regexp"
+	"slices"
 	"strings"
 )
 
@@ -51,14 +53,16 @@ type hiding struct {
 }
 
 // YAML returns the text of a YAML file, or of a template, with sensitive
-// values replaced, and how many were. It reads lines, not a tree: a value
-// under a sensitive key is replaced, and so is every line beneath that key
-// that is indented deeper or is a comment, and every line a quoted or
-// bracketed value of it runs on to. "!secret name" is kept, a reference
-// and no value. A commented-out entry of a sensitive key loses its value.
-// Every other line passes String. It is no proof that nothing sensitive is
-// left: an owner's file can hold a credential under any key, in a URL or
-// in free text.
+// values replaced, and how many were. It reads the text twice and hides
+// what either reading finds. By its lines, whatever they are part of: a
+// value under a sensitive key is replaced, and so is every line beneath
+// that key that is indented deeper or is a comment, and every line a quoted
+// or bracketed value of it runs on to; a commented-out entry of a sensitive
+// key loses its value. And by YAML's tokens (treeValues), which find the
+// value in the notations a line does not show. "!secret name" is kept, a
+// reference and no value. What is left passes String. It is no proof that
+// nothing sensitive is left: an owner's file can hold a credential under
+// any key, in a URL or in free text.
 func YAML(text string) (clean string, redactions int) {
 	return YAMLHiding(text, nil)
 }
@@ -68,15 +72,68 @@ func YAML(text string) (clean string, redactions int) {
 // which a scene keeps what it captured. A nil secret hides nothing more.
 func YAMLHiding(text string, secret func(key string) bool) (clean string, redactions int) {
 	lines := strings.Split(text, "\n")
-	count := 0
+	hide := lineValues(lines, secret)
+	values := treeValues(text, secret)
+	count, start := 0, 0
+	for i, line := range lines {
+		end := start + len(line)
+		for len(values) > 0 && values[0].from < end {
+			v := span{max(values[0].from, start) - start, min(values[0].to, end) - start}
+			part := line[v.from:v.to]
+			v.from += len(part) - len(strings.TrimLeft(part, " \t\r"))
+			v.to -= len(part) - len(strings.TrimRight(part, " \t\r"))
+			if v.from < v.to {
+				hide[i] = append(hide[i], v)
+			}
+			if values[0].to > end {
+				break
+			}
+			values = values[1:]
+		}
+		start = end + 1
+		var n int
+		lines[i], n = replace(line, hide[i])
+		count += n
+	}
+	return strings.Join(lines, "\n"), count
+}
+
+// replace returns line with a mark in place of every stretch of hide, those
+// that meet as one, and the rest passed through String.
+func replace(line string, hide []span) (clean string, redactions int) {
+	slices.SortFunc(hide, func(a, b span) int { return cmp.Compare(a.from, b.from) })
+	var b strings.Builder
+	at := 0
+	rest := func(to int) {
+		out, n := String(line[at:to])
+		b.WriteString(out)
+		redactions += n
+	}
+	for i := 0; i < len(hide); {
+		from, to := hide[i].from, hide[i].to
+		for i++; i < len(hide) && hide[i].from <= to; i++ {
+			to = max(to, hide[i].to)
+		}
+		rest(from)
+		b.WriteString(Mark)
+		redactions++
+		at = to
+	}
+	rest(len(line))
+	return b.String(), redactions
+}
+
+// lineValues returns the stretches of each line to hide, by what the lines
+// show.
+func lineValues(lines []string, secret func(key string) bool) [][]span {
+	out := make([][]span, len(lines))
 	h := hiding{block: -1}
 	for i, line := range lines {
 		trimmed := strings.TrimSpace(line)
 		indent := len(line) - len(strings.TrimLeft(line, " \t"))
 		hide := func() {
 			if trimmed != "" {
-				lines[i] = line[:indent] + Mark
-				count++
+				out[i] = []span{{indent, len(line)}}
 			}
 		}
 		if h.quote != 0 || h.depth > 0 {
@@ -88,19 +145,19 @@ func YAMLHiding(text string, secret func(key string) bool) (clean string, redact
 			// A list may sit at its key's own indentation in YAML, and a
 			// comment at any.
 			if trimmed == "" || indent > h.block || strings.HasPrefix(trimmed, "#") ||
-				(indent == h.block && strings.HasPrefix(trimmed, "- ")) {
+				(indent == h.block && (trimmed == "-" || strings.HasPrefix(trimmed, "- "))) {
 				hide()
 				continue
 			}
 			h.block = -1
 		}
 		if strings.HasPrefix(trimmed, "#") {
-			lines[i] = comment(line, &count)
+			out[i] = commentValue(line)
 			continue
 		}
 		m := yamlKey.FindStringSubmatchIndex(line)
 		if len(m) < 8 || !hidden(unquote(line[m[4]:m[5]]), secret) {
-			lines[i] = flowValues(line, &count)
+			out[i] = flowValues(line)
 			h.depth = openFlow(line)
 			continue
 		}
@@ -112,18 +169,16 @@ func YAMLHiding(text string, secret func(key string) bool) (clean string, redact
 		switch {
 		case value == "" || strings.HasPrefix(value, "#") || secretRef.MatchString(value):
 		case envRef.MatchString(value):
-			sub := envRef.FindStringSubmatch(value)
-			if strings.TrimSpace(sub[2]) != "" {
-				lines[i] = line[:m[6]] + sub[1] + " " + Mark
-				count++
+			sub := envRef.FindStringSubmatchIndex(line[m[6]:])
+			if sub != nil && sub[4] >= 0 && strings.TrimSpace(line[m[6]+sub[4]:]) != "" {
+				out[i] = []span{{m[6] + sub[4] + 1, len(line)}}
 			}
 		default:
-			lines[i] = line[:m[6]] + Mark
-			count++
+			out[i] = []span{{m[6], len(line)}}
 			h.quote, h.depth = carry(value, 0, 0)
 		}
 	}
-	return strings.Join(lines, "\n"), count
+	return out
 }
 
 // hidden says whether the value under key is hidden: a sensitive key, or
@@ -189,44 +244,41 @@ func openFlow(line string) int {
 	return 0
 }
 
-// comment hides the value of a commented-out entry of a sensitive key, and
-// passes every other comment through String.
-func comment(line string, count *int) string {
+// commentValue returns the value of a commented-out entry of a sensitive
+// key.
+func commentValue(line string) []span {
 	hash := strings.Index(line, "#")
 	inner := strings.TrimLeft(line[hash:], "# \t")
 	if m := yamlKey.FindStringSubmatchIndex(inner); len(m) >= 8 && m[6] >= 0 && fileSensitive(unquote(inner[m[4]:m[5]])) {
 		value := strings.TrimSpace(inner[m[6]:m[7]])
 		if value != "" && !secretRef.MatchString(value) {
-			*count++
-			return line[:len(line)-len(inner)] + inner[:m[6]] + Mark
+			return []span{{len(line) - len(inner) + m[6], len(line)}}
 		}
 	}
-	out, n := String(line)
-	*count += n
-	return out
+	return nil
 }
 
-// flowValues hides a sensitive value inside a flow mapping and passes the
-// line through String.
-func flowValues(line string, count *int) string {
-	line = flowKey.ReplaceAllStringFunc(line, func(s string) string {
-		sub := flowKey.FindStringSubmatch(s)
-		value := strings.TrimSpace(sub[4])
-		if !fileSensitive(unquote(sub[2])) || secretRef.MatchString(value) {
-			return s
+// flowValues returns the sensitive values a line shows inside a flow
+// mapping.
+func flowValues(line string) []span {
+	var out []span
+	for _, m := range flowKey.FindAllStringSubmatchIndex(line, -1) {
+		value := strings.TrimSpace(line[m[8]:m[9]])
+		if fileSensitive(unquote(line[m[4]:m[5]])) && !secretRef.MatchString(value) {
+			out = append(out, span{m[8], m[9]})
 		}
-		*count++
-		return sub[1] + sub[2] + sub[3] + Mark
-	})
-	out, n := String(line)
-	*count += n
+	}
 	return out
 }
 
 // fileSensitive says whether a key of a file names a sensitive value: a
-// key of sensitiveKeys, or one with a word of fileWords.
+// key of sensitiveKeys, one with a word of fileWords, or "initial" alone:
+// what a text helper starts with is its password in password mode, and a
+// file included under input_text does not say which helper it defines
+// (Core components/input_text/__init__.py:88, :97-120 @54d338d0c8d).
+// initial_state and the like stay.
 func fileSensitive(key string) bool {
-	if isSensitiveKey(key) {
+	if isSensitiveKey(key) || strings.EqualFold(key, "initial") {
 		return true
 	}
 	words := strings.FieldsFunc(strings.ToLower(key), func(c rune) bool {

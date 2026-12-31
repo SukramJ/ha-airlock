@@ -165,9 +165,9 @@ lines are in the pull requests #318 to #321.
   wrote that names one is flagged.
 - No client, of any profile, reads a password through ha-airlock. Out
   of scope and stated: Core's own log of a rejected value, the history
-  of a text recorded before its mode changed, a flow-style or
-  upper-case key in a hand-written file, a file's hash as a guess
-  oracle (local profile, files behind their own rule).
+  of a text recorded before its mode changed, an upper-case key in a
+  hand-written file, a file's hash as a guess oracle (local profile,
+  files behind their own rule).
 - An `input_text` value Core ignores is reported as called, not as
   set. A water heater's range is the integration's.
 - The App no longer installs on Home Assistant before 2026.8.0.

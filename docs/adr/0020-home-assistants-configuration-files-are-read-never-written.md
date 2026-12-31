@@ -165,6 +165,17 @@ after the write leaves unchecked YAML live on disk.
    - Files add these keys to the sensitive set: `latitude`, `longitude`,
      `elevation`, `code`, `pin`, `username`, `auth` and `key`.
    - No YAML dependency is taken.
+   - *Amended 2026-12-31.* The lines are read as before, and beside them
+     the text is read by YAML's tokens (`internal/redact/yamltree.go`): a
+     value under a sensitive key is hidden whole in every notation, in a
+     flow collection, in JSON's style, behind an anchor or a tag, in a
+     list whose dash stands alone, under an explicit key. Hidden is what
+     either reading finds, so a text that is no YAML loses no less than
+     before. A fuzz test writes a known tree in these notations. The key
+     `initial` is hidden too: a text helper's first value is its password
+     in password mode (Core
+     `components/input_text/__init__.py:88`, `:97-120` @`54d338d0c8d`), and
+     an included file does not say which helper it defines.
 10. **`config_check`.** It is in tier R0, class `diagnose`, and sends
     `POST /api/config/core/check_config` without a body, as the frontend
     does (`src/data/core.ts:39-40` @`b92b7af`). Its strings pass

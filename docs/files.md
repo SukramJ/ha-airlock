@@ -70,7 +70,13 @@ Values under keys that name a credential (`password`, `token`, `secret`,
 helper (what a scene captured of it, for one that was in password mode
 then its password, ADR 0049), are replaced with `[redacted]`, and so is
 every line indented beneath such a key or commented there, and every line
-a quoted or bracketed value runs on to. A commented-out entry such as
+a quoted or bracketed value runs on to. The notation does not matter: a
+value is found inside a flow collection such as `{token: {value: x}}`, in
+JSON's style, behind an anchor or a tag, and under an explicit key (`? code`)
+too. The value of a key `initial` is replaced as well: it is what a text
+helper starts with, in password mode its password, and an included file does
+not say which helper it defines. So the `initial` of a number or a counter is
+not shown either. A commented-out entry such as
 `# code: 1234` loses its value too. `!secret name` stays: it is a reference and holds no value; no
 secret is resolved. `!env_var NAME` keeps the name and loses a default.
 Tags such as `!include` are shown, not followed.

@@ -6,6 +6,17 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **`config_file_read` hides a value under a sensitive key in every YAML
+  notation**: inside a flow collection such as `{token: {value: x}}`, in JSON's
+  style, behind an anchor or a tag, in a list whose dash stands alone, under an
+  explicit key. Comments and the layout of the file stay as they are.
+- **`config_file_read` no longer shows the value of a key `initial`.** It is what
+  a text helper starts with, in password mode its password, and an included file
+  does not say which helper it defines. The `initial` of a number, a counter or a
+  dropdown is therefore hidden too.
+
 ## [0.117.0] - 2026-12-29
 
 ### Added
