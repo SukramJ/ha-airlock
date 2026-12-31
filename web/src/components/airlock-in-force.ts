@@ -16,6 +16,7 @@ import {
   type ListAnswer,
   type Row,
 } from "../api.js";
+import { askAgain } from "../again.js";
 import { alert, controls } from "../controls.js";
 import { t } from "../i18n/index.js";
 import { applicationLabel, classLabel, effectLabel } from "../labels.js";
@@ -41,6 +42,8 @@ type Group = (typeof groups)[number];
 // stale table never reads as the current one.
 export class AirlockInForce extends LitElement {
   static override properties = {
+    active: { attribute: false },
+    rulesHash: { attribute: false },
     clients: { state: true },
     client: { state: true },
     profile: { state: true },
@@ -51,6 +54,10 @@ export class AirlockInForce extends LitElement {
     error: { state: true },
   };
 
+  // active says that the view is shown, rulesHash which rules are in force:
+  // when either changes the view is read again.
+  declare active: boolean;
+  declare rulesHash: string | undefined;
   declare clients: Client[] | undefined;
   declare client: string;
   // profile is the chosen grant's: a client may hold grants of both.
@@ -65,10 +72,16 @@ export class AirlockInForce extends LitElement {
   declare explains: Map<string, Explain | string>;
   declare error: string;
 
+  // reads numbers the readings of the open rows: an answer of an earlier one
+  // may be of other rules.
+  private reads = 0;
+
   private readonly fetchList = (query: URLSearchParams): Promise<ListAnswer<unknown>> => getInForce(query);
 
   constructor() {
     super();
+    this.active = false;
+    this.rulesHash = undefined;
     this.clients = undefined;
     this.client = "";
     this.profile = "";
@@ -157,15 +170,35 @@ export class AirlockInForce extends LitElement {
     void this.loadClients();
   }
 
+  override updated(changed: Map<string, unknown>): void {
+    if (askAgain(this, changed)) {
+      void this.again();
+    }
+  }
+
+  // again reads everything shown once more: the applications, the list and
+  // why the entities of the open rows are decided as they are.
+  private async again(): Promise<void> {
+    await this.loadClients();
+    this.reads++;
+    const open = [...this.explains.keys()];
+    this.explains = new Map();
+    this.renderRoot.querySelector("airlock-list")?.reload();
+    await Promise.all(open.map((entity) => this.loadExplain(entity)));
+  }
+
+  // loadClients keeps the application chosen while it still has its access.
   private async loadClients(): Promise<void> {
     try {
       const list = await getCallers();
       this.clients = list.clients ?? [];
       this.error = "";
-      const first = this.clients[0];
-      if (first !== undefined && this.client === "") {
-        this.client = first.id;
-        this.profile = first.profile;
+      if (!this.clients.some((c) => c.id === this.client && c.profile === this.profile)) {
+        const first = this.clients[0];
+        this.client = first?.id ?? "";
+        this.profile = first?.profile ?? "";
+        this.explains = new Map();
+        this.answer = undefined;
       }
     } catch (err) {
       this.clients = undefined;
@@ -206,7 +239,8 @@ export class AirlockInForce extends LitElement {
   private async loadExplain(entity: string): Promise<void> {
     const client = this.client;
     const profile = this.profile;
-    const current = (): boolean => client === this.client && profile === this.profile;
+    const reads = this.reads;
+    const current = (): boolean => client === this.client && profile === this.profile && reads === this.reads;
     try {
       const answer = await getExplain(entity, client, profile);
       if (current()) {

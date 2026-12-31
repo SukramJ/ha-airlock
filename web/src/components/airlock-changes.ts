@@ -12,10 +12,12 @@ import {
   type ChangeRow,
   type FacetValue,
   type ListAnswer,
+  type ChangeList,
+  type JournalCut,
   type MadeChange,
   type SessionAct,
 } from "../api.js";
-import { formatTime, known, t, utcTitle } from "../i18n/index.js";
+import { formatTime, known, t, tn, utcTitle } from "../i18n/index.js";
 import { applicationLabel, isolated, kindLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
 import { listStyles, type Facet } from "./airlock-list.js";
@@ -71,6 +73,7 @@ export class AirlockChanges extends LitElement {
     made: { state: true },
     acts: { state: true },
     actsUnread: { state: true },
+    cut: { state: true },
   };
 
   // names are the approved clients' names by id, for a client the
@@ -95,6 +98,8 @@ export class AirlockChanges extends LitElement {
   // that the last read of them failed.
   declare acts: SessionAct[];
   declare actsUnread: boolean;
+  // cut is what the journal let go that could have been undone.
+  declare cut: JournalCut | undefined;
 
   private reads = 0;
   // hold keeps the second press from being the first one's echo, and a
@@ -115,6 +120,7 @@ export class AirlockChanges extends LitElement {
     this.made = undefined;
     this.acts = [];
     this.actsUnread = false;
+    this.cut = undefined;
   }
 
   static override styles = [
@@ -346,6 +352,7 @@ export class AirlockChanges extends LitElement {
 
   private renderList(facets: Facet[]) {
     return html`<p class="note">${t("changes.note")}</p>
+      ${this.cut ? alert("warning", tn("changes.cut", this.cut.count, { time: formatTime(this.cut.last) })) : nothing}
       <airlock-list
         view="changes"
         route="activity/changes"
@@ -363,7 +370,10 @@ export class AirlockChanges extends LitElement {
               : facet === "kind"
                 ? kindLabel(v.value)
                 : ""}
-        @airlock-list-answer=${() => this.hold.start()}
+        @airlock-list-answer=${(e: CustomEvent<ChangeList>) => {
+          this.cut = e.detail.cut;
+          this.hold.start();
+        }}
       ></airlock-list>
     `;
   }

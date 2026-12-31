@@ -82,7 +82,8 @@ text:
 **Check** sends the draft to the server, which writes nothing and answers
 what the draft would change:
 
-- the rules added, removed and changed, by `id`. A change is marked as
+- the rules added, removed and changed, by `id`, each with what it selects
+  and excepts, a changed one as it was and as it would be. A change is marked as
   loosening unless it provably opens nothing: a rule that allows or asks
   added or switched on, a rule that denies or asks removed or switched off,
   an effect made less strict, and every change to whom or what a rule that
@@ -666,7 +667,9 @@ where there are none), so a source that imports series and no entity is
 offered and known.
 `q` keeps the values whose id or name contains it; `ids` returns exactly
 those values, each marked `known` or not, so a rule that names something
-Home Assistant no longer has shows it. Floors and labels are read from
+Home Assistant no longer has shows it. Enter in the field takes the text as
+typed; an offered value is taken by a click, or with the arrow keys and
+Enter, and the form says when more match than it offers. Floors and labels are read from
 their registries, so one that nothing carries yet is offered too. The
 names are shown only: a rule holds ids, and the decision reads ids.
 
@@ -760,4 +763,8 @@ it is released.
 The page reads the tools from `api/v1/tools` and sends
 `{"client", "profile", "tool", "arguments"}` to `POST api/v1/what-if`, the
 profile as for the in-force view; the arguments
-must be a JSON object, and a field the page does not send is refused.
+must be a JSON object, and a field the page does not send is refused. They
+are sent as typed, so a number keeps all its digits. This view and "What an
+application may do" are read again when the rules in force change and when
+they are shown again: the application, the tool and the arguments entered
+stay, and an answer goes or is asked for again.

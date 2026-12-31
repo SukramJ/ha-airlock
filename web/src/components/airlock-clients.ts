@@ -283,7 +283,7 @@ export class AirlockClients extends LitElement {
       <div class="code">${w.code}</div>
       <dl>
         <dt>${t("common.label.application")}</dt>
-        <dd><bdi>${w.name || w.client_id}</bdi></dd>
+        <dd>${applicationLabel(w.client_id, w.name)}</dd>
         <dt>${t("clients.label.identified_by")}</dt>
         <dd><bdi>${w.client_host}</bdi></dd>
         <dt>${t("clients.label.answer_to")}</dt>

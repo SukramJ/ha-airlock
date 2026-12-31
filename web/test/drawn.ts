@@ -14,25 +14,35 @@ doc["querySelector"] ??= () => null;
 // Lit makes one when it is loaded; only its drawing walks it.
 doc["createTreeWalker"] ??= () => null;
 g["window"] ??= globalThis;
+// The page's window is an event target; node's global object is none.
+const events = new EventTarget();
+g["addEventListener"] ??= events.addEventListener.bind(events);
+g["removeEventListener"] ??= events.removeEventListener.bind(events);
+g["dispatchEvent"] ??= events.dispatchEvent.bind(events);
 g["location"] ??= { hash: "", reload: () => undefined };
 g["history"] ??= { replaceState: () => undefined };
 
 // answers is what the server says to each path; a function is asked with
-// the request's body.
+// the request's body, and one that throws is a server that refuses.
 export const answers = new Map<string, unknown>();
-export const sent: { path: string; body: unknown }[] = [];
+export const sent: { path: string; body: unknown; text: string }[] = [];
 
 g["fetch"] = async (input: unknown, init?: { body?: string }) => {
   const path = String(input).split("?")[0] ?? "";
   const body = init?.body === undefined ? undefined : (JSON.parse(init.body) as unknown);
   if (body !== undefined) {
-    sent.push({ path, body });
+    sent.push({ path, body, text: init?.body ?? "" });
   }
   const answer = answers.get(path);
   if (answer === undefined) {
     return new Response(JSON.stringify({ error: `no answer for ${path}` }), { status: 500 });
   }
-  return new Response(JSON.stringify(typeof answer === "function" ? answer(body) : answer), { status: 200 });
+  try {
+    const value: unknown = await (typeof answer === "function" ? (answer as (body: unknown) => unknown)(body) : answer);
+    return new Response(JSON.stringify(value), { status: 200 });
+  } catch (err) {
+    return new Response(JSON.stringify({ error: (err as Error).message }), { status: 403 });
+  }
 };
 
 export interface Button {

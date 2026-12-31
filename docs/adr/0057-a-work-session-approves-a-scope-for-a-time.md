@@ -31,7 +31,8 @@ open. Three ways through were found that today only the click closes:
   allowed can be controlled. The move is decided at both places, but as a
   change of the entity only.
 - **The undo buried.** The journal keeps 200 changes (`changes.Keep`). A
-  deletion followed by 200 trivial changes can no longer be undone.
+  deletion followed by 200 trivial changes could no longer be undone.
+  Deletions now have 100 places of their own (ADR 0006).
 
 ## Decision
 

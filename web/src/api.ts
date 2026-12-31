@@ -92,12 +92,17 @@ export function getJSON<T>(path: string): Promise<T> {
 // postJSON sends body as JSON; the server refuses a request that changes or
 // asks anything without the token and a JSON body.
 export function postJSON<T>(path: string, body: unknown): Promise<T> {
+  return postText<T>(path, JSON.stringify(body));
+}
+
+// postText posts a body that is JSON already.
+function postText<T>(path: string, body: string): Promise<T> {
   return send<T>(path, {
     method: "POST",
     headers: { "X-Airlock-Token": token, Accept: "application/json", "Content-Type": "application/json" },
     credentials: "same-origin",
     cache: "no-store",
-    body: JSON.stringify(body),
+    body,
   });
 }
 
@@ -135,6 +140,9 @@ export interface ListAnswer<T> {
   total: number;
   next?: string;
   facets: Record<string, FacetValue[] | null> | null;
+  // facets_cut says of a facet with more values than are answered how many
+  // were left out.
+  facets_cut?: Record<string, number>;
 }
 
 // listPath is a list's route with the query, or the route alone where the
@@ -479,8 +487,12 @@ export interface WhatIf extends Cell {
 
 export const getTools = (): Promise<ToolList> => getJSON<ToolList>("api/v1/tools");
 
-export function postWhatIf(client: string, profile: string, tool: string, args: unknown): Promise<WhatIf> {
-  return postJSON<WhatIf>("api/v1/what-if", { client, profile, tool, arguments: args });
+// postWhatIf sends the arguments as the text they were typed as: args must be
+// one JSON value. Parsed and written again, a number of more digits than the
+// browser holds would be another one.
+export function postWhatIf(client: string, profile: string, tool: string, args: string): Promise<WhatIf> {
+  const rest = JSON.stringify({ client, profile, tool });
+  return postText<WhatIf>("api/v1/what-if", `${rest.slice(0, -1)},"arguments":${args}}`);
 }
 
 // An audit record as the log file holds it: its number, time and hash, and
@@ -676,8 +688,17 @@ export interface MadeChange {
 }
 
 // A page of the journal, newest first.
-export const getChanges = (query?: URLSearchParams): Promise<ListAnswer<MadeChange>> =>
-  getJSON<ListAnswer<MadeChange>>(listPath("api/v1/changes", query));
+// A list of changes with what the journal let go for want of room: how many
+// changes that could have been undone, and when the last went.
+export interface JournalCut {
+  count: number;
+  last: string;
+}
+
+export type ChangeList = ListAnswer<MadeChange> & { cut?: JournalCut };
+
+export const getChanges = (query?: URLSearchParams): Promise<ChangeList> =>
+  getJSON<ChangeList>(listPath("api/v1/changes", query));
 
 // An undo's answer. differs names what Home Assistant did not give back
 // of a deleted object's kept fields; absent where it gave back everything.

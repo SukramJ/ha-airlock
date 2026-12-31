@@ -5,6 +5,7 @@ import { LitElement, css, html, nothing } from "lit";
 
 import { getApprovals, getAudit, getRuleSet, getWritten, type AuditRecord } from "../api.js";
 import { alert, controls } from "../controls.js";
+import { moved } from "../hold.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
 import { decisionLabel, recordLabel } from "../labels.js";
 import "./airlock-approvals.js";
@@ -132,6 +133,10 @@ export class AirlockOverview extends LitElement {
   override updated(changed: Map<string, unknown>): void {
     if (changed.has("active") && this.active) {
       void this.load();
+    }
+    // Both stand above the calls that wait.
+    if (changed.has("error") || (changed.has("counts") && changed.get("counts") === undefined)) {
+      moved();
     }
   }
 

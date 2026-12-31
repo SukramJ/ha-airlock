@@ -141,8 +141,11 @@ kill switch is engaged. An undo is an audit
 record with the administrator's user id. A write that failed after it was
 recorded stays in the journal, marked as failed. No tool undoes anything: a
 client that wants a change back asks for the opposite change and waits
-for an approval like for any other. The journal keeps the last 200
-changes.
+for an approval like for any other. The journal has 200
+places for changes, and 100 of their own for deletions that were made and not
+undone: what a deletion removed is only there, and trivial changes must not
+push it out. It counts what it let go of changes that could have been taken
+back, and the page says so.
 
 **The journal holds the states as they are.** A restored state has to be
 the real one, so it is not redacted on disk. It stays in the App's data

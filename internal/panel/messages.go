@@ -143,6 +143,10 @@ const (
 	// KeyNoticeNotConfined takes the kernel's label as "label", or
 	// "unknown" where none could be read (ADR 0038).
 	KeyNoticeNotConfined Key = "notice.not_confined"
+	// KeyNoticeAuditSize and KeyNoticeDiskFree take a number of MiB as
+	// "mib": what the audit log takes, and what is free on its disk.
+	KeyNoticeAuditSize Key = "notice.audit_size"
+	KeyNoticeDiskFree  Key = "notice.disk_free"
 )
 
 // english is each key's English text. {name} is a parameter.
@@ -265,6 +269,11 @@ var english = map[Key]string{
 	KeyNoticeNotConfined: "ha-airlock runs without its AppArmor profile in force (the kernel says: {label}). " +
 		"The profile is what keeps the server, should it be taken over, from writing outside its data folder " +
 		"and from executing programs. Check that AppArmor is enabled on the host and that the App's protection mode is on.",
+	KeyNoticeAuditSize: "The audit log takes {mib} MiB. Nothing removes old records by itself: remove the oldest files " +
+		"under Activity, Audit log, once you no longer need them.",
+	KeyNoticeDiskFree: "Only {mib} MiB are free on the disk that holds the App's data. If it fills up, the audit log " +
+		"takes no more records and every call is refused. Free some space, or remove the audit log's oldest files under " +
+		"Activity, Audit log.",
 }
 
 // English is the key's English text with each {name} replaced by its
@@ -306,9 +315,11 @@ func writeError(w http.ResponseWriter, status int, key Key) {
 }
 
 // writeErrorWith answers with the key, its parameters and the detail: a
-// cause in English that is not ha-airlock's own sentence. Error is the
-// whole English answer, the sentence followed by the detail.
+// cause in English that is not ha-airlock's own sentence. It can quote a
+// client or Home Assistant, so what cannot be seen in it is an escape. Error
+// is the whole English answer, the sentence followed by the detail.
 func writeErrorWith(w http.ResponseWriter, status int, key Key, params map[string]string, detail string) {
+	detail = legible(detail)
 	text := key.English(params)
 	if detail != "" {
 		text += " Cause: " + detail

@@ -391,7 +391,9 @@ before, also where a filter found nothing in these: the page then names the
 records it searched. A list below the
 chain's state names each file with its records, its size and whether it was
 checked, is broken, was removed or is missing; there the oldest ones can be
-removed. A filter can be saved under a name; saved
+removed. A notice above every view, and a line in the App's log, say when the
+log takes more than 1 GiB, or less than 1 GiB is free on its disk; both are
+looked at when the server starts and every 15 minutes. A filter can be saved under a name; saved
 filters belong to the administrator who saved them, and the page's
 address carries the filter, so a link opens the same view. Times are shown in the browser's time zone, the UTC time
 the log holds when the pointer rests on one. Arguments longer than 400 characters are
@@ -415,7 +417,8 @@ or the hash.
 
 The page reads the same records as JSON from `api/v1/audit`, newest
 first, in the shape every list of the page answers in: `items`, `total`,
-`next` and `facets`, beside `verified` and `broken`. `first` and `last`
+`next`, `facets` and `facets_cut`, how many values a facet left out beyond
+its 100 most frequent, beside `verified` and `broken`. `first` and `last`
 name the records it was read from; what is said below of the whole log
 holds for these once the log is in several files, and `segments` then lists
 the files. A `carried` line has the record it repeats in `carried`. `?limit=` sets the
@@ -470,7 +473,9 @@ records before it.
 It shows that a line was changed, removed, inserted or moved, that the
 last line was written incompletely, and that an outcome names a record
 that is not an open announcement: one that is no announcement, a later
-one, or one already closed.
+one, or one already closed. It also shows that something stands in a line
+beside its hash and its entry: a key added there, or `entry` given twice,
+which no hash covers.
 
 It does not show that whole lines were cut off the end of the newest
 file, or that this file was removed: the shorter log is still a valid

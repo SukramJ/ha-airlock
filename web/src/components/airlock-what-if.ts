@@ -4,6 +4,7 @@
 import { LitElement, css, html, nothing } from "lit";
 
 import { getCallers, getTools, postWhatIf, type Client, type Tool, type WhatIf } from "../api.js";
+import { askAgain } from "../again.js";
 import { alert, controls } from "../controls.js";
 import { t } from "../i18n/index.js";
 import { applicationLabel, classLabel } from "../labels.js";
@@ -40,6 +41,8 @@ export function skeleton(schema: unknown): string {
 // the arguments as JSON; whether they fit the tool is the server's to say.
 export class AirlockWhatIf extends LitElement {
   static override properties = {
+    active: { attribute: false },
+    rulesHash: { attribute: false },
     clients: { state: true },
     tools: { state: true },
     client: { state: true },
@@ -51,6 +54,10 @@ export class AirlockWhatIf extends LitElement {
     loading: { state: true },
   };
 
+  // active says that the view is shown, rulesHash which rules are in force:
+  // when either changes the view is read again.
+  declare active: boolean;
+  declare rulesHash: string | undefined;
   declare clients: Client[] | undefined;
   declare tools: Tool[] | undefined;
   declare client: string;
@@ -65,9 +72,13 @@ export class AirlockWhatIf extends LitElement {
   // As in the in-force view: an answer whose number is no longer the latest
   // is dropped, so a slow answer cannot stand for a newer question.
   private request = 0;
+  // asked is the question last sent, as text.
+  private asked = "";
 
   constructor() {
     super();
+    this.active = false;
+    this.rulesHash = undefined;
     this.clients = undefined;
     this.tools = undefined;
     this.client = "";
@@ -144,6 +155,29 @@ export class AirlockWhatIf extends LitElement {
     void this.load();
   }
 
+  override updated(changed: Map<string, unknown>): void {
+    if (askAgain(this, changed)) {
+      void this.again();
+    }
+  }
+
+  // again reads the applications and the tools once more. An answer shown or
+  // on its way is asked for again if the form still holds its question;
+  // beside another entry it goes, and the entry stays as it is.
+  private async again(): Promise<void> {
+    const ask = (this.answer !== undefined || this.loading) && this.asked === this.question();
+    this.drop();
+    await this.load();
+    if (ask && this.asked === this.question()) {
+      await this.ask();
+    }
+  }
+
+  // question is what the form holds now.
+  private question(): string {
+    return JSON.stringify([this.client, this.profile, this.tool, this.args]);
+  }
+
   private fail(err: unknown): void {
     this.error = err instanceof Error ? err.message : String(err);
     this.answer = undefined;
@@ -158,10 +192,13 @@ export class AirlockWhatIf extends LitElement {
       }
       this.clients = clients.clients ?? [];
       this.tools = tools.tools ?? [];
-      this.client = this.clients[0]?.id ?? "";
-      this.profile = this.clients[0]?.profile ?? "";
+      // What was chosen and typed stays while it can still be asked.
+      if (!this.clients.some((c) => c.id === this.client && c.profile === this.profile)) {
+        this.client = this.clients[0]?.id ?? "";
+        this.profile = this.clients[0]?.profile ?? "";
+      }
       const first = this.tools[0];
-      if (first !== undefined) {
+      if (first !== undefined && !this.tools.some((x) => x.name === this.tool)) {
         this.selectTool(first);
       }
       this.error = "";
@@ -209,20 +246,25 @@ export class AirlockWhatIf extends LitElement {
 
   private async onSubmit(e: Event): Promise<void> {
     e.preventDefault();
+    await this.ask();
+  }
+
+  private async ask(): Promise<void> {
     const id = ++this.request;
     // The previous answer goes before the request leaves: it was for other
     // arguments, or for the rules as they were.
     this.answer = undefined;
-    let args: unknown;
+    // Parsed only to say so here if it is no JSON; the text itself is sent.
     try {
-      args = JSON.parse(this.args);
+      JSON.parse(this.args);
     } catch {
       this.error = t("what_if.not_json");
       return;
     }
     this.loading = true;
+    this.asked = this.question();
     try {
-      const answer = await postWhatIf(this.client, this.profile, this.tool, args);
+      const answer = await postWhatIf(this.client, this.profile, this.tool, this.args);
       if (id !== this.request) {
         return;
       }

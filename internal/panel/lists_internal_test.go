@@ -17,8 +17,14 @@ func TestAFacetAnswersItsMostFrequentValuesOnly(t *testing.T) {
 	for i := range 3 * facetMax {
 		counts[fmt.Sprintf("invented_%03d", i)] = 1
 	}
-	got := facetValues(counts, nil)
+	got, left := facetValues(counts, nil)
 	if len(got) != facetMax || got[0].Value != "common" {
 		t.Fatalf("%d values, first %+v; want %d, the most frequent first", len(got), got[0], facetMax)
+	}
+	if left != 2*facetMax+1 {
+		t.Fatalf("%d values left out, want %d", left, 2*facetMax+1)
+	}
+	if _, left := facetValues(map[string]int{"a": 1}, nil); left != 0 {
+		t.Fatalf("%d values left out of one", left)
 	}
 }
