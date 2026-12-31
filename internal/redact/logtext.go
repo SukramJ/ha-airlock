@@ -169,7 +169,7 @@ func logLine(line, logger string, strict, inFrame bool) (clean string, redaction
 
 // freeText cleans a line of no known form: a mapping or a list, a quoted
 // text other than an entity id, a URL's user, path and query, an address's
-// path and a "got" tail are replaced, and String runs over the rest.
+// path, a position and a "got" tail are replaced, and String runs over the rest.
 func freeText(line string) (clean string, redactions int) {
 	count := 0
 	line = collection.ReplaceAllStringFunc(line, func(string) string {
@@ -204,7 +204,10 @@ func freeText(line string) (clean string, redactions int) {
 		line = gotTail.ReplaceAllString(line, ", got "+Mark)
 		count++
 	}
-	clean, n := String(line)
+	// Before String, which reads a pair more strictly.
+	line, n := positions(line, listed)
+	count += n
+	clean, n = String(line)
 	return clean, count + n
 }
 
@@ -233,6 +236,12 @@ func quotes(line string, count *int) string {
 			i++
 			continue
 		}
+		if end > 0 && escaped(line[i+1:i+1+end]) {
+			// Python's repr of a text with both kinds of quotes, or a
+			// folder that ends in a backslash: the last quote of its kind
+			// lies behind what either holds.
+			end = strings.LastIndexByte(line[i+1:], q)
+		}
 		if end >= 0 {
 			inner := line[i+1 : i+1+end]
 			if entityID.MatchString(inner) {
@@ -250,6 +259,9 @@ func quotes(line string, count *int) string {
 	}
 	return b.String()
 }
+
+// escaped says whether an odd number of backslashes ends s.
+func escaped(s string) bool { return (len(s)-len(strings.TrimRight(s, `\`)))%2 == 1 }
 
 // opensQuote says whether a single quote after before opens a quote: no
 // word stands before it, or a Python string's prefix does.

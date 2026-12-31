@@ -162,9 +162,11 @@ before this ADR; the measurements are the plan's, per PR.
     `in_zones`, `persons`, `device_trackers`, `gps_accuracy`,
     `vertical_accuracy`, `altitude`, `course`, `speed`, `location`,
     `location_name`, `origin` or `destination` (`redact.PresenceKeys`),
-    at any depth of the result, as it replaces `latitude` for every
-    caller, and the audit counts it. The names are whole, compared in
-    lower case: a part such as `zone` would take `time_zone`. `source`,
+    at any depth of the result (*amended 2026-12-31, the owner's
+    decision:* a pair of coordinates is replaced for every profile, the
+    local one included, whichever key it stands under), as it replaces `latitude` for every
+    caller, and the audit counts it. The names are whole, compared
+    without case, `-` and `_`: a part such as `zone` would take `time_zone`. `source`,
     `zone` and `distance` are left, because they are too common to mean
     a place: a media player's input is `source`
     (`components/media_player/const.py:32`). That is a stated gap: a

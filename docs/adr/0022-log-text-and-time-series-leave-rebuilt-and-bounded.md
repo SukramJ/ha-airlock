@@ -107,7 +107,8 @@ Paths under `components/` are below `homeassistant/` of Core.
    read, metadata and validation (later, on the same pattern); the
    recorder's writes are never R0.
 6. **A location over time is decided like a location now.** Coordinates
-   fall by key, as in every result. For the local profile the owner's
+   fall by key, and a pair of them under any key, as in every result
+   (*amended 2026-12-31*); a log line loses such a pair as well. For the local profile the owner's
    rule over the entity decides. For the remote profile `history_read`
    refuses `device_tracker` and `person` in code, whatever the rules
    say. This is stricter than `states_get`, which today serves a

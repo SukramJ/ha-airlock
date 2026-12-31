@@ -67,6 +67,19 @@ func TestYAMLRedactionFindsAValueInEveryNotation(t *testing.T) {
 		// A key written with an escape, an anchor or as an alias.
 		{`"p\x69n": V9V9`, `"p\x69n": ` + m},
 		{"- &k pin\n- *k : V9V9\n- n: 1", "- &k pin\n- *k : " + m + "\n- n: 1"},
+		// A value kept under a harmless key and taken by a sensitive one.
+		{"a: &p V9V9\npassword: *p\nn: 1", "a: " + m + "\npassword: " + m + "\nn: 1"},
+		{"a: &p\n  b: V9V9\n  c: d\nauth: *p\nn: 1", "a: " + m + "\n  " + m + "\n  " + m + "\nauth: " + m + "\nn: 1"},
+		{"a: &p\n- V9V9\n- b\ncode: [*p]\nn: 1", "a: " + m + "\n" + m + "\n" + m + "\ncode: " + m + "\nn: 1"},
+		{"a:\n- b\n- &p V9V9\n- c\npin: *p", "a:\n- b\n- " + m + "\n- c\npin: " + m},
+		{"a: {b: &p V9V9, c: [&q {x: V9V9}, d]}\npin: {x: *p, y: *q}", "a: {b: " + m + ", c: [" + m + ", d]}\npin: " + m},
+		{"&p V9V9: b\npin: *p\nn: 1", m + ": b\npin: " + m + "\nn: 1"},
+		{"a: &p |\n  V9V9\nb: c\npin: *p", "a: " + m + "\n  " + m + "\nb: c\npin: " + m},
+		{"a: &p V9V9\nb: &q {c: *p}\nd: e\npin: *q", "a: " + m + "\nb: " + m + "\nd: e\npin: " + m},
+		{"a: &p b\nc: *p\npin: V9V9", "a: &p b\nc: *p\npin: " + m},
+		// The words of a key, whatever joins them.
+		{"sshKey: V9V9\nuser-name: V9V9\napi-key: V9V9", "sshKey: " + m + "\nuser-name: " + m + "\napi-key: " + m},
+		{"note: |\n  -----BEGIN PRIVATE KEY-----\n  V9V9\n  -----END PRIVATE KEY-----\nn: 1", "note: |\n  " + m + "\n  " + m + "\n  " + m + "\nn: 1"},
 		// A reference holds no value.
 		{"m: {code: !secret a_b, c: d}", "m: {code: !secret a_b, c: d}"},
 		{"? code\n: !secret a_b", "? code\n: !secret a_b"},

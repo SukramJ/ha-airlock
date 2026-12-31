@@ -10,16 +10,6 @@ import (
 	"strings"
 )
 
-// fileWords are key words whose values a file hides beside sensitiveKeys:
-// a file holds what the owner typed, an alarm's code or a lock's pin among
-// it (ADR 0020, decision 9). They are matched as whole words of a key, so
-// that "code" hides alarm_code but not barcode_format, and "key" hides
-// ssh_key but not monkey.
-var fileWords = []string{
-	"latitude", "longitude", "elevation", "code", "pin", "username", "auth", "key",
-	"pass", "passphrase", "pwd", "psk",
-}
-
 // yamlKey is a line that starts a mapping entry, also inside a list item:
 // its indentation, the key, plain or quoted, and the rest after the colon.
 var yamlKey = regexp.MustCompile(`^(\s*(?:-\s+)*)("[^"]*"|'[^']*'|[^\s#'"\-?:,\[\]{}][^#:]*?)\s*:(?:\s+(.*))?$`)
@@ -73,7 +63,7 @@ func YAML(text string) (clean string, redactions int) {
 func YAMLHiding(text string, secret func(key string) bool) (clean string, redactions int) {
 	lines := strings.Split(text, "\n")
 	hide := lineValues(lines, secret)
-	values := treeValues(text, secret)
+	values := merged(slices.Concat(treeValues(text, secret), pemValues(text)))
 	count, start := 0, 0
 	for i, line := range lines {
 		end := start + len(line)
@@ -96,6 +86,39 @@ func YAMLHiding(text string, secret func(key string) bool) (clean string, redact
 		count += n
 	}
 	return strings.Join(lines, "\n"), count
+}
+
+// merged returns the stretches in ascending order, those that overlap as
+// one.
+func merged(values []span) []span {
+	slices.SortFunc(values, func(a, b span) int { return cmp.Compare(a.from, b.from) })
+	out := values[:0]
+	for _, v := range values {
+		if n := len(out); n > 0 && v.from < out[n-1].to {
+			out[n-1].to = max(out[n-1].to, v.to)
+			continue
+		}
+		out = append(out, v)
+	}
+	return out
+}
+
+// pemValues returns the private keys that stand in the text over several
+// lines, one whose end is missing as far as the text goes.
+func pemValues(text string) []span {
+	var out []span
+	for at := 0; ; {
+		open := pemHead.FindStringIndex(text[at:])
+		if open == nil {
+			return out
+		}
+		v := span{at + open[0], len(text)}
+		if whole := patterns[0].FindStringIndex(text[v.from:]); whole != nil {
+			v.to = v.from + whole[1]
+		}
+		out = append(out, v)
+		at = v.to
+	}
 }
 
 // replace returns line with a mark in place of every stretch of hide, those
@@ -269,29 +292,6 @@ func flowValues(line string) []span {
 		}
 	}
 	return out
-}
-
-// fileSensitive says whether a key of a file names a sensitive value: a
-// key of sensitiveKeys, one with a word of fileWords, or "initial" alone:
-// what a text helper starts with is its password in password mode, and a
-// file included under input_text does not say which helper it defines
-// (Core components/input_text/__init__.py:88, :97-120 @54d338d0c8d).
-// initial_state and the like stay.
-func fileSensitive(key string) bool {
-	if isSensitiveKey(key) || strings.EqualFold(key, "initial") {
-		return true
-	}
-	words := strings.FieldsFunc(strings.ToLower(key), func(c rune) bool {
-		return (c < 'a' || c > 'z') && (c < '0' || c > '9')
-	})
-	for _, w := range words {
-		for _, f := range fileWords {
-			if w == f {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func unquote(key string) string {

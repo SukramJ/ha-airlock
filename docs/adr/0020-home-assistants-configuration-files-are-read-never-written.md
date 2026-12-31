@@ -176,6 +176,11 @@ after the write leaves unchecked YAML live on disk.
      in password mode (Core
      `components/input_text/__init__.py:88`, `:97-120` @`54d338d0c8d`), and
      an included file does not say which helper it defines.
+     An anchor's value is hidden where a sensitive key takes it by an
+     alias, over up to eight aliases; a deeper nesting hides every
+     anchor's. The words of a key are one list for results, texts and
+     files (`internal/redact/keys.go`), compared without case, `-` and
+     `_`; `code` and `key` alone hide a value in a file only.
 10. **`config_check`.** It is in tier R0, class `diagnose`, and sends
     `POST /api/config/core/check_config` without a body, as the frontend
     does (`src/data/core.ts:39-40` @`b92b7af`). Its strings pass

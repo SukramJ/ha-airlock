@@ -465,7 +465,13 @@ room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
   gives a remote client each entry rebuilt to the time, the entity, its
   state and what caused it, not the cause's state — no message, no name, no trigger text —
   and leaves out an entry about no entity and one whose entity or cause
-  is such an entity. Coordinates leave no result in any case. Every
+  is such an entity. A pair of coordinates leaves no result, for any
+  client, whichever key it stands under: any pair under a key that names
+  a place (`location`, `coordinates`, `origin`, `destination`, `position`,
+  `gps` and the like), as text or as a list of numbers, `latitude`,
+  `longitude`, and `lat` with `lon`; anywhere else, an entity's state
+  included, a pair of which one number has three decimals or more. An
+  ordinary pair of numbers, a version, an address and a range stay. Every
   other result loses, for a remote client, the values of the keys under
   which Home Assistant states where someone is — `in_zones`, `persons`,
   `device_trackers`, `gps_accuracy`, `vertical_accuracy`, `altitude`,
@@ -473,7 +479,8 @@ room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
   `destination` — wherever they stand: a template that copies a
   tracker's attributes, and a travel-time sensor whose origin is a
   person, give the key, never the value. The names are matched whole,
-  so `time_zone` stays; a position under another name is not caught.
+  so `time_zone` stays; a place under another name, unless it is a pair
+  of coordinates, is not caught.
   For a local client your rules decide. Presence that other entities
   carry in their state — an occupancy sensor, a geocoded sensor, a
   template that copies a zone — is your rules' to hold back.

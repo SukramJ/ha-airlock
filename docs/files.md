@@ -73,7 +73,10 @@ every line indented beneath such a key or commented there, and every line
 a quoted or bracketed value runs on to. The notation does not matter: a
 value is found inside a flow collection such as `{token: {value: x}}`, in
 JSON's style, behind an anchor or a tag, and under an explicit key (`? code`)
-too. The value of a key `initial` is replaced as well: it is what a text
+too. A value under a harmless key that carries an anchor is replaced where
+a sensitive key takes it by its alias (`password: *name`). Keys are
+compared without case, `-` and `_`. A private key in PEM form and a pair of
+coordinates to three decimals are replaced under any key. The value of a key `initial` is replaced as well: it is what a text
 helper starts with, in password mode its password, and an included file does
 not say which helper it defines. So the `initial` of a number or a counter is
 not shown either. A commented-out entry such as

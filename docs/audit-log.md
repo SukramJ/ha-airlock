@@ -33,7 +33,7 @@ files beside it ([segments](#segments)).
 - `arguments` are the call's arguments as the application sent them,
   with credentials replaced by `[redacted]`: the values of keys that
   name a password, a token, a secret, a key, a position or a default
-  code, and of the keys `code`, `pin` and a few names like them, at any
+  code, pairs of coordinates, and of the keys `code`, `pin` and a few names like them, at any
   depth. No tool takes a code as an argument, so such a call is refused;
   its record keeps the rest. Arguments that are not a JSON object are
   recorded as `"[not a JSON object]"`. More than 16 KiB of them are kept
