@@ -304,3 +304,59 @@ func TestCallSendsANilMapAsNoParameters(t *testing.T) {
 		t.Fatalf("fake core saw %+v", f.seen)
 	}
 }
+
+// A Core that takes the connection and then says nothing, or takes the
+// credential and does not answer it, is given up, also by a caller that set
+// no time; an authenticated connection outlives that time.
+func TestASilentAuthenticationIsGivenUp(t *testing.T) {
+	t.Parallel()
+	const within = 300 * time.Millisecond
+	for name, asks := range map[string]bool{"silent at once": false, "silent after the credential": true} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			over := make(chan struct{})
+			upgrader := websocket.Upgrader{}
+			srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				ws, err := upgrader.Upgrade(w, r, nil)
+				if err != nil {
+					return
+				}
+				defer func() { _ = ws.Close() }()
+				if asks {
+					_ = ws.WriteJSON(map[string]string{"type": "auth_required"})
+				}
+				<-over
+			}))
+			t.Cleanup(srv.Close)
+			t.Cleanup(func() { close(over) })
+			failed := make(chan error, 1)
+			go func() {
+				_, err := hacore.DialWithin(context.WithoutCancel(t.Context()), "ws"+strings.TrimPrefix(srv.URL, "http"), goodToken, within)
+				failed <- err
+			}()
+			select {
+			case err := <-failed:
+				if !errors.Is(err, context.DeadlineExceeded) {
+					t.Fatalf("dial: %v, want the deadline", err)
+				}
+			case <-time.After(5 * time.Second):
+				t.Fatal("the dial still waits")
+			}
+		})
+	}
+	t.Run("control: authenticated", func(t *testing.T) {
+		t.Parallel()
+		f := newFakeCore(t, func(ws *websocket.Conn, cmd command) bool {
+			return ws.WriteJSON(map[string]any{"id": cmd.ID, "type": "result", "success": true, "result": nil}) == nil
+		})
+		conn, err := hacore.DialWithin(t.Context(), "ws"+strings.TrimPrefix(f.server.URL, "http"), goodToken, within)
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer func() { _ = conn.Close() }()
+		time.Sleep(2 * within)
+		if err := conn.Call(t.Context(), "ping", nil, nil); err != nil {
+			t.Fatalf("call after the dial's time: %v", err)
+		}
+	})
+}
