@@ -635,25 +635,55 @@ func Decide(set []Rule, c Caller, class Class, targets []Target) Decision {
 	if len(targets) == 0 {
 		return Decision{Effect: Deny, NoMatch: true}
 	}
-	var out Decision
-	first := true
-	for i := range targets {
-		d := decideOne(set, c, class, targets[i])
-		switch {
-		case first || d.Effect.strictness() > out.Effect.strictness():
-			out = d
-			first = false
-		case d.Effect == out.Effect:
-			out.NoMatch = out.NoMatch || d.NoMatch
-			out.Raised = out.Raised || d.Raised
-			for _, id := range d.Deciding {
-				if !slices.Contains(out.Deciding, id) {
-					out.Deciding = append(out.Deciding, id)
-				}
-			}
+	out := decideOne(set, c, class, targets[0])
+	for i := range targets[1:] {
+		out = Strictest(out, decideOne(set, c, class, targets[1+i]))
+	}
+	return out
+}
+
+// Strictest joins two decisions of one call: the stricter effect, with
+// what decided it, of both where they are as strict.
+func Strictest(a, b Decision) Decision {
+	switch {
+	case b.Effect.strictness() > a.Effect.strictness():
+		return b
+	case b.Effect != a.Effect:
+		return a
+	}
+	out := Decision{Effect: a.Effect, Deciding: slices.Clone(a.Deciding), NoMatch: a.NoMatch || b.NoMatch, Raised: a.Raised || b.Raised}
+	for _, id := range b.Deciding {
+		if !slices.Contains(out.Deciding, id) {
+			out.Deciding = append(out.Deciding, id)
 		}
 	}
 	return out
+}
+
+// DecideMember decides the control of member as part of the control of
+// group (ADR 0058). The rules that count for the member decide it. Where
+// none does it goes with the group, unless a rule that lets the group in
+// takes the member out by its exceptions: that is a denial. What goes with
+// the group is still held by the minimum for locks and the like.
+func DecideMember(set []Rule, c Caller, group, member Target) Decision {
+	d := decideOne(set, c, Control, member)
+	if !d.NoMatch {
+		return d
+	}
+	with := decideOne(set, c, Control, group)
+	if with.Effect == Deny {
+		return d
+	}
+	var excepted []string
+	for i := range set {
+		if r := &set[i]; r.matches(c, Control, group) && r.Except.matches(member) {
+			excepted = append(excepted, r.ID)
+		}
+	}
+	if len(excepted) > 0 {
+		return Decision{Effect: Deny, Deciding: excepted}
+	}
+	return raised(with, Control, member)
 }
 
 func decideOne(set []Rule, c Caller, class Class, t Target) Decision {
@@ -671,7 +701,12 @@ func decideOne(set []Rule, c Caller, class Class, t Target) Decision {
 			d.Deciding = append(d.Deciding, m.Rule)
 		}
 	}
-	if class == Control && effect == Allow && Guarded(t) {
+	return raised(d, class, t)
+}
+
+// raised holds the decision to the minimum for locks and the like.
+func raised(d Decision, class Class, t Target) Decision {
+	if class == Control && d.Effect == Allow && Guarded(t) {
 		d.Effect = Ask
 		d.Raised = true
 	}

@@ -697,7 +697,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 			return c, &Outcome{Message: "the tool does not declare what it does"}
 		}
 		c.request.Sentence = action.Sentence
-		c.request.Entities = append(shownEntities(ctx, core, &tool, action.Entities, memberEntities(set, caller, acted)), members...)
+		c.request.Entities = append(shownEntities(ctx, core, &tool, action.Entities, memberEntities(acted)), members...)
 	case tool.Tier != catalog.R0 && tool.Tier != catalog.R4:
 		entry.Decision, entry.Result = "undeclared_action", "refused"
 		return c, &Outcome{Message: "the tool does not declare what it does"}
@@ -781,7 +781,7 @@ type Verdict struct {
 	named []string
 	// members are the entities a group among them acts on, which were
 	// decided with it (ADR 0058); only for a call of the class control.
-	members []rules.Target
+	members []member
 	// secret says a named subject is a text in password mode: what the
 	// call would set is the secret, kept out of the audit log whatever
 	// the verdict (ADR 0033).
@@ -878,7 +878,7 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 			}
 			secret = secret || now.Password
 			if now.Kind == rules.TargetEntity {
-				within.add(set, caller, now)
+				within.add(set, now, rules.Decide(set, caller, rules.Control, []rules.Target{now}).Effect)
 			}
 			if now.Kind == rules.TargetEntity && !reads && err == nil {
 				err = within.addMembers(ctx, reg, set, caller, now)
@@ -1212,7 +1212,8 @@ type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
 // every place, and where they would let the call go on it is stopped where
 // no rule may open a subject. The control of a group is the control of
 // every member of it, at any depth (ADR 0058): the rules decide the group
-// and each member, the strictest effect wins, and what stops a member
+// and each member, one no rule matches goes with the group
+// (rules.DecideMember), the strictest effect wins, and what stops a member
 // stops the group. A page that shows the owner what a call
 // would meet asks it too, so that it shows what the gate does. The gate
 // stops some calls before it: a call other than a read while the App's
@@ -1242,7 +1243,7 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 		}
 	}
 	unregistered := ""
-	var acted []rules.Target
+	var acted []member
 	for _, id := range ids {
 		// No rule opens ha-airlock's own App, named by its slug or as
 		// "self", to any call; nor any App while the slug is unknown
@@ -1279,7 +1280,7 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 		unread := ""
 		if class == rules.Control {
 			members, unread = reg.Members(before)
-			acted = append(acted, members...)
+			acted = append(acted, decideMembers(set, caller, before, members)...)
 		}
 		// A read of a text in password mode reads its state, the secret,
 		// for every profile (ADR 0033); held behind the rules' deny, so
@@ -1313,10 +1314,11 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 			hold(v)
 		}
 	}
-	v := judged(rules.Decide(set, caller, class, slices.Concat(targets, acted)), ids)
+	named := rules.Decide(set, caller, class, targets)
+	v := judged(withDecided(named, acted), ids)
 	v.members = acted
 	if v.Effect == rules.Deny {
-		nameRefusedMember(set, caller, targets, &v)
+		nameRefusedMember(named.Effect, &v)
 		return v
 	}
 	if held != nil {

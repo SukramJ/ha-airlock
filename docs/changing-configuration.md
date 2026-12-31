@@ -80,8 +80,8 @@ repeated:
   Home Assistant does not know;
 - every entity it names is decided for `control` by your rules, as if the
   application switched it now, and a group with each of its members
-  (`docs/rules.md`, *Groups*). One that is denied, that no rule allows,
-  that passes control on to others or that belongs to
+  (`docs/rules.md`, *Groups*). One that is denied, that no rule allows
+  (a member goes with its group there), that passes control on to others or that belongs to
   ha-airlock's own App refuses the whole scene;
 - a media player is set only to what a tool may set: a `source` the
   player's `source_list` holds now, as `media_player_select_source`

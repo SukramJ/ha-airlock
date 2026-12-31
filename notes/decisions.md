@@ -8,6 +8,7 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-31 | groups | A member no rule is about goes with the group a rule allows; a denial, or an exception of the rule that lets the group in, refuses the group; replaces the stricter form of 0.118.0 | owner chose | ADR 0058, decision 1 |
 | 2026-12-31 | tokens | Every refresh token a grant replaced ends it, known by a tag instead of a list; tokens replaced before the update, except the last, are not known | by default (recommendation) | ADR 0004 |
 | 2026-12-31 | listeners | A request has 30 s to arrive; no limit on writing an answer, because it would count the hold; the sidebar's listener closes a foreign peer's connection without a 403 | by default (recommendation) | ADR 0015 |
 | 2026-12-31 | requests | A JSON-RPC batch is refused in every protocol version, a request holds at most 1 MiB, a list uses the allowance and leaves no record | by default (recommendation) | ADR 0052 |

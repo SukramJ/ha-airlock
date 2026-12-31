@@ -5,12 +5,23 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.118.1
+
+- **A rule for a group is enough again.** If you allow a Hue room, a ZHA group,
+  an MQTT group or a group made in Home Assistant, it is switched with all its
+  devices. You need no rule for each lamp, as version 0.118.0 asked for.
+- **What you deny stays denied.** A device in the group that a rule denies, or
+  that the group's rule names under its exceptions, stops the whole group. One you
+  want to be asked about makes it wait, and so does a lock or a garage door.
+- A device without a rule of its own is switched with an allowed group, also when
+  it is added to the group later. If it must never be switched, deny it.
+
 ## 0.118.0
 
 **Please read before you update:** two things may ask for a change of your
 rules.
 
-- **A group needs a rule for every member.** A Hue room or zone, a ZHA group and
+- **A group needs a rule for every member** (no longer so since 0.118.1). A Hue room or zone, a ZHA group and
   an MQTT group are switched only where your rules allow the group and each lamp
   in it. If a room is refused after the update, add its lamps to the rule. A
   group with a lock or a garage door is treated as strictly as that member.
