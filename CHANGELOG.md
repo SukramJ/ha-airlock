@@ -30,6 +30,9 @@ All notable changes to ha-airlock are recorded here. The format follows
   runs. The sidebar's port closes the connection of anyone but the Supervisor at
   once, without an answer; the App's log names the address, in at most ten
   lines a minute.
+- **Every replaced refresh token ends the access** when it is presented again
+  (ADR 0004), not only the last one replaced. Applications you approved stay
+  connected over the update.
 
 ## [0.117.0] - 2026-12-29
 

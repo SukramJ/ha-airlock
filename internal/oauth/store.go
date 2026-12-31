@@ -7,11 +7,13 @@
 //
 // This file holds the state and its rules, without HTTP. Everything a
 // client may present later — code, access token, refresh token — is random
-// and kept only as a SHA-256 hash.
+// and kept only as a SHA-256 hash; a refresh token also carries a tag that
+// says which grant gave it out.
 package oauth
 
 import (
 	"context"
+	"crypto/hmac"
 	"crypto/rand"
 	"crypto/sha256"
 	"crypto/subtle"
@@ -25,6 +27,7 @@ import (
 	"os"
 	"slices"
 	"sort"
+	"strings"
 	"sync"
 	"time"
 
@@ -131,10 +134,15 @@ type Grant struct {
 	CreatedAt  time.Time `json:"created_at"`
 	LastUsed   time.Time `json:"last_used"`
 	// RefreshHash is the hash of the refresh token in force, PreviousHash
-	// the one it replaced: presenting the previous one again means the
+	// the one it replaced: presenting a replaced one again means the
 	// token was copied, and ends the grant.
 	RefreshHash  string `json:"refresh_hash"`
 	PreviousHash string `json:"previous_hash,omitempty"`
+	// RefreshKey is what every refresh token of the grant is tagged with, so
+	// that one replaced long ago is still known as the grant's without
+	// keeping it. It lets nobody in: only the token RefreshHash names does.
+	// A grant stored by a version without it gets one with its next token.
+	RefreshKey string `json:"refresh_key,omitempty"`
 }
 
 // Tokens is what the token endpoint returns.
@@ -501,7 +509,30 @@ func (s *Store) Refresh(ctx context.Context, refreshToken, clientID string) (Tok
 		}
 		return tokens, nil
 	}
+	for _, g := range s.grants {
+		if !g.gaveOut(refreshToken) {
+			continue
+		}
+		if err := s.revokeLocked(ctx, g.ID, "replaced refresh token presented again"); err != nil {
+			return Tokens{}, fmt.Errorf("%w: %w", ErrInvalidGrant, err)
+		}
+		break
+	}
 	return Tokens{}, ErrInvalidGrant
+}
+
+// tag is what a refresh token of the grant carries after its random part.
+func (g *Grant) tag(random string) string {
+	mac := hmac.New(sha256.New, []byte(g.RefreshKey))
+	mac.Write([]byte(random))
+	return base64.RawURLEncoding.EncodeToString(mac.Sum(nil))
+}
+
+// gaveOut says whether the token is one this grant was given, at any time
+// since it has its key.
+func (g *Grant) gaveOut(refreshToken string) bool {
+	random, tag, ok := strings.Cut(refreshToken, ".")
+	return ok && g.RefreshKey != "" && hmac.Equal([]byte(tag), []byte(g.tag(random)))
 }
 
 // Verify returns what an access token stands for.
@@ -599,10 +630,16 @@ func (s *Store) issueLocked(g *Grant) (Tokens, error) {
 	if err != nil {
 		return Tokens{}, err
 	}
-	refreshToken, err := randomToken()
+	random, err := randomToken()
 	if err != nil {
 		return Tokens{}, err
 	}
+	if g.RefreshKey == "" {
+		if g.RefreshKey, err = randomToken(); err != nil {
+			return Tokens{}, err
+		}
+	}
+	refreshToken := random + "." + g.tag(random)
 	s.access[hash(accessToken)] = &access{grantID: g.ID, expires: s.now().Add(accessLifetime)}
 	g.RefreshHash = hash(refreshToken)
 	return Tokens{AccessToken: accessToken, RefreshToken: refreshToken, ExpiresIn: accessLifetime}, nil
