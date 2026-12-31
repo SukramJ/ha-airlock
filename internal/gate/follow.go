@@ -261,26 +261,27 @@ const calledRefused = "it calls a scene, a script or an automation that ha-airlo
 // the configuration's own are (judgeNamed), at the place of the call it is
 // reached through. The callees themselves were decided for control with
 // the configuration's own entities, before their content is read. The
-// sources the callees select are returned for the caller to answer with
-// its own (ADR 0030).
+// sources the callees select are returned with them for the caller to
+// answer with its own (ADR 0030), and the callees read, to which it binds
+// the approval.
 func (g *Gate) decideCalled(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, root string, calls []content.Call,
-) (entities []approval.Entity, answered content.Named, place string, refusal *Verdict, err error) {
-	c, err := follow(ctx, core, root, calls)
+) (entities []approval.Entity, c *called, place string, refusal *Verdict, err error) {
+	c, err = follow(ctx, core, root, calls)
 	if err != nil {
-		return nil, content.Named{}, "", nil, err
+		return nil, nil, "", nil, err
 	}
 	if v := c.refusal(); v != nil {
-		return nil, content.Named{}, c.place, v, nil
+		return nil, nil, c.place, v, nil
 	}
 	snap, err := resolve.ReadActing(ctx, core, g.app, c.named.Control, c.named.Read)
 	if err != nil {
-		return nil, content.Named{}, "", nil, err
+		return nil, nil, "", nil, err
 	}
 	if entities, place, refusal = judgeNamed(snap, set, caller, c.named); refusal != nil {
-		return nil, content.Named{}, place, refusal, nil
+		return nil, nil, place, refusal, nil
 	}
 	nameEntities(ctx, core, entities)
-	return entities, c.asked, "", nil, nil
+	return entities, c, "", nil, nil
 }
 
 // refusal is the verdict on a callee that cannot run or cannot be read

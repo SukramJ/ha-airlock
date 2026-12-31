@@ -134,6 +134,30 @@ func TestServedCalledContentChangedAfterApprovalWaitsAgain(t *testing.T) {
 	}
 }
 
+// An approval of a write is for what the configuration calls as the owner
+// was shown it: script.x changed after the approval, the write waits again
+// and nothing is written; set back to what was approved, it is written.
+func TestServedCalledContentChangedAfterAWritesApprovalWaitsAgain(t *testing.T) {
+	t.Parallel()
+	r, token := startScriptServer(t, map[string]string{}, nil)
+	r.setCallee(t, turnOn("light.allowed"))
+	approved := r.storedCallee()
+	way := scriptWays(t, callX)[0]
+	if text, _ := r.callToolWith(t, token, way.tool, way.args); !strings.HasPrefix(text, "NOT RUN YET") {
+		t.Fatalf("does not wait: %s", text)
+	}
+	r.approve(t, r.approvals(t)[0].ID)
+	r.setCallee(t, turnOn("light.allowed"), turnOn("light.allowed"))
+	text, _ := r.callToolWith(t, token, way.tool, way.args)
+	if waiting := r.approvals(t); !strings.HasPrefix(text, "NOT RUN YET") || len(r.scriptPosts()) != 0 || len(waiting) != 1 {
+		t.Fatalf("an approval for another callee wrote %d scripts, %d wait: %s", len(r.scriptPosts()), len(waiting), text)
+	}
+	r.putCallee(approved)
+	if text, isError := r.callToolWith(t, token, way.tool, way.args); isError || strings.HasPrefix(text, "NOT RUN YET") || len(r.scriptPosts()) != 1 {
+		t.Fatalf("the approved callee: isError %t, %d written: %s", isError, len(r.scriptPosts()), text)
+	}
+}
+
 // storedCallee is what script.x runs now.
 func (r *running) storedCallee() string {
 	r.home.Mu.Lock()

@@ -1565,7 +1565,7 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 	// plan §2). The arguments give nothing of that state, so a refusal never
 	// names its place to the client.
 	deletion := !creation && len(plan.After) == 0
-	acted, stopped := g.decideActing(ctx, core, set, caller, tool, args, &plan, entry)
+	acted, callees, stopped := g.decideActing(ctx, core, set, caller, tool, args, &plan, entry)
 	if stopped != nil {
 		return c, stopped
 	}
@@ -1598,9 +1598,16 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		entry.Result = "error: the requested state is not JSON"
 		return c, &Outcome{Message: "the requested state is not valid JSON"}
 	}
-	// The key holds the state that was read just now. A repetition that
-	// finds another state has another key, and no approval.
-	if c.key, err = approval.KeyBoundTo(caller.Client, tool.Name, args, c.before); err != nil {
+	// The key holds the state that was read just now, and what each scene,
+	// script and automation the configuration calls does now, whose entities
+	// the owner is shown (ADR 0029, decision 8). A repetition that finds
+	// another state or another callee has another key, and no approval.
+	state := c.before
+	if len(callees) > 0 {
+		raw, _ := json.Marshal(callees)
+		state += " called=" + string(raw)
+	}
+	if c.key, err = approval.KeyBoundTo(caller.Client, tool.Name, args, state); err != nil {
 		entry.Result = "refused: the arguments are not JSON"
 		return c, &Outcome{Message: "the arguments are not valid JSON"}
 	}
@@ -1614,9 +1621,9 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 // A kind that does not act passes.
 func (g *Gate) decideActing(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
 	args json.RawMessage, plan *catalog.Change, entry *audit.Entry,
-) ([]approval.Entity, *Outcome) {
+) ([]approval.Entity, []catalog.Called, *Outcome) {
 	if !tool.Kind.Acts() {
-		return nil, nil
+		return nil, nil, nil
 	}
 	creation := len(plan.Before) == 0
 	deletion := !creation && len(plan.After) == 0
@@ -1630,14 +1637,14 @@ func (g *Gate) decideActing(ctx context.Context, core catalog.Core, set []rules.
 		// chose it: a script written to call itself is a cycle.
 		root = plan.Sentence.Object
 	}
-	acted, stopped := g.decideContent(ctx, core, set, caller, tool, given, decided, root, entry)
+	acted, callees, stopped := g.decideContent(ctx, core, set, caller, tool, given, decided, root, entry)
 	if stopped != nil {
-		return nil, stopped
+		return nil, nil, stopped
 	}
 	// After the content's check, which names the place of a lock's or a
 	// panel's code.
 	if stopped := refuseCodes(tool.Kind, plan, entry); stopped != nil {
-		return nil, stopped
+		return nil, nil, stopped
 	}
 	// A state before the check refuses is not replaced either where the
 	// kind's undo would write it back whole (ADR 0017, decision 6):
@@ -1645,10 +1652,10 @@ func (g *Gate) decideActing(ctx context.Context, core catalog.Core, set []rules.
 	if checksBefore(tool.Kind) && !creation && !deletion {
 		if _, refusal := g.checkContent(tool.Kind, plan.Before); refusal != nil {
 			entry.Decision, entry.Result = refusal.decision, "refused: the state before: "+refusal.reason
-			return nil, &Outcome{Message: storedRefused}
+			return nil, nil, &Outcome{Message: storedRefused}
 		}
 	}
-	return acted, nil
+	return acted, callees, nil
 }
 
 // refuseCodes refuses a change of configuration of a kind that can hold a

@@ -261,8 +261,8 @@ under [What no rule opens](#what-no-rule-opens).
   back into the run is a cycle and is not read whole. A script or an
   automation ha-airlock writes, and what it wrote on the page, is
   decided through its calls the same way, and one whose callee cannot be
-  read whole is refused. An approval holds while every callee is the
-  same text too.
+  read whole is refused. An approval, of a run and of a write, holds while
+  every callee is the same text too.
   A source a step selects on a media player (`media_player.select_source`),
   in the run or in a callee, is answered from the player's list when the
   call comes (ADR 0030), and a sound mode (`media_player.select_sound_mode`)
@@ -282,7 +282,8 @@ under [What no rule opens](#what-no-rule-opens).
   script and never shows a script that holds one. One that names a service
   ha-airlock never calls (a shell command, the Supervisor, a backup, a
   stop of Home Assistant …) anywhere, a template's text included, is
-  refused, and no approval opens it. An approval holds while
+  refused, and no approval opens it; so is one that calls such a script,
+  also where it cannot be read whole itself. An approval holds while
   the configuration is the same text: any edit, even of the alias, asks
   again. The in-force view marks the control cell of a scene, script or
   automation your rules let through: the gate decides it at the call by

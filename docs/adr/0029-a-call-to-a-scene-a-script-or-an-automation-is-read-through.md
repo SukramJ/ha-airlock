@@ -95,7 +95,9 @@ How Core runs such a call:
    callee that cannot be read whole is searched for it too. Such a
    callee does not stop the reading of the others, so it hides neither a
    Never service nor a denied entity of a later callee; what it calls in
-   turn is not known, and the run waits as unread.
+   turn is not known, and the run waits as unread. *Amended 2026-12-31:*
+   what it names in call position is searched for the Never list, at most
+   sixteen more within the same depth (ADR 0026, decision 12).
 7. **The run, the write and the written view follow** (plan N7). A write
    that calls a callee that cannot be read whole, or that holds a Never
    service, is refused `content_refused` at the call's place, with a
@@ -109,7 +111,12 @@ How Core runs such a call:
    holds each callee's entity and the SHA-256 of its text (of a scene,
    of its entities), sorted, in `Facts.Binding`; a callee changed after
    the approval makes the run wait again (ADR 0026, decision 10). A run
-   that calls nothing is bound as before.
+   that calls nothing is bound as before. *Amended 2026-12-31:* so does the
+   approval of a write whose configuration calls something: the key holds
+   the callees beside the state before (`planned`, `internal/gate/gate.go`),
+   so the entities the owner was shown are the ones judged at the write. A
+   work session needs no such binding: a call it covers is decided and
+   written in one pass, nothing waits in between.
 9. **A scene whose members are scripts, automations or scenes stays
    unread** (plan N9): the scene's state names no state per member, and
    Core's reproduce of such a member would need its own read. `group`
