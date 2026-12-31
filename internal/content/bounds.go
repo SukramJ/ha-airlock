@@ -100,7 +100,7 @@ func parseNext(dec *json.Decoder) (tree, error) {
 	case string:
 		return tree{kind: '"', text: v}, nil
 	case json.Delim:
-		t := tree{kind: byte(v)}
+		t := tree{kind: byte(v)} //nolint:gosec // one of [ ] { }
 		for dec.More() {
 			if v == '{' {
 				key, err := dec.Token()

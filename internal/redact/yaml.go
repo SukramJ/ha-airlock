@@ -170,7 +170,7 @@ func lineValues(lines []string, secret func(key string) bool) [][]span {
 		case value == "" || strings.HasPrefix(value, "#") || secretRef.MatchString(value):
 		case envRef.MatchString(value):
 			sub := envRef.FindStringSubmatchIndex(line[m[6]:])
-			if sub != nil && sub[4] >= 0 && strings.TrimSpace(line[m[6]+sub[4]:]) != "" {
+			if len(sub) > 4 && sub[4] >= 0 && strings.TrimSpace(line[m[6]+sub[4]:]) != "" {
 				out[i] = []span{{m[6] + sub[4] + 1, len(line)}}
 			}
 		default:
