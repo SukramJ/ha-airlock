@@ -104,6 +104,11 @@ type Registries struct {
 	// guardedWraps are the switches behind an entity under the lock
 	// minimum, read with guardedDevices.
 	guardedWraps map[string]bool
+	// groups are the members of the entities ReadMembers was asked about.
+	groups map[string]membership
+	// lights are the entities whose group_entities name an entity, by that
+	// entity; nil until lightOf is asked.
+	lights map[string][]string
 }
 
 // held is what the entity registry answered for one entity: its entry,
@@ -173,6 +178,9 @@ type entry struct {
 	// :421, :434 @cb180946f06).
 	Name         *string `json:"name"`
 	OriginalName *string `json:"original_name"`
+	// TranslationKey tells a Hue room from a light while neither has a
+	// state (helpers/entity_registry.py:423 @54d338d0c8d).
+	TranslationKey *string `json:"translation_key"`
 	// UniqueID is kept as it came: Core declares it a string but does not
 	// enforce that (helpers/entity_registry.py:268, :1271-1287
 	// @cb180946f06), and one entry of another type must not fail the
@@ -180,9 +188,9 @@ type entry struct {
 	UniqueID json.RawMessage `json:"unique_id"`
 	// Capabilities are the entity's capability attributes, which get and
 	// get_entries answer in the extended dict
-	// (helpers/entity_registry.py:428-436 @4bd327bcfb7). Only a text's
-	// mode is read (components/text/entity.py:57-64); a value of another
-	// type is read as no mode, never as a failed decode.
+	// (helpers/entity_registry.py:428-436 @4bd327bcfb7). A text's mode is
+	// read (components/text/entity.py:57-64), a value of another type as no
+	// mode, never as a failed decode, and a group's members (membersOf).
 	Capabilities map[string]json.RawMessage `json:"capabilities"`
 	// ModifiedAt is when Core last changed the entry, seconds since the
 	// epoch, kept as the text Core sent: get_entries spreads
@@ -393,9 +401,7 @@ func (r *Registries) EntityPlaced(ctx context.Context, id string, p Placement) (
 	if err != nil {
 		return rules.Target{}, fmt.Errorf("read the state of %s: %w", id, err)
 	}
-	if strings.HasPrefix(id, "media_player.") {
-		r.forwarding[id] = states[id].grouped
-	}
+	r.noteGrouped(id)
 	if e.e.setting(id) || drives(id) {
 		if err := r.readGuardedDevices(ctx); err != nil {
 			return rules.Target{}, err
@@ -562,6 +568,13 @@ type state struct {
 	// mode is the state's attribute mode as Core sent it, which a text
 	// states (components/text/entity.py:57-64 @4bd327bcfb7).
 	mode json.RawMessage
+	// entityID and groupEntities are the attributes a group states its
+	// members in, as Core sent them (Members).
+	entityID, groupEntities json.RawMessage
+	// hueGroup is Hue's mark of a room or a zone, is_hue_group.
+	hueGroup bool
+	// available says the entity has a state, and it is not unavailable.
+	available bool
 }
 
 // states reads every state, by entity id, once per decision. Core has no
@@ -571,20 +584,29 @@ func (r *Registries) states(ctx context.Context) (map[string]state, error) {
 		return r.read, nil
 	}
 	var states []struct {
-		EntityID   string `json:"entity_id"`
+		EntityID   string          `json:"entity_id"`
+		State      json.RawMessage `json:"state"`
 		Attributes struct {
-			DeviceClass  json.RawMessage `json:"device_class"`
-			EntityID     json.RawMessage `json:"entity_id"`
-			GroupMembers json.RawMessage `json:"group_members"`
-			Mode         json.RawMessage `json:"mode"`
+			DeviceClass   json.RawMessage `json:"device_class"`
+			EntityID      json.RawMessage `json:"entity_id"`
+			GroupEntities json.RawMessage `json:"group_entities"`
+			GroupMembers  json.RawMessage `json:"group_members"`
+			IsHueGroup    json.RawMessage `json:"is_hue_group"`
+			Mode          json.RawMessage `json:"mode"`
 		} `json:"attributes"`
 	}
 	if err := r.core.Call(ctx, "get_states", nil, &states); err != nil {
 		return nil, err
 	}
 	out := make(map[string]state, len(states))
-	for _, s := range states {
-		out[s.EntityID] = state{class: text(s.Attributes.DeviceClass), members: members(s.Attributes.EntityID), grouped: grouped(s.EntityID, s.Attributes.GroupMembers), mode: s.Attributes.Mode}
+	for i := range states {
+		s := &states[i]
+		out[s.EntityID] = state{
+			class: text(s.Attributes.DeviceClass), members: members(s.Attributes.EntityID),
+			grouped: grouped(s.EntityID, s.Attributes.GroupMembers), mode: s.Attributes.Mode,
+			entityID: s.Attributes.EntityID, groupEntities: s.Attributes.GroupEntities,
+			hueGroup: string(s.Attributes.IsHueGroup) == "true", available: !isString(s.State, "unavailable"),
+		}
 	}
 	r.read = out
 	return out, nil
@@ -625,10 +647,9 @@ func grouped(id string, raw json.RawMessage) bool {
 	return slices.ContainsFunc(members, func(m string) bool { return m != id })
 }
 
-// forwardingIntegrations act on other entities when theirs is controlled: a
-// group forwards to its members (components/group/switch.py:145-156
-// @78677c03648), switch_as_x to the switch it wraps
-// (switch_as_x/entity.py:141-160), a template entity runs the actions the
+// forwardingIntegrations act on other entities when theirs is controlled:
+// switch_as_x on the switch it wraps
+// (switch_as_x/entity.py:141-160 @78677c03648), a template entity runs the actions the
 // owner gave it (template/light.py:88, :649). A generic thermostat or
 // hygrostat switches the heater, cooler or humidifier the owner gave it,
 // under a context without the caller's user or none, and keeps switching
@@ -647,12 +668,21 @@ func grouped(id string, raw json.RawMessage) bool {
 // runs the owner's turn_off script (components/wake_on_lan/switch.py:135-138
 // @7cabde12812). Their other service forwards nothing (flux's turn_off,
 // Wake on LAN's turn_on); the list decides by entity, not by service.
-var forwardingIntegrations = []string{"flux", "generic_hygrostat", "generic_thermostat", "group", "switch", "switch_as_x", "template", "universal", "wake_on_lan"}
+var forwardingIntegrations = []string{"flux", "generic_hygrostat", "generic_thermostat", "switch", "switch_as_x", "template", "universal", "wake_on_lan"}
+
+// forwards says whether an entity of the integration acts on others that
+// are not decided: one of the list above, and a group of recipients, which
+// stays refused (ADR 0055): a message cannot be taken back, and whoever
+// joins the group later would get it.
+func forwards(id, integration string) bool {
+	return slices.Contains(forwardingIntegrations, integration) || integration == "group" && strings.HasPrefix(id, "notify.")
+}
 
 // Forwards reports whether controlling the entity acts on other entities
-// that were not decided: those of the integrations above, and an entity
-// without a registry entry whose state lists members. Until a record
-// decides the members as well, the gate controls none of them.
+// that are not decided: those of the integrations above, and an entity
+// without a registry entry whose state lists members. The gate controls
+// none of them. A group whose members are decided with it does not count:
+// Members names them.
 func (r *Registries) Forwards(t rules.Target) bool {
 	if t.Kind != rules.TargetEntity {
 		return false
@@ -660,7 +690,7 @@ func (r *Registries) Forwards(t rules.Target) bool {
 	if !t.InRegistry || r.forwarding[t.ID] {
 		return r.forwarding[t.ID]
 	}
-	return slices.Contains(forwardingIntegrations, t.Integration)
+	return forwards(t.ID, t.Integration)
 }
 
 // AreaName is an area as the page names it: its id, which every rule and

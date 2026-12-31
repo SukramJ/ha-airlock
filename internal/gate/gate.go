@@ -646,6 +646,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 	// decided afresh before the approval is used: a rule tightened or an
 	// entity moved while it waited stops it.
 	c := cleared{tool: tool, verdict: g.decide(ctx, core, set, caller, &tool, args)}
+	acted := c.verdict.members
 	if c.verdict.refused(entry) {
 		return c, &Outcome{Message: c.verdict.Message}
 	}
@@ -665,6 +666,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 			entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "refused: "+message
 			return c, &Outcome{Message: "what this call needs to be stated could not be read in Home Assistant, so it was not decided"}
 		}
+		facts.Members = idsOf(acted)
 		// What was read is Home Assistant's text, an App's versions among
 		// it: the record keeps it redacted, before any check refuses on it,
 		// so that a refusal's record holds its reason; the key binds it as
@@ -695,12 +697,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 			return c, &Outcome{Message: "the tool does not declare what it does"}
 		}
 		c.request.Sentence = action.Sentence
-		if tool.Subjects.Of == rules.TargetApp {
-			c.request.Entities = appNames(ctx, core, action.Entities)
-		} else {
-			c.request.Entities = names(ctx, core, action.Entities)
-		}
-		c.request.Entities = append(c.request.Entities, members...)
+		c.request.Entities = append(shownEntities(ctx, core, &tool, action.Entities, memberEntities(set, caller, acted)), members...)
 	case tool.Tier != catalog.R0 && tool.Tier != catalog.R4:
 		entry.Decision, entry.Result = "undeclared_action", "refused"
 		return c, &Outcome{Message: "the tool does not declare what it does"}
@@ -782,6 +779,9 @@ type Verdict struct {
 	// named are the subjects the arguments name, for a tool whose
 	// arguments name them.
 	named []string
+	// members are the entities a group among them acts on, which were
+	// decided with it (ADR 0058); only for a call of the class control.
+	members []rules.Target
 	// secret says a named subject is a text in password mode: what the
 	// call would set is the secret, kept out of the audit log whatever
 	// the verdict (ADR 0033).
@@ -870,7 +870,7 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 		// entity registry does not hold; told only where the rules do not
 		// deny, as Decide tells what it holds back.
 		unrecorded, secret := "", false
-		var guarded, shown, restricted bool
+		var within reach
 		v := Decide(set, caller, tool.Class, s.Of, reg, ids, func(id string) (rules.Target, *rules.Target, error) {
 			now, moved, err := placeNamed(ctx, reg, s.Of, id, place)
 			if s.Recorded && err == nil && unrecorded == "" && now.Kind == rules.TargetEntity && !now.InRegistry {
@@ -878,13 +878,14 @@ func (g *Gate) decide(ctx context.Context, core catalog.Core, set []rules.Rule, 
 			}
 			secret = secret || now.Password
 			if now.Kind == rules.TargetEntity {
-				guarded = guarded || rules.Guarded(now)
-				shown = shown || rules.Asks(set, rules.Control, now)
-				restricted = restricted || rules.Decide(set, caller, rules.Control, []rules.Target{now}).Effect != rules.Allow
+				within.add(set, caller, now)
+			}
+			if now.Kind == rules.TargetEntity && !reads && err == nil {
+				err = within.addMembers(ctx, reg, set, caller, now)
 			}
 			return now, moved, err
 		})
-		v.secret, v.guarded, v.shownToOwner, v.restricted = secret, guarded, shown, restricted
+		v.secret, v.guarded, v.shownToOwner, v.restricted = secret, within.guarded, within.shown, within.restricted
 		if v.Effect != rules.Deny && unrecorded != "" {
 			v = stop("unregistered", unrecorded+" has no entry in Home Assistant's entity registry, and the recorder keeps what a removed entity was",
 				"ha-airlock does not read the history of an entity that Home Assistant's entity registry does not hold")
@@ -1181,11 +1182,15 @@ func itemDecision(set []rules.Rule, caller rules.Caller, class rules.Class, t ru
 }
 
 // Registry is what deciding a named subject reads besides the rules:
-// whether an entity passes control on to others, and whether it lies on
-// ha-airlock's own App. resolve.Registries is one, for a call;
+// whether an entity passes control on to others, which entities a group
+// acts on, and whether an entity lies on ha-airlock's own App.
+// resolve.Registries is one, for a call;
 // resolve.Snapshot is one, for a page that shows what a call would meet.
 type Registry interface {
 	Forwards(t rules.Target) bool
+	// Members are the entities controlling t acts on beside t, at any
+	// depth, and why they could not all be read; empty where they were.
+	Members(t rules.Target) (members []rules.Target, unread string)
 	OwnApp(t rules.Target) (bool, error)
 }
 
@@ -1205,7 +1210,10 @@ type Resolver func(id string) (now rules.Target, moved *rules.Target, err error)
 // Decide decides a call of the class on the subjects of the kind its
 // arguments name, in their order: each is placed, the rules decide over
 // every place, and where they would let the call go on it is stopped where
-// no rule may open a subject. A page that shows the owner what a call
+// no rule may open a subject. The control of a group is the control of
+// every member of it, at any depth (ADR 0058): the rules decide the group
+// and each member, the strictest effect wins, and what stops a member
+// stops the group. A page that shows the owner what a call
 // would meet asks it too, so that it shows what the gate does. The gate
 // stops some calls before it: a call other than a read while the App's
 // slug is unknown, a call that names no subject, and a change of
@@ -1234,6 +1242,7 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 		}
 	}
 	unregistered := ""
+	var acted []rules.Target
 	for _, id := range ids {
 		// No rule opens ha-airlock's own App, named by its slug or as
 		// "self", to any call; nor any App while the slug is unknown
@@ -1266,17 +1275,23 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 		if v, closed := subjectFloor(caller, class, id, before); closed {
 			hold(v)
 		}
+		var members []rules.Target
+		unread := ""
+		if class == rules.Control {
+			members, unread = reg.Members(before)
+			acted = append(acted, members...)
+		}
 		// A read of a text in password mode reads its state, the secret,
 		// for every profile (ADR 0033); held behind the rules' deny, so
 		// that a client the rules refuse learns nothing of its mode.
 		if reads && secretState(before) {
 			hold(secretStop(id))
 		}
-		// An entity that passes control on to others, such as a group,
-		// would act on entities no rule was asked about.
+		// An entity that passes control on to others would act on entities
+		// no rule was asked about.
 		if class == rules.Control && reg.Forwards(before) {
 			hold(stop("forwards", id+" acts on other entities when it is controlled",
-				"ha-airlock does not control groups or other entities that act on further entities"))
+				forwardsTold))
 		}
 		if class == rules.Control && unregistered == "" && before.Kind == rules.TargetEntity && !before.InRegistry {
 			unregistered = id
@@ -1294,22 +1309,18 @@ func Decide(set []rules.Rule, caller rules.Caller, class rules.Class, of rules.T
 					"ha-airlock does not control or change its own App"))
 			}
 		}
-		// An App's switch of the hassio integration starts or stops the
-		// App when it is controlled (components/hassio/switch.py:67-82
-		// @7cabde12812): that is an action of tier R3, never control, and
-		// no entity of the integration is controlled (ADR 0019, decision
-		// 11). The own App's stop above is the more exact reason, and told
-		// first.
-		if class == rules.Control && before.Kind == rules.TargetEntity && before.Integration == "hassio" {
-			hold(stop("hassio_entity", id+" belongs to the hassio integration, which starts and stops Apps",
-				"ha-airlock starts and stops an App only as a system action, never by controlling one of its entities"))
+		if v, stopped := controlStop(caller, reg, id, before, members, unread); class == rules.Control && stopped {
+			hold(v)
 		}
 	}
-	v := judged(rules.Decide(set, caller, class, targets), ids)
+	v := judged(rules.Decide(set, caller, class, slices.Concat(targets, acted)), ids)
+	v.members = acted
 	if v.Effect == rules.Deny {
+		nameRefusedMember(set, caller, targets, &v)
 		return v
 	}
 	if held != nil {
+		held.members = acted
 		return *held
 	}
 	// An entity that the entity registry does not hold is known only by

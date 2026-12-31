@@ -33,6 +33,18 @@ All notable changes to ha-airlock are recorded here. The format follows
 - **Every replaced refresh token ends the access** when it is presented again
   (ADR 0004), not only the last one replaced. Applications you approved stay
   connected over the update.
+- **A group is controlled only where your rules let every member of it be**
+  (ADR 0058). This holds for a room or a zone of a Hue bridge, a ZHA group and
+  an MQTT entity with a `group`: the group and each member are decided, and the
+  strictest answer wins. A rule that allows only the room is not enough: its
+  lamps need a rule as well. A group that holds a lock or a garage door
+  is held as strictly as that member. The page shows the members before you
+  approve, and the approval is for those. A group whose members Home Assistant
+  does not state, as while it is unavailable, is refused. Scenes, scripts and
+  automations that name a group are decided the same way.
+- **Groups made in Home Assistant can be switched**, under the same condition.
+  They were refused before. After the update the view of what a change opened
+  lists those your rules let in, once.
 
 ## [0.117.0] - 2026-12-29
 

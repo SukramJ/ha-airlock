@@ -19,9 +19,9 @@ import (
 // way: a name given twice, at any depth, or a name the tool's schema
 // declares in another spelling, upper and lower case included. A decoder
 // takes the last of two equal names and matches a field in another case,
-// while the key of an approval sorts the names and the page shows them all,
-// so such arguments could be approved as one thing and run as another. The
-// gate asks it for every call, before anything reads the arguments. A name
+// while the key of an approval sorts the names and the page shows them all:
+// only arguments with one reading are the same to every reader. The gate
+// asks it for every call, before anything reads the arguments. A name
 // the tool does not know in any spelling reaches no field; the tool's own
 // decoder refuses it.
 func (t *Tool) CheckArguments(args json.RawMessage) error {

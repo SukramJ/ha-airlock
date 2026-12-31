@@ -11,11 +11,14 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
-// facts answers Decide's two questions for every target alike.
+// facts answers Decide's questions for every target alike; no target is a
+// group.
 type facts struct{ forwards, own bool }
 
 func (f facts) Forwards(rules.Target) bool        { return f.forwards }
 func (f facts) OwnApp(rules.Target) (bool, error) { return f.own, nil }
+
+func (facts) Members(rules.Target) (members []rules.Target, unread string) { return nil, "" }
 
 func allowAll(classes ...rules.Class) []rules.Rule {
 	return []rules.Rule{{

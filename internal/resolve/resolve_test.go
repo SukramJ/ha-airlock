@@ -101,6 +101,7 @@ func house() *home {
 			"sensor.child":         `{"device_id": "child", "area_id": null, "labels": [], "platform": "zha"}`,
 			"sensor.counted":       `{"device_id": "numbered", "area_id": null, "labels": [], "platform": "vendor"}`,
 			"switch.group":         `{"device_id": null, "area_id": null, "labels": [], "platform": "group"}`,
+			"notify.family":        `{"device_id": null, "area_id": null, "labels": [], "platform": "group"}`,
 			"light.wrapped":        `{"device_id": null, "area_id": null, "labels": [], "platform": "switch_as_x"}`,
 			"light.switch_light":   `{"device_id": null, "area_id": null, "labels": [], "platform": "switch"}`,
 			"switch.flux":          `{"device_id": null, "area_id": null, "labels": [], "platform": "flux"}`,
@@ -312,7 +313,9 @@ func equal(a, b rules.Target) bool {
 func TestAnEntityThatActsOnOthersIsToldApart(t *testing.T) {
 	r := read(t, house(), "")
 	for id, want := range map[string]bool{
-		"switch.group": true, "light.wrapped": true, "switch.yaml_group": true,
+		// A group's members are decided with it (Members); a group of
+		// recipients stays refused.
+		"switch.group": false, "notify.family": true, "light.wrapped": true, "switch.yaml_group": true,
 		"light.switch_light": true, "switch.flux": true, "switch.wol": true,
 		"switch.plug": false, "sensor.loose": false,
 		// A media player grouped with another, or whose members cannot be

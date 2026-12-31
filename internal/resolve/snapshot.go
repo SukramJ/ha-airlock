@@ -62,6 +62,11 @@ func ReadSnapshot(ctx context.Context, core Core, app string, entities []string)
 			return nil, fmt.Errorf("the registry did not answer for %s", id)
 		}
 		s.entries[id] = e
+		if e != nil {
+			reg.entries[id] = held{e: *e, found: true}
+		} else {
+			reg.entries[id] = held{}
+		}
 		settings = settings || e != nil && (e.setting(id) || drives(id))
 	}
 	// The class every entity shows is its state's.
@@ -86,9 +91,7 @@ func (s *Snapshot) Entity(id string) (rules.Target, error) {
 	case e == nil:
 		return s.reg.unregistered(id, s.states[id]), nil
 	}
-	if strings.HasPrefix(id, "media_player.") {
-		s.reg.forwarding[id] = s.states[id].grouped
-	}
+	s.reg.noteGrouped(id)
 	return s.reg.registered(id, e, s.states[id], Placement{})
 }
 
@@ -155,6 +158,33 @@ func (s *Snapshot) OwnApp(t rules.Target) (bool, error) { return s.reg.OwnApp(t)
 // Forwards reports whether the entity passes control on to others, as
 // Registries.Forwards does.
 func (s *Snapshot) Forwards(t rules.Target) bool { return s.reg.Forwards(t) }
+
+// ReadMembers reads the members of the entities, for Members. A snapshot
+// that decides control needs it; one that filters a list does not.
+func (s *Snapshot) ReadMembers(ctx context.Context, ids []string) error {
+	return s.reg.ReadMembers(ctx, ids)
+}
+
+// ReadActing reads a snapshot of the entities a page or a configuration
+// controls, with the members of the groups among them, and of those it
+// reads.
+func ReadActing(ctx context.Context, core Core, app string, control, read []string) (*Snapshot, error) {
+	ids := slices.Concat(control, read)
+	slices.Sort(ids)
+	s, err := ReadSnapshot(ctx, core, app, slices.Compact(ids))
+	if err != nil || len(control) == 0 {
+		return s, err
+	}
+	if err := s.ReadMembers(ctx, control); err != nil {
+		return nil, err
+	}
+	return s, nil
+}
+
+// Members returns the members of a group, as Registries.Members does.
+func (s *Snapshot) Members(t rules.Target) (members []rules.Target, unread string) {
+	return s.reg.Members(t)
+}
 
 // Exists reports whether Home Assistant knows the entity: it has a
 // registry entry or a state. An entity the snapshot was not read for does

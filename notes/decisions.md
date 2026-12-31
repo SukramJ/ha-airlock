@@ -14,6 +14,9 @@ plans' own decision sections.
 | 2026-12-31 | gate | Kill switch, access and rule set are looked at again before the first write of every call; a write that has begun is finished | by default (recommendation) | ADR 0057 |
 | 2026-12-31 | gate | A call whose arguments can be read in two ways is refused before the rules | by default (recommendation) | ADR 0005 |
 | 2026-12-31 | gate | The record of a refused call is cut to bounds measured as encoded | by default (recommendation) | ADR 0052, decision 4 |
+| 2026-12-31 | groups | Scenes, scripts, automations and dashboards that name a group are decided by its members too, instead of staying refused | by default (recommendation) | ADR 0058 |
+| 2026-12-31 | groups | A gradient light and its segments are decided as one lamp; a group of recipients of messages stays refused; at most 4 levels and 200 members | by default (recommendation) | ADR 0058 |
+| 2026-12-31 | groups | Every member of a group is decided as well as the group, the strictest effect wins; also for groups made in Home Assistant; the other forwarding integrations stay refused | owner chose | ADR 0058 |
 | 2026-12-29 | work session, step 5 | The review lists what has no undo from the audit log, by the session's id, after the changes | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 5 | The tick for control covers no run of a scene, a script or an automation and no switching of an automation: they act on other entities than the one named | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 5 | Apps are chosen from the device registry, by slug, without ha-airlock's own; none is ticked beforehand | by default (recommendation) | ADR 0057, *Build* |

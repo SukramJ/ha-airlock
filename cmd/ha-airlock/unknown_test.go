@@ -243,7 +243,7 @@ func unknownWorld(t *testing.T, home *provisiontest.Home) {
 			`"area_id":null,"platform":"hassio","unique_id":"core_samba_version_latest","name":null,"original_name":null,` +
 			`"icon":null,"device_class":null,"original_device_class":null,"entity_category":null}`,
 	}
-	states := []string{`{"entity_id":"update.core_samba_update","state":"on","attributes":{"installed_version":"12.3.0",` +
+	states := []string{`{"entity_id":"light.desk","state":"on","attributes":{}}`, `{"entity_id":"update.core_samba_update","state":"on","attributes":{"installed_version":"12.3.0",` +
 		`"latest_version":"12.4.0","in_progress":false,"supported_features":29}}`}
 	all := catalog.All()
 	for i := range all {

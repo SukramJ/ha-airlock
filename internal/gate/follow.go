@@ -250,7 +250,7 @@ func (g *Gate) decideCalled(ctx context.Context, core catalog.Core, set []rules.
 	if v := c.refusal(); v != nil {
 		return nil, content.Named{}, c.place, v, nil
 	}
-	snap, err := resolve.ReadSnapshot(ctx, core, g.app, union(c.named.Control, c.named.Read))
+	snap, err := resolve.ReadActing(ctx, core, g.app, c.named.Control, c.named.Read)
 	if err != nil {
 		return nil, content.Named{}, "", nil, err
 	}

@@ -767,6 +767,10 @@ type Facts struct {
 	// SoundModes is set where the tool Reads the SoundModeList: the sound
 	// modes the entity lists, in its order, empty where it lists none.
 	SoundModes []string
+	// Members are the entities that the one the call names acts on, sorted,
+	// where it is a group (ADR 0058): the gate sets them for every control
+	// tool, whatever it Reads.
+	Members []string
 }
 
 // LightFact is what a light can take, as its state says it.
@@ -803,6 +807,9 @@ type ContentFact struct {
 	// once, sorted: those a condition, a trigger or a wait reads. A scene
 	// reads none.
 	Reads []string
+	// Groups are the members of each group among Members, sorted, as the
+	// gate read them to decide the run (ADR 0058).
+	Groups map[string][]string
 	// Hash is the SHA-256 of a script's or an automation's configuration
 	// as Home Assistant returned it, so that an approval is for that text;
 	// for a scene with a member its entry decides, or one whose file names
@@ -905,8 +912,22 @@ type UpdateFact struct {
 
 // Binding is what an approval is bound to beside client, tool and
 // arguments: a call under another fact is another approval. Empty where
-// nothing was read.
+// nothing was read. The members of a group bind beside what the tool
+// reads: an approval is for the entities the owner was shown.
 func (f Facts) Binding() string {
+	read := f.reading()
+	if len(f.Members) == 0 {
+		return read
+	}
+	raw, _ := json.Marshal(f.Members)
+	if read != "" {
+		read += " "
+	}
+	return read + "members=" + string(raw)
+}
+
+// reading is what the tool Reads, as the binding holds it.
+func (f Facts) reading() string {
 	switch {
 	case f.TemperatureUnit != 0:
 		return "temperature_unit=" + f.TemperatureUnit.String()
@@ -936,7 +957,13 @@ func (f Facts) Binding() string {
 			fields = append(fields, c.Entries)
 		}
 		raw, _ := json.Marshal(fields)
-		return "content=" + string(raw)
+		binding := "content=" + string(raw)
+		if len(c.Groups) > 0 {
+			// A map is written with its keys sorted.
+			groups, _ := json.Marshal(c.Groups)
+			binding += " groups=" + string(groups)
+		}
+		return binding
 	case f.Features != nil:
 		return "supported_features=" + strconv.Itoa(*f.Features)
 	case f.TextMode != "":
