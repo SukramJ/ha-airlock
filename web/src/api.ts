@@ -770,6 +770,8 @@ export interface WatchState {
   behind_since: string;
   error?: string;
   pending: number;
+  // skipped counts the entities the last pass could not compare.
+  skipped?: number;
 }
 
 // One way a change in Home Assistant opened an entity to a client: the

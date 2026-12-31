@@ -7,13 +7,15 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
 	"unicode/utf8"
 
 	"github.com/SukramJ/ha-airlock/internal/content"
+	"github.com/SukramJ/ha-airlock/internal/redact"
 )
 
 // withSeenTexts lets no tool plan a change that writes a new name or text
-// the owner cannot see as it is.
+// the owner cannot see as it is, nor the mark of a removed value for one.
 func withSeenTexts(tools []Tool) []Tool {
 	for i := range tools {
 		plan, kind := tools[i].Plan, tools[i].Kind
@@ -25,6 +27,9 @@ func withSeenTexts(tools []Tool) []Tool {
 			if err != nil {
 				return change, err
 			}
+			if err := noRemovedValue(change.Before, change.After); err != nil {
+				return Change{}, err
+			}
 			if err := seenTexts(kind, change.Before, change.After); err != nil {
 				return Change{}, err
 			}
@@ -32,6 +37,22 @@ func withSeenTexts(tools []Tool) []Tool {
 		}
 	}
 	return tools
+}
+
+// noRemovedValue refuses the state after a change that holds redact.Mark in
+// a text the object does not hold already. A client is given the mark where a
+// credential or a position was; written back with the rest of what it read,
+// the mark would replace the value.
+func noRemovedValue(before, after json.RawMessage) error {
+	held := map[string]bool{}
+	texts(before, func(_, s string) { held[s] = true })
+	var refused error
+	texts(after, func(field, s string) {
+		if refused == nil && strings.Contains(s, redact.Mark) && !held[s] {
+			refused = fmt.Errorf("%s holds %s, which stands for a value ha-airlock removed from a result and is no value itself; write the real value, or leave the change to the owner", field, redact.Mark)
+		}
+	})
+	return refused
 }
 
 // writtenTexts are the fields of configuration that acts whose value is

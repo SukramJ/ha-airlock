@@ -15,7 +15,7 @@ import {
 } from "../api.js";
 import { alert, controls } from "../controls.js";
 import { Hold } from "../hold.js";
-import { formatTime, t, utcTitle } from "../i18n/index.js";
+import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
 import { applicationLabel, classLabel, effectLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
 
@@ -212,6 +212,7 @@ export class AirlockOpened extends LitElement {
       ${this.failure ? alert("error", this.failure) : nothing}
       ${this.message ? alert("success", this.message) : nothing}
       <p class="note">${t("opened.note")}</p>
+      ${this.list?.watch.skipped ? alert("warning", tn("opened.skipped", this.list.watch.skipped)) : nothing}
       ${this.list ? this.renderWatch(this.list.watch, items.length) : nothing}
       ${repeat(items, keyOf, (it) => this.renderItem(it))}
     `;
