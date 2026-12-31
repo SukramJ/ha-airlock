@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"regexp"
 
 	"github.com/SukramJ/ha-airlock/internal/redact"
 )
@@ -29,7 +30,27 @@ type issue struct {
 	TranslationPlaceholders map[string]json.RawMessage `json:"translation_placeholders"`
 }
 
-// listIssues reads the repair issues and cleans their placeholders with
+// issueName is what an issue's id and its translation key are written as,
+// an entity's id among them. Core takes any string an integration gives
+// (helpers/issue_registry.py:663-667 @cdb49efc161): the sql integration puts
+// the rendered query into the id (components/sql/util.py:149, :169),
+// others a path or a serial number.
+var issueName = regexp.MustCompile(`^[a-z0-9_.-]{1,128}$`)
+
+// namesOnly replaces each of the names that is written as none, and returns
+// how many it replaced.
+func namesOnly(names ...*string) (redactions int) {
+	for _, name := range names {
+		if name != nil && !issueName.MatchString(*name) {
+			*name = redact.Mark
+			redactions++
+		}
+	}
+	return redactions
+}
+
+// listIssues reads the repair issues, keeps an issue's id and key where they
+// are names and of its link the site, and cleans the placeholders with
 // redact.LogText: an automation that fails validation raises an issue whose
 // placeholder "error" is the humanized validation error
 // (components/automation/entity.py:224-236), which quotes the value
@@ -46,6 +67,8 @@ func listIssues(ctx context.Context, core Core) (json.RawMessage, error) {
 	}
 	redactions := 0
 	for i := range answer.Issues {
+		redactions += namesOnly(&answer.Issues[i].IssueID, answer.Issues[i].TranslationKey)
+		answer.Issues[i].LearnMoreURL = siteOnly(answer.Issues[i].LearnMoreURL, &redactions)
 		placeholders := answer.Issues[i].TranslationPlaceholders
 		for key, raw := range placeholders {
 			var text string

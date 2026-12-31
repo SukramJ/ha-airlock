@@ -118,15 +118,17 @@ any other. The page shows each in its own language by the preset's id: "Read eve
 
 Apply is refused, and nothing changes, when
 
-- it is not this shape: unknown fields, another `version` or text after the
-  set are refused;
+- it is not this shape: unknown fields, a key written twice in one object
+  or in another case (`Except`), another `version` or text after the set
+  are refused;
 - a rule is one the engine does not run: no or a repeated `id`, an empty
   `name`, an effect a class does not accept (`read`, `diagnose` and `files` take
   `allow` or `deny`, `control` all three, `configure:<kind>` and
   `system:<kind>` `ask` or `deny`), a subject that names nothing, an
   `except` of `all`, a rule over a `system:<kind>` class whose subject is
-  not `all` or that has an `except`, or clients that name both a profile
-  and a client;
+  not `all` or that has an `except`, a `configure:<kind>` or
+  `system:<kind>` whose kind does not exist, or clients that name both a
+  profile and a client or hold an empty name;
 - the rules changed since the page read them, for example on another page;
 - the draft loosens the rules and does not carry what its check answered
   against the rules in force, or carries another value;
@@ -317,7 +319,10 @@ under [What no rule opens](#what-no-rule-opens).
   allowed item still shows the ids it refers to, even where a rule denies
   reading them: an entity its area, an area its temperature sensor, a
   group its members. The audit record counts what was left out
-  (`omitted`), not which.
+  (`omitted`), not which. An entity whose area or device Home Assistant's
+  registries do not hold is left out as well, whatever the rules say of
+  it: no rule over where it lies can be decided. A call that names it is
+  refused.
 - A list that cannot be decided item by item runs only where nothing
   would have to be left out: a rule allows its class for `all` with an
   empty `except`, and no rule that applies to the client denies that
@@ -461,7 +466,13 @@ room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
   gives a remote client each entry rebuilt to the time, the entity, its
   state and what caused it, not the cause's state — no message, no name, no trigger text —
   and leaves out an entry about no entity and one whose entity or cause
-  is such an entity. Coordinates leave no result in any case. Every
+  is such an entity. A pair of coordinates leaves no result, for any
+  client, whichever key it stands under: any pair under a key that names
+  a place (`location`, `coordinates`, `origin`, `destination`, `position`,
+  `gps` and the like), as text or as a list of numbers, `latitude`,
+  `longitude`, and `lat` with `lon`; anywhere else, an entity's state
+  included, a pair of which one number has three decimals or more. An
+  ordinary pair of numbers, a version, an address and a range stay. Every
   other result loses, for a remote client, the values of the keys under
   which Home Assistant states where someone is — `in_zones`, `persons`,
   `device_trackers`, `gps_accuracy`, `vertical_accuracy`, `altitude`,
@@ -469,7 +480,8 @@ room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
   `destination` — wherever they stand: a template that copies a
   tracker's attributes, and a travel-time sensor whose origin is a
   person, give the key, never the value. The names are matched whole,
-  so `time_zone` stays; a position under another name is not caught.
+  so `time_zone` stays; a place under another name, unless it is a pair
+  of coordinates, is not caught.
   For a local client your rules decide. Presence that other entities
   carry in their state — an occupancy sensor, a geocoded sensor, a
   template that copies a zone — is your rules' to hold back.
@@ -699,7 +711,9 @@ floor and label registries and says which entity such a change opened.
   entity on purpose. A move, a label or an area moved to a floor is
   noticed for reading too. A change that opens nothing (a rename, a tightening)
   moves the baseline silently. A change of the rules opens nothing by
-  itself: both sides are decided under the same rules.
+  itself: both sides are decided under the same rules. While no client is
+  approved, as after a restore, the baseline stays where it is: what
+  changed meanwhile is compared, and listed, once a client is approved.
 - **What it shows.** A card on the page's start view, above the card of
   what ha-airlock wrote, lists each opened entity with the
   client, its profile, the class, the effect before and now and the
@@ -720,7 +734,10 @@ floor and label registries and says which entity such a change opened.
   tell its own App's entities apart (the Supervisor did not name its
   slug), nothing is compared and nothing accepted: the card says so. Otherwise it shows
   whether the connection is lost (since when) or the registries could not
-  be read, with the reason. A first start, or a baseline file that cannot
+  be read, with the reason. An entity whose area or device the registries
+  do not hold cannot be compared: it is skipped, keeps its baseline and is
+  counted (`skipped` in the watch's state), and the others are compared. A
+  first start, or a baseline file that cannot
   be read, takes Home Assistant as it is as the baseline and records
   `registry_baseline` with the reason; an unreadable file is kept beside
   it as `registry-baseline.json.unreadable`.

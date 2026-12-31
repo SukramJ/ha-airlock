@@ -280,6 +280,12 @@ type Subjects struct {
 	// Named returns the subjects the arguments name, with the check the
 	// tool itself applies to them. Set exactly for SourceNamed.
 	Named func(args json.RawMessage) ([]string, error)
+	// Asked returns the ids a listed read asks Home Assistant about one by
+	// one, where asking takes another time, or ends in another error, for
+	// one that exists: the gate decides them before the tool runs, and
+	// answers itself where one is not allowed or not there. Only for a list
+	// with Absent; the arguments it cannot read it leaves to the tool.
+	Asked func(args json.RawMessage) ([]string, error)
 	// Recorded says a named read returns what Home Assistant's recorder
 	// kept of its entities over time. The recorder keeps an entity's
 	// states and statistics after the entity is removed, and answers for

@@ -33,7 +33,7 @@ files beside it ([segments](#segments)).
 - `arguments` are the call's arguments as the application sent them,
   with credentials replaced by `[redacted]`: the values of keys that
   name a password, a token, a secret, a key, a position or a default
-  code, and of the keys `code`, `pin` and a few names like them, at any
+  code, pairs of coordinates, and of the keys `code`, `pin` and a few names like them, at any
   depth. No tool takes a code as an argument, so such a call is refused;
   its record keeps the rest. Arguments that are not a JSON object are
   recorded as `"[not a JSON object]"`. More than 16 KiB of them are kept
@@ -109,7 +109,8 @@ files beside it ([segments](#segments)).
   profile), `unregistered` and `no_entity` (in a list that is decided
   whole, such as the logbook: about an entity the registry does not
   hold, or about none, for a client of the remote profile; a text the
-  registry does not hold, for every client) and `own_app`
+  registry does not hold, for every client), `unplaced` (the entity's
+  area or device is not in Home Assistant's registries) and `own_app`
   (ha-airlock's own App). An item is counted once, under the first
   cause found: a floor before the rules. Without an item left out
   neither field is written. Which items were left out is not

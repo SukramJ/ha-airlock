@@ -99,12 +99,6 @@ const configEntriesLogger = "homeassistant.config_entries"
 // @357c709e39a), so one of another shape is text, and replaced.
 var fixedName = regexp.MustCompile(`^[a-z0-9_-]{1,128}$`)
 
-// position is a pair of decimal numbers, as an integration that has no
-// name for a place titles its entry (components/buienradar/config_flow.py:106,
-// components/weatherkit/config_flow.py:101 @357c709e39a). The numbers of
-// an address or a version are joined by a dot, not separated.
-var position = regexp.MustCompile(`[-+]?\d{1,3}\.\d+°?\s*[,;/ ]\s*[-+]?\d{1,3}\.\d+`)
-
 // listConfigEntries rebuilds Core's list. A reason is an exception's text
 // (homeassistant/config_entries.py:779-782 @357c709e39a), which Core also
 // logs, and is cleaned as system_log_list cleans a line.
@@ -117,7 +111,9 @@ func listConfigEntries(ctx context.Context, core Core, params map[string]string)
 	entries := make([]configEntry, 0, len(listed))
 	for i := range listed {
 		e := &listed[i].configEntry
-		if position.MatchString(e.Title) {
+		// An integration that has no name for a place titles its entry with
+		// the position.
+		if _, n := redact.Positions(e.Title); n > 0 {
 			e.Title = redact.Mark
 			count++
 		}
@@ -168,10 +164,8 @@ func cleanReason(reason string, key *string, placeholders json.RawMessage) (clea
 		return redact.Mark, 1
 	}
 	clean, redactions = redact.LogText(configEntriesLogger, reason)
-	if position.MatchString(clean) {
-		clean = position.ReplaceAllString(clean, redact.Mark)
-		redactions++
-	}
+	clean, places := redact.Positions(clean)
+	redactions += places
 	values, known := placeholderValues(placeholders)
 	if !known {
 		return redact.Mark, 1

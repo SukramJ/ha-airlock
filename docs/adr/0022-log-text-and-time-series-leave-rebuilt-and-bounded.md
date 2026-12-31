@@ -94,7 +94,10 @@ Paths under `components/` are below `homeassistant/` of Core.
    capture.
 4. **History is bounded.** At most 20 entities, a window of at most
    7 days, 2000 states in all, cut oldest first with `truncated`; an end
-   before the start is refused.
+   before the start is refused. The logbook, which Core builds whole
+   before the limit cuts it (`components/logbook/websocket_api.py:463-515`
+   @cdb49efc161), is read over at most 7 days for up to 20 named entities
+   and at most 24 hours without.
 5. **`statistics_list` and `statistics_read`.** The list is
    `SourceListed` over `statistic_id`; an external statistic drops out,
    because no rule can select it. The read, on
@@ -104,7 +107,8 @@ Paths under `components/` are below `homeassistant/` of Core.
    read, metadata and validation (later, on the same pattern); the
    recorder's writes are never R0.
 6. **A location over time is decided like a location now.** Coordinates
-   fall by key, as in every result. For the local profile the owner's
+   fall by key, and a pair of them under any key, as in every result
+   (*amended 2026-12-31*); a log line loses such a pair as well. For the local profile the owner's
    rule over the entity decides. For the remote profile `history_read`
    refuses `device_tracker` and `person` in code, whatever the rules
    say. This is stricter than `states_get`, which today serves a

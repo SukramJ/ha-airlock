@@ -104,12 +104,27 @@ type Registries struct {
 	// guardedWraps are the switches behind an entity under the lock
 	// minimum, read with guardedDevices.
 	guardedWraps map[string]bool
+	// guardUnread is why the two above could not be read whole: a guarded
+	// entity lies on a device the registry does not hold. listing says the
+	// entities are only read, which the lock minimum does not hold (guards).
+	guardUnread *Unplaced
+	listing     bool
 	// groups are the members of the entities ReadMembers was asked about.
 	groups map[string]membership
 	// lights are the entities whose group_entities name an entity, by that
 	// entity; nil until lightOf is asked.
 	lights map[string][]string
 }
+
+// Unplaced reports that what the entity registry holds of an entity names an
+// area or a device the registries do not hold, which Core does not check
+// when it loads them (ADR 0007): where the entity lies, and so what a rule
+// over that place says of it, cannot be told. A named call is refused on it
+// as on any error; a list leaves the one item out, and the watcher the one
+// entity.
+type Unplaced struct{ reason string }
+
+func (u *Unplaced) Error() string { return u.reason }
 
 // held is what the entity registry answered for one entity: its entry,
 // or found false where it holds none.
@@ -327,7 +342,9 @@ func (r *Registries) readGuardedDevices(ctx context.Context) error {
 	for device := range guarded {
 		chain, err := r.chain(device)
 		if err != nil {
-			return fmt.Errorf("the device of a guarded entity: %w", err)
+			err := &Unplaced{"the device of a guarded entity: " + err.Error()}
+			r.guardUnread = err
+			return err
 		}
 		for _, d := range chain {
 			whole[d] = true
@@ -335,6 +352,38 @@ func (r *Registries) readGuardedDevices(ctx context.Context) error {
 	}
 	r.guardedDevices, r.guardedWraps = whole, wraps
 	return nil
+}
+
+// readGuards is readGuardedDevices for a decision over several entities: a
+// guarded entity that cannot be placed fails the settings and switches
+// among them, each as it is resolved (guards), and not the others.
+func (r *Registries) readGuards(ctx context.Context) error {
+	if r.guardUnread != nil {
+		return nil //nolint:nilerr // guards returns it for the entity it concerns
+	}
+	err := r.readGuardedDevices(ctx)
+	var unplaced *Unplaced
+	if errors.As(err, &unplaced) {
+		return nil
+	}
+	return err
+}
+
+// guards says whether marks holds one of ids: guardedDevices or
+// guardedWraps, as read where id was resolved. An entity resolved without
+// them is refused, never decided as unguarded. In a list they are not read
+// and decide nothing, for the lock minimum holds control alone: there every
+// such entity counts as guarded.
+func (r *Registries) guards(marks map[string]bool, id string, ids ...string) (bool, error) {
+	switch {
+	case marks != nil:
+		return slices.ContainsFunc(ids, func(id string) bool { return marks[id] }), nil
+	case r.listing:
+		return true, nil
+	case r.guardUnread != nil:
+		return false, r.guardUnread
+	}
+	return false, fmt.Errorf("what guards %s was not read for the lock minimum", id)
 }
 
 // classes are the class Core shows and, where it is another, the one the
@@ -449,12 +498,10 @@ func (r *Registries) registered(id string, e *entry, s state, p Placement) (rule
 	t.Password = secretText(id, e.Capabilities["mode"])
 	t.Labels = slices.Clone(e.Labels)
 	if drives(id) {
-		// Read where the switch was resolved; one resolved without is
-		// refused, never decided as unguarded.
-		if r.guardedWraps == nil {
-			return rules.Target{}, fmt.Errorf("what is made of %s was not read for the lock minimum", id)
+		var err error
+		if t.GuardedWrap, err = r.guards(r.guardedWraps, id, id); err != nil {
+			return rules.Target{}, err
 		}
-		t.GuardedWrap = r.guardedWraps[id]
 	}
 
 	// The device's area is its own, else that of the first device above it
@@ -466,7 +513,7 @@ func (r *Registries) registered(id string, e *entry, s state, p Placement) (rule
 	deviceArea := ""
 	if id := deref(e.DeviceID); id != "" {
 		if _, ok := r.devices[id]; !ok {
-			return rules.Target{}, fmt.Errorf("the device %s of %s is not in the device registry", id, t.ID)
+			return rules.Target{}, &Unplaced{"the device " + id + " of " + t.ID + " is not in the device registry"}
 		}
 		chain, err := r.chain(id)
 		if err != nil {
@@ -474,14 +521,8 @@ func (r *Registries) registered(id string, e *entry, s state, p Placement) (rule
 		}
 		t.Devices = chain
 		if e.setting(t.ID) {
-			// The devices were read where the setting was resolved; a
-			// setting resolved without them is refused, never decided as
-			// unguarded.
-			if r.guardedDevices == nil {
-				return rules.Target{}, fmt.Errorf("the devices of %s were not read for the lock minimum", t.ID)
-			}
-			for _, d := range chain {
-				t.GuardedDevice = t.GuardedDevice || r.guardedDevices[d]
+			if t.GuardedDevice, err = r.guards(r.guardedDevices, t.ID, chain...); err != nil {
+				return rules.Target{}, err
 			}
 		}
 		for _, d := range chain {
@@ -518,7 +559,7 @@ func (r *Registries) registered(id string, e *entry, s state, p Placement) (rule
 			// Where the entity is now is not the call's choice. Without
 			// that area's floor and labels it would slip past a rule over
 			// them.
-			return rules.Target{}, fmt.Errorf("the area %s of %s is not in the area registry", areaID, t.ID)
+			return rules.Target{}, &Unplaced{"the area " + areaID + " of " + t.ID + " is not in the area registry"}
 		}
 		t.Area, t.Floor = a.ID, deref(a.FloorID)
 		t.Labels = append(t.Labels, a.Labels...)
@@ -535,11 +576,11 @@ func (r *Registries) chain(id string) ([]string, error) {
 	var out []string
 	for id != "" {
 		if slices.Contains(out, id) {
-			return nil, fmt.Errorf("the device %s lies under itself", id)
+			return nil, &Unplaced{"the device " + id + " lies under itself"}
 		}
 		d, ok := r.devices[id]
 		if !ok {
-			return nil, fmt.Errorf("the device %s is not in the device registry", id)
+			return nil, &Unplaced{"the device " + id + " is not in the device registry"}
 		}
 		out = append(out, id)
 		id = deref(d.Parent)

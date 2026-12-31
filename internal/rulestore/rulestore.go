@@ -24,6 +24,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"sync"
 	"unicode/utf8"
 
@@ -280,12 +281,22 @@ func (s *Store) View() View {
 // holds, and the hash the file would have once applied, which is the hash
 // Apply records. A text over the bound is ErrTooLarge; one Apply would
 // refuse is an error wrapped around rules.ErrInvalid.
+//
+// A draft is held to more than a stored set is: a key it repeats or spells
+// in another case, and a class whose kind does not exist, are refused. The
+// file is read without them, so that a set in force stays in force.
 func Check(text []byte) ([]rules.Rule, string, error) {
 	if len(text) > MaxFile {
 		return nil, "", ErrTooLarge
 	}
 	set, err := decode(text)
 	if err != nil {
+		return nil, "", err
+	}
+	if err := onceSpelled(text); err != nil {
+		return nil, "", fmt.Errorf("%w: %w", rules.ErrInvalid, err)
+	}
+	if err := rules.KnownClasses(set); err != nil {
 		return nil, "", err
 	}
 	data, err := encode(set)
@@ -420,6 +431,57 @@ func decode(data []byte) ([]rules.Rule, error) {
 		f.Rules = []rules.Rule{}
 	}
 	return f.Rules, nil
+}
+
+// onceSpelled refuses a text decode took whose objects repeat a key or
+// spell one in another case. encoding/json matches a key without regard to
+// case and reads a repeated one into the same field, keeping what the first
+// one set, while the page's form shows the last one alone: the text would
+// hold more than the owner is shown.
+// Every key of the file's shape is lower case, so one that is not is no key
+// as it is written.
+func onceSpelled(text []byte) error {
+	dec := json.NewDecoder(bytes.NewReader(text))
+	// open holds, for each open object, the keys read in it; nil for a
+	// list. atKey says the next token of an object is a key.
+	var open []map[string]bool
+	atKey := false
+	for {
+		token, err := dec.Token()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		switch t := token.(type) {
+		case json.Delim:
+			switch t {
+			case '{':
+				open, atKey = append(open, map[string]bool{}), true
+				continue
+			case '[':
+				open, atKey = append(open, nil), false
+				continue
+			}
+			open = open[:len(open)-1]
+		case string:
+			if atKey {
+				keys := open[len(open)-1]
+				if strings.Trim(t, "abcdefghijklmnopqrstuvwxyz_") != "" {
+					return fmt.Errorf("%q is not a key as a rule set spells it", t)
+				}
+				if keys[t] {
+					return fmt.Errorf("the key %q twice in one object: only one of them would be shown", t)
+				}
+				keys[t] = true
+				atKey = false
+				continue
+			}
+		}
+		// A value ended: in an object a key follows.
+		atKey = len(open) > 0 && open[len(open)-1] != nil
+	}
 }
 
 // encode returns the file for set. The stored bytes are the ones hashed,

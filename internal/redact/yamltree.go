@@ -21,10 +21,22 @@ const maxKeyText = 1024
 // explicit key. A text that is no YAML is read as far as it goes; what is
 // returned is only ever hidden beside what the lines alone hide.
 func treeValues(text string, secret func(key string) bool) []span {
-	r := treeReader{text: text, secret: secret, node: -1}
-	r.read()
-	return r.found
+	// What a sensitive key takes by an alias stands at the alias's anchor,
+	// before it, and can hold aliases of its own: read again until no name
+	// is new, and hide every anchor where they are nested deeper than that.
+	taken := map[string]bool{}
+	for pass := 0; ; pass++ {
+		r := treeReader{text: text, secret: secret, taken: taken, all: pass > maxAliasDepth, node: -1, dash: -1}
+		known := len(taken)
+		r.read()
+		if len(taken) == known || r.all {
+			return r.found
+		}
+	}
 }
+
+// maxAliasDepth is how many aliases deep an anchored value is followed.
+const maxAliasDepth = 8
 
 // span is a stretch of a text, from its first byte to the one after its
 // last.
@@ -34,6 +46,10 @@ type span struct{ from, to int }
 type treeReader struct {
 	text   string
 	secret func(key string) bool
+	// taken holds the anchors whose value a hidden value takes by an
+	// alias; all says that every anchor counts as one.
+	taken map[string]bool
+	all   bool
 	// pos is the next byte, line where its line starts, and fresh whether
 	// no token of that line was read yet.
 	pos, line int
@@ -43,6 +59,8 @@ type treeReader struct {
 	// open block collections.
 	flow    []flowFrame
 	indents []int
+	// dash is the column of the list whose item is read, -1 behind a key.
+	dash int
 
 	// node is where the last node read starts, its anchor and tag
 	// included, -1 when none can be a key; props says that only its anchor
@@ -75,6 +93,8 @@ type hiddenValue struct {
 	// depth is the number of open flow collections at the key, column the
 	// key's column where it is zero.
 	depth, column int
+	// anchored says that an anchor hides the value, not its key.
+	anchored bool
 	// span is what was read of the value; from is -1 before its first
 	// token.
 	span
@@ -125,7 +145,7 @@ func (r *treeReader) token() {
 	if first && column == 0 && r.documentEnds(start) {
 		// A document ends here, and with it all that was open.
 		r.endValue()
-		r.flow, r.indents, r.asked, r.node, r.props = nil, nil, nil, -1, false
+		r.flow, r.indents, r.asked, r.node, r.props, r.dash = nil, nil, nil, -1, false, -1
 		r.pos += 3
 		return
 	}
@@ -160,20 +180,23 @@ func (r *treeReader) block(start, column int, first bool, c byte) {
 	case c == ':' && r.node >= 0:
 		// The key stands before the colon, on this line.
 		key := r.node
+		r.endKey(key)
 		r.open(key - r.line)
-		r.node, r.props = -1, false
+		r.node, r.props, r.dash = -1, false, -1
 		r.startValue(r.text[key:start], max(0, key-r.line))
 	case c == ':':
 		if n := len(r.asked); n > 0 && r.asked[n-1].column == column {
 			key := r.asked[n-1].from
 			r.asked = r.asked[:n-1]
+			r.dash = -1
 			r.startValue(r.text[key:start], column)
 		}
 	default:
 		r.touch(start, r.pos)
 		r.open(column)
-		r.node, r.props = -1, false
+		r.node, r.props, r.dash = -1, false, column
 		if c == '?' {
+			r.dash = -1
 			if n := len(r.asked); n > 0 && r.asked[n-1].column == column {
 				r.asked = r.asked[:n-1]
 			}
@@ -207,6 +230,7 @@ func (r *treeReader) inFlow(start int, c byte) {
 		key := ""
 		if f.entry >= 0 {
 			key = r.text[f.entry:start]
+			r.endKey(f.entry)
 		}
 		r.node, r.props = -1, false
 		r.pos++
@@ -258,6 +282,9 @@ func (r *treeReader) content(start int, c byte) {
 			}
 		}
 		r.props = true
+		if name := r.text[start+1 : r.pos]; c == '&' && r.value == nil && (r.all || r.taken[name]) {
+			r.startAnchored()
+		}
 	case '[', '{':
 		r.flow = append(r.flow, flowFrame{start: r.node, entry: -1})
 		r.pos++
@@ -267,10 +294,41 @@ func (r *treeReader) content(start int, c byte) {
 		if len(r.flow) > 0 || !r.blockScalar() {
 			r.plain()
 		}
+	case '*':
+		if r.value != nil {
+			name := r.text[start+1:]
+			for i := range len(name) {
+				if r.blankAt(start+1+i) || strings.IndexByte(",[]{}", name[i]) >= 0 {
+					name = name[:i]
+					break
+				}
+			}
+			r.taken[name] = true
+		}
+		r.plain()
 	default:
 		r.plain()
 	}
 	r.touch(start, r.pos)
+}
+
+// startAnchored starts to hide the value whose anchor was read: what the
+// key or the list's dash before it holds.
+func (r *treeReader) startAnchored() {
+	column := r.indent()
+	if column >= 0 && column == r.dash {
+		// The list's next dash ends its item.
+		column++
+	}
+	r.value = &hiddenValue{depth: len(r.flow), column: column, anchored: true, span: span{from: -1}}
+}
+
+// endKey ends a value an anchor hides where it turns out to be the key
+// that starts at from: the anchor names the key's text alone.
+func (r *treeReader) endKey(from int) {
+	if v := r.value; v != nil && v.anchored && v.from == from {
+		r.endValue()
+	}
 }
 
 // quoted reads a quoted scalar to its closing quote, over line breaks.

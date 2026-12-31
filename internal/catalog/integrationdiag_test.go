@@ -25,7 +25,8 @@ const secretDownload = `{
  "issues":[{"domain":"demo","issue_id":"bad_yaml","created":"2026-12-18T08:00:00+00:00","dismissed_version":null,
   "is_persistent":true,"data":{"token":"sec-issue"},"translation_placeholders":{"host":"sec-host"},
   "translation_key":"bad_yaml","severity":"error","is_fixable":false,"issue_domain":null,"learn_more_url":"https://sec-learn",
-  "breaks_in_ha_version":null,"config_entry_id":null,"config_subentry_id":null}],
+  "breaks_in_ha_version":null,"config_entry_id":null,"config_subentry_id":null},
+  {"domain":"demo","issue_id":"scan SELECT 'sec-id'","created":"2026-12-18T08:00:00+00:00","translation_key":"scan sec-key"}],
  "data":{"config_entry":{"data":{"password":"sec-data"}},"devices":["sec-device"],"state":"sec-state"}
 }`
 
@@ -33,8 +34,8 @@ const secretDownload = `{
 // keys, and never the integration's data, of which it counts the
 // top-level keys (ADR 0035, O1). The time zone, the links, the code
 // owners, a requirement and an issue's data and placeholders are left
-// out. The control: the version, the manifest's name and the issue's key
-// leave.
+// out. The control: the version, the manifest's name and the issue's id and key
+// leave, where they are names.
 func TestDiagnosticsWithholdTheIntegrationsData(t *testing.T) {
 	t.Parallel()
 	out, core := runAnswered(t, "diagnostics_get", `{"entry_id":"01JABCDEFGHJKMNPQRSTVWXYZ0"}`, secretDownload)
@@ -56,8 +57,8 @@ func TestDiagnosticsWithholdTheIntegrationsData(t *testing.T) {
 		t.Fatal(err)
 	}
 	if got.Withheld != 3 || got.HomeAssistant["version"] != "2026.12.0" || got.Manifest["name"] != "Demo" ||
-		got.Custom["hacs"] == nil || *got.Custom["hacs"] != "2.0.0" || len(got.Issues) != 1 ||
-		got.Issues[0]["translation_key"] != "bad_yaml" || got.SetupTimes["null"]["setup"] != 0.5 {
+		got.Custom["hacs"] == nil || *got.Custom["hacs"] != "2.0.0" || len(got.Issues) != 2 ||
+		got.Issues[0]["translation_key"] != "bad_yaml" || got.Issues[0]["issue_id"] != "bad_yaml" || got.Issues[1]["issue_id"] != "[redacted]" || got.SetupTimes["null"]["setup"] != 0.5 {
 		t.Fatalf("the download: %s", out)
 	}
 }

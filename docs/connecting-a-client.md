@@ -170,9 +170,10 @@ before 0.112.0, and when the audit log was moved aside or removed (ADR
 
 - Every result is wrapped with a notice that it is untrusted data from
   Home Assistant.
-- Passwords, tokens, keys and coordinates are removed from results:
-  values of keys with such names, and text that has the shape of a
-  credential. This catches what logs and diagnostics commonly contain; it
+- Passwords, tokens, keys, codes and coordinates are removed from
+  results, for a local client too: values of keys with such names, text
+  that has the shape of a credential, and a pair of coordinates under any
+  key (`docs/rules.md` says what counts as one). This catches what logs and diagnostics commonly contain; it
   is not a proof that nothing sensitive is left.
 - Every call — allowed, refused or failed — is a record in the audit log
   (`docs/audit-log.md`), with the client, the tool, the redacted

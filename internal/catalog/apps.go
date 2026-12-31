@@ -352,7 +352,15 @@ func updateReleaseNotes() Tool {
 			"text: a changelog written by whoever publishes the update. An entity Home Assistant does not hold is " +
 			"listed as missing; one that offers no release notes carries Home Assistant's error code.",
 		Tier:  R0,
-		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
+		Class: rules.Read,
+		// Core answers for an id it does not hold at once, and fetches the
+		// notes from outside for one it does
+		// (components/update/__init__.py:128-172 @7cabde12812): the gate
+		// decides the entity before it is asked for.
+		Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity, Asked: func(args json.RawMessage) ([]string, error) {
+			id, err := releaseNotesOf(args)
+			return []string{id}, err
+		}},
 		// One entity, listed as an item, so that the gate leaves out one
 		// the owner's rules do not allow and names it missing, as one Home
 		// Assistant does not hold: an error answered for it would tell
@@ -389,17 +397,26 @@ type releaseNotes struct {
 	Error string `json:"error,omitempty"`
 }
 
-func runUpdateReleaseNotes(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
+// releaseNotesOf is the update entity a call of update_release_notes names.
+func releaseNotesOf(args json.RawMessage) (string, error) {
 	in := struct {
 		EntityID string `json:"entity_id"`
 	}{}
 	if err := decodeArgs(args, &in); err != nil {
-		return nil, err
+		return "", err
 	}
 	if !entityIDShape.MatchString(in.EntityID) || !strings.HasPrefix(in.EntityID, "update.") {
-		return nil, errors.New("entity_id must be an entity of the domain update")
+		return "", errors.New("entity_id must be an entity of the domain update")
 	}
-	item := releaseNotes{EntityID: in.EntityID, Messages: []releaseMessage{}}
+	return in.EntityID, nil
+}
+
+func runUpdateReleaseNotes(ctx context.Context, core Core, args json.RawMessage) (json.RawMessage, error) {
+	id, err := releaseNotesOf(args)
+	if err != nil {
+		return nil, err
+	}
+	item := releaseNotes{EntityID: id, Messages: []releaseMessage{}}
 	missing := []string{}
 	// No language is sent: Core then translates the messages into its own
 	// (components/update/__init__.py:130, :167-171 @7cabde12812).
@@ -407,12 +424,12 @@ func runUpdateReleaseNotes(ctx context.Context, core Core, args json.RawMessage)
 		ReleaseNotes *string          `json:"release_notes"`
 		Messages     []releaseMessage `json:"messages"`
 	}
-	err := core.Call(ctx, releaseNotesCommand, map[string]string{"entity_id": in.EntityID}, &answer)
+	err = core.Call(ctx, releaseNotesCommand, map[string]string{"entity_id": id}, &answer)
 	var refused *hacore.CommandError
 	switch {
 	case errors.As(err, &refused) && refused.Code == "not_found":
 		// Core holds no update entity of that id (:140-146).
-		missing = append(missing, in.EntityID)
+		missing = append(missing, id)
 	case errors.As(err, &refused):
 		// Only the code: the text is Core's, and the gate leaves the item
 		// out where the rules do not allow the entity.

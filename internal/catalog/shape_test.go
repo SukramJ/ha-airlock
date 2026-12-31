@@ -204,7 +204,7 @@ func TestListedResultsMatchTheirDeclaredShape(t *testing.T) {
 	t.Parallel()
 	args := map[string]string{
 		"states_get":           `{"entity_ids":["light.l0","light.gone"]}`,
-		"logbook_events":       `{"start_time":"2026-11-12T08:00:00Z"}`,
+		"logbook_events":       `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z"}`,
 		"scene_get":            `{"entity_id":"scene.a"}`,
 		"update_release_notes": `{"entity_id":"update.a"}`,
 	}

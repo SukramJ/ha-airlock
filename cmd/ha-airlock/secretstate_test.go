@@ -138,7 +138,7 @@ func TestServedLogbookCarriesNoPasswordRow(t *testing.T) {
 			secretHome(t, r)
 			r.setRules(t, readEverything, readEverythingRemote)
 			accessToken := r.authorize(t, profile)
-			text, isError := r.callToolWith(t, accessToken, "logbook_events", map[string]any{"start_time": "2026-12-01T00:00:00Z"})
+			text, isError := r.callToolWith(t, accessToken, "logbook_events", map[string]any{"start_time": "2026-12-01T00:00:00Z", "end_time": "2026-12-02T00:00:00Z"})
 			if isError || strings.Contains(text, secret) || strings.Contains(text, "text.vault") || !strings.Contains(text, `"Ada"`) {
 				t.Fatalf("logbook: isError %t: %s", isError, text)
 			}

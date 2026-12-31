@@ -190,7 +190,7 @@ func TestHelperWithoutEntityNeedsAnUnfilteredRead(t *testing.T) {
 
 func TestLogbookRunsOnlyWhereNothingIsLeftOut(t *testing.T) {
 	t.Parallel()
-	args := `{"start_time":"2026-11-12T08:00:00Z"}`
+	args := `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-13T08:00:00Z"}`
 	f := newFixture(t, defaultRules())
 	if out := f.call(t, localClient, "logbook_events", args); out.Output == nil {
 		t.Fatalf("logbook with nothing denied: %s", out.Message)
@@ -254,6 +254,47 @@ func TestListedRegistryEntityThatVanishedIsLeftOut(t *testing.T) {
 	f.home.vanished = map[string]bool{"light.cellar": true}
 	if ids, _ := f.callList(t, "entities_list", `{}`, "entities", "entity_id"); slices.Contains(ids, "light.cellar") {
 		t.Errorf("a vanished entity carrying a denied label is listed: %v", ids)
+	}
+}
+
+// An entity whose area or device the registries do not hold cannot be decided
+// by a rule over where it lies. A list leaves it out and counts why; the
+// others stay. states_get names it with the missing ones, and a call that
+// names it is refused. A lock on such a device takes nothing out of a list
+// but itself: what it guards decides no read.
+func TestAnEntityThatCannotBePlacedIsLeftOutOfAList(t *testing.T) {
+	t.Parallel()
+	for _, broken := range []func(h *home){
+		func(h *home) { h.place = map[string]string{"light.cellar": "gone"} },
+		func(h *home) { h.device = map[string]string{"light.cellar": "gone"} },
+	} {
+		f := newFixture(t, defaultRules())
+		all, _ := f.callList(t, "entities_list", `{}`, "entities", "entity_id")
+		broken(f.home)
+		ids, _ := f.callList(t, "entities_list", `{}`, "entities", "entity_id")
+		if len(ids) != len(all)-1 || slices.Contains(ids, "light.cellar") {
+			t.Errorf("listed %v of %v", ids, all)
+		}
+		if last := lastRecord(t, &f); fmt.Sprint(last["omitted_by"]) != "map[unplaced:1]" || last["decision"] != "filtered" {
+			t.Errorf("record = %v", last)
+		}
+		if _, data := f.callList(t, "states_get", `{"entity_ids":["light.cellar"]}`, "states", "entity_id"); string(data["missing"]) != `["light.cellar"]` {
+			t.Errorf("missing = %s", data["missing"])
+		}
+		out := f.call(t, localClient, "light_turn_on", `{"entity_id":"light.cellar"}`)
+		if last := lastRecord(t, &f); out.Output != nil || last["decision"] != "unresolved" {
+			t.Errorf("a call that names it: %s, record %v", out.Output, last)
+		}
+	}
+	f := newFixture(t, defaultRules())
+	f.home.labels["lock.shed"], f.home.labels["switch.lamp"] = []string{}, []string{}
+	f.home.device = map[string]string{"lock.shed": "gone"}
+	if ids, _ := f.callList(t, "entities_list", `{}`, "entities", "entity_id"); !slices.Contains(ids, "switch.lamp") || slices.Contains(ids, "lock.shed") {
+		t.Errorf("beside a lock on an unknown device: %v", ids)
+	}
+	out := f.call(t, localClient, "switch_turn_on", `{"entity_id":"switch.lamp"}`)
+	if last := lastRecord(t, &f); out.Output != nil || last["decision"] != "unresolved" {
+		t.Errorf("a switch whose guard cannot be told: %s, record %v", out.Output, last)
 	}
 }
 
@@ -376,7 +417,7 @@ func TestListWithANarrowAllowIsFilteredNotRefused(t *testing.T) {
 
 	// The logbook cannot be filtered: a narrow allow does not open it.
 	f = newFixture(t, []rules.Rule{kitchen})
-	if out := f.call(t, localClient, "logbook_events", `{"start_time":"2026-11-12T08:00:00Z"}`); out.Output != nil {
+	if out := f.call(t, localClient, "logbook_events", `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-13T08:00:00Z"}`); out.Output != nil {
 		t.Errorf("logbook with only the kitchen allowed returned %s", out.Output)
 	}
 	if slices.Contains(f.home.commands, "logbook/get_events") {
