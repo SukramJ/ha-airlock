@@ -2,12 +2,14 @@
 // Copyright (C) 2026 SukramJ.
 
 import { LitElement, css, html, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 
 import { getApprovals, postDecision, type ChangeRow, type WaitingCall } from "../api.js";
 import { alert, controls } from "../controls.js";
+import { Hold, sameStart } from "../hold.js";
 import { t } from "../i18n/index.js";
-import { kindLabel, useLabel } from "../labels.js";
-import { renderKept } from "./cell.js";
+import { applicationLabel, isolated, kindLabel, useLabel } from "../labels.js";
+import { jsonText, renderKept } from "./cell.js";
 
 // refreshEvery is how often the list is read again while the view is on
 // the page: a call parked after the page was opened appears without a
@@ -62,6 +64,8 @@ export class AirlockApprovals extends LitElement {
   // timer reads the list again; it runs while the view is connected and is
   // stopped when it is taken off the page.
   private timer: number | undefined;
+  // hold keeps a press meant for one call from deciding the next.
+  private readonly hold = new Hold(this);
 
   constructor() {
     super();
@@ -162,17 +166,25 @@ export class AirlockApprovals extends LitElement {
       if (request !== this.request) {
         return;
       }
+      const ids = (calls: WaitingCall[]): string[] => calls.map((c) => c.id);
+      if (this.error !== "" || !sameStart(this.waiting && ids(this.waiting), ids(list.approvals))) {
+        this.hold.start();
+      }
       this.waiting = list.approvals;
       this.error = "";
     } catch (err) {
       if (request === this.request) {
+        // The message moves the list.
+        if (this.error === "") {
+          this.hold.start();
+        }
         this.error = err instanceof Error ? err.message : String(err);
       }
     }
   }
 
   private async decide(id: string, approve: boolean): Promise<void> {
-    if (this.busy !== "") {
+    if (this.busy !== "" || this.hold.on) {
       return;
     }
     this.busy = id;
@@ -186,8 +198,11 @@ export class AirlockApprovals extends LitElement {
       this.message = "";
       this.failure = err instanceof Error ? err.message : String(err);
     } finally {
-      this.busy = "";
+      // The buttons wait for the list as it is after the decision, and a
+      // moment more: another call may stand where this one stood.
       await this.load();
+      this.busy = "";
+      this.hold.start();
     }
   }
 
@@ -204,7 +219,13 @@ export class AirlockApprovals extends LitElement {
     if (waiting.length === 0) {
       return html`<p>${t("approvals.empty")}</p>`;
     }
-    return waiting.map((c) => this.renderCall(c));
+    // Keyed, so that neither a button nor the focus on it passes to the call
+    // that moves up.
+    return repeat(
+      waiting,
+      (c) => c.id,
+      (c) => this.renderCall(c),
+    );
   }
 
   // renderSwatch draws the colour a call sets, which the server took from
@@ -219,17 +240,18 @@ export class AirlockApprovals extends LitElement {
 
   private renderCall(c: WaitingCall) {
     const change = c.change;
+    const still = this.busy !== "" || this.hold.on;
     return html`<section>
-      <p><strong>${c.summary}</strong>${c.colour ? this.renderSwatch(c.colour) : nothing}</p>
+      <p><strong><bdi>${c.summary}</bdi></strong>${c.colour ? this.renderSwatch(c.colour) : nothing}</p>
       <dl>
         ${c.entities.map(
           (e) =>
             html`<dt>${e.kind === "app" ? t("common.label.app") : t("common.label.entity")}</dt>
-              <dd>${e.id}${e.name ? ` — ${e.name}` : ""}</dd>
+              <dd>${e.id}${e.name ? ` — ${isolated(e.name)}` : ""}</dd>
               ${e.kind === "app"
                 ? nothing
                 : html`<dt>${t("approvals.label.state_now")}</dt>
-                    <dd>${e.known ? e.state : t("approvals.state_unknown")}</dd>`}
+                    <dd>${e.known ? isolated(e.state) : t("approvals.state_unknown")}</dd>`}
               ${e.rules?.length
                 ? html`<dt>${t("approvals.label.decided_by")}</dt>
                     <dd>
@@ -243,14 +265,14 @@ export class AirlockApprovals extends LitElement {
         )}
         ${change
           ? html`<dt>${verb(c)}</dt>
-              <dd>${kindLabel(change.kind)}${change.object ? ` ${change.object}` : ""}${change.name ? ` — ${change.name}` : ""}</dd>`
+              <dd>${kindLabel(change.kind)}${change.object ? ` ${isolated(change.object)}` : ""}${change.name ? ` — ${isolated(change.name)}` : ""}</dd>`
           : nothing}
         <dt>${t("approvals.label.requested_by")}</dt>
-        <dd>${c.client_name ? `${c.client_name} (${c.client})` : c.client}</dd>
+        <dd>${applicationLabel(c.client, c.client_name)}</dd>
         <dt>${t("common.label.tool")}</dt>
-        <dd>${c.tool}</dd>
+        <dd><bdi>${c.tool}</bdi></dd>
         <dt>${t("approvals.label.arguments")}</dt>
-        <dd><code>${c.arguments}</code></dd>
+        <dd><code>${jsonText(c.arguments)}</code></dd>
         <dt>${t("common.label.waiting_since")}</dt>
         <dd>${age(c.waiting_seconds)}</dd>
       </dl>
@@ -283,18 +305,18 @@ export class AirlockApprovals extends LitElement {
         : nothing}
       ${c.system ? alert("warning", t("approvals.note.system"), t("approvals.title.system")) : nothing}
       <p class="note">${t("approvals.note.summary")}</p>
-      <button class="accent" ?disabled=${this.busy !== ""} @click=${() => void this.decide(c.id, true)}>
+      <button class="accent" ?disabled=${still} @click=${() => void this.decide(c.id, true)}>
         ${this.busy === c.id ? t("common.sending") : t("common.approve")}
       </button>
-      <button ?disabled=${this.busy !== ""} @click=${() => void this.decide(c.id, false)}>${t("common.deny")}</button>
+      <button ?disabled=${still} @click=${() => void this.decide(c.id, false)}>${t("common.deny")}</button>
     </section>`;
   }
 
   private renderRow(r: ChangeRow) {
     return html`<tr class=${r.changed ? "changed" : ""}>
-      <td>${r.field}</td>
-      <td>${r.in_before ? html`<code>${r.before}</code>` : nothing}</td>
-      <td>${r.in_after ? html`<code>${r.after}</code>` : nothing}</td>
+      <td><bdi>${r.field}</bdi></td>
+      <td>${r.in_before ? html`<code>${jsonText(r.before)}</code>` : nothing}</td>
+      <td>${r.in_after ? html`<code>${jsonText(r.after)}</code>` : nothing}</td>
     </tr>`;
   }
 }

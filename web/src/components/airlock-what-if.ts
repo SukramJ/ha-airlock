@@ -6,7 +6,7 @@ import { LitElement, css, html, nothing } from "lit";
 import { getCallers, getTools, postWhatIf, type Client, type Tool, type WhatIf } from "../api.js";
 import { alert, controls } from "../controls.js";
 import { t } from "../i18n/index.js";
-import { classLabel } from "../labels.js";
+import { applicationLabel, classLabel } from "../labels.js";
 import { cellStyles, renderCell } from "./cell.js";
 
 // A placeholder for each JSON Schema type, so that the arguments start as an
@@ -256,7 +256,7 @@ export class AirlockWhatIf extends LitElement {
               ${this.clients.map(
                 (c, i) =>
                   html`<option value=${i} ?selected=${c.id === this.client && c.profile === this.profile}>
-                    ${c.name || c.id} (${c.profile})
+                    ${applicationLabel(c.id, c.name)}, ${c.profile}
                   </option>`,
               )}
             </select>

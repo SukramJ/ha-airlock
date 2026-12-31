@@ -2,6 +2,7 @@
 // Copyright (C) 2026 SukramJ.
 
 import { LitElement, css, html, nothing } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 
 import {
   ApiError,
@@ -13,8 +14,9 @@ import {
   type WatchState,
 } from "../api.js";
 import { alert, controls } from "../controls.js";
+import { Hold } from "../hold.js";
 import { formatTime, t, utcTitle } from "../i18n/index.js";
-import { classLabel, effectLabel } from "../labels.js";
+import { applicationLabel, classLabel, effectLabel } from "../labels.js";
 import { clientNames } from "./airlock-audit.js";
 
 // set tells whether the server sent a time: Go's zero time stands for none.
@@ -24,6 +26,12 @@ function set(iso: string | undefined): iso is string {
 
 function time(iso: string) {
   return html`<span title=${utcTitle(iso)}>${formatTime(iso)}</span>`;
+}
+
+// keyOf names an opening as it is shown: an entity that changed again is
+// another one.
+function keyOf(it: OpenedItem): string {
+  return `${it.entity_id} ${it.hash}`;
 }
 
 // The entities a change in Home Assistant's registries (a new entity, a
@@ -62,6 +70,11 @@ export class AirlockOpened extends LitElement {
   // pending is the watch's count as the page's status last read it.
   declare rulesHash: string | undefined;
   declare pending: number | undefined;
+
+  // An answer whose number is no longer the latest is dropped.
+  private request = 0;
+  // hold keeps a press meant for what was shown from what is shown now.
+  private readonly hold = new Hold(this);
 
   constructor() {
     super();
@@ -135,21 +148,33 @@ export class AirlockOpened extends LitElement {
   }
 
   private async load(): Promise<void> {
+    const request = ++this.request;
     try {
-      this.list = await getOpened();
+      const list = await getOpened();
+      if (request !== this.request) {
+        return;
+      }
+      const keys = (of: OpenedList | undefined): string => (of?.items ?? []).map(keyOf).join("\n");
+      if (this.list === undefined || keys(this.list) !== keys(list)) {
+        this.hold.start();
+      }
+      this.list = list;
       this.error = "";
     } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
+      if (request === this.request) {
+        // What an earlier read said does not hold beside the error.
+        this.list = undefined;
+        this.error = err instanceof Error ? err.message : String(err);
+      }
     }
   }
 
   private clientLabel(id: string): string {
-    const known = this.names.get(id);
-    return known ? `${known} (${id})` : id;
+    return applicationLabel(id, this.names.get(id));
   }
 
   private async acknowledge(items: OpenedItem[]): Promise<void> {
-    if (this.busy || items.length === 0) {
+    if (this.busy || this.hold.on || items.length === 0) {
       return;
     }
     this.busy = true;
@@ -178,7 +203,7 @@ export class AirlockOpened extends LitElement {
       <div class="top">
         <button ?disabled=${this.busy} @click=${() => void this.load()}>${t("opened.load")}</button>
         ${items.length > 0
-          ? html`<button ?disabled=${this.busy} @click=${() => void this.acknowledge(items)}>
+          ? html`<button ?disabled=${this.busy || this.hold.on} @click=${() => void this.acknowledge(items)}>
               ${t("opened.acknowledge_all")}
             </button>`
           : nothing}
@@ -188,7 +213,7 @@ export class AirlockOpened extends LitElement {
       ${this.message ? alert("success", this.message) : nothing}
       <p class="note">${t("opened.note")}</p>
       ${this.list ? this.renderWatch(this.list.watch, items.length) : nothing}
-      ${items.map((it) => this.renderItem(it))}
+      ${repeat(items, keyOf, (it) => this.renderItem(it))}
     `;
   }
 
@@ -227,16 +252,16 @@ export class AirlockOpened extends LitElement {
   private renderItem(it: OpenedItem) {
     return html`<section class="item">
       <p>
-        <code>${it.entity_id}</code>${it.name ? html` <strong>${it.name}</strong>` : nothing}
+        <code>${it.entity_id}</code>${it.name ? html` <strong><bdi>${it.name}</bdi></strong>` : nothing}
         ${it.new ? html` <span class="new">${t("opened.new")}</span>` : nothing}
         ${it.area_name || it.area
-          ? html`<br /><small>${t("common.label.area")}: ${it.area_name || it.area}</small>`
+          ? html`<br /><small>${t("common.label.area")}: <bdi>${it.area_name || it.area}</bdi></small>`
           : nothing}
       </p>
       <ul>
         ${(it.openings ?? []).map((o) => this.renderOpening(o))}
       </ul>
-      <button ?disabled=${this.busy} @click=${() => void this.acknowledge([it])}>${t("opened.acknowledge")}</button>
+      <button ?disabled=${this.busy || this.hold.on} @click=${() => void this.acknowledge([it])}>${t("opened.acknowledge")}</button>
     </section>`;
   }
 

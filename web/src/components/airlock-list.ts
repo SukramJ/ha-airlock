@@ -2,9 +2,11 @@
 // Copyright (C) 2026 SukramJ.
 
 import { LitElement, css, html, nothing, type TemplateResult } from "lit";
+import { repeat } from "lit/directives/repeat.js";
 
 import { deleteFilter, getFilters, saveFilter, type FacetValue, type ListAnswer, type SavedFilter } from "../api.js";
 import { alert } from "../controls.js";
+import { Hold } from "../hold.js";
 import { t } from "../i18n/index.js";
 import { shownFilters, type Choice } from "../list-filters.js";
 
@@ -263,6 +265,9 @@ export class AirlockList extends LitElement {
   // countLabel says how many items a page shows of how many, where the
   // list's own words, which count from the first page on, do not hold.
   declare countLabel: ((answer: ListAnswer<unknown>, shown: number) => string) | undefined;
+  // emptyLabel says what a page without items means, where the server did not
+  // look at the whole list; undefined leaves the list's own words.
+  declare emptyLabel: ((answer: ListAnswer<unknown>) => string | undefined) | undefined;
   declare renderDetail: ((item: unknown) => unknown) | undefined;
   declare key: (item: unknown) => string;
   // groupOf names the group an item belongs to; a header is drawn where
@@ -294,6 +299,8 @@ export class AirlockList extends LitElement {
   private request = 0;
   private started = false;
   private extraText = "";
+  // hold keeps the press that deleted one saved filter from the next one.
+  private readonly hold = new Hold(this);
   private searchTimer: number | undefined;
   private readonly onHash = (): void => this.adoptHash();
 
@@ -312,6 +319,7 @@ export class AirlockList extends LitElement {
     this.groupOf = undefined;
     this.facetLabel = undefined;
     this.countLabel = undefined;
+    this.emptyLabel = undefined;
     this.onExpand = undefined;
     this.empty = "";
     this.answer = undefined;
@@ -489,6 +497,7 @@ export class AirlockList extends LitElement {
         // A stale list must never read as the current one.
         this.answer = undefined;
         this.error = err instanceof Error ? err.message : String(err);
+        this.dispatchEvent(new CustomEvent("airlock-list-error"));
         // A page whose cursor no longer stands in the list (the item was
         // undone, or the rules moved it out of the filter) would fail on
         // every reload: go back to the first page, which always exists.
@@ -588,8 +597,13 @@ export class AirlockList extends LitElement {
   }
 
   private async removeSaved(f: SavedFilter): Promise<void> {
+    if (this.hold.on) {
+      return;
+    }
+    this.hold.start();
     try {
       this.saved = (await deleteFilter(this.view, f.name)).filters[this.view] ?? [];
+      this.hold.start();
       this.savedError = "";
     } catch (err) {
       this.savedError = err instanceof Error ? err.message : String(err);
@@ -659,7 +673,7 @@ export class AirlockList extends LitElement {
     const on = (this.selected.get(facet) ?? []).includes(v.value);
     return html`<label class="facet-value">
       <input type="checkbox" .checked=${on} @change=${() => this.toggle(facet, v.value)} />
-      <span class="name">${this.label(facet, v)}</span>
+      <span class="name"><bdi>${this.label(facet, v)}</bdi></span>
       <span class="count">${v.count}</span>
     </label>`;
   }
@@ -715,11 +729,13 @@ export class AirlockList extends LitElement {
   private renderSaved() {
     return html`<div class="saved">
       ${this.saved.length > 0 ? html`<span class="list-note">${t("list.saved.label")}</span>` : nothing}
-      ${this.saved.map(
+      ${repeat(
+        this.saved,
+        (f) => f.name,
         (f) =>
           html`<span class="chip chip-filter"
             ><button type="button" class="name" title=${f.query} @click=${() => this.applySaved(f)}>${f.name}</button
-            ><button type="button" class="remove" aria-label=${t("list.saved.delete", { name: f.name })} @click=${() => void this.removeSaved(f)}>
+            ><button type="button" class="remove" aria-label=${t("list.saved.delete", { name: f.name })} ?disabled=${this.hold.on} @click=${() => void this.removeSaved(f)}>
               ×
             </button></span
           >`,
@@ -741,8 +757,18 @@ export class AirlockList extends LitElement {
     const items = answer.items ?? [];
     const pager = this.renderPager(answer, items.length);
     if (items.length === 0) {
-      const text = this.cursors.length > 1 ? t("list.empty_older") : this.filtered() ? t("list.empty_filtered") : this.empty;
-      return html`${this.cursors.length > 1 ? pager : nothing}
+      // A page can be empty and have an older one behind it.
+      const more = (answer.next ?? "") !== "";
+      const text =
+        this.emptyLabel?.(answer) ??
+        (more
+          ? t("list.empty_more")
+          : this.cursors.length > 1
+            ? t("list.empty_older")
+            : this.filtered()
+              ? t("list.empty_filtered")
+              : this.empty);
+      return html`${more || this.cursors.length > 1 ? pager : nothing}
         <p>${text}</p>`;
     }
     return html`${pager}
@@ -751,19 +777,15 @@ export class AirlockList extends LitElement {
   }
 
   private renderRows(items: unknown[]) {
-    const out: unknown[] = [];
     let group: string | undefined;
-    for (const item of items) {
-      if (this.groupOf !== undefined) {
-        const g = this.groupOf(item);
-        if (g !== group) {
-          group = g;
-          out.push(html`<div class="list-group">${g}</div>`);
-        }
-      }
-      out.push(this.renderRow(item));
-    }
-    return out;
+    // Keyed, so that what a row holds, its buttons and the focus on them, does
+    // not pass to the item that moves into its place.
+    return repeat(items, this.key, (item) => {
+      const g = this.groupOf?.(item);
+      const header = g !== undefined && g !== group ? html`<div class="list-group">${g}</div>` : nothing;
+      group = g;
+      return html`${header}${this.renderRow(item)}`;
+    });
   }
 
   private renderRow(item: unknown) {

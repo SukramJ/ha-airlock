@@ -34,7 +34,12 @@ change nothing.
 Choosing a rule opens it in a form beside the table: its name, whether
 it is switched on, whom it is for (every local application, a profile or
 one application), what it applies to and what it leaves out, its classes and
-its effect. Areas, floors, labels, devices, entities, domains,
+its effect. In what it applies to, every kind of condition given must apply,
+and one value of a kind is enough: the areas *bedroom* and *hall* with the
+domain `cover` select the covers of the two rooms, not the rooms and every
+cover. What it leaves out is read the same way. Where a rule gives several
+kinds, the form says that it covers only what meets them all; to cover what
+meets any one of them, make a rule for each. Areas, floors, labels, devices, entities, domains,
 integrations, device classes, categories and external statistics are
 picked by what Home Assistant calls them, each but a statistic with the
 number of entities it would match, and an integration also with the

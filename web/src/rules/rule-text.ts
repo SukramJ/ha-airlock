@@ -155,6 +155,13 @@ export function selectsAll(rule: JsonObject, part: SelectorPart): boolean {
   return existing(rule, part)?.["all"] === true;
 }
 
+// kindsOf are the kinds of condition a selector gives, none where it selects
+// everything. Within one any value is enough, and all of them must apply
+// (internal/rules, Selector).
+export function kindsOf(rule: JsonObject, part: SelectorPart): SelectorList[] {
+  return selectsAll(rule, part) ? [] : selectorLists.filter((list) => values(rule, part, list).length > 0);
+}
+
 // setAll sets or clears "all" of a selector; false removes the key, as the
 // server writes it.
 export function setAll(rule: JsonObject, part: SelectorPart, all: boolean): void {

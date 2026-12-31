@@ -66,7 +66,14 @@ box per call, oldest first:
 The card reads the list from `api/v1/approvals`; **Approve** and **Deny**
 send the call's id and the decision to `api/v1/approvals/decide`. A call
 that no longer waits (decided already, or expired) is answered with an
-error, and nothing is decided.
+error, and nothing is decided. After a decision, and when the list changes
+under the pointer, the buttons take no press for a second, so that a press
+meant for one call never decides the next.
+
+A character that is not seen, or that turns the direction of the text around
+it, is shown as its escape, such as `\u202e`, in names, states, arguments and
+configuration. This holds for the parts an emoji is joined from as well. The
+changes, what ha-airlock wrote and the audit log are shown the same way.
 
 **Approve** lets exactly this call run once: at once where the application is
 still on the line, otherwise when it repeats the call within two minutes. An

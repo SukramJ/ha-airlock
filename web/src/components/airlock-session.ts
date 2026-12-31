@@ -2,6 +2,7 @@
 // Copyright (C) 2026 SukramJ.
 
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
+import { keyed } from "lit/directives/keyed.js";
 
 import {
   getSessionApps,
@@ -17,8 +18,9 @@ import {
   type SessionUsed,
 } from "../api.js";
 import { alert, controls } from "../controls.js";
+import { Hold } from "../hold.js";
 import { formatTime, t, tn, utcTitle } from "../i18n/index.js";
-import { endReason, scopeLabel, sessionClient } from "../labels.js";
+import { applicationLabel, endReason, scopeLabel, sessionClient } from "../labels.js";
 import "./airlock-changes.js";
 
 // The work session: opening one, what the open one changed, and the review
@@ -147,6 +149,9 @@ export class AirlockSession extends LitElement {
     `,
   ];
 
+  // hold keeps a press meant for one session from the next, and the second
+  // press from being the first one's echo.
+  private readonly hold = new Hold(this);
   // reads is raised to read the open session's changes again.
   private reads = 0;
   private again = false;
@@ -162,6 +167,7 @@ export class AirlockSession extends LitElement {
     const shown = (s: SessionState | undefined): string | undefined => s?.open?.id ?? s?.review?.id;
     if (shown(before) !== shown(this.state)) {
       this.confirm = false;
+      this.hold.start();
     }
     const counted = before?.open?.used.writes !== this.state?.open?.used.writes;
     if (counted || this.again) {
@@ -187,7 +193,7 @@ export class AirlockSession extends LitElement {
   // press runs one request and says it is over: the page then reads the
   // state again, also after a failure, which may have found another one.
   private async press(ask: () => Promise<string>): Promise<void> {
-    if (this.busy) {
+    if (this.busy || this.hold.on) {
       return;
     }
     this.busy = true;
@@ -218,8 +224,12 @@ export class AirlockSession extends LitElement {
   }
 
   private undoAll(id: string): void {
+    if (this.busy || this.hold.on) {
+      return;
+    }
     if (!this.confirm) {
       this.confirm = true;
+      this.hold.start();
       return;
     }
     void this.press(async () => {
@@ -239,7 +249,7 @@ export class AirlockSession extends LitElement {
     const s = this.state;
     return html`${this.failure ? alert("error", this.failure) : nothing}
     ${this.message ? alert(this.partly ? "warning" : "success", this.message) : nothing}
-    ${s === undefined ? nothing : s.open ? this.renderOpen(s.open) : s.review ? this.renderReview(s.review) : this.renderForm(s)}`;
+    ${s === undefined ? nothing : s.open ? keyed(s.open.id, this.renderOpen(s.open)) : s.review ? keyed(s.review.id, this.renderReview(s.review)) : this.renderForm(s)}`;
   }
 
   private renderForm(s: SessionState) {
@@ -276,7 +286,7 @@ export class AirlockSession extends LitElement {
           this.scope = { ...this.scope, apps: (e.target as HTMLInputElement).checked ? [...others, a.slug] : others };
         }}
       />
-      <span>${a.name ? html`${a.name} <small>${a.slug}</small>` : a.slug}</span>
+      <span>${a.name ? html`<bdi>${a.name}</bdi> <small>${a.slug}</small>` : a.slug}</span>
     </label>`;
     const something = Object.values(this.scope).some((v) => (Array.isArray(v) ? v.length > 0 : v));
     const number = (name: keyof SessionNumbers) => html`<label class="field">
@@ -296,7 +306,7 @@ export class AirlockSession extends LitElement {
           ${t("common.label.application")}
           <select @change=${(e: Event) => (this.client = (e.target as HTMLSelectElement).value)}>
             ${client === "" ? html`<option value="" selected>${t("session.choose")}</option>` : nothing}
-            ${s.clients.map((c) => html`<option value=${c.id} ?selected=${c.id === client}>${c.name ? `${c.name} (${c.id})` : c.id}</option>`)}
+            ${s.clients.map((c) => html`<option value=${c.id} ?selected=${c.id === client}>${applicationLabel(c.id, c.name)}</option>`)}
           </select>
         </label>
         ${tick("registries")} ${tick("dashboards")} ${tick("acting")}
@@ -312,7 +322,7 @@ export class AirlockSession extends LitElement {
           ${number("minutes")} ${number("writes")} ${this.scope.acting ? number("automations") : nothing} ${this.scope.existing ? number("existing") : nothing}
         </div>
         <p class="note">${t("session.still_asks")}</p>
-        <button class="accent" type="submit" ?disabled=${this.busy || client === "" || !something}>${t("session.button.open")}</button>
+        <button class="accent" type="submit" ?disabled=${this.busy || this.hold.on || client === "" || !something}>${t("session.button.open")}</button>
       </form>`;
   }
 
@@ -329,7 +339,7 @@ export class AirlockSession extends LitElement {
         <dt>${t("session.label.used")}</dt>
         <dd>${t("session.used_of", { used: s.used.writes, writes: s.numbers.writes })}${this.renderUsed(s.scope, s.used, s.numbers)}</dd>
       </dl>
-      <p><button class="danger" ?disabled=${this.busy} @click=${() => void this.press(async () => { await postSession("end", s.id); return ""; })}>${t("session.button.end")}</button></p>
+      <p><button class="danger" ?disabled=${this.busy || this.hold.on} @click=${() => void this.press(async () => { await postSession("end", s.id); return ""; })}>${t("session.button.end")}</button></p>
       <p class="note">${t("session.changes")}</p>
       <airlock-changes .session=${s.id} .revision=${this.revision + this.reads}></airlock-changes>`;
   }
@@ -363,10 +373,10 @@ export class AirlockSession extends LitElement {
       <airlock-changes .session=${s.id} .revision=${this.revision}></airlock-changes>
       ${this.confirm ? alert("warning", t("session.undo_confirm")) : nothing}
       <div class="row">
-        <button class="accent" ?disabled=${this.busy} @click=${() => void this.press(async () => { await postSession("acknowledge", s.id); return t("session.acknowledged"); })}>
+        <button class="accent" ?disabled=${this.busy || this.hold.on} @click=${() => void this.press(async () => { await postSession("acknowledge", s.id); return t("session.acknowledged"); })}>
           ${t("session.button.acknowledge")}
         </button>
-        <button class="danger" ?disabled=${this.busy} @click=${() => this.undoAll(s.id)}>
+        <button class="danger" ?disabled=${this.busy || (this.hold.on && !this.confirm)} @click=${() => this.undoAll(s.id)}>
           ${this.busy ? t("session.button.busy") : this.confirm ? t("session.button.undo_confirm") : t("session.button.undo")}
         </button>
         ${this.confirm ? html`<button class="plain" @click=${() => (this.confirm = false)}>${t("common.cancel")}</button>` : nothing}

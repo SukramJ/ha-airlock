@@ -370,14 +370,16 @@ records each value would find. Once the log is in several files, a page is
 read from the newest and from older ones as far as it needs, at most four;
 a page also ends where records are missing. Its counts say which records
 they speak of, and "Older" goes on in the files
-before, also where a filter found nothing in these. A list below the
+before, also where a filter found nothing in these: the page then names the
+records it searched. A list below the
 chain's state names each file with its records, its size and whether it was
 checked, is broken, was removed or is missing; there the oldest ones can be
 removed. A filter can be saved under a name; saved
 filters belong to the administrator who saved them, and the page's
 address carries the filter, so a link opens the same view. Times are shown in the browser's time zone, the UTC time
 the log holds when the pointer rests on one. Arguments longer than 400 characters are
-shortened on the page; the file holds them in full. An announced write
+shortened on the page; the file holds them in full. What cannot be seen, or
+turns the text around it, is shown as its escape. An announced write
 is two rows: the intent, named as an announcement ("Undo announced") and
 never with the words of a done write, says which record holds its
 outcome, or that none does yet; the outcome says which record announced

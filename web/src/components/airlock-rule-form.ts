@@ -7,8 +7,9 @@ import { repeat } from "lit/directives/repeat.js";
 
 import type { Client } from "../api.js";
 import { controls } from "../controls.js";
+import { Hold } from "../hold.js";
 import { t, type Key } from "../i18n/index.js";
-import { classLabel, effectLabel } from "../labels.js";
+import { applicationLabel, classLabel, effectLabel } from "../labels.js";
 import type { ClassOffered } from "../rules/api.js";
 import * as rt from "../rules/rule-text.js";
 
@@ -49,6 +50,9 @@ export class AirlockRuleForm extends LitElement {
   // value yet, so that their picker is shown.
   declare adding: Record<rt.SelectorPart, rt.SelectorList[]>;
   declare confirmRemove: boolean;
+
+  // hold keeps the second press of the removal from being the first one's echo.
+  private readonly hold = new Hold(this);
 
   constructor() {
     super();
@@ -193,9 +197,14 @@ export class AirlockRuleForm extends LitElement {
       ${this.renderClasses(rule)} ${this.renderEffect(rule)}
       <button
         class=${this.confirmRemove ? "danger" : ""}
+        aria-disabled=${this.hold.on}
         @click=${() => {
+          if (this.hold.on) {
+            return;
+          }
           if (!this.confirmRemove) {
             this.confirmRemove = true;
+            this.hold.start();
             return;
           }
           this.confirmRemove = false;
@@ -290,7 +299,7 @@ export class AirlockRuleForm extends LitElement {
                         clients: toggle(chosenClients, id, (e.target as HTMLInputElement).checked),
                       })}
                   />
-                  ${name || id}${remote.has(id) ? html` <span class="note">${t("rules.form.whom.remote_grant")}</span>` : nothing}</label
+                  ${applicationLabel(id, name === id ? "" : name)}${remote.has(id) ? html` <span class="note">${t("rules.form.whom.remote_grant")}</span>` : nothing}</label
                 >`,
             )}
           </div>`
@@ -309,6 +318,7 @@ export class AirlockRuleForm extends LitElement {
     const shown = rt.selectorLists.filter((l) => rt.values(rule, part, l).length > 0 || this.adding[part].includes(l));
     const free = rt.selectorLists.filter((l) => !shown.includes(l));
     const all = rt.selectsAll(rule, part);
+    const kinds = rt.kindsOf(rule, part);
     return html`<fieldset>
       <legend>${part === "subject" ? t("rules.form.subject") : t("rules.form.except")}</legend>
       <label class="checks">
@@ -355,6 +365,13 @@ export class AirlockRuleForm extends LitElement {
             </option>
             ${free.map((l) => html`<option value=${l}>${t(listKey[l])}</option>`)}
           </select>`
+        : nothing}
+      ${kinds.length > 1
+        ? html`<p class="note">
+            ${t(part === "subject" ? "rules.form.only_all" : "rules.form.except_only_all", {
+              kinds: kinds.map((l) => t(listKey[l])).join(", "),
+            })}
+          </p>`
         : nothing}
     </fieldset>`;
   }
