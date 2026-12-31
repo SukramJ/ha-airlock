@@ -597,7 +597,7 @@ func All() []Tool {
 	tools = append(tools, scriptTools()...)
 	tools = append(tools, automationTools()...)
 	tools = append(tools, fileTools()...)
-	return withListNotes(append(tools, dashboardTools()...))
+	return withSeenTexts(withListNotes(append(tools, dashboardTools()...)))
 }
 
 // withListNotes ends the description of every list with how the owner's
