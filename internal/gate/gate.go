@@ -508,6 +508,9 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 			return Outcome{Message: "the call could not be recorded before it ran, so it did not run"}
 		}
 	}
+	if outcome := g.askedAway(runCtx, set, caller, tool, args, entry); outcome != nil {
+		return *outcome
+	}
 	conn := g.connection(tool, &c.verdict)
 	conn.holds = func() bool { return still.holds(runCtx) }
 	result, err := tool.Handler(runCtx, conn, args)

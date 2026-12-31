@@ -106,8 +106,7 @@ type Registries struct {
 	guardedWraps map[string]bool
 	// guardUnread is why the two above could not be read whole: a guarded
 	// entity lies on a device the registry does not hold. listing says the
-	// entities are resolved for a list, which the lock minimum does not
-	// hold (guards).
+	// entities are only read, which the lock minimum does not hold (guards).
 	guardUnread *Unplaced
 	listing     bool
 	// groups are the members of the entities ReadMembers was asked about.
@@ -372,19 +371,19 @@ func (r *Registries) readGuards(ctx context.Context) error {
 
 // guards says whether marks holds one of ids: guardedDevices or
 // guardedWraps, as read where id was resolved. An entity resolved without
-// them is refused, never decided as unguarded. In a list they decide
-// nothing, for the lock minimum holds control alone: there an entity whose
-// guard cannot be told counts as guarded.
+// them is refused, never decided as unguarded. In a list they are not read
+// and decide nothing, for the lock minimum holds control alone: there every
+// such entity counts as guarded.
 func (r *Registries) guards(marks map[string]bool, id string, ids ...string) (bool, error) {
 	switch {
 	case marks != nil:
 		return slices.ContainsFunc(ids, func(id string) bool { return marks[id] }), nil
-	case r.guardUnread == nil:
-		return false, fmt.Errorf("what guards %s was not read for the lock minimum", id)
 	case r.listing:
 		return true, nil
+	case r.guardUnread != nil:
+		return false, r.guardUnread
 	}
-	return false, r.guardUnread
+	return false, fmt.Errorf("what guards %s was not read for the lock minimum", id)
 }
 
 // classes are the class Core shows and, where it is another, the one the

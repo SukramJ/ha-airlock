@@ -12,6 +12,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
@@ -192,6 +193,61 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 		return filtered{}, withheld(err)
 	}
 	return out, nil
+}
+
+// askedAway answers a listed read that names the entities it asks Home
+// Assistant about (catalog.Subjects.Asked) where one of them is not there or
+// the rules do not allow it: with all of them missing, before the tool runs.
+// Both are found by the same reads, so neither the time nor an error of the
+// question tells one from the other. Nil where the tool is to run; its
+// result then passes the filter like any other.
+func (g *Gate) askedAway(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool, args json.RawMessage, entry *audit.Entry) *Outcome {
+	if tool.Subjects.Asked == nil {
+		return nil
+	}
+	ids, err := tool.Subjects.Asked(args)
+	if err != nil {
+		return nil // the tool refuses its arguments, and sends nothing
+	}
+	snapshot, err := resolve.ReadListing(ctx, g.core, g.app, ids)
+	if err != nil {
+		r := unresolvedItems(err)
+		entry.Decision, entry.Rules, entry.Result = r.decision, nil, "withheld: "+r.reason
+		return &Outcome{Allowed: true, Message: r.message}
+	}
+	var out filtered
+	gone := false
+	for _, id := range ids {
+		gone = gone || !snapshot.Exists(id)
+		d, cause := rules.Decision{Effect: rules.Deny}, causeUnplaced
+		target, err := snapshot.Entity(id)
+		switch {
+		case err == nil:
+			d, cause = itemDecision(set, caller, tool.Class, target, tool.Result.Registered, tool.Result.States)
+		case !errors.As(err, new(*resolve.Unplaced)):
+			r := unresolvedItems(err)
+			entry.Decision, entry.Rules, entry.Result = r.decision, nil, "withheld: "+r.reason
+			return &Outcome{Allowed: true, Message: r.message}
+		}
+		out.deciding = union(out.deciding, d.Deciding)
+		if d.Effect != rules.Allow {
+			out.omit(cause)
+		}
+	}
+	if !gone && out.total() == 0 {
+		return nil
+	}
+	result, err := join(tool.Result, map[string]json.RawMessage{tool.Result.Absent: json.RawMessage("[]")}, []json.RawMessage{}, ids, 0)
+	if err != nil {
+		entry.Result = "error: the result could not be encoded"
+		return &Outcome{Allowed: true, Message: "the result could not be encoded"}
+	}
+	entry.Rules, entry.Omitted, entry.OmittedBy = out.deciding, out.total(), out.omitted
+	if out.total() > 0 {
+		entry.Decision = "filtered"
+	}
+	outcome := finishCleaned(tool, result, withheldKeys(caller, tool), entry)
+	return &outcome
 }
 
 // itemSecret says whether an item of a list that carries states holds a

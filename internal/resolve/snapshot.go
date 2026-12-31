@@ -32,15 +32,12 @@ type Snapshot struct {
 	states  map[string]state
 }
 
-// ReadListing is ReadSnapshot for the entities of a list, which is only
-// read: a switch or a setting resolves there also while Registries.guards
-// cannot tell what guards it.
+// ReadListing is ReadSnapshot for entities that are only read. What guards
+// a switch or a setting holds control alone: it is not read, each counts as
+// guarded (Registries.guards), and the same commands are sent whatever the
+// entities are.
 func ReadListing(ctx context.Context, core Core, app string, entities []string) (*Snapshot, error) {
-	s, err := ReadSnapshot(ctx, core, app, entities)
-	if err == nil {
-		s.reg.listing = true
-	}
-	return s, err
+	return readSnapshot(ctx, core, app, entities, true)
 }
 
 // ReadSnapshot reads a snapshot for the entities of one result. app is the
@@ -49,10 +46,15 @@ func ReadListing(ctx context.Context, core Core, app string, entities []string) 
 // rule that denies its device or area. An entity the registries cannot
 // place fails alone, as Unplaced where it is resolved.
 func ReadSnapshot(ctx context.Context, core Core, app string, entities []string) (*Snapshot, error) {
+	return readSnapshot(ctx, core, app, entities, false)
+}
+
+func readSnapshot(ctx context.Context, core Core, app string, entities []string, listing bool) (*Snapshot, error) {
 	reg, err := Read(ctx, core, app)
 	if err != nil {
 		return nil, err
 	}
+	reg.listing = listing
 	s := &Snapshot{reg: reg, entries: map[string]*entry{}}
 	ids := slices.Clone(entities)
 	slices.Sort(ids)
@@ -85,7 +87,7 @@ func ReadSnapshot(ctx context.Context, core Core, app string, entities []string)
 	if s.states, err = reg.states(ctx); err != nil {
 		return nil, fmt.Errorf("read the states: %w", err)
 	}
-	if settings {
+	if settings && !listing {
 		if err := reg.readGuards(ctx); err != nil {
 			return nil, err
 		}
