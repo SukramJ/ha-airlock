@@ -25,6 +25,11 @@ All notable changes to ha-airlock are recorded here. The format follows
 - **One request carries one message** of at most 1 MiB (ADR 0052). A JSON-RPC
   batch is refused, also for older versions of the protocol. Asking for the
   list of tools counts against the calls an application may make per minute.
+- **A request has 30 seconds to arrive**, on the public port and on the
+  sidebar's (ADR 0015). This does not limit how long a call waits for you or
+  runs. The sidebar's port closes the connection of anyone but the Supervisor at
+  once, without an answer; the App's log names the address, in at most ten
+  lines a minute.
 
 ## [0.117.0] - 2026-12-29
 

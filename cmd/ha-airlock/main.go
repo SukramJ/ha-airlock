@@ -100,6 +100,9 @@ type environment struct {
 	// line (ADR 0056): holdFor in every server main starts; zero holds
 	// none. Most tests leave it out and see a waiting call answered.
 	holdFor time.Duration
+	// readTimeout is how long a request may take to arrive; zero is the
+	// server's own, readTimeout. A test shortens it.
+	readTimeout time.Duration
 	// shutdownGrace is how long a stop waits for the requests in flight,
 	// and once more for those it cut; zero is the server's own,
 	// shutdownGrace. A test shortens it.

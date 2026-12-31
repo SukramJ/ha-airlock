@@ -205,8 +205,9 @@ again, loses its access: every approval it has ends, the audit log records
 approve it again if you want it back (ADR 0052). The numbers cannot be
 changed in this version.
 
-One request carries one message of at most 1 MiB. Several messages in one
-request (a JSON-RPC batch) are refused.
+One request carries one message of at most 1 MiB and has 30 seconds to arrive;
+ha-airlock closes the connection of one that takes longer. Several messages in
+one request (a JSON-RPC batch) are refused.
 
 ## Clients this was tried with
 
