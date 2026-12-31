@@ -198,6 +198,8 @@ export const de: Record<keyof typeof en, string> = {
   "changes.done": "Rückgängig gemacht. Das Objekt ist wieder so wie vor der Änderung.",
   "changes.done_differs": "Rückgängig gemacht. Home Assistant hat nicht zurückgegeben: {fields}.",
   "changes.kept.title": "Von Home Assistant behalten, beim Rückgängigmachen zurückgegeben",
+  "changes.kept.unrecorded":
+    "Was Home Assistant neben diesem Objekt behalten hat, etwa Labels und Bereich, wurde bei dieser Löschung nicht festgehalten. Prüfe es nach dem Rückgängigmachen.",
   "changes.kept.column.value": "Wert",
   "changes.referrers.title": "Verweist darauf (wird nicht geändert)",
   "changes.referrers.none": "Nichts verweist darauf.",

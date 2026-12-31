@@ -8,6 +8,13 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- **Undoing the deletion of a helper gives its entity back**, also where the
+  helper was renamed since it was created: entity id, labels, area and name, which
+  your rules select by. The page shows them with the deletion and names after the
+  undo what Home Assistant did not give back. A helper that would get another
+  entity id is not kept, and the undo fails. From 29 days after the deletion on
+  it is not offered. For helpers deleted before this version the page says that
+  labels and area were not recorded.
 - **A full disk no longer keeps the server from starting once space is free
   again** (ADR 0046). A write to the audit log that fails can leave part of a
   line; the running server now takes back exactly that part, which it had

@@ -257,12 +257,29 @@ func (e editor) entryGone(ctx context.Context, core Core, entity string) error {
 // back by itself, as one JSON object of attachedKeys (labels sorted: Core
 // keeps them as a set), and for an editor that is switched, its state.
 func (e editor) attached(ctx context.Context, core Core, entity string) (json.RawMessage, error) {
+	out, err := attachedEntry(ctx, core, entity, attachedKeys)
+	if err != nil {
+		return nil, err
+	}
+	if e.switched {
+		state, err := stateOf(ctx, core, entity)
+		if err != nil {
+			return nil, err
+		}
+		out[attachedState], _ = json.Marshal(state)
+	}
+	return json.Marshal(out)
+}
+
+// attachedEntry reads the given keys of an entity's registry entry, the
+// labels sorted.
+func attachedEntry(ctx context.Context, core Core, entity string, keys []string) (map[string]json.RawMessage, error) {
 	var entry map[string]json.RawMessage
 	if err := core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": entity}, &entry); err != nil {
 		return nil, fmt.Errorf("config/entity_registry/get: %w", err)
 	}
 	out := map[string]json.RawMessage{}
-	for _, k := range attachedKeys {
+	for _, k := range keys {
 		if v, ok := entry[k]; ok {
 			out[k] = v
 		}
@@ -274,14 +291,7 @@ func (e editor) attached(ctx context.Context, core Core, entity string) (json.Ra
 			out["labels"], _ = json.Marshal(ids)
 		}
 	}
-	if e.switched {
-		state, err := stateOf(ctx, core, entity)
-		if err != nil {
-			return nil, err
-		}
-		out[attachedState], _ = json.Marshal(state)
-	}
-	return json.Marshal(out)
+	return out, nil
 }
 
 // stateOf reads the state of an entity.
@@ -353,8 +363,7 @@ func (e editor) revertDelete(ctx context.Context, core Core, rec Recorded) (Chan
 		window = DeletedStateKept
 	}
 	if rec.Age >= window {
-		return Change{}, &marked{mark: ErrExpired, message: fmt.Sprintf(
-			"the deletion is %d days old or older: Home Assistant may no longer keep what belonged to the %s", int(window.Hours()/24), e.noun.English)}
+		return Change{}, expired(window, e.noun)
 	}
 	var entries []editorEntry
 	if err := core.Call(ctx, "config/entity_registry/list", nil, &entries); err != nil {
@@ -421,6 +430,13 @@ func (e editor) revertDelete(ctx context.Context, core Core, rec Recorded) (Chan
 			return entity, result, nil
 		},
 	}, nil
+}
+
+// expired says that a deletion is older than window, the time Home Assistant
+// is relied on to keep what belonged to the object.
+func expired(window time.Duration, noun phrase.Noun) error {
+	return &marked{mark: ErrExpired, message: fmt.Sprintf(
+		"the deletion is %d days old or older: Home Assistant may no longer keep what belonged to the %s", int(window.Hours()/24), noun.English)}
 }
 
 // attachedOnce reads Attached of an object created just now; the state of

@@ -160,7 +160,8 @@ export function undoneText(answer: Undone): string {
 }
 
 // renderKept draws, for a deletion, what Home Assistant keeps beside the
-// object and gives back on undo, field by field, and which entities refer
+// object and gives back on undo, field by field, or that this was not
+// recorded, as before helpers' was, and which entities refer
 // to it, which the deletion leaves as they are. Anything else draws
 // nothing. The host supplies the table, code and .note styles.
 export function renderKept(v: ChangeView) {
@@ -184,7 +185,7 @@ export function renderKept(v: ChangeView) {
               </tbody>
             </table>
           </div>`
-      : nothing}
+      : html`<p class="note">${t("changes.kept.unrecorded")}</p>`}
     <p class="note">${t("changes.referrers.title")}</p>
     ${referrers.length
       ? html`<ul class="note">
