@@ -47,6 +47,17 @@ const (
 	// maxPending bounds the parked requests, so that the authorization
 	// endpoint cannot be used to fill memory.
 	maxPending = 50
+	// maxPendingPerClient is how many of them one client may have, so that
+	// one client's do not keep out every other's.
+	maxPendingPerClient = 10
+	// maxRefreshes is how often a grant is refreshed within refreshWindow.
+	// An access token lasts far longer, so a working client needs one.
+	maxRefreshes  = 5
+	refreshWindow = time.Minute
+	// accessGrace is how long the access tokens before a refresh still work:
+	// a request sent with one may be under way, and its body has half a
+	// minute to arrive before the token is looked at again.
+	accessGrace = time.Minute
 )
 
 // Errors of the token endpoint, named after the OAuth error codes they
@@ -62,6 +73,9 @@ var (
 	ErrUnknownGrant = errors.New("oauth: no such grant")
 	// ErrTooManyPending reports that no further request can be parked.
 	ErrTooManyPending = errors.New("too many authorization requests are waiting")
+	// ErrTooManyRefreshes reports a grant refreshed too often. The refresh
+	// token presented goes on standing.
+	ErrTooManyRefreshes = errors.New("the grant was refreshed too often")
 	// ErrInvalidToken reports an access token that is not valid.
 	ErrInvalidToken = errors.New("invalid access token")
 )
@@ -80,9 +94,13 @@ type Log interface {
 // EventRevoked is the event of a grant that ended.
 const EventRevoked = "grant_revoked"
 
-// revoked are the arguments of a grant_revoked record: which grant ended.
-// A record written before it named one ends nothing at Open.
-type revoked struct {
+// EventIssued is the event of a grant that was issued.
+const EventIssued = "grant_issued"
+
+// named are the arguments of a grant_issued and of a grant_revoked record:
+// which grant was issued or ended. A grant_revoked record written before it
+// named one ends nothing at Open.
+type named struct {
 	Grant string `json:"grant"`
 }
 
@@ -143,6 +161,22 @@ type Grant struct {
 	// keeping it. It lets nobody in: only the token RefreshHash names does.
 	// A grant stored by a version without it gets one with its next token.
 	RefreshKey string `json:"refresh_key,omitempty"`
+	// refreshed are the times of the refreshes within the last
+	// refreshWindow. They are not stored.
+	refreshed []time.Time
+}
+
+// unused says whether the grant ran out because nothing used it.
+func (g *Grant) unused(now time.Time) bool { return now.Sub(g.LastUsed) > refreshIdle }
+
+// admitRefresh counts a refresh and says whether the grant has one left.
+func (g *Grant) admitRefresh(now time.Time) bool {
+	g.refreshed = slices.DeleteFunc(slices.Clone(g.refreshed), func(at time.Time) bool { return now.Sub(at) >= refreshWindow })
+	if len(g.refreshed) >= maxRefreshes {
+		return false
+	}
+	g.refreshed = append(g.refreshed, now)
+	return true
 }
 
 // Tokens is what the token endpoint returns.
@@ -184,8 +218,20 @@ type Store struct {
 	pending map[string]*Pending
 	codes   map[string]*code
 	access  map[string]*access
+	// serves is the resource tokens are taken for; see Serve.
+	serves string
 	// changed is told of a client whose access changed; see OnChange.
 	changed func(ctx context.Context, client, profile string)
+}
+
+// Serve sets the resource this server is: the identifier grants are issued
+// for. A grant for another one, issued before the public address changed, is
+// refused and kept: under its own address it works again. Until a resource is
+// set, no grant is taken.
+func (s *Store) Serve(resource string) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.serves = resource
 }
 
 // OnChange sets what is told, once it has taken effect, that a grant was
@@ -272,7 +318,7 @@ func EndAll(ctx context.Context, path string, log Log, reason string) error {
 
 // recordRevoked records the end of a grant, naming it.
 func (s *Store) recordRevoked(ctx context.Context, g *Grant, reason string) error {
-	args, err := json.Marshal(revoked{g.ID})
+	args, err := json.Marshal(named{g.ID})
 	if err != nil {
 		return fmt.Errorf("oauth: encode the revocation: %w", err)
 	}
@@ -280,6 +326,20 @@ func (s *Store) recordRevoked(ctx context.Context, g *Grant, reason string) erro
 		Event: EventRevoked, Client: g.ClientID, Result: reason, Arguments: args,
 	}); err != nil {
 		return fmt.Errorf("oauth: record the revocation: %w", err)
+	}
+	return nil
+}
+
+// recordIssued records that a grant is issued, naming it.
+func (s *Store) recordIssued(ctx context.Context, g *Grant) error {
+	args, err := json.Marshal(named{g.ID})
+	if err != nil {
+		return fmt.Errorf("oauth: encode the grant: %w", err)
+	}
+	if _, err := s.audit.Append(ctx, audit.Entry{
+		Event: EventIssued, Client: g.ClientID, Approver: g.ApprovedBy, Decision: "profile " + g.Profile, Result: "issued", Arguments: args,
+	}); err != nil {
+		return fmt.Errorf("oauth: record the grant: %w", err)
 	}
 	return nil
 }
@@ -297,7 +357,7 @@ func (s *Store) dropRevoked(ctx context.Context, log Log) error {
 		if len(r.Arguments) == 0 {
 			return
 		}
-		var ended revoked
+		var ended named
 		if err := json.Unmarshal(r.Arguments, &ended); err != nil {
 			unreadable = fmt.Errorf("record %d: %w", r.Seq, err)
 			return
@@ -319,7 +379,18 @@ func (s *Store) Park(req *Request) (Pending, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	s.expire()
-	if len(s.pending) >= maxPending {
+	// A denied request waits for its browser only, not for the owner.
+	all, own := 0, 0
+	for _, p := range s.pending {
+		if p.Status == StatusDenied {
+			continue
+		}
+		all++
+		if p.Request.ClientID == req.ClientID {
+			own++
+		}
+	}
+	if all >= maxPending || own >= maxPendingPerClient {
 		return Pending{}, ErrTooManyPending
 	}
 	id, err := randomToken()
@@ -465,18 +536,26 @@ func (s *Store) Exchange(ctx context.Context, authorizationCode, clientID, redir
 	if err != nil {
 		return Tokens{}, err
 	}
+	// The grant takes effect only once it is on record. One that then cannot
+	// be stored ends on record too: the file may hold it all the same.
+	if err := s.recordIssued(ctx, g); err != nil {
+		return Tokens{}, err
+	}
 	s.grants[g.ID] = g
 	c.grantedID = g.ID
 	if err := s.saveLocked(); err != nil {
 		delete(s.grants, g.ID)
-		return Tokens{}, err
+		return Tokens{}, errors.Join(err, s.recordRevoked(ctx, g, "ended: the grant could not be stored"))
 	}
 	s.tell(ctx, g.ClientID, g.Profile)
 	return tokens, nil
 }
 
 // Refresh exchanges a refresh token for new tokens. The refresh token is
-// replaced on every use; one that was already replaced ends the grant.
+// replaced on every use; one that was already replaced ends the grant. The
+// access tokens before it work for accessGrace more. A grant refreshed too
+// often is ErrTooManyRefreshes, and the token presented stays the one in
+// force.
 func (s *Store) Refresh(ctx context.Context, refreshToken, clientID string) (Tokens, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -492,12 +571,16 @@ func (s *Store) Refresh(ctx context.Context, refreshToken, clientID string) (Tok
 		if g.RefreshHash != h {
 			continue
 		}
-		if g.ClientID != clientID {
+		now := s.now()
+		if g.ClientID != clientID || !sameResource(g.Resource, s.serves) || g.unused(now) {
 			return Tokens{}, ErrInvalidGrant
+		}
+		if !g.admitRefresh(now) {
+			return Tokens{}, ErrTooManyRefreshes
 		}
 		previous := *g
 		g.PreviousHash = g.RefreshHash
-		g.LastUsed = s.now()
+		g.LastUsed = now
 		tokens, err := s.issueLocked(g)
 		if err != nil {
 			*g = previous
@@ -506,6 +589,12 @@ func (s *Store) Refresh(ctx context.Context, refreshToken, clientID string) (Tok
 		if err := s.saveLocked(); err != nil {
 			*g = previous
 			return Tokens{}, err
+		}
+		fresh := hash(tokens.AccessToken)
+		for h, a := range s.access {
+			if end := now.Add(accessGrace); a.grantID == g.ID && h != fresh && a.expires.After(end) {
+				a.expires = end
+			}
 		}
 		return tokens, nil
 	}
@@ -545,7 +634,7 @@ func (s *Store) Verify(accessToken string) (Identity, error) {
 		return Identity{}, ErrInvalidToken
 	}
 	g, ok := s.grants[a.grantID]
-	if !ok {
+	if !ok || !sameResource(g.Resource, s.serves) {
 		return Identity{}, ErrInvalidToken
 	}
 	return Identity{GrantID: g.ID, ClientID: g.ClientID, Profile: g.Profile, Expiration: a.expires}, nil
@@ -645,7 +734,13 @@ func (s *Store) issueLocked(g *Grant) (Tokens, error) {
 	return Tokens{AccessToken: accessToken, RefreshToken: refreshToken, ExpiresIn: accessLifetime}, nil
 }
 
-// expire drops what has run out. Callers hold the lock.
+// unusedReason is the result of the record of a grant that ran out unused.
+const unusedReason = "ended: not used for 30 days"
+
+// expire drops what has run out. Callers hold the lock. The end of a grant is
+// recorded whichever call finds it, so not under that call's context.
+//
+//nolint:contextcheck // see above
 func (s *Store) expire() {
 	now := s.now()
 	for id, p := range s.pending {
@@ -667,7 +762,12 @@ func (s *Store) expire() {
 	}
 	changed := false
 	for id, g := range s.grants {
-		if now.Sub(g.LastUsed) > refreshIdle {
+		if !g.unused(now) {
+			continue
+		}
+		// One whose end the log does not take is kept, refused by Refresh,
+		// until it does.
+		if s.recordRevoked(context.Background(), g, unusedReason) == nil {
 			delete(s.grants, id)
 			changed = true
 		}
@@ -692,6 +792,35 @@ func (s *Store) saveLocked() error {
 		return fmt.Errorf("oauth: store grants: %w", err)
 	}
 	return nil
+}
+
+// sameResource reports whether two resource identifiers are the same address:
+// scheme and host in any case, and HTTPS's port written out or not. An empty
+// one is none.
+func sameResource(a, b string) bool {
+	x, errX := url.Parse(a)
+	y, errY := url.Parse(b)
+	if errX != nil || errY != nil || x.Host == "" {
+		return false
+	}
+	return origin(x) == origin(y) && x.EscapedPath() == y.EscapedPath() && x.RawQuery == y.RawQuery && x.Fragment == y.Fragment
+}
+
+// origin is the scheme and the host of a URL in lower case, without the port
+// that is the scheme's own.
+func origin(u *url.URL) string {
+	host := strings.ToLower(u.Host)
+	if u.Scheme == "https" {
+		host = strings.TrimSuffix(host, ":443")
+	}
+	return u.Scheme + "://" + host
+}
+
+// isS256Challenge reports whether a PKCE challenge has the form of an S256
+// one: a SHA-256 hash in URL-safe base64.
+func isS256Challenge(challenge string) bool {
+	raw, err := base64.RawURLEncoding.DecodeString(challenge)
+	return err == nil && len(raw) == sha256.Size && len(challenge) == base64.RawURLEncoding.EncodedLen(sha256.Size)
 }
 
 // verifierMatches checks a PKCE verifier against an S256 challenge.

@@ -24,9 +24,14 @@ const (
 	RefreshIdle     = refreshIdle
 	MaxPending      = maxPending
 
-	MaxFetches    = maxFetches
-	CacheLifetime = cacheLifetime
-	MaxCached     = maxCached
+	MaxPendingPerClient = maxPendingPerClient
+	MaxRefreshes        = maxRefreshes
+	RefreshWindow       = refreshWindow
+	AccessGrace         = accessGrace
+	MaxState            = maxState
+	MaxFetches          = maxFetches
+	CacheLifetime       = cacheLifetime
+	MaxCached           = maxCached
 )
 
 // NewTestFetcher returns a fetcher that trusts roots and connects to any

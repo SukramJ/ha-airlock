@@ -11,6 +11,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"strconv"
+	"strings"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/auth"
@@ -38,6 +40,18 @@ const (
 	PathWait = "/oauth/authorize/wait"
 )
 
+// Limits on what an authorization request brings along and the server keeps.
+const (
+	// maxState bounds the client's state. It is the client's own text and
+	// has no length in RFC 6749.
+	maxState = 4096
+	// maxRedirectURI bounds the redirect URI presented, whose port the
+	// client chooses.
+	maxRedirectURI = 2048
+	// maxLoggedHost bounds the client's host as a refusal names it.
+	maxLoggedHost = 100
+)
+
 // PublicPaths returns every path the public listener serves: those Register
 // adds, and the MCP endpoint.
 func PublicPaths() []string {
@@ -57,9 +71,39 @@ type Server struct {
 	logger *slog.Logger
 }
 
-// NewServer returns the HTTP side over a store. issuer is the public URL.
+// NewServer returns the HTTP side over a store. issuer is the public URL;
+// the store takes from then on only grants for the MCP endpoint below it.
 func NewServer(store *Store, fetcher MetadataFetcher, issuer string, logger *slog.Logger) *Server {
-	return &Server{store: store, fetcher: fetcher, issuer: issuer, logger: logger}
+	s := &Server{store: store, fetcher: fetcher, issuer: issuer, logger: logger}
+	store.Serve(s.Resource())
+	return s
+}
+
+// Refusal is why an authorization request was refused, for a line in the
+// log. Anyone can send such a request, so Reason is a text of ha-airlock's
+// own, and ClientHost, cut short, is all it holds of the request.
+type Refusal struct{ Reason, ClientHost string }
+
+type refusalKey struct{}
+
+// WithRefusal returns a context in which a request can be served, and where
+// its refusal is noted; Reason stays empty if there is none. The server
+// itself logs no refusal: whoever serves it bounds the lines.
+func WithRefusal(ctx context.Context) (context.Context, *Refusal) {
+	noted := &Refusal{}
+	return context.WithValue(ctx, refusalKey{}, noted), noted
+}
+
+// note notes the refusal of an authorization request.
+func note(r *http.Request, reason string) {
+	noted, ok := r.Context().Value(refusalKey{}).(*Refusal)
+	if !ok {
+		return
+	}
+	noted.Reason = reason
+	if u, err := url.Parse(r.URL.Query().Get("client_id")); err == nil {
+		noted.ClientHost = strings.ToValidUTF8(u.Host[:min(len(u.Host), maxLoggedHost)], "")
+	}
 }
 
 // Resource is the identifier of the MCP server that tokens are issued for.
@@ -118,6 +162,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	q := r.URL.Query()
 	for name, values := range q {
 		if len(values) > 1 {
+			note(r, "a parameter is repeated")
 			s.errorPage(w, r, phrase.Refusal{Reason: phrase.RepeatedParameter, Parameter: name})
 			return
 		}
@@ -127,30 +172,42 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 	// the person and never sent to a redirect URI.
 	meta, err := s.fetcher.Fetch(r.Context(), q.Get("client_id"))
 	if err != nil {
-		s.logger.WarnContext(r.Context(), "authorization request refused", slog.Any("error", err))
-		s.errorPage(w, r, phrase.Refusal{Reason: phrase.UnknownClient})
+		note(r, reasonOf(err))
+		reason := phrase.UnknownClient
+		if errors.Is(err, ErrBusy) {
+			reason = phrase.TooManyRequests
+		}
+		s.errorPage(w, r, phrase.Refusal{Reason: reason})
 		return
 	}
 	redirectURI := q.Get("redirect_uri")
 	if redirectURI == "" && len(meta.RedirectURIs) == 1 {
 		redirectURI = meta.RedirectURIs[0]
 	}
-	if !MatchRedirect(meta.RedirectURIs, redirectURI) {
+	if len(redirectURI) > maxRedirectURI || !MatchRedirect(meta.RedirectURIs, redirectURI) {
+		note(r, "the redirect URI is not registered")
 		s.errorPage(w, r, phrase.Refusal{Reason: phrase.UnregisteredRedirect})
 		return
 	}
 
-	// From here on the client is told about errors at its redirect URI.
+	// From here on a client on the browser's own computer is told about
+	// errors at its redirect URI. Any other is not, until the owner has
+	// decided: whoever wrote the document chose the address (ADR 0004).
 	state := q.Get("state")
+	if len(state) > maxState {
+		note(r, "the state is too long")
+		s.errorPage(w, r, phrase.Refusal{Reason: phrase.UnsupportedRequest})
+		return
+	}
 	switch {
 	case q.Get("response_type") != "code":
-		s.redirectError(w, r, redirectURI, state, "unsupported_response_type", "only response_type code is supported")
+		s.refuseUndecided(w, r, redirectURI, state, "unsupported_response_type", "only response_type code is supported", phrase.UnsupportedRequest)
 		return
-	case q.Get("code_challenge") == "" || q.Get("code_challenge_method") != "S256":
-		s.redirectError(w, r, redirectURI, state, "invalid_request", "a code_challenge with method S256 is required")
+	case !isS256Challenge(q.Get("code_challenge")) || q.Get("code_challenge_method") != "S256":
+		s.refuseUndecided(w, r, redirectURI, state, "invalid_request", "a code_challenge with method S256 is required", phrase.UnsupportedRequest)
 		return
 	case q.Get("resource") != s.Resource():
-		s.redirectError(w, r, redirectURI, state, "invalid_target", "the resource parameter must name this server")
+		s.refuseUndecided(w, r, redirectURI, state, "invalid_target", "the resource parameter must name this server", phrase.OtherResource)
 		return
 	}
 
@@ -159,7 +216,7 @@ func (s *Server) authorize(w http.ResponseWriter, r *http.Request) {
 		State: state, Challenge: q.Get("code_challenge"), Resource: s.Resource(),
 	})
 	if err != nil {
-		s.redirectError(w, r, redirectURI, state, "temporarily_unavailable", "too many requests are waiting for approval")
+		s.refuseUndecided(w, r, redirectURI, state, "temporarily_unavailable", "too many requests are waiting for approval", phrase.TooManyRequests)
 		return
 	}
 	// The browser is sent to its own waiting address, so that reloading
@@ -220,9 +277,21 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 		tokens, err = s.store.Exchange(r.Context(), form.Get("code"), form.Get("client_id"),
 			form.Get("redirect_uri"), form.Get("resource"), form.Get("code_verifier"))
 	case "refresh_token":
+		if asked := form.Get("resource"); asked != "" && !sameResource(asked, s.Resource()) {
+			tokenError(w, "invalid_target")
+			return
+		}
 		tokens, err = s.store.Refresh(r.Context(), form.Get("refresh_token"), form.Get("client_id"))
 	default:
 		tokenError(w, "unsupported_grant_type")
+		return
+	}
+	if errors.Is(err, ErrTooManyRefreshes) {
+		// Not invalid_grant, which sends a client to sign in again: its token
+		// still stands.
+		w.Header().Set("Cache-Control", "no-store")
+		w.Header().Set("Retry-After", strconv.Itoa(int(refreshWindow/time.Second)))
+		writeJSON(w, http.StatusTooManyRequests, map[string]string{"error": "temporarily_unavailable"})
 		return
 	}
 	if errors.Is(err, ErrInvalidGrant) {
@@ -250,6 +319,18 @@ func (s *Server) token(w http.ResponseWriter, r *http.Request) {
 func tokenError(w http.ResponseWriter, code string) {
 	w.Header().Set("Cache-Control", "no-store")
 	writeJSON(w, http.StatusBadRequest, map[string]string{"error": code})
+}
+
+// refuseUndecided refuses a request the owner has not decided: at its
+// redirect URI where that leads to the browser's own computer, else on
+// ha-airlock's own page, with the reason shown.
+func (s *Server) refuseUndecided(w http.ResponseWriter, r *http.Request, redirectURI, state, code, description string, shown phrase.Reason) {
+	note(r, description)
+	if u, err := url.Parse(redirectURI); err == nil && isLoopbackHost(u.Hostname()) {
+		s.redirectError(w, r, redirectURI, state, code, description)
+		return
+	}
+	s.errorPage(w, r, phrase.Refusal{Reason: shown})
 }
 
 // redirectError reports an error to the client at its redirect URI.

@@ -311,6 +311,106 @@ func TestAuthorizeReportsOtherErrorsToTheClient(t *testing.T) {
 	}
 }
 
+// Before the owner has decided, nobody is sent on to an address that is not
+// on their own computer: the document that registers it is the sender's.
+func TestAnErrorBeforeTheDecisionStaysOnThePageUnlessTheTargetIsLoopback(t *testing.T) {
+	t.Parallel()
+	w := newWeb(t)
+	const away = "https://app.example/cb"
+	long := strings.Repeat("s", oauth.MaxState+1)
+	for name, change := range map[string]func(url.Values){
+		"no response type":      func(q url.Values) { q.Del("response_type") },
+		"no code challenge":     func(q url.Values) { q.Del("code_challenge") },
+		"a short challenge":     func(q url.Values) { q.Set("code_challenge", "abc") },
+		"a long challenge":      func(q url.Values) { q.Set("code_challenge", challengeOf(verifier)+"A") },
+		"a challenge not coded": func(q url.Values) { q.Set("code_challenge", strings.Repeat("!", 43)) },
+		"another resource":      func(q url.Values) { q.Set("resource", "https://other.example/mcp") },
+	} {
+		resp, _ := w.get(t, w.authorizeURL(func(q url.Values) { change(q); q.Set("redirect_uri", away) }))
+		if resp.status != http.StatusBadRequest || resp.header.Get("Location") != "" {
+			t.Errorf("%s: status %d, Location %q, want the page", name, resp.status, resp.header.Get("Location"))
+		}
+		resp, _ = w.get(t, w.authorizeURL(change))
+		if resp.status != http.StatusFound || !strings.HasPrefix(resp.header.Get("Location"), redirectURI+"?") {
+			t.Errorf("%s, loopback: status %d, Location %q, want the client told", name, resp.status, resp.header.Get("Location"))
+		}
+	}
+	resp, _ := w.get(t, w.authorizeURL(func(q url.Values) { q.Set("state", long) }))
+	if resp.status != http.StatusBadRequest || resp.header.Get("Location") != "" {
+		t.Errorf("a state too long: status %d, want the page", resp.status)
+	}
+	if len(w.store.PendingRequests()) != 0 {
+		t.Fatal("a refused request was parked")
+	}
+	resp, _ = w.get(t, w.authorizeURL(func(q url.Values) { q.Set("state", long[1:]); q.Set("redirect_uri", away) }))
+	if resp.status != http.StatusSeeOther {
+		t.Fatalf("a request with the longest state: status %d", resp.status)
+	}
+	// Once the owner has decided, the client is told wherever it is.
+	pending := w.store.PendingRequests()[0]
+	if err := w.store.Decide(t.Context(), pending.UserCode, false, "", admin); err != nil {
+		t.Fatal(err)
+	}
+	resp, _ = w.get(t, resp.header.Get("Location"))
+	if !strings.HasPrefix(resp.header.Get("Location"), away+"?") {
+		t.Fatalf("after the denial: %d %q", resp.status, resp.header.Get("Location"))
+	}
+	for i := 0; ; i++ {
+		resp, _ = w.get(t, w.authorizeURL(func(q url.Values) { q.Set("redirect_uri", away) }))
+		if resp.status != http.StatusSeeOther {
+			break
+		}
+		if i > oauth.MaxPending {
+			t.Fatal("the waiting requests are not bounded")
+		}
+	}
+	if resp.status != http.StatusBadRequest || resp.header.Get("Location") != "" {
+		t.Fatalf("too many waiting: status %d, Location %q, want the page", resp.status, resp.header.Get("Location"))
+	}
+}
+
+func TestARedirectAddressOfAnyLengthIsNotKept(t *testing.T) {
+	t.Parallel()
+	w := newWeb(t)
+	// The port of a loopback address is the client's to choose.
+	resp, _ := w.get(t, w.authorizeURL(func(q url.Values) {
+		q.Set("redirect_uri", "http://127.0.0.1:"+strings.Repeat("0", 4096)+"1/callback")
+	}))
+	if resp.status != http.StatusBadRequest || len(w.store.PendingRequests()) != 0 {
+		t.Fatalf("status %d, %d parked", resp.status, len(w.store.PendingRequests()))
+	}
+}
+
+// A refresh names this server or nothing, and one that comes too often is
+// told to come back, not to sign in again.
+func TestRefreshAnswersAnotherResourceAndTooMany(t *testing.T) {
+	t.Parallel()
+	w := newWeb(t)
+	w.store.Serve(resource)
+	token := w.tokens(t, rules.ProfileLocal).RefreshToken
+	form := url.Values{"grant_type": {"refresh_token"}, "client_id": {clientID}, "refresh_token": {token}, "resource": {"https://other.example/mcp"}}
+	if resp, body := w.postToken(t, form); resp.status != http.StatusBadRequest || body["error"] != "invalid_target" {
+		t.Fatalf("another resource: %d %v", resp.status, body)
+	}
+	// What a client's URL type makes of the address is the same address.
+	form.Set("resource", strings.Replace(w.server.Resource(), "http://", "HTTP://", 1))
+	for range oauth.MaxRefreshes {
+		resp, body := w.postToken(t, form)
+		if resp.status != http.StatusOK {
+			t.Fatalf("refresh: %d %v", resp.status, body)
+		}
+		form.Set("refresh_token", body["refresh_token"].(string))
+	}
+	resp, body := w.postToken(t, form)
+	if resp.status != http.StatusTooManyRequests || body["error"] != "temporarily_unavailable" || resp.header.Get("Retry-After") == "" {
+		t.Fatalf("one refresh too many: %d %v, Retry-After %q", resp.status, body, resp.header.Get("Retry-After"))
+	}
+	w.clock.Advance(oauth.RefreshWindow)
+	if resp, body := w.postToken(t, form); resp.status != http.StatusOK {
+		t.Fatalf("the same token a minute later: %d %v", resp.status, body)
+	}
+}
+
 func TestTokenEndpointRefusesBadRequests(t *testing.T) {
 	t.Parallel()
 	w := newWeb(t)
@@ -366,5 +466,22 @@ func TestEveryPageSetsItsColoursForLightAndDark(t *testing.T) {
 		if strings.Contains(page[len(style):], "style=") {
 			t.Errorf("%s: an element sets its own style", name)
 		}
+	}
+}
+
+// The server takes grants for its own address only: one approved before the
+// public address changed is refused at the token endpoint.
+func TestAServerUnderAnotherAddressRefusesTheEarlierGrants(t *testing.T) {
+	t.Parallel()
+	w := newWeb(t)
+	w.store.Serve(resource)
+	form := url.Values{"grant_type": {"refresh_token"}, "client_id": {clientID}, "refresh_token": {w.tokens(t, rules.ProfileLocal).RefreshToken}}
+	oauth.NewServer(w.store, fakeFetcher{}, "https://moved.example", slog.New(slog.DiscardHandler))
+	if resp, body := w.postToken(t, form); resp.status != http.StatusBadRequest || body["error"] != "invalid_grant" {
+		t.Fatalf("under another address: %d %v, want invalid_grant", resp.status, body)
+	}
+	oauth.NewServer(w.store, fakeFetcher{}, strings.TrimSuffix(resource, oauth.PathMCP), slog.New(slog.DiscardHandler))
+	if resp, body := w.postToken(t, form); resp.status != http.StatusOK {
+		t.Fatalf("under its own address: %d %v", resp.status, body)
 	}
 }

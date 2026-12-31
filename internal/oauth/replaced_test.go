@@ -10,6 +10,7 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/oauth"
 )
@@ -123,6 +124,7 @@ func TestGrantsOfAnotherVersionAreRead(t *testing.T) {
 	}
 	before, last := size(), second
 	for range 20 {
+		f.clock.Advance(time.Minute)
 		last = f.refreshed(t, last)
 	}
 	if after := size(); after != before {

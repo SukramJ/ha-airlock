@@ -7,6 +7,7 @@ import (
 	"log/slog"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -103,6 +104,29 @@ func TestPublicLogCarriesNothingThePeerWrote(t *testing.T) {
 	}
 	if strings.Contains(strings.ToLower(log), "marker") {
 		t.Errorf("the log holds what the peer wrote:\n%s", log)
+	}
+}
+
+// A refused authorization request says why in ha-airlock's words and names
+// the client's host, cut short; nothing else of it is written, and the lines
+// are counted with the others.
+func TestRefusedAuthorizationRequestsAreLoggedBoundedAndByHostOnly(t *testing.T) {
+	t.Parallel()
+	r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+	host := strings.Repeat("a", 90) + ".example." + strings.Repeat("b", 5000)
+	for range 50 {
+		q := url.Values{"client_id": {"https://" + host + "/marker-path"}, "state": {"marker-state"}, "redirect_uri": {"https://marker.example/cb"}}
+		if got := r.publicRequest(t, http.MethodGet, oauth.PathAuthorize+"?"+q.Encode(), nil); got != http.StatusBadRequest {
+			t.Fatalf("status %d, want 400", got)
+		}
+	}
+	log := r.log.String()
+	line := `msg="public request" method=GET path=/oauth/authorize status=400 reason="the client could not be identified" client_host=` + host[:100] + "\n"
+	if got := strings.Count(log, line); got != publicLogLines {
+		t.Errorf("%d lines %q, want %d:\n%.3000s", got, line, publicLogLines, log)
+	}
+	if strings.Contains(log, "marker") || strings.Contains(log, "authorization request refused") {
+		t.Errorf("the log holds more of the request:\n%.3000s", log)
 	}
 }
 

@@ -29,6 +29,9 @@ const notNamed = "other"
 // The line names the method, the path and the status, the first two only from
 // closed sets: the peer is anyone, and nothing it wrote enters the log. No
 // peer address is named, because behind the owner's proxy it is the proxy's.
+// The one exception is a refused authorization request: its line says why, in
+// fixed words, and names the host of the client id, cut short, so that the
+// owner sees which application did not get in (oauth.Refusal).
 //
 // A request to the MCP endpoint or the waiting page that succeeds leaves no
 // line: a tool call is in the audit log, and the page asks again on its own.
@@ -37,7 +40,8 @@ func loggedPublic(next http.Handler, now func() time.Time, logger *slog.Logger) 
 	budget := &lineBudget{now: now, spent: map[answered]*lineWindow{}}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		rec := &statusRecorder{ResponseWriter: w, status: http.StatusOK}
-		next.ServeHTTP(rec, r)
+		ctx, refused := oauth.WithRefusal(r.Context())
+		next.ServeHTTP(rec, r.WithContext(ctx))
 
 		path, method := notNamed, notNamed
 		if slices.Contains(paths, r.URL.Path) {
@@ -64,8 +68,11 @@ func loggedPublic(next http.Handler, now func() time.Time, logger *slog.Logger) 
 		if !write {
 			return
 		}
-		logger.LogAttrs(r.Context(), level, "public request",
-			slog.String("method", method), slog.String("path", path), slog.Int("status", rec.status))
+		attrs := []slog.Attr{slog.String("method", method), slog.String("path", path), slog.Int("status", rec.status)}
+		if refused.Reason != "" {
+			attrs = append(attrs, slog.String("reason", refused.Reason), slog.String("client_host", refused.ClientHost))
+		}
+		logger.LogAttrs(r.Context(), level, "public request", attrs...)
 		if last {
 			logger.WarnContext(r.Context(), "further public requests answered like this are not logged for now",
 				slog.String("path", path), slog.Int("status", rec.status), slog.Duration("within", publicLogWindow))
