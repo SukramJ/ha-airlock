@@ -359,7 +359,7 @@ func (r *Registries) readGuardedDevices(ctx context.Context) error {
 // among them, each as it is resolved (guards), and not the others.
 func (r *Registries) readGuards(ctx context.Context) error {
 	if r.guardUnread != nil {
-		return nil
+		return nil //nolint:nilerr // guards returns it for the entity it concerns
 	}
 	err := r.readGuardedDevices(ctx)
 	var unplaced *Unplaced

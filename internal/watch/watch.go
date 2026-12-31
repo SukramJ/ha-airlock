@@ -684,8 +684,7 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 	next, nextNoted := maps.Clone(base), map[string]string{}
 	pending := map[string]string{}
 	var recorded []audit.Entry
-	ids = slices.Sorted(maps.Keys(present))
-	for _, id := range ids {
+	for _, id := range slices.Sorted(maps.Keys(present)) {
 		now := present[id]
 		if b, ok := base[id]; ok && b.hash(id) == now.hash(id) {
 			continue
@@ -725,16 +724,38 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 			recorded = append(recorded, openedEntry(id, was == nil, openings, rulesHash))
 		}
 	}
-	// An entity with a registry entry that is gone leaves the baseline:
-	// one that comes back under its registry id, as Core gives a deleted
-	// entry back to a creation under the same key
-	// (helpers/entity_registry.py:1689-1712 @cb180946f06), is then new,
-	// not the entity the baseline held. Absent is neither registered nor
-	// with a state; a pass that could not read has returned above. An
-	// entity with a state only stays: its state is missing for a while
-	// whenever Core starts, and Core gives back registry entries only. One
-	// that was skipped is there: it keeps its baseline, and what was
-	// recorded of it, until it can be placed.
+	settle(present, skipped, base, next, noted, nextNoted)
+	// Recorded first: a pass whose record failed advances nothing and
+	// records again.
+	for i := range recorded {
+		if _, err := w.cfg.Audit.Append(ctx, recorded[i]); err != nil {
+			return 0, fmt.Errorf("record an opened entity: %w", err)
+		}
+	}
+	if err := w.store(base, next, noted, nextNoted); err != nil {
+		return 0, err
+	}
+	w.mu.Lock()
+	w.base, w.noted, w.pending = next, nextNoted, pending
+	w.skipped, w.uncompared = len(skipped), len(callers) == 0
+	w.mu.Unlock()
+	return len(present), nil
+}
+
+// settle takes what is gone out of the next baseline and carries on what
+// was skipped.
+//
+// An entity with a registry entry that is gone leaves the baseline:
+// one that comes back under its registry id, as Core gives a deleted
+// entry back to a creation under the same key
+// (helpers/entity_registry.py:1689-1712 @cb180946f06), is then new,
+// not the entity the baseline held. Absent is neither registered nor
+// with a state; a pass that could not read has returned above. An
+// entity with a state only stays: its state is missing for a while
+// whenever Core starts, and Core gives back registry entries only. One
+// that was skipped is there: it keeps its baseline, and what was
+// recorded of it, until it can be placed.
+func settle(present map[string]record, skipped map[string]bool, base, next map[string]record, noted, nextNoted map[string]string) {
 	for id := range base {
 		if _, ok := present[id]; !ok && base[id].InRegistry && !skipped[id] {
 			delete(next, id)
@@ -745,26 +766,18 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 			nextNoted[id] = h
 		}
 	}
-	// Recorded first: a pass whose record failed advances nothing and
-	// records again.
-	for i := range recorded {
-		if _, err := w.cfg.Audit.Append(ctx, recorded[i]); err != nil {
-			return 0, fmt.Errorf("record an opened entity: %w", err)
-		}
-	}
-	if !maps.EqualFunc(next, base, func(a, b record) bool { return a.hash("") == b.hash("") }) || !maps.Equal(nextNoted, noted) {
-		w.mu.Lock()
-		since := w.since
-		w.mu.Unlock()
-		if err := save(w.cfg.Path, &file{Version: fileVersion, Since: since, Entities: next, Noted: nextNoted}); err != nil {
-			return 0, err
-		}
+}
+
+// store writes the baseline and what was recorded, where a pass changed
+// them.
+func (w *Watcher) store(base, next map[string]record, noted, nextNoted map[string]string) error {
+	if maps.EqualFunc(next, base, func(a, b record) bool { return a.hash("") == b.hash("") }) && maps.Equal(nextNoted, noted) {
+		return nil
 	}
 	w.mu.Lock()
-	w.base, w.noted, w.pending = next, nextNoted, pending
-	w.skipped, w.uncompared = len(skipped), len(callers) == 0
+	since := w.since
 	w.mu.Unlock()
-	return len(present), nil
+	return save(w.cfg.Path, &file{Version: fileVersion, Since: since, Entities: next, Noted: nextNoted})
 }
 
 func openedEntry(id string, isNew bool, openings []gate.Opening, rulesHash string) audit.Entry {
