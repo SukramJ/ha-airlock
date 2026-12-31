@@ -104,6 +104,28 @@ backup's; the page says so until you acknowledge it
 An App restored from a backup taken while it was stopped stays stopped
 until you start it.
 
+## Removing the App
+
+Uninstalling the App does not remove its Home Assistant user: the App is not
+told that it is uninstalled, and the user is an administrator. After
+uninstalling:
+
+1. In Home Assistant, open **Settings → People → Users** and delete the user
+   `ha-airlock`. This also ends the credential the App kept for it, which
+   is in every backup of the App. If you mean to restore such a backup
+   later, keep the user, or the restored App does not start.
+2. Take the port and the hostname out of your reverse proxy.
+3. Remove the connection in the applications you approved. Their access
+   ended with the App.
+
+What else stays: backups that hold the App's data, with its audit log; the
+App's own configuration folder, unless you had it deleted too; what
+was changed in Home Assistant through ha-airlock, such as helpers, scenes and
+dashboards; and the entries it left in Home Assistant's logbook.
+
+If you install the App again while the user still exists, it does not start
+and names the user to delete.
+
 ## Updating and going back
 
 An update keeps the data folder. Going back to an older release works as

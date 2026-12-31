@@ -54,6 +54,7 @@ func TestThePolicyAllowsOnlyTheOriginsOwnFiles(t *testing.T) {
 	want := map[string]string{
 		"default-src": "'none'", "script-src": "'self'", "style-src": "'self'",
 		"connect-src": "'self'", "img-src": "'self' data:", "base-uri": "'none'", "form-action": "'none'",
+		"frame-ancestors": "'self'",
 	}
 	directives := map[string]string{}
 	for _, d := range strings.Split(policy, ";") {

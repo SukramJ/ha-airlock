@@ -49,8 +49,18 @@ status of a request that reached port `8443`:
 - **`path=/mcp status=401`**: a request without a valid access token. The
   first request of a new client is answered like this; requests to
   `/.well-known/…` and `/oauth/authorize` should follow.
+- **`path=/oauth/authorize` with a `reason`**: a request for access that was
+  refused before you saw it. The line says why and names the host the
+  application identifies itself by, and nothing else of the request.
+- **`path=/oauth/token status=429`**: the application renews its access more
+  than five times a minute. It is asked to wait; its access stays.
 - **`path=other`**: a path ha-airlock does not serve. The log does not repeat
   what was asked for, and names no address and no host.
+
+A refused request for access is explained in the browser window, on
+ha-airlock's own page. Only an application on the same computer is told
+instead: before you have decided, ha-airlock sends nobody on to an address
+elsewhere.
 
 Requests to `/mcp` and to the waiting page that succeed leave no line; tool
 calls are in the [audit log](audit-log.md). Each path is limited to ten lines
@@ -79,7 +89,9 @@ Approve only a request you started yourself a moment ago. Someone else can
 start a request and try to get you to approve it; the code and the hosts
 shown are how you tell.
 
-A request waits ten minutes. Only a Home Assistant administrator can open
+A request waits ten minutes. At most ten requests of one application wait at a
+time, and fifty in all; a further one is refused until you deny one or one
+runs out. Only a Home Assistant administrator can open
 the page. The card reads the requests from `api/v1/clients/waiting` and
 sends the code, the decision and the profile to `api/v1/clients/decide`;
 a request that no longer waits (decided already, or expired) is answered
@@ -134,8 +146,17 @@ still hold it; only where neither could be written can a restart bring it
 back. The card reads the grants from `api/v1/clients`
 and revokes through `api/v1/clients/revoke`.
 
+The audit log records `grant_issued` when an approved application receives its
+access. Its `arguments` name the grant, as those of `grant_revoked` do.
+
+Access is given for one address. **After you change `public_url`, approve the
+applications again**: what was approved for the earlier address is refused.
+It stays listed until you revoke it or thirty days have passed, and works
+again if you change the address back.
+
 Access also ends by itself when an application has not used it for thirty
-days, and for every application when ha-airlock's data was restored from a
+days, which the audit log records as `grant_revoked` with "not used for 30
+days", and for every application when ha-airlock's data was restored from a
 backup (ADR 0051): one you revoked after the backup would otherwise be back
 with it. The page then says so, with the time, until an administrator
 presses **I have checked it**: approve the applications you still use, and
@@ -156,8 +177,8 @@ before 0.112.0, and when the audit log was moved aside or removed (ADR
 - Every call — allowed, refused or failed — is a record in the audit log
   (`docs/audit-log.md`), with the client, the tool, the redacted
   arguments, the decision and a hash of the result. A call that writes
-  is two: announced before it is made, then its outcome. Approvals, denials and
-  revocations are records too.
+  is two: announced before it is made, then its outcome. Approvals, denials,
+  the access issued and its end are records too.
 - Switching something needs more than access: see
   `docs/approving-actions.md`.
 - If a call cannot be recorded, its result is not returned.
@@ -167,7 +188,13 @@ before 0.112.0, and when the audit log was moved aside or removed (ADR
 An application identifies itself by an HTTPS address at which it publishes
 a small document about itself. ha-airlock fetches that document when the
 application asks for access. It fetches from public addresses only, over
-HTTPS, without following redirects.
+HTTPS on port 443, without following redirects, and keeps an accepted
+document for five minutes.
+
+The document is refused if you could misread what it shows: a host with
+letters outside ASCII (an international name must be given in its `xn--`
+form), a name of more than 100 characters, or one with characters that are
+not seen. Applications you approved before go on working.
 
 An application that can only register itself dynamically (OAuth Dynamic
 Client Registration) cannot connect.

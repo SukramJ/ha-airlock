@@ -25,6 +25,7 @@
 package provision
 
 import (
+	"cmp"
 	"context"
 	"crypto/rand"
 	"encoding/base64"
@@ -103,7 +104,21 @@ type Config struct {
 	// outcome after.
 	Audit  Appender
 	Logger *slog.Logger
+	// timeout replaces provisionTimeout in tests.
+	timeout time.Duration
 }
+
+const (
+	// provisionTimeout bounds the creation of the user: a Home Assistant
+	// that stops answering ends the start, and the Supervisor's log says
+	// why, rather than holding it without a page.
+	provisionTimeout = 2 * time.Minute
+	// removalTimeout bounds the removal of a user after a start that failed.
+	// It runs on after a stop, so it is shorter than the ten seconds the
+	// Supervisor gives an App to stop (ATTR_TIMEOUT,
+	// supervisor/apps/validate.py:575 @82c2aeb).
+	removalTimeout = 8 * time.Second
+)
 
 // Ensure returns the credential of ha-airlock's user, creating the user if
 // this is the first start. created reports whether it did.
@@ -130,7 +145,9 @@ func Ensure(ctx context.Context, cfg Config) (cred Credential, created bool, err
 		return Credential{}, false, err
 	}
 
-	cred, err = provisionUser(ctx, cfg, core)
+	within, cancel := context.WithTimeout(ctx, cmp.Or(cfg.timeout, provisionTimeout))
+	defer cancel()
+	cred, err = provisionUser(within, cfg, core)
 	if err != nil {
 		return Credential{}, false, err
 	}
@@ -144,9 +161,9 @@ func Ensure(ctx context.Context, cfg Config) (cred Credential, created bool, err
 // intent and its outcome; or, when the log refused the outcome, an intent
 // that the next start closes as unknown.
 func provisionUser(ctx context.Context, cfg Config, core *coreAuth) (Credential, error) {
-	proxy, err := hacore.DialVia(ctx, cfg.Supervisor.NetDial(), cfg.Supervisor.WebSocketURL("/core/websocket"), cfg.Supervisor.Token)
+	proxy, err := dialProxy(ctx, cfg)
 	if err != nil {
-		return Credential{}, refused(ctx, cfg.Audit, fmt.Errorf("provision: %w", err))
+		return Credential{}, refused(ctx, cfg.Audit, err)
 	}
 	defer func() { _ = proxy.Close() }()
 	leftover, err := findExistingUser(ctx, proxy)
@@ -201,9 +218,10 @@ func provisionUser(ctx context.Context, cfg Config, core *coreAuth) (Credential,
 
 // refused records a provisioning that stopped before anything was written
 // to Home Assistant, as one record without a phase, and returns its error.
+// It is recorded also when the start was stopped or ran out of time.
 func refused(ctx context.Context, log Appender, provisionErr error) error {
 	entry := audit.Entry{Event: eventProvisioning, Decision: decisionBootstrap, Result: resultOf(Credential{}, provisionErr)}
-	if _, err := log.Append(ctx, entry); err != nil {
+	if _, err := log.Append(context.WithoutCancel(ctx), entry); err != nil {
 		return errors.Join(provisionErr, fmt.Errorf("provision: record in the audit log: %w", err))
 	}
 	return provisionErr
@@ -245,7 +263,7 @@ func create(ctx context.Context, cfg Config, core *coreAuth, proxy *hacore.Conn,
 	}
 	cred, err := finish(ctx, cfg, core, proxy, userID)
 	if err != nil {
-		if delErr := deleteUser(ctx, proxy, userID); delErr != nil {
+		if delErr := removeUser(ctx, cfg, userID); delErr != nil {
 			return Credential{}, fmt.Errorf("%w; the user %s it created was NOT removed: %w", err, userID, delErr)
 		}
 		return Credential{}, fmt.Errorf("%w; the user %s it created was removed", err, userID)
@@ -345,7 +363,8 @@ func tellOwner(ctx context.Context, cfg Config, proxy *hacore.Conn, u existingUs
 	}
 }
 
-// noticeTimeout bounds the notification of a leftover user.
+// noticeTimeout bounds telling the owner: of a leftover user, or of the new
+// one.
 const noticeTimeout = 15 * time.Second
 
 // leftoverText is the notification's message. It is markdown in Home
@@ -426,6 +445,29 @@ func createUser(ctx context.Context, proxy *hacore.Conn, params userParams) (str
 	return result.User.ID, nil
 }
 
+// removeUser deletes the user a failed start created. What failed may have
+// been the start's context or its connection, so it uses neither: it has a
+// time of its own, also after a stop, and a new connection.
+func removeUser(ctx context.Context, cfg Config, userID string) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), removalTimeout)
+	defer cancel()
+	proxy, err := dialProxy(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = proxy.Close() }()
+	return deleteUser(ctx, proxy, userID)
+}
+
+// dialProxy connects to Core through the Supervisor's proxy.
+func dialProxy(ctx context.Context, cfg Config) (*hacore.Conn, error) {
+	proxy, err := hacore.DialVia(ctx, cfg.Supervisor.NetDial(), cfg.Supervisor.WebSocketURL("/core/websocket"), cfg.Supervisor.Token)
+	if err != nil {
+		return nil, fmt.Errorf("provision: %w", err)
+	}
+	return proxy, nil
+}
+
 func deleteUser(ctx context.Context, proxy *hacore.Conn, userID string) error {
 	params := struct {
 		UserID string `json:"user_id"`
@@ -443,6 +485,8 @@ func deleteUser(ctx context.Context, proxy *hacore.Conn, userID string) error {
 // It is not announced in the audit log: the user's creation is on record
 // before it, and the notification changes nothing that acts.
 func notify(ctx context.Context, cfg Config, core *coreAuth, cred Credential) {
+	ctx, cancel := context.WithTimeout(ctx, noticeTimeout)
+	defer cancel()
 	err := func() error {
 		token, err := core.accessToken(ctx, cred)
 		if err != nil {

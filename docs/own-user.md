@@ -36,9 +36,13 @@ creates that user itself.
 If a step after 3 fails, the App deletes the user it just created; the
 outcome's result is `failed: …` and ends with `the user <id> it created
 was removed`, or `was NOT removed: …` when Home Assistant refused the
-deletion. If the audit log does not take the outcome, the user and the
+deletion or could not be reached. The deletion uses a connection of its own
+and also runs when the App is stopped meanwhile; it has eight seconds. If the audit log does not take the outcome, the user and the
 credential stay and the App stops; its next start closes the
 announcement as `outcome_unknown` and uses the credential.
+
+All of this has two minutes. If Home Assistant does not answer in that time,
+the start ends as a failed one.
 
 ## What happens on every later start
 
@@ -70,6 +74,8 @@ App stops all the same.
   after creating the user and before giving it a login; the audit log
   then holds an announcement closed as `outcome_unknown`. Delete the user
   in Home Assistant, then start the App again.
+- **Home Assistant does not answer** while the user is created. The App stops
+  after two minutes; the log says so. Start it again.
 - **Core refuses the stored credential**, for example because the refresh
   token was revoked. Delete the user in Home Assistant and the file
   `core-credential.json`, then start the App again.
@@ -81,6 +87,9 @@ App stops all the same.
   Assistant's permissions.
 - The refresh token is in the App's data directory and therefore in
   backups of the App.
+- Removing the App does not remove the user. Delete it yourself, under
+  **Settings → People → Users**; with it the refresh token ends, in every
+  backup too.
 - You can revoke the token at any time in Home Assistant, in the user's
   profile; ha-airlock then stops as described above.
 - No MCP tool can create, change or delete a user or a token. Creating

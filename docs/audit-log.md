@@ -166,6 +166,10 @@ files beside it ([segments](#segments)).
   reason. A take-back whose intent cannot be appended sends nothing; the
   call's `result` then says `NOT taken back: the take-back could not be
   announced in the audit log`.
+- An entry with `event` `grant_issued` records that an approved
+  application received its access, and one with `grant_revoked` that the
+  access ended: revoked, ended by ha-airlock for the reason in `result`, or
+  not used for thirty days. The `arguments` of both name the `grant`.
 - An entry with `event` `rules` records a change to the owner's rules:
   `decision` is `created`, `applied`, `accepted` or `reset`, `approver`
   the administrator (empty for the set the first start creates), and

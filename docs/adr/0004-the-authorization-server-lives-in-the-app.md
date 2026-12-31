@@ -96,6 +96,63 @@ did. A file without the key is read, and the grant gets one with its next
 token; an earlier version ignores the field. Not known are tokens replaced
 before the grant had its key, except the last of them.
 
+*Amended 2026-12-31, the metadata document:*
+
+- An address with a zone is refused, and an IPv6 address outside
+  `2000::/3` or in a range that carries another address (6to4, Teredo); so
+  is every port but 443. The draft of Client ID Metadata Documents allows a
+  port in a client id; the server does not, so that nobody can make it knock
+  on other ports.
+- At most eight documents are fetched at once, and one that was accepted
+  stands for five minutes. The answer's headers are limited to 64 KiB.
+- The client id is written in ASCII, and so is the host of every redirect
+  URI (an international name in its `xn--` form); a name whose last part is a
+  number, which a browser reads as an IPv4 address, is refused. A
+  `client_name` with characters that are not seen, or longer than 100
+  characters, is refused rather than shown changed: the owner compares these.
+- This is looked at when a client asks for access. A grant that exists goes
+  on, whatever its client's document says.
+
+*Amended 2026-12-31, the authorization endpoint:*
+
+- **An error before the owner's decision is shown on ha-airlock's own page**,
+  unless the redirect URI leads to the browser's own computer (loopback).
+  RFC 6749, section 4.1.2.1, sends every error but a wrong client or redirect
+  URI to the client. This server departs from it on purpose: anyone can
+  publish a document, so a registered redirect URI is an address of the
+  sender's choice, and the owner's host name would forward to it before
+  anybody approved anything. RFC 9700, section 4.11.2, leaves the server to
+  judge whether a redirect URI is to be trusted. After the decision, a denial
+  included, the client is told at its redirect URI as before.
+- One client has at most ten requests waiting, of fifty in all; a denied one
+  no longer counts. `state` may have 4096 bytes, `code_challenge` is what
+  S256 gives, 43 characters.
+
+*Amended 2026-12-31, the grant:*
+
+- **What is on record.** "Every issue, refusal and revocation" holds for
+  grants and for the owner's decisions: `grant_issued` names the grant and
+  who approved it, `grant_revoked` names it when it ends, also when it ends
+  because nobody used it for thirty days. A grant whose issue cannot be
+  recorded is not issued. A request refused before the owner saw it is not in
+  the audit log: anyone can send one, and the log is never shortened
+  unasked. It is a line in the App's log, bounded in number, with a fixed
+  reason and the host of the client id.
+- **A grant is for one resource, always.** Refresh and every use of a token
+  compare the grant's resource with the server's, letter case of the host and
+  a written-out port 443 aside. After `public_url` changed, the applications
+  are approved again. A grant for the earlier address is refused, not ended:
+  it works again when the address comes back. A `resource` in a refresh that
+  is not this server's is answered `invalid_target`. Every version stored the
+  resource with the grant.
+- **A refresh ends the access tokens before it**, after one minute. A client
+  sends requests side by side, and one may be under way with the earlier
+  token; its body has thirty seconds to arrive, and the token is looked at
+  again after it.
+- **A grant is refreshed at most five times a minute.** Beyond that the answer
+  is 429 with `Retry-After` and `temporarily_unavailable`, and the refresh
+  token stays valid; `invalid_grant` would send the client to sign in again.
+
 **The profile belongs to the grant, not to the network.** Behind a proxy
 every client arrives from the same address, so "local" and "remote" stop
 being properties the server can observe. They become two named profiles
