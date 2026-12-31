@@ -6,6 +6,7 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -18,7 +19,7 @@ import (
 // control is the same call with an ordinary text.
 func TestNoWriteTakesTheMarkOfARemovedValueForAValue(t *testing.T) {
 	t.Parallel()
-	cases := append(textCases[:len(textCases):len(textCases)], struct {
+	cases := append(slices.Clone(textCases), struct {
 		tool, args string
 		home       func() catalog.Core
 	}{"scene_create", `{"name":"x","entities":{"input_text.a":{"state":"TEXT"}}}`, func() catalog.Core { return newSceneHome() }})

@@ -8,6 +8,9 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-31 | approvals | A scene's approval shows the state it sets on a lock, a cover or an alarm panel, and is bound to it | owner chose | ADR 0026, decision 5 |
+| 2026-12-31 | redaction | Coordinates are removed for every profile, the local one too | owner chose | ADR 0023 |
+| 2026-12-31 | repository | `main` takes no force push; `image` and `addon` are required checks; CodeQL reads the page and the workflows too | owner chose | `.github/workflows/codeql.yml` |
 | 2026-12-31 | groups | A member no rule is about goes with the group a rule allows; a denial, or an exception of the rule that lets the group in, refuses the group; replaces the stricter form of 0.118.0 | owner chose | ADR 0058, decision 1 |
 | 2026-12-31 | tokens | Every refresh token a grant replaced ends it, known by a tag instead of a list; tokens replaced before the update, except the last, are not known | by default (recommendation) | ADR 0004 |
 | 2026-12-31 | listeners | A request has 30 s to arrive; no limit on writing an answer, because it would count the hold; the sidebar's listener closes a foreign peer's connection without a 403 | by default (recommendation) | ADR 0015 |

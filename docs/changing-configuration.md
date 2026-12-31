@@ -198,6 +198,11 @@ never approve what the page hides. On the page, in an approval, the list of
 changes and the written view, a code in a script or an automation shows
 as `[redacted]`.
 
+The mark `[redacted]` is no value. An application that reads an object with
+a removed value and writes it back would put the mark in the value's place,
+so a change that brings the mark in is refused. A text that holds it in Home
+Assistant already may stay.
+
 `script_get` shows the sequence only where the check reads it and every
 entity it names is one your rules let the application read and none is
 under the lock minimum (a lock, an alarm panel, a garage, door or gate
