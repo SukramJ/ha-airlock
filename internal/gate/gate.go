@@ -384,6 +384,7 @@ func (g *Gate) CountList(ctx context.Context, principal *Principal) error {
 		return nil
 	case spent:
 		return errListLimit
+	case overrun:
 	}
 	if g.end == nil {
 		return errListLimit
@@ -507,16 +508,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 			return Outcome{Message: "the call could not be recorded before it ran, so it did not run"}
 		}
 	}
-	// A tool of R0 is not announced, so it gets a connection that only
-	// reads (and sends Core's check of the configuration, restReadsOnly):
-	// a write it declared would otherwise reach Home Assistant without an
-	// intent on record.
-	stage := writes
-	if tool.Tier == catalog.R0 {
-		stage = reads
-	}
-	conn := confine(g.core, tool, forward, stage, g.app, c.verdict.named...)
-	conn.cuts = c.verdict.cuts
+	conn := g.connection(tool, &c.verdict)
 	conn.holds = func() bool { return still.holds(runCtx) }
 	result, err := tool.Handler(runCtx, conn, args)
 	conn.end()
@@ -545,6 +537,20 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 		entry.Result += "; " + note
 	}
 	return outcome
+}
+
+// connection is what a tool that is no change reaches Home Assistant
+// through. A tool of R0 is not announced, so it gets one that only reads
+// (and sends Core's check of the configuration, restReadsOnly): a write it
+// declared would otherwise reach Home Assistant without an intent on record.
+func (g *Gate) connection(tool *catalog.Tool, verdict *Verdict) *confined {
+	stage := writes
+	if tool.Tier == catalog.R0 {
+		stage = reads
+	}
+	conn := confine(g.core, tool, forward, stage, g.app, verdict.named...)
+	conn.cuts = verdict.cuts
+	return conn
 }
 
 // handlerError records the error a tool's handler returned. Sent and not
@@ -582,6 +588,22 @@ type cleared struct {
 	asked, messages bool
 }
 
+// called is the tool a call names, once its arguments are known to have one
+// reading. That is asked before anything reads them: what the key of an
+// approval binds, the owner is shown, the rules judge and the tool runs is
+// then the same for every reader.
+func (g *Gate) called(toolName string, args json.RawMessage, entry *audit.Entry) (catalog.Tool, *Outcome) {
+	tool, ok := g.tools[toolName]
+	if !ok {
+		entry.Decision, entry.Result = "unknown_tool", "refused"
+		return catalog.Tool{}, &Outcome{Message: "there is no such tool"}
+	}
+	if err := tool.CheckArguments(args); err != nil {
+		return tool, invalidArguments(err, entry)
+	}
+	return tool, nil
+}
+
 // preflight is everything the gate checks of a call before the approval,
 // in this order: the tool, the form of its arguments, a change's declaration, the rules over the
 // subjects as Home Assistant's registries place them now, then the action
@@ -594,16 +616,9 @@ type cleared struct {
 func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, toolName string, args json.RawMessage,
 	entry *audit.Entry,
 ) (cleared, *Outcome) {
-	tool, ok := g.tools[toolName]
-	if !ok {
-		entry.Decision, entry.Result = "unknown_tool", "refused"
-		return cleared{}, &Outcome{Message: "there is no such tool"}
-	}
-	// Before anything reads the arguments: what the key of an approval binds,
-	// the owner is shown, the rules judge and the tool runs is then the same
-	// for every reader.
-	if err := tool.CheckArguments(args); err != nil {
-		return cleared{tool: tool}, invalidArguments(err, entry)
+	tool, stopped := g.called(toolName, args, entry)
+	if stopped != nil {
+		return cleared{tool: tool}, stopped
 	}
 	if tool.Tier == catalog.R2 && !changeDeclared(&tool) {
 		entry.Decision, entry.Result = "undeclared_change", "refused"

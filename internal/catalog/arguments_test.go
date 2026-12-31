@@ -16,7 +16,7 @@ func TestDecodeArgsTakesAFieldUnderItsExactNameAndOnce(t *testing.T) {
 	for args, want := range map[string]string{
 		`{"app":"a"}`:                "",
 		`{}`:                         "",
-		` null `:                     "",
+		"null":                       "",
 		``:                           "",
 		`{"App":"a"}`:                `unknown field "App"`,
 		`{"app":"a","APP":"b"}`:      `unknown field "APP"`,

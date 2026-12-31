@@ -63,8 +63,8 @@ box per call, oldest first:
 - the application that asks, the tool and the arguments it sent, and
   how long the call has waited.
 
-A call whose arguments give a name twice, or a name the tool does not declare
-exactly as it is written, never waits: it is refused, because the card could
+A call whose arguments give a name twice, or spell a name otherwise than the
+tool declares it, upper and lower case included, never waits: it is refused, because the card could
 show one thing and the call do another.
 
 The card reads the list from `api/v1/approvals`; **Approve** and **Deny**

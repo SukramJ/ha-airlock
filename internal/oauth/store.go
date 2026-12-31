@@ -684,7 +684,7 @@ func (s *Store) saveLocked() error {
 		grants = append(grants, g)
 	}
 	sort.Slice(grants, func(i, j int) bool { return grants[i].ID < grants[j].ID })
-	data, err := json.Marshal(grants)
+	data, err := json.Marshal(grants) //nolint:gosec // the key is stored on purpose: it recognises a replaced token and lets nobody in
 	if err != nil {
 		return fmt.Errorf("oauth: store grants: %w", err)
 	}

@@ -631,21 +631,28 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	if err != nil {
 		return nil, err
 	}
-	peers, err := env.supervisorPeers(ctx)
-	if err != nil {
-		return nil, fmt.Errorf("learn the Supervisor's address: %w", err)
+	if err := a.serveSidebar(ctx, env, sidebar); err != nil {
+		return nil, err
 	}
-	// The sidebar page and its API believe the user headers; only the
-	// Supervisor may reach them. serve refuses every other peer as it
-	// connects; the handler looks again.
-	a.peers = peers
-	a.ingress = onlyFrom(peers, logged(sidebar, logger), logger)
 
 	if a.public, err = a.publicHandler(ctx, env, store, g, env.tools, mcpserver.Holding{For: env.holdFor, Until: a.serving, Await: approvals.Await}); err != nil {
 		return nil, err
 	}
 	a.started = true
 	return a, nil
+}
+
+// serveSidebar gives the sidebar page and its API to the Supervisor alone:
+// they believe the user headers. serve refuses every other peer as it
+// connects; the handler looks again.
+func (a *app) serveSidebar(ctx context.Context, env environment, sidebar http.Handler) error {
+	peers, err := env.supervisorPeers(ctx)
+	if err != nil {
+		return fmt.Errorf("learn the Supervisor's address: %w", err)
+	}
+	a.peers = peers
+	a.ingress = onlyFrom(peers, logged(sidebar, a.logger), a.logger)
+	return nil
 }
 
 // publicHandler builds what the public listener serves: the authorization

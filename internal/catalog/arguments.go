@@ -11,16 +11,19 @@ import (
 	"io"
 	"reflect"
 	"strings"
+	"unicode"
 	"unicode/utf8"
 )
 
 // CheckArguments says why a call's arguments could be read in more than one
-// way: a name given twice, at any depth, or a name the tool's schema does
-// not declare exactly as it is written. A decoder takes the last of two
-// equal names and matches a field in another case, while the key of an
-// approval sorts the names and the page shows them all, so such arguments
-// could be approved as one thing and run as another. The gate asks it for
-// every call, before anything reads the arguments.
+// way: a name given twice, at any depth, or a name the tool's schema
+// declares in another spelling, upper and lower case included. A decoder
+// takes the last of two equal names and matches a field in another case,
+// while the key of an approval sorts the names and the page shows them all,
+// so such arguments could be approved as one thing and run as another. The
+// gate asks it for every call, before anything reads the arguments. A name
+// the tool does not know in any spelling reaches no field; the tool's own
+// decoder refuses it.
 func (t *Tool) CheckArguments(args json.RawMessage) error {
 	if absent(args) {
 		return nil
@@ -31,22 +34,39 @@ func (t *Tool) CheckArguments(args json.RawMessage) error {
 	}
 	var schema struct {
 		Properties map[string]json.RawMessage `json:"properties"`
-		Additional json.RawMessage            `json:"additionalProperties"`
 	}
 	if len(t.InputSchema) != 0 {
 		if err := json.Unmarshal(t.InputSchema, &schema); err != nil {
 			return fmt.Errorf("the tool's schema cannot be read: %w", err)
 		}
 	}
-	if string(schema.Additional) != "false" {
-		return nil
+	spelled := map[string]bool{}
+	for name := range schema.Properties {
+		spelled[folded(name)] = true
 	}
 	for _, name := range names {
-		if _, declared := schema.Properties[name]; !declared {
+		if _, declared := schema.Properties[name]; !declared && spelled[folded(name)] {
 			return unknownField(name)
 		}
 	}
 	return nil
+}
+
+// folded is a name without what a lenient decoder overlooks in one: its case
+// and the characters between its words. The case goes the way of
+// strings.EqualFold, so that a letter outside ASCII that folds to one inside
+// is found too.
+func folded(name string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '_' || r == '-' {
+			return -1
+		}
+		least := r
+		for next := unicode.SimpleFold(r); next != r; next = unicode.SimpleFold(next) {
+			least = min(least, next)
+		}
+		return least
+	}, name)
 }
 
 // decodeArgs decodes a tool's arguments strictly: a field that is unknown,

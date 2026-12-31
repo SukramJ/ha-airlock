@@ -55,9 +55,8 @@ func TestAnAppActionNamesOneAppInOneWay(t *testing.T) {
 }
 
 // Every tool of the catalogue is held to it, whatever reads its arguments:
-// a name given twice, at any depth, or one the tool does not declare as it
-// is written stops the call before the rules and before Home Assistant is
-// read. A tool whose schema leaves other names open fails here.
+// a name given twice, at any depth, or one the tool declares in another
+// spelling stops the call before the rules and before Home Assistant is read.
 func TestEveryToolRefusesArgumentsThatCanBeReadInTwoWays(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t, with(nil, rules.Allow, rules.Read, rules.Diagnose, rules.Control))
@@ -72,21 +71,25 @@ func TestEveryToolRefusesArgumentsThatCanBeReadInTwoWays(t *testing.T) {
 			t.Fatalf("%s: %v", tool.Name, err)
 		}
 		names := slices.Sorted(maps.Keys(schema.Properties))
-		if len(names) == 0 {
-			names = []string{"none"}
-		}
+		calls := []string{`{"none":"a","none":"b"}`, `{"none":[{"deep":{"a":1,"a":2}}]}`}
 		for _, name := range names {
-			other := strings.ToUpper(name[:1]) + name[1:]
-			for _, args := range []string{
-				`{"` + other + `":"a"}`,
-				`{"` + name + `":"a","` + other + `":"b"}`,
-				`{"` + name + `":"a","` + name + `":"b"}`,
-				`{"` + name + `":[{"deep":{"a":1,"a":2}}]}`,
-			} {
-				out := f.call(t, localClient, tool.Name, args)
-				if out.Allowed || out.Waiting || !strings.Contains(out.Message, "invalid arguments: ") {
-					t.Errorf("%s %s: %+v", tool.Name, args, out)
+			if err := tool.CheckArguments(json.RawMessage(`{"` + name + `":"a"}`)); err != nil {
+				t.Errorf("control: %s takes no %s: %v", tool.Name, name, err)
+			}
+			for _, other := range []string{strings.ToUpper(name[:1]) + name[1:], strings.ToUpper(name), "_" + name} {
+				both := `{"` + name + `":"a","` + other + `":"b"}`
+				for _, args := range []string{both, `{"` + other + `":"a"}`} {
+					if tool.CheckArguments(json.RawMessage(args)) == nil {
+						t.Errorf("%s takes %s", tool.Name, args)
+					}
 				}
+				calls = append(calls[:2], both)
+			}
+		}
+		for _, args := range calls {
+			out := f.call(t, localClient, tool.Name, args)
+			if out.Allowed || out.Waiting || !strings.Contains(out.Message, "invalid arguments: ") {
+				t.Errorf("%s %s: %+v", tool.Name, args, out)
 			}
 		}
 	}

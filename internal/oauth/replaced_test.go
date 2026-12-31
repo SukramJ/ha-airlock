@@ -32,9 +32,10 @@ func TestAnyReplacedRefreshTokenPresentedAgainEndsTheGrant(t *testing.T) {
 	for _, reopened := range []bool{false, true} {
 		for back := 1; back <= 5; back++ {
 			f := newFixture(t)
-			given := []string{f.tokens(t, "local").RefreshToken}
-			for range 5 {
-				given = append(given, f.refreshed(t, given[len(given)-1]))
+			var given [6]string
+			given[0] = f.tokens(t, "local").RefreshToken
+			for i := range 5 {
+				given[i+1] = f.refreshed(t, given[i])
 			}
 			if reopened {
 				f.open(t)
