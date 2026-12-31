@@ -304,7 +304,9 @@ var ze=globalThis,Pe=ze.ShadowRoot&&(ze.ShadyCSS===void 0||ze.ShadyCSS.nativeSha
       ${n.busy===n.id?r("changes.button.undoing"):r("changes.button.undo")}
     </button>`;let e=n.creation?r("changes.undo.deletes",{what:n.what}):n.empties?r("changes.undo.empties",{what:n.what}):r("changes.undo.restores",{what:n.what});return a`<p class="confirm" role="alert">${e}</p>
     <button class="danger" ?disabled=${n.busy!==""||n.held} @click=${n.press}>${r("changes.button.undo_confirm")}</button>
-    <button class="plain" @click=${n.cancel}>${r("common.cancel")}</button>`}function et(n,e,t){return t?`${z(n)} ${pr(t)}${e?` (${y(e)})`:""}`:e?`${z(n)} ${y(e)}`:z(n)}function mr(n){let e=y(n.object??""),t=y(n.name_before??""),s=y(n.name_after??""),i=z(n.kind),l=`${i}${e?` ${e}`:""}`;if(n.creation)return e&&s?r("changes.title.created_named",{kind:i,name:s,object:e}):r("changes.title.created",{what:l});if(n.deletion)return e&&t?r("changes.title.deleted_named",{kind:i,name:t,object:e}):r("changes.title.deleted",{what:l});if(e&&t&&s&&t!==s)return r("changes.title.renamed",{kind:i,before:t,after:s,object:e});let d=s||t;return e&&d?r("changes.title.changed_named",{kind:i,name:d,object:e}):r("changes.title.changed",{what:l})}function tt(n){return n.differs?.length?r("changes.done_differs",{fields:n.differs.map(y).join(", ")}):r("changes.done")}function nt(n){if(!n.deletion)return o;let e=n.attached??[],t=n.referrers??[];return a`${e.length?a`<p class="note">${r("changes.kept.title")}</p>
+    <button class="plain" @click=${n.cancel}>${r("common.cancel")}</button>`}function et(n,e,t){return t?`${z(n)} ${pr(t)}${e?` (${y(e)})`:""}`:e?`${z(n)} ${y(e)}`:z(n)}function mr(n){let e=y(n.object??""),t=y(n.name_before??""),s=y(n.name_after??""),i=z(n.kind),l=`${i}${e?` ${e}`:""}`;if(n.creation)return e&&s?r("changes.title.created_named",{kind:i,name:s,object:e}):r("changes.title.created",{what:l});if(n.deletion)return e&&t?r("changes.title.deleted_named",{kind:i,name:t,object:e}):r("changes.title.deleted",{what:l});if(e&&t&&s&&t!==s)return r("changes.title.renamed",{kind:i,before:t,after:s,object:e});let d=s||t;return e&&d?r("changes.title.changed_named",{kind:i,name:d,object:e}):r("changes.title.changed",{what:l})}function tt(n){return n.differs?.length?r("changes.done_differs",{fields:n.differs.map(y).join(", ")}):r("changes.done")}function nt(n){let e=n.attached??[],t=n.referrers??[],s=a`<ul class="note">
+    ${t.map(i=>a`<li><code>${i}</code></li>`)}
+  </ul>`;return n.deletion?a`${e.length?a`<p class="note">${r("changes.kept.title")}</p>
           <div class="scroll">
             <table>
               <thead>
@@ -314,14 +316,12 @@ var ze=globalThis,Pe=ze.ShadowRoot&&(ze.ShadyCSS===void 0||ze.ShadyCSS.nativeSha
                 </tr>
               </thead>
               <tbody>
-                ${e.map(s=>a`<tr><td><bdi>${s.field}</bdi></td><td><code>${P(s.value)}</code></td></tr>`)}
+                ${e.map(i=>a`<tr><td><bdi>${i.field}</bdi></td><td><code>${P(i.value)}</code></td></tr>`)}
               </tbody>
             </table>
           </div>`:a`<p class="note">${r("changes.kept.unrecorded")}</p>`}
     <p class="note">${r("changes.referrers.title")}</p>
-    ${t.length?a`<ul class="note">
-          ${t.map(s=>a`<li><code>${s}</code></li>`)}
-        </ul>`:a`<p class="note">${r("changes.referrers.none")}</p>`}`}var ds=1e4;function cs(n){return n<60?r("common.age.seconds",{s:n}):r("common.age.minutes",{m:Math.floor(n/60),s:n%60})}function us(n){return n.change?n.change.creation?r("approvals.verb.creates"):r(n.change.deletion?"approvals.verb.deletes":"approvals.verb.changes"):""}var Lt=class extends b{static properties={waiting:{state:!0},error:{state:!0},failure:{state:!0},message:{state:!0},busy:{state:!0}};request=0;timer;hold=new A(this);constructor(){super(),this.waiting=void 0,this.error="",this.failure="",this.message="",this.busy=""}static styles=[$,f`
+    ${t.length?s:a`<p class="note">${r("changes.referrers.none")}</p>`}`:t.length?a`<p class="note">${r("changes.referrers.title")}</p>${s}`:o}var ds=1e4;function cs(n){return n<60?r("common.age.seconds",{s:n}):r("common.age.minutes",{m:Math.floor(n/60),s:n%60})}function us(n){return n.change?n.change.creation?r("approvals.verb.creates"):r(n.change.deletion?"approvals.verb.deletes":"approvals.verb.changes"):""}var Lt=class extends b{static properties={waiting:{state:!0},error:{state:!0},failure:{state:!0},message:{state:!0},busy:{state:!0}};request=0;timer;hold=new A(this);constructor(){super(),this.waiting=void 0,this.error="",this.failure="",this.message="",this.busy=""}static styles=[$,f`
     :host {
       display: block;
     }

@@ -9,7 +9,9 @@ import { draw } from "./drawn.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { changeTitle, jsonText, undoObject } from "../src/components/cell.ts";
+import { html } from "lit";
+
+import { changeTitle, jsonText, renderKept, undoObject } from "../src/components/cell.ts";
 import { AirlockClients } from "../src/components/airlock-clients.ts";
 import { AirlockInForce } from "../src/components/airlock-in-force.ts";
 import { AirlockRuleForm } from "../src/components/airlock-rule-form.ts";
@@ -29,6 +31,13 @@ test("a name inside a sentence keeps its direction to itself", () => {
 
 test("an undo names the object's identifier beside its name", () => {
   assert.match(undoObject("script", "script.x", "Lights"), /Lights.*script\.x/);
+});
+
+test("what refers to an object is listed for its creation and its change too", () => {
+  const view = { kind: "helper", object: "input_boolean.x", creation: true, deletion: false, rows: [], referrers: ["automation.night"] };
+  assert.ok(draw(renderKept(view)).html.includes("automation.night"));
+  assert.ok(draw(renderKept({ ...view, creation: false })).html.includes("automation.night"));
+  assert.ok(!draw(html`${renderKept({ ...view, referrers: [] })}`).html.includes("<p"));
 });
 
 test("each text of a JSON value stands apart, so its order is the value's", () => {
