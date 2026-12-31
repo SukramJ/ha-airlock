@@ -291,7 +291,7 @@ func sceneFields(given map[string]json.RawMessage, skip string) (map[string]json
 				return nil, errors.New("entities must be an object that names at least one entity")
 			}
 		default:
-			return nil, fmt.Errorf("invalid arguments: unknown field %q", key)
+			return nil, unknownField(key)
 		}
 		fields[key] = value
 	}

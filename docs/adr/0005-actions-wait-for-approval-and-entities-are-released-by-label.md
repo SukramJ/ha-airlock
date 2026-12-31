@@ -43,6 +43,14 @@ approval must be used within two minutes; a denial is remembered for two
 minutes, so that repeating a denied call does not ask the owner again at
 once. One client can have five requests waiting.
 
+*Amended 2026-12-31:* key order does not matter only where every reader of
+the arguments sees the same ones. The gate therefore refuses, for every tool
+and before anything reads them, arguments in which a name occurs twice, at
+any depth, and a name the tool's schema does not declare exactly as it is
+written, another case included (`invalid_arguments`). What the key binds, the
+owner is shown, the rules judge and the tool runs is then one thing. A tool's
+own decoder holds the same rule once more.
+
 **The owner is shown what the server wrote.** The line that describes the
 action comes from the tool's declaration and from identifiers of a checked
 shape; the entity's name comes from Home Assistant's registry; the

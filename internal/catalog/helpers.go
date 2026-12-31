@@ -558,7 +558,7 @@ func (d helperDomain) state(given map[string]json.RawMessage, skip string) (map[
 			state[key] = value
 		}
 		if !known {
-			return nil, fmt.Errorf("invalid arguments: unknown field %q", key)
+			return nil, unknownField(key)
 		}
 	}
 	for _, f := range d.fields {

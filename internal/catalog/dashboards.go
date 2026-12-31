@@ -454,7 +454,7 @@ func dashboardPanelFields(given map[string]json.RawMessage, skip ...string) (map
 				return nil, err
 			}
 		default:
-			return nil, fmt.Errorf("invalid arguments: unknown field %q", key)
+			return nil, unknownField(key)
 		}
 		fields[key] = value
 	}
@@ -794,7 +794,7 @@ func dashboardSave() Tool {
 			}
 			for key := range given {
 				if key != "url_path" && key != "config" {
-					return Change{}, fmt.Errorf("invalid arguments: unknown field %q", key)
+					return Change{}, unknownField(key)
 				}
 			}
 			config, err := composeConfig(given["config"])

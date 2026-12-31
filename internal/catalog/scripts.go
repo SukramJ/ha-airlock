@@ -215,7 +215,7 @@ func scriptGiven(given map[string]json.RawMessage, skip string) (map[string]json
 		}
 		stored, ok := scriptFields[key]
 		if !ok {
-			return nil, fmt.Errorf("invalid arguments: unknown field %q", key)
+			return nil, unknownField(key)
 		}
 		switch key {
 		case "name":

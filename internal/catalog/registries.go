@@ -329,7 +329,7 @@ func (r registry) given(args map[string]json.RawMessage, creation bool) (map[str
 		}
 		i := slices.IndexFunc(r.fields, func(f registryField) bool { return f.name == key })
 		if i < 0 {
-			return nil, fmt.Errorf("invalid arguments: unknown field %q", key)
+			return nil, unknownField(key)
 		}
 		f := r.fields[i]
 		switch {
@@ -791,7 +791,7 @@ func entityUpdate() Tool {
 			for key, value := range given {
 				i := slices.IndexFunc(entityFields, func(f registryField) bool { return f.name == key })
 				if i < 0 {
-					return Change{}, fmt.Errorf("invalid arguments: unknown field %q", key)
+					return Change{}, unknownField(key)
 				}
 				// An empty name is a value of its own in Home Assistant
 				// (helpers/entity_registry.py:330-336); a client clears

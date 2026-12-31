@@ -6,6 +6,13 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+### Changed
+
+- **A call's arguments are read in one way only.** ha-airlock refuses a call
+  whose arguments give a name twice, at any depth, or a name the tool does not
+  declare exactly as it is written, upper and lower case included. This holds
+  for every tool, before the rules are asked and before a call waits for you.
+
 ## [0.117.0] - 2026-12-29
 
 ### Added

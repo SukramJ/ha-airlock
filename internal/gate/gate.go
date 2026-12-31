@@ -595,7 +595,7 @@ type cleared struct {
 }
 
 // preflight is everything the gate checks of a call before the approval,
-// in this order: the tool, a change's declaration, the rules over the
+// in this order: the tool, the form of its arguments, a change's declaration, the rules over the
 // subjects as Home Assistant's registries place them now, then the action
 // a tool declares, or a change's plan and its checks, and the key that
 // binds an approval. It notes in entry where the call stops and returns
@@ -610,6 +610,12 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 	if !ok {
 		entry.Decision, entry.Result = "unknown_tool", "refused"
 		return cleared{}, &Outcome{Message: "there is no such tool"}
+	}
+	// Before anything reads the arguments: what the key of an approval binds,
+	// the owner is shown, the rules judge and the tool runs is then the same
+	// for every reader.
+	if err := tool.CheckArguments(args); err != nil {
+		return cleared{tool: tool}, invalidArguments(err, entry)
 	}
 	if tool.Tier == catalog.R2 && !changeDeclared(&tool) {
 		entry.Decision, entry.Result = "undeclared_change", "refused"
@@ -1360,6 +1366,14 @@ func judged(d rules.Decision, named []string) Verdict {
 func refusedArguments(err error) Verdict {
 	message, _ := redact.String(err.Error())
 	return stop("invalid_arguments", message, message)
+}
+
+// invalidArguments is refusedArguments for a call stopped before its
+// verdict.
+func invalidArguments(err error, entry *audit.Entry) *Outcome {
+	v := refusedArguments(err)
+	v.refused(entry)
+	return &Outcome{Message: v.Message}
 }
 
 func unreadable(err error) Verdict {
