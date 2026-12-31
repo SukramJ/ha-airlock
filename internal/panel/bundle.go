@@ -33,11 +33,16 @@ const distDir = "dist"
 // files: scripts, styles and requests from the page's own origin only, no
 // inline script or style, no plugin, no base element, and no form sent
 // anywhere: the page's forms are read by its script, never submitted
-// (form-action has no fallback to default-src, so it is named). The
+// (form-action has no fallback to default-src, so it is named). Only a page
+// of the same origin may frame it: Home Assistant's frontend does, from the
+// relative Ingress address the Supervisor gives (supervisor/apps/app.py:897
+// @82c2aeb, frontend src/panels/app/ha-panel-app.ts:185 @3bbd1b2534). Core
+// says the same by X-Frame-Options, unless the owner turned that off
+// (homeassistant/components/http/headers.py:30-31 @cdb49efc161). The
 // origin is Home Assistant's, which also serves the frontend and every
 // other App's page (ADR 0007, the same-origin limit).
 const ContentSecurityPolicy = "default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; " +
-	"img-src 'self' data:; base-uri 'none'; form-action 'none'"
+	"img-src 'self' data:; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 
 // ShellPath is where the application's shell is served: the address
 // Ingress opens. The shell names its files and the API relative to it.
