@@ -207,7 +207,11 @@ under [What no rule opens](#what-no-rule-opens).
   automation, another scene, a group whose members cannot all be read or an entity
   without a registry entry) waits too, and the approval says so. A client of the remote
   profile is refused both. An approval holds while the scene sets the
-  same entities.
+  same entities. What the scene sets a lock, a cover or an alarm panel to
+  stands in the approval (*It sets lock.front to: unlocked*), and the
+  approval is for that state: after a change of the scene you are asked
+  again. Where that state cannot be read, a scene in an included YAML file
+  for one, the approval says that not everything could be read.
   A scene that sets an entity whose state or attributes Home Assistant
   may reproduce through a service no tool calls, or in a form no tool
   sends — a media player, a dropdown helper, a counter, an alarm panel,
@@ -215,7 +219,7 @@ under [What no rule opens](#what-no-rule-opens).
   the scene editor's configuration as well (ADR 0031, ADR 0032, ADR
   0033), as a write is checked; a scene of switches, lights, locks,
   covers, fans, humidifiers, selects, texts, timers, vacuums and
-  remotes alone is not: what Home Assistant reproduces of
+  remotes alone is not decided by it: what Home Assistant reproduces of
   them is a tool's call in any form it takes. A `source` the player's
   `source_list` holds runs by your rules; one it does not list waits
   for your approval, which marks the player and does not show the

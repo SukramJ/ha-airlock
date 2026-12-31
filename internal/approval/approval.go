@@ -93,6 +93,10 @@ type Entity struct {
 	// tool calls (ADR 0032); or the list could not be read. The value
 	// itself is not shown: it is text of the configuration.
 	Unlisted bool
+	// Sets are the states a scene sets on the entity, where it is a lock, a
+	// cover or an alarm panel: what the owner approves (ADR 0026, decision
+	// 5). More than one where scenes a run calls differ.
+	Sets []phrase.Target
 }
 
 // Difference is what a configuration change would replace, as the owner is
@@ -142,6 +146,18 @@ type Request struct {
 	CreatedAt time.Time
 	// Expires is when the request stops waiting.
 	Expires time.Time
+}
+
+// Summary states in the language what the call would do, with the states it
+// sets on its entities where they are part of what is approved.
+func (r *Request) Summary(l phrase.Language) string {
+	var sets []phrase.Set
+	for i := range r.Entities {
+		for _, to := range r.Entities[i].Sets {
+			sets = append(sets, phrase.Set{Object: r.Entities[i].ID, To: to})
+		}
+	}
+	return r.Sentence.In(l) + phrase.Sets(sets, l)
 }
 
 // Appender is the audit log as the store uses it.
@@ -376,7 +392,7 @@ func detached(req *Request) Request {
 	out.Arguments = bytes.Clone(req.Arguments)
 	out.Entities = append([]Entity(nil), req.Entities...)
 	for i := range out.Entities {
-		out.Entities[i].Rules = slices.Clone(out.Entities[i].Rules)
+		out.Entities[i].Rules, out.Entities[i].Sets = slices.Clone(out.Entities[i].Rules), slices.Clone(out.Entities[i].Sets)
 	}
 	if req.Change != nil {
 		change := *req.Change
@@ -425,7 +441,7 @@ func (s *Store) Decide(ctx context.Context, id string, approve bool, by string) 
 	}
 	entry := audit.Entry{
 		Event: "action_denied", Client: found.Client, Tool: found.Tool, Arguments: found.Arguments,
-		Decision: "denied", Approver: by, Result: found.Sentence.In(phrase.English),
+		Decision: "denied", Approver: by, Result: found.Summary(phrase.English),
 	}
 	if approve {
 		entry.Event, entry.Decision = "action_approved", "approved"

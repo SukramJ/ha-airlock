@@ -66,6 +66,15 @@ entities and states from its caller
    other states runs under the approval given; the owner approved the
    control of those entities. The window between the gate's read and
    Core's run stays: Core has no call that runs a scene by its content.
+   *Amended 2026-12-31 (owner's decision):* the state a scene sets on a
+   lock, a cover or an alarm panel is part of what is approved. The owner
+   is shown it in the approval's sentence, a cover's position and tilt
+   beside it, and the scene's entries are read from the editor's file and
+   bind the approval (ADR 0032, decisions 6 and 7): changed from locked to
+   unlocked, the scene waits again. The record of the decision states it
+   too. Valves and lawn mowers would be shown for the same reason, but
+   Core reproduces no state of theirs. Of every other entity the owner
+   approves the control, as before.
 6. **The tool** is `scene_turn_on`, R1, class `control` (plan D8),
    without `transition` and without `scene.apply` (plan D13): `apply`
    would control any entity without its tool's checks.

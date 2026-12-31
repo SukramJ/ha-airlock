@@ -204,6 +204,33 @@ func TestSceneOfSelectsReadsNoFile(t *testing.T) {
 	r.waitsUnread(t, local, remote, sceneTurnOn, evening, r.activations)
 }
 
+// A cover's state is for the owner to see: a scene that sets one, without a
+// file its state could be read from, runs where the rules allow it and,
+// where they ask, waits as not read whole, since the owner cannot be shown
+// what the cover is set to. The control: with the file it waits read whole
+// and the state is shown.
+func TestASceneThatAsksForACoverShowsItsState(t *testing.T) {
+	t.Parallel()
+	r, local, _ := startContentRunServer(t)
+	r.setRules(t, readEverything, rule("run", `{"profile":"local"}`, `{"all":true}`, "control", "ask"))
+	r.sceneEntries(t, map[string]any{"cover.plain": map[string]any{"state": "open", "current_position": 40}})
+	shown := func() string {
+		t.Helper()
+		if text, _ := r.callToolWith(t, local, sceneTurnOn, evening); !strings.HasPrefix(text, "NOT RUN YET") {
+			t.Fatalf("does not wait: %s", text)
+		}
+		waiting := r.approvals(t)
+		return waiting[len(waiting)-1].Summary
+	}
+	if got := shown(); !strings.HasSuffix(got, "listed below. It sets cover.plain to: open, position 40%") {
+		t.Errorf("control: the page shows %q", got)
+	}
+	r.dropSceneFile()
+	if got := shown(); !strings.Contains(got, "cannot read everything it does") {
+		t.Errorf("without the file the page shows %q", got)
+	}
+}
+
 // An approval of a scene whose entries were read is bound to all of them
 // (ADR 0032, T20), not only to those that made it wait: approved for other
 // options, it waits again, sending nothing, once a light's state in it

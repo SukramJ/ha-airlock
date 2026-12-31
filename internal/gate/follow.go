@@ -4,6 +4,7 @@
 package gate
 
 import (
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
@@ -45,6 +46,12 @@ type called struct {
 	// reached through, sorted (mergeAsked): answered by whoever decides
 	// the configuration, as its own are.
 	asked content.Named
+	// sets are the states the called scenes set on a lock, a cover or an
+	// alarm panel.
+	sets []catalog.SetState
+	// unshown is the first reason a called scene's states could not be
+	// read for the owner to be shown (catalog.ContentFact.Unshown).
+	unshown string
 	// never is the first service of the Never list a callee calls, unread
 	// the first reason a callee is not read whole, each with the callee;
 	// place is the configuration's own call the one that decides was
@@ -170,6 +177,10 @@ func (f *follower) visit(ctx context.Context, c content.Call, place string, path
 		}
 		f.out.asked.Options = append(f.out.asked.Options, one...)
 	}
+	f.out.sets = append(f.out.sets, fact.Sets...)
+	if fact.Unshown != "" && f.out.unshown == "" {
+		f.out.unshown = c.Entity + ": " + fact.Unshown
+	}
 	next := append(slices.Clone(path), c.Entity)
 	for _, call := range calls {
 		if err := f.visit(ctx, call, place, next, depth+1); err != nil {
@@ -218,6 +229,12 @@ func (c *called) merge(fact *catalog.ContentFact) {
 		fact.Reads = []string{}
 	}
 	fact.Called = c.facts
+	fact.Sets = append(fact.Sets, c.sets...)
+	slices.SortFunc(fact.Sets, func(a, b catalog.SetState) int {
+		return cmp.Or(strings.Compare(a.Entity, b.Entity), strings.Compare(a.To.State, b.To.State),
+			strings.Compare(a.To.Position, b.To.Position), strings.Compare(a.To.Tilt, b.To.Tilt))
+	})
+	fact.Sets, fact.Unshown = slices.Compact(fact.Sets), c.unshown
 	switch {
 	case c.never != "":
 		fact.Never = c.never

@@ -20,6 +20,7 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/content"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
+	"github.com/SukramJ/ha-airlock/internal/phrase"
 	"github.com/SukramJ/ha-airlock/internal/redact"
 	"github.com/SukramJ/ha-airlock/internal/resolve"
 	"github.com/SukramJ/ha-airlock/internal/rules"
@@ -113,11 +114,15 @@ func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.Cont
 	}
 	// Where every member reaches only the tools' services, whatever its
 	// entry holds (ADR 0032, T19), the file is asked for its names alone.
-	first := ""
+	first, unread := "", &fact.Unread
 	if i := slices.IndexFunc(fact.Members, content.SceneEntryDecides); i >= 0 {
 		first = fact.Members[i]
+	} else if i := slices.IndexFunc(fact.Members, content.SceneEntryShown); i >= 0 {
+		// The state it sets is for the owner to see, not for the rules: it
+		// is missed only where the owner is asked (runContent).
+		first, unread = fact.Members[i], &fact.Unshown
 	}
-	return fact, readSceneEntries(ctx, core, fact, entry.UniqueID, first)
+	return fact, readSceneEntries(ctx, core, fact, entry.UniqueID, first, unread)
 }
 
 // readSceneEntries reads what a scene sets on its members, for a scene
@@ -141,13 +146,15 @@ func readScene(ctx context.Context, core catalog.Core, id string) (*catalog.Cont
 // first is empty where no member's entry decides: then only the names of
 // the file are compared, and a scene the file does not hold is taken by
 // its state, since nothing else names its entities. A read that fails
-// otherwise refuses the run, as every other read of a decision does.
-func readSceneEntries(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, key, first string) error {
+// otherwise refuses the run, as every other read of a decision does. unread
+// is where it is noted why the entries could not be read; names that
+// differ are always the run's not being read whole.
+func readSceneEntries(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, key, first string, unread *string) error {
 	if key == "" && first == "" {
 		return nil
 	}
 	if key == "" {
-		fact.Unread = "the scene sets " + first + ", which its entry decides, and has no id under which its entries could be read"
+		*unread = "the scene sets " + first + ", which its entry decides, and has no id under which its entries could be read"
 		return nil
 	}
 	var stored json.RawMessage
@@ -157,7 +164,7 @@ func readSceneEntries(ctx context.Context, core catalog.Core, fact *catalog.Cont
 	case errors.As(err, &status) && status.Status == http.StatusNotFound && first == "":
 		return nil
 	case errors.As(err, &status) && status.Status == http.StatusNotFound:
-		fact.Unread = "the scene sets " + first + ", which its entry decides, and the scene editor holds no configuration of it to read the entries from"
+		*unread = "the scene sets " + first + ", which its entry decides, and the scene editor holds no configuration of it to read the entries from"
 		return nil
 	case err != nil:
 		return fmt.Errorf("read the scene's configuration: %w", err)
@@ -173,14 +180,14 @@ func readSceneEntries(ctx context.Context, core catalog.Core, fact *catalog.Cont
 		return err
 	}
 	fact.Hash = hash
-	if first == "" {
+	if !slices.Equal(sceneNames(stored), fact.Members) && (first == "" || unread == &fact.Unshown) {
 		fact.Unread = otherEntities
 		return nil
 	}
 	named, refusal := content.Scene(stored)
 	if refusal != nil {
 		message, _ := redact.String(refusal.Error())
-		fact.Unread = "the scene cannot be read whole: " + message
+		*unread = "the scene cannot be read whole: " + message
 		return nil
 	}
 	if !slices.Equal(named.Control, fact.Members) {
@@ -189,6 +196,9 @@ func readSceneEntries(ctx context.Context, core catalog.Core, fact *catalog.Cont
 	}
 	fact.Sources = unanswered(named.Sources)
 	fact.Entries = unansweredEntries(named)
+	for _, s := range named.States {
+		fact.Sets = append(fact.Sets, catalog.SetState{Entity: s.Entity, To: phrase.Target{State: s.State, Position: s.Position, Tilt: s.Tilt}})
+	}
 	return nil
 }
 
@@ -492,6 +502,13 @@ func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rul
 			}
 		}
 	}
+	for _, s := range fact.Sets {
+		for i := range members {
+			if members[i].ID == s.Entity && members[i].Use == string(rules.Control) {
+				members[i].Sets = append(members[i].Sets, s.To)
+			}
+		}
+	}
 	unlisted, refused := sourcesOfRun(ctx, core, caller, fact, clean, unread != "", members)
 	if refused != nil {
 		return nil, false, refused
@@ -647,6 +664,15 @@ func (g *Gate) runContent(ctx context.Context, core catalog.Core, set []rules.Ru
 		return nil, nil
 	}
 	members, ask, refused := g.decideRun(ctx, core, set, caller, facts.Content)
+	if fact := facts.Content; refused == nil && fact.Unread == "" && fact.Unshown != "" && (ask || verdict.Effect == rules.Ask) {
+		// The owner is asked and could not be shown what a lock or a cover
+		// is set to: the run is not read whole.
+		fact.Unread, ask = fact.Unshown, true
+		if caller.Profile != rules.ProfileLocal {
+			v := remoteUnread(fact.Unread)
+			refused = &v
+		}
+	}
 	if refused != nil {
 		// The refusal is the run's verdict: a forecast shows it, not the
 		// scene's own effect.

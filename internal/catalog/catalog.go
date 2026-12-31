@@ -838,6 +838,24 @@ type ContentFact struct {
 	// callees' included, each with the gate's answer from the helper's own
 	// options (ADR 0032, T13); empty where it sets none.
 	Entries []EntryAnswer
+	// Sets are the states a scene sets on a lock, a cover or an alarm
+	// panel, its callees' included, sorted by entity, for the owner to be
+	// shown. An approval is bound to them by the hash of the entries they
+	// stand in (ADR 0026, decision 5).
+	Sets []SetState
+	// Unshown is why the state a scene sets on a lock, a cover or an alarm
+	// panel could not be read where nothing else of the run asks for it:
+	// a run the rules allow runs, one that waits for the owner is then not
+	// read whole, since the owner could not be shown what they approve.
+	Unshown string
+}
+
+// SetState is the state a scene sets on an entity.
+type SetState struct {
+	// Entity is the lock, the cover or the alarm panel.
+	Entity string
+	// To is the state, and a cover's position and tilt.
+	To phrase.Target
 }
 
 // EntryAnswer is what a scene's entry sets that the helper's own options

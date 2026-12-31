@@ -64,7 +64,8 @@ func sceneTurnOn() Tool {
 		"do not allow refuses the call. Where the scene sets a lock, an alarm panel, a garage, door or gate cover, " +
 		"a gas valve, a setting or a button of a device that holds one, the switch one is made of or a text in password mode, or what it does cannot be read whole, the call waits for the owner's approval. Depending " +
 		"on the rules it waits for the approval in any case: it runs once the owner approves while the call is open; otherwise it returns without having run, and runs when it " +
-		"is repeated with the same arguments after the approval, while the scene sets the same entities. Where it " +
+		"is repeated with the same arguments after the approval, while the scene sets the same entities, " +
+		"and a lock, a cover or an alarm panel to the same state. Where it " +
 		"sets an entity whose state or attributes Home Assistant may reproduce through a service no control tool " +
 		"calls (a media player, a dropdown helper, a number, a counter, a date helper, a water heater, an alarm panel " +
 		"and others), what it sets is read from the scene editor's configuration: what reaches only the control " +
