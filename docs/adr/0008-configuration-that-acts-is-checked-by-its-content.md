@@ -169,6 +169,15 @@ same package when it flags what was written (*The page*).
   scene, in a trigger and in a condition. This is the same set as ADR
   0007's minimum (`guarded`, `internal/rules/rules.go:517-534`), and the same
   resolver supplies the device class.
+- **A bounded depth.** *Added 2026-12-31.* A configuration of any kind
+  nested deeper than 254 levels is refused before it is taken apart. It
+  is the deepest value Core gives out: its answers are encoded by orjson
+  (`helpers/json.py:65-66` @`54d338d0c8d`), which refuses a deeper one
+  (measured with 3.13.0, the version Core pins). A dashboard's
+  configuration is composed before its size is held against what the owner
+  can be shown (`approval.MaxDifferenceBytes`), so a client's is refused
+  over six times that, the most JSON's escapes can make of it. The search
+  for a service of the Never list has no bound of its own.
 - **The indirect domains.** An entity of `script`, `automation`, `scene`
   or `group` is refused as a target and as an entity of a scene. Which
   entities such a call reaches depends on configuration the check did

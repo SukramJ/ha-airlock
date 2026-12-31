@@ -123,6 +123,9 @@ func DashboardConfig(client json.RawMessage) (json.RawMessage, Named, *Refusal) 
 // refused. A configuration the owner edited in the frontend is refused as
 // soon as it holds anything else (ADR 0017, decision 6).
 func Dashboard(stored json.RawMessage) (Named, *Refusal) {
+	if r := tooDeep(stored); r != nil {
+		return Named{}, r
+	}
 	// The stored form is walked once as it is: a key given twice would be
 	// resolved silently by the decoding below, and Core might read the other.
 	if r := eachString("", stored, dashAt, refuseTemplate); r != nil {
@@ -169,6 +172,9 @@ type composer struct {
 }
 
 func composeDashboard(raw json.RawMessage) (map[string]any, Named, *Refusal) {
+	if r := tooDeep(raw); r != nil {
+		return nil, Named{}, r
+	}
 	if r := eachString("", raw, dashAt, refuseTemplate); r != nil {
 		return nil, Named{}, r
 	}

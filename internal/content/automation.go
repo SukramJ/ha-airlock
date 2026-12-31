@@ -82,6 +82,9 @@ func RunningAutomationCalling(config json.RawMessage) (Named, *Refusal) {
 }
 
 func automation(after json.RawMessage, m mode) (Named, *Refusal) {
+	if r := tooDeep(after); r != nil {
+		return Named{}, r
+	}
 	top, err := object(after)
 	if err != nil {
 		return Named{}, &Refusal{Reason: "the automation is not a JSON object"}

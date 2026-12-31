@@ -8,6 +8,15 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ### Changed
 
+- **A full disk no longer keeps the server from starting once space is free
+  again** (ADR 0046). A write to the audit log that fails can leave part of a
+  line; the running server now takes back exactly that part, which it had
+  confirmed to nobody, and refuses every call until a restart, as before. A
+  start still cuts nothing and refuses a log whose last line is incomplete.
+- **A configuration a client writes is refused where it is nested deeper than 254
+  levels**, which is as deep as Home Assistant itself can give one out, and a
+  dashboard's where it is larger than 384 KiB, six times what can be put before
+  you.
 - **`config_file_read` hides a value under a sensitive key in every YAML
   notation**: inside a flow collection such as `{token: {value: x}}`, in JSON's
   style, behind an anchor or a tag, in a list whose dash stands alone, under an
