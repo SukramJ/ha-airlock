@@ -110,7 +110,11 @@ repeated:
   `false`, as the tools send them. An attribute is checked whatever the state; a
   `null` is read as Home Assistant reads it. An entity of a domain whose
   integration ha-airlock has not read (a custom integration's) is
-  refused;
+  refused, and so is a state Home Assistant's code for the domain does
+  not name, such as a vacuum's `error`: ha-airlock cannot say what a
+  version that knows it would do. `unknown` and `unavailable` are kept.
+  A scene that holds such a state waits for you when it is run, where its
+  content is read;
 - a dropdown helper's `options` are accepted only where they equal the
   helper's own, in their order: Home Assistant would replace the
   helper's list with them.

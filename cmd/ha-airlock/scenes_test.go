@@ -228,15 +228,24 @@ func TestServedSceneWriteDecidesEveryEntityItNames(t *testing.T) {
 			holdsAllowed := `{"id":"s1","name":"Evening","entities":{"light.allowed":"on"}}`
 			r, accessToken := startSceneServer(t, map[string]string{"s1": holdsAllowed}, nil)
 			place := `entities["` + entity + `"]`
+			// A state Home Assistant names for the domain: any other is
+			// refused for itself.
+			state := "on"
+			switch entity {
+			case "lock.x":
+				state = "locked"
+			case "cover.garage":
+				state = "open"
+			}
 			for _, way := range []struct {
 				name, tool, stored string
 				args               map[string]any
 			}{
-				{"create", "scene_create", holdsAllowed, map[string]any{"name": "Night", "entities": map[string]any{entity: "on"}}},
+				{"create", "scene_create", holdsAllowed, map[string]any{"name": "Night", "entities": map[string]any{entity: state}}},
 				{"update naming it", "scene_update", holdsAllowed, map[string]any{
-					"entity_id": "scene.evening", "entities": map[string]any{entity: "on"},
+					"entity_id": "scene.evening", "entities": map[string]any{entity: state},
 				}},
-				{"update of the name", "scene_update", `{"id":"s1","name":"Evening","entities":{"` + entity + `":"on"}}`, map[string]any{
+				{"update of the name", "scene_update", `{"id":"s1","name":"Evening","entities":{"` + entity + `":"` + state + `"}}`, map[string]any{
 					"entity_id": "scene.evening", "name": "Late evening",
 				}},
 			} {

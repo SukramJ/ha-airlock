@@ -160,7 +160,9 @@ type reproduceDomain struct {
 	// states are the literal states that call a service, each with every
 	// service it may call: which of them Core calls depends on the
 	// entity's present state and features, which a write does not read.
-	// Another literal state calls nothing: Core logs it and returns.
+	// Core as read logs any other literal state and returns; it is refused
+	// here all the same, but for noValue, since another version of Core may
+	// know it.
 	states map[string][]string
 	// value is set where every state is passed as a value: Core's own
 	// parse of it (a float, a digit, a date) is not copied, so a state
@@ -444,7 +446,12 @@ func reproduceEntry(id, domain, place, statePlace, state string, attrs map[strin
 			" through an integration whose reproduction of a scene ha-airlock has not read"}
 	}
 	var out entryFacts
-	services := row.states[state]
+	services, listed := row.states[state]
+	if row.value == nil && !listed && !slices.Contains(noValue, state) {
+		// Core as it was read calls nothing for it. A version that knows the
+		// state may call what no tool calls.
+		return entryFacts{}, &Refusal{Place: statePlace, Reason: "ha-airlock does not know what Home Assistant does for this state of an entity of the domain " + domain}
+	}
 	if v := row.value; v != nil && !slices.Contains(v.unparsed, state) {
 		services = []string{v.service}
 		if r := v.check(state, statePlace); r != nil {

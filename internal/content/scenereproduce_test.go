@@ -73,14 +73,14 @@ func TestSceneRefusesWhatNoToolCalls(t *testing.T) {
 		{"alarm_control_panel.house", `"armed_away"`},
 		{"lock.front", `"locked"`},
 		{"media_player.tv", `{"state":"playing","volume_level":0.4}`},
-		{"timer.tea", `"foo"`},
-		{"switch.fan", `"foo"`},
+		{"timer.tea", `"unavailable"`},
+		{"switch.fan", `"unknown"`},
 		{"counter.cups", `"unknown"`},
 		{"number.level", `"unavailable"`},
 		{"counter.cups", `"7"`},
 		{"timer.tea", `"active"`},
 		{"timer.tea", `{"state":"active","duration":"0:05:00"}`},
-		{"timer.tea", `{"state":"foo","duration":"00:05:00"}`},
+		{"timer.tea", `{"state":"unavailable","duration":"00:05:00"}`},
 		{"input_text.note", `"hello"`},
 		{"text.note", `"hello"`},
 		{"input_datetime.wake", `"07:00:00"`},
@@ -133,11 +133,11 @@ func TestSceneNullAttributeIsReadAsCoreReadsIt(t *testing.T) {
 		{"climate.hall", `{"state":"heat","humidity":null}`, false},
 		{"cover.blind", `{"state":"open","current_position":null}`, false},
 		{"fan.ceiling", `{"state":"on","percentage":null,"preset_mode":null}`, false},
-		{"water_heater.tank", `{"state":"foo","temperature":null,"away_mode":null}`, false},
+		{"water_heater.tank", `{"state":"unknown","temperature":null,"away_mode":null}`, false},
 		{"fan.ceiling", `{"state":"on","direction":null}`, true},
 		{"fan.ceiling", `{"state":"on","oscillating":null}`, true},
 		{"humidifier.bedroom", `{"state":"on","mode":null}`, true},
-		{"timer.tea", `{"state":"foo","duration":null}`, true},
+		{"timer.tea", `{"state":"unknown","duration":null}`, true},
 	} {
 		_, refusal := sceneOf(c.id, c.entry)
 		if (refusal != nil) != c.refused {
@@ -214,5 +214,38 @@ func TestSceneEntryDecidesWhereTheRulesAloneCannot(t *testing.T) {
 		if content.SceneEntryDecides(d + ".x") {
 			t.Errorf("%s: read from the file", d)
 		}
+	}
+}
+
+// A state Core's reproduce of the domain did not name when the table was
+// read is refused at its place: another version of Home Assistant may call a
+// service for it that no tool calls. The two states of an entity that has
+// none are not: Home Assistant writes them itself, and calls nothing for
+// them. An attribute the table does not name stays accepted, as the scene
+// editor captures every attribute of an entity.
+func TestSceneRefusesAStateTheTableDoesNotName(t *testing.T) {
+	t.Parallel()
+	for _, domain := range []string{
+		"alarm_control_panel", "climate", "cover", "fan", "humidifier", "input_boolean", "light", "lock",
+		"media_player", "remote", "switch", "timer", "vacuum", "water_heater", "alert",
+	} {
+		id := domain + ".x"
+		for _, entry := range []string{`"other"`, `{"state":"other"}`, `""`} {
+			place := `entities["` + id + `"]`
+			if entry[0] == '{' {
+				place += ".state"
+			}
+			if _, refusal := sceneOf(id, entry); refusal == nil || refusal.Place != place {
+				t.Errorf("%s %s: refusal %+v, want one at %s", id, entry, refusal, place)
+			}
+		}
+		for _, entry := range []string{`"unknown"`, `{"state":"unavailable","friendly_name":"X","new_attribute":1}`} {
+			if _, refusal := sceneOf(id, entry); refusal != nil {
+				t.Errorf("%s %s: refused: %+v", id, entry, refusal)
+			}
+		}
+	}
+	if _, refusal := sceneOf("vacuum.robot", `"on"`); refusal == nil {
+		t.Error("a vacuum's state on is accepted")
 	}
 }
