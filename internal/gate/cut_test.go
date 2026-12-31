@@ -74,7 +74,7 @@ func TestTheLogbookWithoutALineageIsRefused(t *testing.T) {
 				cfg.Lineage = nil
 			}
 		}, defaultRules())
-		out := f.call(t, localClient, "logbook_events", `{"start_time":"2026-12-01T00:00:00Z"}`)
+		out := f.call(t, localClient, "logbook_events", `{"start_time":"2026-12-01T00:00:00Z","end_time":"2026-12-02T00:00:00Z"}`)
 		if (out.Output != nil) != kept || strings.Contains(out.Message, "cannot tell a removed entity's entries") == kept {
 			t.Fatalf("lineage kept %t: %+v", kept, out)
 		}

@@ -94,7 +94,10 @@ Paths under `components/` are below `homeassistant/` of Core.
    capture.
 4. **History is bounded.** At most 20 entities, a window of at most
    7 days, 2000 states in all, cut oldest first with `truncated`; an end
-   before the start is refused.
+   before the start is refused. The logbook, which Core builds whole
+   before the limit cuts it (`components/logbook/websocket_api.py:463-515`
+   @cdb49efc161), is read over at most 7 days for up to 20 named entities
+   and at most 24 hours without.
 5. **`statistics_list` and `statistics_read`.** The list is
    `SourceListed` over `statistic_id`; an external statistic drops out,
    because no rule can select it. The read, on

@@ -190,7 +190,7 @@ func TestHelperWithoutEntityNeedsAnUnfilteredRead(t *testing.T) {
 
 func TestLogbookRunsOnlyWhereNothingIsLeftOut(t *testing.T) {
 	t.Parallel()
-	args := `{"start_time":"2026-11-12T08:00:00Z"}`
+	args := `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-13T08:00:00Z"}`
 	f := newFixture(t, defaultRules())
 	if out := f.call(t, localClient, "logbook_events", args); out.Output == nil {
 		t.Fatalf("logbook with nothing denied: %s", out.Message)
@@ -417,7 +417,7 @@ func TestListWithANarrowAllowIsFilteredNotRefused(t *testing.T) {
 
 	// The logbook cannot be filtered: a narrow allow does not open it.
 	f = newFixture(t, []rules.Rule{kitchen})
-	if out := f.call(t, localClient, "logbook_events", `{"start_time":"2026-11-12T08:00:00Z"}`); out.Output != nil {
+	if out := f.call(t, localClient, "logbook_events", `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-13T08:00:00Z"}`); out.Output != nil {
 		t.Errorf("logbook with only the kitchen allowed returned %s", out.Output)
 	}
 	if slices.Contains(f.home.commands, "logbook/get_events") {

@@ -6,8 +6,10 @@ package catalog_test
 import (
 	"context"
 	"encoding/json"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/hacore"
@@ -89,6 +91,48 @@ func TestBackupListOfNoBackupsIsAnEmptyList(t *testing.T) {
 	}
 	if !strings.Contains(out, `"backups":[]`) || !strings.Contains(out, `"agents_with_errors":[]`) {
 		t.Fatalf("result: %s", out)
+	}
+}
+
+// The list holds the newest hundred, newest first, and says when there are
+// more. Core gives them in no order: by the time they were made, whatever
+// zone it is written in; one without a readable date counts as the oldest.
+func TestBackupListHoldsTheNewestAndSaysWhenThereAreMore(t *testing.T) {
+	t.Parallel()
+	first := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
+	backups := make([]string, 0, 5000)
+	add := func(id, date string) {
+		backups = append(backups, `{"backup_id":"`+id+`","date":"`+date+`","agents":{}}`)
+	}
+	add("undated", "zzz")
+	for i := range 4998 {
+		add(strconv.Itoa(i), first.Add(time.Duration(i)*time.Hour).Format(time.RFC3339))
+	}
+	// Later than every other, though its text sorts before them.
+	add("newest", first.Add(5000*time.Hour).In(time.FixedZone("", -12*3600)).Format(time.RFC3339Nano))
+	list := func(backups []string) (ids []string, truncated bool) {
+		t.Helper()
+		out, _, err := runTool(t, "backup_list", `{}`, `{"agent_errors":{},"backups":[`+strings.Join(backups, ",")+`],"state":"idle"}`)
+		var got struct {
+			Backups []struct {
+				ID string `json:"backup_id"`
+			} `json:"backups"`
+			Truncated *bool `json:"truncated"`
+		}
+		if err != nil || json.Unmarshal([]byte(out), &got) != nil || got.Truncated == nil {
+			t.Fatalf("%v: %.200s", err, out)
+		}
+		for _, b := range got.Backups {
+			ids = append(ids, b.ID)
+		}
+		return ids, *got.Truncated
+	}
+	ids, truncated := list(backups)
+	if len(ids) != 100 || !truncated || ids[0] != "newest" || ids[1] != "4997" || ids[99] != "4899" {
+		t.Errorf("%d of them, truncated %t: %v", len(ids), truncated, ids)
+	}
+	if ids, truncated := list(backups[:100]); len(ids) != 100 || truncated || ids[99] != "undated" {
+		t.Errorf("a hundred: %d, truncated %t, last %s", len(ids), truncated, ids[len(ids)-1])
 	}
 }
 

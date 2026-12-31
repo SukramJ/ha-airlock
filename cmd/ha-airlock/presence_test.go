@@ -166,7 +166,7 @@ func TestRemoteLogbookCarriesNoPresenceRow(t *testing.T) {
 			r.setRules(t, readEverything, readEverythingRemote)
 			accessToken := r.authorize(t, profile)
 
-			text, isError := r.callToolWith(t, accessToken, "logbook_events", map[string]any{"start_time": "2026-12-01T00:00:00Z", "limit": 2})
+			text, isError := r.callToolWith(t, accessToken, "logbook_events", map[string]any{"start_time": "2026-12-01T00:00:00Z", "end_time": "2026-12-02T00:00:00Z", "limit": 2})
 			if isError {
 				t.Fatalf("logbook_events refused: %s", text)
 			}

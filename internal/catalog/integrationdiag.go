@@ -222,6 +222,9 @@ func rebuildDiagnostics(raw map[string]json.RawMessage) (json.RawMessage, error)
 			return nil, fmt.Errorf("decode issues: %w", err)
 		}
 	}
+	for i := range issues {
+		omitted += namesOnly(&issues[i].IssueID, issues[i].TranslationKey)
+	}
 
 	// The integration's data: only how many keys it holds at the top.
 	withheld := 0

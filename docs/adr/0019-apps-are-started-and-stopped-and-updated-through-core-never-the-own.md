@@ -121,7 +121,9 @@ stopped at R1, by a remote client if a rule allows.
     enabled the running sensor, else "not known". `update_list`: the
     hassio update entities with installed and latest version and
     `in_progress`. `update_release_notes`: the notes, marked as untrusted
-    third-party text. No tool reads an App's options.
+    third-party text; Home Assistant is asked for them only once the
+    entity is there and the rules allow it, and every other answer is
+    `missing`, found by the same reads. No tool reads an App's options.
 13. **No journal, no undo** for R3, as ADR 0018 decision 7.
 
 ## Order of building

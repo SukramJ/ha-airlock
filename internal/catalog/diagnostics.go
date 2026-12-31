@@ -30,7 +30,8 @@ func repairsListIssues() Tool {
 		Title: "List repair issues",
 		Description: "Returns the issues Home Assistant's Repairs dashboard lists: the integration, severity, " +
 			"whether the issue is fixable or ignored, and the version in which it breaks. " +
-			"What an issue's texts quote of the configuration is replaced." + localOnlyNote,
+			"What an issue's texts quote of the configuration is replaced, an id or a key that is no name as well, and " +
+			"of a link only the site is left." + localOnlyNote,
 		Tier: R0, LocalOnly: true,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
 		Endpoints:   []Endpoint{Command("repairs/list_issues")},
@@ -48,6 +49,18 @@ func repairsListIssues() Tool {
 // localOnlyNote ends the description of a tool that is LocalOnly.
 const localOnlyNote = " Open to a client of the local profile only."
 
+// The longest period of a logbook read. Core builds every entry of it
+// before the limit cuts them, as one answer (components/logbook/
+// websocket_api.py:463-515 @cdb49efc161), and without entity ids those of
+// every entity: a week with them, as history_read reads, and a day without.
+const (
+	logbookMaxWindow    = historyMaxWindow
+	logbookMaxWindowAll = 24 * time.Hour
+	// logbookLate is how much later than its start_time says a call without
+	// an end_time may arrive.
+	logbookLate = 5 * time.Minute
+)
+
 const (
 	logbookDefaultLimit = 100
 	logbookMaxLimit     = 500
@@ -60,7 +73,8 @@ func logbookEvents() Tool {
 		Name:  "logbook_events",
 		Title: "Read the logbook",
 		Description: "Returns logbook entries of a period of time, oldest first: state changes, automation runs " +
-			"and service calls, with the entity, the time and what caused them. Optionally for certain entities.",
+			"and service calls, with the entity, the time and what caused them. The period is at most 24 hours, or at " +
+			"most 7 days for up to 20 entities that entity_ids names.",
 		Tier:  R0,
 		Class: rules.Read, Subjects: Subjects{Source: SourceListed, Of: rules.TargetEntity},
 		// An entry is not about one entity each
@@ -98,8 +112,8 @@ func logbookEvents() Tool {
   "type": "object",
   "properties": {
     "start_time": {"type": "string", "format": "date-time", "description": "Start of the period, RFC 3339, for example 2026-11-12T08:00:00Z."},
-    "end_time": {"type": "string", "format": "date-time", "description": "End of the period. Now if left out."},
-    "entity_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 20},
+    "end_time": {"type": "string", "format": "date-time", "description": "End of the period, at most 24 hours after start_time, or 7 days with entity_ids. Now if left out."},
+    "entity_ids": {"type": "array", "items": {"type": "string"}, "maxItems": 20, "description": "Only entries of these entities. All where left out."},
     "limit": {"type": "integer", "minimum": 1, "maximum": 500, "description": "How many entries to return. Default 100."}
   },
   "required": ["start_time"],
@@ -119,18 +133,25 @@ func runLogbookEvents(ctx context.Context, core Core, args json.RawMessage) (jso
 	if err := decodeArgs(args, &in); err != nil {
 		return nil, err
 	}
-	start, err := time.Parse(time.RFC3339, in.StartTime)
+	start, end, err := period(in.StartTime, in.EndTime, time.Now())
 	if err != nil {
-		return nil, errors.New("start_time must be a time such as 2026-11-12T08:00:00Z")
+		return nil, err
+	}
+	length := end.Sub(start)
+	if in.EndTime == nil {
+		// "The last 24 hours" were counted before the call arrived.
+		length -= logbookLate
+	}
+	switch {
+	case length > logbookMaxWindow:
+		return nil, errors.New("the period from start_time to end_time must be at most 7 days")
+	case length > logbookMaxWindowAll && len(in.EntityIDs) == 0:
+		return nil, errors.New("without entity_ids the period from start_time to end_time must be at most 24 hours")
 	}
 	// params holds strings and one list of strings: a JSON object of mixed
 	// values, which is what any is for here.
 	params := map[string]any{"start_time": start.Format(time.RFC3339)}
 	if in.EndTime != nil {
-		end, err := time.Parse(time.RFC3339, *in.EndTime)
-		if err != nil || !end.After(start) {
-			return nil, errors.New("end_time must be a time after start_time")
-		}
 		params["end_time"] = end.Format(time.RFC3339)
 	}
 	if len(in.EntityIDs) > logbookMaxEntities {

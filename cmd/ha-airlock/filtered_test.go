@@ -70,7 +70,7 @@ func TestServedAFilteredItemsCauseIsCountedNeverNamed(t *testing.T) {
 	secretHome(t, r)
 	r.setRules(t, readEverything, readEverythingRemote)
 	remote := r.authorize(t, rules.ProfileRemote)
-	if text, isError := r.callToolWith(t, remote, "logbook_events", map[string]any{"start_time": "2026-12-01T00:00:00Z"}); isError {
+	if text, isError := r.callToolWith(t, remote, "logbook_events", map[string]any{"start_time": "2026-12-01T00:00:00Z", "end_time": "2026-12-02T00:00:00Z"}); isError {
 		t.Fatalf("logbook_events: %s", text)
 	}
 	rec = r.lastToolRecord(t, "logbook_events")
