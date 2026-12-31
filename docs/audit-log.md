@@ -466,7 +466,9 @@ records before it.
 It shows that a line was changed, removed, inserted or moved, that the
 last line was written incompletely, and that an outcome names a record
 that is not an open announcement: one that is no announcement, a later
-one, or one already closed.
+one, or one already closed. It also shows that something stands in a line
+beside its hash and its entry: a key added there, or `entry` given twice,
+which no hash covers.
 
 It does not show that whole lines were cut off the end of the newest
 file, or that this file was removed: the shorter log is still a valid
