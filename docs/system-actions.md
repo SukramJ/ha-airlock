@@ -118,7 +118,9 @@ outcome.
 
 - **A backup** returns when it has started, with its job id. Home
   Assistant refuses it while another backup is being made and when no
-  backup location is set. `backup_list` shows when it is done.
+  backup location is set; its answer does not say that nothing was
+  started, so the audit log records `outcome_unknown` with the error.
+  `backup_list` shows when it is done.
 - **A restart** gives no answer once it runs: the call ends with the
   outcome unknown (ADR 0016), and the audit log records
   `outcome_unknown`. Home Assistant checks its configuration first and

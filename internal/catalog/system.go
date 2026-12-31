@@ -170,9 +170,10 @@ func runBackupCreate(ctx context.Context, core Core, args json.RawMessage) (json
 	// (manager.py:1161-1162); stored settings without a location are
 	// refused after the attempt is stamped (:1164-1166, :1222-1229), and
 	// Core raises a repair issue for the failed automatic backup
-	// (:1199-1200). Both are Core's answers, so the gate records an error,
-	// not an unknown outcome (plan §6a, measured). An error Core answers
-	// is not proof that nothing was started: backup_list shows the state.
+	// (:1199-1200). Both come with a code Core gives any failure too
+	// (home_assistant_error), which is not proof that nothing was started:
+	// the gate records an unknown outcome with Core's error (ADR 0016), and
+	// backup_list shows the state.
 	var started struct {
 		BackupJobID string `json:"backup_job_id"`
 	}

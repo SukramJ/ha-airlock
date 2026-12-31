@@ -47,9 +47,9 @@ func restartsSent(home *provisiontest.Home) []json.RawMessage {
 	return out
 }
 
-// restartRecords are the records of core_restart after its approval: its
+// systemRecords are the records of a system action after its approval: its
 // intent and what closed it, whatever the event.
-func restartRecords(t *testing.T, r *running) []auditRecord {
+func systemRecords(t *testing.T, r *running, tool string) []auditRecord {
 	t.Helper()
 	var out []auditRecord
 	for line := range strings.Lines(r.auditText(t)) {
@@ -59,7 +59,7 @@ func restartRecords(t *testing.T, r *running) []auditRecord {
 		if err := json.Unmarshal([]byte(line), &rec); err != nil {
 			t.Fatal(err)
 		}
-		if e := rec.Entry; e.Tool == "core_restart" && e.Result != "waiting for approval" &&
+		if e := rec.Entry; e.Tool == tool && e.Result != "waiting for approval" &&
 			(e.Event == "tool_call" || e.Event == audit.EventOutcomeUnknown) {
 			out = append(out, e)
 		}
@@ -103,7 +103,7 @@ func TestARestartWhoseAnswerIsLostIsUnknown(t *testing.T) {
 	if len(sent) != 2 || string(sent["domain"]) != `"homeassistant"` || string(sent["service"]) != `"restart"` {
 		t.Fatalf("Home Assistant received %s, want the service alone", restarts[0])
 	}
-	recs := restartRecords(t, r)
+	recs := systemRecords(t, r, "core_restart")
 	if len(recs) != 2 || recs[0].Phase != audit.PhaseIntent || recs[1].Event != audit.EventOutcomeUnknown ||
 		recs[1].Intent != recs[0].Seq || !strings.HasPrefix(recs[1].Result, "unknown: ") {
 		t.Fatalf("the restart is not recorded by its intent and an unknown outcome: %+v", recs)
@@ -114,10 +114,11 @@ func TestARestartWhoseAnswerIsLostIsUnknown(t *testing.T) {
 	}
 }
 
-// Core's refusal over an invalid configuration is an answer: an error
-// result, recorded as an error closing the intent, not as an outcome
-// unknown. It is the control of G8: the same path with the answer kept.
-func TestARestartCoreRefusesIsAnError(t *testing.T) {
+// Core's refusal over an invalid configuration is an answer the client is
+// told, with its code. The code is the one of any failure of the service,
+// also of one after the restart was handed on, so the record closes the
+// intent as an outcome unknown and holds the code (ADR 0016).
+func TestARestartCoreRefusesIsAnErrorOfUnknownOutcome(t *testing.T) {
 	t.Parallel()
 	r := startServerIn(t, `{"public_url":"`+publicURL+`"}`, nil)
 	r.home.Mu.Lock()
@@ -130,8 +131,8 @@ func TestARestartCoreRefusesIsAnError(t *testing.T) {
 	if !isError || !strings.Contains(text, "home_assistant_error") {
 		t.Fatalf("isError %t: %s", isError, text)
 	}
-	recs := restartRecords(t, r)
-	if len(recs) != 2 || recs[1].Event != "tool_call" || recs[1].Intent != recs[0].Seq || !strings.HasPrefix(recs[1].Result, "error: ") {
+	recs := systemRecords(t, r, "core_restart")
+	if len(recs) != 2 || recs[1].Event != audit.EventOutcomeUnknown || recs[1].Intent != recs[0].Seq || !strings.Contains(recs[1].Result, "home_assistant_error") {
 		t.Fatalf("recorded %+v", recs)
 	}
 }
