@@ -252,6 +252,9 @@ func TestASecretsFileThatIncludesStopsEveryRead(t *testing.T) {
 		{".hidden/secrets.yaml", "# !include x.yaml\n", true},
 		{"secrets.yaml", "<<: !%69nclude priv/creds.yaml\n", true},
 		{"secrets.yaml", "%TAG !x! !inc\n---\n<<: !x!lude priv/creds.yaml\n", true},
+		{"secrets.yaml", "{\"a\":!include priv/creds.yaml}\n", true},
+		{"secrets.yaml", "\ufeff!include priv/creds.yaml\n", true},
+		{"secrets.yaml", "\ufeff%TAG !x! !inc\n---\n\"a\": 1\n", true},
 		{"secrets.yaml", "k: pass!word\nq: \"a!b\"\n", false},
 	} {
 		_, root := tree(t, map[string]string{tc.where: tc.content, "priv/creds.yaml": "k: hunter2\n", "configuration.yaml": "a: 1\n"})
