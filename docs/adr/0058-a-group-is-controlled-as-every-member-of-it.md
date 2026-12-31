@@ -1,6 +1,7 @@
 # ADR 0058 — A group is controlled as every member of it
 
-- **Status:** accepted, 2026-12-31 (owner decisions); built, held by the
+- **Status:** accepted, 2026-12-31 (owner decisions), decision 1 changed the
+  same day after 0.118.0 (owner's decision); built, held by the
   guards, not measured on an instance
 - **Amends:** ADR 0009, 0010, 0011, 0024 and 0025 (an entity of the
   integration `group` was refused as forwarding; a group another
@@ -39,8 +40,15 @@ while the entity is unavailable too, and kept in its registry entry
 
 1. **The control of a group is the control of every member of it** (owner's
    decision). The rules decide the group itself and each member; the
-   strictest effect wins: one `deny`, or one member no rule allows, refuses
-   the group, one `ask` makes it wait. It holds for groups an integration
+   strictest effect wins: one `deny` refuses the group, one `ask` makes it
+   wait. A member no rule matches takes the effect of the group the call
+   names (`rules.DecideMember`), and stays denied where a call names it
+   alone. An exception of a rule that lets the group in is a denial of the
+   member it takes out, unless another rule matches that member; an
+   exception of any other rule says nothing about the group. 0.118.0 refused
+   a group with a member no rule allows. The owner changed it: who allows a
+   room means its lamps, and listing each of them is work that protects
+   nothing a `deny` does not. It holds for groups an integration
    provides and for the integration `group`, which leaves the forwarding
    list. The other forwarding integrations stay refused.
 2. **Members are read, never inferred.** They are what `entity_id` and
@@ -110,6 +118,9 @@ heart.
   group of allowed lamps is switched by one call, and refused by the rule
   that denies one; the record names it, the client does not hear it, and
   the forecast and the view in force agree. Red before the change.
+- `TestAMemberWithoutARuleGoesWithItsGroup` (`internal/rules`) and
+  `TestServedGroupTakesMembersWithoutARuleAlong`, red before decision 1 was
+  changed.
 - `TestServedGroupApprovalIsForItsMembers`, red before the change. Bite:
   the members out of the binding.
 - `TestServedGroupWithoutReadableMembersIsRefused` and, in
@@ -129,8 +140,10 @@ heart.
 - Groups made in Home Assistant can be controlled where the rules allow the
   group and every member. After the update the watcher lists those the
   rules let in as opened, once.
-- A rule that allows only the group no longer switches it: its members
-  need one too.
+- A rule that allows only the group switches it with every member no rule is
+  about. So a device put into an allowed group later is switched with it, and
+  the watcher does not list that: the group was open before and after. What
+  must never be switched needs a `deny`.
 - An unavailable Hue room or group of Home Assistant is refused where it
   was sent before.
 - **What stays open.** A group is known only where Home Assistant states

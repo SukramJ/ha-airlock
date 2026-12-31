@@ -25,12 +25,11 @@ const (
 // members of the groups among them (Verdict).
 type reach struct{ guarded, shown, restricted bool }
 
-func (r *reach) add(set []rules.Rule, caller rules.Caller, targets ...rules.Target) {
-	for i := range targets {
-		r.guarded = r.guarded || rules.Guarded(targets[i])
-		r.shown = r.shown || rules.Asks(set, rules.Control, targets[i])
-		r.restricted = r.restricted || rules.Decide(set, caller, rules.Control, targets[i:i+1]).Effect != rules.Allow
-	}
+// add adds t, which the rules decide for control with the effect.
+func (r *reach) add(set []rules.Rule, t rules.Target, effect rules.Effect) {
+	r.guarded = r.guarded || rules.Guarded(t)
+	r.shown = r.shown || rules.Asks(set, rules.Control, t)
+	r.restricted = r.restricted || effect != rules.Allow
 }
 
 // addMembers reads the members of the entity and adds them. A group not
@@ -41,8 +40,35 @@ func (r *reach) addMembers(ctx context.Context, reg *resolve.Registries, set []r
 	}
 	members, unread := reg.Members(t)
 	r.guarded = r.guarded || unread != ""
-	r.add(set, caller, members...)
+	decided := decideMembers(set, caller, t, members)
+	for i := range decided {
+		r.add(set, decided[i].Target, decided[i].Effect)
+	}
 	return nil
+}
+
+// member is an entity a group acts on, with what the rules decide for it
+// as part of the group.
+type member struct {
+	rules.Target
+	rules.Decision
+}
+
+func decideMembers(set []rules.Rule, caller rules.Caller, group rules.Target, members []rules.Target) []member {
+	out := make([]member, 0, len(members))
+	for i := range members {
+		out = append(out, member{members[i], rules.DecideMember(set, caller, group, members[i])})
+	}
+	return out
+}
+
+// withDecided joins the decision over what a call names with those of the
+// members.
+func withDecided(named rules.Decision, members []member) rules.Decision {
+	for i := range members {
+		named = rules.Strictest(named, members[i].Decision)
+	}
+	return named
 }
 
 // controlStop is what stops the control of the entity id, t, whatever the
@@ -94,13 +120,13 @@ func controlStop(caller rules.Caller, reg Registry, id string, t rules.Target, m
 
 // nameRefusedMember puts into the refusal, for the record, the member the
 // rules refuse where they would let the call go on over targets, what it
-// names itself.
-func nameRefusedMember(set []rules.Rule, caller rules.Caller, targets []rules.Target, v *Verdict) {
-	if len(v.members) == 0 || rules.Decide(set, caller, rules.Control, targets).Effect == rules.Deny {
+// names itself, which they decide with the effect.
+func nameRefusedMember(named rules.Effect, v *Verdict) {
+	if named == rules.Deny {
 		return
 	}
 	for i := range v.members {
-		if rules.Decide(set, caller, rules.Control, v.members[i:i+1]).Effect == rules.Deny {
+		if v.members[i].Effect == rules.Deny {
 			v.Refusal = "its member " + v.members[i].ID + ": " + v.Refusal
 			return
 		}
@@ -120,11 +146,11 @@ func shownEntities(ctx context.Context, core catalog.Core, tool *catalog.Tool, i
 
 // memberEntities are the members of a group as an approval shows them, each
 // with the rules that decided it for control.
-func memberEntities(set []rules.Rule, caller rules.Caller, members []rules.Target) []approval.Entity {
+func memberEntities(members []member) []approval.Entity {
 	out := make([]approval.Entity, 0, len(members))
 	for i := range members {
-		d := rules.Decide(set, caller, rules.Control, members[i:i+1])
-		out = append(out, approval.Entity{ID: members[i].ID, Rules: d.Deciding, Use: string(rules.Control), Asked: d.Effect == rules.Ask})
+		m := &members[i]
+		out = append(out, approval.Entity{ID: m.ID, Rules: m.Deciding, Use: string(rules.Control), Asked: m.Effect == rules.Ask})
 	}
 	return out
 }
@@ -140,13 +166,13 @@ func withMembers(entities, members []approval.Entity) []approval.Entity {
 	return entities
 }
 
-func idsOf(targets []rules.Target) []string {
-	if len(targets) == 0 {
+func idsOf(members []member) []string {
+	if len(members) == 0 {
 		return nil
 	}
-	ids := make([]string, 0, len(targets))
-	for i := range targets {
-		ids = append(ids, targets[i].ID)
+	ids := make([]string, 0, len(members))
+	for i := range members {
+		ids = append(ids, members[i].ID)
 	}
 	return ids
 }

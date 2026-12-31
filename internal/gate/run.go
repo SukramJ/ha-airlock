@@ -488,7 +488,7 @@ func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rul
 					fact.Groups = map[string][]string{}
 				}
 				fact.Groups[id] = idsOf(v.members)
-				members = withMembers(members, memberEntities(set, caller, v.members))
+				members = withMembers(members, memberEntities(v.members))
 			}
 		}
 	}

@@ -6,6 +6,18 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.118.1] - 2026-12-31
+
+### Changed
+
+- **A rule that allows a group is enough to switch it** (ADR 0058). A member no
+  rule is about goes with the group; 0.118.0 refused the group for it. A member
+  that a rule denies, or that the group's rule names under its exceptions, still
+  refuses the group, and one you want to be asked about makes it wait. A lock or
+  a garage door among the members always waits for you. Alone, a member without a
+  rule stays closed. A device put into an allowed group later is switched with
+  it: deny what must never be switched.
+
 ## [0.118.0] - 2026-12-31
 
 ### Changed

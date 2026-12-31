@@ -3,9 +3,10 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
-## 2026-12-31: 0.118.0, robustness of the gate, the page and the data
+## 2026-12-31: 0.118.1, robustness of the gate, the page and the data
 
-- **Done:** a group is decided by its members (ADR 0058); a call's arguments have
+- **Done:** a group is decided by its members, one no rule is
+  about goes with the group (ADR 0058, 0.118.1); a call's arguments have
   one reading; kill switch, access and rules are asked again before the first
   write; requests are bounded; each press on the page belongs to the call it was
   made on; the undo of a deleted helper gives its entity back; the audit log
@@ -13,7 +14,7 @@ appended to; the history is in git.
   starting point of an audit is `notes/security/audit-profile.md`.
 - **Not measured** on the test instance: all of it was tested against the
   stand-ins only, the groups of a real Hue bridge and of ZHA among it.
-- **Next:** that measurement, after the test instance has taken 0.118.0.
+- **Next:** that measurement, after the test instance has taken 0.118.1.
 
 ## 2026-12-29: 0.117.0, extended access is complete (ADR 0056, 0057)
 

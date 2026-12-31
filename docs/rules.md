@@ -330,12 +330,18 @@ under [What no rule opens](#what-no-rule-opens).
 ## Groups
 
 A call on a group switches its members, so your rules decide the group and
-every member of it, and the strictest answer wins (ADR 0058): one member that
-is denied, or that no rule allows, refuses the group, and one you want to be
-asked about makes it wait. A rule for the group alone is not enough. This holds
-for a room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
+every member of it, and the strictest answer wins (ADR 0058). This holds for a
+room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
 `group`, a group made in Home Assistant, and a group within a group.
 
+- A member that **no rule is about** goes with the group: a rule that allows the
+  room is enough to switch the room. Alone the member stays closed.
+- A member that a rule **denies** refuses the group.
+- A member under the **exceptions** of the rule that lets the group in refuses
+  the group too, unless another rule allows that member.
+- A member you want to be **asked** about makes the group wait.
+- A device that is put into an allowed group later can be switched with it, and
+  nothing on the page announces that. Deny what must never be switched.
 - The page shows you each member before you approve, and your approval is for
   those: if the group holds another by the time the call runs, it waits again.
 - A group that holds a lock, an alarm panel, a garage, door or gate cover or a

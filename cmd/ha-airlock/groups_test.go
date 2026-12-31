@@ -86,8 +86,7 @@ func onLight(id, effect string) string {
 	return rule(effect+"-"+strings.TrimPrefix(id, "light."), `{}`, `{"entities":["`+id+`"]}`, "control", effect)
 }
 
-// A group is controlled only where the rules let every member of it be: a
-// rule that denies one member refuses the group before anything is sent,
+// A rule that denies one member of a group refuses the group before anything is sent,
 // on the server as main builds it, whichever integration provides the
 // group. The control: without that rule the group is switched, by one
 // call on the group alone.
@@ -130,6 +129,64 @@ func TestServedGroupIsDecidedByEveryMember(t *testing.T) {
 			}
 		})
 	}
+}
+
+// A rule for the group alone switches it: a member no rule is about goes with
+// the group and stays closed alone. One the group's rule takes out by its
+// exceptions refuses the group as a denial does, and a garage door without a
+// rule of its own makes it wait.
+func TestServedGroupTakesMembersWithoutARuleAlong(t *testing.T) {
+	t.Parallel()
+	for name, home := range groupsOf() {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+			r.putGroup("light.all", home)
+			room := rule("room", `{"profile":"local"}`, `{"entities":["light.all"]}`, "control", "allow")
+			r.setRules(t, readEverything, room)
+			accessToken := r.authorize(t, "local")
+			call := map[string]any{"entity_id": "light.all"}
+
+			text, isError := r.callToolWith(t, accessToken, "light_turn_off", call)
+			decision, deciding, _ := r.lastRecord(t, "light_turn_off")
+			if isError || decision != "allow" || !slices.Equal(deciding, []string{"room"}) || len(serviceCalls(r.home, "light.turn_off")) != 1 {
+				t.Fatalf("isError %t, decision %q by %v: %s", isError, decision, deciding, text)
+			}
+			_, shown, _ := r.inForce(t, "&class=control&q=light.all")
+			if len(shown.Rows) != 1 || !sameAsRecord(shown.Rows[0].Classes["control"], decision, deciding) {
+				t.Errorf("in force shows %+v", shown.Rows)
+			}
+			if _, isError := r.callToolWith(t, accessToken, "light_turn_off", map[string]any{"entity_id": "light.a"}); !isError {
+				t.Error("the member alone was switched")
+			}
+
+			r.setRules(t, readEverything, strings.Replace(room, `"except":{}`, `"except":{"entities":["light.b"]}`, 1))
+			text, isError = r.callToolWith(t, accessToken, "light_turn_off", call)
+			decision, deciding, result := r.lastRecord(t, "light_turn_off")
+			if !isError || decision != "deny" || !slices.Equal(deciding, []string{"room"}) || !strings.Contains(result, "light.b") || strings.Contains(text, "light.b") {
+				t.Errorf("excepted: isError %t, decision %q by %v, result %q: %s", isError, decision, deciding, result, text)
+			}
+			if n := len(serviceCalls(r.home, "light.turn_off")); n != 1 {
+				t.Errorf("a refused call was sent: %d", n)
+			}
+		})
+	}
+	t.Run("garage", func(t *testing.T) {
+		t.Parallel()
+		r := startServer(t, `{"public_url":"`+publicURL+`"}`)
+		r.putGroup("cover.all", groupHome{
+			entries: map[string]string{
+				"cover.all": plainEntry("cover.all", "group", ""),
+				"cover.one": strings.Replace(plainEntry("cover.one", "demo", ""), `"original_device_class":null`, `"original_device_class":"garage"`, 1),
+			},
+			attributes: map[string]string{"cover.all": `{"entity_id":["cover.one"],"supported_features":15}`, "cover.one": `{}`},
+		})
+		r.setRules(t, readEverything, rule("covers", `{"profile":"local"}`, `{"entities":["cover.all"]}`, "control", "allow"))
+		text, _ := r.callToolWith(t, r.authorize(t, "local"), "cover_open_cover", map[string]any{"entity_id": "cover.all"})
+		if !strings.HasPrefix(text, "NOT RUN YET") || len(serviceCalls(r.home, "cover.open_cover")) != 0 {
+			t.Errorf("does not wait: %s", text)
+		}
+	})
 }
 
 // A member the rules ask about makes the group wait. The owner is shown
