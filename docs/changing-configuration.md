@@ -430,6 +430,8 @@ These still wait for you, whatever is ticked:
   also where **Switching what your rules ask about** is ticked, because it goes
   on after the session;
 - a script or an automation that sends a message;
+- creating something whose entity id your configuration already names, because
+  that configuration uses it from then on;
 - deleting a helper, an area, a label or a dashboard that was there before the
   session;
 - the control and any change of a lock, an alarm panel or another entity that always asks;

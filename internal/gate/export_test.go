@@ -88,3 +88,6 @@ func (r SceneReloads) Pending() []string {
 	slices.Sort(keys)
 	return keys
 }
+
+// SetSessions gives the gate the work session of a test.
+func (g *Gate) SetSessions(s Sessions) { g.session = s }
