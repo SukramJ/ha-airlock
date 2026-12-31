@@ -25,15 +25,21 @@ import (
 	"github.com/SukramJ/ha-airlock/internal/datafile"
 )
 
-// Keep is how many changes the journal holds. The oldest go first, except
-// a change that acts, was made and is not undone: it stands, or stands
-// again once the newer changes of its object are undone, so it is kept.
-// A deletion is not kept that way: it goes in its turn, and once a
-// deletion that was made and not undone goes, the older changes of its
-// object go with it, because nothing can make them stand again. The changes
-// of the newest work session are kept whole: an administrator has yet to
-// review them, or no other session was opened since.
-const Keep = 200
+// Keep is how many changes the journal holds beside deletions. The oldest
+// go first, except the change that stands of an object that acts, the
+// KeepHistory before it, which stand again one by one as the newer ones are
+// undone, and the object's first. Deletions that were made and not undone
+// have KeepDeletions places of their own: what they removed is only here,
+// and other changes must not push it out. They too go in their turn, and the
+// older changes of the object go with its deletion, because nothing can make
+// them stand again. The changes of the newest work session are kept whole:
+// an administrator has yet to review them, or no other session was opened
+// since.
+const (
+	Keep          = 200
+	KeepDeletions = 100
+	KeepHistory   = 10
+)
 
 var (
 	// ErrUnknown reports a change the journal does not hold.
@@ -141,6 +147,29 @@ type Change struct {
 	// Session is the work session the change was made in (ADR 0057), empty
 	// for a change with an approval of its own.
 	Session string `json:"session,omitempty"`
+	// Cut is what the journal let go up to this change. Record sets it, and
+	// only the newest change holds it (LetGo).
+	Cut *Cut `json:"cut,omitempty"`
+}
+
+// Cut counts the changes the journal let go, for want of room, that had been
+// made and were neither undone nor forgotten: they can no longer be taken
+// back. Last is when the last of them went.
+type Cut struct {
+	Count int       `json:"count"`
+	Last  time.Time `json:"last"`
+}
+
+// LetGo is what the journal that holds list has let go, nil for nothing.
+// The order of list does not matter.
+func LetGo(list []Change) *Cut {
+	for i := range list {
+		if list[i].Cut != nil {
+			cut := *list[i].Cut
+			return &cut
+		}
+	}
+	return nil
 }
 
 // Of names the object a change is about, for grouping the changes of one
@@ -241,7 +270,17 @@ func (j *Journal) Record(ctx context.Context, c Change) (Change, error) { //noli
 
 	j.mu.Lock()
 	defer j.mu.Unlock()
-	next := cut(append(append([]Change{}, j.changes...), c))
+	c.Cut = nil
+	next, gone := cut(append(append([]Change{}, j.changes...), c))
+	before := LetGo(j.changes)
+	for i := range next {
+		next[i].Cut = nil
+	}
+	if gone > 0 {
+		before = &Cut{Count: gone + before.count(), Last: c.Time}
+	}
+	next[len(next)-1].Cut = before
+	c.Cut = before
 	if err := j.save(next); err != nil {
 		return Change{}, err
 	}
@@ -523,23 +562,43 @@ func (j *Journal) save(changes []Change) error {
 // before and none after.
 func (c *Change) Deletion() bool { return len(c.Before) != 0 && len(c.After) == 0 }
 
-// cut drops the oldest changes beyond Keep, but not one that acts, was
-// made, is neither undone nor forgotten and is no deletion: the flag of what it wrote must
-// not disappear while it runs, and an undo of a newer change of its object
-// makes it stand again. A deletion that was made and is not undone takes
-// the older changes of its object with it when it goes: it can no longer
-// be undone, so they can never stand again. The last change, the one just
-// recorded, is never dropped: Record returns it, and the write that
-// follows must be undoable. Nor is one of the newest work session, nor a
-// deletion of an object that session changed, without which its change
-// would seem to stand: whatever else fills the journal, the review shows
-// every change the session made (ADR 0057, decision 8), and the next
-// session opens only after that. More than Keep remain where nothing else
-// can go.
-func cut(list []Change) []Change {
-	over := len(list) - Keep
-	if over <= 0 {
-		return list
+// count is how many changes c counts, none without it.
+func (c *Cut) count() int {
+	if c == nil {
+		return 0
+	}
+	return c.Count
+}
+
+// made says that the change was made and is neither undone nor forgotten.
+func (c *Change) made() bool { return c.Failed == "" && c.Undone == nil && c.Forgotten == nil }
+
+// cut drops the oldest changes beyond the journal's places, and says how
+// many of those it dropped had been made and not taken back. Deletions that
+// were made have places of their own (KeepDeletions), all other changes
+// share Keep.
+//
+// It does not drop what kept names. Nor does it drop the last change, the one
+// just recorded: Record returns it, and the write that follows must be
+// undoable. Nor one of the newest work session, nor a deletion of an object
+// that session changed, without which its change would seem to stand:
+// whatever else fills the journal, the review shows every change the session
+// made (ADR 0057, decision 8), and the next session opens only after that.
+// A deletion that goes takes the older changes of its object with it: it can
+// no longer be undone, so they can never stand again. More than the places
+// remain where nothing else can go.
+func cut(list []Change) (left []Change, gone int) {
+	deletion := func(c *Change) bool { return c.Deletion() && c.made() }
+	over, overDeletions := -Keep, -KeepDeletions
+	for i := range list {
+		if deletion(&list[i]) {
+			overDeletions++
+		} else {
+			over++
+		}
+	}
+	if over <= 0 && overDeletions <= 0 {
+		return list, 0
 	}
 	session := newestSession(list)
 	reviewed := func(c *Change) bool { return session != "" && c.Session == session }
@@ -549,14 +608,16 @@ func cut(list []Change) []Change {
 			touched[list[i].Of()] = true
 		}
 	}
+	acting := kept(list, reviewed)
 	dropped := make([]bool, len(list))
 	for i := range list {
 		c := &list[i]
-		// An unconfirmed deletion may not have landed, so the object may
-		// run: it is kept like a write.
-		kept := i == len(list)-1 || reviewed(c) || (c.Deletion() && touched[c.Of()]) || (c.Acts && c.Failed == "" && c.Undone == nil && c.Forgotten == nil && (!c.Deletion() || c.Unconfirmed != ""))
-		if over > 0 && !kept {
-			over--
+		of := &over
+		if deletion(c) {
+			of = &overDeletions
+		}
+		if *of > 0 && i != len(list)-1 && !reviewed(c) && !acting[i] && (!c.Deletion() || !touched[c.Of()]) {
+			*of--
 			dropped[i] = true
 		}
 	}
@@ -571,11 +632,41 @@ func cut(list []Change) []Change {
 			}
 		}
 	}
-	out := make([]Change, 0, len(list))
+	left = make([]Change, 0, len(list))
 	for i := range list {
-		if !dropped[i] {
-			out = append(out, list[i])
+		switch {
+		case !dropped[i]:
+			left = append(left, list[i])
+		case list[i].made():
+			gone++
 		}
+	}
+	return left, gone
+}
+
+// kept says which changes stay because they act: of each object the change
+// that stands, since the flag of what it wrote must not disappear while it
+// runs; the KeepHistory before it, in a row, since each stands again once
+// the ones after it are undone; and its first, so that the object is still
+// known as ha-airlock's when all of those are undone. The changes of the
+// newest work session, which stay anyway, are not counted: with all of them
+// undone, the change before the session stands again. An unconfirmed deletion
+// may not have landed, so the object may run: it is kept like a write.
+func kept(list []Change, reviewed func(*Change) bool) []bool {
+	out := make([]bool, len(list))
+	seen, first := map[string]int{}, map[string]int{}
+	for i := len(list) - 1; i >= 0; i-- {
+		c := &list[i]
+		if !c.Acts || !c.made() || reviewed(c) || (c.Deletion() && c.Unconfirmed == "") {
+			continue
+		}
+		of := c.Of()
+		out[i] = seen[of] <= KeepHistory
+		seen[of]++
+		first[of] = i
+	}
+	for _, i := range first {
+		out[i] = true
 	}
 	return out
 }
@@ -602,6 +693,10 @@ func clone(c *Change) Change {
 	if c.Forgotten != nil {
 		forgotten := *c.Forgotten
 		out.Forgotten = &forgotten
+	}
+	if c.Cut != nil {
+		let := *c.Cut
+		out.Cut = &let
 	}
 	return out
 }

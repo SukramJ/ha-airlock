@@ -477,10 +477,12 @@ minutes it starts no further undo and counts the rest as `left`.
   the entry in the journal of changes and carries the hashes of the
   configuration before and after, not the configuration.
 - The journal of changes, `/data/changes.json`, holds the configuration
-  before and after for the last 200 changes, unredacted, so that a change
-  can be taken back. A change of a scene, a script or an automation that
-  was made and not undone is kept beyond them, and so are the changes of the
-  newest work session. A change is written there before it is sent to Home
+  before and after, unredacted, so that a change can be taken back. It has
+  200 places, and 100 more for deletions that were made and not undone, so
+  that other changes push no deletion out; in both the oldest go first. Of a
+  scene, a script or an automation it keeps the change that stands, the ten
+  made before it and the first, however old they are. The changes of the
+  newest work session are kept whole, beyond the places if need be. A change is written there before it is sent to Home
   Assistant; if that fails, the change is not made.
 
 ## Take a change back
@@ -687,10 +689,11 @@ the filter. The rules check lists what a draft would
 flag here before it is applied (`docs/rules.md`). Listing reads only: nothing is written to Home
 Assistant or to the audit log, and nothing waits for approval. While a
 change of a scene, a script or an automation stands, the journal keeps
-it, and every earlier one that was made and not undone, beyond its 200
-changes. What ha-airlock deleted is not on the card; its deletion is in
+it, the ten made before it, which stand again one by one as the later ones
+are undone, and the object's first; between these, the oldest go when its
+places are taken. What ha-airlock deleted is not on the card; its deletion is in
 the changes card, with its undo, and after the undo the object is on the
-card again. A deletion is not kept beyond the 200 changes, and when it
+card again. The journal keeps the last 100 deletions, and when one
 goes, the earlier changes of its object go with it.
 
 ## Not there yet
