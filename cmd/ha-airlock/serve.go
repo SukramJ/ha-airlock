@@ -621,7 +621,7 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 	watcher, err := watch.Open(watch.Config{
 		Path: filepath.Join(env.dataDir, "registry-baseline.json"), Core: core, Listen: core.Listen, App: slug,
 		Rules: ruleSet, Lineage: st.lineage, Modes: st.modes, Callers: callersOf(store), Audit: auditLog, Notify: openedNotice(core, logger),
-		Logger: logger, Now: env.now, Pace: env.watchPace,
+		Scenes: g.ScenesReloaded, Logger: logger, Now: env.now, Pace: env.watchPace,
 	})
 	if err != nil {
 		return nil, err

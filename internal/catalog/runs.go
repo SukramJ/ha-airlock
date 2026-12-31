@@ -72,7 +72,8 @@ func sceneTurnOn() Tool {
 		"tools' services runs by the rules, and so do a source or a sound mode the player lists and a helper's own options; " +
 		"anything else, such as a source the player does not list, other options, a counter's value that is not " +
 		"whole or an alarm triggered, waits for the owner's approval, which then holds while the scene's " +
-		"configuration stays the same."
+		"configuration stays the same. A scene ha-airlock just wrote waits for the approval too until Home Assistant " +
+		"has loaded it, which usually takes a moment."
 	return readsContent(t, phrase.ActivateUnread)
 }
 

@@ -80,6 +80,9 @@ type confined struct {
 	// the first, so that a write of several requests is not cut in half.
 	holds func() bool
 
+	// scenes, if set, is told of every scene stored (sceneReloads).
+	scenes *sceneReloads
+
 	mu    sync.Mutex
 	first *UndeclaredError
 	// wrote says that a request that writes went on; over, that holds said
@@ -235,8 +238,18 @@ func (c *confined) Do(ctx context.Context, method, path, key string, body, out a
 	if err := c.open(request, read); err != nil {
 		return err
 	}
+	if c.scenes == nil || method != http.MethodPost || path != catalog.ScenePath {
+		err := c.core.Do(ctx, method, path, key, body, out)
+		c.answered("", read, err)
+		return err
+	}
+	// Noted before it is sent: the reload may end before the answer is read.
+	refused := c.scenes.storing(key)
 	err := c.core.Do(ctx, method, path, key, body, out)
 	c.answered("", read, err)
+	if err != nil && !lostAnswer("", err) {
+		refused()
+	}
 	return err
 }
 

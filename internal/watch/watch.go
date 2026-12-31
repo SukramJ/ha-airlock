@@ -57,6 +57,13 @@ var EventTypes = []string{
 	"floor_registry_updated", "label_registry_updated",
 }
 
+// scenesReloaded is the event Core fires once it loaded its scenes again
+// (components/homeassistant/scene.py:214 @cdb49efc161). It needs an
+// administrator, as ha-airlock's user is one
+// (components/websocket_api/commands.py:206-215). It names no change of a
+// registry and starts no pass.
+const scenesReloaded = "scene_reloaded"
+
 // Core is what a pass reads Home Assistant through.
 type Core interface {
 	Call(ctx context.Context, command string, params, out any) error //nolint:revive // command-specific JSON: any is the encoding/json contract
@@ -141,6 +148,8 @@ type Config struct {
 	// Notify tells the owner, outside the page, whether an entity is
 	// pending.
 	Notify func(ctx context.Context, pending bool)
+	// Scenes, if set, is called when Core loaded its scenes again.
+	Scenes func()
 	Logger *slog.Logger
 	Now    func() time.Time
 	Pace   Pace
@@ -391,7 +400,13 @@ func (w *Watcher) listen(ctx context.Context) (bool, error) {
 	ended := make(chan error, 1)
 	go func() {
 		// Ends with ctx, which this method cancels on return.
-		ended <- w.cfg.Listen(ctx, EventTypes, w.cfg.Pace.Ping, func() { close(subscribed) }, func(e hacore.Event) {
+		ended <- w.cfg.Listen(ctx, append(slices.Clone(EventTypes), scenesReloaded), w.cfg.Pace.Ping, func() { close(subscribed) }, func(e hacore.Event) {
+			if e.Type == scenesReloaded {
+				if w.cfg.Scenes != nil {
+					w.cfg.Scenes()
+				}
+				return
+			}
 			w.removedBy(ctx, e)
 			select {
 			case triggers <- struct{}{}:

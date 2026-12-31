@@ -5,6 +5,7 @@ package gate
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
@@ -67,4 +68,23 @@ func LeavesOpen(command string, err error) bool { return lostAnswer(command, err
 // ReadRun is readRun: what a script or an automation does.
 func ReadRun(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, error) {
 	return readRun(ctx, core, id)
+}
+
+// SceneReloads are the scenes stored and not loaded (sceneReloads).
+type SceneReloads struct{ r *sceneReloads }
+
+// NewSceneReloads returns an empty record.
+func NewSceneReloads(now func() time.Time) SceneReloads { return SceneReloads{newSceneReloads(now)} }
+
+// Storing is storing.
+func (r SceneReloads) Storing(key string) (refused func()) { return r.r.storing(key) }
+
+// Reloaded is reloaded.
+func (r SceneReloads) Reloaded() { r.r.reloaded() }
+
+// Pending are the keys not loaded, sorted.
+func (r SceneReloads) Pending() []string {
+	keys, _ := r.r.pending()
+	slices.Sort(keys)
+	return keys
 }

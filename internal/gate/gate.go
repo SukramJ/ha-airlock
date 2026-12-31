@@ -203,6 +203,8 @@ func (noRules) InForce() ([]rules.Rule, string, error) {
 
 // Gate holds what a call is checked against.
 type Gate struct {
+	// scenes are the scenes stored and not yet loaded (reloads.go).
+	scenes  *sceneReloads
 	audit   Appender
 	app     string
 	limits  map[string]int
@@ -290,7 +292,8 @@ func New(cfg Config) *Gate {
 		core = learnedCore{Core: core, modes: cfg.Modes}
 	}
 	return &Gate{
-		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: core, tools: byName, timeout: cfg.Timeout,
+		scenes: newSceneReloads(time.Now),
+		audit:  cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: core, tools: byName, timeout: cfg.Timeout,
 		halted: halted, approve: cfg.Approvals, session: cfg.Sessions, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, end: cfg.End, granted: cfg.Granted, buckets: map[string]*bucket{},
 		admin: make(chan struct{}, 1),
 	}
@@ -480,15 +483,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	// stops them.
 	if c.key != "" || alwaysApproved(c.tool.Tier) {
 		if outcome, approved := g.approval(ctx, &c.request, c.key, c.sessionCall(caller, set, hash, args), entry); !approved {
-			if over := g.shut(principal.Grant); outcome.Waiting && over != nil {
-				// Tool calls were halted, or the client's access ended, while
-				// this call was decided: what waited was withdrawn then, and
-				// this one may have been parked after that.
-				g.approve.WithdrawClient(ctx, caller.Client, over.reason)
-				entry.Decision, entry.Result = over.decision, "refused: "+over.reason
-				return Outcome{Message: over.message}
-			}
-			return outcome
+			return g.parked(ctx, principal, outcome, entry)
 		}
 	}
 	tool := &c.tool
@@ -548,6 +543,20 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	return outcome
 }
 
+// parked is the outcome of a call that is not approved. Where it waits and
+// tool calls were halted, or the client's access ended, while it was
+// decided, what waited was withdrawn then, and this one may have been parked
+// after that: it is withdrawn too.
+func (g *Gate) parked(ctx context.Context, principal *Principal, outcome Outcome, entry *audit.Entry) Outcome {
+	over := g.shut(principal.Grant)
+	if !outcome.Waiting || over == nil {
+		return outcome
+	}
+	g.approve.WithdrawClient(ctx, principal.Client, over.reason)
+	entry.Decision, entry.Result = over.decision, "refused: "+over.reason
+	return Outcome{Message: over.message}
+}
+
 // connection is what a tool that is no change reaches Home Assistant
 // through. A tool of R0 is not announced, so it gets one that only reads
 // (and sends Core's check of the configuration, restReadsOnly): a write it
@@ -564,7 +573,8 @@ func (g *Gate) connection(tool *catalog.Tool, verdict *Verdict) *confined {
 
 // handlerError records the error a tool's handler returned. Sent and not
 // answered, or answered with an error of the work itself, a write may have
-// been carried out: its outcome is unknown, not an error (ADR 0016). A call that announced nothing wrote nothing.
+// been carried out: its outcome is unknown, not an error (ADR 0016). A call
+// that announced nothing wrote nothing.
 func handlerError(entry *audit.Entry, conn *confined, err error) Outcome {
 	message, _ := redact.String(err.Error())
 	if entry.Intent != 0 && unknown(conn, err) {
@@ -669,7 +679,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 	c.request = approval.Request{Client: caller.Client, Tool: toolName, Sentence: phrase.Sentence{Form: phrase.Run, Object: toolName}, Arguments: entry.Arguments}
 	switch {
 	case tool.Act != nil:
-		facts, err := readFacts(ctx, core, tool.Reads, c.verdict.named)
+		facts, err := g.loadedFacts(ctx, core, &tool, c.verdict.named)
 		if err != nil {
 			message, _ := redact.String(err.Error())
 			entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "refused: "+message
@@ -1793,6 +1803,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		return Outcome{Message: "the change could not be recorded for undo, so it was not made"}
 	}
 	conn := confine(g.core, tool, forward, writes, g.app)
+	conn.scenes = g.scenes
 	defer conn.end()
 	conn.holds = func() bool { return still.holds(runCtx) }
 	object, result, err := plan.Apply(runCtx, conn)
@@ -2114,6 +2125,7 @@ func (g *Gate) sendUndo(ctx context.Context, change *changes.Change, plan *catal
 	tool := g.tools[change.Tool]
 	g.disown(tool.Class, change.Object)
 	conn := confine(g.core, &tool, back, writes, g.app)
+	conn.scenes = g.scenes
 	object, _, err = plan.Apply(ctx, conn)
 	// Created again with less than was kept beside it is an undo done.
 	gave := (*catalog.Differs)(nil)

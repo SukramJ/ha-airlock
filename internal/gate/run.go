@@ -509,6 +509,18 @@ func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rul
 			}
 		}
 	}
+	showSets(fact, members)
+	unlisted, refused := sourcesOfRun(ctx, core, caller, fact, clean, unread != "", members)
+	if refused != nil {
+		return nil, false, refused
+	}
+	nameEntities(ctx, core, members)
+	return members, ask || unlisted || unread != "", nil
+}
+
+// showSets gives each entity a scene sets to a state the owner is shown that
+// state (ADR 0026, decision 5).
+func showSets(fact *catalog.ContentFact, members []approval.Entity) {
 	for _, s := range fact.Sets {
 		for i := range members {
 			if members[i].ID == s.Entity && members[i].Use == string(rules.Control) {
@@ -516,12 +528,6 @@ func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rul
 			}
 		}
 	}
-	unlisted, refused := sourcesOfRun(ctx, core, caller, fact, clean, unread != "", members)
-	if refused != nil {
-		return nil, false, refused
-	}
-	nameEntities(ctx, core, members)
-	return members, ask || unlisted || unread != "", nil
 }
 
 // sourcesOfRun answers the run's sources (answerRun) and says whether one

@@ -204,6 +204,59 @@ func TestSceneOfSelectsReadsNoFile(t *testing.T) {
 	r.waitsUnread(t, local, remote, sceneTurnOn, evening, r.activations)
 }
 
+// A scene ha-airlock stored runs by its file only once Home Assistant loaded
+// it: until the event of the reload came, the file is not what runs, and
+// the run waits as not read whole.
+// The control: a scene stored and reloaded runs at once.
+func TestASceneStoredAndNotReloadedWaits(t *testing.T) {
+	t.Parallel()
+	r, local, _ := startContentRunServer(t)
+	r.setRules(t, readEverything, opens("scene", everything), rule("run", `{"profile":"local"}`, `{"all":true}`, "control", "allow"))
+	r.sceneEntries(t, map[string]any{"light.unmatched": "on"})
+	store := func(state string) {
+		t.Helper()
+		args := map[string]any{"entity_id": "scene.evening", "entities": map[string]any{"light.unmatched": state}}
+		if text, _ := r.callToolWith(t, local, "scene_update", args); !strings.HasPrefix(text, "NOT RUN YET") {
+			t.Fatalf("the update does not wait: %s", text)
+		}
+		waiting := r.approvals(t)
+		r.approve(t, waiting[len(waiting)-1].ID)
+		if text, isError := r.callToolWith(t, local, "scene_update", args); isError {
+			t.Fatalf("the update: %s", text)
+		}
+	}
+	store("off")
+	if text, isError := r.callToolWith(t, local, sceneTurnOn, evening); isError || strings.HasPrefix(text, "NOT RUN YET") || r.activations() != 1 {
+		t.Fatalf("control: isError %t: %s", isError, text)
+	}
+
+	r.home.Mu.Lock()
+	r.home.NoSceneReload = true
+	r.home.Mu.Unlock()
+	store("on")
+	if text, _ := r.callToolWith(t, local, sceneTurnOn, evening); !strings.HasPrefix(text, "NOT RUN YET") || r.activations() != 1 {
+		t.Fatalf("a scene that is not loaded ran: %s", text)
+	}
+	if waiting := r.approvals(t); len(waiting) != 1 || !strings.Contains(waiting[0].Summary, "cannot read everything it does") {
+		t.Fatalf("the page shows %+v", waiting)
+	}
+
+	script := runKinds()[0]
+	r.addEntries(t, map[string]string{"scene.evening": storedSceneEntry})
+	script.store(r, script.config(t, step("scene.turn_on", "scene.evening", nil)))
+	if text, _ := r.callToolWith(t, local, script.tool, script.args()); !strings.HasPrefix(text, "NOT RUN YET") {
+		t.Fatalf("a script calling a scene that is not loaded ran: %s", text)
+	}
+
+	r.home.Events.Fire("scene_reloaded", "{}")
+	if text, isError := r.callToolWith(t, local, script.tool, script.args()); isError || strings.HasPrefix(text, "NOT RUN YET") {
+		t.Fatalf("the script after the reload: isError %t: %s", isError, text)
+	}
+	if text, isError := r.callToolWith(t, local, sceneTurnOn, evening); isError || strings.HasPrefix(text, "NOT RUN YET") || r.activations() != 2 {
+		t.Fatalf("after the reload: isError %t: %s", isError, text)
+	}
+}
+
 // A cover's state is for the owner to see: a scene that sets one, without a
 // file its state could be read from, runs where the rules allow it and,
 // where they ask, waits as not read whole, since the owner cannot be shown
