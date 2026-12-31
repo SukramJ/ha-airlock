@@ -17,6 +17,8 @@ plans' own decision sections.
 | 2026-12-31 | groups | Scenes, scripts, automations and dashboards that name a group are decided by its members too, instead of staying refused | by default (recommendation) | ADR 0058 |
 | 2026-12-31 | groups | A gradient light and its segments are decided as one lamp; a group of recipients of messages stays refused; at most 4 levels and 200 members | by default (recommendation) | ADR 0058 |
 | 2026-12-31 | groups | Every member of a group is decided as well as the group, the strictest effect wins; also for groups made in Home Assistant; the other forwarding integrations stay refused | owner chose | ADR 0058 |
+| 2026-12-31 | audit log | The running process takes back the incomplete line of its own failed write; a start stays as strict as before | owner chose | ADR 0046, decision 4 |
+| 2026-12-31 | sidebar page | A second proof beside the Supervisor's address only if other Apps cannot read it; they can read the Ingress path, so none was built | owner chose | ADR 0002, *What the page knows the Supervisor by* |
 | 2026-12-29 | work session, step 5 | The review lists what has no undo from the audit log, by the session's id, after the changes | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 5 | The tick for control covers no run of a scene, a script or an automation and no switching of an automation: they act on other entities than the one named | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 5 | Apps are chosen from the device registry, by slug, without ha-airlock's own; none is ticked beforehand | by default (recommendation) | ADR 0057, *Build* |

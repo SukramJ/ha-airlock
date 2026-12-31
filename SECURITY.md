@@ -19,6 +19,15 @@ Assistant around the policy, a result leaving unredacted or unaudited, or an
 approval being obtained or forged through the model's channel is in scope by
 definition.
 
+## The Apps beside it
+
+The sidebar page is served to the Supervisor's address on Home Assistant's
+internal App network, and ha-airlock talks to Core there, over plain HTTP
+where Core serves no HTTPS. Another App on that network that can take the
+Supervisor's address, or read the traffic, is not kept out by ha-airlock: the
+Supervisor offers no proof that other Apps cannot read as well (ADR 0002,
+*What the page knows the Supervisor by*). Install only Apps you trust.
+
 ## What the App can read
 
 The App maps Home Assistant's configuration folder read-only. Its process

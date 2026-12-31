@@ -49,9 +49,8 @@ All notable changes to ha-airlock are recorded here. The format follows
   visible or that turns the direction of the text around it, such as U+202E,
   is shown as `\u202e` wherever the page shows text of an application or of
   Home Assistant: in approvals, changes, what ha-airlock wrote, the audit log
-  and the names in the rules. An emoji is
-  shown as one. Names and the texts inside a configuration no longer
-  affect the order of what stands beside them, and runs of spaces are kept.
+  and the names in the rules. An emoji is shown as one. Names and the texts
+  inside a configuration no longer affect the order of what stands beside them, and runs of spaces are kept.
 - **An application is shown with its id beside its name** also in the rule
   form, the rule table, "What an application may do" and "Test a call". An
   undo names the object's identifier beside its name.
@@ -59,6 +58,30 @@ All notable changes to ha-airlock are recorded here. The format follows
   press that confirms counts only after a second, so that a double click
   confirms nothing. A release of the halt that is not confirmed within 30
   seconds is taken back.
+- **Undoing the deletion of a helper gives its entity back**, also where the
+  helper was renamed since it was created: entity id, labels, area and name, which
+  your rules select by. The page shows them with the deletion and names after the
+  undo what Home Assistant did not give back. A helper that would get another
+  entity id is not kept, and the undo fails. From 29 days after the deletion on
+  it is not offered. For helpers deleted before this version the page says that
+  labels and area were not recorded.
+- **A full disk no longer keeps the server from starting once space is free
+  again** (ADR 0046). A write to the audit log that fails can leave part of a
+  line; the running server now takes back exactly that part, which it had
+  confirmed to nobody, and refuses every call until a restart, as before. A
+  start still cuts nothing and refuses a log whose last line is incomplete.
+- **A configuration a client writes is refused where it is nested deeper than 254
+  levels**, which is as deep as Home Assistant itself can give one out, and a
+  dashboard's where it is larger than 384 KiB, six times what can be put before
+  you.
+- **`config_file_read` hides a value under a sensitive key in every YAML
+  notation**: inside a flow collection such as `{token: {value: x}}`, in JSON's
+  style, behind an anchor or a tag, in a list whose dash stands alone, under an
+  explicit key. Comments and the layout of the file stay as they are.
+- **`config_file_read` no longer shows the value of a key `initial`.** It is what
+  a text helper starts with, in password mode its password, and an included file
+  does not say which helper it defines. The `initial` of a number, a counter or a
+  dropdown is therefore hidden too.
 
 ### Fixed
 

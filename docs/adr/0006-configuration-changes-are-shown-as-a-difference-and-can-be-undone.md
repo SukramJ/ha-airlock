@@ -216,10 +216,18 @@ them. They are not limited to released objects.
 - **Helpers** — `input_boolean`, `input_number`, `input_text`,
   `input_select`, `input_datetime`, `input_button`, `counter`, `timer`:
   create, update, delete, with the fields of each domain's storage schema.
-  A deletion notes whether the helper carried the release label; the undo
-  creates the helper again and gives the label back. The name and the
-  area the owner gave the entity are not stored and not restored; this is
-  less than this record first said.
+  A deletion records what Home Assistant keeps beside the helper's entity
+  (entity id, labels, area, name, icon and the rest) and the id the helper
+  is filed under. The undo creates the helper under that id, by way of its
+  name, and then writes its configuration, because Core gives a deleted
+  registry entry back by that id alone
+  (`homeassistant/helpers/entity_registry.py:1689-1712`, Core cb180946f06)
+  and takes the id from the name at creation
+  (`homeassistant/helpers/collection.py:96-107`, Core 54d338d0c8d). The
+  server writes no label itself. A helper that gets another entity id is
+  deleted again, since the owner's rules select by it; other differences
+  are named. The undo is refused from 29 days on, as for the kinds of
+  ADR 0008.
 - **Areas**: create and update of name, icon, floor, aliases and picture;
   an update changes only the fields the client names. An area carries the
   release label itself, in the area registry; its labels and its

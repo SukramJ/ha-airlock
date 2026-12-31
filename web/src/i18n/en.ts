@@ -201,6 +201,8 @@ export const en = {
   "changes.done": "Undone. The object is as it was before the change.",
   "changes.done_differs": "Undone. Home Assistant did not give back: {fields}.",
   "changes.kept.title": "Kept by Home Assistant, given back on undo",
+  "changes.kept.unrecorded":
+    "What Home Assistant kept beside this object, such as its labels and its area, was not recorded with this deletion. Check them after an undo.",
   "changes.kept.column.value": "Value",
   "changes.referrers.title": "Refers to it (not changed)",
   "changes.referrers.none": "Nothing refers to it.",

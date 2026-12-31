@@ -352,9 +352,8 @@ func (a *API) acknowledgeSession(w http.ResponseWriter, r *http.Request, userID 
 
 // goneAgain are the changes, newest first in made, of an object that was
 // created and deleted again, from the one to the other. Undoing them would
-// bring the object back only to delete it, and one that was renamed comes
-// back under another identifier, where the undo of its creation does not find
-// it. A deletion that may not have landed counts as none.
+// bring the object back only to delete it. A deletion that may not have landed
+// counts as none.
 func goneAgain(made []changes.Change) map[string]bool {
 	gone, since := map[string]bool{}, map[string][]string{}
 	for i := len(made) - 1; i >= 0; i-- {

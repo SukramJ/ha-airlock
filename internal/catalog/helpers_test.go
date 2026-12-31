@@ -10,6 +10,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
@@ -142,13 +143,17 @@ func (h *helperHome) Call(_ context.Context, command string, params, out any) er
 		if h.domain != "" {
 			domain = h.domain
 		}
-		h.registry = append(h.registry, map[string]any{"entity_id": domain + ".movie_night", "platform": domain, "unique_id": "movie_night"})
 		if h.stateful {
 			item := map[string]any{}
 			_ = json.Unmarshal(raw, &item)
-			item["id"] = "movie_night"
+			name, _ := item["name"].(string)
+			id := strings.ReplaceAll(strings.ToLower(name), " ", "_")
+			item["id"] = id
 			h.items = append(h.items, item)
+			h.registry = append(h.registry, map[string]any{"entity_id": domain + "." + id, "platform": domain, "unique_id": id, "name": nil})
+			return answer(item)
 		}
+		h.registry = append(h.registry, map[string]any{"entity_id": domain + ".movie_night", "platform": domain, "unique_id": "movie_night"})
 		return answer(map[string]any{"id": "movie_night", "name": "Movie night"})
 	case "input_boolean/update", "input_boolean/delete":
 		if h.stateful {
@@ -385,6 +390,43 @@ func TestHelperToolsPlanTheWayBack(t *testing.T) {
 	}
 }
 
+// The undo of a helper's deletion is refused once Home Assistant may have
+// dropped what belonged to it. A deletion recorded without that is still
+// taken back, but only under the entity id the helper had: one renamed
+// since its creation would get another, and is deleted again.
+func TestHelperDeletionIsTakenBackOnlyWhileItsEntityComesBack(t *testing.T) {
+	t.Parallel()
+	const name = "input_boolean_delete"
+	tool, _ := catalog.Lookup(name)
+	for label, c := range map[string]struct {
+		rec     catalog.Recorded
+		expired bool
+		fails   string
+		helpers int
+	}{
+		"in time":                    {rec: catalog.Recorded{Object: "input_boolean.hall", Age: catalog.DeletedEntryKept - time.Second}, helpers: 3},
+		"too old":                    {rec: catalog.Recorded{Object: "input_boolean.hall", Age: catalog.DeletedEntryKept}, expired: true, helpers: 2},
+		"recorded without its entry": {rec: catalog.Recorded{Object: "input_boolean.landing"}, fails: "input_boolean.hall instead of input_boolean.landing", helpers: 2},
+	} {
+		home := newHelperHome()
+		home.stateful = true
+		c.rec.Before = json.RawMessage(`{"name":"Hall"}`)
+		change, err := tool.Revert(context.Background(), declared(t, name, home, true), c.rec)
+		if errors.Is(err, catalog.ErrExpired) != c.expired {
+			t.Errorf("%s: revert: %v", label, err)
+		}
+		if err == nil {
+			_, _, err = declaredChange(t, name, change, true).Apply(context.Background(), declared(t, name, home, true))
+			if (err != nil) != (c.fails != "") || (err != nil && !strings.Contains(err.Error(), c.fails)) {
+				t.Errorf("%s: apply: %v", label, err)
+			}
+		}
+		if len(home.items) != c.helpers {
+			t.Errorf("%s: %d helpers are stored, want %d: %v", label, len(home.items), c.helpers, home.items)
+		}
+	}
+}
+
 // Every helper domain has the same four tools, and each reaches only its
 // own domain's commands: a creation sends the checked fields, a change and
 // a deletion name the stored item of the entity.
@@ -577,7 +619,7 @@ func TestEveryHelperToolSendsOnlyWhatItDeclares(t *testing.T) {
 			// The way back starts from what the change left.
 			tool, _ := catalog.Lookup(step.tool)
 			object, before, after := step.undo(object, change)
-			back, err := tool.Revert(context.Background(), declared(t, step.tool, home, true), catalog.Recorded{Object: object, Before: json.RawMessage(before), Held: json.RawMessage(after)})
+			back, err := tool.Revert(context.Background(), declared(t, step.tool, home, true), catalog.Recorded{Object: object, Before: json.RawMessage(before), Held: json.RawMessage(after), Attached: change.Attached})
 			if err != nil {
 				t.Errorf("%s: revert: %v", step.tool, err)
 				continue

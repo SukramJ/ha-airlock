@@ -313,6 +313,8 @@ type Log struct {
 // file in its place that fails a write or a sync.
 type appendFile interface {
 	io.Writer
+	io.ReaderAt
+	Truncate(size int64) error
 	Sync() error
 	Stat() (os.FileInfo, error)
 	Close() error
@@ -737,8 +739,16 @@ func (l *Log) write(ctx context.Context, s *stored) (Receipt, error) {
 	var out bytes.Buffer
 	writeLine(&out, body, hash)
 	out.WriteByte('\n')
-	if _, err := l.file.Write(out.Bytes()); err != nil {
+	info, err := l.file.Stat()
+	if err != nil {
 		return Receipt{}, l.fail(ctx, fmt.Errorf("%w: write audit line: %w", ErrFailed, err))
+	}
+	if n, err := l.file.Write(out.Bytes()); err != nil {
+		err = fmt.Errorf("%w: write audit line: %w", ErrFailed, err)
+		if left := l.takeBack(info.Size(), out.Bytes()[:n]); left != nil {
+			err = fmt.Errorf("%w; what was written of it stays in the file, and no start accepts it: %w", err, left)
+		}
+		return Receipt{}, l.fail(ctx, err)
 	}
 	if err := l.file.Sync(); err != nil {
 		return Receipt{}, l.fail(ctx, fmt.Errorf("%w: sync audit log: %w", ErrFailed, err))
@@ -750,6 +760,36 @@ func (l *Log) write(ctx context.Context, s *stored) (Receipt, error) {
 	l.pairs.take(r)
 	l.standing.take(visited{Record: r, kept: kept{record: r, entry: body}})
 	return Receipt{Seq: l.seq, Hash: hash}, nil
+}
+
+// takeBack removes what a failed write left of its line, torn, from the end
+// of the file, which was size long before it. No receipt was given for the
+// line, and only the process that wrote it knows that these bytes are its
+// own: a start, which cannot, refuses a torn line and cuts nothing (ADR
+// 0046, decision 4). Where the file does not end in exactly these bytes
+// nothing is cut. The caller holds l.mu.
+func (l *Log) takeBack(size int64, torn []byte) error {
+	info, err := l.file.Stat()
+	if err != nil {
+		return err
+	}
+	if info.Size() != size+int64(len(torn)) {
+		return errors.New("the file does not end in it")
+	}
+	if len(torn) == 0 {
+		return nil
+	}
+	end := make([]byte, len(torn))
+	if _, err := l.file.ReadAt(end, size); err != nil {
+		return err
+	}
+	if !bytes.Equal(end, torn) {
+		return errors.New("the file does not end in it")
+	}
+	if err := l.file.Truncate(size); err != nil {
+		return err
+	}
+	return l.file.Sync()
 }
 
 // rotate closes the active segment and goes on in the next. The caller
