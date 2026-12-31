@@ -593,6 +593,19 @@ const (
 	// @7cabde12812), and the undo creates both again (ADR 0017,
 	// decision 11).
 	DashboardDelete
+	// HelperValueMoves is said for a change of a helper's settings that can
+	// move its present value: a number and a counter are cut to new limits
+	// (components/input_number/entity.py:130-135, counter/entity.py:93-102,
+	// :159-163), a text outside them becomes the initial one or none
+	// (input_text/entity.py:55-68, :130-135), a dropdown whose option is
+	// gone has no state (input_select/entity.py:122-127,
+	// components/select/entity.py:49-54), a date or time that is dropped or
+	// added gives the state another form (input_datetime/entity.py:271-274
+	// @cdb49efc161).
+	HelperValueMoves
+	// HelperIDUnknown is said for the creation of a helper whose name
+	// ha-airlock cannot turn into an entity id as Home Assistant does.
+	HelperIDUnknown
 )
 
 // Notes returns every note but None, for a check that each is said in
@@ -600,7 +613,7 @@ const (
 func Notes() []Note {
 	return []Note{
 		AreaFloorMoves, SceneWrite, ScriptWrite, AutomationWrite, SceneDelete, ScriptDelete, AutomationDelete,
-		DashboardWrite, DashboardDelete,
+		DashboardWrite, DashboardDelete, HelperValueMoves, HelperIDUnknown,
 	}
 }
 
@@ -673,6 +686,20 @@ func (n Note) In(l Language) string {
 		return "Once deleted, the dashboard and its configuration are gone from the sidebar. An undo creates it " +
 			"again under its URL path, with its fields and its views. Each entity below is named by it; beside it " +
 			"is the rule that allowed that."
+	case HelperValueMoves:
+		if l == German {
+			return "Diese Änderung kann den jetzigen Wert des Helfers verändern: Passt er nicht mehr zu den neuen " +
+				"Einstellungen, ersetzt oder verwirft Home Assistant ihn. Was auf den Helfer reagiert, reagiert auch darauf."
+		}
+		return "This change can move the helper's present value: where it no longer fits the new settings, Home " +
+			"Assistant replaces or drops it. Whatever reacts to the helper reacts to that as well."
+	case HelperIDUnknown:
+		if l == German {
+			return "Home Assistant bildet die Entitäts-ID aus dem Namen; welche es wird, kann ha-airlock bei diesem " +
+				"Namen nicht vorhersagen. Nennt deine Konfiguration diese ID schon, wirkt der neue Helfer dort sofort."
+		}
+		return "Home Assistant makes the entity id from the name; ha-airlock cannot say which it will be for this " +
+			"name. Where your configuration names that id already, the new helper takes effect there at once."
 	case SceneDelete, ScriptDelete, AutomationDelete:
 		return n.deletion(l)
 	case None:

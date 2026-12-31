@@ -254,6 +254,14 @@ func scriptLeft(key string) func(ctx context.Context, core Core, _ string) (json
 	}
 }
 
+// scriptUnchanged refuses a write over a script that is no longer what the
+// plan read.
+func scriptUnchanged(ctx context.Context, core Core, key string, planned json.RawMessage) error {
+	return unchangedSince(ctx, core, "the script", planned, func(ctx context.Context, core Core) (json.RawMessage, error) {
+		return scriptConfig(ctx, core, key)
+	})
+}
+
 // postScript replaces, or creates, the script under the key with body.
 func postScript(ctx context.Context, core Core, key string, body json.RawMessage) error {
 	if err := core.Do(ctx, http.MethodPost, scriptPath, key, body, nil); err != nil {
@@ -377,6 +385,9 @@ func scriptCreate() Tool {
 				Sentence: phrase.Sentence{Form: phrase.Delete, Noun: scriptNoun, Object: object},
 				Object:   rec.Object, Key: rec.Key, Before: present,
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+					if err := scriptUnchanged(ctx, core, rec.Key, present); err != nil {
+						return "", nil, err
+					}
 					if err := core.Do(ctx, http.MethodDelete, scriptPath, rec.Key, nil, nil); err != nil {
 						return "", nil, fmt.Errorf("delete the script %s: %w", rec.Key, err)
 					}
@@ -461,6 +472,9 @@ func planScript(entity, name, key string, before, after json.RawMessage) Change 
 		Sentence: phrase.Sentence{Form: phrase.Change, Noun: scriptNoun, Object: entity},
 		Object:   entity, Name: name, Key: key, Before: before, After: after, Left: scriptLeft(key),
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+			if err := scriptUnchanged(ctx, core, key, before); err != nil {
+				return "", nil, err
+			}
 			if err := postScript(ctx, core, key, after); err != nil {
 				return "", nil, err
 			}

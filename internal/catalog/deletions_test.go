@@ -62,7 +62,10 @@ type editorHome struct {
 	comesBackOn bool
 	// noState gives an automation created again no state.
 	noState bool
-	sent    []string
+	// lost, if set, is called once a creation is carried out, whose answer
+	// then does not arrive.
+	lost func()
+	sent []string
 }
 
 func newEditorHome(kind editorKind) *editorHome {
@@ -113,7 +116,10 @@ func answer(v, out any) error {
 	return json.Unmarshal(raw, out)
 }
 
-func (h *editorHome) Call(_ context.Context, command string, params, out any) error {
+func (h *editorHome) Call(ctx context.Context, command string, params, out any) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("%w: %w", hacore.ErrNotSent, err)
+	}
 	h.sent = append(h.sent, command)
 	raw, _ := json.Marshal(params)
 	var p struct {
@@ -144,7 +150,10 @@ func (h *editorHome) Call(_ context.Context, command string, params, out any) er
 	return fmt.Errorf("unexpected command %s", command)
 }
 
-func (h *editorHome) Do(_ context.Context, method, path, key string, body, out any) error {
+func (h *editorHome) Do(ctx context.Context, method, path, key string, body, out any) error {
+	if err := ctx.Err(); err != nil {
+		return fmt.Errorf("%w: %w", hacore.ErrNotSent, err)
+	}
 	h.sent = append(h.sent, method+" "+path)
 	notFound := &hacore.StatusError{Method: method, Path: path, Status: http.StatusNotFound, Message: "Resource not found"}
 	if path == "/api/states/{key}" {
@@ -201,6 +210,10 @@ func (h *editorHome) Do(_ context.Context, method, path, key string, body, out a
 		h.entries[entity] = entry
 		if h.kind.domain == "automation" && !h.noState {
 			h.states[entity] = state
+		}
+		if h.lost != nil {
+			h.lost()
+			return context.DeadlineExceeded
 		}
 		return nil
 	}
@@ -390,6 +403,30 @@ func TestUndoOfADeletedAutomationNotConfirmedOffDeletesItAgain(t *testing.T) {
 	}
 	if _, ok := home.items[kind.key]; ok {
 		t.Error("an automation not confirmed off is still there")
+	}
+}
+
+// A creation whose answer is lost may have been made: an automation that was
+// off is looked for all the same, also where the request that asked for the
+// undo has ended, and one not confirmed off is deleted again.
+func TestUndoOfADeletedAutomationWhoseAnswerIsLostLeavesNoneRunning(t *testing.T) {
+	t.Parallel()
+	kind := editorKinds[2]
+	for _, on := range []bool{true, false} {
+		ctx, end := context.WithCancel(context.Background())
+		change, home := deleted(t, kind, func(h *editorHome) { h.comesBackOn, h.lost = on, end })
+		back, err := revert(t, kind, change, home, time.Hour)
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = back.Apply(ctx, home)
+		var notWritten *catalog.NotWritten
+		if errors.As(err, &notWritten) != on || !on && err != nil {
+			t.Errorf("comes back on %t: %v", on, err)
+		}
+		if _, there := home.items[kind.key]; there == on {
+			t.Errorf("comes back on %t: the automation is there %t", on, there)
+		}
 	}
 }
 

@@ -111,7 +111,12 @@ How Core activates a scene:
 5. **Core's own reading, stated where it is departed from.** A null
    attribute is absent exactly where Core's line tests `is not None`,
    and otherwise counts as the call (T17). A state Core ignores calls
-   nothing and passes (T18). A fan's `percentage` and `preset_mode`,
+   nothing and passes (T18). *Amended 2026-12-31:* it is refused, and a run
+   is not read whole: a state the table does not name may be one a later
+   Core calls a service for. `unknown` and `unavailable`, which Core
+   writes itself and calls nothing for, still pass, and so does an
+   attribute the table does not name, since the scene editor captures
+   every attribute of an entity. A fan's `percentage` and `preset_mode`,
    which Core sends inside `turn_on` when the fan is off
    (`components/fan/reproduce_state.py:62-75`), are decided as
    `set_percentage` and `set_preset_mode`, the tools of the same
