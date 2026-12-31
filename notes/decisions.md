@@ -8,6 +8,8 @@ plans' own decision sections.
 
 | Date | Slice | Decision | Made | Plan |
 | --- | --- | --- | --- | --- |
+| 2026-12-31 | audit log | The running process takes back the incomplete line of its own failed write; a start stays as strict as before | owner chose | ADR 0046, decision 4 |
+| 2026-12-31 | sidebar page | A second proof beside the Supervisor's address only if other Apps cannot read it; they can read the Ingress path, so none was built | owner chose | ADR 0002, *What the page knows the Supervisor by* |
 | 2026-12-29 | work session, step 5 | The review lists what has no undo from the audit log, by the session's id, after the changes | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 5 | The tick for control covers no run of a scene, a script or an automation and no switching of an automation: they act on other entities than the one named | by default (recommendation) | ADR 0057, *Build* |
 | 2026-12-29 | work session, step 5 | Apps are chosen from the device registry, by slug, without ha-airlock's own; none is ticked beforehand | by default (recommendation) | ADR 0057, *Build* |
