@@ -514,6 +514,48 @@ func made(t *testing.T, f *fixture, tool, args string) changes.Change {
 	return f.journal.List()[0]
 }
 
+// What a tool says of one change is shown in place of the kind's own
+// remark, and the identity it states reaches the journal and the undo.
+func TestAChangeCarriesItsNoteAndItsIdentity(t *testing.T) {
+	t.Parallel()
+	var undone catalog.Recorded
+	f, _ := changingLogged(t, nil, changeRules(), catalog.Tool{
+		Name: "helper_narrow", Tier: catalog.R2, Kind: catalog.KindHelper, Class: rules.Configure(string(catalog.KindHelper)),
+		Subjects: catalog.Subjects{Source: catalog.SourceNamed, Of: rules.TargetEntity, Named: func(json.RawMessage) ([]string, error) {
+			return []string{"input_boolean.guest"}, nil
+		}},
+		Plan: func(context.Context, catalog.Core, json.RawMessage) (catalog.Change, error) {
+			return catalog.Change{
+				Sentence: phrase.Sentence{Form: phrase.Run, Object: "narrow"}, Object: "input_boolean.guest",
+				Identity: "entry/guest", Note: phrase.HelperValueMoves,
+				Before: json.RawMessage(`{"max":10}`), After: json.RawMessage(`{"max":5}`),
+				Apply: func(context.Context, catalog.Core) (string, json.RawMessage, error) {
+					return "input_boolean.guest", json.RawMessage(`{}`), nil
+				},
+			}, nil
+		},
+		Revert: func(_ context.Context, _ catalog.Core, rec catalog.Recorded) (catalog.Change, error) {
+			undone = rec
+			return catalog.Change{}, errors.New("enough")
+		},
+	})
+	if out := f.call(t, localClient, "helper_narrow", `{}`); !out.Waiting {
+		t.Fatalf("first call = %+v", out)
+	}
+	if note := f.approvals.Pending()[0].Change.Note; note != phrase.HelperValueMoves {
+		t.Errorf("note = %v", note)
+	}
+	f.decide(t, true)
+	if out := f.call(t, localClient, "helper_narrow", `{}`); !out.Allowed {
+		t.Fatalf("call after approval = %+v", out)
+	}
+	change := f.journal.List()[0]
+	_ = f.gate.Undo(context.Background(), change.ID, changes.Admin{ID: "admin-1"})
+	if change.Identity != "entry/guest" || undone.Identity != "entry/guest" {
+		t.Errorf("the journal holds the identity %q, the undo was given %q", change.Identity, undone.Identity)
+	}
+}
+
 func lastRecord(t *testing.T, f *fixture) map[string]any {
 	t.Helper()
 	records := f.records(t)

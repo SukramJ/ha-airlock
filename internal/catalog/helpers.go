@@ -781,11 +781,12 @@ func (d helperDomain) create() Tool {
 		Kind: KindHelper,
 		Endpoints: []Endpoint{
 			Command(d.domain + "/create"), Command("config/entity_registry/list"),
-			Command("config/entity_registry/get"), Command(d.domain + "/list"), Command(d.domain + "/delete").UndoOnly(),
+			Command("config/entity_registry/get"), Command(d.domain + "/list"), Command("search/related"),
+			Command(d.domain + "/delete").UndoOnly(),
 		},
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n%s\n  },\n"+
 			"  \"required\": [%s],\n  \"additionalProperties\": false\n}", d.properties(), d.required())),
-		Plan: func(_ context.Context, _ Core, args json.RawMessage) (Change, error) {
+		Plan: func(ctx context.Context, core Core, args json.RawMessage) (Change, error) {
 			given, err := decodeFields(args)
 			if err != nil {
 				return Change{}, err
@@ -794,7 +795,23 @@ func (d helperDomain) create() Tool {
 			if err != nil {
 				return Change{}, err
 			}
-			return d.planCreate(state)
+			change, err := d.planCreate(state)
+			if err != nil {
+				return Change{}, err
+			}
+			entity, err := d.expected(ctx, core, state)
+			if err != nil {
+				return Change{}, err
+			}
+			if entity == "" {
+				change.Note = phrase.HelperIDUnknown
+				return change, nil
+			}
+			change.Sentence.Object = entity
+			// An automation can name an entity that is not there, and acts
+			// on the new helper from the moment it is.
+			change.Referrers, err = referrersOf(ctx, core, entity)
+			return change, err
 		},
 		// What was created is taken back by deleting it; a creation whose
 		// entity never appeared, by the id it is on record under.
@@ -1100,8 +1117,10 @@ func (d helperDomain) update() Tool {
 		Tier:      R2,
 		InSession: true,
 		Class:     rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
-		Kind:      KindHelper,
-		Endpoints: []Endpoint{Command("config/entity_registry/get"), Command(d.domain + "/list"), Command(d.domain + "/update")},
+		Kind: KindHelper,
+		Endpoints: []Endpoint{
+			Command("config/entity_registry/get"), Command(d.domain + "/list"), Command("search/related"), Command(d.domain + "/update"),
+		},
 		InputSchema: json.RawMessage(fmt.Sprintf("{\n  \"type\": \"object\",\n  \"properties\": {\n    %s,\n%s\n  },\n"+
 			"  \"required\": [%s],\n  \"additionalProperties\": false\n}", d.entitySchema(), d.properties(), d.required("entity_id"))),
 		Plan: func(ctx context.Context, core Core, args json.RawMessage) (Change, error) {
@@ -1117,7 +1136,15 @@ func (d helperDomain) update() Tool {
 			if err != nil {
 				return Change{}, err
 			}
-			return d.planUpdate(ctx, core, entity, state)
+			change, err := d.planUpdate(ctx, core, entity, state)
+			if err != nil {
+				return Change{}, err
+			}
+			if d.movesValue(change.Before, state) {
+				change.Note = phrase.HelperValueMoves
+			}
+			change.Referrers, err = referrersOf(ctx, core, entity)
+			return change, err
 		},
 		// A change is taken back by writing the recorded state again.
 		Revert: func(ctx context.Context, core Core, rec Recorded) (Change, error) {
@@ -1148,7 +1175,7 @@ func (d helperDomain) remove() Tool {
 		Class:     rules.Configure(string(KindHelper)), Subjects: Subjects{Source: SourceNamed, Of: rules.TargetEntity, Named: d.named},
 		Kind: KindHelper,
 		Endpoints: []Endpoint{
-			Command("config/entity_registry/get"), Command(d.domain + "/list"), Command(d.domain + "/delete"),
+			Command("config/entity_registry/get"), Command(d.domain + "/list"), Command("search/related"), Command(d.domain + "/delete"),
 			Command(d.domain + "/create").UndoOnly(), Command(d.domain + "/update").UndoOnly(),
 			Command("config/entity_registry/list").UndoOnly(),
 		},
@@ -1170,7 +1197,10 @@ func (d helperDomain) remove() Tool {
 			if err != nil {
 				return Change{}, err
 			}
-			change.Attached, err = d.attached(ctx, core, entity)
+			if change.Attached, err = d.attached(ctx, core, entity); err != nil {
+				return Change{}, err
+			}
+			change.Referrers, err = referrersOf(ctx, core, entity)
 			return change, err
 		},
 		// A deletion is taken back by creating the helper again, under the

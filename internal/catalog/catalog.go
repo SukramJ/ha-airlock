@@ -456,9 +456,13 @@ type Change struct {
 	// whether an automation is on. It is shown, recorded and compared by
 	// the undo, never written. Empty for every other change.
 	Attached json.RawMessage
+	// Note is a remark on what this change can bring with it, where the
+	// kind's own does not say it. phrase.None leaves the kind's.
+	Note phrase.Note
 	// Referrers are the entities that name the object a deletion removes,
-	// as Home Assistant's search finds them: shown to the owner, never to
-	// the client. Empty for every other change.
+	// or the helper a change alters or a creation makes, as Home Assistant's
+	// search finds them: for the owner, never for the client. Empty for
+	// every other change.
 	Referrers []string
 	// Apply makes exactly this change. For a creation it returns the
 	// entity that now stands for the new object.

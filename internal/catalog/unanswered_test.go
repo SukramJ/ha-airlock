@@ -36,6 +36,10 @@ func (c *listsCore) Call(_ context.Context, command string, _, out any) error { 
 		return json.Unmarshal(raw, out)
 	case "input_boolean/create":
 		return c.create
+	case "config/entity_registry/list":
+		return json.Unmarshal([]byte(`[]`), out)
+	case "search/related":
+		return json.Unmarshal([]byte(`{}`), out)
 	}
 	return fmt.Errorf("unexpected command %s", command)
 }
@@ -85,6 +89,7 @@ func TestLostHelperCreateIsTakenAsMadeOnlyUnderAnIDThatIsItsOwn(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			core.listed = 0 // the plan reads the list as well
 			_, _, err = plan.Apply(context.Background(), core)
 			var unconfirmed *catalog.Unconfirmed
 			if got := errors.As(err, &unconfirmed); got != row.unconfirmed || err == nil {
@@ -136,6 +141,7 @@ func TestAHelperCreateThatStoredNothingIsNotWritten(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
+			core.listed = 0 // the plan reads the list as well
 			_, _, err = plan.Apply(context.Background(), core)
 			var notWritten *catalog.NotWritten
 			var unconfirmed *catalog.Unconfirmed

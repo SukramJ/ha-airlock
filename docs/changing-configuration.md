@@ -57,6 +57,23 @@ decided*).
 
 Helpers written in YAML cannot be changed.
 
+The approval of a creation names the entity id Home Assistant will give
+the helper, which it makes from the name: an automation can name an id
+nothing has yet, and acts on the new helper from the moment it is there.
+For a name ha-airlock cannot turn into the id as Home Assistant does, one
+in another script than the Latin one for example, the card says so
+instead. If another helper takes that id between the approval and
+the creation, the result names the one it got. The approval of a
+change says when it can move the helper's present value: an option that
+goes, a narrower limit, another pattern, a date or a time that is dropped
+or added. The approval of a deletion lists the automations, scripts,
+scenes, groups and persons that refer to the helper.
+
+A name or a text an application writes holds only characters that are
+seen where they are shown; an emoji is one. What an object holds already
+may stay. An area's picture is an uploaded image or a file under
+`/local/`, or the one the area has.
+
 ## Scenes
 
 `scene_create` creates a scene in Home Assistant's scene editor and

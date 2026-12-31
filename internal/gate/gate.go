@@ -1574,6 +1574,9 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 	c.asked = slices.ContainsFunc(acted, func(e approval.Entity) bool { return e.Asked })
 	c.messages = slices.ContainsFunc(acted, func(e approval.Entity) bool { return strings.HasPrefix(e.ID, "notify.") })
 	c.request.Change.Note = noteOf(tool.Kind, deletion)
+	if plan.Note != phrase.None {
+		c.request.Change.Note = plan.Note
+	}
 	if tool.Kind == catalog.KindArea && !creation && tool.Subjects.Places != nil {
 		if place, err := tool.Subjects.Places(args); err == nil && place.Floor != nil {
 			c.request.Change.Note = phrase.AreaFloorMoves
