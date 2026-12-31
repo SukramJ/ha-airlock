@@ -461,7 +461,12 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 			m.Check, m.CheckDetail, m.Undoable, m.Forgettable = c.State, legible(c.Detail), c.Offered(), c.Forgettable
 		}
 	}
-	writeJSON(w, out)
+	writeJSON(w, struct {
+		list[madeChange]
+		// Cut is what the journal let go that could have been taken back,
+		// whatever the filter.
+		Cut *changes.Cut `json:"cut,omitempty"`
+	}{out, changes.LetGo(made)})
 }
 
 // undo takes a change back for the administrator the guard names. A change
@@ -488,7 +493,7 @@ func (a *API) undo(w http.ResponseWriter, r *http.Request, userID string) {
 			ID      string   `json:"id"`
 			Undone  bool     `json:"undone"`
 			Differs []string `json:"differs,omitempty"`
-		}{asked.ID, true, differs})
+		}{asked.ID, true, legibleAll(differs)})
 		return
 	case r.Context().Err() != nil:
 		// The request has gone away: nobody reads the answer. What the gate

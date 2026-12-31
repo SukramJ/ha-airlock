@@ -110,7 +110,7 @@ func (a *API) whatIf(w http.ResponseWriter, r *http.Request, _ string) {
 	shown := whatIfShown{
 		RulesHash: hash, Client: clientShown{caller.Client, caller.Profile}, Tool: toolRef{Name: asked.Tool},
 		Halted: f.Halted, Effect: f.Verdict.Effect, Rules: f.Rules, NoMatch: f.Verdict.NoMatch, Raised: f.Verdict.Raised,
-		NeedsApproval: f.NeedsApproval, InSession: f.InSession, Object: f.Object,
+		NeedsApproval: f.NeedsApproval, InSession: f.InSession, Object: legible(f.Object),
 	}
 	if shown.Rules == nil {
 		shown.Rules = []string{}
@@ -119,7 +119,7 @@ func (a *API) whatIf(w http.ResponseWriter, r *http.Request, _ string) {
 		shown.Stop = f.Decision
 	}
 	if f.Stopped {
-		shown.Refusal = f.Result
+		shown.Refusal = legible(f.Result)
 	}
 	for i := range a.tools {
 		if t := &a.tools[i]; t.Name == asked.Tool {

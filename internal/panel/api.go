@@ -83,6 +83,9 @@ type Config struct {
 	// a policy file an earlier version read; the status carries them.
 	// None is the usual case.
 	Notices []Notice
+	// Standing are the notices that come and go while the server runs
+	// (Room), asked for at every status; nil has none.
+	Standing func() []Notice
 	// Prefs is what each administrator chose for the page, such as its
 	// language.
 	Prefs Preferences
@@ -121,6 +124,7 @@ type API struct {
 	tools      []catalog.Tool
 	writer     Writer
 	notices    []Notice
+	standing   func() []Notice
 	restores   Restores
 	sessions   Sessions
 	prefs      Preferences
@@ -177,7 +181,7 @@ func New(cfg Config) (*API, error) {
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halt: cfg.Halt, rules: cfg.Rules, audit: cfg.Audit,
 		core: cfg.Core, app: cfg.App, clients: shownClients{cfg.Clients}, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools, writer: cfg.Writer,
-		notices: append([]Notice{}, cfg.Notices...), restores: cfg.Restores, sessions: cfg.Sessions, prefs: cfg.Prefs, watcher: cfg.Watcher, confined: cfg.Confinement, logger: cfg.Logger, bundle: b,
+		notices: append([]Notice{}, cfg.Notices...), standing: cfg.Standing, restores: cfg.Restores, sessions: cfg.Sessions, prefs: cfg.Prefs, watcher: cfg.Watcher, confined: cfg.Confinement, logger: cfg.Logger, bundle: b,
 	}, nil
 }
 
@@ -270,6 +274,12 @@ func (a *API) Register(mux *http.ServeMux) {
 
 func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 	view := a.rules.View()
+	notices := a.notices
+	if a.standing != nil {
+		notices = append(slices.Clone(notices), a.standing()...)
+	}
+	watching := a.watcher.State()
+	watching.Error = legible(watching.Error)
 	writeJSON(w, struct {
 		Version     string `json:"version"`
 		Halted      bool   `json:"halted"`
@@ -285,7 +295,7 @@ func (a *API) status(w http.ResponseWriter, _ *http.Request, _ string) {
 		Watch watch.State `json:"watch"`
 		// Confinement is the process's AppArmor label as read at start.
 		Confinement confinement.State `json:"confinement"`
-	}{a.version, a.halt.Engaged(), view.Hash, view.Broken, a.bundle.hash, a.notices, a.restores.Pending(), a.watcher.State(), a.confined})
+	}{a.version, a.halt.Engaged(), view.Hash, legible(view.Broken), a.bundle.hash, notices, a.restores.Pending(), watching, a.confined})
 }
 
 func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {
@@ -297,7 +307,7 @@ func (a *API) ruleSet(w http.ResponseWriter, _ *http.Request, _ string) {
 		Broken     string         `json:"broken"`
 		Acceptable bool           `json:"acceptable"`
 		Classes    []classOffered `json:"classes"`
-	}{view.Text, view.Hash, view.Rules, view.Broken, view.Acceptable, classesOffered(a.tools)})
+	}{view.Text, view.Hash, view.Rules, legible(view.Broken), view.Acceptable, classesOffered(a.tools)})
 }
 
 // classOffered is a class of call a rule can govern, with the effects a
@@ -454,7 +464,7 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	}{list: list[record]{Items: make([]record, 0, len(page.Records)), Total: page.Total, Facets: map[string][]facetValue{}}, Verified: page.Verified, First: page.First, Last: page.Last}
 	switch {
 	case errors.Is(err, audit.ErrBroken):
-		out.Broken = err.Error()
+		out.Broken = legible(err.Error())
 	case err != nil:
 		a.logger.ErrorContext(r.Context(), "audit log could not be read", slog.Any("error", err))
 		writeError(w, http.StatusInternalServerError, KeyAuditUnread)
@@ -482,7 +492,7 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 		out.Unknown = page.Unknown
 	}
 	for _, facet := range audit.Facets {
-		out.Facets[string(facet)] = facetValues(page.Facets[facet], nil)
+		out.setFacet(string(facet), page.Facets[facet], nil)
 	}
 	if page.Next != 0 {
 		out.Next = strconv.FormatUint(page.Next, 10)
@@ -500,6 +510,9 @@ func (a *API) segments() ([]audit.SegmentInfo, error) {
 	segments, err := a.audit.Segments()
 	if err != nil || len(segments) < 2 {
 		return nil, err
+	}
+	for i := range segments {
+		segments[i].Reason = legible(segments[i].Reason)
 	}
 	return segments, nil
 }

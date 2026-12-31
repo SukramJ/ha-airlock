@@ -180,6 +180,7 @@ type fixture struct {
 	watcher  *fakeWatcher
 	restores *fakeRestores
 	sessions *fakeSessions
+	standing []panel.Notice
 	server   *httptest.Server
 	log      *bytes.Buffer
 }
@@ -202,7 +203,7 @@ func newFixtureOn(t *testing.T, view rulestore.View, halted bool, core resolve.C
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: "1.2.3-test", Halt: f.halt,
 		Rules: fakeRules{view}, Audit: f.audit, Core: core, Clients: f.clients, Changes: f.changes,
-		Approvals: f.waiting, Forecaster: f.forecast, Writer: f.writer, Tools: catalog.All(), Prefs: f.prefs, Watcher: f.watcher, Restores: f.restores, Sessions: f.sessions, Logger: logger,
+		Approvals: f.waiting, Forecaster: f.forecast, Writer: f.writer, Tools: catalog.All(), Prefs: f.prefs, Watcher: f.watcher, Restores: f.restores, Sessions: f.sessions, Standing: func() []panel.Notice { return f.standing }, Logger: logger,
 	})
 	if err != nil {
 		t.Fatal(err)

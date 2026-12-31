@@ -351,11 +351,11 @@ func (a *API) unreadable(w http.ResponseWriter, r *http.Request, err error) {
 }
 
 // unreadText logs a failed read of Home Assistant and returns its
-// message, redacted.
+// message, redacted and legible.
 func (a *API) unreadText(r *http.Request, err error) string {
 	message, _ := redact.String(err.Error())
 	a.logger.WarnContext(r.Context(), "home assistant could not be read for the page", slog.String("error", message))
-	return message
+	return legible(message)
 }
 
 // empty orders an empty group value after every other.

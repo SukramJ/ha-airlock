@@ -104,6 +104,24 @@ func (e *environment) listener(ctx context.Context, network, addr string) (net.L
 	return (&net.ListenConfig{}).Listen(ctx, network, addr)
 }
 
+// roomEvery is how often the audit log's size and the free space beside it
+// are looked at: not with every record, since a look asks the filesystem.
+const roomEvery = 15 * time.Minute
+
+// room looks at the room the audit log takes and has left, and returns what
+// it found with what goes on looking until its context ends.
+func (e *environment) room(ctx context.Context, auditLog *audit.Log, logger *slog.Logger) (room *panel.Room, goOn func(context.Context)) {
+	free := e.freeSpace
+	if free == nil {
+		free = audit.FreeSpace
+	}
+	dir := e.dataDir
+	room = panel.NewRoom(auditLog, func() (uint64, error) { return free(dir) }, logger)
+	room.Look(ctx)
+	every := cmp.Or(e.roomEvery, roomEvery)
+	return room, func(ctx context.Context) { repeat(ctx, every, room.Look) }
+}
+
 // sweepEvery is how often expired approvals are looked for.
 const sweepEvery = 20 * time.Second
 
@@ -322,6 +340,8 @@ type app struct {
 	peers []netip.Addr
 	// public is nil when no usable public URL is configured.
 	public http.Handler
+	// watchRoom looks at the audit log's room until its context ends.
+	watchRoom func(context.Context)
 	// sweep lets what has expired be noticed while nothing else happens.
 	sweep func(context.Context)
 	// watch watches Home Assistant's registries until its ctx ends.
@@ -627,7 +647,9 @@ func newApp(ctx context.Context, env environment, logger *slog.Logger) (*app, er
 		return nil, err
 	}
 	a.watch = watcher.Run
-	sidebar, err := newSidebar(st, endingSwitch{killSwitch, ends}, pokingRules{ruleSet, watcher.Poke, ends}, watcher, auditLog, env.dataDir, endingApprovals{approvals, ends}, changeLog{journal, g}, core, slug, g, g, env.tools, notices, confined, logger)
+	room, watchRoom := env.room(ctx, auditLog, logger)
+	a.watchRoom = watchRoom
+	sidebar, err := newSidebar(st, endingSwitch{killSwitch, ends}, pokingRules{ruleSet, watcher.Poke, ends}, watcher, auditLog, env.dataDir, endingApprovals{approvals, ends}, changeLog{journal, g}, core, slug, g, g, env.tools, notices, room.Notices, confined, logger)
 	if err != nil {
 		return nil, err
 	}
@@ -699,7 +721,7 @@ func (l pageLog) RemoveSegments(ctx context.Context, through uint64, by string) 
 // token.
 func newSidebar(
 	st state, killSwitch panel.KillSwitch, ruleSet panel.Rules, watcher panel.Watcher, auditLog *audit.Log, dataDir string, approvals panel.Approvals, made panel.Changes,
-	core resolve.Core, app string, forecaster panel.Forecaster, writer panel.Writer, tools []catalog.Tool, notices []panel.Notice,
+	core resolve.Core, app string, forecaster panel.Forecaster, writer panel.Writer, tools []catalog.Tool, notices []panel.Notice, standing func() []panel.Notice,
 	confined confinement.State, logger *slog.Logger,
 ) (*http.ServeMux, error) {
 	guard, err := panel.NewGuard(logger)
@@ -709,7 +731,7 @@ func newSidebar(
 	api, err := panel.New(panel.Config{
 		Guard: guard, Version: build.Version, Halt: killSwitch, Rules: ruleSet, Audit: pageLog{auditLog, dataDir},
 		Core: core, App: app, Clients: clients{st.grants}, Changes: made, Approvals: approvals, Forecaster: forecaster, Tools: tools,
-		Writer: writer, Notices: notices, Prefs: st.prefs, Watcher: watcher, Restores: st.restores, Sessions: st.sessions, Confinement: confined, Logger: logger,
+		Writer: writer, Notices: notices, Standing: standing, Prefs: st.prefs, Watcher: watcher, Restores: st.restores, Sessions: st.sessions, Confinement: confined, Logger: logger,
 	})
 	if err != nil {
 		return nil, err
@@ -724,8 +746,8 @@ const ingressListener = "ingress"
 
 // serve runs the listeners until ctx ends or a listener fails, then shuts
 // them down. Each listener has one goroutine, which ends when its server
-// is shut down; the watcher, the sweeper and the notice of the work session
-// end with the serve context.
+// is shut down; the watcher, the sweeper, the watch over the audit log's
+// room and the notice of the work session end with the serve context.
 //
 // serve returns once no handler runs any more, because its caller then
 // releases the data directory's lock (ADR 0014): a stop lets the requests
@@ -803,18 +825,9 @@ func (a *app) serve(ctx context.Context, env environment) error {
 	// The notice of the work session is kept until ctx ends.
 	wg.Go(func() { a.tellSessions(ctx) })
 	// The sweeper ends with ctx.
-	wg.Go(func() {
-		ticker := time.NewTicker(env.sweepEvery)
-		defer ticker.Stop()
-		for {
-			select {
-			case <-ctx.Done():
-				return
-			case <-ticker.C:
-				a.sweep(ctx)
-			}
-		}
-	})
+	wg.Go(func() { repeat(ctx, env.sweepEvery, a.sweep) })
+	// So does the watch over the audit log's room.
+	wg.Go(func() { a.watchRoom(ctx) })
 
 	var failure error
 	select {
@@ -826,6 +839,20 @@ func (a *app) serve(ctx context.Context, env environment) error {
 	a.shutdown(context.WithoutCancel(ctx), servers, &flight, env.grace())
 	wg.Wait()
 	return failure
+}
+
+// repeat does do at every interval until ctx ends.
+func repeat(ctx context.Context, every time.Duration, do func(context.Context)) {
+	ticker := time.NewTicker(every)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			do(ctx)
+		}
+	}
 }
 
 // checkLog verifies the whole audit log once, beside the running server

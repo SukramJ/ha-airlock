@@ -32,6 +32,9 @@ type list[T any] struct {
 	Total  int                     `json:"total"`
 	Next   string                  `json:"next,omitempty"`
 	Facets map[string][]facetValue `json:"facets"`
+	// FacetsCut says of each facet that holds more values than it answers
+	// how many it left out: the search finds what they select.
+	FacetsCut map[string]int `json:"facets_cut,omitempty"`
 }
 
 // facetMax bounds the values one facet answers: a client can name any tool,
@@ -39,9 +42,22 @@ type list[T any] struct {
 // bounded by the catalogue.
 const facetMax = 100
 
+// setFacet puts a facet's counts into the list.
+func (l *list[T]) setFacet(facet string, counts map[string]int, name func(string) string) {
+	values, left := facetValues(counts, name)
+	l.Facets[facet] = values
+	if left > 0 {
+		if l.FacetsCut == nil {
+			l.FacetsCut = map[string]int{}
+		}
+		l.FacetsCut[facet] = left
+	}
+}
+
 // facetValues orders a facet's counts for showing: the most frequent
-// first, then by value; at most facetMax of them.
-func facetValues(counts map[string]int, name func(string) string) []facetValue {
+// first, then by value; at most facetMax of them. Left is how many it left
+// out.
+func facetValues(counts map[string]int, name func(string) string) (values []facetValue, left int) {
 	out := make([]facetValue, 0, len(counts))
 	for v, n := range counts {
 		fv := facetValue{Value: v, Count: n}
@@ -56,7 +72,8 @@ func facetValues(counts map[string]int, name func(string) string) []facetValue {
 	slices.SortFunc(out, func(a, b facetValue) int {
 		return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Value, b.Value))
 	})
-	return out[:min(len(out), facetMax)]
+	n := min(len(out), facetMax)
+	return out[:n], len(out) - n
 }
 
 // selected returns the values a list request selects for a facet: the
@@ -153,7 +170,7 @@ func (l lister[T]) cut(items []T, query url.Values, limit int) (list[T], bool) {
 		if l.name != nil {
 			name = func(v string) string { return l.name(f, v) }
 		}
-		out.Facets[f] = facetValues(counts[f], name)
+		out.setFacet(f, counts[f], name)
 	}
 	return out, true
 }

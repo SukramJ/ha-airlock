@@ -119,7 +119,7 @@ func (a *API) checkRules(w http.ResponseWriter, r *http.Request, _ string) {
 		writeErrorWith(w, http.StatusRequestEntityTooLarge, KeyRulesTooLong, rulesLimit(), "")
 		return
 	case err != nil:
-		out.Error = err.Error()
+		out.Error = legible(err.Error())
 		writeJSON(w, out)
 		return
 	}

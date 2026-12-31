@@ -119,6 +119,11 @@ type environment struct {
 	// probePlaces are where "probe confinement" makes its attempts:
 	// confinement.AppPlaces in the binary main starts.
 	probePlaces confinement.Places
+	// freeSpace says how many bytes are free where dataDir is; nil is
+	// audit.FreeSpace. roomEvery is how often it and the audit log's size
+	// are looked at; zero is the server's own, roomEvery. A test sets both.
+	freeSpace func(dir string) (uint64, error)
+	roomEvery time.Duration
 	// segmentBytes is how much a segment of the audit log holds before it
 	// is closed; zero is the log's own. A test makes it small.
 	segmentBytes int64
