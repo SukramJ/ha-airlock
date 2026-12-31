@@ -621,3 +621,65 @@ func TestServedStateOnlyEntityAbsentForAPassIsNotNoticedAgain(t *testing.T) {
 		t.Fatalf("after the state came back: %+v", got)
 	}
 }
+
+// While no client is approved nothing is opened to anyone, and the baseline
+// stays: what moved meanwhile is listed once a client is approved. An
+// entity removed meanwhile leaves the baseline, so that one which comes
+// back under its id is new; one that did not change is not listed.
+func TestServedChangeWithoutAnApprovedClientIsListedOnceThereIsOne(t *testing.T) {
+	t.Parallel()
+	still, moved, back := lamp{id: "light.still", entry: "e-s", area: "kitchen"}, lamp{id: "light.a", entry: "e-a"}, lamp{id: "light.back", entry: "e-b", area: "kitchen"}
+	r := launch(t, launchSpec{options: `{"public_url":"` + publicURL + `"}`, prepare: func(r *running) {
+		r.home.CoreResults = registryOf(kitchen, still, moved, back)
+	}})
+	r.setRules(t, readEverything, kitchenOn)
+	moved.area = "kitchen"
+	r.put(registryOf(kitchen, still, moved))
+	r.fire(t, entityRegistryEv, `{"action":"update","entity_id":"light.a","changes":{"area_id":null}}`)
+	r.put(registryOf(kitchen, still, moved, back))
+	r.fire(t, entityRegistryEv, `{"action":"create","entity_id":"light.back"}`)
+	if got := r.opened(t); len(got.Items) != 0 || got.Watch.State != "watching" {
+		t.Fatalf("with no client: %+v", got)
+	}
+
+	r.authorize(t, "local")
+	// No event: the watcher asks for a client itself.
+	r.waitWatch(t, "two pending", func(w watchState) bool { return w.Pending == 2 })
+	got := r.opened(t)
+	if len(got.Items) != 2 || got.Items[0].EntityID != "light.a" || got.Items[0].New || got.Items[1].EntityID != "light.back" || !got.Items[1].New {
+		t.Fatalf("after the approval: %+v", got)
+	}
+}
+
+// An entity whose area the area registry does not hold is skipped and
+// counted; the others are compared. It keeps its baseline: placed again
+// where a rule opens it, it is listed as moved, not as new. A lock whose
+// device is not held does not stop the rest either, though no switch can be
+// told apart from one that guards it.
+func TestServedEntityThatCannotBePlacedDoesNotStopTheWatch(t *testing.T) {
+	t.Parallel()
+	a, lost := lamp{id: "light.a", entry: "e-a"}, lamp{id: "light.lost", entry: "e-l"}
+	r := startWatched(t, kitchen, []string{kitchenOn}, a, lost)
+
+	a.area, lost.area = "kitchen", "gone"
+	r.put(registryOf(kitchen, a, lost))
+	r.fire(t, entityRegistryEv, `{"action":"update","entity_id":"light.a","changes":{"area_id":null}}`)
+	got := r.opened(t)
+	if len(got.Items) != 1 || got.Items[0].EntityID != "light.a" || got.Watch.State != "watching" || got.Watch.Skipped != 1 {
+		t.Fatalf("with an entity in an unknown area: %+v", got)
+	}
+
+	lost.area = "kitchen"
+	lock, plug := lamp{id: "lock.shed", entry: "e-k"}, lamp{id: "switch.plug", entry: "e-p", area: "kitchen"}
+	results := registryOf(kitchen, a, lost, lock, plug)
+	for _, command := range []string{"config/entity_registry/list", "config/entity_registry/get_entries"} {
+		results[command] = strings.Replace(results[command], `"entity_id":"lock.shed","labels":[],"device_id":null`,
+			`"entity_id":"lock.shed","labels":[],"device_id":"gone"`, 1)
+	}
+	r.put(results)
+	r.fire(t, entityRegistryEv, `{"action":"update","entity_id":"light.lost","changes":{"area_id":null}}`)
+	got = r.opened(t)
+	if len(got.Items) != 2 || got.Items[1].EntityID != "light.lost" || got.Items[1].New || got.Watch.Skipped != 2 {
+		t.Fatalf("placed again, beside a lock on an unknown device: %+v", got)
+	}
+}

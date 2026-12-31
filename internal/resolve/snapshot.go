@@ -32,10 +32,22 @@ type Snapshot struct {
 	states  map[string]state
 }
 
+// ReadListing is ReadSnapshot for the entities of a list, which is only
+// read: a switch or a setting resolves there also while Registries.guards
+// cannot tell what guards it.
+func ReadListing(ctx context.Context, core Core, app string, entities []string) (*Snapshot, error) {
+	s, err := ReadSnapshot(ctx, core, app, entities)
+	if err == nil {
+		s.reg.listing = true
+	}
+	return s, err
+}
+
 // ReadSnapshot reads a snapshot for the entities of one result. app is the
 // slug of ha-airlock's own App, as for Read. A read that fails refuses,
 // as Read does: a snapshot with less in it would let an item slip past a
-// rule that denies its device or area.
+// rule that denies its device or area. An entity the registries cannot
+// place fails alone, as Unplaced where it is resolved.
 func ReadSnapshot(ctx context.Context, core Core, app string, entities []string) (*Snapshot, error) {
 	reg, err := Read(ctx, core, app)
 	if err != nil {
@@ -74,7 +86,7 @@ func ReadSnapshot(ctx context.Context, core Core, app string, entities []string)
 		return nil, fmt.Errorf("read the states: %w", err)
 	}
 	if settings {
-		if err := reg.readGuardedDevices(ctx); err != nil {
+		if err := reg.readGuards(ctx); err != nil {
 			return nil, err
 		}
 	}

@@ -51,6 +51,10 @@ const (
 	causeCut = "cut"
 	// causeOwnApp: ha-airlock's own App.
 	causeOwnApp = "own_app"
+	// causeUnplaced: the entity registry names an area or a device for it
+	// that Home Assistant does not hold, so no rule over where it lies can
+	// be decided.
+	causeUnplaced = "unplaced"
 )
 
 // omit counts an item left out for cause.
@@ -91,6 +95,7 @@ func (r *refusal) Error() string { return r.reason }
 //
 // A result outside the shape the tool declares is withheld, as is one
 // whose subjects cannot be read: what cannot be decided is not returned.
+// Where the registries cannot place one entity, that item alone is left out.
 func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller, tool *catalog.Tool, args, result json.RawMessage) (filtered, error) {
 	shape := tool.Result
 	if err := shape.Check(result); err != nil {
@@ -147,6 +152,8 @@ func (g *Gate) filter(ctx context.Context, set []rules.Rule, caller rules.Caller
 			switch {
 			case errors.Is(err, errOwnApp):
 				d, cause = rules.Decision{Effect: rules.Deny}, causeOwnApp
+			case errors.As(err, new(*resolve.Unplaced)):
+				d, cause = rules.Decision{Effect: rules.Deny}, causeUnplaced
 			case err != nil:
 				return filtered{}, unresolvedItems(err)
 			case target.Kind == rules.TargetApp:
@@ -281,7 +288,7 @@ func (g *Gate) subjects(ctx context.Context, of rules.TargetKind, ids []string) 
 			}
 		}
 	}
-	snapshot, err := resolve.ReadSnapshot(ctx, g.core, g.app, entities)
+	snapshot, err := resolve.ReadListing(ctx, g.core, g.app, entities)
 	if err != nil {
 		return nil, unresolvedItems(err)
 	}
@@ -494,6 +501,9 @@ func rowCause(place func(string) (rules.Target, error), subjects []string, remot
 			continue
 		}
 		t, err := place(id)
+		if errors.As(err, new(*resolve.Unplaced)) {
+			return causeUnplaced, nil
+		}
 		if err != nil {
 			return "", unresolvedItems(err)
 		}

@@ -246,6 +246,7 @@ type watchState struct {
 	BehindSince time.Time `json:"behind_since"`
 	Error       string    `json:"error"`
 	Pending     int       `json:"pending"`
+	Skipped     int       `json:"skipped"`
 }
 
 // watched returns the watcher's state from the page's status.

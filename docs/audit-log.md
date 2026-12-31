@@ -109,7 +109,8 @@ files beside it ([segments](#segments)).
   profile), `unregistered` and `no_entity` (in a list that is decided
   whole, such as the logbook: about an entity the registry does not
   hold, or about none, for a client of the remote profile; a text the
-  registry does not hold, for every client) and `own_app`
+  registry does not hold, for every client), `unplaced` (the entity's
+  area or device is not in Home Assistant's registries) and `own_app`
   (ha-airlock's own App). An item is counted once, under the first
   cause found: a floor before the rules. Without an item left out
   neither field is written. Which items were left out is not

@@ -84,7 +84,9 @@ left-out items as one number without a cause.
    (R4): `omitted_by` beside `omitted`, with seven causes — `rules`,
    `secret_state`, `presence`, `removed`, `unregistered`, `no_entity`
    and `own_app`; the first cause found counts for an item. An id is
-   never a key, so the audit does not name what it withheld.
+   never a key, so the audit does not name what it withheld. An eighth
+   cause, `unplaced`, counts an entity whose area or device the registries
+   do not hold (ADR 0007, *Deciding a call*).
 5. **The page says why a floor leaves an item out.** The in-force
    view's `read` cell names `secret_state` or `presence` instead of a
    bare `deny`; the audit view shows the causes.

@@ -215,7 +215,10 @@ empty one: the filter still leaves out every item another rule denies.
     The client is not told the count; each list's description says that
     the owner's rules decide what it holds.
   - A result outside its declared shape is withheld (`shape_mismatch`),
-    and so is a list whose subjects cannot be read (`unresolved`).
+    and so is a list whose subjects cannot be read (`unresolved`). An
+    entity whose registry entry names an area or a device the registries
+    do not hold is left out alone (`unplaced`), as is a logbook entry
+    about one; a call that names it stays refused.
 - **Free text** cannot be filtered: a denied entity's name can appear in
   a log line. `diagnose` is its own class for that reason, and the page
   says so where it is set.

@@ -318,7 +318,10 @@ under [What no rule opens](#what-no-rule-opens).
   allowed item still shows the ids it refers to, even where a rule denies
   reading them: an entity its area, an area its temperature sensor, a
   group its members. The audit record counts what was left out
-  (`omitted`), not which.
+  (`omitted`), not which. An entity whose area or device Home Assistant's
+  registries do not hold is left out as well, whatever the rules say of
+  it: no rule over where it lies can be decided. A call that names it is
+  refused.
 - A list that cannot be decided item by item runs only where nothing
   would have to be left out: a rule allows its class for `all` with an
   empty `except`, and no rule that applies to the client denies that
@@ -698,7 +701,9 @@ floor and label registries and says which entity such a change opened.
   entity on purpose. A move, a label or an area moved to a floor is
   noticed for reading too. A change that opens nothing (a rename, a tightening)
   moves the baseline silently. A change of the rules opens nothing by
-  itself: both sides are decided under the same rules.
+  itself: both sides are decided under the same rules. While no client is
+  approved, as after a restore, the baseline stays where it is: what
+  changed meanwhile is compared, and listed, once a client is approved.
 - **What it shows.** A card on the page's start view, above the card of
   what ha-airlock wrote, lists each opened entity with the
   client, its profile, the class, the effect before and now and the
@@ -719,7 +724,10 @@ floor and label registries and says which entity such a change opened.
   tell its own App's entities apart (the Supervisor did not name its
   slug), nothing is compared and nothing accepted: the card says so. Otherwise it shows
   whether the connection is lost (since when) or the registries could not
-  be read, with the reason. A first start, or a baseline file that cannot
+  be read, with the reason. An entity whose area or device the registries
+  do not hold cannot be compared: it is skipped, keeps its baseline and is
+  counted (`skipped` in the watch's state), and the others are compared. A
+  first start, or a baseline file that cannot
   be read, takes Home Assistant as it is as the baseline and records
   `registry_baseline` with the reason; an unreadable file is kept beside
   it as `registry-baseline.json.unreadable`.

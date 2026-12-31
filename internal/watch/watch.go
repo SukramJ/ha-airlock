@@ -183,6 +183,10 @@ type State struct {
 	Error string `json:"error,omitempty"`
 	// Pending counts the entities the last pass found opened.
 	Pending int `json:"pending"`
+	// Skipped counts the entities the last pass could not compare: the
+	// registries do not hold the area or the device they are said to lie
+	// in. Each keeps its baseline and is compared once it can be placed.
+	Skipped int `json:"skipped"`
 }
 
 // Watcher watches the registries.
@@ -205,9 +209,13 @@ type Watcher struct {
 	// pending maps each entity the last pass found opened to its hash.
 	pending  map[string]string
 	notified *bool
-	live     bool
-	passed   bool
-	lostAt   time.Time
+	// skipped counts the entities the last pass could not place; uncompared
+	// says it had no approved client to compare for.
+	skipped    int
+	uncompared bool
+	live       bool
+	passed     bool
+	lostAt     time.Time
 	// heard is each id an entity registry event named, under the
 	// subscription that holds, with when it arrived: emptied at every
 	// subscription, since what changed before it fired no event this
@@ -295,7 +303,7 @@ func Open(cfg Config) (*Watcher, error) {
 func (w *Watcher) State() State {
 	w.mu.Lock()
 	defer w.mu.Unlock()
-	s := State{Since: w.since, Pending: len(w.pending), Error: w.lastErr}
+	s := State{Since: w.since, Pending: len(w.pending), Skipped: w.skipped, Error: w.lastErr}
 	switch {
 	case !w.lostAt.IsZero():
 		// Lost, and no pass has run since it is back.
@@ -428,6 +436,10 @@ func (w *Watcher) listen(ctx context.Context) (bool, error) {
 
 	every := time.NewTicker(w.cfg.Pace.Every)
 	defer every.Stop()
+	// What changed while no client was approved waits for one: asked of
+	// memory, so that it is not listed an hour after the client is.
+	client := time.NewTicker(w.cfg.Pace.Late)
+	defer client.Stop()
 	quiet := time.NewTimer(0)
 	<-quiet.C
 	var first time.Time
@@ -457,6 +469,13 @@ func (w *Watcher) listen(ctx context.Context) (bool, error) {
 			w.recheck(ctx)
 		case <-every.C:
 			w.pass(ctx)
+		case <-client.C:
+			w.mu.Lock()
+			waits := w.uncompared
+			w.mu.Unlock()
+			if waits && len(w.cfg.Callers()) > 0 {
+				w.pass(ctx)
+			}
 		}
 	}
 }
@@ -478,13 +497,13 @@ func (w *Watcher) pass(ctx context.Context) {
 		return
 	}
 	w.lastErr, w.lostAt = "", time.Time{}
-	count := len(w.pending)
+	count, skipped := len(w.pending), w.skipped
 	pending := count > 0
 	notify := w.notified == nil || *w.notified != pending
 	w.notified = &pending
 	w.mu.Unlock()
 	w.cfg.Logger.InfoContext(ctx, "the registries were compared with the baseline",
-		slog.Int("entities", n), slog.Int("pending", count), slog.Duration("took", time.Since(start)))
+		slog.Int("entities", n), slog.Int("pending", count), slog.Int("skipped", skipped), slog.Duration("took", time.Since(start)))
 	if notify {
 		w.cfg.Notify(ctx, pending)
 	}
@@ -554,18 +573,28 @@ func (w *Watcher) tellUnheard(ctx context.Context, n int) error {
 	return nil
 }
 
-// recordsOf is every entity of a read as the baseline holds it.
-func recordsOf(ids []string, snap *resolve.Snapshot) (map[string]record, error) {
-	out := make(map[string]record, len(ids))
+// recordsOf is every entity of a read as the baseline holds it. skipped are
+// those the registries cannot place: nothing is known of what opened them,
+// and the gate refuses every call that names one.
+func recordsOf(ids []string, snap *resolve.Snapshot) (present map[string]record, skipped map[string]bool, err error) {
+	present, skipped = make(map[string]record, len(ids)), map[string]bool{}
 	for _, id := range ids {
 		r, err := recordOf(snap, id)
-		if err != nil {
-			return nil, err
+		switch {
+		case unplaced(err):
+			skipped[id] = true
+		case err != nil:
+			return nil, nil, err
+		default:
+			present[id] = r
 		}
-		out[id] = r
 	}
-	return out, nil
+	return present, skipped, nil
 }
+
+// unplaced says whether an entity could not be read because the registries
+// do not hold where it lies.
+func unplaced(err error) bool { return errors.As(err, new(*resolve.Unplaced)) }
 
 // removedBy records the removal an entity registry event names: the
 // entity's own, or, for a rename, the id it left, whose cut the new id
@@ -630,7 +659,7 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 	if w.cfg.App == "" {
 		return 0, fmt.Errorf("the App's own entities cannot be told apart, so nothing is compared: %w", resolve.ErrAppUnknown)
 	}
-	present, err := recordsOf(ids, snap)
+	present, skipped, err := recordsOf(ids, snap)
 	if err != nil {
 		return 0, err
 	}
@@ -642,7 +671,13 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 	base, noted, rebuild, aside := w.base, w.noted, w.rebuild, w.unreadable
 	w.mu.Unlock()
 	if rebuild != "" {
-		return len(present), w.rebuildFrom(ctx, present, rebuild, aside)
+		if err := w.rebuildFrom(ctx, present, rebuild, aside); err != nil {
+			return 0, err
+		}
+		w.mu.Lock()
+		w.skipped = len(skipped)
+		w.mu.Unlock()
+		return len(present), nil
 	}
 
 	callers := w.cfg.Callers()
@@ -653,6 +688,16 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 	for _, id := range ids {
 		now := present[id]
 		if b, ok := base[id]; ok && b.hash(id) == now.hash(id) {
+			continue
+		}
+		if len(callers) == 0 {
+			// Nobody to decide it for: nothing is opened to no one, and a
+			// baseline advanced now would hide what it opens to the client
+			// approved next. It keeps what it held, and only loses what is
+			// gone, so it does not grow meanwhile.
+			if h, ok := noted[id]; ok {
+				nextNoted[id] = h
+			}
 			continue
 		}
 		was := before(id, base, &now)
@@ -687,10 +732,17 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 	// not the entity the baseline held. Absent is neither registered nor
 	// with a state; a pass that could not read has returned above. An
 	// entity with a state only stays: its state is missing for a while
-	// whenever Core starts, and Core gives back registry entries only.
+	// whenever Core starts, and Core gives back registry entries only. One
+	// that was skipped is there: it keeps its baseline, and what was
+	// recorded of it, until it can be placed.
 	for id := range base {
-		if _, ok := present[id]; !ok && base[id].InRegistry {
+		if _, ok := present[id]; !ok && base[id].InRegistry && !skipped[id] {
 			delete(next, id)
+		}
+	}
+	for id := range skipped {
+		if h, ok := noted[id]; ok {
+			nextNoted[id] = h
 		}
 	}
 	// Recorded first: a pass whose record failed advances nothing and
@@ -710,6 +762,7 @@ func (w *Watcher) compare(ctx context.Context) (int, error) {
 	}
 	w.mu.Lock()
 	w.base, w.noted, w.pending = next, nextNoted, pending
+	w.skipped, w.uncompared = len(skipped), len(callers) == 0
 	w.mu.Unlock()
 	return len(present), nil
 }
@@ -789,6 +842,9 @@ func (w *Watcher) recheckNoted(ctx context.Context) error {
 			continue
 		}
 		now, err := recordOf(snap, id)
+		if unplaced(err) {
+			continue
+		}
 		if err != nil {
 			return err
 		}

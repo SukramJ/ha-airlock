@@ -96,7 +96,7 @@ func (r *Registries) ReadMembers(ctx context.Context, ids []string) error {
 	}
 	for id := range seen {
 		if h := r.entries[id]; h.found && (h.e.setting(id) || drives(id)) {
-			if err := r.readGuardedDevices(ctx); err != nil {
+			if err := r.readGuards(ctx); err != nil {
 				return err
 			}
 			break
