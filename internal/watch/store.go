@@ -54,6 +54,16 @@ type record struct {
 	Password      bool `json:"password,omitempty"`
 	Forwards      bool `json:"forwards,omitempty"`
 	OwnApp        bool `json:"own_app,omitempty"`
+	// Members are what controlling a group acts on, sorted by entity id,
+	// and Unread why they could not all be read (ADR 0058).
+	Members []member `json:"members,omitempty"`
+	Unread  string   `json:"unread,omitempty"`
+}
+
+// member is one member of a group as the baseline holds it.
+type member struct {
+	ID string `json:"id"`
+	record
 }
 
 // recordOf reads the entity's record from a snapshot read for it.
@@ -63,29 +73,44 @@ func recordOf(snap *resolve.Snapshot, id string) (record, error) {
 		return record{}, err
 	}
 	h := gate.HeldOf(snap, t)
+	r := heldRecord(h)
+	r.EntryID, r.Unread = snap.EntryID(id), h.Unread
+	for i := range h.Members {
+		r.Members = append(r.Members, member{ID: h.Members[i].Target.ID, record: heldRecord(h.Members[i])})
+	}
+	return r, nil
+}
+
+// heldRecord is one entity as the gate decides it, without its members.
+func heldRecord(h gate.Held) record {
+	t := h.Target
 	return record{
-		EntryID: snap.EntryID(id), InRegistry: t.InRegistry, Devices: t.Devices, Area: t.Area, Floor: t.Floor,
+		InRegistry: t.InRegistry, Devices: t.Devices, Area: t.Area, Floor: t.Floor,
 		Labels: t.Labels, DeviceClass: t.DeviceClass, Integration: t.Integration, EntityCategory: t.EntityCategory,
 		RegistryClass: t.RegistryClass, GuardedDevice: t.GuardedDevice, GuardedWrap: t.GuardedWrap, Password: t.Password, Forwards: h.Forwards, OwnApp: h.OwnApp,
-	}, nil
+	}
 }
 
 // held is the record as the gate decides it, for the entity id.
 func (r *record) held(id string) gate.Held {
-	return gate.Held{
+	h := gate.Held{
 		Target: rules.Target{
 			Kind: rules.TargetEntity, ID: id, InRegistry: r.InRegistry, Devices: r.Devices, Area: r.Area, Floor: r.Floor,
 			Labels: r.Labels, DeviceClass: r.DeviceClass, Integration: r.Integration, EntityCategory: r.EntityCategory,
 			RegistryClass: r.RegistryClass, GuardedDevice: r.GuardedDevice, GuardedWrap: r.GuardedWrap, Password: r.Password,
 		},
-		Forwards: r.Forwards, OwnApp: r.OwnApp,
+		Forwards: r.Forwards, OwnApp: r.OwnApp, Unread: r.Unread,
 	}
+	for i := range r.Members {
+		h.Members = append(h.Members, r.Members[i].held(r.Members[i].ID))
+	}
+	return h
 }
 
 // hash identifies the entity as the record holds it: the same entity in
 // the same place has the same hash. An acknowledgment is bound to it.
 func (r *record) hash(id string) string {
-	// A record is strings, lists of strings and booleans: it always
+	// A record is strings, booleans and lists of them: it always
 	// encodes.
 	data, _ := json.Marshal(struct {
 		ID string `json:"id"`

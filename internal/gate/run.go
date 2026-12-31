@@ -396,7 +396,9 @@ func runWords(fact *catalog.ContentFact, use rules.Class) (does, told string) {
 // know or ha-airlock never controls, such as an entity of its own App. Where an
 // entity is under the lock minimum the rules raise an allow to ask
 // (rules.Guarded), and a client of the remote profile is refused it
-// (subjectFloor). Content the gate cannot read whole — the content
+// (subjectFloor). A group is decided by its members as well, which are
+// noted in the content's Groups, so that the approval is bound to them (ADR
+// 0058). Content the gate cannot read whole — the content
 // itself, or an entity that forwards to others or that the entity
 // registry does not hold — never runs without the owner's approval and is
 // refused to the remote profile; the reason for an entity is noted in the
@@ -424,7 +426,7 @@ func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rul
 	if len(fact.Members)+len(fact.Reads) == 0 {
 		return nil, unread != "", nil
 	}
-	snap, err := resolve.ReadSnapshot(ctx, core, g.app, union(fact.Members, fact.Reads))
+	snap, err := resolve.ReadActing(ctx, core, g.app, fact.Members, fact.Reads)
 	if err != nil {
 		v := unreadable(err)
 		return nil, false, &v
@@ -480,7 +482,14 @@ func (g *Gate) decideRun(ctx context.Context, core catalog.Core, set []rules.Rul
 			if use.class == rules.Control && v.Decision != "forwards" && v.Decision != "unregistered" {
 				clean[id] = true
 			}
-			members = append(members, approval.Entity{ID: id, Rules: v.Deciding, Use: string(use.class)})
+			members = withMembers(members, []approval.Entity{{ID: id, Rules: v.Deciding, Use: string(use.class)}})
+			if len(v.members) > 0 {
+				if fact.Groups == nil {
+					fact.Groups = map[string][]string{}
+				}
+				fact.Groups[id] = idsOf(v.members)
+				members = withMembers(members, memberEntities(set, caller, v.members))
+			}
 		}
 	}
 	unlisted, refused := sourcesOfRun(ctx, core, caller, fact, clean, unread != "", members)

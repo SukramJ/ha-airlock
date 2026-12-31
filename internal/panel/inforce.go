@@ -263,7 +263,8 @@ type targetShown struct {
 }
 
 // explain shows, for one client and one entity, the row in-force shows,
-// every rule that counts for each class, and what the rules select on.
+// every rule that counts for each class, over a group's members too, and
+// what the rules select on.
 func (a *API) explain(w http.ResponseWriter, r *http.Request, _ string) {
 	q := r.URL.Query()
 	id := q.Get("entity")
@@ -281,7 +282,7 @@ func (a *API) explain(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	ctx, cancel := context.WithTimeout(r.Context(), readTimeout)
 	defer cancel()
-	snap, err := resolve.ReadSnapshot(ctx, a.core, a.app, []string{id})
+	snap, err := resolve.ReadActing(ctx, a.core, a.app, []string{id}, nil)
 	if err != nil {
 		a.unreadable(w, r, err)
 		return
@@ -301,6 +302,15 @@ func (a *API) explain(w http.ResponseWriter, r *http.Request, _ string) {
 		matches[class] = []match{}
 		for _, m := range rules.Explain(set, caller, class, t) {
 			matches[class] = append(matches[class], match{m.Rule, m.Effect})
+		}
+	}
+	// A group is decided by the rules over its members as well (ADR 0058).
+	members, _ := snap.Members(t)
+	for i := range members {
+		for _, m := range rules.Explain(set, caller, rules.Control, members[i]) {
+			if found := (match{m.Rule, m.Effect}); !slices.Contains(matches[rules.Control], found) {
+				matches[rules.Control] = append(matches[rules.Control], found)
+			}
 		}
 	}
 	writeJSON(w, struct {
@@ -365,7 +375,7 @@ func (a *API) placeAll(ctx context.Context, set []rules.Rule, caller rules.Calle
 	if err != nil {
 		return nil, nil, nil, err
 	}
-	snap, err := resolve.ReadSnapshot(ctx, a.core, a.app, ids)
+	snap, err := resolve.ReadActing(ctx, a.core, a.app, ids, nil)
 	if err != nil {
 		return nil, nil, nil, err
 	}

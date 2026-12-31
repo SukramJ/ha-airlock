@@ -426,7 +426,8 @@ with its control is in the record named, the summary is in
   unique id and are refused as unregistered.
 - *Media players* ([ADR 0025](docs/adr/0025-a-media-player-is-switched-played-and-set-to-a-volume-and-a-listed-source.md) *Measured*): a volume in whole percent arrives as
   its hundredth; a source the player does not list is refused before
-  Core; a media player group is refused as forwarding.
+  Core; a media player group was refused as forwarding; since ADR 0058 its
+  members are decided, which is not measured.
 - *Runs* ([ADR 0026](docs/adr/0026-a-scene-a-script-and-an-automation-are-run-as-what-they-do.md) *Measured*): a scene, a script and an automation are decided
   for every entity their running content names; one denied entity
   refuses, a lock among them or content not read whole waits and is

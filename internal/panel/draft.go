@@ -454,7 +454,7 @@ func (a *API) diffEffects(ctx context.Context, base, draft []rules.Rule) ([]effe
 	if err != nil {
 		return nil, err
 	}
-	snap, err := resolve.ReadSnapshot(ctx, a.core, a.app, ids)
+	snap, err := resolve.ReadActing(ctx, a.core, a.app, ids, nil)
 	if err != nil {
 		return nil, err
 	}

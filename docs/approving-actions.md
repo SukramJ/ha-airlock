@@ -87,7 +87,8 @@ What can be controlled:
   swatch) or an effect. What the light can take is read at every call:
   a value it would ignore or turn into something else (a colour on a
   light of white alone, an effect it does not list, a temperature
-  outside the range it states) is refused, and so is a light group;
+  outside the range it states) is refused, and so is any value for a
+  group made in Home Assistant or a Hue room, which is only switched;
   your approval holds for the light's abilities as they were read
   (ADR 0034);
 - `input_number`: `set_value`, with a plain decimal such as 21.5 (no
