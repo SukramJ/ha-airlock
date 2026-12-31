@@ -6,6 +6,8 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.118.0] - 2026-12-31
+
 ### Changed
 
 - **A call's arguments are read in one way only.** ha-airlock refuses a call

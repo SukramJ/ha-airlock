@@ -3,6 +3,18 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-31: 0.118.0, robustness of the gate, the page and the data
+
+- **Done:** a group is decided by its members (ADR 0058); a call's arguments have
+  one reading; kill switch, access and rules are asked again before the first
+  write; requests are bounded; each press on the page belongs to the call it was
+  made on; the undo of a deleted helper gives its entity back; the audit log
+  takes back its own torn line; `config_file_read` reads YAML by its tokens. The
+  starting point of an audit is `notes/security/audit-profile.md`.
+- **Not measured** on the test instance: all of it was tested against the
+  stand-ins only, the groups of a real Hue bridge and of ZHA among it.
+- **Next:** that measurement, after the test instance has taken 0.118.0.
+
 ## 2026-12-29: 0.117.0, extended access is complete (ADR 0056, 0057)
 
 - **Done:** a waiting call is held for 45 s and runs when it is approved
