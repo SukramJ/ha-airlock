@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/approval"
+	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/changes"
 	"github.com/SukramJ/ha-airlock/internal/content"
@@ -586,6 +587,13 @@ func (g *Gate) judgeWritten(snap *resolve.Snapshot, set []rules.Rule, p *written
 		entities = append(entities, more...)
 	}
 	if p.judgeSources(item) {
+		return
+	}
+	// The same check a repeated write passes last: a code, or the state of
+	// a text that may be in password mode, as the state before and after.
+	var entry audit.Entry
+	if refuseCodes(catalog.Kind(item.Kind), &catalog.Change{Before: item.Present, After: item.Present}, &entry) != nil {
+		item.State, item.Decision, item.Reason = WrittenFlagged, entry.Decision, strings.TrimPrefix(entry.Result, "refused: ")
 		return
 	}
 	item.State, item.Entities = WrittenAllowed, entities

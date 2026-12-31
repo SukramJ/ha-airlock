@@ -393,3 +393,47 @@ func (*restHome) Text(context.Context, string, string, catalog.Query) (catalog.T
 func (*snapshotSilent) Text(context.Context, string, string, catalog.Query) (catalog.Text, error) {
 	return catalog.Text{}, errors.New("no text read here")
 }
+
+// A scene the editor saved with a text's state that does not say the mode
+// text may hold a password: a write of it is refused, and the listing says
+// so. The control: the same scene whose entry states the mode text.
+func TestWrittenFlagsAStateARepeatedWriteIsRefusedFor(t *testing.T) {
+	t.Parallel()
+	set := append(defaultRules(), rules.Rule{
+		ID: "texts", Enabled: true, Clients: localOnly, Subject: rules.Selector{Domains: []string{"input_text"}},
+		Classes: []rules.Class{rules.Control}, Effect: rules.Ask,
+	})
+	for attributes, want := range map[string]gate.WrittenState{
+		``:               gate.WrittenFlagged,
+		`,"mode":"text"`: gate.WrittenAllowed,
+	} {
+		f := newFixture(t, set)
+		f.home.labels["input_text.note"] = nil
+		f.home.states["input_text.note"] = "x"
+		f.home.modes = map[string]string{"input_text.note": "text"}
+		g := gate.New(gate.Config{
+			End:   endNone,
+			Audit: noAudit{t}, Core: textModeHome{&restHome{home: f.home}}, Timeout: 5 * time.Second, Journal: f.journal, Rules: f.rules, App: testSlug,
+			Tools: append(catalog.All(), sceneReading("scene_reads", false, `{"name":"Evening","entities":{"input_text.note":{"state":"x"`+attributes+`}}}`)),
+		})
+		if _, err := f.journal.Record(context.Background(), changes.Change{
+			Client: "client-a", Tool: "scene_reads", Kind: string(catalog.KindScene), Key: "reads", After: json.RawMessage(presentScene),
+		}); err != nil {
+			t.Fatal(err)
+		}
+		items := g.Written(context.Background(), set, localCaller)
+		if len(items) != 1 || items[0].State != want || want == gate.WrittenFlagged && items[0].Decision != "content_refused" {
+			t.Errorf("entry with %q: %+v, want %s", attributes, items, want)
+		}
+	}
+}
+
+// textModeHome states every entity in text mode.
+type textModeHome struct{ *restHome }
+
+func (h textModeHome) Call(ctx context.Context, command string, params, out any) error {
+	if command != "get_states" {
+		return h.restHome.Call(ctx, command, params, out)
+	}
+	return json.Unmarshal([]byte(`[{"entity_id":"input_text.note","state":"x","attributes":{"mode":"text"}}]`), out)
+}
