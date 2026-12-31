@@ -8,6 +8,7 @@ import (
 	"crypto/sha256"
 	"encoding/base64"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -88,6 +89,7 @@ func (f *fixture) open(t *testing.T) {
 		t.Fatalf("open store: %v", err)
 	}
 	store.SetClock(f.clock.Now)
+	store.Serve(resource)
 	f.store = store
 }
 
@@ -456,12 +458,43 @@ func TestGrantSurvivesARestartAndAnUnusedOneRunsOut(t *testing.T) {
 func TestParkedRequestsAreBounded(t *testing.T) {
 	t.Parallel()
 	f := newFixture(t)
-	for range oauth.MaxPending {
+	for i := range oauth.MaxPending {
+		if _, err := f.store.Park(requestOf(i / oauth.MaxPendingPerClient)); err != nil {
+			t.Fatalf("park: %v", err)
+		}
+	}
+	if _, err := f.store.Park(requestOf(oauth.MaxPending)); !errors.Is(err, oauth.ErrTooManyPending) {
+		t.Fatalf("park beyond the bound: %v", err)
+	}
+}
+
+// requestOf is request for another client of the number.
+func requestOf(n int) *oauth.Request {
+	r := request()
+	r.ClientID = fmt.Sprintf("https://client%d.example/metadata.json", n)
+	return r
+}
+
+// One client's requests leave room for another's, and a denied request takes
+// up no place although its browser never came back for the answer.
+func TestTheWaitingRequestsOfOneClientLeaveRoom(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	for range oauth.MaxPendingPerClient {
 		if _, err := f.store.Park(request()); err != nil {
 			t.Fatalf("park: %v", err)
 		}
 	}
 	if _, err := f.store.Park(request()); !errors.Is(err, oauth.ErrTooManyPending) {
-		t.Fatalf("park beyond the bound: %v", err)
+		t.Fatalf("park beyond the client's bound: %v", err)
+	}
+	if _, err := f.store.Park(requestOf(1)); err != nil {
+		t.Fatalf("another client's request: %v", err)
+	}
+	if err := f.store.Decide(t.Context(), f.store.PendingRequests()[0].UserCode, false, "", admin); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := f.store.Park(request()); err != nil {
+		t.Fatalf("park after a denial: %v", err)
 	}
 }

@@ -93,6 +93,10 @@ replaces the default the owner stored for that call
    a code in a script's or an automation's state as `[redacted]` in the
    approval, the list of changes and the written view, the third floor
    for a code the owner adds after ha-airlock wrote the object.
+   *Amended 2026-12-31:* the written view judges with this check too, on
+   the state Home Assistant holds: an object whose repeated write would be
+   refused for a code, or for a captured state of a text that does not
+   state the mode text (ADR 0049), is flagged `content_refused`.
 5. **A source is not read** (plan D5). Its tool checks a source against
    the list the gate read for the call (ADR 0025, decision 3); a script
    would bind no list. It runs with an approval, as before.

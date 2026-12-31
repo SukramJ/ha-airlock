@@ -19,6 +19,7 @@ import {
   type WrittenWould,
   type Client,
 } from "../api.js";
+import { askAgain } from "../again.js";
 import { alert, controls } from "../controls.js";
 import { Hold } from "../hold.js";
 import { known, t, tn } from "../i18n/index.js";
@@ -37,8 +38,22 @@ function message(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
 }
 
-// summary is one rule in a line: what it is called, whom it is for, and its
-// effect. The rule itself is shown as text beside it.
+// selects is what a selector of the rule names, every condition with its
+// values, "" for none.
+function selects(r: rt.JsonObject, part: rt.SelectorPart): string {
+  const parts = rt.selectsAll(r, part) ? [t("rules.form.all")] : [];
+  for (const list of rt.selectorLists) {
+    const v = rt.values(r, part, list);
+    if (v.length > 0) {
+      parts.push(`${t(listKey(list))}: ${v.join(", ")}`);
+    }
+  }
+  return parts.join(` ${t("rules.and")} `);
+}
+
+// summary is one rule in a line, with everything that decides: what it is
+// called and its id, what it selects and excepts, whom it is for, and its
+// effect.
 function summary(r: Rule): string {
   const clients = rt.names(r.clients.client);
   const profiles = rt.names(r.clients.profile);
@@ -48,8 +63,12 @@ function summary(r: Rule): string {
       : profiles.length > 0
         ? t(profiles.length > 1 ? "rules.whom.profiles" : "rules.whom.profile", { profile: profiles.join(", ") })
         : t("rules.whom.every");
+  const text = r as unknown as rt.JsonObject;
+  const except = selects(text, "except");
   const line = t("rules.summary", {
-    name: r.name || r.id,
+    name: isolated(r.name || r.id),
+    id: r.id,
+    selects: [selects(text, "subject") || "—", ...(except ? [t("rules.column.except", { except })] : [])].join("; "),
     effect: effectLabel(r.effect),
     classes: r.classes.map(classLabel).join(", "),
     whom,
@@ -79,6 +98,7 @@ function listKey(list: rt.SelectorList): Parameters<typeof t>[0] {
 // as text, never as markup.
 export class AirlockRules extends LitElement {
   static override properties = {
+    active: { attribute: false },
     set: { state: true },
     draft: { state: true },
     checked: { state: true },
@@ -99,6 +119,9 @@ export class AirlockRules extends LitElement {
     clients: { state: true },
   };
 
+  // active says that the view is shown; shown again, it reads again which
+  // applications a rule may name.
+  declare active: boolean;
   declare set: RuleSet | undefined;
   // draft is the text being edited; checked is the server's answer for
   // checkedText, which the draft must still equal for Apply.
@@ -138,6 +161,7 @@ export class AirlockRules extends LitElement {
 
   constructor() {
     super();
+    this.active = false;
     this.set = undefined;
     this.draft = "";
     this.checked = undefined;
@@ -355,7 +379,10 @@ export class AirlockRules extends LitElement {
   // updated tells the page whether a draft differs from the rules in
   // force, for the navigation's mark: the draft lives here, while the page
   // is open, and is never stored.
-  override updated(): void {
+  override updated(changed: Map<string, unknown>): void {
+    if (askAgain(this, changed)) {
+      void this.loadForm();
+    }
     const draft = this.set !== undefined && !this.set.broken && this.draft !== this.set.text;
     if (draft !== this.wasDraft) {
       this.wasDraft = draft;
@@ -725,17 +752,7 @@ export class AirlockRules extends LitElement {
         : w.kind === "profile"
           ? t(w.profiles.length > 1 ? "rules.whom.profiles" : "rules.whom.profile", { profile: w.profiles.join(", ") })
           : t("rules.whom.every");
-    const selects = (part: rt.SelectorPart) => {
-      const parts = rt.selectsAll(r, part) ? [t("rules.form.all")] : [];
-      for (const list of rt.selectorLists) {
-        const v = rt.values(r, part, list);
-        if (v.length > 0) {
-          parts.push(`${t(listKey(list))}: ${v.join(", ")}`);
-        }
-      }
-      return parts.join(` ${t("rules.and")} `);
-    };
-    const except = selects("except");
+    const except = selects(r, "except");
     return html`<tr class=${id === this.selected ? "selected" : r["enabled"] === true ? "" : "off"} title=${id}>
       <td>
         <input
@@ -754,7 +771,7 @@ export class AirlockRules extends LitElement {
         ${mark ? html`<span class="chip dense draft">${mark}</span>` : nothing}
         <div class="id">${whom}</div>
       </td>
-      <td>${selects("subject") || "—"}${except ? html`<div class="note">${t("rules.column.except", { except })}</div>` : nothing}</td>
+      <td>${selects(r, "subject") || "—"}${except ? html`<div class="note">${t("rules.column.except", { except })}</div>` : nothing}</td>
       <td>${rt.classes(r).map(classLabel).join(", ")}</td>
       <td>${renderEffect(rt.text(r, "effect"))}</td>
     </tr>`;
@@ -794,7 +811,7 @@ export class AirlockRules extends LitElement {
         ? html`<p>${t("rules.checked.changed")}</p>
             <ul>
               ${r.changed.map((a) =>
-                this.renderLine(`${summary(a.before)} → ${summary(a.after)}`, a.loosens),
+                this.renderLine(html`${summary(a.before)}<br />→ ${summary(a.after)}`, a.loosens),
               )}
             </ul>`
         : nothing}
@@ -841,7 +858,7 @@ export class AirlockRules extends LitElement {
     </li>`;
   }
 
-  private renderLine(text: string, loosens: boolean) {
+  private renderLine(text: unknown, loosens: boolean) {
     return html`<li>${text}${loosens ? html` <span class="loosens">${t("rules.checked.line_loosens")}</span>` : nothing}</li>`;
   }
 

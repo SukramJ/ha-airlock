@@ -60,12 +60,19 @@ const (
 	UnregisteredRedirect
 	// RequestGone: the waiting request expired or was completed.
 	RequestGone
+	// UnsupportedRequest: the request lacks what the server requires of it,
+	// or holds it in a form the server does not take.
+	UnsupportedRequest
+	// OtherResource: the request asks for access to another address.
+	OtherResource
+	// TooManyRequests: too many requests wait or are being looked at.
+	TooManyRequests
 )
 
 // Reasons returns every reason, for a check that each is said in every
 // language.
 func Reasons() []Reason {
-	return []Reason{RepeatedParameter, UnknownClient, UnregisteredRedirect, RequestGone}
+	return []Reason{RepeatedParameter, UnknownClient, UnregisteredRedirect, RequestGone, UnsupportedRequest, OtherResource, TooManyRequests}
 }
 
 // Refusal states why a request is refused.
@@ -87,6 +94,12 @@ func (r Refusal) In(l Language) string {
 			return "Die Anwendung möchte die Antwort an einer Adresse erhalten, die sie nicht registriert hat."
 		case RequestGone:
 			return "Diese Anfrage ist abgelaufen oder wurde bereits abgeschlossen. Beginne erneut in der Anwendung."
+		case UnsupportedRequest:
+			return "Die Anfrage der Anwendung ist unvollständig oder hat eine Form, die ha-airlock nicht annimmt."
+		case OtherResource:
+			return "Die Anwendung bittet um Zugriff auf eine andere Adresse als die dieses Servers. Prüfe die Adresse, die du in der Anwendung eingetragen hast."
+		case TooManyRequests:
+			return "Im Moment warten zu viele Anfragen. Versuche es in ein paar Minuten erneut, oder lehne in ha-airlock Anfragen ab, die nicht von dir sind."
 		}
 		return ""
 	}
@@ -99,6 +112,12 @@ func (r Refusal) In(l Language) string {
 		return "The application asked to be answered at an address it has not registered."
 	case RequestGone:
 		return "This request has expired or was already completed. Start again from the application."
+	case UnsupportedRequest:
+		return "The application's request is incomplete or has a form ha-airlock does not accept."
+	case OtherResource:
+		return "The application asks for access to another address than this server's. Check the address you entered in the application."
+	case TooManyRequests:
+		return "Too many requests are waiting at the moment. Try again in a few minutes, or deny requests in ha-airlock that are not yours."
 	}
 	return ""
 }

@@ -18,6 +18,11 @@ func TestJSONRemovesValuesOfSensitiveKeys(t *testing.T) {
 		"password", "Password", "db_password", "client_secret", "access_token", "refresh_token",
 		"api_key", "apiKey", "private_key", "Authorization", "credentials", "webhook_id",
 		"cloudhook_url", "latitude", "longitude", "default_code",
+		// The same words written another way, and the ones a text and a
+		// file lose.
+		"x-api-key", "api-key", "accessKey", "privateKey", "PassPhrase", "psk", "wpaPsk", "noise_psk", "network_key",
+		"networkKey", "encryption_key", "pwd", "pass", "wifi_pass", "auth", "cookie", "Set-Cookie", "session_id",
+		"pin", "door-pin", "userCode", "usercode", "passcode", "alarm_code", "access_code", "pin_code",
 	} {
 		raw := `{"outer":[{"` + key + `":"` + secret + `","name":"kept"}]}`
 		out, count, err := redact.JSON(json.RawMessage(raw))
@@ -79,6 +84,53 @@ func TestStringRemovesCredentialShapes(t *testing.T) {
 	}
 }
 
+// A credential in a text goes whole, however it is quoted, and what stands
+// beside it stays.
+func TestStringRemovesACredentialWhole(t *testing.T) {
+	t.Parallel()
+	const m = redact.Mark
+	for in, want := range map[string]string{
+		`password: "abcd efgh V9V9" end`:                    m + `" end`,
+		`password="a,V9V9"`:                                 m + `"`,
+		`{'api_key': 'a"b\'c V9V9', 'x': 1}`:                `{'` + m + `', 'x': 1}`,
+		`password: 'it''s V9V9' end`:                        m + `' end`,
+		`{\"password\":\"a \\\"b\\\" V9V9\",\"x\":\"y\"}`:   `{\"` + m + `\",\"x\":\"y\"}`,
+		`{"token": {"value": ["V9V9]", 1]}, "x": 1}`:        `{"` + m + `, "x": 1}`,
+		`password: "never closed V9V9`:                      m,
+		`pin: 7`:                                            m,
+		`wpa-psk=V9, x=1`:                                   m + `, x=1`,
+		`encryption_key: V9V9`:                              m,
+		`passphrase: V9V9`:                                  m,
+		`accessKey=V9V9&x=1`:                                m + `&x=1`,
+		`Authorization: Digest username="u", response="V9"`: m,
+		`Cookie: a=V8; b=V9`:                                m,
+		`latitude=52.5, x`:                                  m + `, x`,
+		`mqtt://u:p@V9V9@broker:1883`:                       `mqtt` + m + `broker:1883`,
+		`rtsp://u:V9/V9@cam/stream`:                         `rtsp` + m + `cam/stream`,
+		`git+https://V9V9@host/x`:                           `git+https` + m + `host/x`,
+		`post to https://host/api/webhook/V9V9?x=1`:         `post to https://host` + m + `?x=1`,
+		"-----BEGIN PRIVATE KEY-----\nV9V9\nV9\n-----END PRIVATE KEY----- end": m + " end",
+		// What stays.
+		`password: ""`:    `password: ""`,
+		`password: '', x`: `password: '', x`,
+		`http://host:8123/a/@b and https://host/x?mail=a@b`: `http://host:8123/a/@b and https://host/x?mail=a@b`,
+		`spin: 5, bypass: on, token_count: 3, author: Ada`:  `spin: 5, bypass: on, token_count: 3, author: Ada`,
+	} {
+		got, n := redact.String(in)
+		if got != want || (n > 0) != (in != want) {
+			t.Errorf("%q: got %q (%d), want %q", in, got, n, want)
+		}
+		if again, n := redact.String(got); again != got || n != 0 {
+			t.Errorf("%q: a second pass made %q (%d)", in, again, n)
+		}
+	}
+	// A key whose end was cut goes from where it begins.
+	out, _, err := redact.JSON(json.RawMessage(`{"log":"a\n-----BEGIN RSA PRIVATE KEY-----\nV9V9\nV9"}`))
+	if err != nil || string(out) != `{"log":"a\n`+m+`"}` {
+		t.Errorf("a cut key: %s, %v", out, err)
+	}
+}
+
 func TestJSONRedactsCredentialShapesInsideStrings(t *testing.T) {
 	t.Parallel()
 	raw := `{"entries":[{"message":["Error connecting to http://admin:hunter2pass@cam.local/stream"],"level":"ERROR"}]}`
@@ -96,7 +148,9 @@ func TestJSONRedactsCredentialShapesInsideStrings(t *testing.T) {
 
 func TestJSONLeavesHarmlessDataAndNumbersAsTheyWere(t *testing.T) {
 	t.Parallel()
-	raw := `{"count":3,"big":12345678901234567890,"ratio":0.10,"name":"sensor.kitchen_temperature","ok":true,"none":null}`
+	raw := `{"code":"not_found","zip_code":"10115","code_format":"number","step_skipped":2,"spin":"on","bypass":"off",` +
+		`"pin_count":4,"translation_key":"k","author":"Ada","authenticated":true,"platform":"mqtt","keypad":"a",` +
+		`"count":3,"big":12345678901234567890,"ratio":0.10,"name":"sensor.kitchen_temperature","ok":true,"none":null}`
 	out, count, err := redact.JSON(json.RawMessage(raw))
 	if err != nil {
 		t.Fatal(err)
@@ -120,18 +174,18 @@ func TestJSONRejectsWhatIsNotJSON(t *testing.T) {
 
 func TestJSONRemovesWholeNamedKeysOnlyWhenAsked(t *testing.T) {
 	t.Parallel()
-	raw := json.RawMessage(`{"attributes":{"In_Zones":["zone.work"],"origin":"52.52,13.40","time_zone":"Europe/Berlin","zone_count":1}}`)
+	raw := json.RawMessage(`{"attributes":{"In_Zones":["zone.work"],"origin":"Main Street 1","time_zone":"Europe/Berlin","zone_count":1}}`)
 	out, count, err := redact.JSON(raw, redact.PresenceKeys()...)
 	if err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(string(out), "zone.work") || strings.Contains(string(out), "52.52") || count != 2 {
+	if strings.Contains(string(out), "zone.work") || strings.Contains(string(out), "Main Street") || count != 2 {
 		t.Fatalf("%d redactions: %s", count, out)
 	}
 	if !strings.Contains(string(out), "Europe/Berlin") || !strings.Contains(string(out), `"zone_count":1`) {
 		t.Fatalf("a key that is not named whole was removed: %s", out)
 	}
-	if plain, count, _ := redact.JSON(raw); !strings.Contains(string(plain), "52.52") || count != 0 {
+	if plain, count, _ := redact.JSON(raw); !strings.Contains(string(plain), "Main Street") || count != 0 {
 		t.Fatalf("keys removed without being asked: %d, %s", count, plain)
 	}
 }

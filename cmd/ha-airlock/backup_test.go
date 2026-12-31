@@ -105,10 +105,12 @@ func TestBackupCreateSendsOnlyTheArgumentlessCommand(t *testing.T) {
 	}
 }
 
-// Home Assistant's refusal is an error result, recorded as an error and
-// not as an outcome unknown: a manager that is busy, and stored settings
-// that name no backup location. The control is the same call that starts.
-func TestABackupHomeAssistantRefusesIsAnError(t *testing.T) {
+// Home Assistant's refusal is an error result the client is told: a manager
+// that is busy, and stored settings that name no backup location. Its code
+// is the one of any failure, also of one after the start, so the record
+// says that the outcome is unknown (ADR 0016). The control is the same
+// call that starts.
+func TestABackupHomeAssistantRefusesIsAnErrorOfUnknownOutcome(t *testing.T) {
 	t.Parallel()
 	for name, c := range map[string]struct {
 		agents []string
@@ -130,8 +132,8 @@ func TestABackupHomeAssistantRefusesIsAnError(t *testing.T) {
 			if !isError || !strings.Contains(text, "home_assistant_error") {
 				t.Fatalf("isError %t: %s", isError, text)
 			}
-			entries, _ := r.callRecords(t, "backup_create")
-			if last := entries[len(entries)-1]; last.Event != "tool_call" || !strings.HasPrefix(last.Result, "error: ") {
+			entries := systemRecords(t, r, "backup_create")
+			if last := entries[len(entries)-1]; last.Event != audit.EventOutcomeUnknown || !strings.HasPrefix(last.Result, "unknown: ") || !strings.Contains(last.Result, "home_assistant_error") {
 				t.Fatalf("recorded %q, %q", last.Event, last.Result)
 			}
 		})

@@ -6,12 +6,16 @@ package oauth_test
 import (
 	"context"
 	"crypto/x509"
+	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
 	"net/netip"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -144,13 +148,16 @@ func TestOnlyPublicAddressesCountAsPublic(t *testing.T) {
 		"169.254.169.254", "100.64.0.1", "0.0.0.0", "0.1.2.3", "224.0.0.1", "255.255.255.255", "192.0.2.1",
 		"198.18.0.1", "::1", "::", "fe80::1", "fc00::1", "fd12:3456::1", "ff02::1", "::ffff:192.168.1.1",
 		"::ffff:127.0.0.1", "64:ff9b::c0a8:101", "2001:db8::1",
+		// With a zone, and the forms that carry another address.
+		"64:ff9b::a00:1%eth0", "2606:4700:4700::1111%eth0", "2002:c0a8:101::1", "2001:0:4136:e378::1",
+		"64:ff9b:1::a00:1", "::c0a8:101", "fec0::1", "100::1", "3fff::1", "192.88.99.1",
 	}
 	for _, s := range private {
 		if oauth.IsPublicAddress(netip.MustParseAddr(s)) {
 			t.Errorf("%s counts as public", s)
 		}
 	}
-	for _, s := range []string{"1.1.1.1", "8.8.8.8", "93.184.216.34", "172.32.0.1", "2606:4700:4700::1111"} {
+	for _, s := range []string{"1.1.1.1", "8.8.8.8", "93.184.216.34", "172.32.0.1", "2606:4700:4700::1111", "2001:4860:4860::8888", "2a00:1450:4001::1"} {
 		if !oauth.IsPublicAddress(netip.MustParseAddr(s)) {
 			t.Errorf("%s does not count as public", s)
 		}
@@ -208,5 +215,131 @@ func TestMatchRedirectKeepsThePortOfAHostThatIsNotLoopback(t *testing.T) {
 		if oauth.MatchRedirect(registered, uri) {
 			t.Errorf("%q was accepted", uri)
 		}
+	}
+}
+
+// A client's document is fetched from HTTPS's own port only.
+func TestOnlyTheHTTPSPortIsConnectedTo(t *testing.T) {
+	t.Parallel()
+	for address, want := range map[string]bool{
+		"1.1.1.1:443": true, "[2606:4700:4700::1111]:443": true, "1.1.1.1:8443": false, "1.1.1.1:22": false, "10.0.0.1:443": false,
+	} {
+		if err := oauth.Reachable(netip.MustParseAddrPort(address)); (err == nil) != want {
+			t.Errorf("%s: %v, want reachable %t", address, err, want)
+		}
+	}
+}
+
+// What the owner compares is written in characters that cannot be taken for
+// others: hosts as they are looked up, and a name that shows all it holds.
+func TestFetchRefusesWhatTheOwnerCouldMisread(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		client, redirect string
+		ok               bool
+	}{
+		"plain":                      {"Example Client", "https://xn--e1awd7f.example/cb", true},
+		"an umlaut and an emoji":     {"Küche ❤️", "https://a.example/cb", true},
+		"a hundred characters":       {strings.Repeat("ü", 100), "https://a.example/cb", true},
+		"more than a hundred":        {strings.Repeat("a", 101), "https://a.example/cb", false},
+		"a turned text":              {"Client \u202egnp", "https://a.example/cb", false},
+		"an invisible character":     {"Cli\u200bent", "https://a.example/cb", false},
+		"a line break":               {"Client\nApproved", "https://a.example/cb", false},
+		"a look-alike redirect host": {"Client", "https://аpp.example/cb", false},
+		"an escaped look-alike":      {"Client", "https://%D0%B0pp.example/cb", false},
+		"a shortened loopback":       {"Client", "https://127.1/cb", false},
+		"a loopback in one number":   {"Client", "https://2130706433/cb", false},
+		"a loopback in hexadecimal":  {"Client", "https://0x7f.0.0.0x1/cb", false},
+	} {
+		var srv *httptest.Server
+		srv, f := metadataServer(t, func(w http.ResponseWriter, r *http.Request) {
+			_ = json.NewEncoder(w).Encode(map[string]any{
+				"client_id": srv.URL + r.URL.Path, "client_name": c.client, "redirect_uris": []string{c.redirect},
+			})
+		})
+		if _, err := fetch(t, f, srv.URL+"/client.json"); (err == nil) != c.ok || (err != nil && !errors.Is(err, oauth.ErrInvalidClient)) {
+			t.Errorf("%s: %v, want accepted %t", name, err, c.ok)
+		}
+	}
+	_, f := metadataServer(t, func(http.ResponseWriter, *http.Request) { t.Error("a refused client id was fetched") })
+	for _, id := range []string{"https://аpp.example/c", "https://%D0%B0pp.example/c", "https://app.example/\u202ec", "https://app.example/ü", "https://2130706433/c"} {
+		if _, err := fetch(t, f, id); !errors.Is(err, oauth.ErrInvalidClient) || strings.Contains(err.Error(), "fetched") {
+			t.Errorf("%q: %v, want a refusal before a fetch", id, err)
+		}
+	}
+}
+
+// A document that was accepted is not fetched again for a while; one that
+// was refused is.
+func TestAnAcceptedDocumentIsKeptForAWhile(t *testing.T) {
+	t.Parallel()
+	var fetched atomic.Int64
+	var srv *httptest.Server
+	srv, f := metadataServer(t, func(w http.ResponseWriter, r *http.Request) {
+		fetched.Add(1)
+		if r.URL.Path == "/none" {
+			w.WriteHeader(http.StatusNotFound)
+			return
+		}
+		_, _ = io.WriteString(w, `{"client_id":"`+srv.URL+r.URL.Path+`","client_name":"X","redirect_uris":["https://a.example/cb"]}`)
+	})
+	at := &clock{now: time.Unix(1_800_000_000, 0)}
+	f.SetClock(at.Now)
+	expect := func(what, path string, n int64) {
+		t.Helper()
+		if _, err := fetch(t, f, srv.URL+path); (err == nil) != (path != "/none") {
+			t.Fatalf("%s: %v", what, err)
+		}
+		if got := fetched.Load(); got != n {
+			t.Fatalf("%s: %d fetches, want %d", what, got, n)
+		}
+	}
+	expect("first", "/c", 1)
+	expect("again", "/c", 1)
+	expect("refused", "/none", 2)
+	expect("refused again", "/none", 3)
+	at.Advance(oauth.CacheLifetime + time.Second)
+	expect("later", "/c", 4)
+	for i := range oauth.MaxCached {
+		at.Advance(time.Millisecond)
+		expect("others", fmt.Sprintf("/other%d", i), int64(5+i))
+	}
+	expect("pushed out by others", "/c", int64(5+oauth.MaxCached))
+}
+
+func TestFetchesAtOnceAreBounded(t *testing.T) {
+	t.Parallel()
+	arrived, release := make(chan struct{}, oauth.MaxFetches), make(chan struct{})
+	srv, f := metadataServer(t, func(w http.ResponseWriter, _ *http.Request) {
+		arrived <- struct{}{}
+		<-release
+		w.WriteHeader(http.StatusNotFound)
+	})
+	var wg sync.WaitGroup
+	for range oauth.MaxFetches {
+		wg.Go(func() { _, _ = f.Fetch(t.Context(), srv.URL+"/c") })
+	}
+	for range oauth.MaxFetches {
+		<-arrived
+	}
+	if _, err := fetch(t, f, srv.URL+"/c"); !errors.Is(err, oauth.ErrBusy) {
+		t.Errorf("one more fetch: %v, want ErrBusy", err)
+	}
+	close(release)
+	wg.Wait()
+	if _, err := fetch(t, f, srv.URL+"/c"); errors.Is(err, oauth.ErrBusy) {
+		t.Errorf("a fetch after the others ended: %v", err)
+	}
+}
+
+func TestADocumentWithOversizedHeadersIsRefused(t *testing.T) {
+	t.Parallel()
+	var srv *httptest.Server
+	srv, f := metadataServer(t, func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Filler", strings.Repeat("x", 128<<10))
+		_, _ = io.WriteString(w, `{"client_id":"`+srv.URL+r.URL.Path+`","client_name":"X","redirect_uris":["https://a.example/cb"]}`)
+	})
+	if _, err := fetch(t, f, srv.URL+"/c"); !errors.Is(err, oauth.ErrInvalidClient) {
+		t.Fatalf("fetch: %v, want invalid_client", err)
 	}
 }

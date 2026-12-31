@@ -33,7 +33,7 @@ files beside it ([segments](#segments)).
 - `arguments` are the call's arguments as the application sent them,
   with credentials replaced by `[redacted]`: the values of keys that
   name a password, a token, a secret, a key, a position or a default
-  code, and of the keys `code`, `pin` and a few names like them, at any
+  code, pairs of coordinates, and of the keys `code`, `pin` and a few names like them, at any
   depth. No tool takes a code as an argument, so such a call is refused;
   its record keeps the rest. Arguments that are not a JSON object are
   recorded as `"[not a JSON object]"`. More than 16 KiB of them are kept
@@ -41,6 +41,11 @@ files beside it ([segments](#segments)).
   was asked for (`action_…`); the call's own record then holds their size
   and hash, `{"omitted_bytes": …, "sha256": "…"}`, and a call beyond the limit
   of calls per minute (`rate_limited`) none.
+- What became of a call that waited for you has a record of its own:
+  `action_approved`, `action_denied`, `action_expired`, and
+  `action_withdrawn` where tool calls were halted or the application's access
+  was revoked before the call ran (ADR 0056). `result` holds the sentence you
+  were shown or the reason, with credentials replaced.
 - The name of a `tool` that does not exist is kept up to 128 bytes and a
   `client` up to 512, then their size and SHA-256. The `result` of a call that
   announced no write, a refusal or a read, is cut at 4 KiB, marked `(cut)`.
@@ -82,8 +87,10 @@ files beside it ([segments](#segments)).
   and no answer came, so it may have been carried out (ADR 0016). The
   server appends it when a write's answer is lost — the call's deadline,
   a broken connection, or a stop that cut the call (the result then
-  names "the server is stopping"). `error: …` means Home Assistant
-  refused the write, or it was never sent. A change whose answer was
+  names "the server is stopping") — and when Home Assistant reports an
+  error that does not say that nothing ran, such as one a service raises
+  while it works. `error: …` means Home Assistant refused the write before
+  anything ran, or it was never sent. A change whose answer was
   lost is kept in the journal as not confirmed, and can be undone; an
   undo whose answer was lost is an `outcome_unknown` too.
 - An announcement without an outcome means the server stopped between
@@ -109,7 +116,8 @@ files beside it ([segments](#segments)).
   profile), `unregistered` and `no_entity` (in a list that is decided
   whole, such as the logbook: about an entity the registry does not
   hold, or about none, for a client of the remote profile; a text the
-  registry does not hold, for every client) and `own_app`
+  registry does not hold, for every client), `unplaced` (the entity's
+  area or device is not in Home Assistant's registries) and `own_app`
   (ha-airlock's own App). An item is counted once, under the first
   cause found: a floor before the rules. Without an item left out
   neither field is written. Which items were left out is not
@@ -166,6 +174,10 @@ files beside it ([segments](#segments)).
   reason. A take-back whose intent cannot be appended sends nothing; the
   call's `result` then says `NOT taken back: the take-back could not be
   announced in the audit log`.
+- An entry with `event` `grant_issued` records that an approved
+  application received its access, and one with `grant_revoked` that the
+  access ended: revoked, ended by ha-airlock for the reason in `result`, or
+  not used for thirty days. The `arguments` of both name the `grant`.
 - An entry with `event` `rules` records a change to the owner's rules:
   `decision` is `created`, `applied`, `accepted` or `reset`, `approver`
   the administrator (empty for the set the first start creates), and
@@ -387,7 +399,9 @@ before, also where a filter found nothing in these: the page then names the
 records it searched. A list below the
 chain's state names each file with its records, its size and whether it was
 checked, is broken, was removed or is missing; there the oldest ones can be
-removed. A filter can be saved under a name; saved
+removed. A notice above every view, and a line in the App's log, say when the
+log takes more than 1 GiB, or less than 1 GiB is free on its disk; both are
+looked at when the server starts and every 15 minutes. A filter can be saved under a name; saved
 filters belong to the administrator who saved them, and the page's
 address carries the filter, so a link opens the same view. Times are shown in the browser's time zone, the UTC time
 the log holds when the pointer rests on one. Arguments longer than 400 characters are
@@ -411,7 +425,8 @@ or the hash.
 
 The page reads the same records as JSON from `api/v1/audit`, newest
 first, in the shape every list of the page answers in: `items`, `total`,
-`next` and `facets`, beside `verified` and `broken`. `first` and `last`
+`next`, `facets` and `facets_cut`, how many values a facet left out beyond
+its 100 most frequent, beside `verified` and `broken`. `first` and `last`
 name the records it was read from; what is said below of the whole log
 holds for these once the log is in several files, and `segments` then lists
 the files. A `carried` line has the record it repeats in `carried`. `?limit=` sets the
@@ -466,7 +481,9 @@ records before it.
 It shows that a line was changed, removed, inserted or moved, that the
 last line was written incompletely, and that an outcome names a record
 that is not an open announcement: one that is no announcement, a later
-one, or one already closed.
+one, or one already closed. It also shows that something stands in a line
+beside its hash and its entry: a key added there, or `entry` given twice,
+which no hash covers.
 
 It does not show that whole lines were cut off the end of the newest
 file, or that this file was removed: the shorter log is still a valid

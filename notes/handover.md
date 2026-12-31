@@ -3,6 +3,20 @@
 The state a fresh session starts from. Rewritten at each hand-over, never
 appended to; the history is in git.
 
+## 2026-12-31: 0.119.0, the second protections
+
+- **Done:** an access is bound to its address, and its renewal ends the token
+  before; a halt and a revocation take back what waits; an approval is bound to
+  the state a scene sets on a lock, a cover or an alarm panel, and to what a run
+  calls; nothing is written over an edit made in between; an error reported while
+  an action runs is an unknown outcome; coordinates and more credentials are
+  removed for every profile; the page notices a change elsewhere. Which ADR says
+  what is in the CHANGELOG.
+- **Not measured:** nothing of 0.118.0 to 0.119.0 was tried on the test instance,
+  in a browser, in a Companion app (the frame's origin) or with a real client's
+  renewal.
+- **Next:** that measurement, after the test instance has taken 0.119.0.
+
 ## 2026-12-31: 0.118.1, robustness of the gate, the page and the data
 
 - **Done:** a group is decided by its members, one no rule is
@@ -14,7 +28,6 @@ appended to; the history is in git.
   starting point of an audit is `notes/security/audit-profile.md`.
 - **Not measured** on the test instance: all of it was tested against the
   stand-ins only, the groups of a real Hue bridge and of ZHA among it.
-- **Next:** that measurement, after the test instance has taken 0.118.1.
 
 ## 2026-12-29: 0.117.0, extended access is complete (ADR 0056, 0057)
 

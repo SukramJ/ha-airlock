@@ -29,6 +29,10 @@ var runRules = []string{
 	rule("run-remote", `{"profile":"remote"}`, runMembers, "control", "allow"),
 }
 
+// lockedEvening is the scene editor's file of a scene.evening that turns a
+// light on and locks a lock.
+const lockedEvening = `{"id":"s1","name":"Evening","entities":{"light.unmatched":"on","lock.x":"locked"}}`
+
 // startRunServer starts the server with the scene tests' registries, the
 // run rules, and a token for each profile.
 func startRunServer(t *testing.T) (r *running, local, remote string) {
@@ -104,12 +108,14 @@ func TestServedSceneNamingALockWaitsAndIsRefusedRemote(t *testing.T) {
 	t.Parallel()
 	r, local, remote := startRunServer(t)
 	r.sceneSets(`["light.unmatched"]`)
+	r.putScene("s1", `{"id":"s1","name":"Evening","entities":{"light.unmatched":"on"}}`)
 	for _, token := range []string{local, remote} {
 		if text, isError := r.callToolWith(t, token, sceneTurnOn, evening); isError || strings.HasPrefix(text, "NOT RUN YET") {
 			t.Fatalf("control: isError %t: %s", isError, text)
 		}
 	}
 	r.sceneSets(`["light.unmatched","lock.x"]`)
+	r.putScene("s1", lockedEvening)
 	text, isError := r.callToolWith(t, remote, sceneTurnOn, evening)
 	if decision, _, _ := r.lastRecord(t, sceneTurnOn); !isError || decision != "remote_profile" || len(r.approvals(t)) != 0 {
 		t.Fatalf("remote: isError %t, recorded %q, waiting %d: %s", isError, decision, len(r.approvals(t)), text)
@@ -118,7 +124,7 @@ func TestServedSceneNamingALockWaitsAndIsRefusedRemote(t *testing.T) {
 		t.Fatalf("a scene with a lock does not wait: %s", text)
 	}
 	waiting := r.approvals(t)
-	if len(waiting) != 1 || waiting[0].Summary != "Activate scene.evening, which sets each entity listed below" ||
+	if len(waiting) != 1 || waiting[0].Summary != "Activate scene.evening, which sets each entity listed below. It sets lock.x to: locked" ||
 		!strings.Contains(string(waiting[0].Entities), `"lock.x"`) || !strings.Contains(string(waiting[0].Entities), `"light.unmatched"`) {
 		t.Fatalf("the page shows %+v", waiting)
 	}
@@ -207,6 +213,45 @@ func TestAnApprovedRunDoesNotRunChangedContent(t *testing.T) {
 	r.sceneSets(`["light.unmatched","lock.x"]`)
 	if text, isError := r.callToolWith(t, local, sceneTurnOn, evening); isError || strings.HasPrefix(text, "NOT RUN YET") || r.activations() != 1 {
 		t.Fatalf("the approved content: isError %t, sent %d: %s", isError, r.activations(), text)
+	}
+}
+
+// A scene that sets a lock shows the owner what it sets the lock to, in the
+// owner's language, and the approval is for that state (ADR 0026, decision
+// 5): the scene changed from locking to unlocking after the approval waits
+// again, and set back it runs. The record of the decision states it too.
+func TestAnApprovedSceneDoesNotSetALockToAnotherState(t *testing.T) {
+	t.Parallel()
+	r, local, _ := startRunServer(t)
+	r.sceneSets(`["light.unmatched","lock.x"]`)
+	stored := func(state string) string {
+		return `{"id":"s1","name":"Evening","entities":{"light.unmatched":"on","lock.x":{"state":"` + state + `"}}}`
+	}
+	r.putScene("s1", stored("locked"))
+	if text, _ := r.callToolWith(t, local, sceneTurnOn, evening); !strings.HasPrefix(text, "NOT RUN YET") {
+		t.Fatalf("does not wait: %s", text)
+	}
+	const shown = "Activate scene.evening, which sets each entity listed below. It sets lock.x to: locked"
+	waiting := r.approvals(t)
+	if len(waiting) != 1 || waiting[0].Summary != shown {
+		t.Fatalf("the page shows %+v, want %q", waiting, shown)
+	}
+	if got := r.decide(t, waiting[0].ID, true); got.status != http.StatusOK {
+		t.Fatalf("approve: status %d: %s", got.status, got.body)
+	}
+	if text := r.auditText(t); !strings.Contains(text, `"result":"`+shown+`"`) {
+		t.Fatalf("the decision's record does not state it: %s", text)
+	}
+	r.putScene("s1", stored("unlocked"))
+	if text, _ := r.callToolWith(t, local, sceneTurnOn, evening); !strings.HasPrefix(text, "NOT RUN YET") || r.activations() != 0 {
+		t.Fatalf("an approval to lock unlocked: sent %d: %s", r.activations(), text)
+	}
+	if waiting := r.approvals(t); len(waiting) != 1 || !strings.HasSuffix(waiting[0].Summary, "to: unlocked") {
+		t.Fatalf("the page shows %+v", waiting)
+	}
+	r.putScene("s1", stored("locked"))
+	if text, isError := r.callToolWith(t, local, sceneTurnOn, evening); isError || strings.HasPrefix(text, "NOT RUN YET") || r.activations() != 1 {
+		t.Fatalf("the approved state: isError %t, sent %d: %s", isError, r.activations(), text)
 	}
 }
 

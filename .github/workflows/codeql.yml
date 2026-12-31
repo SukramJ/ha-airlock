@@ -1,7 +1,7 @@
 name: codeql
 
 # CodeQL static analysis (SAST): data-flow and taint analysis over the Go
-# source. Findings surface in the repository's Security → Code scanning tab;
+# source, the sidebar page's TypeScript and the workflows. Findings surface in the repository's Security → Code scanning tab;
 # the job does not fail on alerts.
 #
 # It complements, rather than duplicates, the other two security legs:
@@ -53,3 +53,28 @@ jobs:
         uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
         with:
           category: "/language:go"
+
+  # The page and the workflows need no build, so one job without Go's setup
+  # serves both.
+  scripts:
+    name: codeql (${{ matrix.language }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        language: [javascript-typescript, actions]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Initialize CodeQL
+        uses: github/codeql-action/init@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          languages: ${{ matrix.language }}
+          build-mode: none
+          config: |
+            paths-ignore:
+              - internal/panel/dist
+              - vendor
+      - name: Perform CodeQL analysis
+        uses: github/codeql-action/analyze@536ab0cf61cdc964bbc218ac93b5274e7c297b2c # v4.39.7
+        with:
+          category: "/language:${{ matrix.language }}"

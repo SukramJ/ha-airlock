@@ -46,7 +46,9 @@
    client of another id, and the page marks such a grant as before.
 4. **What is refused:** an empty list (read as absent, it would turn a
    rule whose last name was deleted into a rule for every local client,
-   wider by a deletion); a name twice; an empty name; an unknown profile;
+   wider by a deletion); a name twice; an empty name, as a string too
+   (`"client": ""`), which an earlier version read as no name and so as
+   every local client, though none ever wrote one; an unknown profile;
    and, as before, a profile beside a client, since union and
    intersection are both plausible readings and a wrong guess on this
    path opens. A refusal can be lifted later; a stored meaning cannot be

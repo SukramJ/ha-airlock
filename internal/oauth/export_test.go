@@ -23,13 +23,28 @@ const (
 	AccessLifetime  = accessLifetime
 	RefreshIdle     = refreshIdle
 	MaxPending      = maxPending
+
+	MaxPendingPerClient = maxPendingPerClient
+	MaxRefreshes        = maxRefreshes
+	RefreshWindow       = refreshWindow
+	AccessGrace         = accessGrace
+	MaxState            = maxState
+	MaxFetches          = maxFetches
+	CacheLifetime       = cacheLifetime
+	MaxCached           = maxCached
 )
 
 // NewTestFetcher returns a fetcher that trusts roots and connects to any
 // address, for tests that serve a metadata document on loopback.
 func NewTestFetcher(roots *x509.CertPool) *Fetcher {
-	return newFetcher(func(netip.Addr) bool { return true }, roots)
+	return newFetcher(func(netip.AddrPort) error { return nil }, roots)
 }
+
+// SetClock replaces the fetcher's clock in tests.
+func (f *Fetcher) SetClock(now func() time.Time) { f.now = now }
+
+// Reachable exposes the check of an address before it is connected to.
+var Reachable = reachable
 
 // IsPublicAddress exposes the address classification.
 var IsPublicAddress = isPublicAddress

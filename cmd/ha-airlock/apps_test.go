@@ -5,6 +5,7 @@ package main
 
 import (
 	"encoding/json"
+	"slices"
 	"strings"
 	"testing"
 
@@ -80,6 +81,27 @@ func TestServedAppReadsHoldNotTheOwnAppAndFollowTheRules(t *testing.T) {
 	if !strings.Contains(hidden, `"missing":["update.core_samba_update"]`) || strings.Contains(hidden, "12.4.0") ||
 		strings.Replace(absent, "update.nowhere", "update.core_samba_update", 1) != hidden {
 		t.Errorf("a hidden update reads unlike one Home Assistant does not hold:\n%s\n%s", hidden, absent)
+	}
+	// Nor does it take another way there: an entity the rules hide, like one
+	// that does not exist, is answered without Home Assistant being asked for
+	// its notes, which it fetches from outside for an entity it holds.
+	sent := func(id string) []string {
+		r.home.Mu.Lock()
+		before := len(r.home.CoreCommands)
+		r.home.Mu.Unlock()
+		r.callToolWith(t, accessToken, "update_release_notes", map[string]any{"entity_id": id})
+		r.home.Mu.Lock()
+		defer r.home.Mu.Unlock()
+		return slices.Clone(r.home.CoreCommands[before:])
+	}
+	if hides, holds := sent("update.core_samba_update"), sent("update.nowhere"); slices.Contains(hides, "update/release_notes") || !slices.Equal(hides, holds) {
+		t.Errorf("sent for a hidden update %v, for none %v", hides, holds)
+	}
+	if shows := sent("update.home_assistant_core_update"); !slices.Contains(shows, "update/release_notes") {
+		t.Errorf("sent for an update the rules show %v", shows)
+	}
+	if decision, _, _ := r.lastRecord(t, "update_release_notes"); decision != "allow" {
+		t.Errorf("recorded %s for an update the rules show", decision)
 	}
 
 	// An App's item names its update entity and its running sensor: where

@@ -10,6 +10,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/SukramJ/ha-airlock/internal/catalog"
 	"github.com/SukramJ/ha-airlock/internal/rules"
 )
 
@@ -914,5 +915,28 @@ func TestAsksFindsARuleForAnyClient(t *testing.T) {
 		if got := rules.Asks(c.set, rules.Control, entity("switch.lamp", "hallway")); got != c.want {
 			t.Errorf("%s: %t, want %t", name, got, c.want)
 		}
+	}
+}
+
+// The kinds the engine knows are the catalogue's: every kind of
+// configuration it changes and every system action it has a tool for.
+func TestTheKindsOfClassesAreTheCatalogues(t *testing.T) {
+	t.Parallel()
+	want := map[rules.Class]bool{}
+	for _, kind := range catalog.Kinds() {
+		want[rules.Configure(string(kind))] = true
+	}
+	for _, tool := range catalog.All() {
+		if !tool.Class.Reads() && tool.Class != rules.Control {
+			want[tool.Class] = true
+		}
+	}
+	for class := range want {
+		if err := rules.KnownClasses([]rules.Rule{{ID: "r", Classes: []rules.Class{class}}}); err != nil {
+			t.Errorf("the catalogue has %s: %v", class, err)
+		}
+	}
+	if got := rules.Kinds(); len(got) != len(want) {
+		t.Errorf("the engine knows %v, the catalogue has %v", got, want)
 	}
 }

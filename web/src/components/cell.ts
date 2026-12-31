@@ -175,14 +175,18 @@ export function undoneText(answer: Undone): string {
 // renderKept draws, for a deletion, what Home Assistant keeps beside the
 // object and gives back on undo, field by field, or that this was not
 // recorded, as before helpers' was, and which entities refer
-// to it, which the deletion leaves as they are. Anything else draws
-// nothing. The host supplies the table, code and .note styles.
+// to it, which the deletion leaves as they are. For a creation or an update
+// it draws only what refers to the object, where something does: it acts on
+// the change too. The host supplies the table, code and .note styles.
 export function renderKept(v: ChangeView) {
-  if (!v.deletion) {
-    return nothing;
-  }
   const attached = v.attached ?? [];
   const referrers = v.referrers ?? [];
+  const list = html`<ul class="note">
+    ${referrers.map((id) => html`<li><code>${id}</code></li>`)}
+  </ul>`;
+  if (!v.deletion) {
+    return referrers.length ? html`<p class="note">${t("changes.referrers.title")}</p>${list}` : nothing;
+  }
   return html`${attached.length
       ? html`<p class="note">${t("changes.kept.title")}</p>
           <div class="scroll">
@@ -201,8 +205,6 @@ export function renderKept(v: ChangeView) {
       : html`<p class="note">${t("changes.kept.unrecorded")}</p>`}
     <p class="note">${t("changes.referrers.title")}</p>
     ${referrers.length
-      ? html`<ul class="note">
-          ${referrers.map((id) => html`<li><code>${id}</code></li>`)}
-        </ul>`
+      ? list
       : html`<p class="note">${t("changes.referrers.none")}</p>`}`;
 }

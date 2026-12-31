@@ -190,6 +190,20 @@ func TestLogTextKeepsWhereAnErrorStandsAndNothingItQuotes(t *testing.T) {
 			1,
 		},
 		{
+			"a quoted text that holds its own quote, escaped",
+			"custom",
+			`refused 'a"b\'c hunter2' and 'x' at 5`,
+			`refused [redacted] at 5`,
+			1,
+		},
+		{
+			"a quoted folder that ends in a backslash",
+			"custom",
+			`no folder 'C:\' for 'hunter2'`,
+			`no folder [redacted]`,
+			1,
+		},
+		{
 			"a harmless line passes",
 			"homeassistant.components.device_tracker.legacy",
 			"The legacy device tracker platform demo.device_tracker is being set up; legacy device trackers are deprecated",

@@ -447,7 +447,7 @@ func TestCutLetsAnObjectsChangesGoWithItsDeletion(t *testing.T) {
 		if got, ok := j.Get(deleted.ID); !ok || string(got.Attached) != `{"labels":[]}` {
 			t.Fatalf("the deletion's Attached is not on record: %+v", got)
 		}
-		fill(t, j, changes.Keep)
+		fillDeletions(t, j, changes.KeepDeletions)
 		if listed(j, created.ID) || listed(j, deleted.ID) {
 			t.Fatal("a creation and its deletion outlived the ring")
 		}
@@ -487,11 +487,11 @@ func TestCutLetsAnObjectsChangesGoWithItsDeletion(t *testing.T) {
 			t.Fatal("an unconfirmed deletion, which may not have landed, left the ring")
 		}
 	})
-	t.Run("a deletion alone is not kept beyond the ring", func(t *testing.T) {
+	t.Run("a deletion alone is not kept beyond the deletions' places", func(t *testing.T) {
 		t.Parallel()
 		j := open(t, filepath.Join(t.TempDir(), "changes.json"))
 		deleted := record(t, j, deletion("k4"))
-		fill(t, j, changes.Keep)
+		fillDeletions(t, j, changes.KeepDeletions)
 		if listed(j, deleted.ID) {
 			t.Fatal("a deletion was pinned")
 		}
@@ -722,6 +722,9 @@ func TestTheNewestSessionsChangesAreNotCut(t *testing.T) {
 		t.Fatalf("plain listed %t, the session's %t, its deletion %t", listed(j, plain), listed(j, first), listed(j, gone))
 	}
 	second := record(update("next"), "s2")
+	// The deletion goes in its turn among the deletions, and the creation
+	// with it.
+	fillDeletions(t, j, changes.KeepDeletions)
 	fill("more")
 	if listed(j, first) || !listed(j, second) {
 		t.Errorf("the older session's listed %t, the newer's %t", listed(j, first), listed(j, second))

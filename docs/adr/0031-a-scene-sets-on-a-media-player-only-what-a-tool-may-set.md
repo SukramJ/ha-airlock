@@ -95,6 +95,21 @@ How Core activates a scene's media player:
    any read (T7, ADR 0026 decision 8); `scene_get` declares no kind
    that acts and is filtered by the read rules alone, so it shows a
    stored scene with a refused attribute as it is.
+8. **A scene ha-airlock stored runs by its file only once Core loaded
+   it** *(added 2026-12-31)*. Core answers a save when the file is
+   written and reloads in a task of its own
+   (`helpers/config_editor.py:103-113`,
+   `components/scene/config.py:74-79`), which fires `scene_reloaded` when
+   it has loaded and nothing when it failed
+   (`components/homeassistant/scene.py:183-214`, all @cdb49efc161). The
+   gate notes each scene it is about to store, an undo's too
+   (`internal/gate/reloads.go`); the watcher hears the event. An event
+   does not say which save it follows, so a scene counts as loaded after
+   as many events as reloads could be under way when it was stored; a
+   reload is taken as failed after a minute. A run of such a scene, or of
+   a script that calls it, waits up to two seconds for the event and is
+   then not read whole: it waits for the owner. A deletion reloads
+   nothing and is not noted.
 
 ### Guards
 
@@ -127,6 +142,12 @@ Each bit when its line was removed (PR #307, PR #308).
   delete is refused until the attribute is gone, as ADR 0030 accepted
   for a source. Plan §6 step 0 counted the owner's scenes before the
   change, read-only: 3, none with a media player (*Measured*).
+- **Limits of decision 8.** What was stored is kept in memory: after a
+  restart of ha-airlock a scene whose reload failed before it is decided
+  by its file again. A reload someone else began before the save, and that
+  ends after it, is taken for the save's own. An event missed while the
+  connection was lost leaves the scene waiting for the owner until scenes
+  are reloaded again.
 - **Limits.** A hand edit of the attributes in `scenes.yaml` that Core
   has not reloaded is not seen: Core exposes the loaded states nowhere.
   A scene loaded from an included file or a package, beside a stale

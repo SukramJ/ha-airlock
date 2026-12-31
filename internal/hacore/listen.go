@@ -35,7 +35,9 @@ type Event struct {
 // connection.
 //
 // No consumer opens anything by what an event claims: a consumer that must
-// know what changed reads it (ADR 0007, step 7). The entity ids and the
+// know what changed reads it (ADR 0007, step 7). One event ends a caution:
+// scene_reloaded, after which a scene ha-airlock stored is again decided by
+// its file (ADR 0031, decision 8); without it the run waits for the owner. The entity ids and the
 // action are handed on for the one use that can only make a decision
 // stricter: an id an event names removed is recorded as removed, and what
 // leaves of its history is cut there (ADR 0036). An event that lies about

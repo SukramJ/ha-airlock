@@ -379,8 +379,11 @@ func admitted(p string, folder bool) string {
 // yamlTag is a tag or a %TAG directive. A tag can be written escaped
 // (!%69nclude) or through a %TAG handle, so the search refuses every tag
 // in a secrets.yaml, not the word !include alone; a "!" inside a plain
-// word, as in a password, is no tag.
-var yamlTag = regexp.MustCompile(`(?m)(?:^|[\s\[\]{},])!|^%TAG`)
+// word, as in a password, is no tag. One directly after a colon is one
+// behind a quoted key of a flow mapping, {"a":!include b.yaml}; elsewhere,
+// as in a:!b, it is taken for one, the safe side. A byte order mark may
+// stand before the first tag.
+var yamlTag = regexp.MustCompile(`(?m)(?:^|[\s\[\]{},:\x{FEFF}])!|^\x{FEFF}?%TAG`)
 
 // InProcess searches dir for a secrets.yaml that includes other files in
 // this process. The helper runs it; the server runs the helper (Helper),

@@ -57,6 +57,23 @@ decided*).
 
 Helpers written in YAML cannot be changed.
 
+The approval of a creation names the entity id Home Assistant will give
+the helper, which it makes from the name: an automation can name an id
+nothing has yet, and acts on the new helper from the moment it is there.
+For a name ha-airlock cannot turn into the id as Home Assistant does, one
+in another script than the Latin one for example, the card says so
+instead. If another helper takes that id between the approval and
+the creation, the result names the one it got. The approval of a
+change says when it can move the helper's present value: an option that
+goes, a narrower limit, another pattern, a date or a time that is dropped
+or added. The approval of a deletion lists the automations, scripts,
+scenes, groups and persons that refer to the helper.
+
+A name or a text an application writes holds only characters that are
+seen where they are shown; an emoji is one. What an object holds already
+may stay. An area's picture is an uploaded image or a file under
+`/local/`, or the one the area has.
+
 ## Scenes
 
 `scene_create` creates a scene in Home Assistant's scene editor and
@@ -110,7 +127,11 @@ repeated:
   `false`, as the tools send them. An attribute is checked whatever the state; a
   `null` is read as Home Assistant reads it. An entity of a domain whose
   integration ha-airlock has not read (a custom integration's) is
-  refused;
+  refused, and so is a state Home Assistant's code for the domain does
+  not name, such as a vacuum's `error`: ha-airlock cannot say what a
+  version that knows it would do. `unknown` and `unavailable` are kept.
+  A scene that holds such a state waits for you when it is run, where its
+  content is read;
 - a dropdown helper's `options` are accepted only where they equal the
   helper's own, in their order: Home Assistant would replace the
   helper's list with them.
@@ -176,6 +197,11 @@ anywhere in what an application writes is refused as well, so that you
 never approve what the page hides. On the page, in an approval, the list of
 changes and the written view, a code in a script or an automation shows
 as `[redacted]`.
+
+The mark `[redacted]` is no value. An application that reads an object with
+a removed value and writes it back would put the mark in the value's place,
+so a change that brings the mark in is refused. A text that holds it in Home
+Assistant already may stay.
 
 `script_get` shows the sequence only where the check reads it and every
 entity it names is one your rules let the application read and none is
@@ -430,6 +456,8 @@ These still wait for you, whatever is ticked:
   also where **Switching what your rules ask about** is ticked, because it goes
   on after the session;
 - a script or an automation that sends a message;
+- creating something whose entity id your configuration already names, because
+  that configuration uses it from then on;
 - deleting a helper, an area, a label or a dashboard that was there before the
   session;
 - the control and any change of a lock, an alarm panel or another entity that always asks;
@@ -477,10 +505,12 @@ minutes it starts no further undo and counts the rest as `left`.
   the entry in the journal of changes and carries the hashes of the
   configuration before and after, not the configuration.
 - The journal of changes, `/data/changes.json`, holds the configuration
-  before and after for the last 200 changes, unredacted, so that a change
-  can be taken back. A change of a scene, a script or an automation that
-  was made and not undone is kept beyond them, and so are the changes of the
-  newest work session. A change is written there before it is sent to Home
+  before and after, unredacted, so that a change can be taken back. It has
+  200 places, and 100 more for deletions that were made and not undone, so
+  that other changes push no deletion out; in both the oldest go first. Of a
+  scene, a script or an automation it keeps the change that stands, the ten
+  made before it and the first, however old they are. The changes of the
+  newest work session are kept whole, beyond the places if need be. A change is written there before it is sent to Home
   Assistant; if that fails, the change is not made.
 
 ## Take a change back
@@ -500,6 +530,9 @@ page starts and `next` the cursor of the next page (absent on the last).
 `unconfirmed`, `restored`) select changes, each repeatable, and `q` searches the
 tool, the client and the object with its names; `total` and `facets`
 count the whole journal, each facet leaving out its own selection.
+`cut` says how many changes that could have been undone the journal let go
+to keep to its places, and when the last went; the page says so above the
+list.
 **Undo** sends the change's id
 to `api/v1/changes/undo`. It takes a second press: the first says what
 the undo does in Home Assistant (deletes what the change created, or
@@ -519,6 +552,11 @@ restores what it changed), the second sends it.
   what belonged to it, the page says so; the undo creates it under its
   name and keeps it only if it gets the entity id it had.
 
+An undo of a helper's or an entity's change also compares which object it
+is: where the entity id stands for another one by now, nothing is written.
+Changes recorded by earlier versions do not carry this and are undone as
+before.
+
 Undo works only if the helper is still as "After" shows it. "After" in
 this list is what Home Assistant held once the change was made, read
 back by ha-airlock; where Home Assistant fills in a default, it shows
@@ -536,7 +574,9 @@ version before 0.81.3-dev did not refuse such a change; the refused undo
 is `change_not_undone`). Where Home Assistant could not be read,
 the undo is offered and the list says the check failed. The undo reads
 again when you press it, so it never writes what it has not just
-compared.
+compared. Every write, of a change and of an undo, reads the object once
+more directly before it is sent: if someone edited it since, nothing is
+written.
 
 Only an administrator can undo, on this page. An application cannot: if
 it wants a change back, it asks for the opposite change and waits for your
@@ -574,9 +614,10 @@ one that was created by hand. A creation that never reached Home
 Assistant is listed as not made.
 
 A change that went to Home Assistant and got no answer — the call timed
-out, the connection broke, or the server stopped while it ran — may have
-been made. It is listed as not confirmed, with "no answer, it may have
-been written", never as not made, and the audit log closes it as
+out, the connection broke, or the server stopped while it ran — or one
+answered with an error that does not say that nothing was stored, may have
+been made. It is listed as not confirmed, with "it may have been
+written", never as not made, and the audit log closes it as
 `outcome_unknown` (ADR 0016). Undo takes it back if Home Assistant holds
 what the change asked for. If the write did not land, the undo writes
 back what Home Assistant already holds, or, where the state after could
@@ -687,10 +728,11 @@ the filter. The rules check lists what a draft would
 flag here before it is applied (`docs/rules.md`). Listing reads only: nothing is written to Home
 Assistant or to the audit log, and nothing waits for approval. While a
 change of a scene, a script or an automation stands, the journal keeps
-it, and every earlier one that was made and not undone, beyond its 200
-changes. What ha-airlock deleted is not on the card; its deletion is in
+it, the ten made before it, which stand again one by one as the later ones
+are undone, and the object's first; between these, the oldest go when its
+places are taken. What ha-airlock deleted is not on the card; its deletion is in
 the changes card, with its undo, and after the undo the object is on the
-card again. A deletion is not kept beyond the 200 changes, and when it
+card again. The journal keeps the last 100 deletions, and when one
 goes, the earlier changes of its object go with it.
 
 ## Not there yet

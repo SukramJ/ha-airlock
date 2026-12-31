@@ -215,7 +215,10 @@ empty one: the filter still leaves out every item another rule denies.
     The client is not told the count; each list's description says that
     the owner's rules decide what it holds.
   - A result outside its declared shape is withheld (`shape_mismatch`),
-    and so is a list whose subjects cannot be read (`unresolved`).
+    and so is a list whose subjects cannot be read (`unresolved`). An
+    entity whose registry entry names an area or a device the registries
+    do not hold is left out alone (`unplaced`), as is a logbook entry
+    about one; a call that names it stays refused.
 - **Free text** cannot be filtered: a denied entity's name can appear in
   a log line. `diagnose` is its own class for that reason, and the page
   says so where it is set.
@@ -237,6 +240,13 @@ empty one: the filter still leaves out every item another rule denies.
   over the area before and after.
   ADR 0006's ban on writing labels stays and now protects every label a
   rule names.
+  *Amended 2026-12-31:* an area gets its id from its name too
+  (`helpers/area_registry.py:286` @cdb49efc161), so no area is created
+  while an area a rule names is missing, as for a label. Which name gives
+  which id is not foreseen: Core's `slugify` transliterates
+  (`util/__init__.py:39-44`), which this server cannot repeat. The refusal
+  tells the client that something the rules name is missing, not what; the
+  audit log names it.
 - **A creation lands fresh.** A creation is decided without registry
   state, so what Home Assistant gives it is read back after the write:
   where Core gave it a deleted entity's entry back
@@ -289,6 +299,12 @@ recorded value; if it does not, every call is denied and the page says
 why. An edit is made in a draft; the page shows what it changes in
 effect ("14 entities become controllable, among them …") and **Apply**
 is the recorded act.
+
+A draft is held to more than the stored set: a key written twice in one
+object or in another case, which the form would show only in part, and a
+class whose kind does not exist, which would deny nothing, are refused
+when it is checked and applied. A stored set that holds one is read as
+before, because refusing it would refuse every call.
 
 The policy file of today is not migrated (the owner, 2026-11-29). This
 version does not read it; the first start creates the rule "read

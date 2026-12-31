@@ -32,8 +32,9 @@ func (l *peerListener) Accept() (net.Conn, error) {
 		if ok {
 			return conn, nil
 		}
-		_ = conn.Close()
+		// Said before it is closed: whoever sees the end finds the line.
 		l.refused(peer)
+		_ = conn.Close()
 	}
 }
 

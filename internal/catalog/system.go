@@ -9,6 +9,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/hacore"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
@@ -38,7 +39,8 @@ func backupList() Tool {
 		Description: "Returns the backups Home Assistant knows in its backup locations: id, name, date, " +
 			"per location its size and whether it is encrypted, what it holds, and whether it was made with the " +
 			"automatic settings; and the backup manager's state (create_backup while a backup is made) with the " +
-			"times of the last and the next automatic backup. A location that could not be listed is named " +
+			"times of the last and the next automatic backup. The newest 100, newest first; truncated is true where " +
+			"there are more. A location that could not be listed is named " +
 			"without its error. It holds no password and no encryption key.",
 		Tier:  R0,
 		Class: rules.Diagnose, Subjects: Subjects{Source: SourceNone},
@@ -46,6 +48,24 @@ func backupList() Tool {
 		InputSchema: json.RawMessage(`{"type": "object", "properties": {}, "additionalProperties": false}`),
 		Handler:     runBackupList,
 	}
+}
+
+// backupsMost bounds the backups backup_list returns: Core answers all it
+// knows, in no order (components/backup/manager.py:730-785 @cdb49efc161).
+const backupsMost = 100
+
+// newestBackups sorts the backups by when they were made, newest first, and
+// cuts them to backupsMost. One without a readable date is the oldest.
+func newestBackups(backups []backupItem) (kept []backupItem, truncated bool) {
+	made := func(b backupItem) time.Time {
+		at, _ := time.Parse(time.RFC3339, b.Date)
+		return at
+	}
+	slices.SortStableFunc(backups, func(a, b backupItem) int { return made(b).Compare(made(a)) })
+	if len(backups) <= backupsMost {
+		return backups, false
+	}
+	return backups[:backupsMost], true
 }
 
 // backupInfo is what backup_list passes on of Core's answer: the fields
@@ -60,11 +80,13 @@ func backupList() Tool {
 // for some integrations it is derived from the account
 // (components/backup/agent.py:39).
 type backupInfo struct {
-	Backups       []backupItem `json:"backups"`
-	State         string       `json:"state"`
-	LastAttempted *string      `json:"last_attempted_automatic_backup"`
-	LastCompleted *string      `json:"last_completed_automatic_backup"`
-	NextAutomatic *string      `json:"next_automatic_backup"`
+	Backups []backupItem `json:"backups"`
+	// Truncated says there are more backups than the list holds.
+	Truncated     bool    `json:"truncated"`
+	State         string  `json:"state"`
+	LastAttempted *string `json:"last_attempted_automatic_backup"`
+	LastCompleted *string `json:"last_completed_automatic_backup"`
+	NextAutomatic *string `json:"next_automatic_backup"`
 	// AgentErrors are only the locations whose list failed.
 	AgentErrors []string `json:"agents_with_errors"`
 }
@@ -122,6 +144,7 @@ func runBackupList(ctx context.Context, core Core, args json.RawMessage) (json.R
 	if info.Backups == nil {
 		info.Backups = []backupItem{}
 	}
+	info.Backups, info.Truncated = newestBackups(info.Backups)
 	out, err := json.Marshal(info)
 	if err != nil {
 		return nil, fmt.Errorf("encode result: %w", err)
@@ -170,9 +193,10 @@ func runBackupCreate(ctx context.Context, core Core, args json.RawMessage) (json
 	// (manager.py:1161-1162); stored settings without a location are
 	// refused after the attempt is stamped (:1164-1166, :1222-1229), and
 	// Core raises a repair issue for the failed automatic backup
-	// (:1199-1200). Both are Core's answers, so the gate records an error,
-	// not an unknown outcome (plan §6a, measured). An error Core answers
-	// is not proof that nothing was started: backup_list shows the state.
+	// (:1199-1200). Both come with a code Core gives any failure too
+	// (home_assistant_error), which is not proof that nothing was started:
+	// the gate records an unknown outcome with Core's error (ADR 0016), and
+	// backup_list shows the state.
 	var started struct {
 		BackupJobID string `json:"backup_job_id"`
 	}

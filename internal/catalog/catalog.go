@@ -280,6 +280,12 @@ type Subjects struct {
 	// Named returns the subjects the arguments name, with the check the
 	// tool itself applies to them. Set exactly for SourceNamed.
 	Named func(args json.RawMessage) ([]string, error)
+	// Asked returns the ids a listed read asks Home Assistant about one by
+	// one, where asking takes another time, or ends in another error, for
+	// one that exists: the gate decides them before the tool runs, and
+	// answers itself where one is not allowed or not there. Only for a list
+	// with Absent; the arguments it cannot read it leaves to the tool.
+	Asked func(args json.RawMessage) ([]string, error)
 	// Recorded says a named read returns what Home Assistant's recorder
 	// kept of its entities over time. The recorder keeps an entity's
 	// states and statistics after the entity is removed, and answers for
@@ -439,6 +445,12 @@ type Change struct {
 	// holds it: a creation whose entity never appeared, or whose state
 	// could not be read back, is still taken back by it.
 	Key string
+	// Identity is what Home Assistant never gives another object, where
+	// Object can be given again: the id of an entity's registry entry, and
+	// for a helper also the id it is stored under. The journal records it
+	// with an update, and the undo compares it. Empty for a kind that has a
+	// Key of its own or whose Object is its identity, and for a creation.
+	Identity string
 	// Before is the object as Home Assistant holds it; absent for a
 	// creation. After is the object as the call would leave it; absent for
 	// a deletion.
@@ -450,9 +462,13 @@ type Change struct {
 	// whether an automation is on. It is shown, recorded and compared by
 	// the undo, never written. Empty for every other change.
 	Attached json.RawMessage
+	// Note is a remark on what this change can bring with it, where the
+	// kind's own does not say it. phrase.None leaves the kind's.
+	Note phrase.Note
 	// Referrers are the entities that name the object a deletion removes,
-	// as Home Assistant's search finds them: shown to the owner, never to
-	// the client. Empty for every other change.
+	// or the helper a change alters or a creation makes, as Home Assistant's
+	// search finds them: for the owner, never for the client. Empty for
+	// every other change.
 	Referrers []string
 	// Apply makes exactly this change. For a creation it returns the
 	// entity that now stands for the new object.
@@ -509,6 +525,9 @@ type Recorded struct {
 	// Key is the Key of the change as planned; empty in a change recorded
 	// before keys were, and for kinds that have none.
 	Key string
+	// Identity is the Identity of the change as planned; empty in a change
+	// recorded before it was.
+	Identity string
 	// Before is the state before the change; Held what it left: the state
 	// read back, or the one asked for where none was.
 	Before json.RawMessage
@@ -534,7 +553,8 @@ func (u *Unconfirmed) Error() string { return "written, but not confirmed: " + u
 
 func (u *Unconfirmed) Unwrap() error { return u.Err }
 
-// NotWritten is the error an Apply returns when a write got no answer and
+// NotWritten is the error an Apply returns when it wrote nothing because the
+// object changed since the plan read it, or when a write got no answer and
 // the tool then looked and found that nothing was stored, such as a helper
 // create whose list holds no new helper. Without it the gate takes a write
 // whose answer was lost to be of unknown outcome (ADR 0016): a tool may
@@ -587,7 +607,7 @@ func All() []Tool {
 	tools = append(tools, scriptTools()...)
 	tools = append(tools, automationTools()...)
 	tools = append(tools, fileTools()...)
-	return withListNotes(append(tools, dashboardTools()...))
+	return withSeenTexts(withListNotes(append(tools, dashboardTools()...)))
 }
 
 // withListNotes ends the description of every list with how the owner's
@@ -838,6 +858,24 @@ type ContentFact struct {
 	// callees' included, each with the gate's answer from the helper's own
 	// options (ADR 0032, T13); empty where it sets none.
 	Entries []EntryAnswer
+	// Sets are the states a scene sets on a lock, a cover or an alarm
+	// panel, its callees' included, sorted by entity, for the owner to be
+	// shown. An approval is bound to them by the hash of the entries they
+	// stand in (ADR 0026, decision 5).
+	Sets []SetState
+	// Unshown is why the state a scene sets on a lock, a cover or an alarm
+	// panel could not be read where nothing else of the run asks for it:
+	// a run the rules allow runs, one that waits for the owner is then not
+	// read whole, since the owner could not be shown what they approve.
+	Unshown string
+}
+
+// SetState is the state a scene sets on an entity.
+type SetState struct {
+	// Entity is the lock, the cover or the alarm panel.
+	Entity string
+	// To is the state, and a cover's position and tilt.
+	To phrase.Target
 }
 
 // EntryAnswer is what a scene's entry sets that the helper's own options

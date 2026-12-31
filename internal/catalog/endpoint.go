@@ -44,12 +44,24 @@ var neverCommands = []string{
 	"hassio/update/",
 }
 
-// neverExact are commands on the floor that share their prefix with one
-// that is not: backup/generate takes a password from the client
+// neverExact are single commands on the floor. backup/generate shares its
+// prefix with one that is not: it takes a password from the client
 // (components/backup/websocket.py:233-241 @7cabde12812), while
 // backup/generate_with_automatic_settings takes none (:268) and is
 // declarable (ADR 0018, decisions 2 and 5).
-var neverExact = []string{"backup/generate"}
+//
+// The others do whatever the call holds, as call_service does: they run a
+// sequence of actions, fire an event, render a template, evaluate a trigger
+// or a condition, which are templates too
+// (components/websocket_api/commands.py:829, :1122, :1187, :1252, :1343,
+// :1395 @cdb49efc161), or have an agent act on a sentence
+// (components/conversation/http.py:44, components/assist_pipeline/
+// websocket_api.py:63).
+var neverExact = []string{
+	"backup/generate",
+	"execute_script", "fire_event", "render_template", "subscribe_trigger", "test_condition", "subscribe_condition",
+	"conversation/process", "assist_pipeline/run",
+}
 
 // ServiceShape is the one shape in which the gate's connection lets a
 // system service through (ADR 0019, decision 4).
@@ -312,7 +324,7 @@ func (e Endpoint) String() string {
 
 // Valid reports whether the endpoint is one a tool may declare: built by a
 // constructor, with every name given, no command that calls an arbitrary
-// service, no command of user and token management and no service of the
+// service or does whatever else the call holds, no command of user and token management and no service of the
 // Never list, and a REST path that is absolute and has no empty segment,
 // no dot segment, no query and no fragment. A text endpoint is valid on a
 // log path only, a log path only as a text endpoint, and a query only on a

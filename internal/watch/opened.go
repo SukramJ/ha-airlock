@@ -74,6 +74,10 @@ func (w *Watcher) List(ctx context.Context) (Listing, error) {
 			continue
 		}
 		now, err := recordOf(snap, id)
+		if unplaced(err) {
+			// Every call that names it is refused.
+			continue
+		}
 		if err != nil {
 			return Listing{}, fmt.Errorf("%w: %w", ErrUnread, err)
 		}

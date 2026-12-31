@@ -321,11 +321,27 @@ func encodeCarried(s *stored, k *kept) (body []byte, hash string, err error) {
 // writeLine assembles a line, without its newline, by hand, so that the
 // entry's bytes reach the file exactly as they were hashed.
 func writeLine(out *bytes.Buffer, body []byte, hash string) {
-	out.WriteString(`{"hash":"`)
+	out.WriteString(lineHash)
 	out.WriteString(hash)
-	out.WriteString(`","entry":`)
+	out.WriteString(lineEntry)
 	out.Write(body)
-	out.WriteString("}")
+	out.WriteString(lineEnd)
+}
+
+// What stands around a line's hash and its entry. Every version wrote
+// exactly this (ADR 0037, decision 1), so a line that differs was changed.
+const (
+	lineHash  = `{"hash":"`
+	lineEntry = `","entry":`
+	lineEnd   = "}"
+)
+
+// asWritten says whether raw is the line writeLine makes of its entry and
+// its hash. The hash covers the entry alone: a key added or repeated beside
+// it would be read by a person and by no check.
+func asWritten(raw, body []byte, hash string) bool {
+	rest, ok := bytes.CutPrefix(raw, []byte(lineHash+hash+lineEntry))
+	return ok && len(rest) == len(body)+len(lineEnd) && bytes.HasPrefix(rest, body) && string(rest[len(body):]) == lineEnd
 }
 
 // checkSegmentLine checks that a line of format 2 stands where it may, and

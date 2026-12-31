@@ -51,6 +51,12 @@ const (
 	DeletedStateKept = 6 * 24 * time.Hour
 )
 
+// safetyWait bounds each step that keeps an automation the owner had
+// switched off from running after an undo, and the deletion of a helper that
+// came back wrong: they do not run on the request's time, which may have
+// ended.
+const safetyWait = 10 * time.Second
+
 // ErrExpired marks a Revert's error where the deletion is older than what
 // Home Assistant keeps of the deleted object: an undo would not give it
 // back as it was.
@@ -207,11 +213,12 @@ func (e editor) planDelete(ctx context.Context, core Core, entity string) (Chang
 		Sentence: phrase.Sentence{Form: phrase.Delete, Noun: e.noun, Object: entity},
 		Object:   entity, Name: name, Key: key, Before: before, Attached: attached, Referrers: referrers,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
-			// Core answers a DELETE of a key it does not hold 400, which
-			// says nothing (components/config/view.py:156-157
-			// @cb180946f06); read first, so that an item gone since the
-			// plan is refused with nothing sent.
-			if _, err := e.held(ctx, core, key); err != nil {
+			// An item gone since the plan is refused here too: Core answers
+			// a DELETE of a key it does not hold 400, which says nothing
+			// (components/config/view.py:156-157 @cb180946f06).
+			if err := unchangedSince(ctx, core, "the "+e.noun.English, before, func(ctx context.Context, core Core) (json.RawMessage, error) {
+				return e.held(ctx, core, key)
+			}); err != nil {
 				return "", nil, err
 			}
 			if err := core.Do(ctx, http.MethodDelete, e.path, key, nil, nil); err != nil {
@@ -335,6 +342,19 @@ func referrersOf(ctx context.Context, core Core, entity string) ([]string, error
 	return slices.Compact(out), nil
 }
 
+// stillAbsent refuses a creation under a key that is held by now: the POST
+// would replace what it holds. Nothing was sent then.
+func (e editor) stillAbsent(ctx context.Context, core Core, key string) error {
+	var absent *hacore.StatusError
+	switch _, err := e.held(ctx, core, key); {
+	case err == nil:
+		return &NotWritten{Err: fmt.Errorf("the %s %s is there again", e.noun.English, key)}
+	case !errors.As(err, &absent) || absent.Status != http.StatusNotFound:
+		return &NotWritten{Err: err}
+	}
+	return nil
+}
+
 // revertDelete plans the undo of a deletion: the recorded item posted
 // under the recorded key, Core gives the entry back by itself. Offered only
 // where that is faithful: the editor does not hold the key, no entity
@@ -388,19 +408,41 @@ func (e editor) revertDelete(ctx context.Context, core Core, rec Recorded) (Chan
 		Sentence: phrase.Sentence{Form: phrase.Create, Noun: e.noun, Object: rec.Object},
 		Object:   rec.Object, Key: rec.Key, After: body,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
-			if err := e.post(ctx, core, rec.Key, body); err != nil {
+			if err := e.stillAbsent(ctx, core, rec.Key); err != nil {
+				return "", nil, err
+			}
+			mustBeOff := e.switched && switchedOff(rec.Attached)
+			err := e.post(ctx, core, rec.Key, body)
+			// A creation whose answer is lost may have been made. What must
+			// not run is looked for all the same, on a time of its own: the
+			// request's may be what ended.
+			var lost *Unconfirmed
+			switch {
+			case err == nil:
+			case mustBeOff && errors.As(err, &lost):
+				lookCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), safetyWait)
+				defer cancel()
+				ctx = lookCtx
+			default:
 				return "", nil, err
 			}
 			// What the owner had switched off is not left running: an
 			// automation recorded off that is not confirmed off is deleted
-			// again.
+			// again, whatever became of the request.
 			offAgain := func(why string) (string, json.RawMessage, error) {
-				if err := core.Do(ctx, http.MethodDelete, e.path, rec.Key, nil, nil); err != nil {
+				deleteCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), safetyWait)
+				defer cancel()
+				if err := core.Do(deleteCtx, http.MethodDelete, e.path, rec.Key, nil, nil); err != nil {
 					return rec.Object, nil, fmt.Errorf("the %s %s, and could not be deleted again: %w", e.noun.English, why, err)
 				}
-				return rec.Object, nil, fmt.Errorf("the %s %s; it was deleted again", e.noun.English, why)
+				again := fmt.Errorf("the %s %s; it was deleted again", e.noun.English, why)
+				if lost != nil {
+					// Core deleted it, so the creation had been made and is
+					// no longer of unknown outcome.
+					return rec.Object, nil, &NotWritten{Err: again}
+				}
+				return rec.Object, nil, again
 			}
-			mustBeOff := e.switched && switchedOff(rec.Attached)
 			entity, err := editorEntityOf(ctx, core, e.domain, e.platform, rec.Key)
 			if err != nil {
 				if mustBeOff {
@@ -416,12 +458,8 @@ func (e editor) revertDelete(ctx context.Context, core Core, rec Recorded) (Chan
 				return entity, nil, fmt.Errorf("created again, but what Home Assistant gave back could not be read: %w", err)
 			}
 			if mustBeOff && !switchedOff(now) {
-				// Inside the window this is not expected. What the owner
-				// had switched off is not left running.
-				if err := core.Do(ctx, http.MethodDelete, e.path, rec.Key, nil, nil); err != nil {
-					return entity, nil, fmt.Errorf("the %s came back switched on, and could not be deleted again: %w", e.noun.English, err)
-				}
-				return entity, nil, fmt.Errorf("the %s came back switched on although it was off; it was deleted again", e.noun.English)
+				// Inside the window this is not expected.
+				return offAgain("came back switched on although it was off")
 			}
 			result := json.RawMessage(fmt.Sprintf(`{"created":%q}`, entity))
 			if fields := differing(rec.Attached, now); len(fields) > 0 {

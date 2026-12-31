@@ -57,10 +57,10 @@ func TestDiagnosticToolsSendTheCommandTheyDeclare(t *testing.T) {
 		{"trace_list", `{"domain":"script","item_id":"morning_routine"}`, "trace/list", `{"domain":"script","item_id":"morning_routine"}`},
 		{"trace_get", `{"domain":"script","item_id":"morning_routine","run_id":"0123456789abcdef0123456789abcdef"}`, "trace/get", `{"domain":"script","item_id":"morning_routine","run_id":"0123456789abcdef0123456789abcdef"}`},
 		{"diagnostics_list", `{}`, "diagnostics/list", `null`},
-		{"logbook_events", `{"start_time":"2026-11-12T08:00:00+01:00"}`, "logbook/get_events", `{"start_time":"2026-11-12T08:00:00+01:00"}`},
+		{"logbook_events", `{"start_time":"2026-11-12T08:00:00+01:00","end_time":"2026-11-13T08:00:00+01:00"}`, "logbook/get_events", `{"end_time":"2026-11-13T08:00:00+01:00","start_time":"2026-11-12T08:00:00+01:00"}`},
 		{
-			"logbook_events", `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","entity_ids":["light.kitchen"]}`,
-			"logbook/get_events", `{"end_time":"2026-11-12T09:00:00Z","entity_ids":["light.kitchen"],"start_time":"2026-11-12T08:00:00Z"}`,
+			"logbook_events", `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-19T08:00:00Z","entity_ids":["light.kitchen"]}`,
+			"logbook/get_events", `{"end_time":"2026-11-19T08:00:00Z","entity_ids":["light.kitchen"],"start_time":"2026-11-12T08:00:00Z"}`,
 		},
 	}
 	for _, tc := range cases {
@@ -98,11 +98,16 @@ func TestDiagnosticToolsRefuseArgumentsOutsideTheirShape(t *testing.T) {
 		"logbook_events": {
 			`{}`, `{"start_time":"yesterday"}`, `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T07:00:00Z"}`,
 			`{"start_time":"2026-11-12T08:00:00Z","end_time":"soon"}`,
-			`{"start_time":"2026-11-12T08:00:00Z","entity_ids":["Light.Kitchen"]}`,
-			`{"start_time":"2026-11-12T08:00:00Z","entity_ids":["kitchen"]}`,
-			`{"start_time":"2026-11-12T08:00:00Z","limit":0}`, `{"start_time":"2026-11-12T08:00:00Z","limit":501}`,
-			`{"start_time":"2026-11-12T08:00:00Z","device_ids":["abc"]}`,
-			`{"start_time":"2026-11-12T08:00:00Z","entity_ids":[` + strings.TrimSuffix(strings.Repeat(`"light.a",`, 21), ",") + `]}`,
+			// Longer than a day without entity ids, than a week with them,
+			// and up to now.
+			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-13T08:00:01Z"}`,
+			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-19T08:00:01Z","entity_ids":["light.kitchen"]}`,
+			`{"start_time":"2020-01-01T00:00:00Z"}`,
+			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","entity_ids":["Light.Kitchen"]}`,
+			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","entity_ids":["kitchen"]}`,
+			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","limit":0}`, `{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","limit":501}`,
+			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","device_ids":["abc"]}`,
+			`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","entity_ids":[` + strings.TrimSuffix(strings.Repeat(`"light.a",`, 21), ",") + `]}`,
 		},
 	}
 	for tool, argsList := range cases {
@@ -146,6 +151,36 @@ func TestRepairIssuesKeepTheirFieldsAndLoseWhatTheyQuote(t *testing.T) {
 	}
 }
 
+// An issue's id and key are kept as an integration names them, a word of
+// lower-case letters, digits, dots, dashes and underscores. Any other text
+// is replaced: Core's sql integration writes the rendered query into the id
+// (components/sql/util.py:149, :169 @cdb49efc161), others a path. Of the
+// link only the site stays.
+func TestARepairIssueKeepsItsIDAndKeyInAFixedShapeOnly(t *testing.T) {
+	t.Parallel()
+	issue := func(id, key, url string) string {
+		return `{"issue_id":"` + id + `","domain":"sql","translation_key":` + key + `,"learn_more_url":` + url + `}`
+	}
+	out, _, err := runTool(t, "repairs_list_issues", `{}`, `{"issues":[`+strings.Join([]string{
+		issue("entity_id_query_does_full_table_scan_SELECT * FROM s WHERE k = 'x9'", `"entity_id_query_does_full_table_scan"`, `"https://www.home-assistant.io/integrations/sql/?x=y9"`),
+		issue("/config/www_z9", `"SELECT w9"`, `null`),
+		issue("sensor.power-1_unit", `null`, `"https://www.home-assistant.io"`),
+	}, ",")+`]}`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, quoted := range []string{"x9", "y9", "z9", "w9", "/integrations"} {
+		if strings.Contains(out, quoted) {
+			t.Errorf("%s is left: %s", quoted, out)
+		}
+	}
+	for _, kept := range []string{`"translation_key":"entity_id_query_does_full_table_scan"`, `"learn_more_url":"https://www.home-assistant.io"`, `"issue_id":"sensor.power-1_unit"`, `"translation_key":null`, `"redactions":4`} {
+		if !strings.Contains(out, kept) {
+			t.Errorf("%s is not there: %s", kept, out)
+		}
+	}
+}
+
 func TestLogbookEventsLimitsWhatItReturnsAndSaysSo(t *testing.T) {
 	t.Parallel()
 	many := "[" + strings.TrimSuffix(strings.Repeat(`{"name":"x"},`, 150), ",") + "]"
@@ -156,9 +191,9 @@ func TestLogbookEventsLimitsWhatItReturnsAndSaysSo(t *testing.T) {
 	}{
 		// The gate cuts to the limit after its floor (Shape.Limit); the
 		// tool returns every entry and leaves the flag unset.
-		{`{"start_time":"2026-11-12T08:00:00Z"}`, 150, false},
-		{`{"start_time":"2026-11-12T08:00:00Z","limit":10}`, 150, false},
-		{`{"start_time":"2026-11-12T08:00:00Z","limit":500}`, 150, false},
+		{`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z"}`, 150, false},
+		{`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","limit":10}`, 150, false},
+		{`{"start_time":"2026-11-12T08:00:00Z","end_time":"2026-11-12T09:00:00Z","limit":500}`, 150, false},
 	}
 	for _, tc := range cases {
 		out, _, err := runTool(t, "logbook_events", tc.args, many)

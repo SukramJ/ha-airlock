@@ -10,6 +10,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"net/http"
 	"slices"
 	"strconv"
 	"strings"
@@ -79,6 +80,9 @@ type confined struct {
 	// the first, so that a write of several requests is not cut in half.
 	holds func() bool
 
+	// scenes, if set, is told of every scene stored (sceneReloads).
+	scenes *sceneReloads
+
 	mu    sync.Mutex
 	first *UndeclaredError
 	// wrote says that a request that writes went on; over, that holds said
@@ -86,8 +90,11 @@ type confined struct {
 	wrote, over bool
 	// passed says whether a request went on to Core; ended, that the
 	// tool's turn with this connection is over; lost, that a request that
-	// writes went to Core and got no answer (ADR 0016).
+	// writes went to Core and its outcome is not known (ADR 0016).
 	passed, ended, lost bool
+	// reported says that Core answered a write that is lost with an error
+	// that does not say that nothing ran.
+	reported bool
 }
 
 // The stages at which the gate hands a tool a connection.
@@ -195,7 +202,7 @@ func (c *confined) Call(ctx context.Context, command string, params, out any) er
 	} else {
 		err = c.core.Call(ctx, command, sent, out)
 	}
-	c.answered(read, err)
+	c.answered(command, read, err)
 	return err
 }
 
@@ -205,7 +212,7 @@ func (c *confined) Call(ctx context.Context, command string, params, out any) er
 func (c *confined) cutCall(ctx context.Context, command string, sent json.RawMessage, out any, cut catalog.Cutter) error { //nolint:revive // command-specific JSON: any is the encoding/json contract
 	var answer json.RawMessage
 	err := c.core.Call(ctx, command, sent, &answer)
-	c.answered(true, err)
+	c.answered(command, true, err)
 	if err != nil {
 		return err
 	}
@@ -231,8 +238,18 @@ func (c *confined) Do(ctx context.Context, method, path, key string, body, out a
 	if err := c.open(request, read); err != nil {
 		return err
 	}
+	if c.scenes == nil || method != http.MethodPost || path != catalog.ScenePath {
+		err := c.core.Do(ctx, method, path, key, body, out)
+		c.answered("", read, err)
+		return err
+	}
+	// Noted before it is sent: the reload may end before the answer is read.
+	refused := c.scenes.storing(key)
 	err := c.core.Do(ctx, method, path, key, body, out)
-	c.answered(read, err)
+	c.answered("", read, err)
+	if err != nil && !lostAnswer("", err) {
+		refused()
+	}
 	return err
 }
 
@@ -290,29 +307,69 @@ func decidedApp(slug string, decided []string, own string) bool {
 	return slices.Contains(decided, slug) && !strings.EqualFold(slug, own) && !strings.EqualFold(slug, "self")
 }
 
-// answered notes a write whose answer was lost: a request that writes,
-// went to Core, and ended in neither success, nor Core's refusal, nor an
-// error marked as never sent. A deadline, a stop that cut the call and a
-// broken connection are such endings; Core may have carried the write
-// out. An answer that came and could not be decoded counts too: the side
-// that claims less. The mark is the gate's, not the tool's, so that a
+// answered notes a write whose outcome is open: a request that writes,
+// went to Core, and ended in neither success, nor an answer that says
+// nothing ran (lostAnswer), nor an error marked as never sent. A deadline,
+// a stop that cut the call and a broken connection are such endings, and so
+// is an error Core reports from inside the work; Core may have carried the
+// write out. An answer that came and could not be decoded counts too: the
+// side that claims less. The mark is the gate's, not the tool's, so that a
 // tool that does not classify its errors records unknown, never an error
 // (ADR 0016).
-func (c *confined) answered(read bool, err error) {
-	if read || err == nil || !lostAnswer(err) {
+func (c *confined) answered(command string, read bool, err error) {
+	if read || err == nil || !lostAnswer(command, err) {
 		return
 	}
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	c.lost = true
+	c.reported = c.reported || reported(err)
 }
 
+// refusals are the error codes by which Core says that a command did
+// nothing. The first five are given before a command's handler runs or by a
+// lookup before it writes (components/websocket_api/connection.py:315-356,
+// :375-377, components/lovelace/websocket.py:56-60); for a service,
+// not_found is the answer only where the very service called does not exist,
+// not where one it calls does not (components/websocket_api/commands.py:353-378).
+// invalid_format and invalid_info are what the registries and the helpers'
+// collections answer to what they validate before they store
+// (components/config/area_registry.py:78-81, :149-152, label_registry.py:66-69,
+// :120-123, helpers/collection.py:679-686, :756-763). All @cdb49efc161.
+var refusals = []string{"id_reuse", "unknown_command", "unauthorized", "not_found", "config_not_found", "invalid_format", "invalid_info"}
+
 // lostAnswer says whether err leaves open what Core did: it is not Core's
-// own answer, and not an error of a request that never left.
-func lostAnswer(err error) bool {
+// answer that nothing ran, and not an error of a request that never left.
+//
+// Of a service, invalid_format and service_validation_error do not say so.
+// Core checks the call's data before the service runs (core.py:3041-3050),
+// but a service that calls others — a scene, a group, an automation's
+// actions, a template entity — hands on what those raise, after others of
+// them ran, under the same codes (components/websocket_api/commands.py:379-391;
+// helpers/script.py:1373). home_assistant_error, timeout and unknown_error
+// are raised by the work itself (commands.py:392-422, connection.py:381-389).
+//
+// The editors answer what they do not store with 400
+// (components/config/view.py:42-57); a status of 5xx, a proxy's among them,
+// says nothing of it. All @cdb49efc161.
+func lostAnswer(command string, err error) bool {
+	if errors.Is(err, hacore.ErrNotSent) {
+		return false
+	}
+	if answer := (*hacore.CommandError)(nil); errors.As(err, &answer) {
+		return !slices.Contains(refusals, answer.Code) || command == "call_service" && answer.Code == "invalid_format"
+	}
+	if answer := (*hacore.StatusError)(nil); errors.As(err, &answer) {
+		return answer.Status >= http.StatusInternalServerError
+	}
+	return true
+}
+
+// reported says whether err is an answer of Core's, not the lack of one.
+func reported(err error) bool {
 	var command *hacore.CommandError
 	var status *hacore.StatusError
-	return !errors.As(err, &command) && !errors.As(err, &status) && !errors.Is(err, hacore.ErrNotSent)
+	return errors.As(err, &command) || errors.As(err, &status)
 }
 
 // open lets a declared request through, unless the tool's turn is over or
@@ -387,11 +444,22 @@ func (c *confined) sentAny() bool {
 }
 
 // unanswered says whether a request that writes went to Core and got no
-// answer (answered).
+// answer that says what became of it (answered).
 func (c *confined) unanswered() bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return c.lost
+}
+
+// why is how a write of unknown outcome ended, for the client: Core said
+// nothing, or reported an error of the work itself.
+func (c *confined) why() string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.reported {
+		return "home assistant reported an error while it ran"
+	}
+	return "home assistant did not answer"
 }
 
 // unknown says whether err ends a write whose outcome is not known: a

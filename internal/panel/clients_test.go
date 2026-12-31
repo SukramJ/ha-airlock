@@ -135,6 +135,37 @@ func TestWaitingClientIsListedWithItsCodeAndHosts(t *testing.T) {
 	}
 }
 
+// The warning that the answer goes to the client's own computer follows the
+// host, whatever the scheme.
+func TestAWaitingClientsLoopbackAddressIsKnownByItsHost(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t, rulestore.View{}, false)
+	want := map[string]bool{
+		"http://127.0.0.1:1/cb": true, "http://localhost/cb": true, "http://[::1]:1/cb": true,
+		"https://localhost/cb": true, "https://LOCALHOST./cb": true, "https://app.localhost/cb": true, "https://127.9.9.9/cb": true,
+		"https://[::ffff:127.0.0.1]/cb": true, "https://0.0.0.0/cb": true, "https://[::1]:8443/cb": true,
+		"https://app.example/cb": false, "https://localhost.example/cb": false, "https://192.0.2.1/cb": false,
+	}
+	for uri := range want {
+		f.clients.waiting = append(f.clients.waiting, panel.WaitingClient{Code: uri, ClientID: "https://client.example/m", Name: "X", RedirectURI: uri, Created: time.Now()})
+	}
+	_, _, data := f.do(t, f.admin(), http.MethodGet, "/api/v1/clients/waiting", "", nil)
+	var got struct {
+		Waiting []struct {
+			Code     string `json:"code"`
+			Loopback bool   `json:"loopback"`
+		} `json:"waiting"`
+	}
+	if err := json.Unmarshal(data, &got); err != nil || len(got.Waiting) != len(want) {
+		t.Fatalf("%v: %s", err, data)
+	}
+	for _, w := range got.Waiting {
+		if w.Loopback != want[w.Code] {
+			t.Errorf("%s: loopback %t, want %t", w.Code, w.Loopback, want[w.Code])
+		}
+	}
+}
+
 // A decision on a client is recorded for the administrator the guard
 // names, with the profile an approval grants; a request that no longer
 // waits answers 404, a failure to record 500.

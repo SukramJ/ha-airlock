@@ -89,7 +89,7 @@ func TestASessionEndsByWhatTookEffectNotByWhatSucceeded(t *testing.T) {
 			}, "session-admin"); err != nil {
 				t.Fatal(err)
 			}
-			if err := c.cause(t, sessionEnds{store, slog.New(slog.DiscardHandler)}); err == nil {
+			if err := c.cause(t, sessionEnds{store, approval.New(nil, nil, time.Now), slog.New(slog.DiscardHandler)}); err == nil {
 				t.Fatal("the cause reports no error")
 			}
 			if ended := store.Current(t.Context()) == nil; ended != c.ended {

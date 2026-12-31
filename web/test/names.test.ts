@@ -9,11 +9,14 @@ import { draw } from "./drawn.ts";
 import assert from "node:assert/strict";
 import { test } from "node:test";
 
-import { changeTitle, jsonText, undoObject } from "../src/components/cell.ts";
+import { html } from "lit";
+
+import { changeTitle, jsonText, renderKept, undoObject } from "../src/components/cell.ts";
+import { AirlockClients } from "../src/components/airlock-clients.ts";
 import { AirlockInForce } from "../src/components/airlock-in-force.ts";
 import { AirlockRuleForm } from "../src/components/airlock-rule-form.ts";
 import { AirlockWhatIf } from "../src/components/airlock-what-if.ts";
-import { applicationLabel, isolated } from "../src/labels.ts";
+import { applicationLabel, isolated, recordLabel } from "../src/labels.ts";
 
 const hebrew = "\u05d0\u05d1";
 const drawn = (el: unknown) => draw((el as { render: () => unknown }).render());
@@ -28,6 +31,13 @@ test("a name inside a sentence keeps its direction to itself", () => {
 
 test("an undo names the object's identifier beside its name", () => {
   assert.match(undoObject("script", "script.x", "Lights"), /Lights.*script\.x/);
+});
+
+test("what refers to an object is listed for its creation and its change too", () => {
+  const view = { kind: "helper", object: "input_boolean.x", creation: true, deletion: false, rows: [], referrers: ["automation.night"] };
+  assert.ok(draw(renderKept(view)).html.includes("automation.night"));
+  assert.ok(draw(renderKept({ ...view, creation: false })).html.includes("automation.night"));
+  assert.ok(!draw(html`${renderKept({ ...view, referrers: [] })}`).html.includes("<p"));
 });
 
 test("each text of a JSON value stands apart, so its order is the value's", () => {
@@ -58,4 +68,18 @@ test("two applications of one name are told apart by their ids", () => {
     const { text } = drawn(el);
     assert.ok(text.includes("https://a.example/c") && text.includes("https://b.example/c"), text);
   }
+});
+
+test("a request for access shows the application's whole id beside the name it gave itself", () => {
+  const el = new AirlockClients();
+  const request = (name: string) => ({
+    code: "A", client_id: "https://a.example/apps/\u0430/client.json", name, client_host: "a.example", redirect_host: "b.example", loopback: false, created: "", waiting_seconds: 1,
+  });
+  const text = (name: string) => draw((el as unknown as { renderRequest: (w: unknown) => unknown }).renderRequest(request(name))).text;
+  assert.ok(text("Claude").includes(`${isolated("Claude")} (https://a.example/apps/%D0%B0/client.json)`), text("Claude"));
+  assert.ok(text("").includes("https://a.example/apps/%D0%B0/client.json"));
+});
+
+test("the log names the event of an access that was issued", () => {
+  assert.equal(recordLabel({ seq: 1, time: "", hash: "", event: "grant_issued" }), "Access issued");
 });

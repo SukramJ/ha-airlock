@@ -52,7 +52,10 @@ restores.
    `audit.jsonl` that is not whole. It is refused while a backup is under
    way; one that begins between the question and the record keeps the files
    until the next start that finds no backup under way. What only the old files hold in force is carried
-   into a new segment first.
+   into a new segment first. Nothing is removed without a person, so the
+   server says when it is time: a notice on the page and in the App's log once
+   the segments take more than 1 GiB or less than 1 GiB is free on their disk,
+   looked at when it starts and every 15 minutes, not with every record.
 9. **A line of format 2 stands in the first segment's place once that is
    gone** (`log_moved`), locked before it takes the name. An older server
    would otherwise begin a new chain there without a word.

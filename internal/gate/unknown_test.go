@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net/http"
 	"strings"
 	"sync"
 	"testing"
@@ -88,7 +89,11 @@ func TestAWriteWhoseAnswerIsLostIsRecordedUnknown(t *testing.T) {
 		event, result       string
 	}{
 		{"answer lost", "light_turn_on", "call_service", lostAnswer{err: errDeadline, carried: true}, audit.EventOutcomeUnknown, "unknown: "},
-		{"refused by home assistant", "light_turn_on", "call_service", lostAnswer{err: &hacore.CommandError{Code: "home_assistant_error", Message: "refused"}}, "tool_call", "error: "},
+		{"no such service", "light_turn_on", "call_service", lostAnswer{err: &hacore.CommandError{Code: "not_found", Message: "refused"}}, "tool_call", "error: "},
+		{"the service raised", "light_turn_on", "call_service", lostAnswer{err: &hacore.CommandError{Code: "home_assistant_error", Message: "no confirmation"}, carried: true}, audit.EventOutcomeUnknown, "unknown: "},
+		{"the service timed out", "light_turn_on", "call_service", lostAnswer{err: &hacore.CommandError{Code: "timeout", Message: "Timeout"}, carried: true}, audit.EventOutcomeUnknown, "unknown: "},
+		{"a validation inside the service", "light_turn_on", "call_service", lostAnswer{err: &hacore.CommandError{Code: "service_validation_error", Message: "Validation error"}, carried: true}, audit.EventOutcomeUnknown, "unknown: "},
+		{"a schema inside the service", "light_turn_on", "call_service", lostAnswer{err: &hacore.CommandError{Code: "invalid_format", Message: "extra keys"}, carried: true}, audit.EventOutcomeUnknown, "unknown: "},
 		{"never sent", "light_turn_on", "call_service", lostAnswer{err: fmt.Errorf("connect: %w: refused", hacore.ErrNotSent)}, "tool_call", "error: "},
 		{"a read fails before the write", "light_read_first", "config/label_registry/list", lostAnswer{err: errDeadline}, "tool_call", "error: "},
 	} {
@@ -133,6 +138,8 @@ func TestAChangeWhoseAnswerIsLostIsKeptForUndoNotFailed(t *testing.T) {
 		{"carried out", lostAnswer{err: errDeadline, carried: true}, true, nil},
 		{"not carried out, connection gone", lostAnswer{err: errDeadline, breaks: true}, true, gate.ErrChangedSince},
 		{"refused by home assistant", lostAnswer{err: &hacore.CommandError{Code: "invalid_format", Message: "refused"}}, false, nil},
+		{"refused by the registry", lostAnswer{err: &hacore.CommandError{Code: "invalid_info", Message: "refused"}}, false, nil},
+		{"an error after the write", lostAnswer{err: &hacore.CommandError{Code: "unknown_error", Message: "boom"}, carried: true}, true, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -188,6 +195,13 @@ func TestTheClientIsToldAnUnknownWriteMayHaveBeenMade(t *testing.T) {
 		t.Fatalf("a control call whose answer was lost tells the client %q", out.Message)
 	}
 
+	raised := newFixture(t, defaultRules())
+	raised.home.loseAnswer("call_service", lostAnswer{err: &hacore.CommandError{Code: "home_assistant_error", Message: "no confirmation"}, carried: true})
+	if out := approved(t, &raised, "light_turn_on", kitchenOn); !strings.Contains(out.Message, "may have been carried out") ||
+		!strings.Contains(out.Message, "reported an error") || strings.Contains(out.Message, "did not answer") {
+		t.Fatalf("a control call the service raised an error for tells the client %q", out.Message)
+	}
+
 	f, _ := registries(t, registryRules())
 	f.home.loseAnswer("config/label_registry/update", lostAnswer{err: errDeadline, carried: true})
 	out := approved(t, f, "label_update", labelOther)
@@ -213,6 +227,7 @@ func TestAnUndoWhoseAnswerIsLostIsRecordedUnknown(t *testing.T) {
 	}{
 		{"answer lost", lostAnswer{err: errDeadline, carried: true}, audit.EventOutcomeUnknown},
 		{"refused by home assistant", lostAnswer{err: &hacore.CommandError{Code: "invalid_format", Message: "refused"}}, "change_undo_failed"},
+		{"an error after the write", lostAnswer{err: &hacore.CommandError{Code: "unknown_error", Message: "boom"}, carried: true}, audit.EventOutcomeUnknown},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -322,5 +337,20 @@ func TestACreationWhoseCallEndsAfterItsWriteIsNotTakenBack(t *testing.T) {
 	if !c.has("input_boolean.late") || len(journal) != 1 || journal[0].Undone != nil || string(journal[0].Left) != `{"name":"Late"}` ||
 		!out.Allowed || out.Output == nil {
 		t.Fatalf("a creation whose call ended after the write: present %t, journal %+v, outcome %+v", c.has("input_boolean.late"), journal, out)
+	}
+}
+
+// Home Assistant's REST editors validate before they store and answer such
+// a refusal with a status of 4xx; a status of 5xx is an error on the way,
+// which does not say that nothing was stored.
+func TestOnlyAStatusThatRefusesSaysThatNothingWasWritten(t *testing.T) {
+	t.Parallel()
+	for status, want := range map[int]bool{
+		http.StatusBadRequest: false, http.StatusUnauthorized: false, http.StatusNotFound: false,
+		http.StatusInternalServerError: true, http.StatusBadGateway: true, http.StatusGatewayTimeout: true,
+	} {
+		if got := gate.LeavesOpen("", &hacore.StatusError{Method: http.MethodPost, Path: "/api/config/scene/config/k", Status: status}); got != want {
+			t.Errorf("status %d leaves the write open = %t, want %t", status, got, want)
+		}
 	}
 }

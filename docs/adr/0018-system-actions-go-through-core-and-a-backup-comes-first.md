@@ -77,7 +77,11 @@ approval (`internal/gate/gate.go:357`).
    update commands (`components/hassio/websocket_api.py:252`, `:290`,
    `:306`, `:321`), which no tool declares and the update ADR decides.
    `CONCEPT.md` §4's Never row names restoring a backup and the backup
-   encryption key. *(owner chose)*
+   encryption key. *(owner chose)* Beside `call_service`, no tool declares
+   a command that does whatever the call holds either: `execute_script`,
+   `fire_event`, `render_template`, `subscribe_trigger`, `test_condition`,
+   `subscribe_condition` (`components/websocket_api/commands.py:829-1395`
+   @cdb49efc161), `conversation/process` and `assist_pipeline/run`.
 3. **A rule class per system action**, `system:backup` and
    `system:restart`, with no selector. A rule over it accepts `ask` or
    `deny` only; no match denies.
@@ -95,7 +99,8 @@ approval (`internal/gate/gate.go:357`).
    manager and an unconfigured agent are error results.
    **`backup_list` (R0, class `diagnose`)** returns `backup/info` through
    a field allow-list: no password, no free-text agent error beyond the
-   redacted result.
+   redacted result. It holds the newest 100, newest first, with
+   `truncated` where there are more.
 6. **`core_restart` (R3)** declares the service
    `homeassistant.restart` with no data. The catalogue's service floor is
    split from content's: `content.NeverService` keeps refusing the

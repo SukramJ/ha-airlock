@@ -83,6 +83,9 @@ type helperHome struct {
 	// stateful makes create, update and delete change the stored items,
 	// as Home Assistant does.
 	stateful bool
+	// related is what Home Assistant's search answers for an entity, by
+	// entity id.
+	related map[string]map[string][]string
 }
 
 func newHelperHome() *helperHome {
@@ -138,6 +141,17 @@ func (h *helperHome) Call(_ context.Context, command string, params, out any) er
 			}
 		}
 		return errors.New("home assistant command failed: not_found: Entity not found")
+	case "search/related":
+		var p struct {
+			ItemType string `json:"item_type"`
+			ItemID   string `json:"item_id"`
+		}
+		_ = json.Unmarshal(raw, &p)
+		if p.ItemType != "entity" {
+			return errors.New("unexpected search for " + p.ItemType)
+		}
+		// Core answers for an entity it does not hold as well.
+		return answer(h.related[p.ItemID])
 	case "input_boolean/create":
 		domain := "input_boolean"
 		if h.domain != "" {
@@ -194,7 +208,7 @@ func (h *helperHome) writes() []string {
 	var out []string
 	for _, s := range h.sent {
 		if !strings.Contains(strings.SplitN(s, " ", 2)[0], "/list") &&
-			!strings.HasPrefix(s, "config/entity_registry/get") {
+			!strings.HasPrefix(s, "config/entity_registry/get") && !strings.HasPrefix(s, "search/related") {
 			out = append(out, s)
 		}
 	}
@@ -228,8 +242,8 @@ func TestHelperListGivesEachHelperWithItsEntity(t *testing.T) {
 	}
 }
 
-// A plan reads and writes nothing it does not have to: planning a creation
-// touches Home Assistant not at all, and no plan changes anything.
+// The plan of a creation states the entity id the helper will get, and
+// writes nothing.
 func TestCreationIsPlannedFromTheArgumentsAndWritesOnlyWhenApplied(t *testing.T) {
 	t.Parallel()
 	home := newHelperHome()
@@ -239,7 +253,7 @@ func TestCreationIsPlannedFromTheArgumentsAndWritesOnlyWhenApplied(t *testing.T)
 		t.Fatalf("plan: %v", err)
 	}
 	if len(change.Before) != 0 || string(change.After) != `{"initial":false,"name":"Movie night"}` || change.Object != "" ||
-		change.Name != "" || change.Sentence.In(phrase.English) != "Create a toggle helper" || len(home.sent) != 0 {
+		change.Name != "" || change.Sentence.In(phrase.English) != "Create the toggle helper input_boolean.movie_night" || len(home.writes()) != 0 {
 		t.Fatalf("change = %+v, sent %v", change, home.sent)
 	}
 

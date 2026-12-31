@@ -5,6 +5,7 @@ package gate
 
 import (
 	"context"
+	"slices"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/catalog"
@@ -59,3 +60,34 @@ func FollowCalls(ctx context.Context, core catalog.Core, root string, calls []co
 func AnswerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, clean map[string]bool, unread bool) (string, error) {
 	return answerRun(ctx, core, fact, clean, unread)
 }
+
+// LeavesOpen says whether err, the end of a write by command, leaves open
+// whether Core carried it out.
+func LeavesOpen(command string, err error) bool { return lostAnswer(command, err) }
+
+// ReadRun is readRun: what a script or an automation does.
+func ReadRun(ctx context.Context, core catalog.Core, id string) (*catalog.ContentFact, error) {
+	return readRun(ctx, core, id)
+}
+
+// SceneReloads are the scenes stored and not loaded (sceneReloads).
+type SceneReloads struct{ r *sceneReloads }
+
+// NewSceneReloads returns an empty record.
+func NewSceneReloads(now func() time.Time) SceneReloads { return SceneReloads{newSceneReloads(now)} }
+
+// Storing is storing.
+func (r SceneReloads) Storing(key string) (refused func()) { return r.r.storing(key) }
+
+// Reloaded is reloaded.
+func (r SceneReloads) Reloaded() { r.r.reloaded() }
+
+// Pending are the keys not loaded, sorted.
+func (r SceneReloads) Pending() []string {
+	keys, _ := r.r.pending()
+	slices.Sort(keys)
+	return keys
+}
+
+// SetSessions gives the gate the work session of a test.
+func (g *Gate) SetSessions(s Sessions) { g.session = s }

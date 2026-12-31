@@ -82,7 +82,8 @@ text:
 **Check** sends the draft to the server, which writes nothing and answers
 what the draft would change:
 
-- the rules added, removed and changed, by `id`. A change is marked as
+- the rules added, removed and changed, by `id`, each with what it selects
+  and excepts, a changed one as it was and as it would be. A change is marked as
   loosening unless it provably opens nothing: a rule that allows or asks
   added or switched on, a rule that denies or asks removed or switched off,
   an effect made less strict, and every change to whom or what a rule that
@@ -117,15 +118,17 @@ any other. The page shows each in its own language by the preset's id: "Read eve
 
 Apply is refused, and nothing changes, when
 
-- it is not this shape: unknown fields, another `version` or text after the
-  set are refused;
+- it is not this shape: unknown fields, a key written twice in one object
+  or in another case (`Except`), another `version` or text after the set
+  are refused;
 - a rule is one the engine does not run: no or a repeated `id`, an empty
   `name`, an effect a class does not accept (`read`, `diagnose` and `files` take
   `allow` or `deny`, `control` all three, `configure:<kind>` and
   `system:<kind>` `ask` or `deny`), a subject that names nothing, an
   `except` of `all`, a rule over a `system:<kind>` class whose subject is
-  not `all` or that has an `except`, or clients that name both a profile
-  and a client;
+  not `all` or that has an `except`, a `configure:<kind>` or
+  `system:<kind>` whose kind does not exist, or clients that name both a
+  profile and a client or hold an empty name;
 - the rules changed since the page read them, for example on another page;
 - the draft loosens the rules and does not carry what its check answered
   against the rules in force, or carries another value;
@@ -207,7 +210,11 @@ under [What no rule opens](#what-no-rule-opens).
   automation, another scene, a group whose members cannot all be read or an entity
   without a registry entry) waits too, and the approval says so. A client of the remote
   profile is refused both. An approval holds while the scene sets the
-  same entities.
+  same entities. What the scene sets a lock, a cover or an alarm panel to
+  stands in the approval (*It sets lock.front to: unlocked*), and the
+  approval is for that state: after a change of the scene you are asked
+  again. Where that state cannot be read, a scene in an included YAML file
+  for one, the approval says that not everything could be read.
   A scene that sets an entity whose state or attributes Home Assistant
   may reproduce through a service no tool calls, or in a form no tool
   sends — a media player, a dropdown helper, a counter, an alarm panel,
@@ -215,7 +222,7 @@ under [What no rule opens](#what-no-rule-opens).
   the scene editor's configuration as well (ADR 0031, ADR 0032, ADR
   0033), as a write is checked; a scene of switches, lights, locks,
   covers, fans, humidifiers, selects, texts, timers, vacuums and
-  remotes alone is not: what Home Assistant reproduces of
+  remotes alone is not decided by it: what Home Assistant reproduces of
   them is a tool's call in any form it takes. A `source` the player's
   `source_list` holds runs by your rules; one it does not list waits
   for your approval, which marks the player and does not show the
@@ -257,8 +264,8 @@ under [What no rule opens](#what-no-rule-opens).
   back into the run is a cycle and is not read whole. A script or an
   automation ha-airlock writes, and what it wrote on the page, is
   decided through its calls the same way, and one whose callee cannot be
-  read whole is refused. An approval holds while every callee is the
-  same text too.
+  read whole is refused. An approval, of a run and of a write, holds while
+  every callee is the same text too.
   A source a step selects on a media player (`media_player.select_source`),
   in the run or in a callee, is answered from the player's list when the
   call comes (ADR 0030), and a sound mode (`media_player.select_sound_mode`)
@@ -278,7 +285,8 @@ under [What no rule opens](#what-no-rule-opens).
   script and never shows a script that holds one. One that names a service
   ha-airlock never calls (a shell command, the Supervisor, a backup, a
   stop of Home Assistant …) anywhere, a template's text included, is
-  refused, and no approval opens it. An approval holds while
+  refused, and no approval opens it; so is one that calls such a script,
+  also where it cannot be read whole itself. An approval holds while
   the configuration is the same text: any edit, even of the alias, asks
   again. The in-force view marks the control cell of a scene, script or
   automation your rules let through: the gate decides it at the call by
@@ -316,7 +324,10 @@ under [What no rule opens](#what-no-rule-opens).
   allowed item still shows the ids it refers to, even where a rule denies
   reading them: an entity its area, an area its temperature sensor, a
   group its members. The audit record counts what was left out
-  (`omitted`), not which.
+  (`omitted`), not which. An entity whose area or device Home Assistant's
+  registries do not hold is left out as well, whatever the rules say of
+  it: no rule over where it lies can be decided. A call that names it is
+  refused.
 - A list that cannot be decided item by item runs only where nothing
   would have to be left out: a rule allows its class for `all` with an
   empty `except`, and no rule that applies to the client denies that
@@ -415,6 +426,11 @@ room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
   no tool changes it, and no label is created while such a label is
   missing in Home Assistant, because Home Assistant gives a new label its
   id from its name. An undo of a change to such a label is refused too.
+- An area gets its id from its name as well: no area is created while an
+  area a rule names, in its `subject` or its `except`, enabled or not, is
+  missing in Home Assistant. Create it there, or take it out of the rule.
+  The application is told only that something is missing; the audit log
+  names the area or the label.
 - Locks, alarm panels, covers of the classes garage, door and gate, and
   valves of the class gas ask at least, even where a rule allows. The
   class is the one Home Assistant shows or the one its entity registry
@@ -460,7 +476,13 @@ room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
   gives a remote client each entry rebuilt to the time, the entity, its
   state and what caused it, not the cause's state — no message, no name, no trigger text —
   and leaves out an entry about no entity and one whose entity or cause
-  is such an entity. Coordinates leave no result in any case. Every
+  is such an entity. A pair of coordinates leaves no result, for any
+  client, whichever key it stands under: any pair under a key that names
+  a place (`location`, `coordinates`, `origin`, `destination`, `position`,
+  `gps` and the like), as text or as a list of numbers, `latitude`,
+  `longitude`, and `lat` with `lon`; anywhere else, an entity's state
+  included, a pair of which one number has three decimals or more. An
+  ordinary pair of numbers, a version, an address and a range stay. Every
   other result loses, for a remote client, the values of the keys under
   which Home Assistant states where someone is — `in_zones`, `persons`,
   `device_trackers`, `gps_accuracy`, `vertical_accuracy`, `altitude`,
@@ -468,7 +490,8 @@ room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
   `destination` — wherever they stand: a template that copies a
   tracker's attributes, and a travel-time sensor whose origin is a
   person, give the key, never the value. The names are matched whole,
-  so `time_zone` stays; a position under another name is not caught.
+  so `time_zone` stays; a place under another name, unless it is a pair
+  of coordinates, is not caught.
   For a local client your rules decide. Presence that other entities
   carry in their state — an occupancy sensor, a geocoded sensor, a
   template that copies a zone — is your rules' to hold back.
@@ -666,7 +689,9 @@ where there are none), so a source that imports series and no entity is
 offered and known.
 `q` keeps the values whose id or name contains it; `ids` returns exactly
 those values, each marked `known` or not, so a rule that names something
-Home Assistant no longer has shows it. Floors and labels are read from
+Home Assistant no longer has shows it. Enter in the field takes the text as
+typed; an offered value is taken by a click, or with the arrow keys and
+Enter, and the form says when more match than it offers. Floors and labels are read from
 their registries, so one that nothing carries yet is offered too. The
 names are shown only: a rule holds ids, and the decision reads ids.
 
@@ -696,7 +721,9 @@ floor and label registries and says which entity such a change opened.
   entity on purpose. A move, a label or an area moved to a floor is
   noticed for reading too. A change that opens nothing (a rename, a tightening)
   moves the baseline silently. A change of the rules opens nothing by
-  itself: both sides are decided under the same rules.
+  itself: both sides are decided under the same rules. While no client is
+  approved, as after a restore, the baseline stays where it is: what
+  changed meanwhile is compared, and listed, once a client is approved.
 - **What it shows.** A card on the page's start view, above the card of
   what ha-airlock wrote, lists each opened entity with the
   client, its profile, the class, the effect before and now and the
@@ -717,7 +744,10 @@ floor and label registries and says which entity such a change opened.
   tell its own App's entities apart (the Supervisor did not name its
   slug), nothing is compared and nothing accepted: the card says so. Otherwise it shows
   whether the connection is lost (since when) or the registries could not
-  be read, with the reason. A first start, or a baseline file that cannot
+  be read, with the reason. An entity whose area or device the registries
+  do not hold cannot be compared: it is skipped, keeps its baseline and is
+  counted (`skipped` in the watch's state), and the others are compared. A
+  first start, or a baseline file that cannot
   be read, takes Home Assistant as it is as the baseline and records
   `registry_baseline` with the reason; an unreadable file is kept beside
   it as `registry-baseline.json.unreadable`.
@@ -760,4 +790,8 @@ it is released.
 The page reads the tools from `api/v1/tools` and sends
 `{"client", "profile", "tool", "arguments"}` to `POST api/v1/what-if`, the
 profile as for the in-force view; the arguments
-must be a JSON object, and a field the page does not send is refused.
+must be a JSON object, and a field the page does not send is refused. They
+are sent as typed, so a number keeps all its digits. This view and "What an
+application may do" are read again when the rules in force change and when
+they are shown again: the application, the tool and the arguments entered
+stay, and an answer goes or is asked for again.

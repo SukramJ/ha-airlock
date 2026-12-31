@@ -76,8 +76,9 @@ and a time-limited event capture. Built were the run summaries
    system info without the time zone, the manifest's names, flags and
    dependency lists, the custom integrations with their versions, the
    setup times, and the integration's repair issues without their
-   data, placeholders, link and config entry ids (each other string of
-   an issue leaves unshaped); the count of the data's top-level
+   data, placeholders, link and config entry ids, the issue's id and
+   translation key only where they are names (lower-case letters, digits,
+   `_`, `-` and `.`, at most 128 characters), else as `[redacted]`; the count of the data's top-level
    keys. Local only. `diagnostics_list` returns the domains and their
    two handler flags and is decided by the rules. The device download
    is not built (two keys in the path; under this decision it would add
@@ -123,8 +124,12 @@ and a time-limited event capture. Built were the run summaries
   is not either is inferred from the same code, not measured.
 - Left out by these decisions: an integration's own diagnostics data,
   the device and drive list, Wi-Fi, connectivity and the Supervisor's
-  checks. the strings of a diagnostics issue (`issue_id` among them) leave
-  unshaped, as in `repairs_list_issues`; `trace_list` is bounded by the runs Core
+  checks. An issue's id and translation key leave as names only, in
+  `repairs_list_issues` as well, and of its link the site alone: Core's
+  `sql` integration puts the rendered query into the id
+  (`components/sql/util.py:149`, `:169` @cdb49efc161). A lower-case
+  serial number written as a name cannot be told from one and stays.
+  `trace_list` is bounded by the runs Core
   keeps only.
 - A script run over a setting or a button of a guarded device waits
   locally and is refused remotely, in its own steps and in a called

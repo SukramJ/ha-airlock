@@ -1482,6 +1482,9 @@ func parseLine(raw []byte) (Record, *parsed, error) {
 	if hashOf(l.Entry) != l.Hash {
 		return Record{}, nil, errors.New("hash does not match the entry")
 	}
+	if !asWritten(raw, l.Entry, l.Hash) {
+		return Record{}, nil, errors.New("the line holds more than its hash and its entry, or not in the form the log writes")
+	}
 	s := parsed{body: l.Entry}
 	if err := json.Unmarshal(l.Entry, &s.stored); err != nil {
 		return Record{}, nil, fmt.Errorf("entry is not valid: %w", err)

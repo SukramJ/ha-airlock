@@ -62,6 +62,17 @@ test("the card of opened entities says nothing opened only from the present read
   assert.doesNotMatch(drawn(el).text, new RegExp(said));
 });
 
+test("the card of opened entities counts what could not be compared", async () => {
+  const el = new AirlockOpened() as unknown as { load: () => Promise<void> };
+  const watch = { state: "watching", since: "", behind_since: "", pending: 0 };
+  answers.set("api/v1/opened", { watch: { ...watch, skipped: 2 }, items: [] });
+  await el.load();
+  assert.match(drawn(el).text, /2 entities could not be compared/);
+  answers.set("api/v1/opened", { watch: { ...watch, skipped: 0 }, items: [] });
+  await el.load();
+  assert.doesNotMatch(drawn(el).text, /could not be compared/);
+});
+
 test("a session whose calls could not be read is not said to have done nothing", async () => {
   const el = new AirlockChanges();
   el.session = "s1";

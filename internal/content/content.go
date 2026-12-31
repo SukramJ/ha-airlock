@@ -55,6 +55,10 @@ type Named struct {
 	// answered by the gate (ADR 0032). Only Scene returns them. One per
 	// helper, sorted by helper.
 	Options []Options
+	// States are the states a scene sets on a lock, a cover or an alarm
+	// panel, sorted by entity, for the owner to be shown (ADR 0026,
+	// decision 5). Only Scene returns them.
+	States []State
 }
 
 // Source is a source a script or an automation selects on a media player
@@ -223,6 +227,9 @@ func Scene(after json.RawMessage) (Named, *Refusal) {
 		named.Sources = append(named.Sources, facts.sources...)
 		if facts.options != nil {
 			named.Options = append(named.Options, *facts.options)
+		}
+		if facts.state != nil {
+			named.States = append(named.States, *facts.state)
 		}
 		named.Control = append(named.Control, id)
 		named.Places.Control[id] = place

@@ -166,7 +166,7 @@ func TestRemoteLogbookCarriesNoPresenceRow(t *testing.T) {
 			r.setRules(t, readEverything, readEverythingRemote)
 			accessToken := r.authorize(t, profile)
 
-			text, isError := r.callToolWith(t, accessToken, "logbook_events", map[string]any{"start_time": "2026-12-01T00:00:00Z", "limit": 2})
+			text, isError := r.callToolWith(t, accessToken, "logbook_events", map[string]any{"start_time": "2026-12-01T00:00:00Z", "end_time": "2026-12-02T00:00:00Z", "limit": 2})
 			if isError {
 				t.Fatalf("logbook_events refused: %s", text)
 			}
@@ -264,7 +264,8 @@ func TestEveryLocalOnlyToolIsRefusedToARemoteClient(t *testing.T) {
 // sensor carrying every presence key, as a travel-time sensor and a
 // template copying a tracker do, is served to a remote client with each of
 // those keys redacted and its other attributes kept, and to a local client
-// with every value as Home Assistant gave it. The keys are those read in
+// with every value as Home Assistant gave it, but for a pair of
+// coordinates, which no client gets. The keys are those read in
 // Core for ADR 0023's decision 10, and the redact package's own set, so
 // that neither a key dropped there nor one added later goes unheld.
 func TestRemoteResultCarriesNoPresenceKey(t *testing.T) {
@@ -275,9 +276,13 @@ func TestRemoteResultCarriesNoPresenceKey(t *testing.T) {
 	}, redact.PresenceKeys())
 	slices.Sort(keys)
 	keys = slices.Compact(keys)
-	attributes := map[string]any{"unit_of_measurement": "min", "time_zone": "Europe/Berlin"}
+	attributes := map[string]any{
+		"unit_of_measurement": "min", "time_zone": "Europe/Berlin",
+		"trip": map[string]any{"origin": "52.1,4.3"}, "seen": "52.5200,13.4050",
+	}
+	const positions = 2
 	for _, key := range keys {
-		attributes[key] = "52.52,13.40"
+		attributes[key] = "Main Street 1"
 	}
 	encoded, err := json.Marshal(attributes)
 	if err != nil {
@@ -309,7 +314,7 @@ func TestRemoteResultCarriesNoPresenceKey(t *testing.T) {
 				t.Fatalf("decode %s: %v", text, err)
 			}
 			served := got.Data.States[0].Attributes
-			want := "52.52,13.40"
+			want := "Main Street 1"
 			if profile == rules.ProfileRemote {
 				want = redact.Mark
 			}
@@ -318,13 +323,16 @@ func TestRemoteResultCarriesNoPresenceKey(t *testing.T) {
 					t.Errorf("%s: %v, want %q", key, served[key], want)
 				}
 			}
+			if served["seen"] != redact.Mark || fmt.Sprint(served["trip"]) != "map[origin:"+redact.Mark+"]" {
+				t.Errorf("a position was served: %v, %v", served["seen"], served["trip"])
+			}
 			if served["unit_of_measurement"] != "min" || served["time_zone"] != "Europe/Berlin" {
 				t.Errorf("the other attributes were not kept: %v", served)
 			}
 			_, _, result := r.lastRecord(t, "states_get")
-			wantCount := "0 redactions"
+			wantCount := fmt.Sprintf("%d redactions", positions)
 			if profile == rules.ProfileRemote {
-				wantCount = fmt.Sprintf("%d redactions", len(keys))
+				wantCount = fmt.Sprintf("%d redactions", len(keys)+positions)
 			}
 			if !strings.Contains(result, wantCount) {
 				t.Errorf("audit result %q, want %q", result, wantCount)

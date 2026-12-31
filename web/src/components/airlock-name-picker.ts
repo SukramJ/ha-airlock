@@ -21,6 +21,8 @@ export class AirlockNamePicker extends LitElement {
     label: { type: String },
     named: { state: true },
     offered: { state: true },
+    more: { state: true },
+    marked: { state: true },
     query: { state: true },
     failure: { state: true },
   };
@@ -30,6 +32,10 @@ export class AirlockNamePicker extends LitElement {
   declare label: string;
   declare named: Map<string, NameItem>;
   declare offered: NameItem[];
+  // more is how many names that match were left out of the offered ones;
+  // marked is the offered one the arrow keys went to, -1 for none.
+  declare more: number;
+  declare marked: number;
   declare query: string;
   declare failure: string;
   private timer: ReturnType<typeof setTimeout> | undefined;
@@ -42,6 +48,8 @@ export class AirlockNamePicker extends LitElement {
     this.label = "";
     this.named = new Map();
     this.offered = [];
+    this.more = 0;
+    this.marked = -1;
     this.query = "";
     this.failure = "";
   }
@@ -117,6 +125,7 @@ export class AirlockNamePicker extends LitElement {
       font: inherit;
     }
     ul li button:not(:disabled):hover,
+    ul li button.marked,
     ul li button:focus {
       background-color: var(--ha-color-fill-neutral-quiet-hover);
     }
@@ -126,17 +135,12 @@ export class AirlockNamePicker extends LitElement {
   `,
   ];
 
-  // offeredFor is the query the offered values were read for: Enter takes
-  // an offer only for the query as it stands.
-  private offeredFor = "";
-
   override willUpdate(changed: Map<string, unknown>): void {
     // A picker reused for another list must not show the old list's names:
     // an area and a label may share an id.
     if (changed.has("kind") && changed.get("kind") !== undefined) {
       this.named = new Map();
-      this.offered = [];
-      this.offeredFor = "";
+      this.offer([], 0);
       this.query = "";
     }
   }
@@ -144,6 +148,9 @@ export class AirlockNamePicker extends LitElement {
   override updated(changed: Map<string, unknown>): void {
     if (changed.has("ids") || changed.has("kind")) {
       void this.loadNamed();
+    }
+    if (changed.has("marked") && this.marked >= 0) {
+      this.renderRoot.querySelector("button.marked")?.scrollIntoView({ block: "nearest" });
     }
   }
 
@@ -174,6 +181,7 @@ export class AirlockNamePicker extends LitElement {
 
   private type(e: Event): void {
     this.query = (e.target as HTMLInputElement).value;
+    this.marked = -1;
     clearTimeout(this.timer);
     this.timer = setTimeout(() => void this.search(), 250);
   }
@@ -182,14 +190,13 @@ export class AirlockNamePicker extends LitElement {
     const asked = ++this.asked;
     const q = this.query.trim();
     if (!q) {
-      this.offered = [];
+      this.offer([], 0);
       return;
     }
     try {
       const got = await getNames(this.kind, q, 20);
       if (asked === this.asked) {
-        this.offered = got.items.filter((i) => !this.ids.includes(i.id));
-        this.offeredFor = q;
+        this.offer(got.items.filter((i) => !this.ids.includes(i.id)), got.total - got.items.length);
         this.failure = "";
       }
     } catch (err) {
@@ -199,6 +206,12 @@ export class AirlockNamePicker extends LitElement {
     }
   }
 
+  private offer(items: NameItem[], more: number): void {
+    this.offered = items;
+    this.more = more;
+    this.marked = -1;
+  }
+
   private emit(ids: string[]): void {
     this.dispatchEvent(new CustomEvent<string[]>("ids-change", { detail: ids }));
   }
@@ -206,25 +219,33 @@ export class AirlockNamePicker extends LitElement {
   private add(item: NameItem): void {
     this.named = new Map(this.named).set(item.id, item);
     this.query = "";
-    this.offered = [];
+    this.offer([], 0);
     this.emit([...this.ids, item.id]);
   }
 
-  // A value typed and confirmed with Enter is taken as an id: a rule may
-  // name something Home Assistant does not hold yet. It is marked unknown.
+  // Enter takes the text as typed, as an id: a rule may name something Home
+  // Assistant does not hold yet, which is then marked unknown. An offered
+  // name is taken only where the owner went to it, by a click or with the
+  // arrow keys: the first one offered need not be the one meant.
   private key(e: KeyboardEvent): void {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      this.marked = Math.max(-1, Math.min(this.offered.length - 1, this.marked + (e.key === "ArrowDown" ? 1 : -1)));
+      return;
+    }
     if (e.key !== "Enter") {
       return;
     }
     e.preventDefault();
-    const first = this.offeredFor === this.query.trim() ? this.offered[0] : undefined;
-    if (first) {
-      this.add(first);
+    const marked = this.offered[this.marked];
+    if (marked) {
+      this.add(marked);
       return;
     }
     const id = this.query.trim();
     if (id && !this.ids.includes(id)) {
       this.query = "";
+      this.offer([], 0);
       this.emit([...this.ids, id]);
     }
   }
@@ -273,13 +294,23 @@ export class AirlockNamePicker extends LitElement {
         @input=${this.type}
         @keydown=${this.key}
         autocomplete="off"
+        role="combobox"
+        aria-expanded=${this.offered.length > 0 ? "true" : "false"}
+        aria-controls="offered"
+        aria-activedescendant=${this.marked >= 0 ? `offered-${this.marked}` : nothing}
       />
       ${this.offered.length > 0
-        ? html`<ul>
+        ? html`<ul id="offered" role="listbox" aria-label=${this.label}>
             ${this.offered.map(
-              (item) =>
-                html`<li>
-                  <button @click=${() => this.add(item)}>
+              (item, i) =>
+                html`<li role="none">
+                  <button
+                    id=${`offered-${i}`}
+                    role="option"
+                    aria-selected=${i === this.marked ? "true" : "false"}
+                    class=${i === this.marked ? "marked" : ""}
+                    @click=${() => this.add(item)}
+                  >
                     ${item.name || item.id} ${item.name ? html`<span class="id">${item.id}</span>` : nothing}
                     ${this.counts() ? html`· ${this.amount(item)}` : nothing}
                   </button>
@@ -287,6 +318,7 @@ export class AirlockNamePicker extends LitElement {
             )}
           </ul>`
         : nothing}
+      ${this.more > 0 ? html`<small>${tn("rules.form.more", this.more)}</small>` : nothing}
       ${this.failure ? alert("error", this.failure) : nothing}
     `;
   }

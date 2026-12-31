@@ -173,3 +173,44 @@ func TestASettingIsNotResolvedWithoutItsDevices(t *testing.T) {
 		}
 	}
 }
+
+// For a list the guards are not read: they hold control alone. The same
+// commands are sent for a setting as for any entity, and a setting counts as
+// guarded, never as free.
+func TestAListingReadsNoGuards(t *testing.T) {
+	t.Parallel()
+	h := guardedHouse()
+	snap, err := resolve.ReadListing(context.Background(), h, "", []string{"switch.other_setting", "switch.lamp"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if h.calls["config/entity_registry/list"] != 0 || h.calls["config/entity_registry/get_entries"] != 1 {
+		t.Errorf("sent %v", h.calls)
+	}
+	setting, err := snap.Entity("switch.other_setting")
+	if err != nil || !setting.GuardedDevice || !setting.GuardedWrap {
+		t.Errorf("a setting: %+v, %v", setting, err)
+	}
+}
+
+// A guarded entity on a device the registry does not hold: every setting
+// and switch beside it is refused, because it may be the one that guards
+// it, and nothing else is.
+func TestAGuardOnAnUnknownDeviceRefusesTheSettingsAlone(t *testing.T) {
+	t.Parallel()
+	h := guardedHouse()
+	h.lists["config/entity_registry/list"] = `[{"entity_id": "lock.lost", "device_id": "gone", "platform": "demo"}]`
+	var unplaced *resolve.Unplaced
+	if _, err := read(t, h, "").Entity(context.Background(), "switch.relock"); !errors.As(err, &unplaced) {
+		t.Errorf("a setting by name: %v", err)
+	}
+	snap, err := resolve.ReadActing(context.Background(), h, "", []string{"switch.relock", "switch.lamp", "cover.window"}, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for id, refused := range map[string]bool{"switch.relock": true, "switch.lamp": true, "cover.window": false} {
+		if _, err := snap.Entity(id); errors.As(err, &unplaced) != refused {
+			t.Errorf("%s: %v, want refused %t", id, err, refused)
+		}
+	}
+}

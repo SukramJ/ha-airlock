@@ -109,6 +109,13 @@ approved key and runs. One that finds it changed has another key: nothing
 runs, the call is parked as a new request with the new difference, and
 the approval that was given expires unused.
 
+*Amended 2026-12-31:* the write itself reads the object once more,
+directly before it is sent, and compares it with the state the change was
+planned on; the undo does the same. A difference writes nothing and is
+recorded as not written (`unchangedSince`, `internal/catalog`). Core's
+writes take no expected state, so the time between that read and Core's
+write stays open; it is a round trip, no longer the time from the plan.
+
 **A change is recorded with both states, and an administrator can undo
 it.** Before the write the gate stores before and after in a journal of
 changes in the App's data directory; without that record the write does
@@ -141,8 +148,11 @@ kill switch is engaged. An undo is an audit
 record with the administrator's user id. A write that failed after it was
 recorded stays in the journal, marked as failed. No tool undoes anything: a
 client that wants a change back asks for the opposite change and waits
-for an approval like for any other. The journal keeps the last 200
-changes.
+for an approval like for any other. The journal has 200
+places for changes, and 100 of their own for deletions that were made and not
+undone: what a deletion removed is only there, and trivial changes must not
+push it out. It counts what it let go of changes that could have been taken
+back, and the page says so.
 
 **The journal holds the states as they are.** A restored state has to be
 the real one, so it is not redacted on disk. It stays in the App's data
@@ -234,10 +244,14 @@ them. They are not limited to released objects.
   temperature and humidity sensors are shown and bound, never written.
   The floor must be one `floor_list` names: Core stores any floor id it
   is given (`homeassistant/helpers/area_registry.py:302-312`, `:398-410`,
-  Core 3f8160ce7ff). The picture is `null` or a path on this Home
-  Assistant, beginning with one `/`: Core takes any string
-  (`homeassistant/components/config/area_registry.py:49`, `:119`), and
-  every browser that shows the area would load a remote address. **No
+  Core 3f8160ce7ff). The picture is `null`, an uploaded image as the
+  frontend's picker writes it (`/api/image/serve/<id>/` and `original`,
+  `256x256` or `512x512`; frontend `src/data/image_upload.ts`, 3bbd1b2534)
+  or a file under `/local/`, without a percent sign and without a segment
+  that begins with a dot; a picture the area has already may be repeated
+  (amended 2026-12-31, before: any path on this Home Assistant). Core takes
+  any string (`homeassistant/components/config/area_registry.py:49`,
+  `:119`), and every browser that shows the area requests the path. **No
   delete** (amended 2026-11-15): an area that is created again gets the
   slug of its present name as its id, and the old id only if that slug
   is the old one and free (`homeassistant/helpers/area_registry.py:271-273`,
@@ -407,6 +421,13 @@ before anything below them was measured.
 
 ## Known weakness
 
+- **An area and a label have no identity but their id** (added
+  2026-12-31). The journal records, with an update of an entity or a
+  helper, the id of its registry entry, and the undo refuses another
+  object under the same entity id. The area and label registries give
+  nothing of the kind, and what a creation made is known only after the
+  journal entry is written: there the state alone is compared. An entry
+  written before has no identity and is taken back as it was.
 - **The difference is only as good as its reader.** A long automation is
   approved by an owner who reads it or does not.
 - **A released name can be changed.** The entity registry tool lets a

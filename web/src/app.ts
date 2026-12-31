@@ -3,7 +3,7 @@
 
 import { LitElement, css, html, nothing } from "lit";
 
-import { getApprovals, getPreferences, getSession, getStatus, getWritten, noticeText, postAcknowledgeRestore, postHalt, postPreferences, postSession, type OpenSession, type Preferences, type SessionState, type Status } from "./api.js";
+import { getApprovals, getPreferences, getSession, getStatus, getWritten, noticeText, postAcknowledgeRestore, postHalt, postPreferences, postSession, type Notice, type OpenSession, type Preferences, type SessionState, type Status } from "./api.js";
 import "./components/airlock-approvals.js";
 import "./components/airlock-audit.js";
 import "./components/airlock-card.js";
@@ -19,7 +19,7 @@ import "./components/airlock-what-if.js";
 import { hashParts } from "./components/airlock-list.js";
 import { formatTime, t, tn, type Key } from "./i18n/index.js";
 import { alert, controls } from "./controls.js";
-import { Hold } from "./hold.js";
+import { Hold, moved } from "./hold.js";
 import { scopeLabel, sessionClient } from "./labels.js";
 
 // The areas of the page, each one view with its own address, in the order
@@ -45,8 +45,19 @@ export function route(): { area: Area; tab: string } {
   return { area, tab };
 }
 
-// refreshEvery is how often the shell reads how many calls wait, for the
-// navigation's badge, and the work session, for the bar.
+// roomNotices are the notices whose way out is to remove the audit log's
+// oldest files.
+const roomNotices = ["notice.audit_size", "notice.disk_free"];
+
+// noticeBody is a notice as the page draws it, with the way to what it asks.
+function noticeBody(n: Notice): unknown {
+  return roomNotices.includes(n.key)
+    ? html`${noticeText(n)} <a href="#/activity/audit">${t("app.notice.room_link")}</a>`
+    : noticeText(n);
+}
+
+// refreshEvery is how often the shell reads the status, how many calls wait,
+// for the navigation's badge, and the work session, for the bar.
 const refreshEvery = 10_000;
 
 // armedFor is how long the release of the halt waits for its second press.
@@ -63,6 +74,7 @@ export class AirlockApp extends LitElement {
   static override properties = {
     status: { state: true },
     error: { state: true },
+    sessionError: { state: true },
     failure: { state: true },
     confirm: { state: true },
     busy: { state: true },
@@ -85,9 +97,12 @@ export class AirlockApp extends LitElement {
   // until it is read.
   declare appearance: Preferences["appearance"] | undefined;
   declare languageFailure: string;
-  // error is why the status could not be read, failure why the last press
-  // of the kill switch did not do what it asked; a reload keeps it.
+  // error is why the status could not be read the last time, and
+  // sessionError why the work session could not: what was read before is
+  // then marked as not current. failure is why the last press of the kill
+  // switch did not do what it asked; a reload keeps it.
   declare error: string;
+  declare sessionError: string;
   declare failure: string;
   // confirm is set while a release waits for its second press. Halting
   // takes one press: stopping must never wait.
@@ -112,7 +127,10 @@ export class AirlockApp extends LitElement {
   // visited are the areas and tabs shown since the page loaded; they stay
   // in the page.
   private readonly visited = new Set<string>();
+  private statusReads = 0;
   private sessionReads = 0;
+  // shownAbove is what stood above the views when they were last drawn.
+  private shownAbove = "";
   private timer: number | undefined;
   // hold keeps the second press of the release from being the first one's
   // echo; disarm takes back a first press that no second one followed.
@@ -124,6 +142,7 @@ export class AirlockApp extends LitElement {
     super();
     this.status = undefined;
     this.error = "";
+    this.sessionError = "";
     this.failure = "";
     this.confirm = false;
     this.busy = false;
@@ -294,6 +313,10 @@ export class AirlockApp extends LitElement {
         color: var(--success-color);
         font-weight: var(--ha-font-weight-medium);
       }
+      .stale {
+        color: var(--secondary-text-color);
+        font-weight: var(--ha-font-weight-medium);
+      }
       .next {
         margin-top: var(--ha-space-4);
       }
@@ -309,14 +332,41 @@ export class AirlockApp extends LitElement {
     super.connectedCallback();
     window.addEventListener("hashchange", this.onHash);
     this.follow();
-    void this.load();
+    void this.poll();
     void this.loadLanguage();
-    void this.loadCounts();
-    void this.loadSession();
-    this.timer = window.setInterval(() => {
-      void this.loadWaiting();
-      void this.loadSession();
-    }, refreshEvery);
+    void this.loadFlagged();
+    this.timer = window.setInterval(() => void this.poll(), refreshEvery);
+  }
+
+  // poll reads what can change without this page: another administrator
+  // halts, a rule set is applied, the server starts again.
+  private async poll(): Promise<void> {
+    await Promise.all([this.load(), this.loadWaiting(), this.loadSession()]);
+  }
+
+  // A notice, an error or the session's bar moves every view below it, so
+  // their buttons take no press for a moment.
+  override updated(): void {
+    const above = this.above();
+    if (above !== this.shownAbove) {
+      this.shownAbove = above;
+      moved();
+    }
+  }
+
+  private above(): string {
+    const s = this.status;
+    return JSON.stringify([
+      this.error,
+      this.sessionError,
+      this.failure,
+      this.session?.open?.id,
+      this.session?.review?.id,
+      this.area === "approvals",
+      s?.restored?.record,
+      s?.notices.map((n) => n.key),
+      this.flagged > 0,
+    ]);
   }
 
   override disconnectedCallback(): void {
@@ -389,25 +439,30 @@ export class AirlockApp extends LitElement {
     }
   }
 
+  // An answer that a later read overtook is dropped: it may be from before a
+  // press.
   private async load(): Promise<void> {
+    const read = ++this.statusReads;
     try {
+      const status = await getStatus();
+      if (read !== this.statusReads) {
+        return;
+      }
       const before = this.status?.rules_hash;
-      this.status = await getStatus();
+      this.status = status;
       this.error = "";
-      if (before !== undefined && before !== this.status.rules_hash) {
+      if (before !== undefined && before !== status.rules_hash) {
         void this.loadFlagged();
       }
     } catch (err) {
-      this.error = err instanceof Error ? err.message : String(err);
+      if (read === this.statusReads) {
+        this.error = err instanceof Error ? err.message : String(err);
+      }
     }
   }
 
-  // The badges' counts, read from the lists themselves. A count that
+  // The badges' counts are read from the lists themselves. A count that
   // cannot be read keeps its last value; the view says why when shown.
-  private async loadCounts(): Promise<void> {
-    await Promise.all([this.loadWaiting(), this.loadFlagged()]);
-  }
-
   private async loadWaiting(): Promise<void> {
     try {
       this.waiting = ((await getApprovals()).approvals ?? []).length;
@@ -424,11 +479,12 @@ export class AirlockApp extends LitElement {
       const session = await getSession();
       if (read === this.sessionReads) {
         this.session = session;
+        this.sessionError = "";
       }
     } catch (err) {
-      // An open session keeps its bar; without one read yet the page says why.
-      if (this.session === undefined) {
-        this.error = err instanceof Error ? err.message : String(err);
+      // The bar of the session last read stays, marked as not current.
+      if (read === this.sessionReads) {
+        this.sessionError = err instanceof Error ? err.message : String(err);
       }
     }
   }
@@ -454,10 +510,11 @@ export class AirlockApp extends LitElement {
   // waits for its review.
   private renderSession() {
     const open: OpenSession | undefined = this.session?.open;
+    const old = this.sessionError ? html`<strong>${t("session.bar.not_current")}</strong> ` : nothing;
     if (open !== undefined) {
       return alert(
         "warning",
-        html`${t("session.bar", {
+        html`${old}${t("session.bar", {
             application: sessionClient(open),
             scope: scopeLabel(open.scope),
             minutes: Math.ceil(open.left_seconds / 60),
@@ -469,7 +526,7 @@ export class AirlockApp extends LitElement {
       );
     }
     return this.session?.review && this.area !== "approvals"
-      ? alert("warning", html`${t("session.bar.review")} <a href="#/approvals">${t("session.bar.link")}</a>`)
+      ? alert("warning", html`${old}${t("session.bar.review")} <a href="#/approvals">${t("session.bar.link")}</a>`)
       : nothing;
   }
 
@@ -552,6 +609,7 @@ export class AirlockApp extends LitElement {
         <main>
           <section>
             ${this.error ? alert("error", this.error) : nothing}
+            ${this.sessionError && this.sessionError !== this.error ? alert("error", this.sessionError) : nothing}
             ${this.renderSession()} ${this.status ? this.renderNotices(this.status) : nothing}
             ${areas.map((a) => (this.visited.has(a) ? html`<div ?hidden=${a !== this.area}>${this.renderArea(a)}</div>` : nothing))}
           </section>
@@ -564,14 +622,21 @@ export class AirlockApp extends LitElement {
     return html`<header>
       <span class="name">ha-airlock</span>
       ${s
-        ? html`${s.halted
-              ? html`<span class="halted">${t("app.state.halted")}</span>`
-              : html`<span class="running">${t("app.state.running")}</span>`}
+        ? html`${this.renderState(s)}
             <span class="spacer"></span>
             <span class="switch">${this.renderSwitch(s.halted)}</span>
             ${this.failure ? alert("error", this.failure) : nothing}`
         : nothing}
     </header>`;
+  }
+
+  // renderState says which way the switch stands, and once the status can no
+  // longer be read that it is what was last read: neither colour stays.
+  private renderState(s: Status) {
+    const state = t(s.halted ? "app.state.halted" : "app.state.running");
+    return this.error
+      ? html`<span class="stale">${t("app.state.not_current", { state })}</span>`
+      : html`<span class=${s.halted ? "halted" : "running"}>${state}</span>`;
   }
 
   private renderNav() {
@@ -605,7 +670,7 @@ export class AirlockApp extends LitElement {
   }
 
   private renderNotices(s: Status) {
-    return html`${this.renderRestored(s)}${s.notices.map((n) => alert("warning", noticeText(n)))}
+    return html`${this.renderRestored(s)}${s.notices.map((n) => alert("warning", noticeBody(n)))}
     ${this.flagged > 0
       ? alert(
           "warning",
@@ -666,13 +731,13 @@ export class AirlockApp extends LitElement {
           })}`;
       case "rules":
         return html`<h2>${t("nav.rules")}</h2>
-          <airlock-card><airlock-rules></airlock-rules></airlock-card>`;
+          <airlock-card><airlock-rules .active=${this.area === "rules"}></airlock-rules></airlock-card>`;
       case "access":
         return html`<h2>${t("nav.access")}</h2>
           ${this.tabbed(a, { "in-force": "app.card.in_force", "what-if": "app.card.what_if" }, (tab) =>
             tab === "in-force"
-              ? html`<airlock-card><airlock-in-force></airlock-in-force></airlock-card>`
-              : html`<airlock-card><airlock-what-if></airlock-what-if></airlock-card>`,
+              ? html`<airlock-card><airlock-in-force .rulesHash=${this.status?.rules_hash} .active=${this.area === a && this.tab === tab}></airlock-in-force></airlock-card>`
+              : html`<airlock-card><airlock-what-if .rulesHash=${this.status?.rules_hash} .active=${this.area === a && this.tab === tab}></airlock-what-if></airlock-card>`,
           )}`;
       case "applications":
         return html`<h2>${t("app.card.clients")}</h2>
@@ -688,9 +753,7 @@ export class AirlockApp extends LitElement {
       <dl>
         <dt>${t("app.label.state")}</dt>
         <dd>
-          ${s.halted
-            ? html`<span class="halted">${t("app.state.halted")}</span>`
-            : html`<span class="running">${t("app.state.running")}</span>`}
+          ${this.renderState(s)}
         </dd>
         <dt>${t("app.label.version")}</dt>
         <dd>${s.version}</dd>

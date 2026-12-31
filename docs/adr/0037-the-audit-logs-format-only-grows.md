@@ -55,6 +55,17 @@ number does not carry this promise, so this ADR and
    server does not start and says why, and leaves the log untouched. A
    running server, the log's one writer, reads a newer line in its own
    log as a break. A negative `v` is broken.
+   **The envelope is checked as written.** A line must be
+   `{"hash":"…","entry":…}` byte for byte, with the entry's bytes as they
+   stand: a key added or repeated beside them is covered by no hash, so it
+   is a break, at a start too. This refuses no log of an earlier version:
+   every commit that wrote lines assembled them from these same bytes and
+   the entry's own, never by an encoder, and logs written by the code of
+   each tag from 0.105.0 to 0.118.1 and of six development versions from
+   2026-11-29 on, with characters an encoder escapes, verify under
+   this check. How an entry is encoded inside is not compared
+   (`TestALineHoldsNothingBesideItsHashAndItsEntry`,
+   `TestALineIsReadWhateverItsEntryHolds`).
 5. **`facts` stays opaque** (H3): it is documented as what the approval
    was bound to, as recorded after redaction, read whole.
 6. **The format is held by a golden file**, `internal/audit/testdata/

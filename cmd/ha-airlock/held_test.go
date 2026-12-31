@@ -146,18 +146,23 @@ func TestServedHeldCallIsAnsweredWhenTheOwnerDecides(t *testing.T) {
 // the whole chain again. The control is the test above.
 func TestServedHeldCallIsDecidedAfreshAfterTheApproval(t *testing.T) {
 	t.Parallel()
-	for name, change := range map[string]func(t *testing.T, r *running){
-		"kill switch": func(t *testing.T, r *running) {
+	for name, c := range map[string]struct {
+		change func(t *testing.T, r *running)
+		// withdrawn is what the client is told where the change takes the
+		// request back before the owner can approve it.
+		withdrawn string
+	}{
+		"kill switch": {withdrawn: "halted by its kill switch", change: func(t *testing.T, r *running) {
 			t.Helper()
 			if got := r.setHalt(t, true); got.status != http.StatusOK {
 				t.Fatalf("halt: status %d: %s", got.status, got.body)
 			}
-		},
-		"rule": func(t *testing.T, r *running) {
+		}},
+		"rule": {change: func(t *testing.T, r *running) {
 			t.Helper()
 			r.setRules(t, append([]string{rule("deny-scripts", `{}`, `{"all":true}`, "configure:script", "deny")}, scriptRules...)...)
-		},
-		"client revoked": func(t *testing.T, r *running) {
+		}},
+		"client revoked": {withdrawn: "access to ha-airlock has ended", change: func(t *testing.T, r *running) {
 			t.Helper()
 			var listed struct {
 				Clients []struct {
@@ -170,19 +175,46 @@ func TestServedHeldCallIsDecidedAfreshAfterTheApproval(t *testing.T) {
 					t.Fatalf("revoke: status %d: %s", got.status, got.body)
 				}
 			}
-		},
+		}},
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 			r, token := startHolding(t, 15*time.Second)
 			answered, id := r.callHeld(t.Context(), t, token)
-			change(t, r)
-			r.approve(t, id)
+			c.change(t, r)
+			if c.withdrawn == "" {
+				r.approve(t, id)
+			} else if got := r.decide(t, id, true); got.status != http.StatusNotFound {
+				t.Fatalf("the withdrawn request is approved: status %d: %s", got.status, got.body)
+			}
 			a := within(t, answered, 8*time.Second)
+			if c.withdrawn != "" && (!a.isError || !strings.Contains(a.text, c.withdrawn) || !strings.Contains(r.auditText(t), `"event":"action_withdrawn"`)) {
+				t.Fatalf("withdrawn: answer %+v", a)
+			}
 			if n := len(r.scriptPosts()); n != 0 || (!a.isError && !strings.HasPrefix(a.text, "NOT RUN YET")) {
 				t.Fatalf("%d scripts written, answer %+v", n, a)
 			}
 		})
+	}
+}
+
+// An approval given and not yet used is gone with a halt: after the release
+// the repetition waits anew.
+func TestServedApprovalDoesNotOutliveAHalt(t *testing.T) {
+	t.Parallel()
+	r, token := startHolding(t, 0)
+	if text, _ := r.callToolWith(t, token, "script_create", heldScript); !strings.HasPrefix(text, "NOT RUN YET") {
+		t.Fatalf("does not wait: %s", text)
+	}
+	r.approve(t, r.approvals(t)[0].ID)
+	for _, halted := range []bool{true, false} {
+		if got := r.setHalt(t, halted); got.status != http.StatusOK {
+			t.Fatalf("halt %t: status %d: %s", halted, got.status, got.body)
+		}
+	}
+	text, _ := r.callToolWith(t, token, "script_create", heldScript)
+	if n := len(r.scriptPosts()); n != 0 || !strings.HasPrefix(text, "NOT RUN YET") {
+		t.Fatalf("%d scripts written after the release: %s", n, text)
 	}
 }
 

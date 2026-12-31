@@ -26,8 +26,8 @@ import (
 // installation is several megabytes.
 const readLimit = 64 << 20
 
-// handshakeTimeout bounds the WebSocket handshake when the context carries
-// no earlier deadline.
+// handshakeTimeout bounds the WebSocket handshake and the authentication
+// after it, together, when the context carries no earlier deadline.
 const handshakeTimeout = 15 * time.Second
 
 // ErrAuthInvalid reports that Core, or the proxy, refused the token.
@@ -36,8 +36,9 @@ var ErrAuthInvalid = errors.New("home assistant refused the credential")
 // ErrNotSent marks the error of a command or a REST request that never
 // reached Core: no token, no connection, parameters that do not encode, or
 // a REST request whose headers were never written. Core did nothing for
-// it; any other error but Core's own answer (CommandError, StatusError)
-// leaves open whether it did.
+// it; any other error leaves open whether it did, Core's own answer
+// (CommandError, StatusError) among them where its code does not say that
+// nothing ran: the gate decides that by the code (ADR 0016).
 var ErrNotSent = errors.New("not sent")
 
 // CommandError is the error Core returned for a command.
@@ -82,7 +83,15 @@ func Dial(ctx context.Context, url, token string) (*Conn, error) {
 // DialVia is Dial over the connection netDial opens, whatever the URL's
 // host: the Supervisor's Unix socket. A nil netDial is the network's own.
 func DialVia(ctx context.Context, netDial func(ctx context.Context, network, addr string) (net.Conn, error), url, token string) (*Conn, error) {
-	dialer := websocket.Dialer{HandshakeTimeout: handshakeTimeout, NetDialContext: netDial}
+	return dialWithin(ctx, netDial, url, token, handshakeTimeout)
+}
+
+// dialWithin is DialVia with the time the connection and its authentication
+// may take together.
+func dialWithin(ctx context.Context, netDial func(ctx context.Context, network, addr string) (net.Conn, error), url, token string, within time.Duration) (*Conn, error) {
+	ctx, cancel := context.WithTimeout(ctx, within)
+	defer cancel()
+	dialer := websocket.Dialer{NetDialContext: netDial}
 	ws, resp, err := dialer.DialContext(ctx, url, nil)
 	if resp != nil {
 		_ = resp.Body.Close()
@@ -96,6 +105,9 @@ func DialVia(ctx context.Context, netDial func(ctx context.Context, network, add
 		_ = ws.Close()
 		return nil, err
 	}
+	// The deadline was the authentication's, not the connection's.
+	_ = ws.SetReadDeadline(time.Time{})
+	_ = ws.SetWriteDeadline(time.Time{})
 	return c, nil
 }
 
@@ -219,10 +231,14 @@ func (c *Conn) bind(ctx context.Context) (release func()) {
 // ctxErr prefers the context's error over the network error it caused,
 // and names the cause where the context carries one of its own, such as
 // a server that is stopping: "context canceled: the server is stopping".
-// Both stay matchable with errors.Is.
+// Both stay matchable with errors.Is. The connection's deadline is the
+// context's, and may be seen first.
 func ctxErr(ctx context.Context, err error) error {
 	ctxErr := ctx.Err()
 	if ctxErr == nil {
+		if deadline, ok := ctx.Deadline(); ok && isTimeout(err) && !time.Now().Before(deadline) {
+			return context.DeadlineExceeded
+		}
 		return err
 	}
 	if cause := context.Cause(ctx); cause != nil && !errors.Is(cause, ctxErr) {

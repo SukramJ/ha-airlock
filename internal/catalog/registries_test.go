@@ -161,9 +161,9 @@ func TestRegistryCreationIsPlannedFromTheArgumentsAndWritesOnlyWhenApplied(t *te
 	t.Parallel()
 	cases := []struct{ tool, args, after, message, object string }{
 		{
-			"area_create", `{"name":"Den","floor_id":"ground","aliases":["study","office"],"icon":"mdi:sofa","picture":"/api/image/serve/x/512x512"}`,
-			`{"aliases":["office","study"],"floor_id":"ground","icon":"mdi:sofa","name":"Den","picture":"/api/image/serve/x/512x512"}`,
-			`config/area_registry/create {"aliases":["office","study"],"floor_id":"ground","icon":"mdi:sofa","name":"Den","picture":"/api/image/serve/x/512x512"}`,
+			"area_create", `{"name":"Den","floor_id":"ground","aliases":["study","office"],"icon":"mdi:sofa","picture":"/api/image/serve/0123456789abcdef0123456789abcdef/512x512"}`,
+			`{"aliases":["office","study"],"floor_id":"ground","icon":"mdi:sofa","name":"Den","picture":"/api/image/serve/0123456789abcdef0123456789abcdef/512x512"}`,
+			`config/area_registry/create {"aliases":["office","study"],"floor_id":"ground","icon":"mdi:sofa","name":"Den","picture":"/api/image/serve/0123456789abcdef0123456789abcdef/512x512"}`,
 			"den",
 		},
 		{
@@ -288,6 +288,36 @@ func TestRegistryToolsRefuseWhatTheyDoNotDeclare(t *testing.T) {
 	}
 }
 
+// An area's picture is a path Home Assistant's own picker writes, or one of
+// the owner's folder www: a browser that shows the area requests it. One the
+// area has already may be repeated.
+func TestAreaPictureIsAnImageHomeAssistantServes(t *testing.T) {
+	t.Parallel()
+	const id = "0123456789abcdef0123456789abcdef"
+	for path, accepted := range map[string]bool{
+		"/api/image/serve/" + id + "/512x512": true, "/api/image/serve/" + id + "/original": true,
+		"/local/den.jpg": true, "/local/rooms/den-1.png": true,
+		"/api/webhook/x": false, "/auth/authorize": false, "/api/image/serve/x/512x512": false, "/api/image/serve/" + id: false,
+		"/api/image/serve/" + id + "/../../../webhook/x": false, "/local/../api/webhook/x": false, "/local/./x.png": false,
+		"/local/%2e%2e/api/webhook/x": false, "/local/a%2fb": false, "/local/": false, "/local": false, "/local//x.png": false,
+		"/localx/a.png": false, "/local/x.png?a=1": false, "/lovelace/0": false,
+	} {
+		for tool, args := range map[string]string{"area_create": `{"name":"Den","picture":"` + path + `"}`, "area_update": `{"area_id":"attic","picture":"` + path + `"}`} {
+			if _, err := registryPlan(t, newRegistryHome(), tool, args); (err == nil) != accepted {
+				t.Errorf("%s with %s: %v, want accepted %t", tool, path, err, accepted)
+			}
+		}
+	}
+	home := newRegistryHome()
+	home.areas[1]["picture"] = "/media/den.jpg"
+	if _, err := registryPlan(t, home, "area_update", `{"area_id":"attic","icon":"mdi:star","picture":"/media/den.jpg"}`); err != nil {
+		t.Errorf("the picture the area has: %v", err)
+	}
+	if _, err := registryPlan(t, home, "area_update", `{"area_id":"attic","picture":"/media/other.jpg"}`); err == nil {
+		t.Error("another picture of that kind is accepted")
+	}
+}
+
 // The way back: a creation is undone by deleting what nothing refers to,
 // a change by writing the declared fields of the recorded state.
 func TestRegistryToolsPlanTheWayBack(t *testing.T) {
@@ -407,7 +437,7 @@ func TestRegistryStateDoesNotDependOnTheOrderOfSets(t *testing.T) {
 func TestRegistryToolsNeverSendLabelsOrTheEntityRegistrysOtherKeys(t *testing.T) {
 	t.Parallel()
 	calls := []struct{ tool, args, object, before string }{
-		{"area_create", `{"name":"Den","aliases":["a"],"floor_id":"ground","icon":"mdi:sofa","picture":"/p"}`, "attic", ""},
+		{"area_create", `{"name":"Den","aliases":["a"],"floor_id":"ground","icon":"mdi:sofa","picture":"/local/p.png"}`, "attic", ""},
 		{
 			"area_update", `{"area_id":"kitchen","name":"Cook","aliases":["a"],"floor_id":null,"icon":null,"picture":null}`, "kitchen",
 			`{"aliases":["x"],"floor_id":"ground","humidity_entity_id":"sensor.h","icon":null,"labels":["airlock","spare"],"name":"K","picture":null,"temperature_entity_id":"sensor.t"}`,
