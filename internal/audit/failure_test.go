@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"log/slog"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
@@ -84,10 +85,77 @@ func TestAFailedSyncRefusesEveryLaterAppendAndTheLogStillOpens(t *testing.T) {
 	}
 }
 
-// A write that stops halfway leaves a last line Open does not accept. The
-// Log refuses every later append so that nothing is written onto the torn
-// line, and the log is not repaired by cutting it: a log that cuts its own
-// lines would let whoever can tear one remove it.
+// A write that stops halfway, as on a full disk, is taken back by the
+// process that made it: exactly its own bytes. The Log still takes no more
+// entries and reports itself broken, and the next start opens it with every
+// record it had confirmed.
+func TestATornWriteIsTakenBackAndTheNextStartOpensTheLog(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	log, err := audit.Open(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	if _, err := log.Append(ctx, intent("switch_on")); err != nil {
+		t.Fatalf("append before the failure: %v", err)
+	}
+	confirmed, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	audit.TearNextWrite(log)
+	for range 2 {
+		if _, err := log.Append(ctx, read("states_get")); !errors.Is(err, audit.ErrFailed) {
+			t.Fatalf("append = %v, want ErrFailed", err)
+		}
+	}
+	if left, err := os.ReadFile(path); err != nil || !bytes.Equal(left, confirmed) {
+		t.Fatalf("the file holds (%v)\n%s\nwant what was confirmed:\n%s", err, left, confirmed)
+	}
+	if _, err := log.Read(ctx, 0, 10, audit.Filter{}); !errors.Is(err, audit.ErrBroken) || !errors.Is(err, audit.ErrFailed) {
+		t.Fatalf("read after the failure = %v, want ErrBroken naming the failed write", err)
+	}
+	if err := log.Close(); err != nil {
+		t.Fatalf("close: %v", err)
+	}
+
+	again, err := audit.Open(path)
+	if err != nil {
+		t.Fatalf("the next start: %v", err)
+	}
+	t.Cleanup(func() { _ = again.Close() })
+	if closed, err := again.CloseLeftOpen(ctx); err != nil || !slices.Equal(closed, []uint64{1}) {
+		t.Fatalf("close left open = %v, %v; want [1]", closed, err)
+	}
+}
+
+// Bytes the Log did not write are never cut off, and neither is its own
+// line in front of them.
+func TestATornWriteIsLeftWhereTheFileEndsInAnothersBytes(t *testing.T) {
+	t.Parallel()
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "audit.jsonl")
+	log, err := audit.Open(path)
+	if err != nil {
+		t.Fatalf("open: %v", err)
+	}
+	t.Cleanup(func() { _ = log.Close() })
+	audit.TearNextWriteBeforeAnother(log)
+	if _, err := log.Append(ctx, read("states_get")); !errors.Is(err, audit.ErrFailed) {
+		t.Fatalf("append = %v, want ErrFailed", err)
+	}
+	if left, err := os.ReadFile(path); err != nil || !bytes.HasPrefix(left, []byte("{")) || !bytes.HasSuffix(left, []byte("another's")) {
+		t.Fatalf("the file holds %q (%v)", left, err)
+	}
+}
+
+// Where the torn line cannot be taken back it stays, and no start accepts
+// it. The Log refuses every later append so that nothing is written onto
+// it, and a start does not cut it: a log that cuts its own lines at start
+// would let whoever can tear one remove it.
 func TestATornWriteRefusesEveryLaterAppendAndLeavesTheTailForTheOperator(t *testing.T) {
 	t.Parallel()
 	ctx := context.Background()
@@ -101,7 +169,7 @@ func TestATornWriteRefusesEveryLaterAppendAndLeavesTheTailForTheOperator(t *test
 		t.Fatalf("append before the failure: %v", err)
 	}
 
-	audit.TearNextWrite(log)
+	audit.TearNextWriteForGood(log)
 	if _, err := log.Append(ctx, read("states_get")); !errors.Is(err, audit.ErrFailed) {
 		t.Fatalf("torn append = %v, want ErrFailed", err)
 	}

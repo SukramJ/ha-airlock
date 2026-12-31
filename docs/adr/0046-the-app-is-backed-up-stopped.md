@@ -89,6 +89,19 @@ need not agree.
    a log's tail back to its last whole line: the backup no longer makes
    one, and a server that shortens its own audit log at start is one
    more path by which records disappear.
+   - *Extended 2026-12-31 (owner chose).* The process whose write failed,
+     as on a full disk, takes back exactly what it wrote of that line: it
+     knows the file's size before the write and the bytes, and gave no
+     receipt for them. It cuts only where the file ends in exactly these
+     bytes, syncs, and takes no more entries until a restart, as before.
+     Where that fails the torn line is left. The check at a start stays as
+     strict as it was: a start knows neither who tore a line nor whether
+     it was confirmed. Without this, a disk that was full once kept the
+     server from starting after space was free again.
+     Guards: `TestATornWriteIsTakenBackAndTheNextStartOpensTheLog`,
+     `TestATornWriteIsLeftWhereTheFileEndsInAnothersBytes`,
+     `TestATornWriteRefusesEveryLaterAppendAndLeavesTheTailForTheOperator`
+     (`internal/audit`).
 
 ## Consequences
 
