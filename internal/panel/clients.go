@@ -9,6 +9,7 @@ import (
 	"errors"
 	"log/slog"
 	"net/http"
+	"net/netip"
 	"net/url"
 	"slices"
 	"strings"
@@ -148,7 +149,7 @@ func (a *API) waitingClients(w http.ResponseWriter, _ *http.Request, _ string) {
 		c := &waiting[i]
 		out = append(out, waitingRequest{
 			Code: c.Code, ClientID: legible(c.ClientID), Name: legible(c.Name), ClientHost: legible(hostOf(c.ClientID)),
-			RedirectHost: legible(hostOf(c.RedirectURI)), Loopback: strings.HasPrefix(c.RedirectURI, "http://"),
+			RedirectHost: legible(hostOf(c.RedirectURI)), Loopback: isLoopback(c.RedirectURI),
 			Created: c.Created.UTC(), Waiting: int64(now.Sub(c.Created) / time.Second),
 		})
 	}
@@ -166,6 +167,24 @@ func hostOf(raw string) string {
 		return raw
 	}
 	return u.Host
+}
+
+// isLoopback reports whether an address leads back to the computer the
+// browser runs on, whatever its scheme: localhost, a name below it, an
+// address of the loopback range, or the unspecified one, which a browser
+// connects to itself with.
+func isLoopback(raw string) bool {
+	u, err := url.Parse(raw)
+	if err != nil {
+		return false
+	}
+	host := strings.TrimSuffix(strings.ToLower(u.Hostname()), ".")
+	if host == "localhost" || strings.HasSuffix(host, ".localhost") {
+		return true
+	}
+	addr, err := netip.ParseAddr(host)
+	addr = addr.Unmap()
+	return err == nil && (addr.IsLoopback() || addr.IsUnspecified())
 }
 
 // decideClient records the decision of the administrator the guard names
