@@ -102,13 +102,14 @@ type row struct {
 // the gate decides a tool that names the entity.
 func (a *API) decideRow(set []rules.Rule, caller rules.Caller, snap *resolve.Snapshot, t rules.Target) row {
 	r := row{
-		EntityID: t.ID, Name: snap.Name(t.ID), Area: t.Area, Floor: t.Floor, Labels: slices.Clone(t.Labels),
+		EntityID: t.ID, Name: legible(snap.Name(t.ID)), Area: t.Area, Floor: t.Floor, Labels: slices.Clone(t.Labels),
 		Domain: t.Domain(), Classes: map[rules.Class]cell{},
 	}
 	if r.Labels == nil {
 		r.Labels = []string{}
 	}
-	r.AreaName, _ = snap.AreaName(t.Area)
+	areaName, _ := snap.AreaName(t.Area)
+	r.AreaName = legible(areaName)
 	for _, class := range gate.ClassesOf(r.Domain) {
 		c := cellOf(gate.DecideClass(set, caller, class, a.app, snap, t))
 		c.ByContent = class == rules.Control && gate.RunsConfiguration(r.Domain) && c.Effect != rules.Deny

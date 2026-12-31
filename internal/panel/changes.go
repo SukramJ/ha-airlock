@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -98,11 +99,11 @@ type ChangeRow struct {
 // objects are compared key by key; anything else is one row.
 func viewOf(d *approval.Difference) *ChangeView {
 	v := &ChangeView{
-		Kind: d.Kind, Object: d.Object, Name: d.Name,
+		Kind: d.Kind, Object: legible(d.Object), Name: legible(d.Name),
 		Creation: len(d.Before) == 0, Deletion: len(d.After) == 0,
 		UndoEmpties: catalog.UndoEmpties(catalog.Kind(d.Kind), d.Before, d.After),
 	}
-	v.Referrers = d.Referrers
+	v.Referrers = legibleAll(d.Referrers)
 	if fields, ok := fieldsOf(d.Attached); ok {
 		names := make([]string, 0, len(fields))
 		for name := range fields {
@@ -110,11 +111,12 @@ func viewOf(d *approval.Difference) *ChangeView {
 		}
 		sort.Strings(names)
 		for _, name := range names {
-			v.Attached = append(v.Attached, AttachedRow{Field: name, Value: string(fields[name])})
+			v.Attached = append(v.Attached, AttachedRow{Field: legible(name), Value: string(readable(fields[name]))})
 		}
 	}
-	v.NameBefore, _ = nameOf(d.Kind, d.Before)
-	v.NameAfter, _ = nameOf(d.Kind, d.After)
+	nameBefore, _ := nameOf(d.Kind, d.Before)
+	nameAfter, _ := nameOf(d.Kind, d.After)
+	v.NameBefore, v.NameAfter = legible(nameBefore), legible(nameAfter)
 	// What changed is read in the states as they are; what is shown holds
 	// no code.
 	shownBefore, shownAfter := shown(d.Kind, d.Before), shown(d.Kind, d.After)
@@ -144,7 +146,7 @@ func viewOf(d *approval.Difference) *ChangeView {
 		b, inBefore := before[name]
 		a, inAfter := after[name]
 		v.Rows = append(v.Rows, ChangeRow{
-			Field: name, Before: string(showBefore[name]), After: string(showAfter[name]), InBefore: inBefore, InAfter: inAfter,
+			Field: legible(name), Before: string(showBefore[name]), After: string(showAfter[name]), InBefore: inBefore, InAfter: inAfter,
 			Changed: inBefore != inAfter || !bytes.Equal(b, a),
 		})
 	}
@@ -168,13 +170,11 @@ func shown(kind string, state json.RawMessage) json.RawMessage {
 
 // readable is JSON with every character that is seen written as itself, not
 // as an escape: a client that escapes ü, or Go's own escape of <, would
-// otherwise show the owner a text nobody can read. What is not seen stays
-// an escape, and so do the quotation mark and the backslash, so that the
-// result is the same JSON.
+// otherwise show the owner a text nobody can read. What is not seen, or
+// turns the text around it, is an escape, also where the text holds it as
+// itself, and the quotation mark and the backslash stay as they were
+// written, so that the result is the same JSON.
 func readable(raw json.RawMessage) json.RawMessage {
-	if !bytes.Contains(raw, []byte(`\u`)) {
-		return raw
-	}
 	unit := func(at int) rune {
 		if at+6 > len(raw) || raw[at] != '\\' || raw[at+1] != 'u' {
 			return -1
@@ -188,8 +188,15 @@ func readable(raw json.RawMessage) json.RawMessage {
 	out := make([]byte, 0, len(raw))
 	for i := 0; i < len(raw); {
 		if raw[i] != '\\' || i+1 == len(raw) {
-			out = append(out, raw[i])
-			i++
+			r, size := utf8.DecodeRune(raw[i:])
+			// A control character JSON holds as itself is white space
+			// between its values.
+			if r < ' ' {
+				out = append(out, raw[i])
+			} else {
+				out = appendSeen(out, r)
+			}
+			i += size
 			continue
 		}
 		r, size := unit(i), 6
@@ -207,6 +214,41 @@ func readable(raw json.RawMessage) json.RawMessage {
 			out = append(out, raw[i:i+size]...)
 		}
 		i += size
+	}
+	return out
+}
+
+// legible is a text of a client or of Home Assistant that is no JSON, such
+// as a name, as the page shows it: what is not seen, or turns the text
+// around it, is written as the escape readable writes. It is for showing
+// only: what a request names an object by stays as it is.
+func legible(text string) string {
+	out := make([]byte, 0, len(text))
+	for _, r := range text {
+		out = appendSeen(out, r)
+	}
+	return string(out)
+}
+
+// legibleAll is legible for each text.
+func legibleAll(texts []string) []string {
+	if texts == nil {
+		return nil
+	}
+	out := make([]string, len(texts))
+	for i, text := range texts {
+		out[i] = legible(text)
+	}
+	return out
+}
+
+// appendSeen appends r, or JSON's escape of it where it is not seen.
+func appendSeen(out []byte, r rune) []byte {
+	if content.Visible(r) {
+		return utf8.AppendRune(out, r)
+	}
+	for _, unit := range utf16.Encode([]rune{r}) {
+		out = fmt.Appendf(out, `\u%04x`, unit)
 	}
 	return out
 }
@@ -387,7 +429,7 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 		}
 		all = append(all, madeChange{
 			ID: m.ID, Time: m.Time.UTC(), Client: m.Client, ClientName: names[m.Client], Tool: m.Tool,
-			Failed: m.Failed, Unconfirmed: m.Unconfirmed, Restored: m.Restored, Undone: undone, Forgotten: forgotten, Session: m.Session,
+			Failed: legible(m.Failed), Unconfirmed: legible(m.Unconfirmed), Restored: legible(m.Restored), Undone: undone, Forgotten: forgotten, Session: m.Session,
 			Change: viewOf(&approval.Difference{Kind: m.Kind, Object: m.Object, Before: m.Before, After: m.Held(), Attached: m.Attached}),
 		})
 	}
@@ -415,7 +457,7 @@ func (a *API) changeList(w http.ResponseWriter, r *http.Request, _ string) {
 			if !ok {
 				c = gate.UndoCheck{State: gate.UndoUnchecked, Detail: "the change was not checked"}
 			}
-			m.Check, m.CheckDetail, m.Undoable, m.Forgettable = c.State, c.Detail, c.Offered(), c.Forgettable
+			m.Check, m.CheckDetail, m.Undoable, m.Forgettable = c.State, legible(c.Detail), c.Offered(), c.Forgettable
 		}
 	}
 	writeJSON(w, out)

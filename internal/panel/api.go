@@ -176,7 +176,7 @@ func New(cfg Config) (*API, error) {
 	}
 	return &API{
 		guard: cfg.Guard, version: cfg.Version, halt: cfg.Halt, rules: cfg.Rules, audit: cfg.Audit,
-		core: cfg.Core, app: cfg.App, clients: cfg.Clients, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools, writer: cfg.Writer,
+		core: cfg.Core, app: cfg.App, clients: shownClients{cfg.Clients}, changes: cfg.Changes, approvals: cfg.Approvals, forecaster: cfg.Forecaster, tools: cfg.Tools, writer: cfg.Writer,
 		notices: append([]Notice{}, cfg.Notices...), restores: cfg.Restores, sessions: cfg.Sessions, prefs: cfg.Prefs, watcher: cfg.Watcher, confined: cfg.Confinement, logger: cfg.Logger, bundle: b,
 	}, nil
 }
@@ -343,14 +343,18 @@ func classesOffered(tools []catalog.Tool) []classOffered {
 	return out
 }
 
-// record is an audit record in the form the log file holds it, with its
-// number, time and hash, and, where it is half of a write, the other half.
+// record is an audit record, with its number, time and hash, and, where it
+// is half of a write, the other half. Its arguments are as the log file
+// holds them, and Shown the text the page shows of them: decoded in the
+// browser, a number beyond 2^53 would be shown rounded. Every other text a
+// client or Home Assistant wrote is as the page shows it.
 type record struct {
 	Seq  uint64    `json:"seq"`
 	Time time.Time `json:"time"`
 	Hash string    `json:"hash"`
 	audit.Entry
-	Pair *pair `json:"pair,omitempty"`
+	Shown string `json:"arguments_shown,omitempty"`
+	Pair  *pair  `json:"pair,omitempty"`
 	// Carried is, on a line that repeats a record of an earlier segment of
 	// the log, that record.
 	Carried *record `json:"carried,omitempty"`
@@ -363,6 +367,18 @@ type pair struct {
 	Time      time.Time       `json:"time"`
 	Event     string          `json:"event"`
 	Arguments json.RawMessage `json:"arguments,omitempty"`
+	Shown     string          `json:"arguments_shown,omitempty"`
+}
+
+// recordOf is a record of the log as the page shows it.
+func recordOf(rec *audit.Record) record {
+	out := record{Seq: rec.Seq, Time: rec.Time.UTC(), Hash: rec.Hash, Entry: rec.Entry, Shown: string(readable(rec.Arguments))}
+	out.Tool, out.Result, out.Diff, out.Facts = legible(rec.Tool), legible(rec.Result), legible(rec.Diff), legible(rec.Facts)
+	out.Files = slices.Clone(rec.Files)
+	for i := range out.Files {
+		out.Files[i].Path = legible(out.Files[i].Path)
+	}
+	return out
 }
 
 // openIntent is a write announced in the log that no record closes yet.
@@ -446,12 +462,13 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	}
 	for i := range page.Records {
 		rec := &page.Records[i]
-		item := record{Seq: rec.Seq, Time: rec.Time.UTC(), Hash: rec.Hash, Entry: rec.Entry}
+		item := recordOf(rec)
 		if c := rec.Carried; c != nil {
-			item.Carried = &record{Seq: c.Seq, Time: c.Time.UTC(), Hash: c.Hash, Entry: c.Entry}
+			carried := recordOf(c)
+			item.Carried = &carried
 		}
 		if other, ok := page.Pairs[rec.Seq]; ok {
-			item.Pair = &pair{Seq: other.Seq, Time: other.Time.UTC(), Event: other.Event, Arguments: other.Arguments}
+			item.Pair = &pair{Seq: other.Seq, Time: other.Time.UTC(), Event: other.Event, Arguments: other.Arguments, Shown: string(readable(other.Arguments))}
 		}
 		out.Items = append(out.Items, item)
 	}
@@ -460,7 +477,7 @@ func (a *API) auditLog(w http.ResponseWriter, r *http.Request, _ string) {
 	if out.Broken == "" {
 		for i := range page.Open {
 			o := &page.Open[i]
-			out.Open = append(out.Open, openIntent{Seq: o.Seq, Time: o.Time.UTC(), Event: o.Event, Client: o.Client, Tool: o.Tool})
+			out.Open = append(out.Open, openIntent{Seq: o.Seq, Time: o.Time.UTC(), Event: o.Event, Client: o.Client, Tool: legible(o.Tool)})
 		}
 		out.Unknown = page.Unknown
 	}
