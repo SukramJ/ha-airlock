@@ -123,7 +123,8 @@ outcome.
   outcome unknown (ADR 0016), and the audit log records
   `outcome_unknown`. Home Assistant checks its configuration first and
   refuses the restart, with an error, when the configuration is not
-  valid. ha-airlock itself is not restarted; its next call after Core is
+  valid; its answer does not say that nothing ran, so the audit log
+  records that as `outcome_unknown` too, with the error. ha-airlock itself is not restarted; its next call after Core is
   back connects anew.
 - **An App action** returns once the Supervisor has done it. Where Home
   Assistant refuses it, the application is told Home Assistant's error

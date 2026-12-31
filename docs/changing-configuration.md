@@ -574,9 +574,10 @@ one that was created by hand. A creation that never reached Home
 Assistant is listed as not made.
 
 A change that went to Home Assistant and got no answer — the call timed
-out, the connection broke, or the server stopped while it ran — may have
-been made. It is listed as not confirmed, with "no answer, it may have
-been written", never as not made, and the audit log closes it as
+out, the connection broke, or the server stopped while it ran — or one
+answered with an error that does not say that nothing was stored, may have
+been made. It is listed as not confirmed, with "it may have been
+written", never as not made, and the audit log closes it as
 `outcome_unknown` (ADR 0016). Undo takes it back if Home Assistant holds
 what the change asked for. If the write did not land, the undo writes
 back what Home Assistant already holds, or, where the state after could

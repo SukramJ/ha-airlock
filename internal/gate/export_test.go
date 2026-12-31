@@ -59,3 +59,7 @@ func FollowCalls(ctx context.Context, core catalog.Core, root string, calls []co
 func AnswerRun(ctx context.Context, core catalog.Core, fact *catalog.ContentFact, clean map[string]bool, unread bool) (string, error) {
 	return answerRun(ctx, core, fact, clean, unread)
 }
+
+// LeavesOpen says whether err, the end of a write by command, leaves open
+// whether Core carried it out.
+func LeavesOpen(command string, err error) bool { return lostAnswer(command, err) }

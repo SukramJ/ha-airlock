@@ -554,13 +554,13 @@ func (g *Gate) connection(tool *catalog.Tool, verdict *Verdict) *confined {
 }
 
 // handlerError records the error a tool's handler returned. Sent and not
-// answered, a write may have been carried out: its outcome is unknown,
-// not an error (ADR 0016). A call that announced nothing wrote nothing.
+// answered, or answered with an error of the work itself, a write may have
+// been carried out: its outcome is unknown, not an error (ADR 0016). A call that announced nothing wrote nothing.
 func handlerError(entry *audit.Entry, conn *confined, err error) Outcome {
 	message, _ := redact.String(err.Error())
 	if entry.Intent != 0 && unknown(conn, err) {
 		entry.Event, entry.Result = audit.EventOutcomeUnknown, "unknown: "+message
-		return Outcome{Allowed: true, Message: noAnswer + ": " + message}
+		return Outcome{Allowed: true, Message: conn.why() + mayHaveRun + ": " + message}
 	}
 	entry.Result = "error: " + message
 	return Outcome{Allowed: true, Message: message}
@@ -1806,12 +1806,12 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	if unconfirmed := (*catalog.Unconfirmed)(nil); errors.As(err, &unconfirmed) {
 		return g.unconfirmed(ctx, conn, plan, recorded.ID, unconfirmed, entry)
 	}
-	// Sent and not answered, the change may have been made: it is kept as
-	// made and undoable, never as failed, which would put what may have
+	// Sent and not answered, or answered with an error of the work itself,
+	// the change may have been made: it is kept as made and undoable, never as failed, which would put what may have
 	// landed beyond undo (ADR 0016). An undo of what did not land finds
 	// the object other than the change left it and is refused.
 	if unknown(conn, err) {
-		lost := &catalog.Unconfirmed{Err: fmt.Errorf("no answer, it may have been written: %w", err)}
+		lost := &catalog.Unconfirmed{Err: fmt.Errorf("%s, it may have been written: %w", conn.why(), err)}
 		return g.unconfirmed(ctx, conn, plan, recorded.ID, lost, entry)
 	}
 	if err != nil {
@@ -1910,7 +1910,7 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 	lost := conn.unanswered()
 	unknownNote := ""
 	if lost {
-		unknownNote = noAnswer
+		unknownNote = conn.why() + mayHaveRun
 	}
 	result, err := json.Marshal(struct {
 		Written string `json:"written"`
@@ -1931,12 +1931,17 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 	return outcome
 }
 
-// noAnswer is what a client is told of a write whose answer was lost.
-const noAnswer = "home assistant did not answer; the action may have been carried out, read the state before repeating it"
+// mayHaveRun is what a client is told of a write whose outcome is not
+// known, after how it ended (confined.why).
+const mayHaveRun = "; the action may have been carried out, read the state before repeating it"
 
 // unansweredError is the error of an undo whose write went to Home
-// Assistant and got no answer: it may have been carried out (ADR 0016).
-type unansweredError struct{ err error }
+// Assistant and got no answer that says what became of it: it may have been
+// carried out (ADR 0016). why is how it ended.
+type unansweredError struct {
+	why string
+	err error
+}
 
 func (u *unansweredError) Error() string { return u.err.Error() }
 
@@ -1972,7 +1977,7 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, plan *cata
 	// the take-back does (ADR 0016): the record says so, not "refused".
 	prefix, made := "refused: ", "the creation was made"
 	if conn.unanswered() {
-		entry.Event, prefix, made = audit.EventOutcomeUnknown, "unknown: ", noAnswer+"; the creation may have been made"
+		entry.Event, prefix, made = audit.EventOutcomeUnknown, "unknown: ", conn.why()+mayHaveRun+"; the creation may have been made"
 	}
 	backCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
 	defer cancel()
@@ -1985,7 +1990,7 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, plan *cata
 		message, _ := redact.String(err.Error())
 		takeBackEnd, taken := "; NOT taken back: ", "it could not be taken back"
 		if lost := (*unansweredError)(nil); errors.As(err, &lost) {
-			takeBackEnd, taken = "; the take-back got no answer, it may have been made: ", "its take-back got no answer and may have been made"
+			takeBackEnd, taken = "; the take-back may have been made, "+lost.why+": ", "its take-back may have been made, though "+lost.why
 		}
 		note := ""
 		if err := g.journal.MarkRestored(context.WithoutCancel(ctx), id, why+takeBackEnd+message); err != nil {
@@ -2107,7 +2112,7 @@ func (g *Gate) sendUndo(ctx context.Context, change *changes.Change, plan *catal
 		return "", nil, v
 	}
 	if !errors.As(err, &gave) && unknown(conn, err) {
-		return object, nil, &unansweredError{err: err}
+		return object, nil, &unansweredError{why: conn.why(), err: err}
 	}
 	return object, left, err
 }
@@ -2208,7 +2213,7 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 		// is unknown, and the journal does not mark the change undone.
 		if lost := (*unansweredError)(nil); errors.As(err, &lost) {
 			return fail(audit.EventOutcomeUnknown, "unknown: change "+change.ID+": "+message,
-				errors.New("home assistant did not answer; the undo may have been carried out: "+message))
+				errors.New(lost.why+"; the undo may have been carried out: "+message))
 		}
 		return fail("change_undo_failed", "error: "+message, errors.New(message))
 	}

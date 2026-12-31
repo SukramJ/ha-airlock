@@ -82,8 +82,10 @@ files beside it ([segments](#segments)).
   and no answer came, so it may have been carried out (ADR 0016). The
   server appends it when a write's answer is lost — the call's deadline,
   a broken connection, or a stop that cut the call (the result then
-  names "the server is stopping"). `error: …` means Home Assistant
-  refused the write, or it was never sent. A change whose answer was
+  names "the server is stopping") — and when Home Assistant reports an
+  error that does not say that nothing ran, such as one a service raises
+  while it works. `error: …` means Home Assistant refused the write before
+  anything ran, or it was never sent. A change whose answer was
   lost is kept in the journal as not confirmed, and can be undone; an
   undo whose answer was lost is an `outcome_unknown` too.
 - An announcement without an outcome means the server stopped between
