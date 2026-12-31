@@ -234,10 +234,14 @@ them. They are not limited to released objects.
   temperature and humidity sensors are shown and bound, never written.
   The floor must be one `floor_list` names: Core stores any floor id it
   is given (`homeassistant/helpers/area_registry.py:302-312`, `:398-410`,
-  Core 3f8160ce7ff). The picture is `null` or a path on this Home
-  Assistant, beginning with one `/`: Core takes any string
-  (`homeassistant/components/config/area_registry.py:49`, `:119`), and
-  every browser that shows the area would load a remote address. **No
+  Core 3f8160ce7ff). The picture is `null`, an uploaded image as the
+  frontend's picker writes it (`/api/image/serve/<id>/` and `original`,
+  `256x256` or `512x512`; frontend `src/data/image_upload.ts`, 3bbd1b2534)
+  or a file under `/local/`, without a percent sign and without a segment
+  that begins with a dot; a picture the area has already may be repeated
+  (amended 2026-12-31, before: any path on this Home Assistant). Core takes
+  any string (`homeassistant/components/config/area_registry.py:49`,
+  `:119`), and every browser that shows the area requests the path. **No
   delete** (amended 2026-11-15): an area that is created again gets the
   slug of its present name as its id, and the old id only if that slug
   is the old one and free (`homeassistant/helpers/area_registry.py:271-273`,

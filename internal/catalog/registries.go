@@ -35,10 +35,15 @@ import (
 // refused, not passed on.
 var registryIDShape = regexp.MustCompile(`^[a-z0-9_]{1,128}$`)
 
-// picturePath is a path on the Home Assistant the owner uses, never another
-// address: every browser that shows the area would load it. A second slash
-// or a backslash after the first would make it another host's address.
-var picturePath = regexp.MustCompile(`^/[A-Za-z0-9._~%-][A-Za-z0-9._~%/-]{0,254}$`)
+// picturePath is an image Home Assistant serves: every browser that shows
+// the area requests it, so another address, or a path of the API that does
+// something when it is requested, is none. It is what the frontend's picker
+// writes, the uploaded image whole or at a size (src/data/image_upload.ts:
+// 32-44, src/components/ha-picture-upload.ts:69 @3bbd1b2534) under the id
+// Core gave it (components/image_upload/__init__.py:94, :194 @cdb49efc161),
+// or a file of the owner's folder www. No segment begins with a dot and
+// nothing is percent-encoded, so the path is the one requested.
+var picturePath = regexp.MustCompile(`^(/api/image/serve/[0-9a-f]{32}/(original|256x256|512x512)|/local(/[A-Za-z0-9_~-][A-Za-z0-9._~-]*)+)$`)
 
 // colorShape is color_hex of homeassistant/helpers/config_validation.py:461-471.
 var colorShape = regexp.MustCompile(`^#[0-9A-Fa-f]{6}$`)
@@ -109,7 +114,7 @@ var areaRegistry = registry{
 			schema: `{"type": ["string", "null"], "pattern": "^[a-z0-9_]{1,128}$", "description": "The floor the area is on, as floor_list names it; null takes it off its floor."}`,
 		},
 		{name: "aliases", check: checkAliases, schema: `{"type": "array", "items": {"type": "string", "minLength": 1, "maxLength": 100}, "maxItems": 20, "uniqueItems": true, "description": "Other names of the area, for voice assistants. Replaces the present ones."}`},
-		{name: "picture", check: checkPicture, nullable: true, schema: `{"type": ["string", "null"], "pattern": "^/[A-Za-z0-9._~%-][A-Za-z0-9._~%/-]{0,254}$", "description": "A path on this Home Assistant, such as /api/image/serve/<id>/512x512; null clears it. Other addresses are refused."}`},
+		{name: "picture", check: checkPicture, nullable: true, schema: `{"type": ["string", "null"], "description": "An image this Home Assistant serves: an uploaded one, /api/image/serve/<id>/512x512, or a file of its folder www, such as /local/den.jpg; null clears it. Any other path or address is refused, except the one the area has."}`},
 	},
 	shown: []string{"labels", "temperature_entity_id", "humidity_entity_id"},
 	sets:  []string{"aliases", "labels"},
@@ -196,8 +201,8 @@ func checkAliases(value json.RawMessage) error {
 
 func checkPicture(value json.RawMessage) error {
 	var path string
-	if jsonKind(value) != '"' || json.Unmarshal(value, &path) != nil || !picturePath.MatchString(path) {
-		return errors.New("picture must be a path on this Home Assistant, beginning with a single /")
+	if jsonKind(value) != '"' || json.Unmarshal(value, &path) != nil || len(path) > 255 || !picturePath.MatchString(path) {
+		return errors.New("picture must be an uploaded image, /api/image/serve/<id>/512x512, or a file such as /local/den.jpg")
 	}
 	return nil
 }
@@ -320,8 +325,11 @@ func (r registry) left(ctx context.Context, core Core, id string) (json.RawMessa
 }
 
 // given checks the fields a client named: declared, each checked, null only
-// where an update may clear the field.
-func (r registry) given(args map[string]json.RawMessage, creation bool) (map[string]json.RawMessage, error) {
+// where an update may clear the field. held says whether the entry holds the
+// value already, and is asked only for one the check refuses: what stands
+// there may stay. It is nil for a creation.
+func (r registry) given(args map[string]json.RawMessage, held func(key string, value json.RawMessage) bool) (map[string]json.RawMessage, error) {
+	creation := held == nil
 	fields := map[string]json.RawMessage{}
 	for key, value := range args {
 		if key == r.idKey && !creation {
@@ -337,7 +345,7 @@ func (r registry) given(args map[string]json.RawMessage, creation bool) (map[str
 			return nil, fmt.Errorf("%s cannot be null here", key)
 		case isJSONNull(value):
 		default:
-			if err := f.check(value); err != nil {
+			if err := f.check(value); err != nil && (creation || !held(key, value)) {
 				return nil, err
 			}
 			if slices.Contains(r.sets, key) {
@@ -439,7 +447,7 @@ func (r registry) create() Tool {
 			if err != nil {
 				return Change{}, err
 			}
-			fields, err := r.given(given, true)
+			fields, err := r.given(given, nil)
 			if err != nil {
 				return Change{}, err
 			}
@@ -552,7 +560,10 @@ func (r registry) update() Tool {
 			if err != nil {
 				return Change{}, err
 			}
-			fields, err := r.given(given, false)
+			fields, err := r.given(given, func(key string, value json.RawMessage) bool {
+				present, _, err := r.read(ctx, core, id)
+				return err == nil && sameJSON(present[key], value)
+			})
 			if err != nil {
 				return Change{}, err
 			}
