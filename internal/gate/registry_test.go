@@ -201,7 +201,10 @@ func TestNoLabelIsCreatedWhileALabelARuleNamesIsMissing(t *testing.T) {
 	if out.Waiting || out.Allowed || !strings.Contains(out.Message, "does not exist") {
 		t.Fatalf("a creation while airlock is missing: %+v", out)
 	}
-	if r := lastRecord(t, f); r["decision"] != "rule_label" {
+	if strings.Contains(out.Message, "airlock") {
+		t.Errorf("the client is told which label the rules name: %q", out.Message)
+	}
+	if r := lastRecord(t, f); r["decision"] != "rule_label" || !strings.Contains(fmt.Sprint(r["result"]), "the label airlock ") {
 		t.Fatalf("record = %v", r)
 	}
 
@@ -209,6 +212,39 @@ func TestNoLabelIsCreatedWhileALabelARuleNamesIsMissing(t *testing.T) {
 	made(t, f, "label_new", `{}`)
 	if len(f.home.updates) != 0 {
 		t.Fatalf("registry writes after a label creation = %v: nothing is labelled any more", f.home.updates)
+	}
+}
+
+// Home Assistant gives a new area its id from its name as well: while an
+// area a rule names, in its subject or its exception, is missing, none is
+// created, for the new one could take the place the rule waits for. A
+// change of an area that is there is not held. The record names the area,
+// the client is not told it.
+func TestNoAreaIsCreatedWhileAnAreaARuleNamesIsMissing(t *testing.T) {
+	t.Parallel()
+	in := append(registryRules(), rules.Rule{
+		ID: "guest", Enabled: true, Subject: rules.Selector{Areas: []string{"vault"}}, Classes: []rules.Class{rules.Control}, Effect: rules.Deny,
+	})
+	except := append(registryRules(), rules.Rule{
+		ID: "guest", Subject: rules.Selector{All: true}, Except: rules.Selector{Areas: []string{"vault"}}, Classes: []rules.Class{rules.Read}, Effect: rules.Allow,
+	})
+	for name, set := range map[string][]rules.Rule{"in a subject": in, "in a disabled rule's exception": except} {
+		f, _ := registries(t, set)
+		out := f.call(t, localClient, "area_new", `{}`)
+		if out.Waiting || out.Allowed || !strings.Contains(out.Message, "does not exist") || strings.Contains(out.Message, "vault") {
+			t.Errorf("%s: a creation while the area is missing: %+v", name, out)
+		}
+		if r := lastRecord(t, f); r["decision"] != "rule_label" || !strings.Contains(fmt.Sprint(r["result"]), "the area vault ") {
+			t.Errorf("%s: record = %v", name, r)
+		}
+		if out := f.call(t, localClient, "area_set", `{"id":"kitchen","name":"Galley"}`); !out.Waiting {
+			t.Errorf("%s: a change of an area: %+v", name, out)
+		}
+	}
+	f, _ := registries(t, in)
+	f.home.areas["vault"] = nil
+	if out := f.call(t, localClient, "area_new", `{}`); !out.Waiting {
+		t.Fatalf("a creation with the area there: %+v", out)
 	}
 }
 

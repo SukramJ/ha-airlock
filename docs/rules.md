@@ -415,6 +415,11 @@ room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
   no tool changes it, and no label is created while such a label is
   missing in Home Assistant, because Home Assistant gives a new label its
   id from its name. An undo of a change to such a label is refused too.
+- An area gets its id from its name as well: no area is created while an
+  area a rule names, in its `subject` or its `except`, enabled or not, is
+  missing in Home Assistant. Create it there, or take it out of the rule.
+  The application is told only that something is missing; the audit log
+  names the area or the label.
 - Locks, alarm panels, covers of the classes garage, door and gate, and
   valves of the class gas ask at least, even where a rule allows. The
   class is the one Home Assistant shows or the one its entity registry

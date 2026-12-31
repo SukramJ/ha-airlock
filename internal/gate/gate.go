@@ -1543,9 +1543,9 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		entry.Decision, entry.Result = "too_large", "refused"
 		return c, &Outcome{Message: fmt.Sprintf("the change is larger than %d bytes and cannot be put before the owner", approval.MaxDifferenceBytes)}
 	}
-	if refusal := ruleLabelUntouched(ctx, core, set, tool, plan.Object, creation); refusal != "" {
+	if refusal, told := ruleNamesUntouched(ctx, core, set, tool, plan.Object, creation); refusal != "" {
 		entry.Decision, entry.Result = "rule_label", "refused: "+refusal
-		return c, &Outcome{Message: "this change is refused: " + refusal}
+		return c, &Outcome{Message: "this change is refused: " + told}
 	}
 	// Configuration that acts is decided by every entity it names, in the
 	// state it would leave: run again when the call is parked, repeated
@@ -2249,41 +2249,76 @@ func labelsNamed(set []rules.Rule) []string {
 	return slices.Compact(out)
 }
 
-// ruleLabelUntouched protects the labels the owner's rules name (ADR 0007,
-// Deciding a call, after ADR 0006's ban on writing labels): no such label
-// is changed, and no label is created while one of them is missing, because
-// Home Assistant gives a new label its id from its name
-// (helpers/label_registry.py:154 @78677c03648) and the new label could take
-// the id a rule waits for. set is the rule set the call is decided by. It
-// returns the refusal, or "".
-func ruleLabelUntouched(ctx context.Context, core catalog.Core, set []rules.Rule, tool *catalog.Tool, object string, creation bool) string {
-	if tool.Kind != catalog.KindLabel {
-		return ""
+// areasNamed is labelsNamed for areas.
+func areasNamed(set []rules.Rule) []string {
+	var out []string
+	for i := range set {
+		out = append(out, set[i].Subject.Areas...)
+		out = append(out, set[i].Except.Areas...)
 	}
-	named := labelsNamed(set)
-	if slices.Contains(named, object) {
-		return "the object is the label " + object + ", which the owner's rules name"
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// ruleNamesUntouched protects what the owner's rules name by an id Home
+// Assistant derives from a name (ADR 0007, Deciding a call, after ADR
+// 0006's ban on writing labels): no label a rule names is changed, and no
+// label and no area is created while one of its kind that a rule names is
+// missing, because the new one could take the id the rule waits for
+// (helpers/label_registry.py:154 @78677c03648; helpers/area_registry.py:286
+// @cdb49efc161). The id is slugify(name), whose transliteration
+// (util/__init__.py:39-44) this server cannot repeat, so it does not
+// foresee which name takes which id. set is the rule set the call is
+// decided by. It returns the refusal for the record and what the client is
+// told, or "": the record names what is missing, the client learns nothing
+// of the rules but that they name something.
+func ruleNamesUntouched(ctx context.Context, core catalog.Core, set []rules.Rule, tool *catalog.Tool, object string, creation bool) (refusal, told string) {
+	var named, held []string
+	var err error
+	kind := string(tool.Kind)
+	switch tool.Kind {
+	case catalog.KindLabel:
+		named = labelsNamed(set)
+		if slices.Contains(named, object) {
+			return "the object is the label " + object + ", which the owner's rules name", "the owner's rules name this label"
+		}
+		if creation && len(named) > 0 {
+			var labels []struct {
+				ID string `json:"label_id"`
+			}
+			err = core.Call(ctx, "config/label_registry/list", nil, &labels)
+			for _, l := range labels {
+				held = append(held, l.ID)
+			}
+		}
+	case catalog.KindArea:
+		if named = areasNamed(set); creation && len(named) > 0 {
+			var areas []struct {
+				ID string `json:"area_id"`
+			}
+			err = core.Call(ctx, "config/area_registry/list", nil, &areas)
+			for _, a := range areas {
+				held = append(held, a.ID)
+			}
+		}
+	default:
+		return "", ""
 	}
-	if !creation || len(named) == 0 {
-		return ""
+	if !creation {
+		return "", ""
 	}
-	var labels []struct {
-		ID string `json:"label_id"`
-	}
-	if err := core.Call(ctx, "config/label_registry/list", nil, &labels); err != nil {
-		return "the labels could not be read"
+	if err != nil {
+		refusal = "the " + kind + "s could not be read"
+		return refusal, refusal
 	}
 	for _, id := range named {
-		if !slices.ContainsFunc(labels, func(l struct {
-			ID string `json:"label_id"`
-		},
-		) bool {
-			return l.ID == id
-		}) {
-			return "the label " + id + " that the owner's rules name does not exist in Home Assistant; create it there first"
+		if !slices.Contains(held, id) {
+			return "the " + kind + " " + id + " that the owner's rules name does not exist in Home Assistant; create it there first",
+				"the owner's rules name something of this kind that does not exist in Home Assistant, and a new one could take its place; " +
+					"the owner finds which in the audit log"
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // approval takes a call the rules want approved to the store, under the
@@ -2428,6 +2463,7 @@ func (g *Gate) keptArguments(toolName string, args json.RawMessage) json.RawMess
 	if tool, ok := g.tools[toolName]; ok && tool.Reads == catalog.TextMode {
 		return secretArguments(kept)
 	}
+	return kept
 }
 
 // secretArguments keeps of a call on a text in password mode the entity
