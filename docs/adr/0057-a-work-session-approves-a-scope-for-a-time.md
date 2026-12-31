@@ -75,6 +75,9 @@ open. Three ways through were found that today only the click closes:
    - content that acts on an entity the rules set to `ask`: the session absorbs
      no `ask`, also where the control of it is ticked, because the automation
      outlives the session;
+   - a creation whose entity id configuration already names *(added
+     2026-12-31)*: that configuration reads the new object, or acts on it, from
+     then on, and the card lists it (`Change.Referrers`);
    - an entity moved to another area, an area to another floor, and the deletion
      of an area, a label, a helper or a dashboard that was there before;
    - a new name for an entity whose control waits for the owner: the next card

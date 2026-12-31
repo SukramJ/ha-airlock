@@ -451,6 +451,8 @@ These still wait for you, whatever is ticked:
   also where **Switching what your rules ask about** is ticked, because it goes
   on after the session;
 - a script or an automation that sends a message;
+- creating something whose entity id your configuration already names, because
+  that configuration uses it from then on;
 - deleting a helper, an area, a label or a dashboard that was there before the
   session;
 - the control and any change of a lock, an alarm panel or another entity that always asks;
@@ -607,9 +609,10 @@ one that was created by hand. A creation that never reached Home
 Assistant is listed as not made.
 
 A change that went to Home Assistant and got no answer — the call timed
-out, the connection broke, or the server stopped while it ran — may have
-been made. It is listed as not confirmed, with "no answer, it may have
-been written", never as not made, and the audit log closes it as
+out, the connection broke, or the server stopped while it ran — or one
+answered with an error that does not say that nothing was stored, may have
+been made. It is listed as not confirmed, with "it may have been
+written", never as not made, and the audit log closes it as
 `outcome_unknown` (ADR 0016). Undo takes it back if Home Assistant holds
 what the change asked for. If the write did not land, the undo writes
 back what Home Assistant already holds, or, where the state after could

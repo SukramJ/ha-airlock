@@ -5,6 +5,31 @@ release; the project's
 [CHANGELOG.md](https://github.com/SukramJ/ha-airlock/blob/main/CHANGELOG.md)
 has the details.
 
+## 0.119.0
+
+**Please read before you update:**
+
+- **If you changed the public address since you approved an application**, approve
+  the application again. Access is given for one address from now on.
+- **Coordinates are hidden from every application**, a local one too. More
+  passwords, keys and tokens are recognised and hidden.
+
+What else changes:
+
+- **Halting tool calls or revoking an application** also takes back calls that
+  wait and approvals not yet used.
+- **A scene with a lock, a cover or an alarm panel** shows you the state it sets.
+  If the scene changes, you are asked again. The same holds for what a script or
+  an automation calls.
+- **Your edits are safe**: ha-airlock writes nothing over a change you made in the
+  meantime.
+- **New helpers**: the approval names the entity id and what refers to it already.
+- **An error while an action runs** is recorded as "outcome not known": check in
+  Home Assistant what was done.
+- **Room for the audit log**: the page tells you when it takes more than 1 GiB or
+  the disk is nearly full.
+- **Removing the App**: the documentation says what stays.
+
 ## 0.118.1
 
 - **A rule for a group is enough again.** If you allow a Hue room, a ZHA group,

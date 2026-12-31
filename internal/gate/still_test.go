@@ -107,3 +107,36 @@ func TestAGateThatCannotAskForTheAccessWritesNothing(t *testing.T) {
 		t.Fatalf("sent %v: %+v", f.home.called(), out)
 	}
 }
+
+// A call that was let in before tool calls were halted, or its client's
+// access ended, is not left waiting for the owner afterwards: what waited
+// was withdrawn then, and a call that parks later is told the same. The
+// control is the same call with nothing happening, which waits.
+func TestACallParkedAfterAHaltOrTheEndOfItsAccessDoesNotWait(t *testing.T) {
+	t.Parallel()
+	for what, c := range map[string]struct {
+		does     func(f *fixture, granted *atomic.Bool)
+		decision string
+	}{
+		"nothing":      {func(*fixture, *atomic.Bool) {}, "ask"},
+		"halted":       {func(f *fixture, _ *atomic.Bool) { f.halted.Store(true) }, "halted"},
+		"access ended": {func(_ *fixture, granted *atomic.Bool) { granted.Store(false) }, "unauthenticated"},
+	} {
+		var granted atomic.Bool
+		granted.Store(true)
+		var f fixture
+		core := &meanwhile{does: func() { c.does(&f, &granted) }}
+		f = newChangedFixture(t, nil, func(cfg *gate.Config) {
+			core.Core, cfg.Core = cfg.Core, core
+			cfg.Granted = func(string) bool { return granted.Load() }
+		}, with(nil, rules.Ask, rules.Control))
+		core.armed.Store(true)
+		out := f.call(t, localClient, "light_turn_on", `{"entity_id":"light.kitchen"}`)
+		if waits := c.decision == "ask"; out.Waiting != waits || (len(f.approvals.Pending()) == 1) != waits {
+			t.Errorf("%s: waiting %t, %d put before the owner: %s", what, out.Waiting, len(f.approvals.Pending()), out.Message)
+		}
+		if r := lastRecord(t, &f); r["decision"] != c.decision {
+			t.Errorf("%s: record = %v", what, r)
+		}
+	}
+}

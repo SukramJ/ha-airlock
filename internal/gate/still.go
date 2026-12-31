@@ -27,19 +27,38 @@ func (s *standing) holds(ctx context.Context) bool {
 	return s.over == nil
 }
 
-func (s *standing) ended(ctx context.Context) *refusal {
-	g := s.g
+// shut is why no call of the grant runs or waits, whatever the rules say:
+// tool calls are halted, or the client's access ended; nil where neither is.
+func (g *Gate) shut(grant string) *refusal {
 	if g.halted() {
 		return &refusal{
 			decision: "halted", reason: "tool calls were halted before the write was sent",
 			message: "ha-airlock was halted by its kill switch before this call wrote anything, so it did not run; no tool runs until an administrator releases it",
 		}
 	}
-	if g.granted == nil || !g.granted(s.grant) {
+	if g.granted == nil || !g.granted(grant) {
 		return &refusal{
 			decision: "unauthenticated", reason: "the client's access ended before the write was sent",
 			message: "this client's access to ha-airlock has ended, so the call did not run",
 		}
+	}
+	return nil
+}
+
+// Ended is the answer to a call of the principal that waited and is not made
+// again, where no call of it runs any more; false where one could.
+func (g *Gate) Ended(principal *Principal) (Outcome, bool) {
+	over := g.shut(principal.Grant)
+	if over == nil {
+		return Outcome{}, false
+	}
+	return Outcome{Message: over.message}, true
+}
+
+func (s *standing) ended(ctx context.Context) *refusal {
+	g := s.g
+	if over := g.shut(s.grant); over != nil {
+		return over
 	}
 	_, hash, err := g.rules.InForce()
 	switch {

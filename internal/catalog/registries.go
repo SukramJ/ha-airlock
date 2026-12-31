@@ -429,6 +429,7 @@ func (r registry) create() Tool {
 	case KindArea:
 		endpoints = append(endpoints, Command("config/floor_registry/list"))
 		subjects = Subjects{Source: SourceCreated, Of: rules.TargetArea, Places: placeFloor}
+		note = " Home Assistant gives the area its id from the name; no area is created while an area one of the owner's rules names is missing."
 	case KindLabel:
 		note = " Home Assistant gives the label its id from the name; no label is created while a label one of the owner's rules names is missing."
 		// The undo of a label's creation also reads which areas carry it.

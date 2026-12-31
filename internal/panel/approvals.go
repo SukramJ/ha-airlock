@@ -105,7 +105,7 @@ func (a *API) approvalList(w http.ResponseWriter, r *http.Request, user string) 
 	for i := range waiting {
 		p := &waiting[i]
 		call := waitingCall{
-			ID: p.ID, Client: p.Client, ClientName: names[p.Client], Tool: legible(p.Tool), Summary: legible(p.Sentence.In(lang)),
+			ID: p.ID, Client: p.Client, ClientName: names[p.Client], Tool: legible(p.Tool), Summary: legible(p.Summary(lang)),
 			Arguments: string(readable(p.Arguments)), Entities: make([]waitingEntity, 0, len(p.Entities)),
 			Created: p.CreatedAt.UTC(), Expires: p.Expires.UTC(), Waiting: int64(now.Sub(p.CreatedAt) / time.Second),
 		}

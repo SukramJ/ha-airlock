@@ -196,7 +196,7 @@ func TestServedRestoredCreationThatCannotBeTakenBackIsFlagged(t *testing.T) {
 	if len(made) != 1 || made[0].Restored == "" || !made[0].Undoable {
 		t.Fatalf("the page: %+v", made)
 	}
-	if decision, _, result := r.lastRecord(t, k.tool); decision != "restored_entry" || !strings.Contains(result, "NOT taken back") {
+	if decision, _, result := r.lastRecord(t, k.tool); decision != "restored_entry" || !strings.Contains(result, "the take-back may have been made") {
 		t.Fatalf("the audit record: %s, %s", decision, result)
 	}
 }

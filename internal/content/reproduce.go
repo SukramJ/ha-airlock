@@ -445,7 +445,7 @@ func reproduceEntry(id, domain, place, statePlace, state string, attrs map[strin
 		return entryFacts{}, &Refusal{Place: place, Reason: "Home Assistant sets an entity of the domain " + domain +
 			" through an integration whose reproduction of a scene ha-airlock has not read"}
 	}
-	var out entryFacts
+	out := entryFacts{state: shownState(id, domain, state, attrs)}
 	services, listed := row.states[state]
 	if row.value == nil && !listed && !slices.Contains(noValue, state) {
 		// Core as it was read calls nothing for it. A version that knows the
@@ -519,6 +519,56 @@ func reproduceEntry(id, domain, place, statePlace, state string, attrs map[strin
 type entryFacts struct {
 	sources []Source
 	options *Options
+	state   *State
+}
+
+// shownDomains are the domains whose state a scene sets is shown to the
+// owner: a lock, a cover and an alarm panel, on which the state is the
+// difference between securing and opening a home. A valve and a lawn mower
+// would be such, but Home Assistant reproduces no state of theirs
+// (unreproduced): a scene sets nothing on them.
+var shownDomains = []string{"alarm_control_panel", "cover", "lock"}
+
+// SceneEntryShown says whether the owner is shown the state a scene sets on
+// the member: its entry in the scene editor's file is then read even where
+// it does not decide the scene (SceneEntryDecides).
+func SceneEntryShown(id string) bool {
+	domain, _, _ := strings.Cut(id, ".")
+	return slices.Contains(shownDomains, domain)
+}
+
+// State is what a scene sets on an entity of shownDomains.
+type State struct {
+	// Entity is the lock, the cover or the panel.
+	Entity string
+	// State is the state as written, one the domain's reproduce calls a
+	// service for.
+	State string
+	// Position and Tilt are the numbers a cover's entry sets beside it, as
+	// written; empty where it sets none.
+	Position, Tilt string
+}
+
+// shownState is what an entry sets on an entity of shownDomains, nil for
+// another domain and for a state Core does not reproduce: it logs it and
+// sets nothing, a position beside it included
+// (components/cover/reproduce_state.py:172-174, components/lock/
+// reproduce_state.py:41-45 @cdb49efc161).
+func shownState(id, domain, state string, attrs map[string]json.RawMessage) *State {
+	if !slices.Contains(shownDomains, domain) || reproduceTable[domain].states[state] == nil {
+		return nil
+	}
+	out := &State{Entity: id, State: state}
+	if domain == "cover" {
+		number := func(key string) string {
+			if raw := attrs[key]; isNumber(kind(raw)) {
+				return string(raw)
+			}
+			return ""
+		}
+		out.Position, out.Tilt = number("current_position"), number("current_tilt_position")
+	}
+	return out
 }
 
 // knownKey refuses at place a service no tool calls, or a key of its data

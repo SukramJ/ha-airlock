@@ -6,6 +6,7 @@ package content_test
 import (
 	"encoding/json"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/SukramJ/ha-airlock/internal/content"
@@ -247,5 +248,31 @@ func TestSceneRefusesAStateTheTableDoesNotName(t *testing.T) {
 	}
 	if _, refusal := sceneOf("vacuum.robot", `"on"`); refusal == nil {
 		t.Error("a vacuum's state on is accepted")
+	}
+}
+
+// A scene's entry for a lock, a cover or an alarm panel is returned with
+// the state it sets, for the owner to be shown: the state as Home Assistant
+// takes it, a cover's position and tilt beside it. A state Home Assistant
+// does not reproduce sets nothing and is not returned; an entity of another
+// domain is not either.
+func TestSceneReturnsTheStatesAnOwnerIsShown(t *testing.T) {
+	t.Parallel()
+	named, refusal := content.Scene([]byte(`{"entities":{
+		"lock.front":"unlocked","lock.odd":"unavailable","light.x":"on",
+		"cover.garage":{"state":"open","current_position":30,"current_tilt_position":0,"friendly_name":"G"},
+		"cover.blind":{"state":"closed","current_position":null},
+		"alarm_control_panel.home":{"state":"disarmed"}}}`))
+	if refusal != nil {
+		t.Fatal(refusal)
+	}
+	want := []content.State{
+		{Entity: "alarm_control_panel.home", State: "disarmed"},
+		{Entity: "cover.blind", State: "closed"},
+		{Entity: "cover.garage", State: "open", Position: "30", Tilt: "0"},
+		{Entity: "lock.front", State: "unlocked"},
+	}
+	if !slices.Equal(named.States, want) {
+		t.Fatalf("states = %+v, want %+v", named.States, want)
 	}
 }

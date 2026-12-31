@@ -279,32 +279,35 @@ func readingAll(named content.Named) content.Named {
 // one not listed, or on a player whose list cannot be read, refuses the
 // write, whatever the profile, since an automation fires without the
 // gate. The write is decided again when its approval is used (planned),
-// so a list that changed while it waited is read then.
+// so a list that changed while it waited is read then. The callees read are
+// returned for the approval to be bound to them.
 //
 // A kind that acts and has no check wired is refused: fail closed.
 func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
 	args, after json.RawMessage, root string, entry *audit.Entry,
-) ([]approval.Entity, *Outcome) {
+) (entities []approval.Entity, callees []catalog.Called, stopped *Outcome) {
 	named, refusal := g.checkContent(tool.Kind, after)
 	switch {
 	case refusal != nil && refusal.decision == "content_unchecked":
 		entry.Decision, entry.Result = refusal.decision, "refused: "+refusal.reason
-		return nil, &Outcome{Message: "ha-airlock cannot read what this configuration would do, so it writes none"}
+		return nil, nil, &Outcome{Message: "ha-airlock cannot read what this configuration would do, so it writes none"}
 	case refusal != nil:
 		entry.Decision, entry.Result = refusal.decision, "refused: "+refusal.reason
 		if !given(args, refusal.place) {
-			return nil, &Outcome{Message: storedRefused}
+			return nil, nil, &Outcome{Message: storedRefused}
 		}
-		return nil, &Outcome{Message: "this configuration is refused: " + refusal.reason}
+		return nil, nil, &Outcome{Message: "this configuration is refused: " + refusal.reason}
 	}
 	entities, place, v, err := g.decideNamed(ctx, core, set, caller, named)
 	ask := asked(named)
 	if err == nil && v == nil && len(named.Calls) > 0 {
 		var more []approval.Entity
-		var calledAsked content.Named
-		more, calledAsked, place, v, err = g.decideCalled(ctx, core, set, caller, root, named.Calls)
+		var read *called
+		more, read, place, v, err = g.decideCalled(ctx, core, set, caller, root, named.Calls)
 		entities = append(entities, more...)
-		ask = mergeAsked(ask, calledAsked)
+		if read != nil {
+			ask, callees = mergeAsked(ask, read.asked), read.facts
+		}
 	}
 	var first *unlisted
 	if err == nil && v == nil && len(ask.Sources)+len(ask.Options) > 0 {
@@ -314,38 +317,38 @@ func (g *Gate) decideContent(ctx context.Context, core catalog.Core, set []rules
 	case err != nil:
 		u := unreadable(err)
 		u.refused(entry)
-		return nil, &Outcome{Message: u.Message}
+		return nil, nil, &Outcome{Message: u.Message}
 	case v != nil:
 		// Each reason is a verdict built by stop or by the rules, so that
 		// the page has a word for every decision.
 		shown, _ := redact.String(place)
 		entry.Decision, entry.Result = v.Decision, "refused: "+shown+": "+v.Refusal
 		if !given(args, place) {
-			return nil, &Outcome{Message: storedRefused}
+			return nil, nil, &Outcome{Message: storedRefused}
 		}
 		if v.Decision == "content_refused" {
-			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + calledRefused}
+			return nil, nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + calledRefused}
 		}
-		return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + entityRefused}
+		return nil, nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + entityRefused}
 	case first != nil:
 		shown, _ := redact.String(first.place())
 		why, _ := redact.String(first.why)
 		entry.Decision, entry.Result = "content_refused", "refused: "+shown+": "+why
 		switch {
 		case !given(args, first.place()):
-			return nil, &Outcome{Message: storedRefused}
+			return nil, nil, &Outcome{Message: storedRefused}
 		case !ownAsked(named, first):
 			// The answer is a callee's, which the client may not read.
-			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + calledSourceRefused}
+			return nil, nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + calledSourceRefused}
 		case first.options != nil:
-			return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + optionsRefused}
+			return nil, nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + optionsRefused}
 		}
-		return nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + sourceRefused}
+		return nil, nil, &Outcome{Message: "this configuration is refused: " + shown + ": " + sourceRefused}
 	}
 	for i := range entities {
 		entry.Rules = union(entry.Rules, entities[i].Rules)
 	}
-	return entities, nil
+	return entities, callees, nil
 }
 
 // sourceRefused is what the client is told when a source or a sound

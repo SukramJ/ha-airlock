@@ -26,11 +26,13 @@ import (
 	"slices"
 	"sort"
 	"strconv"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/SukramJ/ha-airlock/internal/audit"
 	"github.com/SukramJ/ha-airlock/internal/phrase"
+	"github.com/SukramJ/ha-airlock/internal/redact"
 )
 
 const (
@@ -47,6 +49,16 @@ const (
 // ErrUnknown reports a decision on a request that does not wait: it never
 // existed, expired or was decided already.
 var ErrUnknown = errors.New("approval: no such waiting request")
+
+// maxArguments bounds the arguments of a request as its records hold them,
+// encoded. Every decision and every end of a request repeats them, so one
+// past it could wait and never be decided on record. The states a change
+// asks for are at most MaxDifferenceBytes, each byte at most six encoded.
+const maxArguments = 512 << 10
+
+// ErrTooLarge reports a request whose arguments are too large for the record
+// of a decision; it is not parked.
+var ErrTooLarge = errors.New("approval: the arguments are too large to put before the owner")
 
 // Status is what the store says about a call.
 type Status int
@@ -65,6 +77,9 @@ const (
 	// Covered means another approval covers the call: it runs, and nothing
 	// waits for it any more.
 	Covered
+	// withdrawn is of a request taken back (WithdrawAll): it is no longer
+	// held, and only the call on the line for it still sees it.
+	withdrawn
 )
 
 // Entity is an entity a request acts on, with the name Home Assistant
@@ -93,6 +108,10 @@ type Entity struct {
 	// tool calls (ADR 0032); or the list could not be read. The value
 	// itself is not shown: it is text of the configuration.
 	Unlisted bool
+	// Sets are the states a scene sets on the entity, where it is a lock, a
+	// cover or an alarm panel: what the owner approves (ADR 0026, decision
+	// 5). More than one where scenes a run calls differ.
+	Sets []phrase.Target
 }
 
 // Difference is what a configuration change would replace, as the owner is
@@ -142,6 +161,18 @@ type Request struct {
 	CreatedAt time.Time
 	// Expires is when the request stops waiting.
 	Expires time.Time
+}
+
+// Summary states in the language what the call would do, with the states it
+// sets on its entities where they are part of what is approved.
+func (r *Request) Summary(l phrase.Language) string {
+	var sets []phrase.Set
+	for i := range r.Entities {
+		for _, to := range r.Entities[i].Sets {
+			sets = append(sets, phrase.Set{Object: r.Entities[i].ID, To: to})
+		}
+	}
+	return r.Sentence.In(l) + phrase.Sets(sets, l)
 }
 
 // Appender is the audit log as the store uses it.
@@ -276,6 +307,9 @@ func key(client, tool string, args json.RawMessage, more ...[]byte) (string, err
 // for what has run. It is called with the store locked, so that no decision
 // falls between the two; it must not call the store.
 func (s *Store) Resolve(ctx context.Context, req *Request, covered func() bool) (status Status, approver string, err error) {
+	if encoded, err := json.Marshal(req.Arguments); err != nil || len(encoded) > maxArguments {
+		return Waiting, "", ErrTooLarge
+	}
 	defer s.announce(ctx)
 	s.mu.Lock()
 	defer s.mu.Unlock()
@@ -376,7 +410,7 @@ func detached(req *Request) Request {
 	out.Arguments = bytes.Clone(req.Arguments)
 	out.Entities = append([]Entity(nil), req.Entities...)
 	for i := range out.Entities {
-		out.Entities[i].Rules = slices.Clone(out.Entities[i].Rules)
+		out.Entities[i].Rules, out.Entities[i].Sets = slices.Clone(out.Entities[i].Rules), slices.Clone(out.Entities[i].Sets)
 	}
 	if req.Change != nil {
 		change := *req.Change
@@ -425,7 +459,7 @@ func (s *Store) Decide(ctx context.Context, id string, approve bool, by string) 
 	}
 	entry := audit.Entry{
 		Event: "action_denied", Client: found.Client, Tool: found.Tool, Arguments: found.Arguments,
-		Decision: "denied", Approver: by, Result: found.Sentence.In(phrase.English),
+		Decision: "denied", Approver: by, Result: recorded(found.Summary(phrase.English)),
 	}
 	if approve {
 		entry.Event, entry.Decision = "action_approved", "approved"
@@ -443,6 +477,64 @@ func (s *Store) Decide(ctx context.Context, id string, approve bool, by string) 
 		close(found.holder)
 	}
 	return nil
+}
+
+// WithdrawAll takes back every request that waits and every approval not
+// yet used, for the reason why, and says how many. Each is recorded with an
+// outcome of its own, and a call on the line for one is told to ask again:
+// it is then decided as things are now. What was denied stays denied.
+//
+// Whoever stops calls ends what lets them in first and withdraws then: a
+// call that parks its request afterwards has to look again (the gate does).
+// It does not tell notify, which may take its time while a caller holds a
+// lock of its own; the next Sweep does.
+func (s *Store) WithdrawAll(ctx context.Context, why string) int {
+	return s.withdraw(ctx, why, func(*item) bool { return true })
+}
+
+// WithdrawClient is WithdrawAll for what one client asked for.
+func (s *Store) WithdrawClient(ctx context.Context, client, why string) int {
+	return s.withdraw(ctx, why, func(it *item) bool { return it.Client == client })
+}
+
+func (s *Store) withdraw(ctx context.Context, why string, which func(*item) bool) int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.prune(ctx, s.now())
+	n := 0
+	for key, it := range s.items {
+		if it.status == Denied || !which(it) {
+			continue
+		}
+		n++
+		delete(s.items, key)
+		it.status = withdrawn
+		if it.holder != nil {
+			it.told = true
+			close(it.holder)
+		}
+		// Best effort, as an expiry: nothing runs either way.
+		_, _ = s.audit.Append(context.WithoutCancel(ctx), audit.Entry{
+			Event: "action_withdrawn", Client: it.Client, Tool: it.Tool, Arguments: it.Arguments,
+			Decision: "withdrawn", Approver: it.approver, Result: why + "; not run",
+		})
+	}
+	return n
+}
+
+// maxResult bounds the sentence in a decision's record: encoded, where a
+// byte can take six, it stays within the 64 KiB the gate gives a result.
+const maxResult = 10 << 10
+
+// recorded is a sentence as the audit log holds it: without a credential,
+// which the page shows and the arguments beside it hold redacted, and cut
+// to maxResult.
+func recorded(sentence string) string {
+	clean, _ := redact.String(sentence)
+	if len(clean) > maxResult {
+		clean = strings.ToValidUTF8(clean[:maxResult], "") + " … (cut)"
+	}
+	return clean
 }
 
 // prune forgets what has expired. A request that expired while waiting, and

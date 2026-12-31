@@ -84,6 +84,7 @@ type Outcome struct {
 // it.
 type Approvals interface {
 	Resolve(ctx context.Context, req *approval.Request, covered func() bool) (approval.Status, string, error)
+	WithdrawClient(ctx context.Context, client, why string) int
 }
 
 // Journal is the journal of configuration changes, as the gate uses it.
@@ -202,6 +203,8 @@ func (noRules) InForce() ([]rules.Rule, string, error) {
 
 // Gate holds what a call is checked against.
 type Gate struct {
+	// scenes are the scenes stored and not yet loaded (reloads.go).
+	scenes  *sceneReloads
 	audit   Appender
 	app     string
 	limits  map[string]int
@@ -289,7 +292,8 @@ func New(cfg Config) *Gate {
 		core = learnedCore{Core: core, modes: cfg.Modes}
 	}
 	return &Gate{
-		audit: cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: core, tools: byName, timeout: cfg.Timeout,
+		scenes: newSceneReloads(time.Now),
+		audit:  cfg.Audit, app: cfg.App, limits: maps.Clone(callsPerMinute), core: core, tools: byName, timeout: cfg.Timeout,
 		halted: halted, approve: cfg.Approvals, session: cfg.Sessions, journal: cfg.Journal, rules: ruleSet, now: now, files: files, lineage: cfg.Lineage, end: cfg.End, granted: cfg.Granted, buckets: map[string]*bucket{},
 		admin: make(chan struct{}, 1),
 	}
@@ -402,7 +406,7 @@ func (g *Gate) CountList(ctx context.Context, principal *Principal) error {
 func (g *Gate) Call(ctx context.Context, principal *Principal, toolName string, args json.RawMessage) (Outcome, error) {
 	start := g.now()
 	entry := audit.Entry{Event: "tool_call", Tool: g.recordedTool(toolName)}
-	entry.Arguments = redactedArguments(args)
+	entry.Arguments = g.keptArguments(toolName, args)
 
 	outcome := g.decideAndRun(ctx, principal, toolName, args, &entry)
 
@@ -479,7 +483,7 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	// stops them.
 	if c.key != "" || alwaysApproved(c.tool.Tier) {
 		if outcome, approved := g.approval(ctx, &c.request, c.key, c.sessionCall(caller, set, hash, args), entry); !approved {
-			return outcome
+			return g.parked(ctx, principal, outcome, entry)
 		}
 	}
 	tool := &c.tool
@@ -542,6 +546,20 @@ func (g *Gate) decideAndRun(ctx context.Context, principal *Principal, toolName 
 	return outcome
 }
 
+// parked is the outcome of a call that is not approved. Where it waits and
+// tool calls were halted, or the client's access ended, while it was
+// decided, what waited was withdrawn then, and this one may have been parked
+// after that: it is withdrawn too.
+func (g *Gate) parked(ctx context.Context, principal *Principal, outcome Outcome, entry *audit.Entry) Outcome {
+	over := g.shut(principal.Grant)
+	if !outcome.Waiting || over == nil {
+		return outcome
+	}
+	g.approve.WithdrawClient(ctx, principal.Client, over.reason)
+	entry.Decision, entry.Result = over.decision, "refused: "+over.reason
+	return Outcome{Message: over.message}
+}
+
 // connection is what a tool that is no change reaches Home Assistant
 // through. A tool of R0 is not announced, so it gets one that only reads
 // (and sends Core's check of the configuration, restReadsOnly): a write it
@@ -557,13 +575,14 @@ func (g *Gate) connection(tool *catalog.Tool, verdict *Verdict) *confined {
 }
 
 // handlerError records the error a tool's handler returned. Sent and not
-// answered, a write may have been carried out: its outcome is unknown,
-// not an error (ADR 0016). A call that announced nothing wrote nothing.
+// answered, or answered with an error of the work itself, a write may have
+// been carried out: its outcome is unknown, not an error (ADR 0016). A call
+// that announced nothing wrote nothing.
 func handlerError(entry *audit.Entry, conn *confined, err error) Outcome {
 	message, _ := redact.String(err.Error())
 	if entry.Intent != 0 && unknown(conn, err) {
 		entry.Event, entry.Result = audit.EventOutcomeUnknown, "unknown: "+message
-		return Outcome{Allowed: true, Message: noAnswer + ": " + message}
+		return Outcome{Allowed: true, Message: conn.why() + mayHaveRun + ": " + message}
 	}
 	entry.Result = "error: " + message
 	return Outcome{Allowed: true, Message: message}
@@ -663,7 +682,7 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 	c.request = approval.Request{Client: caller.Client, Tool: toolName, Sentence: phrase.Sentence{Form: phrase.Run, Object: toolName}, Arguments: entry.Arguments}
 	switch {
 	case tool.Act != nil:
-		facts, err := readFacts(ctx, core, tool.Reads, c.verdict.named)
+		facts, err := g.loadedFacts(ctx, core, &tool, c.verdict.named)
 		if err != nil {
 			message, _ := redact.String(err.Error())
 			entry.Decision, entry.Rules, entry.Result = "unresolved", nil, "refused: "+message
@@ -674,7 +693,8 @@ func (g *Gate) preflight(ctx context.Context, core catalog.Core, set []rules.Rul
 		// it: the record keeps it redacted, before any check refuses on it,
 		// so that a refusal's record holds its reason; the key binds it as
 		// read.
-		recordFacts(entry, facts)
+		recordFacts(entry, facts, args, c.verdict.secret)
+		c.request.Arguments = entry.Arguments
 		// A service Core runs only on an entity with a feature is refused
 		// here where the entity lacks it, so that the owner is never asked
 		// for a call Core would refuse. It comes after the verdict: a
@@ -1545,9 +1565,9 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		entry.Decision, entry.Result = "too_large", "refused"
 		return c, &Outcome{Message: fmt.Sprintf("the change is larger than %d bytes and cannot be put before the owner", approval.MaxDifferenceBytes)}
 	}
-	if refusal := ruleLabelUntouched(ctx, core, set, tool, plan.Object, creation); refusal != "" {
+	if refusal, told := ruleNamesUntouched(ctx, core, set, tool, plan.Object, creation); refusal != "" {
 		entry.Decision, entry.Result = "rule_label", "refused: "+refusal
-		return c, &Outcome{Message: "this change is refused: " + refusal}
+		return c, &Outcome{Message: "this change is refused: " + told}
 	}
 	// Configuration that acts is decided by every entity it names, in the
 	// state it would leave: run again when the call is parked, repeated
@@ -1558,7 +1578,7 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 	// plan §2). The arguments give nothing of that state, so a refusal never
 	// names its place to the client.
 	deletion := !creation && len(plan.After) == 0
-	acted, stopped := g.decideActing(ctx, core, set, caller, tool, args, &plan, entry)
+	acted, callees, stopped := g.decideActing(ctx, core, set, caller, tool, args, &plan, entry)
 	if stopped != nil {
 		return c, stopped
 	}
@@ -1594,9 +1614,16 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 		entry.Result = "error: the requested state is not JSON"
 		return c, &Outcome{Message: "the requested state is not valid JSON"}
 	}
-	// The key holds the state that was read just now. A repetition that
-	// finds another state has another key, and no approval.
-	if c.key, err = approval.KeyBoundTo(caller.Client, tool.Name, args, c.before); err != nil {
+	// The key holds the state that was read just now, and what each scene,
+	// script and automation the configuration calls does now, whose entities
+	// the owner is shown (ADR 0029, decision 8). A repetition that finds
+	// another state or another callee has another key, and no approval.
+	state := c.before
+	if len(callees) > 0 {
+		raw, _ := json.Marshal(callees)
+		state += " called=" + string(raw)
+	}
+	if c.key, err = approval.KeyBoundTo(caller.Client, tool.Name, args, state); err != nil {
 		entry.Result = "refused: the arguments are not JSON"
 		return c, &Outcome{Message: "the arguments are not valid JSON"}
 	}
@@ -1610,9 +1637,9 @@ func (g *Gate) planned(ctx context.Context, core catalog.Core, set []rules.Rule,
 // A kind that does not act passes.
 func (g *Gate) decideActing(ctx context.Context, core catalog.Core, set []rules.Rule, caller rules.Caller, tool *catalog.Tool,
 	args json.RawMessage, plan *catalog.Change, entry *audit.Entry,
-) ([]approval.Entity, *Outcome) {
+) ([]approval.Entity, []catalog.Called, *Outcome) {
 	if !tool.Kind.Acts() {
-		return nil, nil
+		return nil, nil, nil
 	}
 	creation := len(plan.Before) == 0
 	deletion := !creation && len(plan.After) == 0
@@ -1626,14 +1653,14 @@ func (g *Gate) decideActing(ctx context.Context, core catalog.Core, set []rules.
 		// chose it: a script written to call itself is a cycle.
 		root = plan.Sentence.Object
 	}
-	acted, stopped := g.decideContent(ctx, core, set, caller, tool, given, decided, root, entry)
+	acted, callees, stopped := g.decideContent(ctx, core, set, caller, tool, given, decided, root, entry)
 	if stopped != nil {
-		return nil, stopped
+		return nil, nil, stopped
 	}
 	// After the content's check, which names the place of a lock's or a
 	// panel's code.
 	if stopped := refuseCodes(tool.Kind, plan, entry); stopped != nil {
-		return nil, stopped
+		return nil, nil, stopped
 	}
 	// A state before the check refuses is not replaced either where the
 	// kind's undo would write it back whole (ADR 0017, decision 6):
@@ -1641,10 +1668,10 @@ func (g *Gate) decideActing(ctx context.Context, core catalog.Core, set []rules.
 	if checksBefore(tool.Kind) && !creation && !deletion {
 		if _, refusal := g.checkContent(tool.Kind, plan.Before); refusal != nil {
 			entry.Decision, entry.Result = refusal.decision, "refused: the state before: "+refusal.reason
-			return nil, &Outcome{Message: storedRefused}
+			return nil, nil, &Outcome{Message: storedRefused}
 		}
 	}
-	return acted, nil
+	return acted, callees, nil
 }
 
 // refuseCodes refuses a change of configuration of a kind that can hold a
@@ -1782,6 +1809,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		return Outcome{Message: "the change could not be recorded for undo, so it was not made"}
 	}
 	conn := confine(g.core, tool, forward, writes, g.app)
+	conn.scenes = g.scenes
 	defer conn.end()
 	conn.holds = func() bool { return still.holds(runCtx) }
 	object, result, err := plan.Apply(runCtx, conn)
@@ -1812,12 +1840,12 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 	if unconfirmed := (*catalog.Unconfirmed)(nil); errors.As(err, &unconfirmed) {
 		return g.unconfirmed(ctx, conn, plan, recorded.ID, unconfirmed, entry)
 	}
-	// Sent and not answered, the change may have been made: it is kept as
-	// made and undoable, never as failed, which would put what may have
+	// Sent and not answered, or answered with an error of the work itself,
+	// the change may have been made: it is kept as made and undoable, never as failed, which would put what may have
 	// landed beyond undo (ADR 0016). An undo of what did not land finds
 	// the object other than the change left it and is refused.
 	if unknown(conn, err) {
-		lost := &catalog.Unconfirmed{Err: fmt.Errorf("no answer, it may have been written: %w", err)}
+		lost := &catalog.Unconfirmed{Err: fmt.Errorf("%s, it may have been written: %w", conn.why(), err)}
 		return g.unconfirmed(ctx, conn, plan, recorded.ID, lost, entry)
 	}
 	if err != nil {
@@ -1916,7 +1944,7 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 	lost := conn.unanswered()
 	unknownNote := ""
 	if lost {
-		unknownNote = noAnswer
+		unknownNote = conn.why() + mayHaveRun
 	}
 	result, err := json.Marshal(struct {
 		Written string `json:"written"`
@@ -1937,12 +1965,17 @@ func (g *Gate) unconfirmed(ctx context.Context, conn *confined, plan *catalog.Ch
 	return outcome
 }
 
-// noAnswer is what a client is told of a write whose answer was lost.
-const noAnswer = "home assistant did not answer; the action may have been carried out, read the state before repeating it"
+// mayHaveRun is what a client is told of a write whose outcome is not
+// known, after how it ended (confined.why).
+const mayHaveRun = "; the action may have been carried out, read the state before repeating it"
 
 // unansweredError is the error of an undo whose write went to Home
-// Assistant and got no answer: it may have been carried out (ADR 0016).
-type unansweredError struct{ err error }
+// Assistant and got no answer that says what became of it: it may have been
+// carried out (ADR 0016). why is how it ended.
+type unansweredError struct {
+	why string
+	err error
+}
 
 func (u *unansweredError) Error() string { return u.err.Error() }
 
@@ -1978,7 +2011,7 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, plan *cata
 	// the take-back does (ADR 0016): the record says so, not "refused".
 	prefix, made := "refused: ", "the creation was made"
 	if conn.unanswered() {
-		entry.Event, prefix, made = audit.EventOutcomeUnknown, "unknown: ", noAnswer+"; the creation may have been made"
+		entry.Event, prefix, made = audit.EventOutcomeUnknown, "unknown: ", conn.why()+mayHaveRun+"; the creation may have been made"
 	}
 	backCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), g.timeout)
 	defer cancel()
@@ -1991,7 +2024,7 @@ func (g *Gate) readBack(ctx, readCtx context.Context, conn *confined, plan *cata
 		message, _ := redact.String(err.Error())
 		takeBackEnd, taken := "; NOT taken back: ", "it could not be taken back"
 		if lost := (*unansweredError)(nil); errors.As(err, &lost) {
-			takeBackEnd, taken = "; the take-back got no answer, it may have been made: ", "its take-back got no answer and may have been made"
+			takeBackEnd, taken = "; the take-back may have been made, "+lost.why+": ", "its take-back may have been made, though "+lost.why
 		}
 		note := ""
 		if err := g.journal.MarkRestored(context.WithoutCancel(ctx), id, why+takeBackEnd+message); err != nil {
@@ -2098,6 +2131,7 @@ func (g *Gate) sendUndo(ctx context.Context, change *changes.Change, plan *catal
 	tool := g.tools[change.Tool]
 	g.disown(tool.Class, change.Object)
 	conn := confine(g.core, &tool, back, writes, g.app)
+	conn.scenes = g.scenes
 	object, _, err = plan.Apply(ctx, conn)
 	// Created again with less than was kept beside it is an undo done.
 	gave := (*catalog.Differs)(nil)
@@ -2113,7 +2147,7 @@ func (g *Gate) sendUndo(ctx context.Context, change *changes.Change, plan *catal
 		return "", nil, v
 	}
 	if !errors.As(err, &gave) && unknown(conn, err) {
-		return object, nil, &unansweredError{err: err}
+		return object, nil, &unansweredError{why: conn.why(), err: err}
 	}
 	return object, left, err
 }
@@ -2214,7 +2248,7 @@ func (g *Gate) UndoReport(ctx context.Context, id string, by changes.Admin) (dif
 		// is unknown, and the journal does not mark the change undone.
 		if lost := (*unansweredError)(nil); errors.As(err, &lost) {
 			return fail(audit.EventOutcomeUnknown, "unknown: change "+change.ID+": "+message,
-				errors.New("home assistant did not answer; the undo may have been carried out: "+message))
+				errors.New(lost.why+"; the undo may have been carried out: "+message))
 		}
 		return fail("change_undo_failed", "error: "+message, errors.New(message))
 	}
@@ -2249,41 +2283,76 @@ func labelsNamed(set []rules.Rule) []string {
 	return slices.Compact(out)
 }
 
-// ruleLabelUntouched protects the labels the owner's rules name (ADR 0007,
-// Deciding a call, after ADR 0006's ban on writing labels): no such label
-// is changed, and no label is created while one of them is missing, because
-// Home Assistant gives a new label its id from its name
-// (helpers/label_registry.py:154 @78677c03648) and the new label could take
-// the id a rule waits for. set is the rule set the call is decided by. It
-// returns the refusal, or "".
-func ruleLabelUntouched(ctx context.Context, core catalog.Core, set []rules.Rule, tool *catalog.Tool, object string, creation bool) string {
-	if tool.Kind != catalog.KindLabel {
-		return ""
+// areasNamed is labelsNamed for areas.
+func areasNamed(set []rules.Rule) []string {
+	var out []string
+	for i := range set {
+		out = append(out, set[i].Subject.Areas...)
+		out = append(out, set[i].Except.Areas...)
 	}
-	named := labelsNamed(set)
-	if slices.Contains(named, object) {
-		return "the object is the label " + object + ", which the owner's rules name"
+	slices.Sort(out)
+	return slices.Compact(out)
+}
+
+// ruleNamesUntouched protects what the owner's rules name by an id Home
+// Assistant derives from a name (ADR 0007, Deciding a call, after ADR
+// 0006's ban on writing labels): no label a rule names is changed, and no
+// label and no area is created while one of its kind that a rule names is
+// missing, because the new one could take the id the rule waits for
+// (helpers/label_registry.py:154 @78677c03648; helpers/area_registry.py:286
+// @cdb49efc161). The id is slugify(name), whose transliteration
+// (util/__init__.py:39-44) this server cannot repeat, so it does not
+// foresee which name takes which id. set is the rule set the call is
+// decided by. It returns the refusal for the record and what the client is
+// told, or "": the record names what is missing, the client learns nothing
+// of the rules but that they name something.
+func ruleNamesUntouched(ctx context.Context, core catalog.Core, set []rules.Rule, tool *catalog.Tool, object string, creation bool) (refusal, told string) {
+	var named, held []string
+	var err error
+	kind := string(tool.Kind)
+	switch tool.Kind {
+	case catalog.KindLabel:
+		named = labelsNamed(set)
+		if slices.Contains(named, object) {
+			return "the object is the label " + object + ", which the owner's rules name", "the owner's rules name this label"
+		}
+		if creation && len(named) > 0 {
+			var labels []struct {
+				ID string `json:"label_id"`
+			}
+			err = core.Call(ctx, "config/label_registry/list", nil, &labels)
+			for _, l := range labels {
+				held = append(held, l.ID)
+			}
+		}
+	case catalog.KindArea:
+		if named = areasNamed(set); creation && len(named) > 0 {
+			var areas []struct {
+				ID string `json:"area_id"`
+			}
+			err = core.Call(ctx, "config/area_registry/list", nil, &areas)
+			for _, a := range areas {
+				held = append(held, a.ID)
+			}
+		}
+	default:
+		return "", ""
 	}
-	if !creation || len(named) == 0 {
-		return ""
+	if !creation {
+		return "", ""
 	}
-	var labels []struct {
-		ID string `json:"label_id"`
-	}
-	if err := core.Call(ctx, "config/label_registry/list", nil, &labels); err != nil {
-		return "the labels could not be read"
+	if err != nil {
+		refusal = "the " + kind + "s could not be read"
+		return refusal, refusal
 	}
 	for _, id := range named {
-		if !slices.ContainsFunc(labels, func(l struct {
-			ID string `json:"label_id"`
-		},
-		) bool {
-			return l.ID == id
-		}) {
-			return "the label " + id + " that the owner's rules name does not exist in Home Assistant; create it there first"
+		if !slices.Contains(held, id) {
+			return "the " + kind + " " + id + " that the owner's rules name does not exist in Home Assistant; create it there first",
+				"the owner's rules name something of this kind that does not exist in Home Assistant, and a new one could take its place; " +
+					"the owner finds which in the audit log"
 		}
 	}
-	return ""
+	return "", ""
 }
 
 // approval takes a call the rules want approved to the store, under the
@@ -2309,6 +2378,9 @@ func (g *Gate) approval(ctx context.Context, request *approval.Request, key stri
 		return covered
 	})
 	switch {
+	case errors.Is(err, approval.ErrTooLarge):
+		entry.Decision, entry.Result = "too_large", "refused: the arguments are too large for the record of a decision"
+		return Outcome{Message: "the arguments of this call are too large to put before the owner"}, false
 	case err != nil:
 		entry.Result = "refused: the call could not be parked"
 		return Outcome{Message: "the call could not be put before the owner"}, false
@@ -2407,14 +2479,28 @@ func appNames(ctx context.Context, core catalog.Core, slugs []string) []approval
 	return entities
 }
 
-// recordFacts notes in the entry what was read for the call, redacted. A
-// text whose mode is read as password where the registry said otherwise
-// keeps no more of its arguments than if the registry had said so.
-func recordFacts(entry *audit.Entry, facts catalog.Facts) {
+// recordFacts notes in the entry what was read for the call, redacted. The
+// arguments of a call that sets a text stand there without the value
+// (keptArguments) until the text is known to be in text mode, by its state
+// as read now and by the registry, which says secret where it does not
+// state that.
+func recordFacts(entry *audit.Entry, facts catalog.Facts, args json.RawMessage, secret bool) {
 	entry.Facts, _ = redact.String(facts.Binding())
-	if facts.TextMode != "" && facts.TextMode != "text" {
-		entry.Arguments = secretArguments(entry.Arguments)
+	if facts.TextMode == "text" && !secret {
+		entry.Arguments = redactedArguments(args)
 	}
+}
+
+// keptArguments is what the record keeps of a call's arguments before
+// anything of the call is known. A tool that reads a text's mode may be
+// sent the value of a text in password mode: a call that stops before the
+// mode is read says nothing of it, so its value is kept out (ADR 0033).
+func (g *Gate) keptArguments(toolName string, args json.RawMessage) json.RawMessage {
+	kept := redactedArguments(args)
+	if tool, ok := g.tools[toolName]; ok && tool.Reads == catalog.TextMode {
+		return secretArguments(kept)
+	}
+	return kept
 }
 
 // secretArguments keeps of a call on a text in password mode the entity

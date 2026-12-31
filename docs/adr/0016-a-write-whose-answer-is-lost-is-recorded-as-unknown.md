@@ -76,6 +76,36 @@ The third was recorded as the second:
    (`internal/hacore/conn.go:184-186`) counts as unknown too: it is not
    true that Core did not answer, but the caller cannot read what it
    did, and unknown claims less than an error.
+   *Amended 2026-12-31:* an error of Core's is its refusal only where the
+   code says that nothing ran. The basis above, that Core validates before
+   it stores, is a fact of the editors and the registries, not of a
+   service. Read at core `cdb49efc161`:
+   - A refusal, for every command: `id_reuse`, `unknown_command`,
+     `unauthorized` (`components/websocket_api/connection.py:315-356`,
+     `:375-377`), `not_found`, `config_not_found`. For a service,
+     `not_found` is answered only where the service called does not exist
+     itself; one that a service calls and that does not exist is
+     `home_assistant_error` (`components/websocket_api/commands.py:353-378`).
+   - A refusal for every command but `call_service`: `invalid_format` and
+     `invalid_info`, which the registries and the helpers' collections
+     answer before they store (`components/config/area_registry.py:78-81`,
+     `helpers/collection.py:679-686`, `:756-763`).
+   - Unknown: everything else. `home_assistant_error`, `timeout` and
+     `unknown_error` come from the work itself (`commands.py:392-422`).
+     `service_validation_error`, and `invalid_format` of a service, come
+     before the service runs (`core.py:3010-3050`) and also from inside it:
+     a scene, a group, an automation's actions or a template entity call
+     further services, and what one of them raises is handed on after
+     others ran (`helpers/script.py:1373`, `commands.py:379-391`). The code
+     does not tell the two apart, so it is unknown.
+   - Of REST, a status below 500 is a refusal
+     (`components/config/view.py:42-57`); 5xx is unknown.
+
+   The client is then told that Home Assistant reported an error while it
+   ran, not that it did not answer. The cost: a value Core refuses, such as
+   a temperature out of range, and a restart Core refuses because its
+   configuration is not valid, are recorded as unknown too, with Core's
+   error beside it.
 2. **One seam: the gate's confined connection.** `confined.Call` and
    `confined.Do` note when a request that is not a read ends in such an
    error; `conn.unanswered()` reads it beside `sentAny`. A tool can only
@@ -190,7 +220,7 @@ The third was recorded as the second:
 
 ## Consequences
 
-- `error:` now means "Core refused, or nothing was sent". A write that
+- `error:` now means "Core refused before anything ran, or nothing was sent". A write that
   may have landed is never called an error and never journalled failed.
 - `audit verify` exits 3 on a log with one timed-out write
   (`docs/audit-log.md`, "Checking a log"): it is true that its outcome is

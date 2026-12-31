@@ -86,6 +86,10 @@ the logbook carry it.
      (b));
    - a text or a text helper in password mode (O2 (c)). Its tool
      refuses it before the owner is asked, with no value recorded.
+     *Amended 2026-12-31:* the record of a call to a text's tool starts
+     without the value and holds it only once the mode is known to be
+     text; a call stopped before that (halted, arguments refused, rules or
+     registries not readable) leaves the entity and no value.
    Both ask at every call, are refused to the remote profile and are
    never named by configuration that acts.
 4. **A password is read by no client** (the invariant "never return a

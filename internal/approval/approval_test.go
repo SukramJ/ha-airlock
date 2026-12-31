@@ -8,6 +8,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -423,5 +424,107 @@ func TestParkedDifferenceCannotBeChangedFromOutside(t *testing.T) {
 	got := f.store.Pending()[0].Change
 	if got == nil || got.Object != "input_boolean.guest" || string(got.Before) != `{"name":"Guests"}` || string(got.After) != `{"name":"Visitors"}` {
 		t.Fatalf("the parked difference = %+v", got)
+	}
+}
+
+// What waits and what was approved and not yet used is withdrawn, of one
+// client or of all: it is not let through any more, not offered for a
+// decision, on record with an outcome of its own, and the call on the line
+// for it is told at once to ask again. What was denied stays denied, and
+// another client's requests stay. A call made again waits anew.
+func TestWhatWaitsAndWhatIsApprovedCanBeWithdrawn(t *testing.T) {
+	t.Parallel()
+	for name, c := range map[string]struct {
+		withdraw func(*approval.Store) int
+		others   int
+	}{
+		"one client": {func(s *approval.Store) int { return s.WithdrawClient(context.Background(), "c", "its access ended") }, 1},
+		"all":        {func(s *approval.Store) int { return s.WithdrawAll(context.Background(), "its access ended") }, 0},
+	} {
+		f := newFixture(t)
+		ctx := context.Background()
+		approved, denied, waiting, other := request(t, "c", "t", `{"n":1}`), request(t, "c", "t", `{"n":2}`), request(t, "c", "t", `{"n":3}`), request(t, "d", "t", `{"n":3}`)
+		for _, r := range []*approval.Request{approved, denied, waiting, other} {
+			f.resolve(t, r)
+		}
+		for _, p := range f.store.Pending() {
+			if p.Key == approved.Key || p.Key == denied.Key {
+				if err := f.store.Decide(ctx, p.ID, p.Key == approved.Key, "admin"); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		told := make(chan bool, 1)
+		go func() { told <- f.store.Await(ctx, waiting.Key) }()
+		time.Sleep(20 * time.Millisecond)
+
+		if n := c.withdraw(f.store); n != 3-c.others {
+			t.Errorf("%s: %d withdrawn", name, n)
+		}
+		select {
+		case again := <-told:
+			if !again {
+				t.Errorf("%s: the call on the line is not told to ask again", name)
+			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: the call on the line is not told", name)
+		}
+		if n := len(f.store.Pending()); n != c.others {
+			t.Errorf("%s: %d still wait", name, n)
+		}
+		records := 0
+		for _, e := range f.log.entries {
+			if e.Event != "action_withdrawn" {
+				continue
+			}
+			records++
+			if e.Decision != "withdrawn" || e.Result != "its access ended; not run" || (e.Approver == "admin") != (string(e.Arguments) == `{"n":1}`) {
+				t.Errorf("%s: record %+v", name, e)
+			}
+		}
+		if records != 3-c.others {
+			t.Errorf("%s: %d records", name, records)
+		}
+		if got, _ := f.resolve(t, approved); got != approval.Waiting {
+			t.Errorf("%s: a withdrawn approval still counts: %v", name, got)
+		}
+		if got, _ := f.resolve(t, denied); got != approval.Denied {
+			t.Errorf("%s: the denial is forgotten: %v", name, got)
+		}
+	}
+}
+
+// A decision's record holds no credential the sentence carries, whose value
+// the arguments hold redacted, and is bounded like every other result.
+func TestADecisionsRecordIsRedactedAndBounded(t *testing.T) {
+	t.Parallel()
+	const token = "password=hunter2hunter2"
+	for name, object := range map[string]string{"a token": "text.x to " + token, "a long name": strings.Repeat("<", 1<<20)} {
+		f := newFixture(t)
+		req := request(t, "c", "t", `{}`)
+		req.Sentence.Object = object
+		f.resolve(t, req)
+		if err := f.store.Decide(context.Background(), f.store.Pending()[0].ID, true, "admin"); err != nil {
+			t.Fatal(err)
+		}
+		result, _ := json.Marshal(f.log.entries[0].Result)
+		if strings.Contains(string(result), token) || len(result) > 64<<10 || !strings.HasPrefix(f.log.entries[0].Result, "Turn on ") {
+			t.Errorf("%s: %d bytes recorded: %.200s", name, len(result), result)
+		}
+	}
+}
+
+// Arguments a decision could not be recorded with are not parked; the
+// largest a change can bring are.
+func TestArgumentsTooLargeForARecordAreNotParked(t *testing.T) {
+	t.Parallel()
+	f := newFixture(t)
+	fits := `{"a":"` + strings.Repeat("<", approval.MaxDifferenceBytes) + `"}`
+	if got, _ := f.resolve(t, request(t, "c", "t", fits)); got != approval.Waiting || len(f.store.Pending()) != 1 {
+		t.Fatalf("control: %v", got)
+	}
+	big := `{"a":"` + strings.Repeat("<", 2*approval.MaxDifferenceBytes) + `"}`
+	if _, _, err := f.store.Resolve(context.Background(), request(t, "c", "t", big), nil); !errors.Is(err, approval.ErrTooLarge) || len(f.store.Pending()) != 1 {
+		t.Fatalf("err = %v, %d wait", err, len(f.store.Pending()))
 	}
 }

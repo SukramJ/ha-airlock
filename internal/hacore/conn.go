@@ -36,8 +36,9 @@ var ErrAuthInvalid = errors.New("home assistant refused the credential")
 // ErrNotSent marks the error of a command or a REST request that never
 // reached Core: no token, no connection, parameters that do not encode, or
 // a REST request whose headers were never written. Core did nothing for
-// it; any other error but Core's own answer (CommandError, StatusError)
-// leaves open whether it did.
+// it; any other error leaves open whether it did, Core's own answer
+// (CommandError, StatusError) among them where its code does not say that
+// nothing ran: the gate decides that by the code (ADR 0016).
 var ErrNotSent = errors.New("not sent")
 
 // CommandError is the error Core returned for a command.

@@ -6,6 +6,118 @@ All notable changes to ha-airlock are recorded here. The format follows
 
 ## [Unreleased]
 
+## [0.119.0] - 2026-12-31
+
+### Added
+
+- **The audit log records when an application receives its access**
+  (`grant_issued`) and when an access ends because nobody used it for 30 days.
+  Both name the grant (ADR 0004).
+- **ha-airlock says when room runs short**: on the page and in the App's log
+  when the audit log takes more than 1 GiB, or less than 1 GiB is free on its
+  disk. The page links to where old files are removed.
+- **The approval of a helper says more.** A new helper's names the entity id it
+  will get, or that it cannot be told, and what in your configuration names that
+  id already. A change's says when it can move the helper's present value, and
+  a change's and a deletion's list what refers to the helper.
+- The list of changes says how many changes that could have been undone are no
+  longer kept. A filter with more than 100 values, and the name search in a
+  rule, say how many they left out.
+- The App's documentation says what stays when you remove the App.
+
+### Changed
+
+- **After you change `public_url`, approve your applications again**
+  (ADR 0004). Access is given for one address. If you changed the address since
+  you approved an application, this applies once with this update.
+- **An application is refused if you could misread it**: an id or a redirect
+  address with letters outside ASCII, a name with characters that are not seen or
+  of more than 100, a metadata document that is not on port 443. Applications you
+  approved go on working.
+- **Before you have decided, a faulty request for access is explained on
+  ha-airlock's own page**, and nobody is sent on to another address. One
+  application can have ten requests waiting, and a denied one frees its place.
+  The request shows the application's whole id.
+- **Renewing an access ends the earlier token after a minute.** An application
+  that renews more than five times a minute is told to wait.
+- **Coordinates are removed for every application, a local one too**, from
+  states, attributes and logs. A pair with fewer than three decimals is removed
+  only under a key that names a place, such as `location` or `origin`.
+- **More credentials are hidden**: values under `psk`, `pin`, `pass`, `auth`,
+  `cookie`, `x-api-key`, `accessKey` and the like, quoted values with spaces,
+  short values, webhook addresses and private keys. `config_file_read` also hides
+  a value that a sensitive key takes by an alias.
+- **Halting tool calls, or revoking an application, takes back what waits** and
+  every approval not yet used (ADR 0056). After a release the application asks
+  again.
+- **The approval of a scene shows the state it sets on a lock, a cover or an
+  alarm panel** and holds for that state only: if it changes, you are asked again
+  (ADR 0026). The approval of a script or an automation holds only while what it
+  calls stays the same (ADR 0029).
+- **A script that reaches a forbidden service through another script is refused**
+  also where one of them cannot be read whole (ADR 0026).
+- A scene ha-airlock just saved waits for you until Home Assistant has loaded it,
+  which usually takes a moment (ADR 0031). In a work session, a new helper whose
+  entity id your configuration already names waits for you (ADR 0057).
+- No area is created while an area your rules name is missing in Home Assistant,
+  as was so for labels (ADR 0007). The application no longer learns which.
+- **An error Home Assistant reports while an action runs is recorded as an unknown
+  outcome**, since part of it may have been done (ADR 0016). This includes a
+  backup or a restart that Home Assistant refuses.
+- A value sent to a text is in the audit log only once the text is known not to be
+  a password (ADR 0033).
+- **A change that holds `[redacted]` is refused.** The mark stands for a value
+  that was removed from what an application read; written back, it would replace
+  the value.
+- **A change or an undo writes nothing over an edit made in between**: directly
+  before the write the object is read again (ADR 0006). An undo leaves another
+  object alone that has the same entity id by now.
+- **A new name or text with characters that are not seen is refused.** Emoji are
+  fine, and what an object holds already may stay.
+- An area's picture is an uploaded image or a file under `/local/`; one the area
+  has already may stay.
+- A scene with a state ha-airlock does not know for that kind of entity is
+  refused; `unknown` and `unavailable` are accepted as before (ADR 0032).
+- **A rule draft is refused** where it holds an empty client or profile name, a
+  kind of class that does not exist, or a key twice or in another spelling.
+  Stored rules load as before.
+- **While no application is approved, changes in Home Assistant wait** and are
+  compared once there is one. An entity whose area or device Home Assistant does
+  not know no longer stops the comparison or a list: it is left out and counted.
+- **Deletions have 100 places of their own among the changes kept**, so later
+  changes no longer push them out. Of a scene, script or automation the change
+  that stands, the ten before it and the first are kept (ADR 0006).
+- `logbook_events` reads at most 24 hours, or 7 days with `entity_ids`.
+  `backup_list` returns the newest 100 and says `truncated`.
+  `repairs_list_issues` and `diagnostics_get` show an issue's id and key only
+  where they are plain names, and of a link only the site.
+  `update_release_notes` asks Home Assistant only once your rules allow the
+  entity.
+- Enter in a rule's name field takes what you typed. Take an offered name with a
+  click, or with the arrow keys and Enter.
+
+### Fixed
+
+- **The page notices within ten seconds** when tool calls were halted elsewhere,
+  the rules changed or the App was restarted, and marks what it can no longer
+  read as not current.
+- "What an application may do" and "Test a call" are read again when the rules
+  change or you return to them. What you typed stays, and large numbers keep
+  their digits.
+- The check of a rule change shows what each rule selects and excepts, and its
+  id.
+- A notice that appears above a list no longer moves another button under your
+  pointer: buttons wait a second.
+- An automation that was off and comes back switched on through an undo is
+  deleted again, also where the request ended or the answer was lost.
+- A first start that is stopped or loses its connection removes the user it
+  created. A Home Assistant that stops answering no longer holds the start.
+- The check of the audit log reports anything added to a line beside its hash
+  and its entry (ADR 0037).
+- The warning that an answer goes to your own computer also appears for an https
+  address. Error messages show characters that cannot be seen as their escape.
+- The view of what ha-airlock wrote flags a code as a write does.
+
 ## [0.118.1] - 2026-12-31
 
 ### Changed

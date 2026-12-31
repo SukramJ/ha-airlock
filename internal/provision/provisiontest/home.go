@@ -146,6 +146,11 @@ type Home struct {
 	// A new scene's entity scene.<key> is added to the canned answer of
 	// config/entity_registry/list, a removed one taken out.
 	Scenes map[string]string
+	// NoSceneReload keeps the event scene_reloaded back that Core fires
+	// once it has loaded the scenes after a save
+	// (components/homeassistant/scene.py:214 @cdb49efc161), as a reload
+	// that fails does.
+	NoSceneReload bool
 	// SceneBodies are the bodies of the scene POSTs, as they arrived.
 	SceneBodies []string
 	// Scripts, when not nil, is the script store behind
@@ -664,6 +669,10 @@ func (h *Home) config(w http.ResponseWriter, r *http.Request, store *configStore
 			value, _ = json.Marshal(fields)
 		}
 		items[key] = string(value)
+		if store.domain == "scene" && !h.NoSceneReload {
+			// Core reloads in a task of its own, after its answer.
+			go h.Events.Fire("scene_reloaded", "{}")
+		}
 		h.failingReads = h.FailConfigReads
 		if !exists && !h.NoConfigEntity {
 			h.register(store, key)

@@ -63,6 +63,10 @@ func (c *cleared) sessionCall(caller rules.Caller, set []rules.Rule, rulesHash s
 		// A message leaves the house, and only a reader can judge its text
 		// (ADR 0055, decision 2), also where a script it calls sends it.
 		return nil
+	case creation && len(plan.Referrers) > 0:
+		// Configuration that was there before names the id already: from the
+		// creation on it reads the new object or acts on it.
+		return nil
 	case change && moves(tool, args):
 		// A place is what the rules select by.
 		return nil

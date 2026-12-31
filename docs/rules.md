@@ -210,7 +210,11 @@ under [What no rule opens](#what-no-rule-opens).
   automation, another scene, a group whose members cannot all be read or an entity
   without a registry entry) waits too, and the approval says so. A client of the remote
   profile is refused both. An approval holds while the scene sets the
-  same entities.
+  same entities. What the scene sets a lock, a cover or an alarm panel to
+  stands in the approval (*It sets lock.front to: unlocked*), and the
+  approval is for that state: after a change of the scene you are asked
+  again. Where that state cannot be read, a scene in an included YAML file
+  for one, the approval says that not everything could be read.
   A scene that sets an entity whose state or attributes Home Assistant
   may reproduce through a service no tool calls, or in a form no tool
   sends — a media player, a dropdown helper, a counter, an alarm panel,
@@ -218,7 +222,7 @@ under [What no rule opens](#what-no-rule-opens).
   the scene editor's configuration as well (ADR 0031, ADR 0032, ADR
   0033), as a write is checked; a scene of switches, lights, locks,
   covers, fans, humidifiers, selects, texts, timers, vacuums and
-  remotes alone is not: what Home Assistant reproduces of
+  remotes alone is not decided by it: what Home Assistant reproduces of
   them is a tool's call in any form it takes. A `source` the player's
   `source_list` holds runs by your rules; one it does not list waits
   for your approval, which marks the player and does not show the
@@ -260,8 +264,8 @@ under [What no rule opens](#what-no-rule-opens).
   back into the run is a cycle and is not read whole. A script or an
   automation ha-airlock writes, and what it wrote on the page, is
   decided through its calls the same way, and one whose callee cannot be
-  read whole is refused. An approval holds while every callee is the
-  same text too.
+  read whole is refused. An approval, of a run and of a write, holds while
+  every callee is the same text too.
   A source a step selects on a media player (`media_player.select_source`),
   in the run or in a callee, is answered from the player's list when the
   call comes (ADR 0030), and a sound mode (`media_player.select_sound_mode`)
@@ -281,7 +285,8 @@ under [What no rule opens](#what-no-rule-opens).
   script and never shows a script that holds one. One that names a service
   ha-airlock never calls (a shell command, the Supervisor, a backup, a
   stop of Home Assistant …) anywhere, a template's text included, is
-  refused, and no approval opens it. An approval holds while
+  refused, and no approval opens it; so is one that calls such a script,
+  also where it cannot be read whole itself. An approval holds while
   the configuration is the same text: any edit, even of the alias, asks
   again. The in-force view marks the control cell of a scene, script or
   automation your rules let through: the gate decides it at the call by
@@ -421,6 +426,11 @@ room or a zone of a Hue bridge, a ZHA group, an MQTT entity that states a
   no tool changes it, and no label is created while such a label is
   missing in Home Assistant, because Home Assistant gives a new label its
   id from its name. An undo of a change to such a label is refused too.
+- An area gets its id from its name as well: no area is created while an
+  area a rule names, in its `subject` or its `except`, enabled or not, is
+  missing in Home Assistant. Create it there, or take it out of the rule.
+  The application is told only that something is missing; the audit log
+  names the area or the label.
 - Locks, alarm panels, covers of the classes garage, door and gate, and
   valves of the class gas ask at least, even where a rule allows. The
   class is the one Home Assistant shows or the one its entity registry

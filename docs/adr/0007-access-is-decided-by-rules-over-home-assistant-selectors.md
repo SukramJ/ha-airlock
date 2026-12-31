@@ -240,6 +240,13 @@ empty one: the filter still leaves out every item another rule denies.
   over the area before and after.
   ADR 0006's ban on writing labels stays and now protects every label a
   rule names.
+  *Amended 2026-12-31:* an area gets its id from its name too
+  (`helpers/area_registry.py:286` @cdb49efc161), so no area is created
+  while an area a rule names is missing, as for a label. Which name gives
+  which id is not foreseen: Core's `slugify` transliterates
+  (`util/__init__.py:39-44`), which this server cannot repeat. The refusal
+  tells the client that something the rules name is missing, not what; the
+  audit log names it.
 - **A creation lands fresh.** A creation is decided without registry
   state, so what Home Assistant gives it is read back after the write:
   where Core gave it a deleted entity's entry back
