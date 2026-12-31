@@ -109,6 +109,13 @@ approved key and runs. One that finds it changed has another key: nothing
 runs, the call is parked as a new request with the new difference, and
 the approval that was given expires unused.
 
+*Amended 2026-12-31:* the write itself reads the object once more,
+directly before it is sent, and compares it with the state the change was
+planned on; the undo does the same. A difference writes nothing and is
+recorded as not written (`unchangedSince`, `internal/catalog`). Core's
+writes take no expected state, so the time between that read and Core's
+write stays open; it is a round trip, no longer the time from the plan.
+
 **A change is recorded with both states, and an administrator can undo
 it.** Before the write the gate stores before and after in a journal of
 changes in the App's data directory; without that record the write does
@@ -411,6 +418,13 @@ before anything below them was measured.
 
 ## Known weakness
 
+- **An area and a label have no identity but their id** (added
+  2026-12-31). The journal records, with an update of an entity or a
+  helper, the id of its registry entry, and the undo refuses another
+  object under the same entity id. The area and label registries give
+  nothing of the kind, and what a creation made is known only after the
+  journal entry is written: there the state alone is compared. An entry
+  written before has no identity and is taken back as it was.
 - **The difference is only as good as its reader.** A long automation is
   approved by an owner who reads it or does not.
 - **A released name can be changed.** The entity registry tool lets a

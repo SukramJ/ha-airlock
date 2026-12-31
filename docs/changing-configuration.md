@@ -523,6 +523,11 @@ restores what it changed), the second sends it.
   what belonged to it, the page says so; the undo creates it under its
   name and keeps it only if it gets the entity id it had.
 
+An undo of a helper's or an entity's change also compares which object it
+is: where the entity id stands for another one by now, nothing is written.
+Changes recorded by earlier versions do not carry this and are undone as
+before.
+
 Undo works only if the helper is still as "After" shows it. "After" in
 this list is what Home Assistant held once the change was made, read
 back by ha-airlock; where Home Assistant fills in a default, it shows
@@ -540,7 +545,9 @@ version before 0.81.3-dev did not refuse such a change; the refused undo
 is `change_not_undone`). Where Home Assistant could not be read,
 the undo is offered and the list says the check failed. The undo reads
 again when you press it, so it never writes what it has not just
-compared.
+compared. Every write, of a change and of an undo, reads the object once
+more directly before it is sent: if someone edited it since, nothing is
+written.
 
 Only an administrator can undo, on this page. An application cannot: if
 it wants a change back, it asks for the opposite change and waits for your

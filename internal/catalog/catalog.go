@@ -439,6 +439,12 @@ type Change struct {
 	// holds it: a creation whose entity never appeared, or whose state
 	// could not be read back, is still taken back by it.
 	Key string
+	// Identity is what Home Assistant never gives another object, where
+	// Object can be given again: the id of an entity's registry entry, and
+	// for a helper also the id it is stored under. The journal records it
+	// with an update, and the undo compares it. Empty for a kind that has a
+	// Key of its own or whose Object is its identity, and for a creation.
+	Identity string
 	// Before is the object as Home Assistant holds it; absent for a
 	// creation. After is the object as the call would leave it; absent for
 	// a deletion.
@@ -509,6 +515,9 @@ type Recorded struct {
 	// Key is the Key of the change as planned; empty in a change recorded
 	// before keys were, and for kinds that have none.
 	Key string
+	// Identity is the Identity of the change as planned; empty in a change
+	// recorded before it was.
+	Identity string
 	// Before is the state before the change; Held what it left: the state
 	// read back, or the one asked for where none was.
 	Before json.RawMessage
@@ -534,7 +543,8 @@ func (u *Unconfirmed) Error() string { return "written, but not confirmed: " + u
 
 func (u *Unconfirmed) Unwrap() error { return u.Err }
 
-// NotWritten is the error an Apply returns when a write got no answer and
+// NotWritten is the error an Apply returns when it wrote nothing because the
+// object changed since the plan read it, or when a write got no answer and
 // the tool then looked and found that nothing was stored, such as a helper
 // create whose list holds no new helper. Without it the gate takes a write
 // whose answer was lost to be of unknown outcome (ADR 0016): a tool may

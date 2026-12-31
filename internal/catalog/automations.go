@@ -267,6 +267,14 @@ func automationGiven(given map[string]json.RawMessage, skip string) (map[string]
 	return fields, nil
 }
 
+// automationUnchanged refuses a write over an automation that is no longer
+// what the plan read.
+func automationUnchanged(ctx context.Context, core Core, key string, planned json.RawMessage) error {
+	return unchangedSince(ctx, core, "the automation", planned, func(ctx context.Context, core Core) (json.RawMessage, error) {
+		return automationHeld(ctx, core, key)
+	})
+}
+
 // postAutomation replaces, or creates, the automation under the key with
 // body, which holds no id: Core sets it from the key
 // (components/config/automation.py:67 @cb180946f06).
@@ -368,6 +376,9 @@ func automationCreate() Tool {
 				Sentence: phrase.Sentence{Form: phrase.Delete, Noun: automationNoun, Object: object},
 				Object:   rec.Object, Key: rec.Key, Before: present,
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+					if err := automationUnchanged(ctx, core, rec.Key, present); err != nil {
+						return "", nil, err
+					}
 					if err := core.Do(ctx, http.MethodDelete, automationPath, rec.Key, nil, nil); err != nil {
 						return "", nil, fmt.Errorf("delete the automation %s: %w", rec.Key, err)
 					}
@@ -455,6 +466,9 @@ func planAutomation(entity, name, key string, before, after json.RawMessage) Cha
 		Sentence: phrase.Sentence{Form: phrase.Change, Noun: automationNoun, Object: entity},
 		Object:   entity, Name: name, Key: key, Before: before, After: after, Left: automationLeft(key),
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+			if err := automationUnchanged(ctx, core, key, before); err != nil {
+				return "", nil, err
+			}
 			if err := postAutomation(ctx, core, key, after); err != nil {
 				return "", nil, err
 			}

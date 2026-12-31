@@ -1767,7 +1767,7 @@ func (g *Gate) write(ctx, runCtx context.Context, caller rules.Caller, tool *cat
 		return Outcome{Message: "the change could not be recorded before it was made, so it was not made"}
 	}
 	recorded, err := g.journal.Record(context.WithoutCancel(ctx), changes.Change{
-		Client: caller.Client, Tool: tool.Name, Kind: string(tool.Kind), Object: plan.Object, Key: plan.Key,
+		Client: caller.Client, Tool: tool.Name, Kind: string(tool.Kind), Object: plan.Object, Key: plan.Key, Identity: plan.Identity,
 		Before: plan.Before, After: plan.After, Attached: plan.Attached, Acts: tool.Kind.Acts(),
 		Intent: entry.Intent, Session: entry.Session,
 	})

@@ -324,6 +324,14 @@ func (r registry) left(ctx context.Context, core Core, id string) (json.RawMessa
 	return json.Marshal(state)
 }
 
+// unchanged refuses a write over an entry that is no longer what the plan
+// read.
+func (r registry) unchanged(ctx context.Context, core Core, id string, planned json.RawMessage) error {
+	return unchangedSince(ctx, core, "the "+r.noun.English+" "+id, planned, func(ctx context.Context, core Core) (json.RawMessage, error) {
+		return r.left(ctx, core, id)
+	})
+}
+
 // given checks the fields a client named: declared, each checked, null only
 // where an update may clear the field. held says whether the entry holds the
 // value already, and is asked only for one the check refuses: what stands
@@ -495,6 +503,12 @@ func (r registry) create() Tool {
 			return Change{
 				Sentence: phrase.Sentence{Form: phrase.Delete, Noun: r.noun, Object: rec.Object}, Object: rec.Object, Name: name, Before: before,
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+					if err := r.unchanged(ctx, core, rec.Object, before); err != nil {
+						return "", nil, err
+					}
+					if err := r.unused(ctx, core, rec.Object); err != nil {
+						return "", nil, &NotWritten{Err: err}
+					}
 					if err := core.Call(ctx, r.command+"/delete", map[string]string{r.idKey: rec.Object}, nil); err != nil {
 						return "", nil, fmt.Errorf("%s/delete: %w", r.command, err)
 					}
@@ -618,6 +632,9 @@ func (r registry) planUpdate(ctx context.Context, core Core, id string, fields m
 		Sentence: phrase.Sentence{Form: phrase.Change, Noun: r.noun, Object: id}, Object: id, Name: name,
 		Before: before, After: after, Left: r.left,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+			if err := r.unchanged(ctx, core, id, before); err != nil {
+				return "", nil, err
+			}
 			message := maps.Clone(fields)
 			message[r.idKey], _ = json.Marshal(id)
 			if err := core.Call(ctx, r.command+"/update", message, nil); err != nil {
@@ -677,12 +694,15 @@ var entityFields = []registryField{
 }
 
 // entityState reads the fields entity_update changes from an entity's
-// registry entry, and the name Home Assistant shows for it.
-func entityState(ctx context.Context, core Core, entity string) (state map[string]json.RawMessage, name string, err error) {
+// registry entry, the name Home Assistant shows for it, and the entry's id,
+// which stays when the entity id is given to another entity
+// (helpers/entity_registry.py:1716-1735 @cdb49efc161).
+func entityState(ctx context.Context, core Core, entity string) (state map[string]json.RawMessage, name, entryID string, err error) {
 	var entry map[string]json.RawMessage
 	if err := core.Call(ctx, "config/entity_registry/get", map[string]string{"entity_id": entity}, &entry); err != nil {
-		return nil, "", fmt.Errorf("config/entity_registry/get: %w", err)
+		return nil, "", "", fmt.Errorf("config/entity_registry/get: %w", err)
 	}
+	_ = json.Unmarshal(entry["id"], &entryID)
 	state = map[string]json.RawMessage{}
 	for _, f := range entityFields {
 		value, ok := entry[f.name]
@@ -700,7 +720,7 @@ func entityState(ctx context.Context, core Core, entity string) (state map[strin
 	case original != nil:
 		name = *original
 	}
-	return state, name, nil
+	return state, name, entryID, nil
 }
 
 // entitySubject is the entity entity_update names.
@@ -838,7 +858,14 @@ func entityUpdate() Tool {
 			if err := areaExists(ctx, core, fields["area_id"]); err != nil {
 				return Change{}, err
 			}
-			return planEntityUpdate(ctx, core, rec.Object, fields)
+			change, err := planEntityUpdate(ctx, core, rec.Object, fields)
+			if err != nil {
+				return Change{}, err
+			}
+			if err := sameIdentity(rec, change.Identity, rec.Object); err != nil {
+				return Change{}, err
+			}
+			return change, nil
 		},
 	}
 }
@@ -868,7 +895,7 @@ func entityNoun() phrase.Noun {
 }
 
 func planEntityUpdate(ctx context.Context, core Core, entity string, fields map[string]json.RawMessage) (Change, error) {
-	present, name, err := entityState(ctx, core, entity)
+	present, name, entryID, err := entityState(ctx, core, entity)
 	if err != nil {
 		return Change{}, err
 	}
@@ -883,15 +910,27 @@ func planEntityUpdate(ctx context.Context, core Core, entity string, fields map[
 		return Change{}, fmt.Errorf("encode the requested state: %w", err)
 	}
 	return Change{
-		Sentence: phrase.Sentence{Form: phrase.Change, Noun: entityNoun(), Object: entity}, Object: entity, Name: name, Before: before, After: after,
+		Sentence: phrase.Sentence{Form: phrase.Change, Noun: entityNoun(), Object: entity}, Object: entity, Name: name, Identity: entryID, Before: before, After: after,
 		Left: func(ctx context.Context, core Core, entity string) (json.RawMessage, error) {
-			state, _, err := entityState(ctx, core, entity)
+			state, _, _, err := entityState(ctx, core, entity)
 			if err != nil {
 				return nil, err
 			}
 			return json.Marshal(state)
 		},
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+			if err := unchangedSince(ctx, core, entity, before, func(ctx context.Context, core Core) (json.RawMessage, error) {
+				state, _, now, err := entityState(ctx, core, entity)
+				if err != nil {
+					return nil, err
+				}
+				if now != entryID {
+					return nil, fmt.Errorf("%s stands for another entity since it was read", entity)
+				}
+				return json.Marshal(state)
+			}); err != nil {
+				return "", nil, err
+			}
 			message := maps.Clone(fields)
 			message["entity_id"], _ = json.Marshal(entity)
 			if err := core.Call(ctx, "config/entity_registry/update", message, nil); err != nil {

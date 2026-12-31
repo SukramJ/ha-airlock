@@ -598,6 +598,19 @@ func (d helperDomain) named(args json.RawMessage) ([]string, error) {
 type helperItem struct {
 	id     string
 	fields map[string]json.RawMessage
+	// entry is the id of the registry entry of the helper's entity, where
+	// the helper was found by it.
+	entry string
+}
+
+// identity is what tells the helper from another one that has its entity id
+// later: its registry entry's id and its own. Empty where Home Assistant
+// gave no entry id.
+func (it *helperItem) identity() string {
+	if it.entry == "" {
+		return ""
+	}
+	return it.entry + "/" + it.id
 }
 
 // items reads the domain's helpers.
@@ -621,6 +634,7 @@ func (d helperDomain) items(ctx context.Context, core Core) ([]helperItem, error
 // find returns the helper an entity stands for, and the entity's name.
 func (d helperDomain) find(ctx context.Context, core Core, entity string) (item helperItem, name string, err error) {
 	var reg struct {
+		ID           string  `json:"id"`
 		Platform     string  `json:"platform"`
 		UniqueID     string  `json:"unique_id"`
 		Name         *string `json:"name"`
@@ -649,6 +663,7 @@ func (d helperDomain) find(ctx context.Context, core Core, entity string) (item 
 		if d.withheld(it.fields) {
 			return helperItem{}, "", fmt.Errorf("%s holds a secret and is not changed through this server", entity)
 		}
+		it.entry = reg.ID
 		return it, name, nil
 	}
 	return helperItem{}, "", gone("%s has no stored configuration", entity)
@@ -819,8 +834,11 @@ func (d helperDomain) planUpdate(ctx context.Context, core Core, entity string, 
 	}
 	return Change{
 		Sentence: phrase.Sentence{Form: phrase.Change, Noun: d.noun, Object: entity},
-		Object:   entity, Name: name, Before: before, After: after, Left: d.left,
+		Object:   entity, Name: name, Identity: item.identity(), Before: before, After: after, Left: d.left,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+			if err := d.unchanged(ctx, core, entity, &item, before); err != nil {
+				return "", nil, err
+			}
 			message := map[string]json.RawMessage{}
 			for key, value := range state {
 				message[key] = value
@@ -836,6 +854,21 @@ func (d helperDomain) planUpdate(ctx context.Context, core Core, entity string, 
 			return entity, json.RawMessage(fmt.Sprintf(`{"changed":%q}`, entity)), nil
 		},
 	}, nil
+}
+
+// unchanged refuses a write over a helper that is no longer what the plan
+// read, or whose entity stands for another one.
+func (d helperDomain) unchanged(ctx context.Context, core Core, entity string, was *helperItem, planned json.RawMessage) error {
+	return unchangedSince(ctx, core, entity, planned, func(ctx context.Context, core Core) (json.RawMessage, error) {
+		item, _, err := d.find(ctx, core, entity)
+		if err != nil {
+			return nil, err
+		}
+		if item.id != was.id || item.entry != was.entry {
+			return nil, fmt.Errorf("%s stands for another %s since it was read", entity, d.noun.English)
+		}
+		return json.Marshal(item.fields)
+	})
 }
 
 // left reads the stored configuration of the helper an entity stands for,
@@ -866,6 +899,9 @@ func (d helperDomain) planDelete(ctx context.Context, core Core, entity string) 
 		Sentence: phrase.Sentence{Form: phrase.Delete, Noun: d.noun, Object: entity},
 		Object:   entity, Name: name, Before: before,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+			if err := d.unchanged(ctx, core, entity, &item, before); err != nil {
+				return "", nil, err
+			}
 			if err := core.Call(ctx, d.domain+"/delete", map[string]string{d.domain + "_id": item.id}, nil); err != nil {
 				return "", nil, fmt.Errorf("%s/delete: %w", d.domain, err)
 			}
@@ -1041,6 +1077,11 @@ func (d helperDomain) planDeleteID(ctx context.Context, core Core, id string) (C
 		Sentence: phrase.Sentence{Form: phrase.Delete, Noun: d.noun, Object: d.domain + "." + id},
 		Key:      id, Before: before,
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+			if err := unchangedSince(ctx, core, "the "+d.noun.English+" "+id, before, func(ctx context.Context, core Core) (json.RawMessage, error) {
+				return d.leftByID(ctx, core, id)
+			}); err != nil {
+				return "", nil, err
+			}
 			if err := core.Call(ctx, d.domain+"/delete", map[string]string{d.domain + "_id": id}, nil); err != nil {
 				return "", nil, fmt.Errorf("%s/delete: %w", d.domain, err)
 			}
@@ -1084,7 +1125,14 @@ func (d helperDomain) update() Tool {
 			if err != nil {
 				return Change{}, err
 			}
-			return d.planUpdate(ctx, core, rec.Object, state)
+			change, err := d.planUpdate(ctx, core, rec.Object, state)
+			if err != nil {
+				return Change{}, err
+			}
+			if err := sameIdentity(rec, change.Identity, rec.Object); err != nil {
+				return Change{}, err
+			}
+			return change, nil
 		},
 	}
 }
@@ -1231,7 +1279,9 @@ func (d helperDomain) createAs(ctx context.Context, core Core, state map[string]
 	case got == entity:
 		return nil
 	}
-	item, _, err := d.find(ctx, core, got)
+	findCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), safetyWait)
+	defer cancel()
+	item, _, err := d.find(findCtx, core, got)
 	if err != nil {
 		return fmt.Errorf("created again as %s instead of %s, and its id could not be read to delete it: %w", got, entity, err)
 	}
@@ -1260,8 +1310,10 @@ func (d helperDomain) createUnder(ctx context.Context, core Core, state map[stri
 }
 
 // deleteAgain deletes the helper with the id and returns why, or that it is
-// still there.
+// still there. It does not run on the request's time, which may have ended.
 func (d helperDomain) deleteAgain(ctx context.Context, core Core, id string, why error) error {
+	ctx, cancel := context.WithTimeout(context.WithoutCancel(ctx), safetyWait)
+	defer cancel()
 	if err := core.Call(ctx, d.domain+"/delete", map[string]string{d.domain + "_id": id}, nil); err != nil {
 		return fmt.Errorf("the %s was created again as %s, not as it was, and could not be deleted: %w", d.noun.English, id, err)
 	}

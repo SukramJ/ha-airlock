@@ -173,7 +173,7 @@ func TestServedForgetLetsGoOnlyAnObjectThatIsGone(t *testing.T) {
 // object stand again. On the server as main builds it, the stand-in holds
 // the undo's write until a read of the object arrives or 200 ms pass, and
 // an administrator asks to forget the object meanwhile: no read of the
-// object lies between the undo's read and its write, and the change ends
+// object but the undo's own lies before its write, and the change ends
 // undone or forgotten, never both.
 func TestServedUndoAndForgetOfOneObjectDoNotInterleave(t *testing.T) {
 	t.Parallel()
@@ -230,9 +230,11 @@ func TestServedUndoAndForgetOfOneObjectDoNotInterleave(t *testing.T) {
 			reads++
 		}
 	}
-	if write < 0 || reads != 1 {
+	// The undo's own two: what it plans on, and the one directly before the
+	// write.
+	if write < 0 || reads != 2 {
 		t.Errorf("between the undo's read and its write the object was read %d more times; forget answered %d: %s; requests %v",
-			reads-1, forgot.status, forgot.body, requests)
+			reads-2, forgot.status, forgot.body, requests)
 	}
 	for _, c := range r.journal(t) {
 		if c.ID == id && (c.Undone == nil || c.Forgotten != nil) {

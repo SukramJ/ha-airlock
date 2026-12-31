@@ -98,6 +98,12 @@ type Change struct {
 	// a creation whose entity has not appeared. Empty for every other kind,
 	// and in entries written before it.
 	Key string `json:"key,omitempty"`
+	// Identity is what Home Assistant never gives another object, where the
+	// Object can be given again: the id of an entity's registry entry, and
+	// for a helper also the id it is stored under. The undo of an update
+	// compares it. Empty for every other change, and in entries written
+	// before it, which are taken back by their Object alone.
+	Identity string `json:"identity,omitempty"`
 	// Before is the object as it was; absent for a creation. After is the
 	// object as the change leaves it; absent for a deletion.
 	Before json.RawMessage `json:"before,omitempty"`

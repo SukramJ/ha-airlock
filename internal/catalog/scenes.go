@@ -381,6 +381,19 @@ func sceneLeft(key string) func(ctx context.Context, core Core, _ string) (json.
 	}
 }
 
+// sceneUnchanged refuses a write over a scene that is no longer what the
+// plan read. A state read for a change of 0.32.0 holds the id, which is not
+// compared: it is the key.
+func sceneUnchanged(ctx context.Context, core Core, key string, planned json.RawMessage) error {
+	held, err := withoutID(planned)
+	if err != nil {
+		return &NotWritten{Err: err}
+	}
+	return unchangedSince(ctx, core, "the scene", held, func(ctx context.Context, core Core) (json.RawMessage, error) {
+		return sceneHeld(ctx, core, key)
+	})
+}
+
 // sceneRecorded returns the key of a recorded scene change and the state
 // Core holds under it now, in the form the change recorded its states:
 // without the id where the key is on record, with it in a change recorded
@@ -514,6 +527,9 @@ func sceneCreate() Tool {
 				Sentence: phrase.Sentence{Form: phrase.Delete, Noun: sceneNoun, Object: object},
 				Object:   rec.Object, Key: key, Before: present,
 				Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+					if err := sceneUnchanged(ctx, core, key, present); err != nil {
+						return "", nil, err
+					}
 					if err := core.Do(ctx, http.MethodDelete, scenePath, key, nil, nil); err != nil {
 						return "", nil, fmt.Errorf("delete the scene %s: %w", key, err)
 					}
@@ -623,6 +639,9 @@ func planScene(entity, name, key string, before, after json.RawMessage) (Change,
 		Sentence: phrase.Sentence{Form: phrase.Change, Noun: sceneNoun, Object: entity},
 		Object:   entity, Name: name, Key: key, Before: before, After: after, Left: sceneLeft(key),
 		Apply: func(ctx context.Context, core Core) (string, json.RawMessage, error) {
+			if err := sceneUnchanged(ctx, core, key, before); err != nil {
+				return "", nil, err
+			}
 			if err := postScene(ctx, core, key, body); err != nil {
 				return "", nil, err
 			}
