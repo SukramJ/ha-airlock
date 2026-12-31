@@ -290,6 +290,12 @@ why. An edit is made in a draft; the page shows what it changes in
 effect ("14 entities become controllable, among them …") and **Apply**
 is the recorded act.
 
+A draft is held to more than the stored set: a key written twice in one
+object or in another case, which the form would show only in part, and a
+class whose kind does not exist, which would deny nothing, are refused
+when it is checked and applied. A stored set that holds one is read as
+before, because refusing it would refuse every call.
+
 The policy file of today is not migrated (the owner, 2026-11-29). This
 version does not read it; the first start creates the rule "read
 everything" and nothing else, and the page says once that a policy file

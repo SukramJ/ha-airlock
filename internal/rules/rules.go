@@ -130,6 +130,17 @@ func (c Class) SystemKind() (string, bool) {
 	return kind, true
 }
 
+// Kinds are the classes that name a kind: of every kind of configuration a
+// tool changes and every system action there is. The engine cannot import
+// the catalogue, so they are listed here; a test holds them equal.
+func Kinds() []Class {
+	return []Class{
+		Configure("helper"), Configure("area"), Configure("label"), Configure("entity"),
+		Configure("scene"), Configure("script"), Configure("automation"), Configure("dashboard"),
+		SystemBackup, SystemRestart, SystemApp, SystemUpdate,
+	}
+}
+
 func (c Class) valid() bool {
 	if c.Reads() || c == Control {
 		return true
@@ -253,9 +264,14 @@ func (n Names) MarshalJSON() ([]byte, error) {
 	return json.Marshal([]string(n))
 }
 
+// errNameEmpty refuses an empty name: read as no name, it would turn a rule
+// for one client into a rule for every local client. No server wrote one:
+// the key is left out where there is no name (omitempty, since the first
+// rule set was stored).
+var errNameEmpty = errors.New("clients hold an empty name; leave the key out for every client")
+
 // UnmarshalJSON reads a string, as every rule set before ADR 0040 holds
-// it, or a list of strings. An empty string is no name, as it
-// was before.
+// it, or a list of strings.
 func (n *Names) UnmarshalJSON(data []byte) error {
 	// null leaves the name as it is, as it left the string before: a
 	// duplicate key ending in null must not turn a named rule into one for
@@ -266,10 +282,9 @@ func (n *Names) UnmarshalJSON(data []byte) error {
 	var one string
 	if err := json.Unmarshal(data, &one); err == nil {
 		if one == "" {
-			*n = nil
-		} else {
-			*n = Names{one}
+			return errNameEmpty
 		}
+		*n = Names{one}
 		return nil
 	}
 	var many []string
@@ -838,6 +853,23 @@ func Validate(set []Rule) error {
 			return fmt.Errorf("%w: rule %d: id %q is used twice", ErrInvalid, i, r.ID)
 		}
 		seen[r.ID] = true
+	}
+	return nil
+}
+
+// KnownClasses refuses a set with a class whose kind does not exist: a
+// denial over configure:automations would be stored, shown as in force and
+// deny nothing. It is asked of a draft, beside Validate; a set in force with
+// such a class stays in force, because refusing it would refuse every call.
+func KnownClasses(set []Rule) error {
+	known := Kinds()
+	for i := range set {
+		for _, class := range set[i].Classes {
+			if class.Reads() || class == Control || slices.Contains(known, class) {
+				continue
+			}
+			return fmt.Errorf("%w: rule %d (%q): there is no class %q", ErrInvalid, i, set[i].ID, class)
+		}
 	}
 	return nil
 }

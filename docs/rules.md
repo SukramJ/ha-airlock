@@ -117,15 +117,17 @@ any other. The page shows each in its own language by the preset's id: "Read eve
 
 Apply is refused, and nothing changes, when
 
-- it is not this shape: unknown fields, another `version` or text after the
-  set are refused;
+- it is not this shape: unknown fields, a key written twice in one object
+  or in another case (`Except`), another `version` or text after the set
+  are refused;
 - a rule is one the engine does not run: no or a repeated `id`, an empty
   `name`, an effect a class does not accept (`read`, `diagnose` and `files` take
   `allow` or `deny`, `control` all three, `configure:<kind>` and
   `system:<kind>` `ask` or `deny`), a subject that names nothing, an
   `except` of `all`, a rule over a `system:<kind>` class whose subject is
-  not `all` or that has an `except`, or clients that name both a profile
-  and a client;
+  not `all` or that has an `except`, a `configure:<kind>` or
+  `system:<kind>` whose kind does not exist, or clients that name both a
+  profile and a client or hold an empty name;
 - the rules changed since the page read them, for example on another page;
 - the draft loosens the rules and does not carry what its check answered
   against the rules in force, or carries another value;

@@ -89,6 +89,17 @@ func hashOf(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
+// openedWith is a store whose file holds text, as one written outside the
+// page: broken until an administrator accepts it, then read as at a start.
+func openedWith(t *testing.T, text string) *rulestore.Store {
+	t.Helper()
+	p := newPlace(t)
+	if err := os.WriteFile(p.rules, []byte(text), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	return p.open(t)
+}
+
 const controlHallway = `{"version":1,"rules":[
 {"id":"read-everything","name":"Read everything","enabled":true,"clients":{},"subject":{"all":true},"except":{},"classes":["read","diagnose"],"effect":"allow"},
 {"id":"hallway","name":"Hallway switches","enabled":true,"clients":{"profile":"local"},"subject":{"areas":["hallway"],"domains":["switch"]},"except":{},"classes":["control"],"effect":"ask"}]}`
@@ -657,12 +668,17 @@ func TestAnEmptyListOfClientsIsRefusedAndNotReadAsEveryClient(t *testing.T) {
 }
 
 // null leaves a name as it was, as it left the string before lists were
-// read: a duplicate key ending in null keeps the rule for its client.
+// read: a stored set whose client is repeated and ends in null keeps the
+// rule for its client. An applied one is refused for the repeated key.
 func TestANullAfterANameKeepsTheName(t *testing.T) {
 	t.Parallel()
 	text := `{"version":1,"rules":[{"id":"a","name":"A","enabled":true,"clients":{"client":"client-a","client":null},` +
 		`"subject":{"all":true},"classes":["read"],"effect":"allow"}]}`
-	set, _, err := rulestore.Check([]byte(text))
+	s := openedWith(t, text)
+	if err := s.Accept(context.Background(), hashOf(text), "admin"); err != nil {
+		t.Fatal(err)
+	}
+	set, err := s.Current()
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -670,7 +686,69 @@ func TestANullAfterANameKeepsTheName(t *testing.T) {
 	if got := rules.Decide(set, other, rules.Read, []rules.Target{{Kind: rules.TargetEntity, ID: "switch.x", InRegistry: true}}); got.Effect != rules.Deny {
 		t.Fatalf("another local client: %s, want deny", got.Effect)
 	}
-	if _, _, err := rulestore.Check([]byte(strings.Replace(text, `"client":null`, `"profile":[null]`, 1))); !errors.Is(err, rules.ErrInvalid) {
+	if _, _, err := rulestore.Check([]byte(strings.Replace(text, `"client":"client-a","client":null`, `"profile":[null]`, 1))); !errors.Is(err, rules.ErrInvalid) {
 		t.Fatalf("a list holding null: %v, want ErrInvalid", err)
+	}
+}
+
+// ruleText is a draft of one rule with the members given beside a subject
+// and an effect.
+func ruleText(members string) string {
+	return `{"version":1,"rules":[{"id":"a","name":"A","enabled":true,` + members + `,"subject":{"all":true},"effect":"deny"}]}`
+}
+
+// An empty name names nobody. Read as no name it would make a rule for one
+// client a rule for every local one, so neither a draft nor a stored set
+// that holds one is used.
+func TestAnEmptyNameOfAClientIsRefusedAndNotReadAsEveryClient(t *testing.T) {
+	t.Parallel()
+	for _, clients := range []string{`{"client":""}`, `{"profile":""}`, `{"client":"client-a","client":""}`} {
+		text := ruleText(`"clients":` + clients + `,"classes":["read"]`)
+		if _, _, err := rulestore.Check([]byte(text)); !errors.Is(err, rules.ErrInvalid) {
+			t.Errorf("a draft with %s: %v, want ErrInvalid", clients, err)
+		}
+		s := openedWith(t, text)
+		if err := s.Accept(context.Background(), hashOf(text), "admin"); !errors.Is(err, rules.ErrInvalid) {
+			t.Errorf("a stored set with %s: %v, want ErrInvalid", clients, err)
+		}
+	}
+}
+
+// A kind of class no tool has is refused in a draft: a denial over it would
+// deny nothing. A set stored with one stays in force.
+func TestAnUnknownKindOfClassIsRefusedInADraftAndKeptInAStoredSet(t *testing.T) {
+	t.Parallel()
+	for _, class := range []string{"configure:automations", "system:updates"} {
+		text := ruleText(`"classes":["` + class + `"]`)
+		_, _, err := rulestore.Check([]byte(text))
+		if !errors.Is(err, rules.ErrInvalid) || !strings.Contains(err.Error(), class) {
+			t.Errorf("a draft over %s: %v, want ErrInvalid naming it", class, err)
+		}
+		if err := openedWith(t, text).Accept(context.Background(), hashOf(text), "admin"); err != nil {
+			t.Errorf("a stored set over %s: %v", class, err)
+		}
+	}
+	if _, _, err := rulestore.Check([]byte(ruleText(`"classes":["configure:automation","system:update"]`))); err != nil {
+		t.Errorf("the kinds there are: %v", err)
+	}
+}
+
+// A draft that repeats a key, or spells one in another case, shows less
+// than the server would read: it is refused. A stored set is read as before.
+func TestADraftThatRepeatsOrMisspellsAKeyIsRefused(t *testing.T) {
+	t.Parallel()
+	for name, tc := range map[string]struct{ text, says string }{
+		"an exception twice": {ruleText(`"except":{"areas":["a"]},"except":{"labels":["l"]},"classes":["read"]`), `"except" twice`},
+		"a list twice":       {ruleText(`"except":{"areas":["a"],"areas":["b"]},"classes":["read"]`), `"areas" twice`},
+		"the rules twice":    {`{"version":1,"rules":[],"rules":[]}`, `"rules" twice`},
+		"another case":       {ruleText(`"Except":{"areas":["a"]},"classes":["read"]`), `"Except"`},
+		"another letter":     {ruleText("\"cla\u017f\u017fes\":[\"read\"]"), "is not a key"},
+	} {
+		if _, _, err := rulestore.Check([]byte(tc.text)); !errors.Is(err, rules.ErrInvalid) || !strings.Contains(err.Error(), tc.says) {
+			t.Errorf("%s: %v, want ErrInvalid with %s", name, err, tc.says)
+		}
+		if err := openedWith(t, tc.text).Accept(context.Background(), hashOf(tc.text), "admin"); err != nil {
+			t.Errorf("%s, stored: %v", name, err)
+		}
 	}
 }
